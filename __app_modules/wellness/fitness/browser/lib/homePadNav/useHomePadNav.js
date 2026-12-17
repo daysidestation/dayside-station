@@ -26,8 +26,12 @@ import { keyDirection, nextInDirection, nearestTo } from './spatialFocus.js';
 import './homePadNav.scss';
 
 const TARGETS = 'button:not([disabled]), [role="button"]:not([aria-disabled="true"]), a[href], [data-pad-target]';
-/** On screen = something else owns the keys; home neither moves nor claims one. */
-export const PAD_BLOCKERS = '[aria-modal="true"], [role="alertdialog"], .emergency-overlay, .voice-memo-overlay';
+/**
+ * Drawn on screen = something else owns the keys; home neither moves nor claims
+ * one. Any dialog counts, modal or not: the workout coin ceremony is a plain
+ * role="dialog" over home that takes Enter/Escape itself.
+ */
+export const PAD_BLOCKERS = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], .emergency-overlay, .voice-memo-overlay';
 const SKIP = '[aria-hidden="true"], [inert], [data-pad-skip], .is-placeholder';
 const RING_ATTR = 'data-pad-focus';
 
@@ -41,7 +45,9 @@ function isTarget(root, el) {
 
 const drawn = (r) => Boolean(r && r.width > 0 && r.height > 0);
 const centreOf = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
-const blockedNow = () => typeof document !== 'undefined' && Boolean(document.querySelector(PAD_BLOCKERS));
+const blockedNow = () => typeof document !== 'undefined'
+  && [...document.querySelectorAll(PAD_BLOCKERS)].some((el) => drawn(el.getBoundingClientRect()));
+const typing = (el) => Boolean(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable));
 
 /** The nearest ancestor (inside root) that clips its content: a scrolling list. */
 function clipperOf(el, root) {
@@ -88,11 +94,43 @@ export function padTargets(root, from = null) {
   return out;
 }
 
+/** The nearest ancestor (inside root) that scrolls: overflow auto/scroll, never a merely clipping one. */
+function scrollerOf(el, root) {
+  for (let a = el.parentElement; a && a !== root; a = a.parentElement) {
+    const cs = getComputedStyle(a);
+    if (/auto|scroll/.test(`${cs.overflowX} ${cs.overflowY}`)) return a;
+  }
+  return null;
+}
+
+/**
+ * Bring a target into its list's view by the least scroll. Only that one
+ * scrolling list moves (no scrollIntoView, which would also shift
+ * overflow:hidden panels and the page); a target already in view moves nothing.
+ */
+function reveal(el, root) {
+  const list = scrollerOf(el, root);
+  if (!list) return;
+  const r = el.getBoundingClientRect();
+  const c = list.getBoundingClientRect();
+  if (r.bottom > c.bottom) list.scrollTop += r.bottom - c.bottom;
+  else if (r.top < c.top) list.scrollTop -= c.top - r.top;
+  if (r.right > c.right) list.scrollLeft += r.right - c.right;
+  else if (r.left < c.left) list.scrollLeft -= c.left - r.left;
+}
+
+// True while this module dispatches its own pointerdown (a pad press), which
+// must not count as a touch.
+let synthetic = false;
+
 /** Press a target the way a tap would. */
 export function activatePadTarget(el) {
   if (el.dataset?.padActivate === 'pointerdown') {
     const Ctor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
-    el.dispatchEvent(new Ctor('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', isPrimary: true }));
+    synthetic = true;
+    try {
+      el.dispatchEvent(new Ctor('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', isPrimary: true }));
+    } finally { synthetic = false; }
     return;
   }
   el.click();
@@ -105,8 +143,9 @@ export function useHomePadNav({ rootRef, active }) {
   const [blocked, setBlocked] = useState(false);
   const live = useRef({ active, blocked });
   live.current = { active, blocked };
-  // ringOn: the pad/keyboard has been used. last: the target focus returns to.
-  const s = useRef({ ringOn: false, last: null, ringEl: null });
+  // ringOn: the pad/keyboard is in use (a touch turns it off). ringBefore: it
+  // was on when home was suspended. last: the target focus returns to.
+  const s = useRef({ ringOn: false, ringBefore: false, last: null, ringEl: null });
 
   const suspended = () => !live.current.active || live.current.blocked || blockedNow();
 
@@ -123,7 +162,7 @@ export function useHomePadNav({ rootRef, active }) {
 
   const focusTarget = (el) => {
     el.focus({ preventScroll: true });
-    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    reveal(el, rootRef.current);
     remember(el);
     paint();
   };
@@ -144,13 +183,26 @@ export function useHomePadNav({ rootRef, active }) {
     return targets[0]?.item || null;
   };
 
-  // true = the key was used here.
+  // true = the key was used here. Keyboard and pad both come through here.
   const handleKey = (key) => {
     const root = rootRef.current;
     if (!root || suspended()) return false;
     const dir = keyDirection(key);
     if (!dir && key !== 'Enter') return false; // B / Escape: nothing on home
-    const focused = isTarget(root, document.activeElement) ? document.activeElement : null;
+    const el = document.activeElement;
+    const lost = !el || el === document.body || !el.isConnected;
+    if (!lost && (typing(el) || !root.contains(el))) return false; // typing, or focus is elsewhere
+    const focused = isTarget(root, el) ? el : null;
+    if (!focused && !lost) {
+      // Focus sits on something on home that is not a stop (the footer's device
+      // strip after a tap): an arrow reclaims it from there; Enter stays its own.
+      if (!dir) return false;
+      const next = nextInDirection(el.getBoundingClientRect(), padTargets(root, el), dir) || landing(root);
+      if (!next) return false;
+      s.current.ringOn = true;
+      focusTarget(next);
+      return true;
+    }
     if (!s.current.ringOn || !focused) {
       const land = focused || landing(root);
       if (!land) return false;
@@ -176,11 +228,15 @@ export function useHomePadNav({ rootRef, active }) {
   // What owns input over home, re-read as the page changes.
   useEffect(() => {
     if (!active || typeof MutationObserver === 'undefined') { setBlocked(false); return undefined; }
-    const check = () => setBlocked(blockedNow());
+    // Re-read at most once a frame: the body subtree changes often, the answer rarely.
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+    const unraf = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout;
+    let pending = null;
+    const check = () => { pending = null; setBlocked(blockedNow()); };
     check();
-    const mo = new MutationObserver(check);
+    const mo = new MutationObserver(() => { if (pending === null) pending = raf(check); });
     mo.observe(document.body, { childList: true, subtree: true });
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); if (pending !== null) unraf(pending); };
   }, [active]);
 
   // Keyboard (and the Bluetooth remote, which arrives as keys). Capture phase,
@@ -189,44 +245,59 @@ export function useHomePadNav({ rootRef, active }) {
     if (!active) return undefined;
     const onKeyDown = (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      const root = rootRef.current;
-      const el = document.activeElement;
-      if (el && el !== document.body && el.isConnected && !isTarget(root, el)) return; // typing, or something else has focus
+      if (e.key === 'Enter' && e.repeat) {
+        // A held Enter presses once: swallow the repeats on a home target.
+        if (!suspended() && isTarget(rootRef.current, document.activeElement)) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       if (handleKeyRef.current(e.key)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [active, rootRef]);
 
-  // A tap focuses what it hit; focus moving anywhere repaints the ring.
+  // A touch anywhere puts the ring away (the next key brings it back) and
+  // focuses the target it hit; focus moving anywhere repaints the ring.
   useEffect(() => {
     const root = rootRef.current;
     if (!active || !root) return undefined;
     const onPointerDown = (e) => {
+      if (synthetic) return;
+      s.current.ringOn = false;
+      s.current.ringBefore = false;
       const el = e.target?.closest?.(TARGETS);
-      if (!isTarget(root, el)) return;
-      if (document.activeElement !== el) el.focus({ preventScroll: true });
-      remember(el);
+      if (isTarget(root, el)) {
+        if (document.activeElement !== el) el.focus({ preventScroll: true });
+        remember(el);
+      }
       paint();
     };
     const onFocusIn = (e) => { if (isTarget(root, e.target)) remember(e.target); paint(); };
-    root.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', paint);
     return () => {
-      root.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', paint);
     };
   }, [active, rootRef]);
 
   // Hand-back: when what owned input goes away, focus returns to the opener.
+  // The ring comes back only if it was on when home was suspended.
   const wasSuspended = useRef(!active);
   useEffect(() => {
     const now = !active || blocked;
-    if (now) { wasSuspended.current = true; paint(); return; }
+    if (now) {
+      if (!wasSuspended.current) { s.current.ringBefore = s.current.ringOn; s.current.ringOn = false; }
+      wasSuspended.current = true;
+      paint();
+      return;
+    }
     if (!wasSuspended.current) return;
     wasSuspended.current = false;
+    s.current.ringOn = s.current.ringBefore;
+    s.current.ringBefore = false;
     const root = rootRef.current;
     if (!root) return;
     // Focus still on something real (a target, or a control the closing overlay

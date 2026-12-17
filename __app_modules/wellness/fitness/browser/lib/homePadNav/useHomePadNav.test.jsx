@@ -40,11 +40,32 @@ vi.mock('../../widgets/FitnessMomentum/reward/RewardEpisodeFlow.jsx', () => ({
 import FitnessMomentum from '../../widgets/FitnessMomentum/FitnessMomentum.jsx';
 import { useHomePadNav } from './useHomePadNav.js';
 
-function Home({ active = true }) {
+function Home({ active = true, children = null }) {
   const ref = useRef(null);
   useHomePadNav({ rootRef: ref, active });
-  return <div ref={ref}><FitnessMomentum /></div>;
+  return <div ref={ref}><FitnessMomentum />{children}</div>;
 }
+
+// A role="dialog" overlay WITHOUT aria-modal that hears keys itself (window,
+// capture), mounted after home: the workout coin ceremony's shape.
+function Ceremony({ onKey }) {
+  React.useEffect(() => {
+    const h = (e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); e.stopPropagation(); onKey(e.key); } };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [onKey]);
+  return <div role="dialog" aria-label="Workout coins" className="ceremony" />;
+}
+
+// A focusable strip that is not a pad stop (the footer's long-press device strip).
+const SkipStrip = () => <div className="skip-strip" role="button" tabIndex={0} data-pad-skip="">devices</div>;
+
+// A scrolling list of pad rows (the session list's shape).
+const List = () => (
+  <div className="pad-list" style={{ overflowY: 'auto' }}>
+    {[0, 1, 2].map((i) => <div key={i} className="pad-row" data-pad-target="" tabIndex={-1}>row {i}</div>)}
+  </div>
+);
 
 // Where each target is drawn: cards 400px apart; badge on the face, rail at the foot.
 function layout(el) {
@@ -56,6 +77,12 @@ function layout(el) {
   if (el.classList?.contains('fitness-momentum__rail')) return at(60 + i * 400, 500, 200, 50);
   if (el.classList?.contains('fitness-momentum__gems-chip')) return at(900, 10, 300, 40);
   if (el.closest?.('[role="dialog"]')) return at(400, 300, 100, 40);
+  if (el.classList?.contains('skip-strip')) return at(60, 700, 400, 60);
+  if (el.classList?.contains('pad-list')) return at(1000, 600, 200, 120);
+  if (el.classList?.contains('pad-row')) {
+    const i = [...el.parentElement.children].indexOf(el);
+    return at(1000, 600 + i * 60, 200, 50);
+  }
   return at(0, 0, 0, 0);
 }
 
@@ -144,6 +171,85 @@ describe('useHomePadNav — the garage home view by pad', () => {
     expect(ringed()).toEqual([]);
   });
 
+  it('a role="dialog" overlay without aria-modal owns the keys: Enter reaches it, nothing on home moves or activates', async () => {
+    const heard = vi.fn();
+    const Scene = ({ up }) => <><Home />{up && <Ceremony onKey={heard} />}</>;
+    const { rerender } = render(<Scene up={false} />);
+    key('ArrowDown');
+    expect(document.activeElement).toBe(badges()[0]);
+    rerender(<Scene up />);
+    await waitFor(() => expect(ringed()).toEqual([])); // within a frame
+    key('ArrowRight');
+    expect(document.activeElement).toBe(badges()[0]);
+    key('Enter');
+    expect(heard).toHaveBeenCalledWith('Enter');
+    expect(document.querySelector('[aria-label^="Reward for"]')).toBeNull();
+  });
+
+  it('an arrow reclaims focus from a focusable non-target on home (a tap on the device strip)', () => {
+    render(<Home><SkipStrip /></Home>);
+    const strip = document.querySelector('.skip-strip');
+    fireEvent.pointerDown(strip);
+    strip.focus();
+    key('ArrowUp');
+    expect(document.activeElement).toBe(rails()[0]);
+    expect(ringed()).toEqual([rails()[0]]);
+  });
+
+  it('a touch tap after pad use hides the ring; the next key brings it back where the tap was', () => {
+    render(<Home />);
+    key('ArrowDown');
+    expect(ringed()).toEqual([badges()[0]]);
+    fireEvent.pointerDown(rails()[1]);
+    expect(document.activeElement).toBe(rails()[1]);
+    expect(ringed()).toEqual([]);
+    key('ArrowLeft');
+    expect(ringed()).toEqual([rails()[1]]);
+  });
+
+  it('coming back from the player: focus may return, the ring only if it was on when home was left', async () => {
+    const { rerender } = render(<Home />);
+    key('ArrowDown'); // the pad was used once, then a child tapped
+    fireEvent.pointerDown(rails()[1]);
+    rerender(<Home active={false} />);
+    document.activeElement.blur();
+    rerender(<Home active />);
+    await waitFor(() => expect(document.activeElement).toBe(rails()[1]));
+    expect(ringed()).toEqual([]);
+
+    key('ArrowLeft');
+    expect(ringed()).toEqual([rails()[1]]);
+    rerender(<Home active={false} />);
+    expect(ringed()).toEqual([]);
+    rerender(<Home active />);
+    await waitFor(() => expect(ringed()).toEqual([rails()[1]]));
+  });
+
+  it('a held Enter (key repeat) presses once, not again', () => {
+    render(<Home />);
+    key('ArrowDown');
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    act(() => { document.activeElement.dispatchEvent(ev); });
+    expect(ev.defaultPrevented).toBe(true);
+    expect(document.querySelector('[aria-label^="Reward for"]')).toBeNull();
+  });
+
+  it('moving inside a scrolling list scrolls only that list, never with scrollIntoView', () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    render(<Home><List /></Home>);
+    const rows = [...document.querySelectorAll('.pad-row')];
+    fireEvent.pointerDown(rows[1]);
+    key('ArrowDown');
+    expect(ringed()).toEqual([rows[1]]);
+    expect(document.querySelector('.pad-list').scrollTop).toBe(0); // already in view: nothing moves
+    key('ArrowDown');
+    expect(document.activeElement).toBe(rows[2]);
+    expect(document.querySelector('.pad-list').scrollTop).toBe(50); // row 2 ends 50px past the list
+    expect(into).not.toHaveBeenCalled();
+    delete Element.prototype.scrollIntoView;
+  });
+
   describe('gamepad', () => {
     let frames;
     let pads;
@@ -181,6 +287,17 @@ describe('useHomePadNav — the garage home view by pad', () => {
       press(1);
       expect(document.activeElement).toBe(dialog.querySelector('.flow-first'));
       expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+    });
+
+    it('the pad reclaims focus from a focusable non-target the same way the keyboard does', () => {
+      render(<Home><SkipStrip /></Home>);
+      frame();
+      const strip = document.querySelector('.skip-strip');
+      fireEvent.pointerDown(strip);
+      strip.focus();
+      press(12);
+      expect(document.activeElement).toBe(rails()[0]);
+      expect(ringed()).toEqual([rails()[0]]);
     });
   });
 });
