@@ -15,3 +15,6 @@ export { ChannelMixerPanel } from './ux/ChannelMixerPanel.jsx';
 export { ChannelRow } from './ux/ChannelRow.jsx';
 export { ChannelIcon } from './ux/channelIcons.jsx';
 export { mixPanelKeyAction } from './ux/mixKeymap.js';
+export { PhoneMixerSheet } from './remote/PhoneMixerSheet.jsx';
+export { useRemoteMix } from './remote/useRemoteMix.js';
+export { phoneRows, mixRefusalWords } from './remote/mixCommands.js';

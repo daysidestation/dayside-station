@@ -5,14 +5,16 @@
 //   lead:   what plays (title and subtitle), when the caller passes it;
 //   centre: prev · back 10 s · play/pause (amber) · forward 10 s · next;
 //   end:    volume (slider on a pointer device, −/+ on touch, never both) ·
+//           Sound (a screen's mix: the phone's mixer sheet) ·
 //           subtitles/audio · ⚙ (Speed, then the caller's settings) ·
 //           Play on… (the caller's) · More ⋯ (Stop, then the caller's items).
 // Every command is issued through the selected session controller. The
 // optional command adapter lets Peek retain its pending-state policy without
 // creating a second surface.
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActionIcon, Menu, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Drawer, Menu, Tooltip, UnstyledButton } from '@mantine/core';
 import {
+  IconAdjustmentsHorizontal,
   IconDots,
   IconMinus,
   IconPlus,
@@ -34,6 +36,8 @@ import { shownQueueIndex } from "../peek/intentControls.js";
 import { commandFailureCopy, playbackRateLabel } from "./stateCopy.js";
 import { PlayerFeatureControls, TrackButtons, useSlideshowStopGuard, useTrackIntent } from "./PlayerFeatureControls.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { PhoneMixerSheet, useRemoteMix } from "../../../../../__capabilities/audio-mix/browser/public.js";
+import { useSpeakerVolume } from "./useSpeakerVolume.js";
 import "./NowPlaying.scss";
 
 const PLAYING_STATES = new Set(['playing', 'buffering']);
@@ -160,7 +164,7 @@ function useVolumeDrag({ onSet, throttleMs }) {
  * aria value, never a printed number in the bar. `onStep(n)` counts from the
  * asked level on a screen (the intent), not the last report.
  */
-function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, intentAttr }) {
+function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP }) {
   const drag = useVolumeDrag({ onSet, throttleMs });
   const shown = drag.dragValue ?? volume;
   const label = `${shown}%`;
@@ -176,7 +180,7 @@ function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, in
             className="np-volume"
             min={0}
             max={100}
-            step={1}
+            step={step}
             value={shown}
             aria-label="Volume"
             aria-valuetext={label}
@@ -200,7 +204,7 @@ function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, in
         size={44}
         aria-label="Decrease volume"
         disabled={disabled || volume <= 0}
-        onClick={() => onStep(-VOLUME_STEP)}
+        onClick={() => onStep(-stepSize)}
       >
         <IconMinus size={18} />
       </ActionIcon>
@@ -213,7 +217,7 @@ function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, in
         size={44}
         aria-label="Increase volume"
         disabled={disabled || volume >= 100}
-        onClick={() => onStep(VOLUME_STEP)}
+        onClick={() => onStep(stepSize)}
       >
         <IconPlus size={18} />
       </ActionIcon>
@@ -277,6 +281,18 @@ export function TransportBar({
   const volumeIntentAttr = showsIntent(volumeIntent?.state) ? volumeIntent.state : undefined;
   const volumeWords = intentWords(volumeIntent);
   const volumeCue = intentCue(volumeIntent);
+  // A screen's sound mix (audio-mix §5h). Where the screen says
+  // `phoneVolume: 'master'` the single control is its Master channel, a step
+  // of the grid per press; where its real volume is hardware ('output') or it
+  // has no mix, the control stays on the path above. The Sound sheet draws
+  // every channel the screen advertises.
+  const mix = useRemoteMix(remoteId);
+  const mixMaster = mix.advertisement?.phoneVolume === 'master' ? mix.view?.channels?.master ?? null : null;
+  const mixStep = mix.view?.step ?? 5;
+  const [soundOpen, setSoundOpen] = useState(false);
+  useEffect(() => { setSoundOpen(false); }, [targetKey]);
+  const speaker = useSpeakerVolume(remoteId, soundOpen && mix.advertisement?.phoneVolume === 'output');
+  const mixWords = mix.refusal?.channel === 'master' && mixMaster ? mix.refusal.words : null;
   // A screen's speed is an intent (peek/intent.js): the asked rate shows, and
   // the next press steps from it, until the screen reports it. Three fast
   // presses all sent 1.25 when this read the snapshot alone (2026-12-02).
@@ -419,15 +435,43 @@ export function TransportBar({
         <div className="np-bar-end">
           {/* Speed is rare: it lives in the ⚙ menu; the bar shows it only when it is not 1×. */}
           {rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
-          <VolumeControl
-            volume={volume}
-            disabled={volumeDisabled}
-            onSet={setVolume}
-            onStep={stepVolume}
-            coarse={coarse}
-            throttleMs={remoteId ? VOLUME_DRAG_THROTTLE_MS : 0}
-            intentAttr={volumeIntentAttr}
-          />
+          {mixMaster ? (
+            <VolumeControl
+              volume={mixMaster.muted ? 0 : mixMaster.level}
+              disabled={false}
+              onSet={(level) => mix.setLevel('master', level)}
+              onStep={(delta) => mix.step('master', delta > 0 ? 1 : -1)}
+              coarse={coarse}
+              throttleMs={VOLUME_DRAG_THROTTLE_MS}
+              intentAttr={mix.pending.master ? 'pending' : undefined}
+              step={mixStep}
+              stepSize={mixStep}
+            />
+          ) : (
+            <VolumeControl
+              volume={volume}
+              disabled={volumeDisabled}
+              onSet={setVolume}
+              onStep={stepVolume}
+              coarse={coarse}
+              throttleMs={remoteId ? VOLUME_DRAG_THROTTLE_MS : 0}
+              intentAttr={volumeIntentAttr}
+            />
+          )}
+          {mix.advertisement && (
+            <ActionIcon
+              data-testid="np-sound"
+              className="np-icon-btn"
+              variant="default"
+              size={44}
+              radius="xl"
+              aria-label="Sound"
+              title="Sound"
+              onClick={() => { mix.clearRefusal(); setSoundOpen(true); }}
+            >
+              <IconAdjustmentsHorizontal size={20} />
+            </ActionIcon>
+          )}
           <TrackButtons target={target} snapshot={snapshotOverride} />
           <ActionMenu
             position="top-end"
@@ -522,6 +566,10 @@ export function TransportBar({
           already shows the asked value); Lost and the words after an unmet
           change show. */}
       {volumeCue && <span className="media-sr-only" role="status" data-testid="np-volume-cue">{volumeCue}</span>}
+      {/* A refused Master press says why (the sheet has its own status line). */}
+      {!soundOpen && mixWords && (
+        <div className="np-command-feedback" data-testid="np-mix-words" role="status">{mixWords}</div>
+      )}
       {!commandFeedback && volumeWords && (
         <div className="np-command-feedback" data-testid="np-volume-words" role="status">{volumeWords}</div>
       )}
@@ -539,6 +587,25 @@ export function TransportBar({
       )}
       <PlayerFeatureControls target={target} snapshot={snapshotOverride} withTracks={false} />
       {stopGuardDialog}
+      {mix.advertisement && (
+        <Drawer
+          opened={soundOpen}
+          onClose={() => setSoundOpen(false)}
+          position="bottom"
+          size="auto"
+          title="Sound"
+          transitionProps={{ duration: 0 }}
+          classNames={{ content: 'np-sound-sheet' }}
+          // As tall as its rows (never the whole screen), the bar stays in view above it.
+          styles={{ content: { height: 'auto', maxHeight: '92dvh' } }}
+          data-testid="np-sound-sheet"
+        >
+          <PhoneMixerSheet
+            deviceId={remoteId}
+            speaker={mix.advertisement.phoneVolume === 'output' ? speaker : null}
+          />
+        </Drawer>
+      )}
     </div>
   );
 }

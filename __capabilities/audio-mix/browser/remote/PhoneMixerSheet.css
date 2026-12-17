@@ -1,0 +1,77 @@
+/* PhoneMixerSheet: phone-width rows, 44px touch targets, opaque, no slider. */
+.phone-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--mantine-color-text, #e9ecef);
+}
+
+.phone-mix__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.phone-mix-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 46px 44px 44px 44px;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 10px;
+  background: var(--mantine-color-dark-6, #25262b);
+}
+
+.phone-mix-row__icon { display: flex; color: var(--mantine-color-dark-1, #c1c2c5); }
+.phone-mix-row.is-muted .phone-mix-row__icon { color: var(--mantine-color-dark-3, #5c5f66); }
+
+.phone-mix-row__labels {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.phone-mix-row__label {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-mix-row__note {
+  font-size: 12px;
+  color: var(--mantine-color-dark-2, #909296);
+}
+
+.phone-mix-row__level {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.phone-mix-row.is-muted .phone-mix-row__level { color: var(--mantine-color-dark-2, #909296); font-size: 14px; }
+.phone-mix-row.is-pending .phone-mix-row__level { color: var(--mantine-color-amber-4, #ffc078); }
+
+.phone-mix-row__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mantine-color-dark-4, #373a40);
+  color: var(--mantine-color-dark-0, #f1f3f5);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.phone-mix-row__btn:disabled { opacity: 0.35; cursor: default; }
+.phone-mix-row__btn:focus-visible { outline: 2px solid var(--mantine-color-amber-5, #fcc419); outline-offset: 2px; }
+.phone-mix-row__mute.is-active { background: var(--mantine-color-amber-7, #f59f00); color: #1a1b1e; }
+.phone-mix-row__spacer { width: 44px; }
+
+.phone-mix__status {
+  min-height: 20px;
+  font-size: 14px;
+  color: var(--mantine-color-dark-1, #c1c2c5);
+}
+.phone-mix__status.is-refusal { color: var(--mantine-color-red-4, #ff8787); }

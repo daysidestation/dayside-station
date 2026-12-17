@@ -1,9 +1,27 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { act, render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const render = (ui) => rtlRender(ui, { wrapper: MantineProvider });
+
+// A screen's sound mix (audio-mix capability): GET …/mix, PUT …/session/mix,
+// and the hardware level route for a Speaker row. By default no screen has a
+// mix (404), so every other test here keeps the volume path it always had.
+const mixApi = vi.hoisted(() => ({ routes: {}, calls: [] }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
+  ...(await importOriginal()),
+  DaysideAPI: vi.fn((path, body, method = 'GET') => {
+    mixApi.calls.push({ path, body, method });
+    const handler = mixApi.routes[`${method} ${path}`];
+    if (handler) return handler(body);
+    return Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404, body: { code: 'DEVICE_NOT_FOUND' } }));
+  }),
+}));
+vi.mock('../../../../../frontend/src/services/WebSocketService.js', () => {
+  const wsService = { subscribe: () => () => {}, onStatusChange: (fn) => { fn({ connected: true }); return () => {}; } };
+  return { wsService, default: wsService };
+});
 const openMore = (i = 0) => fireEvent.click(screen.getAllByTestId('np-more')[i]);
 const openSettings = (i = 0) => fireEvent.click(screen.getAllByTestId('np-settings')[i]);
 function withPointer(coarse, run) {
@@ -44,6 +62,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { createAckRouter } from "../peek/ackRouter.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
+import { __resetRemoteMixForTests } from "../../../../../__capabilities/audio-mix/browser/remote/mixCommands.js";
 
 function makeSnapshot({
   playerState = 'playing',
@@ -469,5 +488,115 @@ describe('TransportBar', () => {
     render(<TransportBar target="local" />);
 
     expect(screen.getByText('Seeking is not available for this playback')).toBeInTheDocument();
+  });
+
+  // The phone's single volume control and the Sound sheet on a screen with a
+  // sound mix (audio-mix §5h): Master where the screen says `phoneVolume:
+  // master`, today's path where its real volume is hardware (`output`).
+  describe('a screen with a sound mix', () => {
+    const remote = { deviceId: 'screen-a' };
+    const mixView = (phoneVolume = 'master', extra = {}) => ({
+      deviceId: 'screen-a', revision: 3, step: 5, locks: [], curve: { kind: 'db', rangeDb: 40 },
+      channels: { master: { level: 45, muted: false }, video: { level: 80, muted: false } },
+      advertisement: { channels: ['master', 'video'], step: 5, locks: [], phoneVolume },
+      ...extra,
+    });
+    const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
+    const mixPuts = () => mixApi.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/session/mix')).map((c) => c.body);
+
+    beforeEach(() => {
+      mixApi.calls.length = 0;
+      mixApi.routes = {};
+    });
+    afterEach(() => {
+      mixApi.routes = {};
+      __resetRemoteMixForTests();
+    });
+
+    it('phoneVolume master: the single control shows Master and − / + step it by one grid step', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('master'));
+      mixApi.routes['PUT api/v1/device/screen-a/session/mix'] = (b) => Promise.resolve({ ok: true, appliedAs: { channel: 'master', level: 50, muted: false, revision: 4 } });
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        expect(screen.getByTestId('np-volume-level')).toHaveTextContent('45%');
+        fireEvent.click(screen.getByRole('button', { name: 'Increase volume' }));
+        await settle();
+      });
+      expect(mixPuts()).toEqual([expect.objectContaining({ channel: 'master', step: 1 })]);
+      expect(config.setVolume).not.toHaveBeenCalled();
+      expect(screen.getByTestId('np-volume-level')).toHaveTextContent('50%');
+    });
+
+    it('phoneVolume master on a pointer device: the slider sends an absolute Master level on the grid of 5', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('master'));
+      mixApi.routes['PUT api/v1/device/screen-a/session/mix'] = () => Promise.resolve({ ok: true });
+      await withPointer(false, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        const slider = screen.getByRole('slider', { name: 'Volume' });
+        expect(slider).toHaveAttribute('step', '5');
+        fireEvent.pointerDown(slider);
+        fireEvent.change(slider, { target: { value: '60' } });
+        fireEvent.pointerUp(window);
+        await settle();
+      });
+      expect(mixPuts()).toEqual([expect.objectContaining({ channel: 'master', level: 60 })]);
+      expect(config.setVolume).not.toHaveBeenCalled();
+    });
+
+    it('phoneVolume output: the single control keeps today\'s volume path; the sheet has a Speaker row', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
+      mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: true, level: 30 });
+      mixApi.routes['GET api/v1/device/screen-a/volume/+'] = () => Promise.resolve({ ok: true, level: 32 });
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: 'Increase volume' }));
+        expect(config.setVolume).toHaveBeenCalledWith(90);
+        fireEvent.click(screen.getByTestId('np-sound'));
+        await settle();
+      });
+      const rows = screen.getAllByTestId(/^phone-mix-row-/).map((el) => el.dataset.channel);
+      expect(rows).toEqual(['speaker', 'master', 'video']);
+      expect(within(screen.getByTestId('phone-mix-row-speaker')).getByTestId('phone-mix-level')).toHaveTextContent('30');
+      fireEvent.click(screen.getByRole('button', { name: 'Speaker up' }));
+      await settle();
+      expect(mixApi.calls.some((c) => c.path === 'api/v1/device/screen-a/volume/+')).toBe(true);
+      expect(within(screen.getByTestId('phone-mix-row-speaker')).getByTestId('phone-mix-level')).toHaveTextContent('32');
+      expect(mixPuts()).toEqual([]);
+    });
+
+    it('no mix (404): no Sound button, and the single control keeps today\'s path', async () => {
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        expect(screen.queryByTestId('np-sound')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Decrease volume' }));
+      });
+      expect(config.setVolume).toHaveBeenCalledWith(70);
+    });
+
+    it('the Sound sheet draws the advertised channels; a refused Master press says why in the bar', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('master'));
+      mixApi.routes['PUT api/v1/device/screen-a/session/mix'] = () => Promise.reject(Object.assign(new Error('HTTP 502'), { status: 502, body: { code: 'MIX_LOCKED' } }));
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: 'Increase volume' }));
+        await settle();
+      });
+      expect(screen.getByTestId('np-mix-words')).toHaveTextContent('Locked on this screen');
+      expect(screen.getByTestId('np-volume-level')).toHaveTextContent('45%');
+      fireEvent.click(screen.getByTestId('np-sound'));
+      await settle();
+      expect(screen.getAllByTestId(/^phone-mix-row-/).map((el) => el.dataset.channel)).toEqual(['master', 'video']);
+    });
+
+    it('this device (local) never asks for a mix', async () => {
+      render(<TransportBar target="local" />);
+      await settle();
+      expect(mixApi.calls.filter((c) => c.path.includes('/mix'))).toEqual([]);
+    });
   });
 });
