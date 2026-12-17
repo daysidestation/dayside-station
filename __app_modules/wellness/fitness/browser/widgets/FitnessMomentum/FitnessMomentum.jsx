@@ -29,6 +29,9 @@ import GemBoardOverlay from '@/lib/economy/GemBoard/GemBoard.jsx';
 import { useGamepadKeys } from "../../lib/useGamepadKeys.js";
 import { computeMomentum, mondayWeekStart } from "./momentum.js";
 import { readCache, writeCache } from '@/lib/kioskCache.js';
+import { useRewardEpisodes } from "./reward/useRewardEpisodes.js";
+import RewardEpisodeBadge from "./reward/RewardEpisodeBadge.jsx";
+import RewardEpisodeFlow from "./reward/RewardEpisodeFlow.jsx";
 import "./FitnessMomentum.scss";
 
 const logger = getLogger().child({ component: 'fitness-momentum' });
@@ -221,7 +224,10 @@ export default function FitnessMomentum() {
   const economyOn = reserveRails || standings.mode !== 'off';
   const [board, setBoard] = useState(null); // null closed, else { focus }
   const boardKeys = useRef(null);
-  useGamepadKeys(board != null, (key) => boardKeys.current?.(key));
+  // Today's reward episode: a TV badge on the child's card opens the flow (one, at the root).
+  const [reward, setReward] = useState(null); // null closed, else { id, name }
+  const rewardKeys = useRef(null);
+  useGamepadKeys(board != null || reward != null, (key) => (reward != null ? rewardKeys : boardKeys).current?.(key));
 
   // Short, family-friendly names via the device-agnostic resolver ("Dad" etc.).
   const nameById = useMemo(() => {
@@ -264,6 +270,7 @@ export default function FitnessMomentum() {
     { maxPerMinute: 12, aggregate: true });
 
   const { household, members } = data;
+  const rewards = useRewardEpisodes(members.map((m) => m.id));
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
   return (
@@ -306,7 +313,14 @@ export default function FitnessMomentum() {
           <div key={m.id} className={`fitness-momentum__card${purseById.has(m.id) || reserveRails ? '' : ' is-walletless'}`}>
             {/* The name is a tag over the avatar's lower edge. */}
             <span className="fitness-momentum__who">
-              <Avatar id={m.avatarId} name={m.name} />
+              <span className="fitness-momentum__face">
+                <Avatar id={m.avatarId} name={m.name} />
+                <RewardEpisodeBadge
+                  status={rewards.byChild[m.id]}
+                  name={nameById.get(m.id) || m.name}
+                  onOpen={() => setReward({ id: m.id, name: nameById.get(m.id) || m.name, status: rewards.byChild[m.id] })}
+                />
+              </span>
               <span className="fitness-momentum__name">{nameById.get(m.id) || m.name}</span>
             </span>
             <Hero rings={m.rings} loading={loading} />
@@ -324,6 +338,15 @@ export default function FitnessMomentum() {
         keyRef={boardKeys}
         onClose={() => setBoard(null)}
       />
+      {/* The status is the one the badge showed when tapped: a poll landing mid-flow never re-mounts it. */}
+      {reward && (
+        <RewardEpisodeFlow
+          child={reward}
+          status={reward.status}
+          keyRef={rewardKeys}
+          onClose={() => { setReward(null); void rewards.refresh(); }}
+        />
+      )}
     </div>
   );
 }
