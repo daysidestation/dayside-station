@@ -70,6 +70,10 @@ const DECODER_MAP = {
   'heart_rate': BleHeartRateDecoder
 };
 
+function normalizeBleAddress(address) {
+  return typeof address === 'string' && address.trim() ? address.trim().toUpperCase() : null;
+}
+
 export class BLEManager {
   constructor(broadcastCallback) {
     this.devices = new Map(); // Map of device address -> device info
@@ -82,7 +86,9 @@ export class BLEManager {
     this.hrScanProcess = null;
     this.hrDecoders = new Map();   // userId -> BleHeartRateDecoder
     this.hrMatched = new Map();    // deviceAddress -> userId
-    this.bleUsers = [];            // configured BLE HR users
+    this.bleUsers = [];            // configured BLE HR user ids
+    this.bleAddressUsers = new Map(); // normalized address -> userId (explicit pins)
+    this.unknownHRLogged = new Set(); // addresses already reported as unknown
 
     this.knownDevices = {};        // device key -> { name, address, characteristic, type }
     this.deviceSource = 'none';
@@ -381,8 +387,22 @@ if __name__ == "__main__":
     return false;
   }
 
+  /**
+   * Entries are { user, address } (address pins the device) or a bare user id
+   * string (no address: that user pairs with nothing until an address is set).
+   */
   configureBleUsers(users) {
-    this.bleUsers = users || [];
+    this.bleUsers = [];
+    this.bleAddressUsers = new Map();
+    this.unknownHRLogged = new Set();
+    for (const entry of users || []) {
+      const user = typeof entry === 'string' ? entry : entry?.user;
+      if (!user) continue;
+      this.bleUsers.push(user);
+      const address = typeof entry === 'object' ? normalizeBleAddress(entry.address) : null;
+      if (address) this.bleAddressUsers.set(address, user);
+      else console.log(`⚠️  BLE HR user ${user} has no address in config - it will not pair`);
+    }
     console.log(`📋 BLE HR users configured: ${this.bleUsers.join(', ') || 'none'}`);
   }
 
@@ -505,22 +525,17 @@ if __name__ == "__main__":
   _matchHRDevice(address, name) {
     if (this.hrMatched.has(address)) return;
 
-    const matchedUsers = new Set(this.hrMatched.values());
-    const unmatchedUsers = this.bleUsers.filter(u => !matchedUsers.has(u));
-
-    if (unmatchedUsers.length === 0) {
-      console.log(`⚠️  BLE HR device ${address} found but all users already matched`);
+    const key = normalizeBleAddress(address);
+    const userId = key ? this.bleAddressUsers.get(key) : null;
+    if (!userId) {
+      if (key && !this.unknownHRLogged.has(key)) {
+        this.unknownHRLogged.add(key);
+        console.log(`ℹ️  Ignoring unconfigured BLE HR device ${name || '(unnamed)'} [${address}] - add its address to ble_users to pair it`);
+      }
       return;
     }
-
-    if (unmatchedUsers.length === 1) {
-      const userId = unmatchedUsers[0];
-      this.hrMatched.set(address, userId);
-      console.log(`✅ Matched BLE HR device ${name || address} → ${userId} (auto-assign)`);
-      return;
-    }
-
-    console.log(`⚠️  BLE HR device ${address} found but ${unmatchedUsers.length} unmatched users — cannot auto-assign`);
+    this.hrMatched.set(address, userId);
+    console.log(`✅ Matched BLE HR device ${name || address} → ${userId} (configured address)`);
   }
 
   _generateHRScanScript() {
