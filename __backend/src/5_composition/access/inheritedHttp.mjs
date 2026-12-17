@@ -1,6 +1,12 @@
+import { intakeBinding, authorizeIntake, permitsIntake } from './intakeDispatch.mjs';
+import { agentBinding, satelliteBinding, permitsSatellite, authorizeSatellite } from './agentDispatch.mjs';
+import { householdTargetAllowed, agendaOwner } from './householdDispatch.mjs';
+import { activityBinding, activityTargetAllowed } from './activityDispatch.mjs';
+import { deviceBinding, authorizeDevice, permitsDevice } from './deviceDispatch.mjs';
+import { personalBinding, authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
-import { admittedStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
@@ -37,28 +43,50 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     };
     const isPersonal = personal.test(path) && !machineIntake.test(path) && policy.scope === 'person'
       && catalog.action(action)?.relationship === 'subject';
+    const boundIntake = intakeBinding(method, path, policy, layer);
+    const satellite = satelliteBinding(path, policy);
+    const boundDevice = deviceBinding(path, policy, layer);
+    const boundPerson = personalBinding(path, policy) || activityBinding(path, policy) || agentBinding(path, policy)
+      || (policy.id === 'home.personal.read' && agendaOwner);
+    const stationEffect = method === 'POST' && path === '/api/v1/emulator/effects/:effectId';
+    const stationActivity = method === 'POST' && ['school', 'piano', 'fitness'].includes(owner)
+      && path === '/api/v1/' + owner + '/activity';
     const isRoom = shared.test(path) && !policy.delegated;
     const mixed = policy.scope === 'household' && policy.callerKinds.includes('account')
       && policy.callerKinds.includes('device') && !policy.authority;
     const staff = policy.authority === 'admin' && policy.scope === 'household'
       && ['school', 'fitness', 'home-assistant', 'piano'].includes(owner);
+    // The nested policy and credential handlers independently check
+    // grants.change, proof freshness and policy revisions before mutations.
+    const administration = owner === 'access' && (
+      /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
+      || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
-    if (!isPublic && (!enforce || !layer || (policy.delegated && !isPersonal && !mixed && !staff))) return hold();
+    const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
+      || administration || stationActivity || stationEffect || mixed || staff;
+    if (!isPublic && (!enforce || !layer || (policy.delegated && !hasDelegate))) return hold();
     const surfaceId = 'http.' + owner;
     const selector = { surfaceId, channel: 'http', operation };
-    if (!catalog.action(action)) catalog.registerAction(policy);
+    if (!catalog.action(action)) catalog.registerAction(boundPerson ? { ...policy, relationship: 'subject' } : policy);
     const current = catalog.action(action);
+    if (boundPerson && current.relationship !== 'subject') return hold();
     if (current.scope !== policy.scope || current.authority !== policy.authority) return hold();
     if (!catalog.surface(selector)) {
       const binding = { ...selector, owner, action, kind };
       if (kind === 'data') {
         const projectionId = action + '.response';
-        if (!catalog.projection(action, projectionId)) catalog.registerProjection({
+        const permits = boundIntake ? permitsIntake
+          : satellite ? permitsSatellite
+          : boundDevice ? permitsDevice
+          : boundPerson ? permitsPersonal : null;
+        const existing = catalog.projection(action, projectionId);
+        if (existing && permits && existing.permits !== permits) return hold();
+        if (!existing) catalog.registerProjection({
           action, id: projectionId, audience: 'actor',
-          permits: ({ ctx, resource }) => ctx.actor?.kind === 'account' && ctx.householdId === primary
-            && resource.type === 'router' && resource.id === owner,
+          permits: permits ?? (({ ctx, resource }) => ctx.actor?.kind === 'account' && (owner === 'calendar' || ctx.householdId === primary)
+            && resource.type === 'router' && resource.id === owner),
         });
         catalog.registerSurface({ ...binding, projectionId });
       } else catalog.registerSurface({ ...binding, effectTarget: action });
@@ -67,12 +95,14 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       if (!layers.has(layer)) layers.set(layer, new Map());
       const rules = layers.get(layer);
       const prior = rules.get(method);
-      if (rules.has(method) && (prior?.action !== action || prior?.policy.kind !== kind
-          || prior?.policy.owner !== owner || prior?.isPersonal !== isPersonal || prior?.isRoom !== isRoom)) {
+      const binding = { action, isPersonal, isRoom, boundIntake, satellite, stationEffect, stationActivity,
+        personalBinding: boundPerson, deviceBinding: boundDevice };
+      if (rules.has(method) && (!prior || prior.policy.kind !== kind || prior.policy.owner !== owner
+          || Object.keys(binding).some(key => prior[key] !== binding[key]))) {
         opaque.push({ channel: 'http', operation, reason: 'conflicting_router_mount' });
         rules.set(method, null);
       } else {
-        const rule = prior ?? { action, isPersonal, isRoom, mixed, policy };
+        const rule = prior ?? { ...binding, policy };
         rules.set(method, rule);
         paths.push({ rules, method, path, rule });
       }
@@ -81,24 +111,41 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
   }
 
   async function authorize(rule, req, res, next, invoke, preview = false) {
+    if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
-    if ((rule.isRoom || rule.mixed) && admittedStationRequest(req)) return invoke();
+    if (rule.boundIntake) return authorizeIntake({ runtime, primary, req, res, next, invoke, preview, rule });
+    if (rule.stationEffect) {
+      if (preview || !admittedStationRequest(req) || req.screen?.appId !== 'emulator'
+          || !await req.currentEmulatorStation?.()) return res.sendStatus(403);
+      return invoke();
+    }
+    if (rule.stationActivity) {
+      if (preview || !admittedStationRequest(req) || !req.screen?.activity
+          || req.screen.appId !== rule.policy.owner || typeof req.recordRoomActivity !== 'function') return res.sendStatus(403);
+      return invoke();
+    }
+    if (rule.deviceBinding) return authorizeDevice({ runtime, primary, req, res, next, invoke, preview, rule });
+    if (rule.personalBinding) return authorizePersonal({ runtime, primary, req, res, next, invoke, preview, rule });
+    if (admittedStationRequest(req)) return await currentStationRequest(req, rule.action) ? invoke() : res.sendStatus(403);
     const identity = req.authIdentity;
     if (!identity?.session || identity.actor?.kind !== 'account') return res.sendStatus(401);
     if (identity.householdId !== req.householdId) return res.sendStatus(403);
     // These checks run after the existing middleware has resolved the exact
     // person (including guardians) or station. Never infer either from a URL.
     if (rule.isPersonal) return req.personal && req.personalAdmission === rule.action ? invoke() : res.sendStatus(403);
-    if (req.householdId !== primary) return res.sendStatus(403);
+    if (req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
     for (const input of [req.params, req.query, req.body]) {
       if (!input) continue;
       if ([input.householdId, input.homeId, input.hid, input.household].some(id =>
         id !== undefined && id !== req.householdId)) return res.sendStatus(403);
     }
+    const eligibleTarget = () => activityTargetAllowed(req, rule.policy, runtime.directory, primary)
+      && householdTargetAllowed(req, rule.policy, runtime.directory, primary);
+    if (!eligibleTarget()) return res.sendStatus(403);
     if (rule.isRoom && req.roomAdmission === rule.action) return invoke();
     const { action, policy } = rule;
     const system = policy.scope === 'system';
-    const revalidate = () => runtime.routes.isCurrent(identity)
+    const revalidate = () => eligibleTarget() && runtime.routes.isCurrent(identity)
       && !!runtime.sessionStore.resolve({ householdId: req.householdId, accountId: identity.actor.id, sid: identity.session.id })
       && (!system || runtime.accessService.installationAuthority?.rolesFor(identity.actor.id)?.includes('installation-owner'));
     const ctx = { ...identity, surface: 'browser' };
@@ -137,7 +184,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         req.method === method ? next('router') : next('route'));
     }
     for (const { rules, method, path, rule } of paths) {
-      if (!path.startsWith('/api/v1/') || rule.isPersonal || rule.isRoom) continue;
+      if (!path.startsWith('/api/v1/') || rule.isPersonal || rule.isRoom || rule.stationActivity || rule.stationEffect) continue;
       admission[method.toLowerCase()](path.slice('/api/v1'.length), (req, res, next) => {
         if (req.method !== method) return next('route');
         return authorize(rules.get(method), req, res, next, () => {

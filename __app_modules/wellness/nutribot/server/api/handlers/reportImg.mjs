@@ -19,7 +19,7 @@ export function nutribotReportImgHandler(dailyReportImage, options = {}) {
     const traceId = req.traceId || 'unknown';
 
     // Extract chatId and date from query
-    const chatId = req.query.chatId;
+    const chatId = req.intakeSubject?.storageKey || req.query.chatId;
     const date = req.query.date;
 
     logger.info?.('reportImg.request', { chatId, date, traceId });

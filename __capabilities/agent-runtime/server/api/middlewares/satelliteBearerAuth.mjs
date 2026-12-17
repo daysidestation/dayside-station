@@ -1,3 +1,18 @@
+const admissions = new WeakMap();
+const scoped = new WeakMap();
+
+export async function authorizeSatelliteRequest(req, primary) {
+  const proof = admissions.get(req);
+  admissions.delete(req);
+  if (!proof || !primary || proof.satelliteRegistry.householdId !== primary ||
+      proof.satellite !== req.satellite || !proof.satellite.id ||
+      await proof.satelliteRegistry.findByToken(proof.token) !== proof.satellite) return false;
+  scoped.set(req, proof.satellite);
+  return true;
+}
+
+export function scopedSatellite(req) { return scoped.get(req); }
+
 /**
  * Express middleware factory for OpenAI-compatible Bearer token auth.
  *
@@ -17,16 +32,17 @@ export function satelliteBearerAuth({ satelliteRegistry, logger = console } = {}
 
   return async function bearerAuth(req, res, next) {
     const auth = req.headers.authorization || req.headers.Authorization;
-    if (!auth || !auth.startsWith('Bearer ')) {
+    if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) {
       logger.warn?.('agents.openai.auth.failed', { code: 'missing_token', ip: req.ip });
       return res.status(401).json({ error: { message: 'missing_token', type: 'auth', code: 'missing_token' } });
     }
     const token = auth.slice(7).trim();
     const satellite = await satelliteRegistry.findByToken(token);
     if (!satellite) {
-      logger.warn?.('agents.openai.auth.failed', { code: 'invalid_token', ip: req.ip, token_prefix: token.slice(0, 6) });
+      logger.warn?.('agents.openai.auth.failed', { code: 'invalid_token', ip: req.ip });
       return res.status(401).json({ error: { message: 'invalid_token', type: 'auth', code: 'invalid_token' } });
     }
+    admissions.set(req, { satellite, satelliteRegistry, token });
     req.satellite = satellite;
     next();
   };

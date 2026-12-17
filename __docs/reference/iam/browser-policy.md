@@ -48,4 +48,4 @@ The [CLI](../../../tools/cli/iam-rollout.mjs) atomically writes the boolean `ena
 
 On a verified release, the same boolean [selects the candidate or baseline](../../../__backend/src/3_applications/auth/AccessCutover.mjs) for registered operations. An invalid release or an operation missing from the selected list yields no policy. Turning the switch off cannot create a missing baseline. The separate [per-surface rollback command](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback) closes one household surface using its current revision.
 
-The [two-household rehearsal](enforcement.md) still needs a successful on/off/on cycle and a verified baseline before scoped activation.
+The [two-household rehearsal](enforcement.md) verified on/off/on against a disposable baseline. Its calendar permission changed on the next request while the same owner session stayed valid. Production needs its own build-matched baseline and observation evidence.

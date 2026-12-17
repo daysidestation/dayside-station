@@ -1,6 +1,7 @@
 // __backend/src/4_api/v1/agents/mountAgentHttp.mjs
 
 import express from 'express';
+import { scopedSatellite } from './middlewares/satelliteBearerAuth.mjs';
 import nativeWire from "./wireFormats/native.mjs";
 import openaiWire from "./wireFormats/openaiChatCompletions.mjs";
 
@@ -64,6 +65,9 @@ function mountNative({ app, mountPath, agentId, orchestrator, wire, authMiddlewa
       const { input, context, messages, threadId } = wire.parseRequest(req);
       if (!input) return wire.respondError(res, new Error('input is required'));
       const merged = { ...mergeContext(context, contextExtractor, req), messages, threadId };
+      if (req.authIdentity?.membership && threadId) {
+        merged.threadId = JSON.stringify([req.householdId, agentId, req.authIdentity.membership.personId, threadId]);
+      }
       logger.info?.('agents.run.request', { agentId, inputLength: input.length });
       const result = await orchestrator.run(agentId, input, merged);
       wire.respondSync(res, result, { agentId });
@@ -78,6 +82,9 @@ function mountNative({ app, mountPath, agentId, orchestrator, wire, authMiddlewa
       const { input, context, messages, threadId } = wire.parseRequest(req);
       if (!input) return wire.respondError(res, new Error('input is required'));
       const merged = { ...mergeContext(context, contextExtractor, req), messages, threadId };
+      if (req.authIdentity?.membership && threadId) {
+        merged.threadId = JSON.stringify([req.householdId, agentId, req.authIdentity.membership.personId, threadId]);
+      }
       const iter = orchestrator.streamExecute(agentId, input, merged);
       await wire.respondStream(res, iter, { agentId, logger });
     } catch (err) {
@@ -91,6 +98,9 @@ function mountNative({ app, mountPath, agentId, orchestrator, wire, authMiddlewa
       const { input, context, messages, threadId } = wire.parseRequest(req);
       if (!input) return wire.respondError(res, new Error('input is required'));
       const merged = { ...mergeContext(context, contextExtractor, req), messages, threadId };
+      if (req.authIdentity?.membership && threadId) {
+        merged.threadId = JSON.stringify([req.householdId, agentId, req.authIdentity.membership.personId, threadId]);
+      }
       logger.info?.('agents.runBackground.request', { agentId });
       const { taskId } = await orchestrator.runInBackground(agentId, input, merged);
       res.status(202).json({ agentId, taskId, status: 'accepted' });
@@ -120,6 +130,12 @@ function mountOpenAI({ app, mountPath, agentId, orchestrator, wire, authMiddlewa
       return wire.respondError(res, new Error('messages required'), { isPreflight: true });
     }
     const merged = mergeContext(wireContext, contextExtractor, req);
+    const satellite = scopedSatellite(req);
+    if (satellite) {
+      // Never resolve a scoped service call to the default household adult.
+      merged.userId = 'satellite:' + satellite.id;
+      if (merged.conversationId != null) merged.conversationId = JSON.stringify([satellite.id, merged.conversationId]);
+    }
 
     if (wireContext.stream) {
       try {

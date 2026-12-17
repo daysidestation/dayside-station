@@ -35,14 +35,26 @@ it('Prove installed acceptance', async () => {
       }));
     }
   }
-  expect(result.recovery.exit).toBeGreaterThan(0);
+  expect(result.recovery).toMatchObject({ exit: 0, passed: true, revoked: true, replayDenied: true, bounded: true });
+  expect(result.scoped.repair).toMatchObject({ reset: 204, replay: 409, oldLogin: 401, passed: true });
+  expect(result.scoped.delivery).toEqual({ counts: [1, 0, 0], seen: [1] });
+  expect(result.scoped.steps.map(step => step.calendar)).toEqual([200, 503, 200]);
   expect(result.anonymous).toHaveLength(21);
   for (const { status } of result.anonymous) expect([401, 403, 404, 503]).toContain(status);
   expect(result.fixtures).toEqual({ passed: true, cases: {
     meal: 'passed', visitingChild: 'passed', recovery: 'passed', station: 'passed',
     delivery: 'passed', rollback: 'passed',
   } });
-  expect(result.unverified).toContain('bridge-parity');
+  expect(result.bridge).toMatchObject({ passed: true, steps: ['on', 'off', 'on'].map(mode => ({
+    mode, ownerStatus: 200, anonymousStatus: 401, passed: true,
+  })) });
+  expect(result.coverage).toMatchObject({ exit: 0, opaque: 0, unclassified: 0, pendingEnforcement: 0 });
+  expect(result.unverified).toEqual([]);
+  expect(result.scenariosPassed).toBe(true);
+  expect(result.scenarios).toEqual({
+    'meal-capture': true, 'shared-tv': true, 'visiting-child': true, 'idle-piano': true,
+    'sole-owner-repair': true, 'on-off-on': true, 'post-revocation-delivery': true, 'bridge-parity': true,
+  });
   expect(output).not.toMatch(/password_hash|secretDigest|dayside_station=|v1_[A-Za-z0-9_-]{43}/);
 }, 480000);
 

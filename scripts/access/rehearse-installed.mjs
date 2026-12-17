@@ -1,9 +1,15 @@
 #!/usr/bin/env node
+import { randomBytes } from 'node:crypto';
+import { configureMeal, prepareMeal } from './preflight/meal.mjs';
+import { prepareStations } from './preflight/stations.mjs';
+import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { install, withBackend } from './preflight/install.mjs';
+import { rehearseBridge } from './preflight/bridge.mjs';
+import { rehearseRecovery } from './preflight/recovery.mjs';
 import { fixtures } from './preflight/fixtures.mjs';
 import { probeBrowsers } from './preflight/browser.mjs';
 import { snapshotAccessData } from '../../tools/cli/_accessSnapshot.mjs';
@@ -27,7 +33,10 @@ function command(env, ...args) {
 
 async function installed() {
   if (existsSync('.env') || process.platform !== 'linux') throw new Error('Requires a clean Linux installation');
-  const env = await install(root);
+  const ownerPassword = randomBytes(32).toString('hex');
+  const env = await install(root, { ownerPassword });
+  configureMeal(env);
+  let runtime, claim;
   const cli = (...args) => command(env, 'tools/cli/identity-access.cli.mjs', ...args);
   const data = () => snapshotAccessData(env.DAYSIDE_DATA_PATH);
   const result = { promotion: 'blocked' };
@@ -38,10 +47,12 @@ async function installed() {
     return { revision, mode, ownerReady, releaseBuild };
   };
   await withBackend(env, cli, async preflight => {
-    const runtime = cli('surface-inventory').value;
+    runtime = cli('surface-inventory').value;
     writeFileSync(inventory, JSON.stringify(runtime));
     const coverage = command(env, 'scripts/access/check-surface-coverage.mjs', '--inventory', inventory, '--source-check');
     result.coverage = { exit: coverage.exit, mounted: runtime.mounted.length };
+    result.channels = Object.fromEntries(['http', 'spa', 'ws', 'cli', 'job', 'mqtt'].map(channel =>
+      [channel, runtime.mounted.filter(row => row.channel === channel).length]));
     for (const field of ['unclassified', 'pendingEnforcement', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
       'dataOperationsWithoutProjection', 'effectsWithoutTarget']) result.coverage[field] = coverage.value?.[field]?.length ?? null;
     // Report only declared policy IDs and aggregate counts, never captured
@@ -71,10 +82,7 @@ async function installed() {
     const after = await data();
     result.anonymousChangedEntries = before && after
       ? [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path)).length : null;
-    const bootstrap = cli('bootstrap-installation-owner', ...owner);
-    const recovery = cli('recover-owner', ...owner);
-    result.recovery = { bootstrapExit: bootstrap.exit, exit: recovery.exit, refusal: recovery.refusal,
-      dataAccessRefused: recovery.value?.canReadRecords === false };
+    result.recovery = await rehearseRecovery(env, cli, owner, secret => { claim = secret; });
     const initial = state();
     // This new installation starts in observation. A rollback must not create a grant.
     if (initial.mode !== 'observe') throw new Error('Unexpected existing policy');
@@ -87,17 +95,45 @@ async function installed() {
     result.restartVerified = result.importExit === 0 && result.afterRestart.ownerReady === true
       && JSON.stringify(result.afterRestart) === JSON.stringify(result.beforeRestart);
   });
-  // These need an authorized, verified baseline. Anonymous refusals cannot satisfy them.
-  result.unverified = ['meal-capture', 'shared-tv', 'visiting-child', 'idle-piano', 'sole-owner-repair',
-    'on-off-on', 'post-revocation-delivery', 'bridge-parity'];
+  result.bridge = await rehearseBridge();
+  // Only the disposable installation may publish a synthetic baseline. The
+  // observation and production readiness checks above remain independent.
+  if (result.coverage.exit === 0 && result.restartVerified && result.recovery.passed) {
+    prepareScoped(env, runtime, result.build);
+    const meal = await prepareMeal(env);
+    const stations = await prepareStations(env);
+    env.NODE_OPTIONS += ' --import=./scripts/access/preflight/publisher.mjs';
+    await withBackend(env, cli, async (_, server) => {
+      result.scoped = await exerciseScoped(env, server, ownerPassword, claim);
+      result.stations = await stations();
+      result.meal = await meal();
+    });
+  }
+  const { bridge, scoped, stations } = result;
+  const scenarios = {
+    'meal-capture': result.meal,
+    'shared-tv': stations?.['shared-tv'],
+    'visiting-child': stations?.['visiting-child'],
+    'idle-piano': stations?.['idle-piano'],
+    'sole-owner-repair': result.recovery.passed && scoped?.repair.passed,
+    'on-off-on': bridge.passed && scoped?.switchVerified,
+    'post-revocation-delivery': stations?.['station-revoked'] && scoped?.revocationVerified,
+    'bridge-parity': bridge.workload.passed && scoped?.workload?.passed
+      && bridge.workload.requests === scoped.workload.requests && bridge.workload.allowed === scoped.workload.allowed,
+  };
+  result.unverified = Object.keys(scenarios).filter(key => scenarios[key] !== true);
+  result.scenarios = Object.fromEntries(Object.keys(scenarios).map(key => [key, scenarios[key] === true]));
   return result;
 }
 
 try {
   const result = await installed();
   result.fixtures = fixtures(root);
+  result.scenariosPassed = result.coverage.exit === 0 && !result.unverified.length && result.fixtures.passed
+    && result.anonymousChangedEntries === 0 && result.restartVerified;
   console.log(JSON.stringify(result, null, 2));
-  process.exitCode = 2;
+  // The synthetic environment has no seven-day observation history.
+  process.exitCode = process.argv[2] === '--verify-scenarios' && result.scenariosPassed ? 0 : 2;
 } catch {
   console.log(JSON.stringify({ promotion: 'blocked', error: 'incomplete_installed_rehearsal' }));
   process.exitCode = 1;

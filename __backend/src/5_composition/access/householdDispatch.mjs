@@ -1,0 +1,30 @@
+// Legacy household writes maintain the profile/roster mirror. They cannot
+// appoint owners, create IAM memberships or reactivate removed accounts.
+const profileFields = new Set(['display_name', 'group', 'group_label']);
+const fields = (body, allowed) => body && typeof body === 'object' && !Array.isArray(body)
+  && Object.entries(body).every(([k, v]) => allowed.has(k) && typeof v === 'string');
+
+export function householdTargetAllowed(req, policy, directory, primary) {
+  const live = key => {
+    if (typeof key !== 'string' || !key) return false;
+    const row = directory.storageOwner(primary, key);
+    return row?.householdId === primary && row.storageKey === key && row.active === true;
+  };
+  if (policy.id === 'arcade.issue.write') {
+    const issuer = req.authIdentity?.membership?.storageKey;
+    return live(req.body?.userId) && live(issuer) && (!req.body.by || req.body.by === issuer);
+  }
+  if (policy.id === 'admin.roster.write') return fields(req.body, new Set(['name']));
+  if (!policy.id.startsWith('admin.profile.')) return true;
+  if (req.method === 'POST') return fields(req.body, new Set([...profileFields, 'username'])) && live(req.body.username);
+  const key = req.params.username;
+  if (req.method === 'DELETE') {
+    const matches = directory.snapshot(primary)?.members?.filter(m => m.storageKey === key);
+    return matches?.length === 1 && matches[0].householdId === primary && matches[0].active === false;
+  }
+  return live(key) && (req.method !== 'PUT' || fields(req.body, profileFields));
+}
+
+export function agendaOwner(req) {
+  return req.authIdentity?.membership?.storageKey;
+}

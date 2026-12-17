@@ -52,7 +52,7 @@ const system = new Map([
 const specialized = new Map([
   ['device', device],
   ['client-log', service], ['notifications', service], ['homebot', service],
-  ['home-assistant', service], ['feedback', browser], ['prewarm', service],
+  ['home-assistant', service], ['prewarm', service],
   ['homeline', room], ['participant-launches', room], ['state-gates', room],
   ['approvals', room], ['supervision', room], ['piano-games', room],
   ['school', room], ['fitness', room], ['arcade-game-sessions', room], ['arcade-bluetooth', room],
@@ -88,6 +88,23 @@ const schoolRecords = new Set([
   'continuation-code', 'flags', 'learner', 'learning-probes', 'milestones', 'progress', 'progress-report',
   'quiz-requests', 'remediation', 'report', 'report-card', 'retake-requests', 'review', 'sessions', 'transcript', 'users',
 ]);
+// Household consoles expose whole rosters and shared equipment. Each route
+// needs its own account grant. Personal reads keep their subject checks.
+const sharedFitness = new Map([
+  ['GET sessions/dates', 'session-dates'], ['GET sessions', 'sessions'],
+  ['GET sessions/episode-history', 'episode-history'], ['GET resumable', 'resumable'],
+  ['GET cycle-races', 'races'], ['GET cycle-races/:raceId', 'race'],
+  ['GET cycle-races/ladder', 'ladder'], ['GET cycle-races/rival-pool', 'rivals'],
+  ['POST cycle-races', 'race'], ['DELETE sessions/:sessionId', 'delete-session'],
+  ['POST sessions/:sessionId/end', 'end-session'], ['POST sessions/:sessionId/timelapse', 'timelapse'],
+  ['POST sessions/merge', 'merge'], ['POST live-session/claim', 'claim'],
+  ['DELETE live-session', 'release'], ['POST session_lock', 'lock'],
+  ['DELETE session_lock', 'unlock'], ['GET session_lock/:sessionId', 'lock'],
+  ['POST save_session', 'save'], ['POST sessions/:sessionId/strength', 'strength'],
+  ['POST save_screenshot', 'screenshot'], ['POST voice_memo', 'memo'],
+  ['GET voice_memo/artifacts', 'artifacts'], ['POST voice_memo/artifacts/:ref/retry', 'retry'],
+  ['GET playback-budgets', 'budgets'], ['POST playback-budgets/observe', 'observe'],
+]);
 const fitnessRecords = new Set([
   'activity', 'cycle-races', 'live-session', 'playback-budgets', 'receipt', 'resumable', 'save_screenshot',
   'save_session', 'school-attempts', 'session_lock', 'sessions', 'voice_memo',
@@ -114,8 +131,11 @@ export function policyForHttp(method, path) {
   if (!path.startsWith('/api/v1/')) return null;
   const [, , , family, group, route, detail] = path.split('/');
 
+  if (method === 'POST' && ['piano', 'fitness', 'school'].includes(family) && path === '/api/v1/' + family + '/activity') {
+    return policy(family, 'command', { action: family + '.station-activity', credential: device, delegated: true });
+  }
   if (family === 'admin') {
-    if (group === 'health-coach') return policy(group, kind, { scope: 'person', delegated: true });
+    if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
     if (group === 'access') {
       const scope = route === 'workloads' ? 'system' : 'household';
       return policy('access', kind, { action: route === 'workloads' ? 'installation.workloads' : 'access.policy',
@@ -123,6 +143,21 @@ export function policyForHttp(method, path) {
     }
     if (installationAdmin.has(group)) {
       return policy(group, kind, { action: `installation.${group}`, scope: 'system' });
+    }
+    // These endpoints operate on the installation's configured fleet. Keep
+    // remote control separate from device list and configuration grants.
+    if (group === 'household' && route === 'devices') {
+      const consoleRoute = path.startsWith('/api/v1/admin/household/devices/:deviceId/console/');
+      return policy('household', kind, {
+        action: consoleRoute ? 'installation.console' : 'installation.devices', scope: 'system',
+      });
+    }
+    if (group === 'household' && route === 'shutdown' && detail === 'status' && read) {
+      return policy('household', kind, { action: 'admin.shutdown', authority: 'admin' });
+    }
+    if (group === 'household' && (!route || route === 'members')) {
+      return policy('household', kind, { action: route ? 'admin.profile' : 'admin.roster',
+        authority: read ? 'admin' : 'owner' });
     }
     if (householdAdmin.has(group)) {
       return policy(group, kind, { action: `admin.${group}`, authority: 'admin', delegated: group === 'household' });
@@ -135,6 +170,7 @@ export function policyForHttp(method, path) {
     if (homeEffects.has(area) || (group === 'ha' && route === 'call' && method === 'POST')) {
       return policy('home', 'command', { id: 'home.control' });
     }
+    if (read && area === 'photo') return policy('home', 'command', { action: 'home.gallery', authority: 'admin' });
     if (read && homePersonal.has(area)) return policy('home', 'data', { action: 'home.personal', scope: 'person', delegated: true });
     if (read && homeData.has(area)) return policy('home', kind);
     return null;
@@ -160,15 +196,44 @@ export function policyForHttp(method, path) {
   if (family === 'home-assistant' && group === 'admin') {
     return policy(family, kind, { action: 'admin.home-assistant', authority: 'admin', delegated: true });
   }
+  if (family === 'location' && group === 'places') {
+    return policy(family, kind, { action: 'location.places', ...(read && { credential: room, delegated: true }) });
+  }
+  if (family === 'piano') {
+    if (read && (path === '/api/v1/piano/users' || path === '/api/v1/piano/compositions/shared')) {
+      return policy(family, kind, { action: 'piano.shared' });
+    }
+    if (/^\/api\/v1\/piano\/producer\/(loops|crate|songs)(\/:id)?$/.test(path)) {
+      // The pool is shared. Creating a record also attributes its author.
+      if (method === 'POST') return policy(family, kind, { action: 'piano.author', scope: 'person', delegated: true });
+      return policy(family, kind, { action: 'piano.pool', authority: read ? null : 'admin' });
+    }
+    if (read && ['activity/recent', 'activity/desk', 'courses/progress'].includes(path.slice('/api/v1/piano/'.length))) {
+      return policy(family, kind, { action: 'piano.roster-progress', authority: 'admin' });
+    }
+    if (method === 'POST' && group === 'users' && (path.endsWith('/game-budget/credits')
+        || path.endsWith('/school-piano-challenges/:descriptorId/completion'))) {
+      return policy(family, kind, { action: 'piano.assessment', scope: 'person', delegated: true });
+    }
+  }
   if (family === 'piano' && (group === 'users' || group === 'producer' || group === 'compositions')) {
     return policy(family, kind, { action: 'piano.personal', scope: 'person', delegated: true });
   }
+  if (family === 'calendar' && group === 'events' && read) return policy(family, 'data');
   if (family === 'arcade-game-sessions' && group === 'grants') {
+    if (method === 'POST' && !route) return policy(family, 'command', { action: 'arcade.issue', authority: 'admin' });
     return policy(family, kind, { action: 'arcade.grants', scope: 'person', delegated: true });
   }
   if (family === 'school') {
+    const ladder = ['card-ladder', 'word-ladder'].includes(group);
     const staff = schoolStaff.has(group)
-      || (['card-ladder', 'word-ladder'].includes(group) && route === 'admin')
+      || (ladder && ['admin', 'fold'].includes(route))
+      || (group === 'quiz-requests' && (read || route === 'dismiss'))
+      || (group === 'progress' && route === 'options')
+      || (['milestones', 'attestations'].includes(group) && !read)
+      // A proof render can include the answer key. Rendering a card
+      // can also allocate a learner's sheet.
+      || (group === 'print' && ['render', '*id'].includes(route))
       || (['language', 'sentence-ladder'].includes(group) && route === 'teacher')
       || (group === 'attempts' && route === 'regrade')
       || (group === 'report-card' && route === 'close')
@@ -176,13 +241,81 @@ export function policyForHttp(method, path) {
       || (group === 'print' && (route === 'pending' || ['approve', 'deny'].includes(detail)));
     if (staff) return policy(family, kind, { action: 'school.teacher', authority: 'admin', delegated: true });
 
+    // These handlers serve shared curriculum, with no learner lookup.
+    if (read && (path === '/api/v1/school/certification'
+      || (ladder && route === 'stage' && !detail)
+      || path === '/api/v1/school/flashcards' || path === '/api/v1/school/flashcards/:deckId'
+      || path === '/api/v1/school/flashcards/assets/*assetId'
+      || path === '/api/v1/school/print/printables'
+      || path === '/api/v1/school/print/printables/:printableId/preview')) {
+      return policy(family, kind, { action: 'school.curriculum', credential: room });
+    }
     const participant = schoolRecords.has(group)
       || ['card-ladder', 'word-ladder', 'flashcards', 'print'].includes(group)
       || ['users', 'recordings'].includes(route);
     if (participant) return policy(family, kind, { action: 'school.participant', scope: 'person', credential: room, delegated: true });
   }
+  if (family === 'agents') {
+    if (read && (!group || (group === ':agentId' && route === 'assignments' && !detail))) {
+      return policy(family, kind, { action: route ? 'agents.assignments' : 'agents.list', authority: 'admin' });
+    }
+    if (['echo', 'health-coach', 'lifeplan-guide'].includes(group)
+        && ['run', 'run-stream', 'run-background'].includes(route) && !detail && method === 'POST') {
+      return policy(family, kind, { action: 'agents.' + group + '.' + route, scope: 'person', delegated: true });
+    }
+    if (path === '/api/v1/agents/:agentId/assignments/:assignmentId/run' && method === 'POST') {
+      return policy(family, kind, { action: 'agents.assignment', scope: 'person', authority: 'admin', delegated: true });
+    }
+    if (group === ':agentId' && route === 'memory') {
+      return policy(family, kind, { action: 'agents.memory', scope: 'person', authority: 'admin', delegated: true });
+    }
+  }
+  if (family === 'ai') {
+    if (['/api/v1/ai/metrics', '/api/v1/ai/metrics/reset'].includes(path)) {
+      return policy(family, kind, { action: 'ai.metrics', scope: 'system' });
+    }
+    if (read && !group) return policy(family, kind, { action: 'ai.status' });
+    if (method === 'POST' && ['/api/v1/ai/chat', '/api/v1/ai/chat/json', '/api/v1/ai/chat/vision',
+        '/api/v1/ai/transcribe', '/api/v1/ai/embed'].includes(path)) {
+      return policy(family, kind, { action: 'ai.' + (route || group) });
+    }
+  }
+  if (family === 'economy' && group === 'users' && route === ':userId' && method === 'POST'
+      && ['adjust', 'deposit', 'earn'].includes(detail) && path.endsWith('/' + detail)) {
+    return policy(family, kind, { action: 'economy.issuer.' + detail, authority: 'admin' });
+  }
+  if (family === 'earnings' && read) {
+    if (group === 'rules' && !route) return policy(family, kind, { action: 'earnings.rules' });
+    if (['preview', 'standings', 'gems'].includes(group) && !route) {
+      return policy(family, kind, { action: 'earnings.roster.' + group, authority: 'admin' });
+    }
+    if (group === 'workout' && route === ':sessionId' && (!detail || detail === 'paid')) {
+      return policy(family, kind, { action: detail ? 'earnings.paid' : 'earnings.workout', authority: 'admin' });
+    }
+  }
+  if (family === 'economy' && group === 'market') {
+    if (route === 'people' && !detail && read) return policy(family, kind, { action: 'economy.market.roster' });
+    if (route === 'status' && read) return policy(family, kind, { action: 'economy.market.status' });
+    if (route === 'integrity' && read) return policy(family, kind, { action: 'economy.market.integrity', authority: 'admin' });
+    if (route === 'parent' && ['overview', 'approvals', 'redeem', 'cash-in', 'free-grant', 'switches',
+      'reverse', 'reprint', 'grants', 'migration'].includes(detail)) {
+      return policy(family, kind, { action: 'economy.market.parent.' + detail, authority: 'admin' });
+    }
+  }
+  if (path === '/api/v1/prewarm/:token' && method === 'GET') {
+    return policy('prewarm', 'command', { id: 'prewarm.redeem', credential: service, delegated: true });
+  }
   if (family === 'fitness') {
-    if (group === 'provider' && route === 'webhook') {
+    const endpoint = sharedFitness.get((read ? 'GET' : method) + ' ' + path.slice('/api/v1/fitness/'.length));
+    if (endpoint) return policy(family, kind, { action: 'fitness.shared.' + endpoint, authority: 'admin' });
+    if (method === 'POST' && /^skyline-(invaders|glider)$/.test(group)
+        && path.endsWith('/progress/:riderId/unlock')) {
+      return policy(family, kind, { action: 'fitness.unlock.' + group, authority: 'admin' });
+    }
+    if (path === '/api/v1/fitness/provider/webhook' && method === 'POST') {
+      return policy(family, kind, { id: 'fitness.webhook', credential: service, delegated: true });
+    }
+    if (path === '/api/v1/fitness/provider/webhook' && read) {
       return policy(family, kind, { action: 'fitness.provider', scope: 'system', credential: service, delegated: true });
     }
     if (fitnessOperations.has(group)) {
@@ -215,11 +348,52 @@ export function policyForHttp(method, path) {
   if (family === 'device-trust') {
     return policy(family, kind, { action: 'device.trust', credential: device, delegated: true });
   }
+  if (method === 'OPTIONS' && /^\/api\/v1\/(nutribot\/(voice|text|photo|upc|image)|journalist\/(voice|text|memo))$/.test(path)) {
+    // Refusal-only CORS preflights never invoke a bot or parse a payload.
+    return policy('platform', 'data', { id: 'platform.input-preflight', scope: 'system', credential: open, delegated: true });
+  }
+  if (family === 'measures' && group === 'weekly' && read) {
+    return policy(family, kind, { action: 'measures.roster', authority: 'admin' });
+  }
+  if (method === 'POST' && path === '/api/v1/nutribot/webhook') {
+    return policy('nutrition', 'command', { action: 'nutrition.telegram', credential: service, delegated: true });
+  }
+  if (family === 'nutribot' && group === 'health' && read) return policy('nutrition', kind, { action: 'nutrition.status' });
+  if (family === 'nutribot' && ['report', 'report.png'].includes(group) && read) {
+    return policy('nutrition', kind, { action: 'nutrition.report', scope: 'person', delegated: true });
+  }
+  if ((family === 'nutribot' && ['voice', 'text', 'photo', 'upc', 'image'].includes(group))
+      || (family === 'journalist' && group === 'text')) {
+    // Even legacy GET inputs record meals and may call paid models.
+    const credential = { ...room, surfaces: ['browser', 'service'] };
+    return policy(family === 'nutribot' ? 'nutrition' : 'journalist', 'command', {
+      action: family === 'nutribot' ? 'nutrition.intake' : 'journalist.quick',
+      scope: 'person', credential, delegated: true,
+    });
+  }
   if (family === 'feed' && group === 'data' && route === 'export' && read) {
     return policy(family, 'data', { id: 'feed.export', scope: 'person', delegated: true });
   }
-  if (family === 'gratitude' && (group === 'print' || (group === 'card' && route?.startsWith('print')))) {
-    return policy(family, 'command', { action: 'gratitude.print', scope: 'person', delegated: true });
+  if (family === 'gratitude') {
+    if (group === 'card' && route?.startsWith('print')) return policy(family, 'command', { action: 'gratitude.print' });
+    if (group === 'new') return policy(family, 'command', { action: 'gratitude.publish' });
+    if (group === 'snapshot' || method === 'DELETE' || group === 'print') {
+      return policy(family, kind, { action: 'gratitude.manage', authority: 'admin' });
+    }
+    if (['bootstrap', 'users', 'options', 'discarded', 'card'].includes(group) || (group === 'selections' && read)) {
+      return policy(family, kind, { action: 'gratitude.board' });
+    }
+  }
+  if (family === 'emulator') {
+    if (group === 'effects' && method === 'POST') {
+      return policy(family, kind, { action: 'emulator.effect', credential: device, delegated: true });
+    }
+    if (group === 'bt' || group === 'saves' || group === 'effects') {
+      return policy(family, kind, { action: 'emulator.manage', authority: 'admin' });
+    }
+    if (read && ['engine', 'handheld', 'input', 'rom', 'logo', 'art'].includes(group)) {
+      return policy(family, kind, { action: 'emulator.catalog' });
+    }
   }
   if (family === 'piano' && (group === 'activity' || (group === 'courses' && route === 'progress'))) {
     return policy(family, kind, { action: 'piano.personal', scope: 'person', credential: room, delegated: true });
@@ -244,6 +418,11 @@ export function policyForHttp(method, path) {
     return policy('scheduler', 'command', { action: 'installation.scheduler', scope: 'system' });
   }
 
+  // Feedback audio and logs are stored installation-wide.
+  if (family === 'feedback') {
+    if (!group && method === 'POST') return policy(family, kind, { action: 'feedback.submit' });
+    return policy(family, kind, { action: 'installation.feedback', scope: 'system' });
+  }
   if (family === 'printer' && group?.startsWith('feed-button')) {
     return policy(family, 'command');
   }

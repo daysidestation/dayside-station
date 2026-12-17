@@ -202,9 +202,10 @@ export function createHomeAutomationRouter(config) {
    */
   router.get('/events', asyncHandler(async (req, res) => {
     if (eventAggregationService) {
-      const events = eventAggregationService.getUpcomingEvents();
+      const events = eventAggregationService.getUpcomingEvents(req.accessData?.subjectPersonId ? req.authIdentity.membership.storageKey : undefined);
       return res.json(events);
     }
+    if (req.accessData?.subjectPersonId) return res.sendStatus(503);
     const outcome = homeAutomationService.getEvents();
     if (outcome.kind === 'unavailable') {
       return res.status(503).json({ error: 'Event data not configured' });
@@ -227,7 +228,7 @@ export function createHomeAutomationRouter(config) {
       return res.status(503).json({ error: 'Event aggregation not configured' });
     }
     const limit = Math.min(Number(req.query.limit) || 8, 20);
-    const events = eventAggregationService.getCalendarAgenda({ limit });
+    const events = eventAggregationService.getCalendarAgenda({ limit, ...(req.accessData?.subjectPersonId && { username: req.authIdentity.membership.storageKey }) });
 
     logger.info?.('home.calendar.served', { count: events.length });
     res.json({ events });
@@ -243,7 +244,7 @@ export function createHomeAutomationRouter(config) {
     }
     const limit = Math.min(Number(req.query.limit) || 8, 20);
 
-    const items = eventAggregationService.getTodoAgenda({ limit });
+    const items = eventAggregationService.getTodoAgenda({ limit, ...(req.accessData?.subjectPersonId && { username: req.authIdentity.membership.storageKey }) });
 
     logger.info?.('home.todos.served', { count: items.length });
     res.json({ items });

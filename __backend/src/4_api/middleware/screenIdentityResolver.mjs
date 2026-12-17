@@ -61,7 +61,20 @@ const stationRequests = new WeakMap();
 export function admittedStationRequest(req) {
   const admission = stationRequests.get(req);
   return !!admission && admission.screen === req.screen && admission.method === req.method
-    && admission.url === req.originalUrl && admission.householdId === req.householdId;
+    && admission.url === req.originalUrl && admission.householdId === req.householdId
+    && admission.target === req.baseUrl + req.url;
+}
+
+// A station cookie may be revoked between ingress and a mounted handler.
+// Check the exact action and effective path, including rewrites where Express
+// retains originalUrl, then read the current grant before dispatch.
+export async function currentStationRequest(req, action) {
+  const admission = stationRequests.get(req);
+  if (!action || !admittedStationRequest(req) || req.authIdentity || req.user ||
+      admission.action !== action || !admission.current) return false;
+  try {
+    return await admission.current() && admittedStationRequest(req) && !req.authIdentity && !req.user;
+  } catch { return false; }
 }
 
 // The station host is dedicated. Even a valid person cookie cannot widen its API.
@@ -75,9 +88,23 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     const cookies = (req.get('Cookie') ?? '').split(';').map(s => s.trim())
       .filter(s => s.startsWith('__Host-dayside_station='));
     const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
-    const admit = () => {
+    let station;
+    const admit = (action = null) => {
       if (dedicated && req.screen) {
-        stationRequests.set(req, { screen: req.screen, method: req.method, url: req.originalUrl, householdId });
+        const screen = Object.freeze(req.screen);
+        const { id, credentialId, version } = station;
+        const current = async () => {
+          const latest = await registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
+          if (!latest || latest.kind !== 'device' || latest.id !== id || latest.householdId !== householdId
+              || latest.credentialId !== credentialId || latest.version !== version || !scopedAuth.routes.enabledFor(req)) return false;
+          if (action === 'supervision.read' || action === 'supervision.write') return Boolean(credentialId);
+          const type = screen.sharedLayout ? 'screen' : 'app';
+          const target = screen.sharedLayout ? id : screen.appId;
+          return latest.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
+            && g.effect !== 'deny' && g.resource.type === type && g.resource.id === target);
+        };
+        stationRequests.set(req, { screen, action, method: req.method, url: req.originalUrl,
+          householdId, current, target: req.baseUrl + req.url });
       }
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
       return next();
@@ -87,7 +114,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if (!dedicated || !req.secure || !scopedAuth.routes.enabledFor(req)
         || (req.get('Origin') && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
       if (cookies.length !== 1) return res.sendStatus(401);
-      const station = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
+      station = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
       if (!station || station.kind !== 'device' || station.householdId !== householdId) return res.sendStatus(401);
       if (req.user || req.authIdentity) return res.sendStatus(403);
       const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
@@ -126,6 +153,20 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         return admit();
       }
       if (householdId === installationHousehold) {
+        const effect = /^\/emulator\/effects\/([A-Za-z0-9._-]+)$/.exec(req.path)?.[1];
+        if (effect && req.method === 'POST') {
+          const authorized = principal => principal?.kind === 'device' && principal.id === station.id
+            && principal.householdId === householdId
+            && principal.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
+              && g.resource.type === 'app' && g.resource.id === 'emulator')
+            && principal.grants.some(g => g.action === 'emulator.effect.write' && g.scope === 'resource'
+              && g.resource.type === 'effect' && g.resource.id === effect);
+          if (req.get('Origin') !== stationOrigin || !authorized(station)) return res.sendStatus(403);
+          req.screen = { id: station.id, householdId, appId: 'emulator' };
+          req.currentEmulatorStation = async () => req.params.effectId === effect
+            && authorized(await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId));
+          return admit();
+        }
         if (granted('media') && ['GET', 'HEAD'].includes(req.method) && req.path.startsWith('/proxy/')) {
           req.screen = { id: station.id, householdId, appId: 'media' };
           req.currentMediaStation = async () => {
@@ -134,7 +175,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
               && latest.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
                 && g.resource.type === 'app' && g.resource.id === 'media');
           };
-          return admit();
+          return admit('proxy.read');
         }
         const device = '/device/' + station.id;
         const operation = req.method + ' ' + req.path;
@@ -146,16 +187,17 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         const sameOrigin = req.get('Origin') === stationOrigin || (power && req.get('Sec-Fetch-Site') === 'same-origin');
         if (granted('piano') && (read || ((power || release) && sameOrigin))) {
           req.screen = { id: station.id, householdId, appId: 'piano', pianoDevice: true };
-          return admit();
+          return admit(power || release ? 'device.control.write' :
+            req.path === device ? 'device.read' : 'device.control.read');
         }
         if (granted('party-games') && /^GET \/gaming\/environments\/party-games\/(profile|catalog)$/.test(operation)) {
           req.screen = { id: station.id, householdId, appId: 'party-games' };
-          return admit();
+          return admit('gaming.read');
         }
         if (['GET /supervision/bootstrap', 'GET /supervision/access'].includes(operation)
             || (operation === 'POST /supervision/consumer-ack' && sameOrigin)) {
           req.screen = { id: station.id, householdId, stationCredential: station.credentialId };
-          return admit();
+          return admit(req.method === 'GET' ? 'supervision.read' : 'supervision.write');
         }
       }
       if (req.method !== 'GET') return res.sendStatus(403);
@@ -164,17 +206,23 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
           && station.grants.some(g => g.scope === 'resource' && g.action === 'room.view'
             && g.resource.type === 'screen' && g.resource.id === station.id)) {
         req.screen = { id: station.id, householdId, sharedLayout: true };
-        return admit();
+        return admit('screens.read');
       }
       const match = /^\/screens\/([\w-]+)\/apps\/([\w-]+)$/.exec(req.path);
       const appId = req.path === '/piano/display-config' ? 'piano' : match?.[2];
       if (!appId || (match && match[1] !== station.id)
           || !granted(appId)) return res.sendStatus(403);
       req.screen = { id: station.id, householdId, appId };
-      return admit();
+      return admit(match ? 'screens.read' : 'piano.read');
     }
 
     if (!scopedAuth.routes.enabledFor(req)) return next();
+    // Camera service events use the installed per-camera workload guard.
+    // Other camera paths still require a browser session and room grant.
+    if (req.method === 'POST' && /^\/camera\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/event$/.test(req.path)
+        && householdId === installationHousehold && !req.authIdentity && !req.screen
+        && typeof scopedAuth.inheritedAdmission === 'function'
+        && typeof req.verifyWorkload === 'function' && /^Bearer \S+$/i.test(req.get('Authorization') ?? '')) return next();
     const prefix = req.path.split('/')[1].toLowerCase();
     if (!['camera', 'home', 'home-automation', 'home-dashboard', 'screens', 'piano'].includes(prefix)) return next();
     res.set('Cache-Control', 'private, no-store');

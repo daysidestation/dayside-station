@@ -15,6 +15,9 @@ export function createOperatorRouter({ authority, extractProof }) {
   router.get('/stale-grants', async (req, res) => {
     res.json(await authority.staleGrants(extractProof(req)));
   });
+  router.post('/authorize-cli', async (req, res) => {
+    res.json(await authority.authorizeCli(req.body, extractProof(req)));
+  });
   router.get('/surface-inventory', async (req, res) => {
     res.json(await authority.surfaceInventory(extractProof(req)));
   });

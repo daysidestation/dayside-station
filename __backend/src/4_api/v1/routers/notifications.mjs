@@ -15,6 +15,7 @@
  *   BIOMETRIC_REQUIRED, MESSAGE_REQUIRED, REQUEST_EXPIRED, ...); 502 ACTION_FAILED when
  *   the owning app threw.
  */
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { Router } from 'express';
 import express from 'express';
 
@@ -85,5 +86,8 @@ export function createNotificationsRouter({ respondToNotificationAction, logger 
     }
   });
 
+  if (respondToNotificationAction?.requiresDeviceProof === true) {
+    recordEmbeddedAuthority(router, 'notifications', ['post /actions']);
+  }
   return router;
 }

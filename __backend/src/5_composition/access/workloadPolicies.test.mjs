@@ -25,9 +25,12 @@ describe('installed workload policies', () => {
     expect(pending).toContain(find('dscli memory write'));
     expect(find('dscli health periods').inheritedPolicy.kind).toBe('command');
     expect(installed.every(row => row.surfaceId === 'unattributed-cli')).toBe(true);
+    const scoped = new ActionCatalog();
+    expect(registerWorkloadPolicies(scoped, installed, { scopedCli: true }).pending).toEqual([]);
+    expect(scoped.surfaces()).toHaveLength(48);
   });
 
-  it('requires installed delegated dispatch and leaves ambient and unknown jobs outside the catalog', () => {
+  it('requires installed delegated dispatch and leaves unknown jobs outside the catalog', () => {
     const { mounted: installed } = inspectRuntimeJobs({
       store: { loadedJobIds: () => ['school:retention-sweep', 'new-job'] },
       agents: { list: () => ['health-coach:daily-dashboard'] },
@@ -40,7 +43,8 @@ describe('installed workload policies', () => {
     expect(catalog.surfaces()).toEqual([]);
 
     const result = registerWorkloadPolicies(catalog, installed, { delegatedJobs: true });
-    expect(result.pending.map(row => row.operation)).toEqual(['ambient-tv']);
+    expect(result.pending).toEqual([]);
+    expect(catalog.surface(result.mounted[3])).toMatchObject({ action: 'job.run', effectTarget: 'job.ambient-tv' });
     expect(result.mounted[1]).toBe(installed[1]);
     expect(catalog.surface(result.mounted[0])).toMatchObject({
       action: 'job.run', effectTarget: 'job.school.retention-sweep',

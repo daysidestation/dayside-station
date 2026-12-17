@@ -36,9 +36,9 @@ export async function readBuxferCredsDirect({ env = process.env, openSecretsFn =
   return { email: auth.email, password: auth.password };
 }
 
-export async function createFinanceAccess({ getConfigService, getHttpClient }) {
+export async function createFinanceAccess({ getConfigService, getHttpClient, householdId }) {
     const cfg = await getConfigService();
-    const auth = cfg.getHouseholdAuth('buxfer');
+    const auth = cfg.getHouseholdAuth('buxfer', householdId);
     if (!auth?.email || !auth?.password) {
       throw new Error('Buxfer credentials missing (the household `buxfer` credential requires email + password).');
     }

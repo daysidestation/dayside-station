@@ -49,6 +49,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  * - GET  /api/fitness/exercises/taxonomy - Facet rails: groups, muscles, equipment
  * - GET  /api/fitness/exercises/:slug - One full exercise, 404 if unknown
  */
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { toListItem } from "../../../../../__capabilities/content-catalog/server/api/list.mjs";
@@ -310,6 +311,10 @@ export function createFitnessRouter(config) {
   router.get('/skyline-glider/runs/:runId', asyncHandler(async (req, res) => {
     if (!skylineGliderRuns) return res.status(503).json({ error: 'Skyline Glider runs unavailable' });
     const record = await skylineGliderRuns.get(req.params.runId, req.query.household || defaultHouseholdId);
+    if (req.authIdentity?.membership && (!record?.rider?.user_id ||
+        record.rider.user_id !== req.authIdentity.membership.storageKey)) {
+      return res.status(404).json({ error: 'run not found' });
+    }
     return record ? res.json({ record }) : res.status(404).json({ error: 'run not found' });
   }));
 
@@ -403,6 +408,10 @@ export function createFitnessRouter(config) {
   router.get('/skyline-invaders/runs/:runId', asyncHandler(async (req, res) => {
     if (!skylineInvadersRuns) return res.status(503).json({ error: 'Skyline Invaders runs unavailable' });
     const record = await skylineInvadersRuns.get(req.params.runId, req.query.household || defaultHouseholdId);
+    if (req.authIdentity?.membership && (!record?.rider?.user_id ||
+        record.rider.user_id !== req.authIdentity.membership.storageKey)) {
+      return res.status(404).json({ error: 'run not found' });
+    }
     return record ? res.json({ record }) : res.status(404).json({ error: 'run not found' });
   }));
 
@@ -504,7 +513,10 @@ export function createFitnessRouter(config) {
   router.get('/school-attempts/:workSessionId/plan', asyncHandler(async (req, res) => {
     if (!fitnessSchoolCourseService) return res.status(503).json({ error: 'School Fitness courses unavailable' });
     const record = await fitnessSchoolCourseService.get(req.params.workSessionId, req.query.household || defaultHouseholdId);
-    if (!record) return res.status(404).json({ error: 'School Fitness attempt not found' });
+    if (!record || (req.authIdentity?.membership && (!record.learnerId ||
+        record.learnerId !== req.authIdentity.membership.storageKey))) {
+      return res.status(404).json({ error: 'School Fitness attempt not found' });
+    }
     return res.json(record);
   }));
 
@@ -604,6 +616,16 @@ export function createFitnessRouter(config) {
   /**
    * GET /api/fitness/sessions/:sessionId - Get session detail
    */
+  // Session detail and printed receipts contain the whole roster. A personal
+  // grant can release a solo workout only, never another rider's measurements.
+  const soloSession = (req, session) => {
+    const key = req.authIdentity?.membership?.storageKey;
+    const users = Object.keys(session?.participants ?? {});
+    return !!key && users.length === 1 && users[0] === key;
+  };
+  const canViewSession = async (req, sessionId) => !req.authIdentity?.membership ||
+    soloSession(req, await sessionService.getSession(sessionId, req.householdId));
+
   router.get('/sessions/:sessionId', asyncHandler(async (req, res) => {
     const { sessionId } = req.params;
     const { household } = req.query;
@@ -612,6 +634,9 @@ export function createFitnessRouter(config) {
     }
     const result = await fitnessSessionOperations.detail(sessionId, household);
     if (result.kind === 'not_found') return res.status(404).json({ error: 'Session not found' });
+    if (req.authIdentity?.membership && (result.kind === 'group' || !soloSession(req, result.session))) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
     if (result.kind === 'group') return res.json({ session: result.session });
     const json = serializeSession(result.session);
     if (Array.isArray(result.activities) && result.activities.length) json.activities = result.activities;
@@ -825,6 +850,7 @@ export function createFitnessRouter(config) {
       return res.status(501).json({ error: 'Receipt renderer not configured' });
     }
     const { sessionId } = req.params;
+    if (!await canViewSession(req, sessionId)) return res.status(404).json({ error: 'Session not found' });
     if (!sessionId) {
       return res.status(400).json({ error: 'sessionId is required' });
     }
@@ -848,6 +874,7 @@ export function createFitnessRouter(config) {
       return res.status(501).json({ error: 'Receipt renderer not configured' });
     }
     const { sessionId } = req.params;
+    if (!await canViewSession(req, sessionId)) return res.status(404).json({ error: 'Session not found' });
     const result = await printFitnessReceipt.execute({
       sessionId,
       location: req.params.location,
@@ -1389,7 +1416,6 @@ export function createFitnessRouter(config) {
    */
   router.get('/provider/webhook', (req, res) => {
     logger.info?.('fitness.provider.webhook.challenge_request', {
-      query: req.query,
       adapterCount: fitnessWebhookService.adapterCount(),
     });
     const result = fitnessWebhookService.challenge({ query: req.query });
@@ -1733,6 +1759,9 @@ export function createFitnessRouter(config) {
   // code:'INTERNAL' } with the real error logged, not leaked to the client.
   router.use(errorHandlerMiddleware({ shape: 'string' }));
 
+  if (typeof fitnessWebhookService?.challenge === 'function' && typeof fitnessWebhookService?.event === 'function') {
+    recordEmbeddedAuthority(router, 'fitness', ['get /provider/webhook', 'post /provider/webhook']);
+  }
   return router;
 }
 

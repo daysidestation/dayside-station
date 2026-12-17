@@ -38,14 +38,14 @@ export function createCalendarRouter(config) {
   router.get('/events', asyncHandler(async (req, res) => {
     const days = parseInt(req.query.days, 10) || 14;
     // Return array directly for legacy parity with /data/events
-    res.json(calendarReadContext.upcoming(req.query.household || null, days));
+    res.json(calendarReadContext.upcoming(req.accessData?.householdId ?? (req.query.household || null), days));
   }));
 
   /**
    * GET /api/calendar/events/today - Get today's events
    */
   router.get('/events/today', asyncHandler(async (req, res) => {
-    const result = calendarReadContext.today(req.query.household || null);
+    const result = calendarReadContext.today(req.accessData?.householdId ?? (req.query.household || null));
 
     res.json({
       status: 'success',
@@ -61,7 +61,7 @@ export function createCalendarRouter(config) {
    */
   router.get('/events/:date', asyncHandler(async (req, res) => {
     const { date } = req.params;
-    const result = calendarReadContext.onDate(req.query.household || null, date);
+    const result = calendarReadContext.onDate(req.accessData?.householdId ?? (req.query.household || null), date);
     if (result.kind === 'invalid_date') {
       return res.status(400).json({
         status: 'error',

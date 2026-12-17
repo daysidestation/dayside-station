@@ -10,9 +10,9 @@ const validDigest = /^[a-f0-9]{64}$/;
 export class LocalOperatorAuthority {
   #queued = Promise.resolve();
 
-  constructor({ inspectStaleGrants, verifyRecovery, consumeRecovery, notifyRecovery, revokeAccount, verifyOperator, rotateOperator, store, secrets, clock = Date.now, findDesignatedOwner, findRecoveryOwner,
+  constructor({ checkCliDispatch, inspectStaleGrants, verifyRecovery, consumeRecovery, notifyRecovery, revokeAccount, verifyOperator, rotateOperator, store, secrets, clock = Date.now, findDesignatedOwner, findRecoveryOwner,
     bootstrapInstallation, findRecoverySuccessor, appointRecoverySuccessor, inspect, importMemberships, inspectSurfaces, cutover, issueFactorEnrollment, findFactorRecoveryAccount, recoverAccountFactors }) {
-    Object.assign(this, { inspectStaleGrants, verifyRecovery, consumeRecovery, notifyRecovery, revokeAccount, verifyOperator, rotateOperator, store, secrets, clock, findDesignatedOwner, findRecoveryOwner,
+    Object.assign(this, { checkCliDispatch, inspectStaleGrants, verifyRecovery, consumeRecovery, notifyRecovery, revokeAccount, verifyOperator, rotateOperator, store, secrets, clock, findDesignatedOwner, findRecoveryOwner,
       bootstrapInstallation, findRecoverySuccessor, appointRecoverySuccessor, inspect, importMemberships, inspectSurfaces, cutover, issueFactorEnrollment, findFactorRecoveryAccount, recoverAccountFactors });
   }
 
@@ -64,6 +64,12 @@ export class LocalOperatorAuthority {
     await this.#requireOperator(proof);
     if (!this.inspectStaleGrants) throw new ApplicationError('Report unavailable', { code: 'policy_adapter_unavailable' });
     return this.inspectStaleGrants();
+  }
+
+  async authorizeCli(request, proof) {
+    await this.#requireOperator(proof);
+    if (await this.checkCliDispatch?.(request) !== true) throw new ApplicationError('CLI unavailable', { code: 'forbidden' });
+    return { authorized: true };
   }
 
   async surfaceInventory(proof) {

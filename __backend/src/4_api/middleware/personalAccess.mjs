@@ -13,6 +13,10 @@ export function personalAccess({ scopedAuth, sessionCurrent, appRoutes }) {
     // Machine-only intakes have their own device and webhook authentication.
     if (/^\/journalist\/(webhook|voice|memo)\/?$/i.test(req.path)) return next();
     res.set('Cache-Control', 'private, no-store');
+    // A credentialed fleet writer follows the verified workload path.
+    // The intake guard validates its grant and linked owner at dispatch.
+    if (scopedAuth.inheritedAdmission && req.method === 'POST' && /^\/journalist\/text\/?$/i.test(req.path)
+        && /^Bearer dlsc1~/.test(req.get('Authorization') ?? '') && !req.authIdentity) return next();
     // Quick input verifies device enrollment and the allowed writer. A bearer
     // request always uses the session path, even if it also names a device.
     if (/^\/journalist\/text\/?$/i.test(req.path) && req.get('Authorization') === undefined) {

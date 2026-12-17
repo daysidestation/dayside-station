@@ -1,6 +1,6 @@
 # Identity and access management
 
-**Deployment status on December 16, 2026** — Build `984df49375` was serving the single-household browser policy. Scoped multi-household enforcement remains blocked. See [live policy and rollback](browser-policy.md) for the production checks and [enforcement evidence](enforcement.md) for the two-household rehearsal.
+**Rehearsal status, December 16, 2026** — All eight scenarios passed on an isolated two-household installation. The inventory found zero unclassified operations, pending enforcement bindings or opaque surfaces. Production readiness requires evidence from the running installation. See [live policy and rollback](browser-policy.md) and [enforcement evidence](enforcement.md).
 
 ## Household model
 
@@ -20,7 +20,7 @@ A credential answers who can connect to a service. A grant answers who can perfo
 
 A secondary household administrator may manage their own lists where supported. That role alone cannot change installation integrations. Some existing handlers are still bound to the primary household. Check the specific operation before promising secondary access.
 
-A child visiting another home keeps their home membership. The design lets the host authorize a particular activity for a limited time. The host keeps the shared event and the child keeps personal credit. A guest seat, participation grant and household membership have different effects. The installed visiting-child scenario still needs verification.
+A child visiting another home keeps their home membership. The design lets the host authorize a particular activity for a limited time. The host keeps the shared event and the child keeps personal credit. A guest seat, participation grant and household membership have different effects. The visiting-child rehearsal verified both receipts, rejected a forged reading and prevented duplicate credit.
 
 ## Where decisions happen
 

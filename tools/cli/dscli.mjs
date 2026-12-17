@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { guardLocalWorkload } from './_workloadGuard.mjs';
 /**
  * dscli — DaysideStation CLI.
  *
@@ -105,6 +106,16 @@ async function main() {
   };
 
   try {
+    if (parsed.positional.length) {
+      const operation = `dscli ${parsed.subcommand} ${parsed.positional[0]}`;
+      const owner = await guardLocalWorkload(operation, process.env, globalThis.fetch, parsed, bootstrap);
+      if (owner) {
+        deps.getHaGateway = () => bootstrap.getHaGateway(owner);
+        deps.getContentQuery = () => bootstrap.getContentQuery(owner);
+        deps.getFinance = () => bootstrap.getFinance(owner);
+        deps.getFinanceDirect = deps.getFinance;
+      }
+    }
     const result = await command.run(parsed, deps);
     const code = (result && typeof result.exitCode === 'number') ? result.exitCode : EXIT_OK;
     process.exit(code);

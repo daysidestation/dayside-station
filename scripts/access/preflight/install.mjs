@@ -1,5 +1,6 @@
+import { provisionBroker } from './broker.mjs';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -7,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hashPassword } from '#system/auth/password.mjs';
 
-export async function install(root) {
+export async function install(root, { bridgePassword, ownerPassword } = {}) {
   for (const port of [23113, 23114, 23115, 23116]) {
     const listener = createServer().listen(port, '127.0.0.1');
     await once(listener, 'listening');
@@ -24,6 +25,8 @@ export async function install(root) {
   const east = join(data, 'household-east/household.yml');
   writeFileSync(east, readFileSync(east, 'utf8').replaceAll('admin', 'east'));
   for (const household of ['household', 'household-east']) {
+    appendFileSync(join(data, household, 'household.yml'),
+      '\nhousehold_id: ' + (household === 'household' ? 'default' : 'east') + '\n');
     const hardware = join(data, household, 'hardware');
     mkdirSync(hardware);
     // Same declared devices on both rosters. Neither header is an authority.
@@ -36,15 +39,35 @@ export async function install(root) {
     writeFileSync(profile, (user === 'admin' ? text : text.replace(/^username: admin/m, 'username: east')
       .replace(/^household_id: default/m, 'household_id: east')) + '\ntype: owner\nbirthyear: 1980\n');
     mkdirSync(join(dir, 'account'));
-    writeFileSync(join(dir, 'account/login.yml'), 'password_hash: ' + await hashPassword(randomBytes(32).toString('hex')) + '\n');
+    writeFileSync(join(dir, 'account/login.yml'), 'password_hash: ' + await hashPassword(user === 'admin' && (bridgePassword || ownerPassword) || randomBytes(32).toString('hex')) + '\n');
+  }
+  if (!bridgePassword) {
+    writeFileSync(east, readFileSync(east, 'utf8').replace('  - east', '  - east\n  - visitor'));
+    mkdirSync(join(data, 'users/visitor'));
+    writeFileSync(join(data, 'users/visitor/profile.yml'), JSON.stringify({
+      username: 'visitor', household_id: 'east', type: 'child', birthyear: 2016, roles: [],
+    }));
   }
   const config = join(data, 'system/config');
+  writeFileSync(join(config, 'jobs.yml'), JSON.stringify([
+    { id: 'media:youtube', module: 'youtube', schedule: '0 3 * * *', enabled: false },
+  ]));
   appendFileSync(join(config, 'system.yml'), '\napp:\n  port: 23113\n');
-  writeFileSync(join(config, 'domains.yml'), 'domain_mapping:\n  default.test: default\n  east.test: east\n');
+  writeFileSync(join(config, 'domains.yml'), 'domain_mapping:\n  default.test:23114: default\n  east.test:23114: east\n  default.test: default\n  east.test: east\n  station.test: default\n');
   writeFileSync(join(config, 'auth.yml'), JSON.stringify({
+    ...(!bridgePassword && { station_origin: 'https://station.test' }),
     jwt: { secret: randomBytes(32).toString('hex'), issuer: 'dayside-station', expiry: '1h', algorithm: 'HS256' },
-    iam: { households: { default: { sessions: 'scoped' }, east: { sessions: 'scoped' } } },
+    iam: bridgePassword ? undefined : {
+      factors: { enabled: true, directory: join(privateDir, 'factors'),
+        origins: { 'https://default.test': 'default.test', 'https://east.test': 'east.test' } },
+      households: { default: { sessions: 'scoped' }, east: { sessions: 'scoped' } } },
   }));
+  if (!bridgePassword) await provisionBroker(data);
+  if (bridgePassword) {
+    rmSync(join(data, 'household-east'), { recursive: true });
+    rmSync(join(data, 'users/east'), { recursive: true });
+    writeFileSync(join(config, 'domains.yml'), 'domain_mapping:\n  default.test:23114: default\n');
+  }
   const key = name => {
     const path = join(privateDir, name);
     writeFileSync(path, 'v1_' + randomBytes(32).toString('base64url'), { mode: 0o600 });
@@ -52,7 +75,7 @@ export async function install(root) {
   };
   return {
     PATH: process.env.PATH, HOME: root, TMPDIR: root, NODE_ENV: 'test',
-    DAYSIDE_BASE_PATH: base, DAYSIDE_DATA_PATH: data, DAYSIDE_LOCAL_OPERATOR_ENABLED: '1',
+    DAYSIDE_BASE_PATH: base, DAYSIDE_DATA_PATH: data, DAYSIDE_LOCAL_OPERATOR_ENABLED: bridgePassword ? '0' : '1',
     DAYSIDE_OPERATOR_URL: 'http://127.0.0.1:23115', DAYSIDE_OPERATOR_KEY_FILE: key('operator'),
     DAYSIDE_RECOVERY_KEY_FILE: key('recovery'), DAYSIDE_LOGSTORE: 'http://127.0.0.1:23116',
     DAYSIDE_ACCESS_EVIDENCE: join(privateDir, 'observations.json'),
@@ -60,22 +83,28 @@ export async function install(root) {
   };
 }
 
-export async function withBackend(env, cli, run) {
+export async function withServer(env, run) {
   const server = spawn('python3', ['scripts/access/preflight/isolate.py', './scripts/access/preflight/bind.cjs'], {
     env, stdio: 'ignore',
   });
   const closed = new Promise(resolve => server.once('close', resolve));
   try {
-    for (let i = 0; i < 120; i++) {
-      if (server.exitCode !== null || server.signalCode) throw new Error('Synthetic boot failed');
-      const report = cli('preflight');
-      if (report.exit === 0) return await run(report.value);
-      await delay(1000);
-    }
-    throw new Error('Synthetic boot timed out');
+    return await run(server);
   } finally {
     server.kill();
     if (!await Promise.race([closed.then(() => true), delay(3000, false, { ref: false })])) server.kill('SIGKILL');
     await closed;
   }
+}
+
+export async function withBackend(env, cli, run) {
+  return withServer(env, async server => {
+    for (let i = 0; i < 120; i++) {
+      if (server.exitCode !== null || server.signalCode) throw new Error('Synthetic boot failed');
+      const report = cli('preflight');
+      if (report.exit === 0) return await run(report.value, server);
+      await delay(1000);
+    }
+    throw new Error('Synthetic boot timed out');
+  });
 }

@@ -41,6 +41,9 @@ export function createPlaybackSettingsRouter({ resolvePlaybackSettings, recordPl
   const router = express.Router();
 
   const who = async (req) => {
+    // A scoped caller has a verified storage owner. A LAN device hint must
+    // never supply someone else's preferences or change the write target.
+    if (req.intakeSubject) return { participantId: req.intakeSubject.storageKey, deviceId: null };
     const deviceId = req.isLocal === true && req.deviceIdSource === 'header' && typeof req.deviceId === 'string' ? req.deviceId : null;
     const participant = (await viewerForRequest(req))?.participant_id ?? null;
     const participantId = typeof participant === 'string' && !participant.startsWith('screen:') ? participant : null;

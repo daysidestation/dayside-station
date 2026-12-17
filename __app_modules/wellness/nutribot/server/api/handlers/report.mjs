@@ -19,7 +19,7 @@ export function nutribotReportHandler(nutribotApi, options = {}) {
     const traceId = req.traceId || 'unknown';
 
     // Extract chatId from query or body
-    const chatId = req.query.chatId || req.body?.chatId;
+    const chatId = req.intakeSubject?.storageKey || req.query.chatId || req.body?.chatId;
 
     logger.info?.('report.request', { chatId, traceId });
 

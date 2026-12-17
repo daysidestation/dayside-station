@@ -18,7 +18,7 @@ const operatorCommands = [
 ];
 
 const delegatedOperations = [
-  'health-coach:daily-dashboard', 'lifeplan-guide:cadence-check', 'school:teacher-backlog-nudge',
+  'ambient-tv', 'media:youtube', 'health-coach:daily-dashboard', 'lifeplan-guide:cadence-check', 'school:teacher-backlog-nudge',
   'hardware:relay-watchdog', 'school:content-manifest', 'school:retention-sweep',
   'health:template-curation', 'health:catalog-audit', 'lifeplan:ceremony-check', 'lifeplan:drift-refresh',
   'fitness:recap-sweep', 'fitness:trash-retention', 'fitness:voice-memo-retry', 'fitness:transport-incident-retry',
@@ -41,27 +41,29 @@ for (const operation of operatorCommands) {
 }
 describe('cli', 'identity-access inventory', 'identity-access', 'operator.inventory', 'data');
 for (const operation of delegatedOperations) {
-  const owner = operation.slice(0, operation.indexOf(':'));
+  const owner = operation.split(':')[0];
   describe('job', operation, owner, 'job.run', 'command', 'delegated');
 }
-describe('job', 'ambient-tv', 'ambient-tv', 'job.ambient-tv', 'command');
+
 
 /**
  * Record controls inherited from the installed dispatch paths.
  * The returned pending rows describe recognized operations lacking evidence
  * for an IAM binding. They retain their mounted selector for coverage checks.
  */
-export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = false } = {}) {
+export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = false, scopedCli = false } = {}) {
   const pending = [];
   const classified = mounted.map(row => {
     const policy = policies.get(JSON.stringify([row.channel, row.operation]));
     if (!policy) return row;
-    const { authority, ...inheritedPolicy } = policy;
+    const { authority: declared, ...inheritedPolicy } = policy;
+    const scopedOperator = scopedCli && row.channel === 'cli'
+      && (row.operation === 'identity-access inventory' || row.operation.startsWith('dscli '));
+    const authority = scopedOperator ? 'operator' : declared;
     const { owner, action, kind } = inheritedPolicy;
 
     // dscli inherits the shell's access to local data/provider credentials.
-    // Its write flag is user intent. The general inventory command can query
-    // logs without the operator listener, and ambient TV has its own scheduler.
+    // A write flag alone cannot authenticate the caller.
     if (!authority || (authority === 'delegated' && !delegatedJobs)) {
       const unresolved = { ...row, inheritedPolicy };
       pending.push(unresolved);
@@ -98,4 +100,16 @@ export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = fal
     return { ...row, surfaceId };
   });
   return { mounted: classified, pending };
+}
+
+// Run only a reviewed CLI action through an independent, pinned service
+// delegation. Never accept an arbitrary scheduler ID or return a credential.
+export async function checkCliDispatch({ dispatch, householdId, dataRoot, ready }, request) {
+  const { operation, personId } = request ?? {};
+  const policy = policies.get(JSON.stringify(['cli', operation]));
+  if (!policy || !operation.startsWith('dscli ') || request.dataRoot !== dataRoot
+    || request.householdId !== householdId || !ready() || !dispatch) return false;
+  return dispatch(policy.action, receipt =>
+    receipt.operation === policy.action && receipt.ownerId === householdId &&
+    (policy.owner === 'health' ? Boolean(personId) && receipt.personId === personId : personId === null));
 }

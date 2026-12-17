@@ -1,3 +1,5 @@
+import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 import { createHash } from 'node:crypto';
@@ -49,7 +51,7 @@ const BROWSER_SCREEN_ID = /^browser:[A-Za-z0-9_-]{4,64}$/;
  */
 function inboxAuthorized(phoneInbox, req, res) {
   const verdict = phoneInbox.authorize(req.params.deviceId, req.get?.('authorization') ?? req.headers?.authorization);
-  if (verdict.ok) return true;
+  if (verdict.ok && !(req.verifyWorkload && verdict.unauthenticated)) return true;
   res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason] }));
   return false;
 }
@@ -136,6 +138,9 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   router.use(asyncHandler(async (req, res, next) => {
     if (!req.screen?.pianoDevice) return next();
     const id = req.screen.id;
+    const action = req.path === '/' + id ? 'device.read'
+      : req.path === '/' + id + '/screen/override' && req.method === 'GET' ? 'device.control.read' : 'device.control.write';
+    if (!await currentStationRequest(req, action)) return res.sendStatus(403);
     if (req.path === '/' + id) {
       const result = await fleetService.state(id);
       if (result.kind === 'not_found') return notFound(res);
@@ -219,7 +224,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     // background=1: the phone's app is closed and its job checks in; it is not listening.
     const background = req.query.background === '1';
     const commands = await phoneInbox.poll(deviceId, wait, { installId, model, background });
-    if (gone) {
+    if (gone || (req.verifyWorkload && !inboxAuthorized(phoneInbox, req, res))) {
       phoneInbox.putBack(deviceId, commands);
       return undefined;
     }
@@ -964,6 +969,13 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     return res.json(result.result);
   }));
 
+  recordEmbeddedAuthority(router, 'device', [
+    'get /:deviceId/commands',
+    'post /:deviceId/ack',
+    'post /:deviceId/nfc/taps',
+    'post /:deviceId/nfc/admin',
+    'post /:deviceId/keeps',
+  ]);
   return router;
 }
 
@@ -976,6 +988,18 @@ function phonePartition(phone) {
   ])).digest('hex');
 }
 
+// Only the exact mounted handler can attest to the embedded registry check.
+// In particular a replacement at the same URL does not inherit its authority.
+const embeddedDeviceChecks = new WeakMap();
+function checkedHandler(path, handle) {
+  embeddedDeviceChecks.set(handle, '/api/v1/device/' + path);
+  return handle;
+}
+
+export function hasEmbeddedDeviceCheck(path, handler) {
+  return embeddedDeviceChecks.get(handler) === path;
+}
+
 async function verifiedPhone(registry, req) {
   const credential = /^Bearer (\S+)$/.exec(req.get('Authorization') || '')?.[1];
   const phone = await registry.verify({ credential, usage: 'phone-inbox', originHouseholdId: req.householdId });
@@ -984,19 +1008,19 @@ async function verifiedPhone(registry, req) {
 
 /** The phone receives an opaque storage partition for its verified owner. */
 export function phoneOfflineBinding(registry) {
-  return asyncHandler(async (req, res) => {
+  return checkedHandler(':deviceId/offline-binding', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!req.secure || !req.householdId) return res.sendStatus(403);
     const phone = await verifiedPhone(registry, req);
     if (!phone) return res.sendStatus(401);
     return res.json({ partition: phonePartition(phone), bindingRevision: phone.bindingRevision,
       until: Date.now() + 24 * 60 * 60 * 1000 });
-  });
+  }));
 }
 
 /** The installed playback recorder stores the primary household's media progress. */
 export function phoneProgress({ registry, householdId, runAuthorized, record }) {
-  return asyncHandler(async (req, res) => {
+  return checkedHandler(':deviceId/offline-progress', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!req.secure || !householdId || req.householdId !== householdId) return res.sendStatus(403);
     const action = 'media.offline-progress';
@@ -1032,7 +1056,7 @@ export function phoneProgress({ registry, householdId, runAuthorized, record }) 
       if (error.accessDecision) return res.sendStatus(403);
       throw error;
     }
-  });
+  }));
 }
 
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
@@ -1041,12 +1065,12 @@ export function stationRouter(registry) {
   for (const [path, method] of [
     ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
   ]) {
-    router.post('/' + path, asyncHandler(async (req, res) => {
+    router.post('/' + path, checkedHandler('station/' + path, asyncHandler(async (req, res) => {
       res.set('Cache-Control', 'no-store');
       const result = await registry[method]({ ...req.body, householdId: req.householdId });
       if (!result) return res.sendStatus(401);
       return res.json(result);
-    }));
+    })));
   }
   return router;
 }

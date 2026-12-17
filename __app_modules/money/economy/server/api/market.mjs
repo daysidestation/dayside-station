@@ -77,9 +77,21 @@ const route = (fn) => asyncHandler(async (req, res) => {
 export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, parentCheck, logger = console }) {
   const router = express.Router();
 
+  // Scoped activity routes are already bound to this verified storage key.
+  // Hide foreign objects just as we would a missing intent or grant.
+  const owns = (req, key) => !req.authIdentity?.membership
+    || (!!key && req.authIdentity.membership.storageKey === key);
+  const visibleGrant = (req, grant) => !req.authIdentity?.membership ||
+    (grant?.participants?.length === 1 && owns(req, grant.participants[0].person) &&
+      owns(req, grant.host) && !Object.keys(grant.covers ?? {}).length);
+  const ownedIntent = req => {
+    const intent = intents.get(req.params.id);
+    if (!intent || !owns(req, intent.owner)) throw new HttpRefusal('NO_INTENT', 'nothing waiting');
+    return intent;
+  };
   const requireParent = async (req) => {
     const who = await parentCheck(req.body?.parentIntentId || req.query?.parentIntentId || null);
-    if (!who) throw new HttpRefusal('NOT_PARENT', 'A grown-up needs to confirm with a fingerprint.');
+    if (!who || !owns(req, who)) throw new HttpRefusal('NOT_PARENT', 'A grown-up needs to confirm with a fingerprint.');
     return who;
   };
 
@@ -118,12 +130,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     return intents.create({ owner, action, details, quote: quote ? q : null });
   }));
 
-  router.get('/intents/:id', route(async (req) => {
-    const i = intents.get(req.params.id);
-    if (!i) throw new HttpRefusal('NO_INTENT', 'nothing waiting');
-    return i;
+  router.get('/intents/:id', route(ownedIntent));
+  router.delete('/intents/:id', route(req => {
+    if (req.authIdentity?.membership) ownedIntent(req);
+    return intents.cancel(req.params.id);
   }));
-  router.delete('/intents/:id', route((req) => intents.cancel(req.params.id)));
 
   router.get('/transfers/preview', route((req) => money.previewTransfer({ from: req.query.from, to: req.query.to, currency: req.query.currency, amount: Number(req.query.amount) })));
   router.get('/cash-out/quote', route((req) => { const { reading, ...q } = money.cashOutQuote({ person: req.query.person, coins: Number(req.query.coins) }); return q; }));
@@ -135,14 +146,16 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     // their own finger (a `join` intent), never by being named in the body.
     const { intentId = null, code = null, product, device, consumer, meter = 'observed' } = req.body || {};
     let person;
-    if (code) person = (await intents.redeemStartCode({ code, device })).person;
+    if (code) person = (await intents.redeemStartCode({ code, device,
+      ...(req.authIdentity?.membership && { expectedOwner: req.authIdentity.membership.storageKey }) })).person;
     else person = confirmedPerson(intentId).owner;
+    if (!owns(req, person)) throw new HttpRefusal('NOT_CONFIRMED', 'That has not been confirmed at the reader.');
     return market.openGrant({ product, device, consumer, participants: [person], meter, openedBy: { kind: code ? 'code' : 'intent', ref: code || intentId } });
   }));
-  router.get('/grants', route((req) => market.openGrants({}).filter((g) => !req.query.device || g.device === req.query.device).map((g) => market.grantStatus(g))));
-  router.get('/grants/:id', route(async (req) => { const g = market.grant(req.params.id); if (!g) throw new HttpRefusal('NO_GRANT', 'no such game'); return market.grantStatus(g); }));
-  router.post('/grants/:id/usage', route((req) => market.reportUsage(req.params.id, req.body || {})));
-  router.post('/grants/:id/close', route((req) => market.closeGrant(req.params.id, req.body || {}).then(({ grant, ...s }) => s)));
+  router.get('/grants', route((req) => market.openGrants({}).filter((g) => visibleGrant(req, g) && (!req.query.device || g.device === req.query.device)).map((g) => market.grantStatus(g))));
+  router.get('/grants/:id', route(async (req) => { const g = market.grant(req.params.id); if (!g || !visibleGrant(req, g)) throw new HttpRefusal('NO_GRANT', 'no such game'); return market.grantStatus(g); }));
+  router.post('/grants/:id/usage', route((req) => market.reportUsage(req.params.id, req.body || {}, g => visibleGrant(req, g))));
+  router.post('/grants/:id/close', route((req) => market.closeGrant(req.params.id, req.body || {}, g => visibleGrant(req, g)).then(({ grant, ...s }) => s)));
 
   /* ---- parent ---- */
   router.get('/parent/overview', route(async (req) => { await requireParent(req); return bank.parentOverview(); }));

@@ -238,7 +238,7 @@ export function quickInputRoute(endpoint, options = {}) {
     // names a session, a session that is still live. Requiring `sid` keeps out
     // the sid-less CLI/agent tokens, which cannot be revoked. The writer is
     // the session's own user; `?user=` is ignored.
-    const session = Boolean(options.allowSession) && req.get('Authorization') !== undefined;
+    const session = Boolean(options.allowSession) && !req.intakeSubject?.deviceId && req.get('Authorization') !== undefined;
     if (session) {
       const scheme = String(req.get('Authorization')).startsWith('Bearer ');
       if (!scheme || !req.user?.sid || typeof req.user.sub !== 'string' || !req.user.sub) {
@@ -248,6 +248,8 @@ export function quickInputRoute(endpoint, options = {}) {
 
     const username = session ? (req.personal?.storageKey ?? req.user.sub) : typeof req.query.user === 'string' ? req.query.user.trim() : '';
     if (!username) return refuse(req, res, 400, 'user_required');
+    if (req.intakeSubject && (username !== req.intakeSubject.storageKey
+        || (!session && !req.intakeSubject.deviceId))) return refuse(req, res, 403, 'device_not_allowed');
     req.quickInput = { username };
 
     // Read from the header itself: a User-Agent is not a device identity.
@@ -307,6 +309,7 @@ export function quickInputRoute(endpoint, options = {}) {
     const wantsFinalReceipt = req.get?.('X-Dayside-Capture-Receipt') === '1';
     let result;
     try {
+      if (req.intakeSubject && !await req.intakeSubject.revalidate()) return refuse(req, res, 403, 'device_not_allowed');
       result = await endpoint.submit({ conversationId, username, inputId, body, mimeType, recordedAt, deviceId,
         clientFeatures: parseClientFeatures(req.get?.('X-Dayside-Share-Features')),
         ...(wantsFinalReceipt && { wantsFinalReceipt }) });

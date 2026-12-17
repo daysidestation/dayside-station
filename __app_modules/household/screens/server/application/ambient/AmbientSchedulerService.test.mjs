@@ -24,3 +24,23 @@ describe('AmbientSchedulerService runtime scheduling boundary', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
+
+it('checks delegated authority before reading schedule or writing state on each tick', async () => {
+  let live = true;
+  const loadSchedule = vi.fn(async () => ({ windows: [], warnings: [] }));
+  const save = vi.fn();
+  const service = new AmbientSchedulerService({
+    jobDispatch: async (operation, work) => {
+      expect(operation).toBe('ambient-tv');
+      if (!live) throw new Error('revoked');
+      return work();
+    },
+    loadSchedule, stateStore: { load: async () => ({}), save },
+    scheduler: { every: vi.fn() },
+  });
+  await service.runOnce();
+  live = false;
+  await expect(service.runOnce()).rejects.toThrow('revoked');
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(loadSchedule).toHaveBeenCalledTimes(1);
+});

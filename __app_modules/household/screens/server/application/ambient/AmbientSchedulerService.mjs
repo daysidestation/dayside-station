@@ -8,14 +8,15 @@ import { evaluateAmbientSchedule } from "../../domain/ambient/evaluateAmbientSch
 const DEFAULT_INTERVAL_MS = 60000;
 
 export class AmbientSchedulerService {
-  #loadSchedule; #tracker; #wakeAndLoad; #deviceService; #stateStore;
+  #jobDispatch; #loadSchedule; #tracker; #wakeAndLoad; #deviceService; #stateStore;
   #timeZone; #logger; #clock; #scheduler; #cancelTick; #firstTick; #running;
 
   constructor({
-    loadSchedule, tracker, wakeAndLoadService, deviceService, stateStore,
+    jobDispatch, loadSchedule, tracker, wakeAndLoadService, deviceService, stateStore,
     timeZone = 'America/Los_Angeles', logger = console, clock = Date, scheduler,
   }) {
     if (!scheduler?.every) throw new Error('AmbientSchedulerService requires scheduler');
+    this.#jobDispatch = jobDispatch;
     this.#loadSchedule = loadSchedule;
     this.#tracker = tracker;
     this.#wakeAndLoad = wakeAndLoadService;
@@ -41,6 +42,11 @@ export class AmbientSchedulerService {
   stop() { this.#cancelTick?.(); this.#cancelTick = null; }
 
   async runOnce(date = new Date(this.#clock.now())) {
+    const run = () => this.#tick(date);
+    return this.#jobDispatch ? this.#jobDispatch('ambient-tv', run) : run();
+  }
+
+  async #tick(date) {
     if (this.#running) {
       this.#logger.info?.('ambient.tick.skipped-reentrant', {});
       return { actions: [], state: null, skipped: true };

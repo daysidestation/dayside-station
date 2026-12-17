@@ -264,6 +264,7 @@ import { HouseholdContextService } from '#apps/common/context/HouseholdContextSe
 import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
 import { createBrowserCutover, createInstallationRollout, legacyCredentialHousehold } from '#composition/access/browserCutover.mjs';
 import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
+import { checkCliDispatch } from '#composition/access/workloadPolicies.mjs';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
@@ -780,6 +781,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     operatorAuthority = createInstalledOperator({
       options: {
         ...operatorEnrollment,
+        checkCliDispatch: request => checkCliDispatch({
+          dispatch: jobDispatch, householdId: configService.getDefaultHouseholdId(),
+          dataRoot: configService.getDataDir(), ready: () => rollout.available(),
+        }, request),
         primaryHousehold: () => configService.getDefaultHouseholdId(),
         sendRecoveryAlert: username => notificationStack.notificationService.send({
           title: 'Dayside emergency recovery',
@@ -5314,7 +5319,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // the `schedule:` block in artmode.yml; "is a video playing" comes from the
   // ScreenContentTracker. Shares the scheduler enable gate.
   const ambientDataDir = configService.getDataDir();
-  const ambientScheduler = createAmbientScheduler({ loadSchedule: async () => normalizeWindows(
+  const ambientScheduler = createAmbientScheduler({ jobDispatch, loadSchedule: async () => normalizeWindows(
       (await loadArtmodeConfig(configService.getHouseholdPath(''), rootLogger)).schedule,
       { defaultDevice: 'livingroom-tv' },
     ), tracker: screenContentTracker, wakeAndLoadService, deviceService: deviceServices.deviceService, dataDir: ambientDataDir, createScheduler: () => new NodeApplicationScheduler(), loggerFor: module => rootLogger.child({ module }) });
@@ -5943,8 +5948,14 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   process.on('SIGTERM', () => stateGatesModule.dispose());
 
   if (registerRuntimeSurfaceInventory) {
+    // Cron can be disabled or still initializing when the operator asks
+    // for coverage. Read configured jobs without triggering execution.
+    if (scopedAuthRuntime && !compositeJobStore.loadedJobIds()) {
+      try { await compositeJobStore.loadJobs(); }
+      catch { rootLogger.warn('scheduler.inventory_unavailable'); }
+    }
     const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog);
-    registerRuntimeSurfaceInventory('cli', () => cli);
+    registerRuntimeSurfaceInventory('cli', () => ({ ...cli, scopedCli: Boolean(scopedAuthRuntime) }));
     registerRuntimeSurfaceInventory('job', () => ({ delegatedJobs: Boolean(jobDispatch), ...inspectRuntimeJobs({
       catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
       agents: agentsServices.scheduler, ambient: enableScheduler,

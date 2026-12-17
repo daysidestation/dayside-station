@@ -31,6 +31,8 @@ export class RespondToNotificationAction {
     this.#handlers.push(handler);
   }
 
+  get requiresDeviceProof() { return typeof this.#deviceAuth?.allowPress === 'function'; }
+
   async execute({ notificationId, actionId, reply = null, username = null, deviceId = null, proof = null, decision = null }) {
     const press = { notificationId, actionId, reply, username, decision };
     const handler = this.#handlers.find(h => h.matches(actionId));

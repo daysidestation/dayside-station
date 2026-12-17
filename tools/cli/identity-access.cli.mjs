@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { guardLocalWorkload } from './_workloadGuard.mjs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readIdentityOperator } from './_identityOperator.mjs';
@@ -51,6 +52,7 @@ export async function main(argv, { env = process.env, output = process.stdout, e
     if (rehearsal && (!values.household || !values.surface || !values.build)) {
       throw new Error('Supply --build, --household and --surface for inventory rehearsal');
     }
+    await guardLocalWorkload('identity-access inventory', env, fetchImpl);
     const inventory = await (createInventory ?? loadInventory)(options);
     let report;
     try {

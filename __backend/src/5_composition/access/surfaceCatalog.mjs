@@ -10,11 +10,13 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
   if (!http) return null;
   const mounted = [...http.mounted];
   let delegatedJobs = false;
+  let scopedCli = false;
   const opaque = [...http.opaque];
   for (const channel of ['spa', 'ws', 'cli', 'job', 'mqtt']) {
     try {
       const report = readers.get(channel)?.(http.mounted);
       if (Array.isArray(report?.mounted) && Array.isArray(report.opaque)) {
+        if (channel === 'cli') scopedCli = report.scopedCli === true;
         if (channel === 'job') delegatedJobs = report.delegatedJobs === true;
         mounted.push(...report.mounted);
         opaque.push(...report.opaque);
@@ -27,7 +29,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
   }
   const catalog = new ActionCatalog();
   const workloads = registerWorkloadPolicies(catalog, mounted.filter(row =>
-    row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'), { delegatedJobs });
+    row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'), { delegatedJobs, scopedCli });
   if (!workloads.mounted.length) return { mounted, opaque, registrations: http.registrations };
   let index = 0;
   const additions = catalog.inventory();

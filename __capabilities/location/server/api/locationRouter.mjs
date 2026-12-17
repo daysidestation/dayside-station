@@ -9,6 +9,7 @@
  *
  * @module location/api/locationRouter
  */
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
@@ -208,6 +209,11 @@ export function createLocationRouter({ authorizeDevice, ingestPoints, readTimeli
     }));
   }
 
+  recordEmbeddedAuthority(router, 'location', [
+    'post /points',
+    'get /:user/timeline',
+    'get /places',
+  ]);
   return router;
 }
 

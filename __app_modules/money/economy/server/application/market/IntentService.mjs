@@ -161,9 +161,9 @@ export class IntentService {
   }
 
   /** Redeem a remote-start code: the arcade on another device opens the grant. */
-  async redeemStartCode({ code, device }) {
+  async redeemStartCode({ code, device, expectedOwner = null }) {
     const i = Object.values(this.intents()).find((x) => x.action === 'remote-start' && x.state === 'done' && x.code === code && !x.redeemed && Date.parse(x.expiresAt) + 10 * 60000 > this.#now());
-    if (!i) throw new MarketError('BAD_CODE', 'That code does not work.');
+    if (!i || (expectedOwner !== null && i.owner !== expectedOwner)) throw new MarketError('BAD_CODE', 'That code does not work.');
     await this.#store().updateState(INTENTS, (s) => { s[i.id].redeemed = { device, at: new Date(this.#now()).toISOString() }; return s; });
     return { person: i.owner, product: i.details?.product };
   }

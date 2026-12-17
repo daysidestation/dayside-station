@@ -18,6 +18,7 @@
  *
  * @module device-trust/api/device-trust
  */
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
@@ -124,6 +125,14 @@ export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrol
     return res.status(result.ok ? 200 : MANAGE_STATUS[result.code] ?? 400).json(result);
   }));
 
+  recordEmbeddedAuthority(router, 'device-trust', [
+    'post /devices/:deviceId/challenges',
+    'post /devices/:deviceId/keys',
+    'get /devices/:deviceId/keys',
+    'get /keys',
+    'post /devices/:deviceId/keys/:keyId/confirm',
+    'post /devices/:deviceId/keys/:keyId/revoke',
+  ]);
   return router;
 }
 

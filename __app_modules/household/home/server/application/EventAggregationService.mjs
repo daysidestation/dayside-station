@@ -41,10 +41,10 @@ export class EventAggregationService {
     });
   }
 
-  getCalendarAgenda({ limit = 8 } = {}) {
+  getCalendarAgenda({ limit = 8, username } = {}) {
     const now = moment();
     const startOfToday = now.clone().startOf('day');
-    return this.getUpcomingEvents()
+    return this.getUpcomingEvents(username)
       .filter((event) => event.type === 'calendar' && event.start)
       .map((event) => ({ event, start: moment.parseZone(event.start) }))
       .filter(({ start }) => start.isValid() && start.isSameOrAfter(startOfToday))
@@ -58,8 +58,8 @@ export class EventAggregationService {
       }));
   }
 
-  getTodoAgenda({ limit = 8 } = {}) {
-    return this.getUpcomingEvents()
+  getTodoAgenda({ limit = 8, username } = {}) {
+    return this.getUpcomingEvents(username)
       .filter((event) => event.type === 'todoist')
       .map((event) => truncate(String(event.summary ?? '').replace(MARKDOWN_LINK, '$1').replace(/\s+/g, ' ').trim(), 28))
       .filter(Boolean)

@@ -1,22 +1,39 @@
 # Enforcement verification
 
-**Scoped promotion blocked on December 16, 2026.** The two-household Linux rehearsal of revision `0fac5acb8d` found 2,496 mounted operations. Every captured operation had a classification. Of those, 811 still lacked a verified enforcement binding. The remaining count includes fixed refusals and public operations. It cannot be used as a count of successful end-to-end tests.
+On December 16, 2026 the [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) captured **2,506 operations** across a disposable two-household installation with a built frontend. The coverage check passed with zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces. There were no duplicate operations, missing owners, missing projections or missing command targets. The [original backlog](pending.md) records the earlier 811 gaps.
 
-| Channel | Mounted | Pending binding |
-| --- | ---: | ---: |
-| HTTP | 2,311 | 774 |
-| Browser pages | 112 | 0 |
-| CLI | 48 | 36 |
-| Scheduled jobs | 15 | 1 |
-| WebSocket | 10 | 0 |
+A binding identifies the control at dispatch. The eight scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
 
-Three gaps remain outside the table. The scheduler was unavailable and the rehearsal lacked broker authority evidence for each of two households. See the [105 pending groups](pending.md) for counts by policy.
+## Reproduce the checks
 
-## What the tests establish
+Use the [isolated Linux setup](../../runbooks/identity-access-rollout.md#reproduce-the-synthetic-preflight) with no local `.env`. From the repository root run the following command.
 
-- The [Express tests](../../../tests/isolated/api/access/httpEnforcementVerification.test.mjs) use a synthetic account and handler. A granted command ran once. Revoking the session after admission prevented dispatch. Foreign household selectors in the path, query and body produced 403 without executing the command. A pending literal route returned 503 for GET and HEAD even when a broader route had a grant.
-- The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) returned 503 for all 21 anonymous probes. The data snapshot showed zero changed entries. A blocked request tells us nothing about whether the intended user can complete the operation.
-- The restart check passed. Scoped rollback returned 409 `cutover_not_ready`. Live on/off/on, meal capture, shared TV, visiting child credit, idle piano, sole-owner recovery, delivery after revocation and parity with the legacy bridge all remain unverified on this installation.
+```sh
+node scripts/access/rehearse-installed.mjs --verify-scenarios
+```
+
+Exit 0 requires coverage, all eight installed scenarios, component checks, unchanged data during anonymous probes and restart persistence. Exit 1 means the harness could not finish. Exit 2 indicates incomplete verification or the default promotion check. The JSON reports `scenariosPassed` and `promotion` separately.
+
+## What passed
+
+| Scenario | Evidence in the disposable installation |
+| --- | --- |
+| Meal capture | An authenticated Telegram update and retries produced one meal in the secondary household, one sponsored AI invocation and one usage record. An invalid secret or unknown sender could not write. Only the external AI response was simulated. |
+| Shared TV | A paired station could load its app. Anonymous, wrong-screen and admin probes failed. |
+| Visiting child | The signed activity produced one linked host and personal receipt. A changed reading and a different event ID failed. A retry earned no extra credit. |
+| Idle piano | A paired station fetched display configuration twice without an adult login. Both requests used private, uncached responses. |
+| Sole-owner repair | A real TOTP enrollment and offline recovery invalidated the old session. Reused offline proof, a second repair claim and the old password failed. Repair issued no login cookie. A new password worked. |
+| Live rollback | On the same process and owner session, calendar reads returned 200, 503, 200 as the switch changed on/off/on. Session reads stayed at 200. Anonymous and foreign-household reads stayed at 401. |
+| Delivery after revocation | The installed WebSocket bus delivered one synthetic sensor event, then delivered zero live and zero retained events after logout. A revoked station also lost access over the same connection. |
+| Browser policy comparison | Each server handled 24 concurrent session requests. The eight owner requests returned one current session each. The 16 anonymous or invalid-cookie requests returned 401. |
+
+## What remains installation-specific
+
+The initial unpinned two-household boot refuses public requests. Its per-surface rollback correctly returns 409 while still in observation. After successful coverage the harness publishes a temporary policy snapshot pinned to the tested build. Its baseline omits `calendar.read` so a switch change has an observable effect. It never publishes that snapshot to production.
+
+The server runs on loopback with outbound connections disabled. The [broker fixture](../../../scripts/access/preflight/broker.mjs) probes subscription isolation on a temporary broker. The [WebSocket publisher](../../../scripts/access/preflight/publisher.mjs) supplies synthetic sensor frames. No physical devices, external provider credentials or production broker ACLs are verified here.
+
+Production promotion still requires the [installed evidence checks](../../runbooks/identity-access-rollout.md#check-an-installed-build), including the observation window, source digest, household decisions and a compatible baseline.
 
 ## How a handler earns a binding
 

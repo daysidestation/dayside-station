@@ -40,6 +40,7 @@
  *
  * @module home-assistant-bridge/api/homeAssistantRouter
  */
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
@@ -165,6 +166,14 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
     res.status(503).json({ error: 'State Gates policy is unavailable', code: error.code });
   });
   router.use(HA_PATHS, errorHandlerMiddleware({ shape: 'string' }));
+  recordEmbeddedAuthority(router, 'home-assistant', [
+    'post /pair',
+    'get /manifest',
+    'get /state',
+    'head /stream',
+    'get /stream',
+    'post /triggers/:uniqueId',
+  ]);
   return router;
 }
 export default createHomeAssistantRouter;

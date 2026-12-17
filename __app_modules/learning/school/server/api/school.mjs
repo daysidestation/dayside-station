@@ -137,6 +137,10 @@ export function createSchoolRouter({
   const { GuestForbiddenError, SessionGoneError } = schoolErrors;
   const { ValidationError, EntityNotFoundError, DomainInvariantError } = coreErrors;
   const router = express.Router();
+  router.use((req, _res, next) => {
+    req.schoolSessionLearner = sessionId => schoolService.sessionLearner?.(sessionId);
+    next();
+  });
   if (writeObserver) router.use(writeObserver);
   if (authorizeKioskAction) router.use(asyncHandler(async (req,_res,next)=>{await authorizeKioskAction(req);next();}));
   router.post('/activity', (req, res) => req.recordRoomActivity

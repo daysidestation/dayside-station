@@ -53,7 +53,7 @@ let _decisionGateway;
  *   - /usr/src/app/data inside Docker (/.dockerenv present)
  *   - $DAYSIDE_BASE_PATH/data otherwise
  */
-function resolveDataDir() {
+export function resolveDataDir() {
   if (_isDocker) {
     return '/usr/src/app/data';
   }
@@ -135,7 +135,7 @@ export async function getDecisionGateway({ logger } = {}) {
  * #buildAdapterConfig — host comes from services.yml via resolveServiceUrl(),
  * token comes from household auth.
  */
-export async function getHaGateway() {
+export async function getHaGateway(householdId) {
   if (_haGateway) return _haGateway;
   if (_haInitPromise) return _haInitPromise;
 
@@ -149,7 +149,7 @@ export async function getHaGateway() {
     if (!integration) {
       throw new Error('Home Assistant integration not configured for default household.');
     }
-    const auth = cfg.getHouseholdAuth('homeassistant');
+    const auth = cfg.getHouseholdAuth('homeassistant', householdId);
     if (!auth?.token) {
       throw new Error('Home Assistant auth token missing (household `homeassistant` credential).');
     }
@@ -179,14 +179,14 @@ export async function getHaGateway() {
  * Mirrors __backend/src/app.mjs createContentRegistry() call (line ~496),
  * stripped to just plex + mediaBasePath.
  */
-export async function getContentQuery() {
+export async function getContentQuery(householdId) {
   if (_contentQuery) return _contentQuery;
   if (_contentInitPromise) return _contentInitPromise;
 
   _contentInitPromise = (async () => {
     const cfg = await getConfigService();
     const plexHost = cfg.resolveServiceUrl?.('plex');
-    const plexAuth = cfg.getHouseholdAuth('plex');
+    const plexAuth = cfg.getHouseholdAuth('plex', householdId);
     if (!plexHost) {
       throw new Error('Plex host not configured (set in data/system/config/services.yml).');
     }
@@ -249,13 +249,13 @@ export async function getMemory() {
  * Auth from the household `buxfer` credential (email + password).
  * Throws with a clear message if creds are missing.
  */
-export async function getFinance() {
+export async function getFinance(householdId) {
   if (_finance) return _finance;
   if (_financeInitPromise) return _financeInitPromise;
 
   _financeInitPromise = (async () => {
     const { createFinanceAccess } = await import('../../__app_modules/money/finance/cli/access.mjs');
-    _finance = await createFinanceAccess({ getConfigService, getHttpClient });
+    _finance = await createFinanceAccess({ getConfigService, getHttpClient, householdId });
     return _finance;
   })();
 

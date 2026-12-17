@@ -150,7 +150,7 @@ export class HouseholdAdminService {
     const household = this.#readHousehold();
     const users = household.users || [];
 
-    if (users.includes(username)) {
+    if (users.includes(username) || this.#readProfile(username)) {
       throw new ConflictError(`Member "${username}" already exists`);
     }
 

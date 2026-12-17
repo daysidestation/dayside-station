@@ -321,12 +321,12 @@ export class MarketService {
    * players apart). Settles whole steps, emits warnings, and returns the
    * action for the consumer: continue | warn | ask-cover | stop.
    */
-  async reportUsage(grantId, { observedPlayingMs = null, deltaMs = 0, status = 'playing', at = null }) {
+  async reportUsage(grantId, { observedPlayingMs = null, deltaMs = 0, status = 'playing', at = null }, permits = null) {
     const cfg = this.#cfg();
     const nowMs = at ?? this.#now();
     return this.#store().withLock(async () => {
       const g = this.grant(grantId);
-      if (!g) throw new MarketError('NO_GRANT', `no grant ${grantId}`);
+      if (!g || (permits && !permits(g))) throw new MarketError('NO_GRANT', `no grant ${grantId}`);
       if (g.state !== 'open') return { action: 'closed', ...this.grantStatus(g) };
       const gap = nowMs - Date.parse(g.lastObservedAt);
       g.participants = g.participants.map((p) => advancePlay(p, { observedPlayingMs: observedPlayingMs == null ? null : Math.max(0, observedPlayingMs - (p.offsetMs || 0)), deltaMs: deltaMs || gap, status, blindGraceMs: cfg.metered.blind_grace_ms }));
@@ -439,11 +439,11 @@ export class MarketService {
    * Close a grant (play stopped). Settles the final part-step. A stop that
    * failed (stopFailed) keeps the grant open: the game is still running.
    */
-  async closeGrant(grantId, { reason = 'ended', observedPlayingMs = null, stopFailed = false } = {}) {
+  async closeGrant(grantId, { reason = 'ended', observedPlayingMs = null, stopFailed = false } = {}, permits = null) {
     const cfg = this.#cfg();
     return this.#store().withLock(async () => {
       const g = this.grant(grantId);
-      if (!g) throw new MarketError('NO_GRANT', `no grant ${grantId}`);
+      if (!g || (permits && !permits(g))) throw new MarketError('NO_GRANT', `no grant ${grantId}`);
       if (g.state !== 'open') return { grant: g, ...this.grantStatus(g) };
       if (observedPlayingMs != null) g.participants = g.participants.map((p) => advancePlay(p, { observedPlayingMs: Math.max(0, observedPlayingMs - (p.offsetMs || 0)) }));
       if (stopFailed && cfg.metered.stop_failure.keep_open) {

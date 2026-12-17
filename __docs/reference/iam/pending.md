@@ -1,6 +1,6 @@
-# Pending enforcement by policy
+# Historical enforcement backlog
 
-The [December 16 rehearsal](enforcement.md) grouped 811 operations by channel, policy owner and action. Each row still needs evidence at dispatch. Counts include distinct mounted methods. Regenerate from the private rehearsal report’s `pendingByPolicy` array after changes.
+The first December 16 inventory grouped 811 pending operations by channel, policy owner and action. Later work added dispatch checks and revised action names. The [latest rehearsal](enforcement.md) reports zero pending bindings. This table preserves the initial scope for comparison.
 
 | Channel | Owner | Action | Operations |
 | --- | --- | --- | ---: |

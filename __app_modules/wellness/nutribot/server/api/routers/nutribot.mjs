@@ -6,6 +6,7 @@
  * Provides Telegram webhook and direct API access.
  */
 
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { fixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import express, { Router } from 'express';
 import { nutribotReportHandler } from "../handlers/report.mjs";
@@ -125,6 +126,9 @@ export function createNutribotRouter(nutribotApi, options = {}) {
   // Apply error handler
   router.use(errorHandlerMiddleware({ isWebhook: false }));
 
+  if (webhookHandler && typeof secretToken === 'string' && secretToken.length) {
+    recordEmbeddedAuthority(router, 'nutribot', ['post /webhook']);
+  }
   return router;
 }
 

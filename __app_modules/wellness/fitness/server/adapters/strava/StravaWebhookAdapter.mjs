@@ -72,19 +72,17 @@ export class StravaWebhookAdapter {
       return { ok: false, status: 400, reason: 'invalid-mode' };
     }
 
-    if (token !== this.#verifyToken) {
-      this.#logger.warn?.('strava.webhook.challenge.token_mismatch', {
-        received: token ? `${token.slice(0, 6)}...` : null,
-      });
+    if (typeof token !== 'string' || !token.trim() || token !== this.#verifyToken) {
+      this.#logger.warn?.('strava.webhook.challenge.token_mismatch');
       return { ok: false, status: 403, reason: 'token-mismatch' };
     }
 
-    if (!challenge) {
+    if (typeof challenge !== 'string' || !challenge) {
       this.#logger.warn?.('strava.webhook.challenge.missing_challenge');
       return { ok: false, status: 400, reason: 'missing-challenge' };
     }
 
-    this.#logger.info?.('strava.webhook.challenge.validated', { challenge });
+    this.#logger.info?.('strava.webhook.challenge.validated');
     return { ok: true, response: { 'hub.challenge': challenge } };
   }
 

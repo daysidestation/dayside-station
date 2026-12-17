@@ -76,7 +76,7 @@ export function directInputGuard(access, { route, logger = console } = {}) {
     return next();
   };
 
-  const after = (req, res, next) => {
+  const after = async (req, res, next) => {
     if (!access) return refuse(req, res, 403, 'device_not_allowed');
     if (!access.available()) return refuse(req, res, 503, 'unavailable');
 
@@ -85,14 +85,18 @@ export function directInputGuard(access, { route, logger = console } = {}) {
       route,
       deviceId: named(deviceHeader),
       hasAppHeader: named(deviceHeader) !== null,
-      sessionUser: named(req.user?.sub),
+      sessionUser: named(req.intakeSubject?.deviceId ? null : req.intakeSubject?.storageKey ?? req.user?.sub),
       // `member` is the name the runbooks give callers for this parameter.
       requestedUser: named(req.body?.user, req.query?.user, req.body?.member, req.query?.member),
     });
     if (!decision.allowed) return refuse(req, res, decision.status, decision.reason);
+    if (req.intakeSubject && (decision.username !== req.intakeSubject.storageKey
+        || decision.via !== (req.intakeSubject.deviceId ? 'device' : 'session')
+        || !await req.intakeSubject.revalidate())) return refuse(req, res, 403, 'device_not_allowed');
     req.directInput = { username: decision.username };
 
     const context = access.context(decision.username);
+    if (req.intakeSubject && context?.userId !== req.intakeSubject.storageKey) return refuse(req, res, 403, 'device_not_allowed');
     if (!context) return refuse(req, res, 404, 'unknown_user');
 
     const idHeader = req.get('X-Dayside-Input-Id');

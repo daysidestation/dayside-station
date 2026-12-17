@@ -14,6 +14,8 @@ export class YamlSatelliteRegistry {
     this.#householdId = householdId;
   }
 
+  get householdId() { return this.#householdId ?? this.#configService.getDefaultHouseholdId?.(); }
+
   async load() {
     const yaml = this.#configService.reloadHouseholdAppConfig?.(this.#householdId, 'concierge');
     const entries = Array.isArray(yaml?.satellites) ? yaml.satellites : [];
