@@ -16,12 +16,12 @@ import { EmptyState, ErrorState, LoadingState } from '../../../lib/ui/states.jsx
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { DEVICE_TYPES, deviceTypeBadgeColor } from '../utils/constants.js';
 
-// Every kind the tracker trips on is button-mashing or code-guessing for now.
-function breakLabel({ deviceId, lockedUntil, hold }) {
+// A rejected code is guessing; every other kind is a burst of presses.
+function breakLabel({ deviceId, lockedUntil, hold, kind }) {
   const when = hold
     ? 'for the rest of the day'
     : `until ${new Date(lockedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  return `${deviceId}: Break ${when} \u2014 button-mashing`;
+  return `${deviceId}: Break ${when} \u2014 ${kind === 'code-rejected' ? 'code-guessing' : 'button-mashing'}`;
 }
 
 const DEVICES_PATH = '/api/v1/admin/household/devices';

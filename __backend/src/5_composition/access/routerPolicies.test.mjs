@@ -75,8 +75,7 @@ describe('HTTP router policies', () => {
     const release = policyForHttp('POST', '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release');
     expect(list).toMatchObject({ kind: 'data', scope: 'household', authority: 'admin' });
     expect(release).toMatchObject({ kind: 'command', scope: 'household', authority: 'admin' });
-    expect(release.callerKinds ?? release.credential?.callerKinds ?? []).not.toContain('device');
-    expect(JSON.stringify(release)).not.toMatch(/"device"/);
+    expect(release.callerKinds).toEqual(['account']);
   });
 
   it('a phone mix command is governed like a phone volume command', () => {

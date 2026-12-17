@@ -57,7 +57,7 @@ export function createAdminHouseholdRouter(config) {
   };
   router.get('/shutdown/cooldowns', asyncHandler(async (req, res) => {
     if (!cooldownGuard(req, res)) return;
-    const cooldowns = kioskCooldowns.list(Date.now()).map(({ deviceId, lockedUntil, kind, hold }) => ({ deviceId, lockedUntil, kind, hold }));
+    const cooldowns = (await kioskCooldowns.list()).map(({ deviceId, lockedUntil, kind, hold }) => ({ deviceId, lockedUntil, kind, hold }));
     res.set('Cache-Control', 'no-store').json({ cooldowns });
   }));
   router.post('/shutdown/cooldowns/:deviceId/release', asyncHandler(async (req, res) => {

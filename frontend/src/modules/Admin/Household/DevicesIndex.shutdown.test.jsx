@@ -67,7 +67,7 @@ it('shows an active break and ends it with a release then refetch',async()=>{
  });
  render(<MantineProvider><MemoryRouter><DevicesIndex/></MemoryRouter></MantineProvider>);
  expect(await screen.findByText(/portal: Break until .*button-mashing/)).toBeTruthy();
- expect(screen.getByText(/tv: Break for the rest of the day .*button-mashing/)).toBeTruthy();
+ expect(screen.getByText(/tv: Break for the rest of the day .*code-guessing/)).toBeTruthy();
  await act(async()=>{fireEvent.click(screen.getAllByText('End break')[0]);});
  expect(api).toHaveBeenCalledWith('/api/v1/admin/household/shutdown/cooldowns/portal/release',{},'POST');
  await vi.waitFor(()=>expect(screen.queryByText(/portal: Break/)).toBeNull());
