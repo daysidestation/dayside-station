@@ -35,6 +35,23 @@ public final class MediaPartition {
         return true;
     }
 
+    /**
+     * A phone never given a credential: the household's one unpartitioned store, as before per-owner binding, until a
+     * credential is paired. Only a server running scoped authentication can issue one; without this, a phone on a
+     * household that has not turned that on could send nothing to home at all. True when it changed the binding.
+     */
+    public static boolean unenrolled() {
+        synchronized (MediaPartition.class) {
+            if (partition.isEmpty() && expires == Long.MAX_VALUE) return false;
+            expires = 0;
+            generation++;
+            partition = "";
+            expires = Long.MAX_VALUE;
+        }
+        for (Runnable listener : listeners) listener.run();
+        return true;
+    }
+
     public static boolean matches(String owner) {
         return !partition.isEmpty() && partition.equals(owner) && active();
     }

@@ -56,6 +56,12 @@ public final class DaysideApplication extends android.app.Application {
 
     void applyBinding() {
         main.removeCallbacks(expire);
+        // No credential paired (a household without scoped authentication cannot issue one): the unpartitioned store,
+        // which sends to home as before. A paired credential binds the owner's partition with its lease, as below.
+        if (!phone.contains(BuildConfig.PHONE_ORIGIN) || phone.getString(BuildConfig.PHONE_ORIGIN, "").isEmpty()) {
+            if (MediaPartition.unenrolled()) ShellService.mediaBindingChanged();
+            return;
+        }
         long until = phone.getLong("until", 0);
         String owner = phone.contains(BuildConfig.PHONE_ORIGIN) ? phone.getString("partition", "") : "";
         if (MediaPartition.pinPhone(owner, until)) ShellService.mediaBindingChanged();

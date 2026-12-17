@@ -24,3 +24,9 @@ The migrated Android shell and matching payload require a one-time installation.
 - Use `POST /trust/revoke` or the local revoke broadcast to clear trust. An offline device retains authority until expiry or acknowledgment. Server-side station revocation alone cannot invalidate local Android tokens.
 
 Follow the [Android authentication runbook](../android/README.md#authentication) for exact headers, recovery and verification. See the [lifeline handler](../../../_extensions/dayside-android/shell/src/main/java/dev/daysidestation/dayside/shell/ShellServer.java) and [controller tests](../../../__backend/src/1_adapters/devices/DaysideAndroidRestClient.test.mjs).
+
+## The phone before it has a credential
+
+A phone gets its owner's media partition only from a paired credential (`ProvisionActivity`, then `POST /api/v1/device/<id>/offline-binding` with a 24-hour lease). Only a household running scoped authentication can issue that credential. Until a credential is paired, the phone stays on the household's one unpartitioned store (`MediaPartition.unenrolled()`) and keeps sending to home: playback progress, and commands to screens such as play, pause, Move, Fit and Fullscreen. That is how it worked before per-owner binding.
+
+Once a credential is paired, the owner's partition and its lease apply. When the lease lapses the phone stops sending until it is renewed. Forgetting the credential returns the phone to the unpartitioned store. Without this rule, a phone on a household with scoped authentication turned off could send nothing to home: `writesHousehold` was false and every command to a screen was refused on the phone before it was sent (2026-12-16).
