@@ -389,6 +389,11 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
         return railCall(new JSONObject().put("op", "screen-power").put("device", device).put("power", power), "power", waitMs);
     }
 
+    /** A screen's sound mix as home holds it: {ok, status, mix?} (mix: levels, locks, step, advertisement). */
+    String screenMix(String device, long waitMs) throws Exception {
+        return port.call(new JSONObject().put("op", "screen-mix").put("device", device).toString(), waitMs);
+    }
+
     /** The rail's Vol + / Vol − on a screen whose hardware level home steps. {ok, status, accepted, level?, error?}. */
     String screenVolume(String device, boolean up, long waitMs) throws Exception {
         return railCall(new JSONObject().put("op", "screen-volume").put("device", device).put("step", up ? "up" : "down"),

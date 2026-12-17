@@ -632,4 +632,98 @@ public class ScreenRemoteTest {
         }
         assertEquals(4, calls.size());
     }
+
+    // ── a screen's sound mix (audio-mix §5h, §6b) ──────────────────────────────
+
+    /** One press on one channel: PUT …/session/mix with the commandId; the level the screen landed on comes back. */
+    @Test public void aMixStepGoesToTheSessionMixRouteAndAnswersTheLevel() throws Exception {
+        body = "{\"ok\":true,\"appliedAs\":{\"channel\":\"master\",\"level\":55,\"muted\":false,\"revision\":4}}";
+        JSONObject reply = remote.command(new JSONObject().put("device", "screen-a").put("command", "mix")
+                .put("channel", "master").put("step", 1));
+        assertTrue(calls.get(0), calls.get(0).startsWith("PUT https://home.example/api/v1/device/screen-a/session/mix "));
+        JSONObject sent = new JSONObject(calls.get(0).substring(calls.get(0).indexOf(' ', 4) + 1));
+        assertEquals("cmd-1", sent.getString("commandId"));
+        assertEquals("master", sent.getString("channel"));
+        assertEquals(1, sent.getInt("step"));
+        assertFalse(sent.has("level"));
+        assertTrue(reply.getBoolean("accepted"));
+        assertEquals(55, reply.getJSONObject("appliedAs").getInt("level"));
+    }
+
+    @Test public void aMixMuteAndALevelAreSentAsTheyAre() throws Exception {
+        remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", "music").put("toggleMute", true));
+        remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", "video").put("level", 60));
+        JSONObject mute = new JSONObject(calls.get(0).substring(calls.get(0).indexOf(' ', 4) + 1));
+        assertTrue(mute.getBoolean("toggleMute"));
+        assertFalse(mute.has("step") || mute.has("level"));
+        JSONObject level = new JSONObject(calls.get(1).substring(calls.get(1).indexOf(' ', 4) + 1));
+        assertEquals(60, level.getInt("level"));
+    }
+
+    /** A refused change says which refusal (MIX_LOCKED…), so the phone can say why. */
+    @Test public void aRefusedMixChangeCarriesItsCode() throws Exception {
+        status = 502;
+        body = "{\"error\":\"Command failed\",\"code\":\"MIX_LOCKED\"}";
+        JSONObject reply = remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", "master").put("step", -1));
+        assertFalse(reply.getBoolean("accepted"));
+        assertEquals("MIX_LOCKED", reply.getString("code"));
+        assertFalse(reply.has("appliedAs"));
+    }
+
+    @Test public void aBadMixValueIsRefusedBeforeSending() throws Exception {
+        String[] channels = { "", "loudness", "MASTER" };
+        for (String c : channels) {
+            try { remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", c).put("step", 1)); fail(c); }
+            catch (IllegalArgumentException expected) { }
+        }
+        try { remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", "master").put("step", 2)); fail(); }
+        catch (IllegalArgumentException expected) { }
+        try { remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", "master").put("level", 101)); fail(); }
+        catch (IllegalArgumentException expected) { }
+        try { remote.command(new JSONObject().put("device", "screen-a").put("command", "mix").put("channel", "master")); fail("nothing to change"); }
+        catch (IllegalArgumentException expected) { }
+        assertTrue(calls.isEmpty());
+    }
+
+    /** The screen's mix as home holds it (GET …/mix): its levels, locks and advertisement; 404 is no mix. */
+    @Test public void aScreensMixIsReadWhole() throws Exception {
+        body = "{\"deviceId\":\"screen-a\",\"revision\":3,\"step\":5,\"locks\":[],\"channels\":{\"master\":{\"level\":70,\"muted\":false}},"
+                + "\"advertisement\":{\"channels\":[\"master\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"master\"}}";
+        JSONObject reply = remote.mix("screen-a");
+        assertEquals("GET https://home.example/api/v1/device/screen-a/mix", calls.get(0));
+        assertEquals(200, reply.getInt("status"));
+        assertEquals(70, reply.getJSONObject("mix").getJSONObject("channels").getJSONObject("master").getInt("level"));
+        status = 404;
+        body = "{\"code\":\"DEVICE_NOT_FOUND\"}";
+        JSONObject none = remote.mix("screen-a");
+        assertEquals(404, none.getInt("status"));
+        assertFalse(none.has("mix"));
+        try { remote.mix("../x"); fail(); } catch (IllegalArgumentException expected) { }
+    }
+
+    /** The screen list carries each screen's mix advertisement, so the phone knows where its volume goes. */
+    @Test public void theScreenListCarriesEachScreensMixAdvertisement() throws Exception {
+        Http routed = new Http() {
+            @Override public Reply get(String url) {
+                calls.add("GET " + url);
+                if (url.endsWith("/device/config")) return new Reply(200, "{\"devices\":{\"screen-a\":{\"fleet\":true},\"screen-b\":{\"fleet\":true}}}");
+                if (url.endsWith("/screen-a/mix")) return new Reply(200, "{\"revision\":1,\"channels\":{},\"advertisement\":"
+                        + "{\"channels\":[\"master\",\"video\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"output\"}}");
+                if (url.endsWith("/screen-b/mix")) return new Reply(404, "{\"code\":\"DEVICE_NOT_FOUND\"}");
+                return new Reply(404, "{}");
+            }
+            @Override public Reply postJson(String url, String json) { throw new AssertionError(); }
+            @Override public Reply putJson(String url, String json) { throw new AssertionError(); }
+            @Override public Reply postFile(String url, String contentType, File file, Map<String, String> headers) { throw new AssertionError(); }
+        };
+        JSONObject reply = new ScreenRemote(routed, path -> "https://home.example" + path, () -> "Phone", () -> "cmd-1").screens();
+        Map<String, JSONObject> byId = new java.util.HashMap<>();
+        for (int i = 0; i < reply.getJSONArray("items").length(); i++) {
+            JSONObject item = reply.getJSONArray("items").getJSONObject(i);
+            byId.put(item.getString("id"), item);
+        }
+        assertEquals("output", byId.get("screen-a").getJSONObject("mix").getString("phoneVolume"));
+        assertEquals(2, byId.get("screen-a").getJSONObject("mix").getJSONArray("channels").length());
+        assertFalse("no mix, no advertisement", byId.get("screen-b").has("mix"));
+    }
 }

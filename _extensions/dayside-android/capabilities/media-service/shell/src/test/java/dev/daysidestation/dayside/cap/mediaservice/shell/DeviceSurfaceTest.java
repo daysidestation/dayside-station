@@ -239,4 +239,88 @@ public class DeviceSurfaceTest {
         assertFalse(DeviceSurface.powerAsks("NOT_ON"));
         assertEquals("Turn off Office Screen? Playback stops there.", DeviceSurface.powerOffAsk("Office Screen"));
     }
+
+    // ── a screen's sound mix (audio-mix §5h, §6c) ──────────────────────────────
+
+    private static DeviceSurface.MixAdvert advert(String json) throws Exception {
+        return DeviceSurface.mixAdvert(new org.json.JSONObject(json));
+    }
+
+    /** The advertisement as GET …/mix serves it (its `advertisement`), or the advertisement alone. */
+    @Test public void mixAdvertParsesTheAdvertisedShape() throws Exception {
+        DeviceSurface.MixAdvert a = advert("{\"channels\":[\"master\",\"video\",\"music\"],\"step\":5,\"locks\":[\"video\"],\"phoneVolume\":\"master\"}");
+        assertEquals(Arrays.asList("master", "video", "music"), a.channels);
+        assertEquals(5, a.step);
+        assertEquals(Collections.singletonList("video"), a.locks);
+        assertEquals("master", a.phoneVolume);
+        DeviceSurface.MixAdvert inView = advert("{\"revision\":3,\"channels\":{\"master\":{\"level\":70}},"
+                + "\"advertisement\":{\"channels\":[\"master\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"output\"}}");
+        assertEquals("output", inView.phoneVolume);
+        assertEquals(Collections.singletonList("master"), inView.channels);
+    }
+
+    @Test public void unknownChannelIdsAreDroppedAndMasterComesFirst() throws Exception {
+        DeviceSurface.MixAdvert a = advert("{\"channels\":[\"music\",\"kazoo\",\"master\",\"music\",\"games\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"master\"}");
+        assertEquals(Arrays.asList("master", "music", "games"), a.channels);
+        assertEquals(Arrays.asList("master", "music", "games"), DeviceSurface.mixRows(a));
+    }
+
+    @Test public void aBrokenOrMissingAdvertIsNone() throws Exception {
+        assertNull(DeviceSurface.mixAdvert(null));
+        assertNull(advert("{}"));
+        assertNull(advert("{\"channels\":[\"master\"],\"phoneVolume\":\"loud\"}"));
+        DeviceSurface.MixAdvert odd = advert("{\"channels\":[\"master\"],\"step\":7,\"phoneVolume\":\"master\"}");
+        assertEquals("a step that does not divide 100 is the grid of 5", 5, odd.step);
+    }
+
+    @Test public void theSingleControlOfAMasterScreenIsTheMixsMaster() throws Exception {
+        DeviceSurface.Controls c = DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false,
+                advert("{\"channels\":[\"master\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"master\"}"));
+        assertEquals(DeviceSurface.VolumePath.MIX_MASTER, c.volumePath);
+        assertTrue("Vol − / Vol + are drawn", c.volume);
+    }
+
+    @Test public void anOutputScreenKeepsItsHardwareStep() throws Exception {
+        DeviceSurface.MixAdvert output = advert("{\"channels\":[\"master\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"output\"}");
+        assertEquals(DeviceSurface.VolumePath.HOME_STEP, DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", true, output).volumePath);
+        assertEquals("no hardware step said: as today", DeviceSurface.VolumePath.NONE,
+                DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, output).volumePath);
+    }
+
+    @Test public void noAdvertIsTodaysPath() {
+        assertEquals(DeviceSurface.VolumePath.HOME_STEP, DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", true, null).volumePath);
+        assertEquals(DeviceSurface.VolumePath.NONE, DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, null).volumePath);
+        assertEquals(DeviceSurface.VolumePath.HOME_STEP, DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", true).volumePath);
+    }
+
+    @Test public void aSpeakerOrThisPhoneNeverUsesTheMix() throws Exception {
+        DeviceSurface.MixAdvert master = advert("{\"channels\":[\"master\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"master\"}");
+        assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.controls(DeviceSurface.Kind.SPEAKER, "", false, master).volumePath);
+        assertEquals(DeviceSurface.VolumePath.NONE, DeviceSurface.controls(DeviceSurface.Kind.PHONE, "", false, master).volumePath);
+    }
+
+    @Test public void mixRowLabelsAreTheSpecLabels() {
+        assertEquals("Master", DeviceSurface.mixRowLabel("master"));
+        assertEquals("Video", DeviceSurface.mixRowLabel("video"));
+        assertEquals("Music", DeviceSurface.mixRowLabel("music"));
+        assertEquals("Background", DeviceSurface.mixRowLabel("background"));
+        assertEquals("Effects", DeviceSurface.mixRowLabel("effects"));
+        assertEquals("Games", DeviceSurface.mixRowLabel("games"));
+        assertEquals("Instrument", DeviceSurface.mixRowLabel("instrument"));
+        assertEquals("Voice", DeviceSurface.mixRowLabel("voice"));
+        assertNull(DeviceSurface.mixRowLabel("kazoo"));
+    }
+
+    /** A refused change says why in plain words, never the bare code. */
+    @Test public void aMixAnswerIsSaidPlainly() {
+        assertEquals("Master 55 on Screen A", DeviceSurface.mixLine("Screen A", "master", true, 55, false, "", ""));
+        assertEquals("Music muted on Screen A", DeviceSurface.mixLine("Screen A", "music", true, 60, true, "", ""));
+        assertEquals("Master changed on Screen A", DeviceSurface.mixLine("Screen A", "master", true, -1, false, "", ""));
+        assertEquals("Master: Locked on this screen", DeviceSurface.mixLine("Screen A", "master", false, -1, false, "MIX_LOCKED", "x"));
+        assertEquals("Video: This screen does not have that channel",
+                DeviceSurface.mixLine("Screen A", "video", false, -1, false, "CHANNEL_NOT_DECLARED", ""));
+        assertEquals("Master: Screen A did not answer", DeviceSurface.mixLine("Screen A", "master", false, -1, false, "no_answer", ""));
+        assertEquals("Master: Couldn't change the sound on Screen A: boom",
+                DeviceSurface.mixLine("Screen A", "master", false, -1, false, "", "boom"));
+    }
 }

@@ -222,6 +222,16 @@ final class ScreenCommands {
         return with(base(device, "volume"), "level", Math.max(0, Math.min(100, level)));
     }
 
+    /** One step (up or down the screen's grid) on one channel of the screen's sound mix (audio-mix §6b). */
+    static JSONObject mixStep(String device, String channel, boolean up) {
+        return with(with(base(device, "mix"), "channel", channel), "step", up ? 1 : -1);
+    }
+
+    /** Mute or unmute one channel of the screen's sound mix. */
+    static JSONObject mixMute(String device, String channel) {
+        return with(with(base(device, "mix"), "channel", channel), "toggleMute", true);
+    }
+
     /** Media3's repeat mode for the screen's word. */
     static int repeatMode(String word) {
         if ("one".equals(word)) return Player.REPEAT_MODE_ONE;
@@ -255,6 +265,7 @@ final class ScreenCommands {
         String command = request.optString("command", "");
         switch (command) {
             case "volume": return "volume";
+            case "mix": return "mix";
             case "fit": return "fit";
             case "fullscreen": return "fullscreen";
             case "queue": return "jump".equals(request.optString("queueOp", "")) ? "item" : "queue";

@@ -133,6 +133,8 @@ public class NowPlayingActivity extends Activity {
         final Boolean volume;
         /** Home's screen list on its picture controls, as a comma list ("fit,fullscreen"; "" none); null: not said. */
         String controls;
+        /** Its sound-mix advertisement as JSON (audio-mix §6c); "" when it has none, null when the list did not say. */
+        String mix;
         Screen(String id, String name, String type, String power, Boolean volume) {
             this.id = id; this.name = name; this.type = type; this.power = power; this.volume = volume;
         }
@@ -1411,6 +1413,9 @@ public class NowPlayingActivity extends Activity {
     private void switchTo(String id, String name, String snapshot) {
         Log.i(TAG, "now playing target " + id);
         closeSpeedSheet();
+        // The Sound sheet shows the screen it opened on: another target closes it.
+        if (soundSheet != null) { soundSheet.dismiss(); soundSheet = null; }
+        speakerLevel = -1;
         if (!id.equals(target)) targetIntent.ask(name);
         note("player.target", "to", LOCAL.equals(id) ? "local" : id);
         disconnect();
@@ -1467,6 +1472,9 @@ public class NowPlayingActivity extends Activity {
                     found.get(found.size() - 1).shortName = s.optString("shortName", "");
                     found.get(found.size() - 1).preposition = s.optString("preposition", "");
                     found.get(found.size() - 1).controls = said ? pictureControls(s.optJSONArray("controls")) : null;
+                    // The screen list reads each screen's mix; a screen without one keeps the volume it had.
+                    JSONObject mix = s.optJSONObject("mix");
+                    found.get(found.size() - 1).mix = mix != null ? mix.toString() : (reply.optBoolean("ok", false) ? "" : null);
                 }
                 if (!reply.optBoolean("ok", false)) problem = "Screens unavailable";
             } catch (Exception unavailable) {
@@ -1483,6 +1491,7 @@ public class NowPlayingActivity extends Activity {
                     if (sc.power != null) e.putString("power:" + sc.id, DeviceSurface.powerKnown(sc.power) ? sc.power : "");
                     if (sc.volume != null) e.putBoolean("volume:" + sc.id, sc.volume);
                     if (sc.controls != null) e.putString("controls:" + sc.id, sc.controls);
+                    if (sc.mix != null) e.putString("mix:" + sc.id, sc.mix);
                 }
                 e.apply();
                 screensProblem = p;
@@ -6472,7 +6481,14 @@ public class NowPlayingActivity extends Activity {
 
     /** What the target offers (DeviceSurface.controls): its kind, and what home's screen list said of it. */
     private DeviceSurface.Controls zoneControls() {
-        return DeviceSurface.controls(deviceKind(), powerOf(target), homeVolume(target));
+        return DeviceSurface.controls(deviceKind(), powerOf(target), homeVolume(target), mixAdvertOf(target));
+    }
+
+    /** The screen's sound-mix advertisement, as home's screen list last said it (kept across opens); null for none. */
+    private DeviceSurface.MixAdvert mixAdvertOf(String id) {
+        String said = prefs().getString("mix:" + id, "");
+        if (said.isEmpty()) return null;
+        try { return DeviceSurface.mixAdvert(new JSONObject(said)); } catch (Exception unreadable) { return null; }
     }
 
     /** The screen list's power kind for a player ("device", "screen"; "" when none or not said), kept across opens. */
@@ -6521,7 +6537,7 @@ public class NowPlayingActivity extends Activity {
      * the context block while the pad is up, and which faces the control zone holds.
      */
     private void renderDevice(DeviceSurface.Kind kind) {
-        DeviceSurface.Controls controls = DeviceSurface.controls(kind, powerOf(target), homeVolume(target));
+        DeviceSurface.Controls controls = DeviceSurface.controls(kind, powerOf(target), homeVolume(target), mixAdvertOf(target));
         boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
         if (!controls.pad && padShown) showPad(false);
         // A screen's D-pad toggle in the header, beside More (search is More's on every device).
@@ -6935,6 +6951,7 @@ public class NowPlayingActivity extends Activity {
         m.screen = remote();
         m.power = controls != null && controls.power;
         m.volume = controls != null && controls.volume;
+        m.sound = controls != null && deviceKind() == DeviceSurface.Kind.SCREEN && mixAdvertOf(target) != null;
         // Picture stays ⋮'s row only where home's screen list does not say (an older home); else it is beside the volume.
         m.picture = remote() && isVideo() && pictureNow().fitInMore;
         m.quality = qa != null && qa.choosable() && !qualityInRow;
@@ -6965,6 +6982,10 @@ public class NowPlayingActivity extends Activity {
                     break;
                 case "volume-up":
                     sheet.row(R.drawable.dayside_np_volume_up, "Volume up", () -> volumeTapped(null, true));
+                    break;
+                case "sound":
+                    // The screen's channels (audio-mix §5h): −/+ and a mute each, Master first.
+                    sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_tune, "Sound", "", this::openSound);
                     break;
                 case "picture":
                     // How the picture meets that screen: each tap goes to the next (Fit, Zoom, Fill) and is kept for the
@@ -7740,6 +7761,12 @@ public class NowPlayingActivity extends Activity {
             if (stepSessionVolume(up)) tick(v);
             return;
         }
+        if (controls.volumePath == DeviceSurface.VolumePath.MIX_MASTER) {
+            if (!remote()) return;
+            tick(v);
+            mixPress(ScreenCommands.mixStep(target, "master", up), "master");
+            return;
+        }
         if (controls.volumePath != DeviceSurface.VolumePath.HOME_STEP || !remote()) return;
         tick(v);
         final String device = target, name = targetName;
@@ -7757,6 +7784,111 @@ public class NowPlayingActivity extends Activity {
                 if (answered == null) { sayBriefly("Can't reach home", 4000); return; }
                 boolean ok = answered.optBoolean("ok", false) && answered.optBoolean("accepted", false);
                 sayBriefly(DeviceSurface.volumeLine(name, ok, answered.optInt("level", -1), answered.optString("error", "")), ok ? 1500 : 4000);
+            });
+        });
+    }
+
+    /**
+     * One change to the target screen's sound mix (screen-command "mix": a step or a mute on one channel), sent on
+     * the pad's own thread in order. The answer is said on the status line, and in the Sound sheet when it is open:
+     * the level it landed on, or why not ("Locked on this screen"). The sheet then reads the mix again.
+     */
+    private void mixPress(JSONObject request, String channel) {
+        final String device = target, name = targetName;
+        note("device.mix", "channel", channel, "step", request.optInt("step", 0), "mute", request.optBoolean("toggleMute", false));
+        padIo.execute(() -> {
+            JSONObject reply;
+            try {
+                reply = new JSONObject(media.screenCommand(request, 6000));
+            } catch (Exception unreachable) {
+                reply = null;
+            }
+            final JSONObject answered = reply;
+            main.post(() -> {
+                if (!device.equals(target)) return;
+                String line;
+                if (answered == null) line = "Can't reach home";
+                else {
+                    boolean ok = answered.optBoolean("ok", false) && answered.optBoolean("accepted", false);
+                    JSONObject applied = answered.optJSONObject("appliedAs");
+                    line = DeviceSurface.mixLine(name, channel, ok, applied == null ? -1 : applied.optInt("level", -1),
+                            applied != null && applied.optBoolean("muted", false), answered.optString("code", ""), answered.optString("error", ""));
+                    if (!ok) note("device.mix-refused", "channel", channel, "code", answered.optString("code", ""));
+                }
+                boolean fine = answered != null && answered.optBoolean("accepted", false);
+                SoundSheet open = soundSheet;
+                if (open != null && open.showing()) { open.say(fine ? "" : line); readMix(open); }
+                else sayBriefly(line, fine ? 1500 : 4000);
+            });
+        });
+    }
+
+    /** The Sound sheet open now (null when none); closed when the target changes. */
+    private SoundSheet soundSheet;
+
+    /** ⋮'s Sound: the target screen's channels, read from home, each with −/+ and a mute (SoundSheet). */
+    private void openSound() {
+        if (!remote()) return;
+        note("device.sound-open");
+        if (soundSheet != null) soundSheet.dismiss();
+        final String device = target;
+        SoundSheet sheet = SoundSheet.open(this, new SoundSheet.Actions() {
+            @Override public void step(String channel, boolean up) {
+                if (!device.equals(target)) return;
+                if (SoundSheet.SPEAKER.equals(channel)) { speakerStep(up); return; }
+                mixPress(ScreenCommands.mixStep(device, channel, up), channel);
+            }
+            @Override public void toggleMute(String channel) {
+                if (!device.equals(target) || SoundSheet.SPEAKER.equals(channel)) return;
+                mixPress(ScreenCommands.mixMute(device, channel), channel);
+            }
+        });
+        soundSheet = sheet;
+        sheet.onClose(() -> { if (soundSheet == sheet) soundSheet = null; });
+        readMix(sheet);
+    }
+
+    /** The Speaker's level as home's hardware step last answered it (-1 unknown), for the Sound sheet's Speaker row. */
+    private int speakerLevel = -1;
+
+    /** The Speaker row's −/+: home's hardware step, as the rail's Vol ± on an output screen (screen-volume). */
+    private void speakerStep(boolean up) {
+        final String device = target, name = targetName;
+        note("device.volume", "up", up, "from", "sound");
+        padIo.execute(() -> {
+            JSONObject reply;
+            try { reply = new JSONObject(media.screenVolume(device, up, 4000)); } catch (Exception unreachable) { reply = null; }
+            final JSONObject answered = reply;
+            main.post(() -> {
+                SoundSheet open = soundSheet;
+                if (!device.equals(target) || open == null) return;
+                if (answered == null) { open.say("Can't reach home"); return; }
+                boolean ok = answered.optBoolean("ok", false) && answered.optBoolean("accepted", false);
+                if (ok && answered.has("level")) speakerLevel = answered.optInt("level", -1);
+                open.say(ok ? "" : DeviceSurface.volumeLine(name, false, -1, answered.optString("error", "")));
+                readMix(open);
+            });
+        });
+    }
+
+    /** Reads the target screen's mix and draws it in {@code sheet} (the rows only; the status line is kept). */
+    private void readMix(SoundSheet sheet) {
+        final String device = target;
+        padIo.execute(() -> {
+            JSONObject view = null;
+            boolean reached = true;
+            try {
+                JSONObject reply = new JSONObject(media.screenMix(device, 4000));
+                view = reply.optJSONObject("mix");
+            } catch (Exception unreachable) {
+                reached = false;
+            }
+            final JSONObject read = view;
+            final boolean ok = reached;
+            main.post(() -> {
+                if (!device.equals(target) || soundSheet != sheet || !sheet.showing()) return;
+                if (!ok) { sheet.say("Can't reach home"); return; }
+                sheet.show(SoundSheet.rows(read, speakerLevel));
             });
         });
     }

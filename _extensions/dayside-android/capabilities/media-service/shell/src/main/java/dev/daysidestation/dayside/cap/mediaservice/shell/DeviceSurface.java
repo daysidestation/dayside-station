@@ -31,8 +31,11 @@ final class DeviceSurface {
         return padOffered && !speaker ? Kind.SCREEN : Kind.SPEAKER;
     }
 
-    /** Where a target's Vol + / Vol − go: nowhere, home's hardware step (a screen), or its session (a speaker). */
-    enum VolumePath { NONE, HOME_STEP, SESSION }
+    /**
+     * Where a target's Vol + / Vol − go: nowhere, home's hardware step (a screen), its session (a speaker), or the
+     * screen's sound-mix Master (a screen whose mix says {@code phoneVolume: master}; audio-mix §5h).
+     */
+    enum VolumePath { NONE, HOME_STEP, SESSION, MIX_MASTER }
 
     /**
      * The device's own controls. {@code pad}: the control zone has a D-pad face and the switch is drawn
@@ -87,11 +90,120 @@ final class DeviceSurface {
      * always there, through its session (the same path as the volume keys). This phone: none of it.
      */
     static Controls controls(Kind kind, String power, boolean homeVolume) {
+        return controls(kind, power, homeVolume, null);
+    }
+
+    /**
+     * As above, with the screen's sound-mix advertisement ({@code mix}, null when it has none or it was not read).
+     * A screen whose mix says {@code phoneVolume: master}: Vol − / Vol + step its mix's Master. One that says
+     * {@code output} (hardware is its real volume), or has no mix: as today, home's hardware step where home said so.
+     */
+    static Controls controls(Kind kind, String power, boolean homeVolume, MixAdvert mix) {
+        if (kind == Kind.SCREEN && mix != null && MixAdvert.MASTER.equals(mix.phoneVolume)) {
+            return new Controls(true, powerKnown(power), VolumePath.MIX_MASTER, true);
+        }
         switch (kind) {
             case SCREEN: return new Controls(true, powerKnown(power), homeVolume ? VolumePath.HOME_STEP : VolumePath.NONE, true);
             case SPEAKER: return new Controls(false, false, VolumePath.SESSION, true);
             default: return new Controls(false, false, VolumePath.NONE, false);
         }
+    }
+
+    /** The mix channels, in the shared contract's order (shared/contracts/audio-mix/channels.mjs), and their labels. */
+    static final List<String> MIX_CHANNELS = Collections.unmodifiableList(Arrays.asList(
+            "master", "video", "music", "background", "effects", "games", "instrument", "voice"));
+    private static final List<String> MIX_LABELS = Collections.unmodifiableList(Arrays.asList(
+            "Master", "Video", "Music", "Background", "Effects", "Games", "Instrument", "Voice"));
+
+    /** A channel's label ("Background"); null for an id that is no channel. */
+    static String mixRowLabel(String channel) {
+        int i = MIX_CHANNELS.indexOf(channel);
+        return i < 0 ? null : MIX_LABELS.get(i);
+    }
+
+    /**
+     * What a screen says of its sound mix (audio-mix §6c): the channels it has (known ids only, each once, Master
+     * first), its step on the 0-100 grid, the channels locked on it, and where the phone's one volume control goes
+     * ({@code master}: the mix's Master; {@code output}: the hardware volume, as before).
+     */
+    static final class MixAdvert {
+        static final String MASTER = "master", OUTPUT = "output";
+        final List<String> channels;
+        final int step;
+        final List<String> locks;
+        final String phoneVolume;
+        MixAdvert(List<String> channels, int step, List<String> locks, String phoneVolume) {
+            this.channels = Collections.unmodifiableList(channels);
+            this.step = step;
+            this.locks = Collections.unmodifiableList(locks);
+            this.phoneVolume = phoneVolume;
+        }
+    }
+
+    /**
+     * The advertisement in {@code mixView}: GET /api/v1/device/<id>/mix's whole view (its {@code advertisement}),
+     * or the advertisement alone (the screen list's {@code mix}). Null when there is none or it does not say where
+     * the phone's volume goes.
+     */
+    static MixAdvert mixAdvert(org.json.JSONObject mixView) {
+        if (mixView == null) return null;
+        org.json.JSONObject a = mixView.optJSONObject("advertisement");
+        if (a == null) a = mixView;
+        String phoneVolume = a.optString("phoneVolume", "");
+        if (!MixAdvert.MASTER.equals(phoneVolume) && !MixAdvert.OUTPUT.equals(phoneVolume)) return null;
+        java.util.List<String> channels = known(a.optJSONArray("channels"));
+        if (!channels.contains("master")) channels.add(0, "master");
+        else { channels.remove("master"); channels.add(0, "master"); }
+        int step = a.optInt("step", 5);
+        if (step < 1 || step > 50 || 100 % step != 0) step = 5;
+        return new MixAdvert(channels, step, known(a.optJSONArray("locks")), phoneVolume);
+    }
+
+    private static java.util.List<String> known(org.json.JSONArray list) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; list != null && i < list.length(); i++) {
+            String id = list.optString(i, "");
+            if (MIX_CHANNELS.contains(id) && !out.contains(id)) out.add(id);
+        }
+        return out;
+    }
+
+    /** The Sound sheet's channel rows: the advertised channels, Master first (none without an advertisement). */
+    static List<String> mixRows(MixAdvert mix) {
+        return mix == null ? Collections.<String>emptyList() : mix.channels;
+    }
+
+    /** A refusal's plain words (the web phone's, mixCommands.js), never the bare code. */
+    static String mixRefusalWords(String code) {
+        if (code == null) return null;
+        switch (code) {
+            case "UNSUPPORTED": return "This screen has no sound mix";
+            case "UNKNOWN_CHANNEL": return "No such sound channel";
+            case "CHANNEL_NOT_DECLARED": return "This screen does not have that channel";
+            case "MIX_LOCKED": return "Locked on this screen";
+            case "INVALID_VALUE": return "Not a valid sound change";
+            case "DEVICE_NOT_FOUND": return "This screen has no sound mix";
+            case "DEVICE_OFFLINE": return "Not sent \u2014 the screen is off";
+            default: return null;
+        }
+    }
+
+    /**
+     * The status line after a mix press: the level the channel landed on ("Master 55 on Office Screen"), that it
+     * is muted, or why it did not change, in words.
+     */
+    static String mixLine(String name, String channel, boolean accepted, int level, boolean muted, String code, String error) {
+        String label = mixRowLabel(channel);
+        if (label == null) label = "Sound";
+        if (accepted) {
+            if (muted) return label + " muted on " + name;
+            return level >= 0 ? label + " " + level + " on " + name : label + " changed on " + name;
+        }
+        if ("no_answer".equals(code) || "DEVICE_REFUSED".equals(code) || "TIMEOUT".equals(code)) return label + ": " + name + " did not answer";
+        String words = mixRefusalWords(code);
+        if (words != null) return label + ": " + words;
+        String why = error == null ? "" : error.trim();
+        return why.isEmpty() ? label + ": Couldn't change the sound on " + name : label + ": Couldn't change the sound on " + name + ": " + why;
     }
 
     /** The power kinds home names; anything else is no power button. */

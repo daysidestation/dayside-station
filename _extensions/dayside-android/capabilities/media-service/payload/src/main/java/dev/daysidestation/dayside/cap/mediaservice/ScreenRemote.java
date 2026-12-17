@@ -39,6 +39,8 @@ final class ScreenRemote {
     /** How the picture meets the screen: fit (whole picture), zoom (fills, edges cropped), fill (stretched). */
     private static final Pattern FIT = Pattern.compile("fit|zoom|fill");
     private static final Pattern DIRECTION = Pattern.compile("up|down|left|right");
+    /** A sound-mix channel (shared/contracts/audio-mix/channels.mjs); anything else is a bug here, not a request. */
+    static final Pattern MIX_CHANNEL = Pattern.compile("master|video|music|background|effects|games|instrument|voice");
     /** A Move's one id (a UUID), on the hand-off load to the target and the pause to the source, so every surface logs it. */
     static final Pattern MOVE_ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
@@ -113,7 +115,47 @@ final class ScreenRemote {
         JSONArray household = householdScreens();
         addLiveBrowsers(items, household);
         addHomeControls(items, household);
+        addMixAdverts(items);
         return Replies.ok().put("items", items);
+    }
+
+    /**
+     * Each configured screen's sound-mix advertisement (GET /api/v1/device/<id>/mix's {@code advertisement}:
+     * channels, step, locks, phoneVolume), as {@code mix}. Left out where the screen has no mix or it cannot be
+     * read: the phone then keeps the volume it had, rather than guessing.
+     */
+    private void addMixAdverts(JSONArray items) {
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            String id = item == null ? "" : item.optString("id", "");
+            if (!ID.matcher(id).matches()) continue;
+            try {
+                Http.Reply r = http.get(url.apply("/api/v1/device/" + id + "/mix"));
+                if (!r.ok()) continue;
+                JSONObject advert = parse(r.body).optJSONObject("advertisement");
+                if (advert != null) item.put("mix", advert);
+            } catch (Exception unreadable) {
+                // The list still answers; this screen keeps its old volume path.
+            }
+        }
+    }
+
+    /**
+     * A screen's sound mix as home holds it (GET /api/v1/device/<id>/mix): {status, mix?}. {@code mix} is the
+     * whole view (channels with level and muted, locks, step, revision, advertisement) when status is 200; a
+     * 404 is a device with no mix. Only a configured screen has one (a browser screen does not).
+     */
+    JSONObject mix(String device) throws Exception {
+        if (device == null || !ID.matcher(device).matches()) throw new IllegalArgumentException("device");
+        Http.Reply r = http.get(url.apply("/api/v1/device/" + device + "/mix"));
+        JSONObject reply = Replies.ok().put("status", r.status);
+        if (r.ok()) {
+            JSONObject view = parse(r.body);
+            if (view.optJSONObject("channels") != null) reply.put("mix", view);
+        } else if (r.status != 404) {
+            reply.put("code", parse(r.body).optString("code", ""));
+        }
+        return reply;
     }
 
     /** The power kinds home's screen list names (media/screens {@code power}); anything else is no power button. */
@@ -470,6 +512,33 @@ final class ScreenRemote {
                 put = true;
                 break;
             }
+            case "mix": {
+                // One change to one channel of the screen's sound mix (audio-mix §6b): a step (+1 / -1 on the
+                // screen's grid), or a level (0-100), and/or a mute toggle. The screen applies it and acks.
+                String channel = request.optString("channel", "");
+                if (!MIX_CHANNEL.matcher(channel).matches()) throw new IllegalArgumentException("mix channel");
+                body.put("channel", channel);
+                boolean any = false;
+                if (request.has("step")) {
+                    int step = request.getInt("step");
+                    if (step != 1 && step != -1) throw new IllegalArgumentException("mix step");
+                    body.put("step", step);
+                    any = true;
+                } else if (request.has("level")) {
+                    int level = request.getInt("level");
+                    if (level < 0 || level > 100) throw new IllegalArgumentException("mix level");
+                    body.put("level", level);
+                    any = true;
+                }
+                if (request.optBoolean("toggleMute", false)) {
+                    body.put("toggleMute", true);
+                    any = true;
+                }
+                if (!any) throw new IllegalArgumentException("mix value");
+                path = "/mix";
+                put = true;
+                break;
+            }
             case "input": {
                 // A D-pad press for a screen: up, down, left, right, OK, Back, and Home (Stop and go home sends it).
                 String action = request.optString("action", "");
@@ -498,6 +567,8 @@ final class ScreenRemote {
         }
         JSONObject answer = parse(r.body);
         JSONObject reply = Replies.ok().put("status", r.status).put("commandId", commandId).put("accepted", r.ok());
+        // A mix change answers what it landed on ({channel, level, muted, revision}), so the phone can say it.
+        if (r.ok() && kind.equals("mix") && answer.optJSONObject("appliedAs") != null) reply.put("appliedAs", answer.getJSONObject("appliedAs"));
         if (!r.ok()) {
             reply.put("code", answer.optString("code", ""));
             reply.put("error", capped(answer.optString("error", "")));

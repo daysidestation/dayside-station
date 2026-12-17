@@ -249,4 +249,18 @@ public class ScreenCommandsTest {
         assertFalse(ScreenCommands.fullscreen("garage-tv", false).getBoolean("on"));
         assertEquals("fullscreen", ScreenCommands.controlOf(on));
     }
+
+    /** A screen's sound mix: one step, or a mute toggle, on one channel (screen-command "mix"). */
+    @Test public void mixCommandsStepOrMuteOneChannel() {
+        org.json.JSONObject up = ScreenCommands.mixStep("screen-a", "master", true);
+        assertEquals("screen-command", up.optString("op"));
+        assertEquals("mix", up.optString("command"));
+        assertEquals("master", up.optString("channel"));
+        assertEquals(1, up.optInt("step"));
+        assertEquals(-1, ScreenCommands.mixStep("screen-a", "video", false).optInt("step"));
+        org.json.JSONObject mute = ScreenCommands.mixMute("screen-a", "music");
+        assertTrue(mute.optBoolean("toggleMute"));
+        assertFalse(mute.has("step"));
+        assertEquals("mix", ScreenCommands.controlOf(up));
+    }
 }
