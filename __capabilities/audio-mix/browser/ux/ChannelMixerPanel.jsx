@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { isMixChannel } from '../../../../shared/contracts/audio-mix/channels.mjs';
 import { useMix } from '../runtime/MixProvider.jsx';
 import { getDuckManager } from '../runtime/ducks.js';
+import { soundingChannels, subscribeSources } from '../runtime/bindSource.js';
 import { ChannelRow } from './ChannelRow.jsx';
 import { CloseIcon } from './channelIcons.jsx';
 import { mixPanelKeyAction } from './mixKeymap.js';
@@ -24,6 +25,23 @@ import { useMixGamepad } from './mixGamepad.js';
 import './ChannelMixerPanel.css';
 
 const ORIGIN = 'local-touch';
+
+/*
+ * The compact mixer is the long-press escalation from one control, so it
+ * lists only what is sounding now (soundingChannels) plus the pressed
+ * channel, in declared order: a workout video with music is Video and Music,
+ * not every channel the app has. With neither (no focus and nothing bound)
+ * it lists them all.
+ */
+function scopeRows(all, sounding, focusChannel) {
+  if (!focusChannel && sounding.size === 0) return all;
+  return all.filter((c) => c === focusChannel || sounding.has(c));
+}
+
+function useSounding() {
+  const key = useSyncExternalStore(subscribeSources, () => [...soundingChannels()].sort().join(','), () => '');
+  return useMemo(() => new Set(key ? key.split(',') : []), [key]);
+}
 
 function rowChannels(view, declaration) {
   const declared = (declaration?.channels ?? []).filter((c) => c !== 'master');
@@ -46,7 +64,8 @@ function useDuckedSet(channels) {
 
 export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 'Sound', side = 'right', gamepad = false }) {
   const { view, declaration, apply } = useMix();
-  const channels = useMemo(() => rowChannels(view, declaration), [view, declaration]);
+  const sounding = useSounding();
+  const channels = useMemo(() => scopeRows(rowChannels(view, declaration), sounding, focusChannel), [view, declaration, sounding, focusChannel]);
   const ducked = useDuckedSet(channels);
   const [focus, setFocus] = useState(0);
   const focusRef = useRef(0);

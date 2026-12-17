@@ -51,7 +51,7 @@ export function playCue(assetId, { src, durationMs, signal, element = null, cont
       try { element.currentTime = 0; } catch { /* not seekable yet */ }
     }
     const ownsElement = () => !element || owners.get(element) === owner;
-    const unbind = bindSource(audio, assetId, contentSelectors ? { contentSelectors } : undefined);
+    const unbind = bindSource(audio, assetId, contentSelectors ? { contentSelectors, transient: true } : { transient: true });
     const asset = resolveBoundAsset(assetId);
     const duckId = asset.duck ? ducks.start({ factor: asset.duck, durationMs }) : null;
     let done = false;

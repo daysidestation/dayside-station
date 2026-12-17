@@ -29,7 +29,49 @@ let bindings = new WeakMap(); // target | unbind handle -> binding
 let unknownLogged = new Set();
 let undeclaredLogged = new Set();
 
+/*
+ * Every source sounding through the mix: each binding, and each renderer that
+ * reads its gain to drive its own engine (registerSource). The compact mixer
+ * shows the channels these are on, so a person adjusts what they hear, not
+ * every channel the app has. A media element counts while it plays; a cue
+ * (transient) never counts.
+ */
+let sources = new Map(); // token -> { assetId, target, transient }
+let sourceListeners = new Set();
+const notifySources = () => sourceListeners.forEach((fn) => { try { fn(); } catch { /* a listener must not break binding */ } });
+
+function addSource(entry) {
+  const token = {};
+  sources.set(token, entry);
+  notifySources();
+  return () => { if (sources.delete(token)) notifySources(); };
+}
+
+/** A renderer that sounds an asset without binding an element (a game engine reading assetGain). */
+export function registerSource(assetId) {
+  return addSource({ assetId, target: null, transient: false });
+}
+
+export function subscribeSources(fn) {
+  sourceListeners.add(fn);
+  return () => sourceListeners.delete(fn);
+}
+
+/** The channels with a source sounding now (bound and, for a media element, playing). */
+export function soundingChannels() {
+  const out = new Set();
+  for (const { assetId, target, transient } of sources.values()) {
+    if (transient) continue;
+    if (isMediaElement(target) && (target.paused || target.ended)) continue;
+    const asset = resolveBoundAsset(assetId);
+    if (asset.kind === 'channel' && asset.channel) out.add(asset.channel);
+  }
+  return out;
+}
+
 export function __resetBindingsForTests() {
+  sources = new Map();
+  sourceListeners = new Set();
   bindings = new WeakMap();
   unknownLogged = new Set();
   undeclaredLogged = new Set();
@@ -59,12 +101,13 @@ export function isAssetDeclared(assetId) {
 /**
  * @param {HTMLMediaElement|GainNode|undefined} target
  * @param {string} assetId
- * @param {{contentSelectors?: string[], sourceTrimDb?: number, sink?: {kind:string, apply:Function}}} [opts]
+ * @param {{contentSelectors?: string[], sourceTrimDb?: number, sink?: {kind:string, apply:Function}, transient?: boolean}} [opts]
+ *   transient: a one-shot (a cue); it is not listed as a sounding source
  *   sourceTrimDb: a trim on this one binding only (a hand-off's one-video level), added to the
  *   asset and content trims; it follows the dials like any trim
  * @returns {() => void} unbind
  */
-export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink } = {}) {
+export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false } = {}) {
   const ownTrimDb = Number.isFinite(Number(sourceTrimDb)) ? Number(sourceTrimDb) : 0;
   const store = getMixStore();
   const ducks = getDuckManager();
@@ -99,6 +142,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
   };
 
   const offs = [store.subscribe(apply), ducks.subscribe(apply), sourceDucks.subscribe(apply)];
+  offs.push(addSource({ assetId, target, transient: Boolean(transient) }));
 
   const unbind = () => {
     if (!live) return;

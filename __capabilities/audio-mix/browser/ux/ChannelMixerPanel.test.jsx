@@ -12,6 +12,7 @@ const { ChannelMixerPanel } = await import('./ChannelMixerPanel.jsx');
 const { MixProvider } = await import('../runtime/MixProvider.jsx');
 const { getMixStore, __resetMixStoreForTests } = await import('../runtime/mixStore.js');
 const { getDuckManager, __resetDuckManagerForTests } = await import('../runtime/ducks.js');
+const { bindSource, __resetBindingsForTests } = await import('../runtime/bindSource.js');
 
 const DECL = { channels: ['video', 'music', 'effects'], defaultChannel: 'effects', assets: {}, safety: {} };
 
@@ -32,6 +33,7 @@ describe('ChannelMixerPanel', () => {
   beforeEach(() => {
     __resetMixStoreForTests();
     __resetDuckManagerForTests();
+    __resetBindingsForTests();
     localStorage.clear();
   });
   afterEach(() => cleanup());
@@ -141,7 +143,7 @@ describe('ChannelMixerPanel', () => {
 
   it('focusChannel opens with that row focused', () => {
     mount({ focusChannel: 'music' });
-    expect(rows()[1].className).toContain('is-focused');
+    expect(rows().find((r) => r.className.includes('is-focused')).dataset.channel).toBe('music');
   });
 
   it('with gamepad on, the pad drives it: D-pad down + right steps Music, A mutes, B closes', () => {
@@ -168,5 +170,44 @@ describe('ChannelMixerPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
     delete navigator.getGamepads;
+  });
+
+  describe('rows are what is sounding now, plus the pressed channel', () => {
+    const LIVE_DECL = { channels: ['video', 'music', 'background', 'effects', 'games'], defaultChannel: 'effects', safety: {},
+      assets: { 'show:a': { channel: 'video' }, 'song:a': { channel: 'music' }, 'menu:a': { channel: 'background' }, 'cue:a': { channel: 'effects' } } };
+    const el = (paused = false) => ({ volume: 1, muted: false, paused, ended: false, play: () => Promise.resolve(), pause() {} });
+    const mountLive = (props) => render(
+      <MixProvider app="app-a" declaration={LIVE_DECL} toast={false}><ChannelMixerPanel open onClose={() => {}} {...props} /></MixProvider>,
+    );
+
+    it('a workout video with music shows Video and Music, in declared order, and nothing else', () => {
+      const offs = [bindSource(el(), 'song:a'), bindSource(el(), 'show:a'), bindSource(el(true), 'menu:a')];
+      mountLive({ focusChannel: 'video' });
+      expect(rows().map((r) => r.dataset.channel)).toEqual(['video', 'music']);
+      expect(rows()[0].className).toContain('is-focused');
+      offs.forEach((off) => off());
+    });
+
+    it('the pressed channel is always there, even with nothing playing on it', () => {
+      const off = bindSource(el(), 'show:a');
+      mountLive({ focusChannel: 'games' });
+      expect(rows().map((r) => r.dataset.channel)).toEqual(['video', 'games']);
+      expect(rows()[1].className).toContain('is-focused');
+      off();
+    });
+
+    it('a cue does not bring in Effects; menu music that plays brings in Background', () => {
+      const offs = [bindSource(el(), 'show:a'), bindSource(el(), 'cue:a', { transient: true }), bindSource(el(), 'menu:a')];
+      mountLive({ focusChannel: 'video' });
+      expect(rows().map((r) => r.dataset.channel)).toEqual(['video', 'background']);
+      offs.forEach((off) => off());
+    });
+
+    it('an unbound source leaves the rows', () => {
+      const off = bindSource(el(), 'song:a');
+      off();
+      mountLive({ focusChannel: 'video' });
+      expect(rows().map((r) => r.dataset.channel)).toEqual(['video']);
+    });
   });
 });
