@@ -17,6 +17,7 @@ import { notifySuccess, notifyFailure } from '../shared/feedback.js';
 import { DEVICE_TYPES, deviceTypeBadgeColor } from '../utils/constants.js';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
+import DeviceMixSection from './DeviceMixSection.jsx';
 
 /**
  * Section wrapper for grouping related fields.
@@ -413,6 +414,9 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
           description="Device type cannot be changed after creation"
         />
       </DeviceFieldsSection>
+
+      {/* The device's sound mix, live (hidden for a device with no mix). */}
+      <DeviceMixSection deviceId={deviceId} />
 
       {/* Type-specific sections */}
       {device.type === 'shield-tv' && (
