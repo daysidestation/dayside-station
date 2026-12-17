@@ -19,6 +19,7 @@ import { wsService } from '../../../../../../frontend/src/services/WebSocketServ
 import { buildCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { getPlayerQueueOpRegistry, __resetPlayerQueueOpRegistryForTests } from '../../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
+import { registerPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { useFitnessCastReceiver } from './useFitnessCastReceiver.js';
 
 const DEVICE = 'garage-tv';
@@ -103,5 +104,77 @@ describe('useFitnessCastReceiver on the wire', () => {
     } finally {
       wsService.connected = was.connected; wsService.ws = was.ws; wsService._syncedTopics = was.synced;
     }
+  });
+
+  describe('the phone D-pad, Home and Back on the garage', () => {
+    const input = (commandId, params) => onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'input', commandId, params });
+    let player; let unplayer;
+    beforeEach(() => {
+      // FitnessPlayer's own controls (the same ones a Bluetooth remote's buttons use).
+      player = { id: 'fitness-player', playPause: vi.fn(() => 'toggle'), volumeUp: vi.fn(), volumeDown: vi.fn(), close: vi.fn() };
+      unplayer = registerPlaybackTarget(player);
+    });
+    afterEach(() => unplayer?.());
+
+    it('OK plays or pauses, left/right seek 10 s, up/down step the volume; each acked', () => {
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(input('k-ok', { action: 'select' }));
+      wsService._dispatch(input('k-left', { action: 'navigate', direction: 'left' }));
+      wsService._dispatch(input('k-right', { action: 'navigate', direction: 'right' }));
+      wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' }));
+      wsService._dispatch(input('k-down', { action: 'navigate', direction: 'down' }));
+      expect(player.playPause).toHaveBeenCalledTimes(1);
+      expect(ops).toEqual([
+        expect.objectContaining({ op: 'seek-rel', value: -10, commandId: 'k-left' }),
+        expect.objectContaining({ op: 'seek-rel', value: 10, commandId: 'k-right' }),
+      ]);
+      expect(player.volumeUp).toHaveBeenCalledTimes(1);
+      expect(player.volumeDown).toHaveBeenCalledTimes(1);
+      expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([
+        ['k-ok', true], ['k-left', true], ['k-right', true], ['k-up', true], ['k-down', true],
+      ]);
+      unmount();
+    });
+
+    it('OK on a video the workout has locked is refused, not acked as done', () => {
+      player.playPause.mockReturnValue('governed');
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(input('k-ok', { action: 'select' }));
+      expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'k-ok', ok: false, code: 'GOVERNED' })]);
+      unmount();
+    });
+
+    it('with no video up, OK and the arrows refuse at once; Home and Back still work', () => {
+      unplayer(); unplayer = null;
+      unregister(); unregister = null;
+      const onHome = vi.fn();
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn(), onHome }));
+      wsService._dispatch(input('k-ok', { action: 'select' }));
+      wsService._dispatch(input('k-left', { action: 'navigate', direction: 'left' }));
+      wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' }));
+      wsService._dispatch(input('k-home', { action: 'home' }));
+      wsService._dispatch(input('k-back', { action: 'escape' }));
+      expect(acks(send).map((a) => [a.commandId, a.ok, a.code ?? null])).toEqual([
+        ['k-ok', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
+        ['k-left', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
+        ['k-up', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
+        ['k-home', true, null],
+        ['k-back', true, null],
+      ]);
+      expect(onHome.mock.calls).toEqual([['home'], ['escape']]);
+      unmount();
+    });
+
+    it('Back closes the video the way the garage\'s own Back does; Home goes home', () => {
+      const onHome = vi.fn();
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn(), onHome }));
+      wsService._dispatch(input('k-back', { action: 'escape' }));
+      expect(player.close).toHaveBeenCalledTimes(1);
+      expect(onHome).not.toHaveBeenCalled();
+      wsService._dispatch(input('k-home', { action: 'home' }));
+      expect(onHome.mock.calls).toEqual([['home']]);
+      expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([['k-back', true], ['k-home', true]]);
+      unmount();
+    });
   });
 });

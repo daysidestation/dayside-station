@@ -6,6 +6,7 @@ import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
 import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 import { getActionBus } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
+import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
 
@@ -21,19 +22,32 @@ const TRANSPORT_OPS = Object.freeze({
   play: 'play', pause: 'pause', stop: 'stop', seekAbs: 'seek-abs', seekRel: 'seek-rel', rate: 'set-rate',
 });
 
+// The phone's D-pad on the garage: OK plays or pauses, left/right seek, up/down
+// step the volume (the garage's own buttons' step). Home and Back stay separate.
+const DPAD_SEEK_SECONDS = 10;
+const DPAD_KEYS = Object.freeze({
+  left: { op: 'seek-rel', value: -DPAD_SEEK_SECONDS },
+  right: { op: 'seek-rel', value: DPAD_SEEK_SECONDS },
+  up: { op: 'volume-up' },
+  down: { op: 'volume-down' },
+});
+
+const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
+
 const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
 
 /**
  * Decide what a command means for the fitness kiosk. Pure, for tests.
  * The kiosk plays one Plex item now (Media app "Play on", or a move from another
  * screen), takes the transport the phone shows (play, pause, stop, seek, speed),
- * a Home or Back press, and the screen's volume, fit and fullscreen. Queue edits, adds and
+ * a Home or Back press, the D-pad (OK, arrows), and the screen's volume, fit and
+ * fullscreen. Queue edits, adds and
  * the rest are refused with a reason so the sender fails fast instead of waiting
  * out a timeout.
  *
  * @returns {object | null} one of
  *   `{ play, start?, move? }`, `{ transport: { op, value?, move? } }`,
- *   `{ input: 'home'|'escape' }`, `{ config: { setting, value } }`,
+ *   `{ input: 'home'|'escape' }`, `{ key: { op, value? } }`, `{ config: { setting, value } }`,
  *   `{ reject: { code, error } }`; null = not a command for this device.
  */
 export function interpretCastCommand(msg, deviceId) {
@@ -49,7 +63,9 @@ export function interpretCastCommand(msg, deviceId) {
   }
   if (command === 'input') {
     if (params.action === 'home' || params.action === 'escape') return { input: params.action };
-    return { reject: { code: 'UNSUPPORTED', error: 'The garage screen takes Home and Back only' } };
+    if (params.action === 'select') return { key: { op: 'play-pause' } };
+    if (params.action === 'navigate' && DPAD_KEYS[params.direction]) return { key: { ...DPAD_KEYS[params.direction] } };
+    return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take "${params.action}"` } };
   }
   if (command === 'config') {
     if (params.setting === 'volume' || params.setting === 'fit' || params.setting === 'fullscreen') {
@@ -104,7 +120,12 @@ export function interpretCastCommand(msg, deviceId) {
  *     was when another screen handed it over,
  *   - runs transport (play, pause, stop, seek, speed) on the foreground Player,
  *     the same registry a screen-framework screen uses,
- *   - takes Home and Back through `onHome`, and the screen's volume and fit,
+ *   - takes Home through `onHome`, and Back as the open video's own Back (its
+ *     close) or, with no video up, through `onHome` too,
+ *   - takes the D-pad on the open video through FitnessPlayer's own controls
+ *     (registerPlaybackTarget, the ones a Bluetooth remote's buttons use), and
+ *     refuses it at once when no video is up,
+ *   - takes the screen's volume and fit,
  *   - shows the move card while an item arrives or leaves (see moveProgress.js).
  * "Now playing" is confirmed by the existing DeviceStatePublisher +
  * FitnessPlayer's usePlayerSessionBinding.
@@ -177,9 +198,39 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         ack(commandId, { ok: true });
         return;
       }
+      if (decision.key) {
+        const { op, value } = decision.key;
+        const target = getPlaybackTarget();
+        logger().info('fitness.cast.key', { commandId, op, ...(value !== undefined ? { value } : {}), player: Boolean(target) });
+        if (!target) { ack(commandId, NOTHING_PLAYING); return; }
+        if (op === 'seek-rel') {
+          const dispatched = getPlayerQueueOpRegistry().dispatch({ op, value, commandId });
+          ack(commandId, dispatched ? { ok: true } : NOTHING_PLAYING);
+          return;
+        }
+        if (op === 'play-pause') {
+          const result = target.playPause?.();
+          if (result === 'governed') { ack(commandId, { ok: false, code: 'GOVERNED', error: 'The workout has the video locked' }); return; }
+          if (result === 'no-player') { ack(commandId, NOTHING_PLAYING); return; }
+          ack(commandId, { ok: true });
+          return;
+        }
+        if (op === 'volume-up') target.volumeUp?.();
+        else if (op === 'volume-down') target.volumeDown?.();
+        ack(commandId, { ok: true });
+        return;
+      }
       if (decision.input) {
         logger().info('fitness.cast.input', { commandId, action: decision.input });
         ack(commandId, { ok: true });
+        // Back on an open video is the video's own Back (FitnessPlayer's close).
+        const target = decision.input === 'escape' ? getPlaybackTarget() : null;
+        if (typeof target?.close === 'function') {
+          try { target.close(); } catch (err) {
+            logger().error('fitness.cast.back_failed', { commandId, error: String(err?.message ?? err) });
+          }
+          return;
+        }
         try { onHomeRef.current?.(decision.input); } catch (err) {
           logger().error('fitness.cast.home_failed', { commandId, error: String(err?.message ?? err) });
         }
@@ -196,16 +247,16 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         if (setting === 'fullscreen') {
           // The player offers its fullscreen while it is open (FitnessPlayer); with none, say so at once.
           ack(commandId, requestPlaybackFullscreen(value) ? { ok: true }
-            : { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
+            : NOTHING_PLAYING);
           return;
         }
         const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });
-        ack(commandId, dispatched ? { ok: true } : { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
+        ack(commandId, dispatched ? { ok: true } : NOTHING_PLAYING);
       }
     };
 
     // Commands come on two topics: a load (wake-and-load) on homeline:<id>, and
-    // transport, volume, fit, Home/Back (SessionControlService) on screen:<id>.
+    // transport, volume, fit, the D-pad (SessionControlService) on screen:<id>.
     // Listening on homeline alone left every seek, play and volume unheard: the
     // phone waited out the 5 s ack and got a 502. One command seen on both runs once.
     const unsubscribe = wsService.subscribe([HOMELINE_TOPIC(deviceId), SCREEN_COMMAND_TOPIC(deviceId)], (msg) => {

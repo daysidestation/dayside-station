@@ -50,12 +50,21 @@ describe('interpretCastCommand', () => {
     expect(d.transport.move).toEqual({ moveId: 'm-1', moveTo: 'tablet', moveToName: 'Tablet' });
   });
 
-  it('takes Home and Back, refuses the D-pad', () => {
+  it('takes Home and Back', () => {
     const i = (action, extra = {}) => interpretCastCommand(cmd({ action, ...extra }, { command: 'input' }), 'garage-tv');
     expect(i('home')).toEqual({ input: 'home' });
     expect(i('escape')).toEqual({ input: 'escape' });
-    expect(i('select').reject.code).toBe('UNSUPPORTED');
-    expect(i('navigate', { direction: 'up' }).reject.code).toBe('UNSUPPORTED');
+  });
+
+  // The phone's D-pad on the garage: OK plays or pauses, left/right seek 10 s,
+  // up/down step the volume the way the garage's own buttons do.
+  it('maps each D-pad key to a player op', () => {
+    const i = (action, extra = {}) => interpretCastCommand(cmd({ action, ...extra }, { command: 'input' }), 'garage-tv');
+    expect(i('select')).toEqual({ key: { op: 'play-pause' } });
+    expect(i('navigate', { direction: 'left' })).toEqual({ key: { op: 'seek-rel', value: -10 } });
+    expect(i('navigate', { direction: 'right' })).toEqual({ key: { op: 'seek-rel', value: 10 } });
+    expect(i('navigate', { direction: 'up' })).toEqual({ key: { op: 'volume-up' } });
+    expect(i('navigate', { direction: 'down' })).toEqual({ key: { op: 'volume-down' } });
   });
 
   it('takes volume, fit and fullscreen, refuses other settings', () => {

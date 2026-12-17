@@ -1,0 +1,117 @@
+import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+
+const fixture = vi.hoisted(() => ({ presence: null, context: null, identity: null, duck: 1, cueAudio: null, videoVolume: null, playerHandle: null }));
+vi.mock('../context/FitnessContext.jsx', () => ({ useFitness: () => fixture.context, useFitnessContext: () => fixture.context, useFitnessSelector: (select) => select(fixture.context) }));
+vi.mock('../identity/useIdentity.js', () => ({ useIdentity: () => fixture.identity }));
+vi.mock('@/lib/kioskEnv.js', () => ({ isKioskEnv: () => true }));
+vi.mock('@/lib/api.mjs', () => ({
+  DaysideAPI: vi.fn(async () => ({})),
+  DaysideMediaPath: (path) => path,
+  DaysideImagePath: (path) => path,
+}));
+vi.mock('@/lib/logging/Logger.js', () => {
+  const logger = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn() };
+  logger.child = () => logger;
+  return { default: () => logger, getLogger: () => logger };
+});
+// Playback is the external boundary: expose the actual player's autoplay decision
+// without loading streaming media, and use its advance callback for item changes.
+vi.mock('../../../../media/media/browser/playback.mjs', () => ({
+  Player: React.forwardRef(({ play, advance, onProgress }, ref) => {
+    React.useImperativeHandle(ref, () => fixture.playerHandle, [fixture.playerHandle]);
+    return (
+    <div data-testid="playback" data-autoplay={String(play.autoplay)} data-content-id={play.contentId}>
+      <button onClick={advance}>Advance playback</button>
+      <button onClick={() => onProgress({ currentTime: 1, duration: 600, paused: false })}>Playback progress</button>
+    </div>
+  );
+  }),
+}));
+vi.mock('../../../../../__capabilities/playback/browser/controller.mjs', () => ({
+  usePlayerController: () => ({ seek: vi.fn(), getCurrentTime: () => 0, getDuration: () => 600, pause: vi.fn(), play: vi.fn() }),
+}));
+vi.mock('../../../../../__capabilities/screen-host/browser/data.mjs', () => ({ useScreenDataRefetch: () => null }));
+// These panels own unrelated chart/demo dependencies, including recharts. The real
+// FitnessPlayer, pause arbiter, progress enforcer, frame, and UnlockPrompt stay live.
+vi.mock('./FitnessSidebar.jsx', () => ({ default: () => null }));
+vi.mock('./FitnessPlayerFooter.jsx', () => ({ default: React.forwardRef(() => null) }));
+// Keep the real cycling lock, resolver and unlock control; isolate only the unused demo.
+vi.mock('../widgets/CycleChallengeDemo/CycleChallengeDemo.jsx', () => ({ default: () => null }));
+// No overlay app is open; avoid initializing the unrelated widget registry.
+vi.mock('./FitnessModuleContainer.jsx', () => ({ default: () => null }));
+vi.mock('./overlays/GovernanceAudioPlayer.jsx', () => ({
+  default: ({ trackKey }) => <audio aria-label={`Governance cue ${trackKey}`} />,
+}));
+vi.mock('../widgets/FitnessChart/index.jsx', () => ({ default: () => null }));
+vi.mock('./SessionCameraCapture.jsx', () => ({ default: () => null }));
+vi.mock('../hooks/fitness/usePlayerFrameCapture.js', () => ({ default: () => {} }));
+vi.mock('../hooks/fitness/useRenderProfiler.js', () => ({ useRenderProfiler: () => {} }));
+vi.mock('../hooks/fitness/useContentMode.js', () => ({ default: () => ({ resolved: true, captureDisabled: false, studyUx: false }) }));
+vi.mock('../components/useMediaAmplifier.js', () => ({ useMediaAmplifier: () => ({ boostLevel: 1, setBoost: vi.fn() }) }));
+vi.mock('../nav/useFitnessVolumeControls.js', () => ({ useFitnessVolumeControls: () => ({ videoVolume: fixture.videoVolume }) }));
+// Cue element is the browser-media boundary; the real duck hook owns volume changes.
+vi.mock('./hooks/audioCuePlayer.js', () => ({
+  installCueAudioUnlock: () => () => {},
+  getCueAudioElement: () => fixture.cueAudio,
+  isCueAudioUnlocked: () => true,
+}));
+
+import FitnessPlayer from './FitnessPlayer.jsx';
+import { __resetPresenceGateStore } from '../hooks/usePresenceGate.js';
+import { getPlaybackTarget } from '../lib/remoteButtons/remotePlaybackTarget.js';
+
+// The garage player's own controls, as a remote reaches them (registerPlaybackTarget):
+// the Bluetooth remote's buttons, and the phone's D-pad and Back through the
+// cast receiver. A phone press must say when it did nothing.
+const ITEM = { id: 'episode-1', plex: '1001', contentId: 'plex:1001', title: 'Episode', duration: 600, mediaUrl: '/test/e1.mp4' };
+const UNGOVERNED = { isGoverned: false, status: null, videoLocked: false, challenge: null, deadline: null, requirements: [] };
+const node = () => <MemoryRouter><FitnessPlayer playQueue={[ITEM]} setPlayQueue={vi.fn()} /></MemoryRouter>;
+
+beforeEach(() => {
+  __resetPresenceGateStore();
+  fixture.playerHandle = null;
+  fixture.cueAudio = new EventTarget();
+  fixture.cueAudio.play = vi.fn(async () => {});
+  fixture.cueAudio.pause = vi.fn();
+  fixture.videoVolume = { volume: 1, volumeRef: { current: 1 }, setDuck: () => {}, setVolume: vi.fn() };
+  fixture.identity = {
+    registerUnlock: vi.fn(() => new Promise(() => {})), registerAdmin: vi.fn(() => new Promise(() => {})),
+    clearUnlock: vi.fn(), unlockState: 'scanning', phase: 'normal',
+  };
+  fixture.context = {
+    fitnessConfiguration: {},
+    governanceState: UNGOVERNED, participantRoster: [], voiceMemos: [],
+    voiceMemoOverlayState: { open: false }, participantDisplayMap: new Map(), zoneMetadata: {},
+    activeHeartRateParticipants: [], zones: [], overlayApp: null, closeApp: vi.fn(),
+    getDisplayName: (uid) => ({ displayName: uid }), pauseMusicPlayer: vi.fn(),
+    setVideoPlayerPaused: vi.fn(), setGovernanceMedia: vi.fn(), setCurrentMedia: vi.fn(),
+    trackRecentlyPlayed: vi.fn(), emitAppEvent: vi.fn(), setCaptureDisabled: vi.fn(), registerVideoPlayer: vi.fn(),
+  };
+});
+afterEach(() => { cleanup(); __resetPresenceGateStore(); });
+
+describe('FitnessPlayer as a remote playback target', () => {
+  it('play/pause says when the workout has the video locked, or no video is up', () => {
+    render(node());
+    expect(getPlaybackTarget().playPause()).toBe('no-player');
+    cleanup();
+    fixture.context.governanceState = { ...UNGOVERNED, isGoverned: true, videoLocked: true };
+    render(node());
+    expect(getPlaybackTarget().playPause()).toBe('governed');
+  });
+
+  it('play/pause runs the player when one is up', () => {
+    fixture.playerHandle = { toggle: vi.fn(), getMediaElement: () => null };
+    render(node());
+    expect(getPlaybackTarget().playPause()).toBe('toggle');
+    expect(fixture.playerHandle.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers its own Back (close)', () => {
+    render(node());
+    expect(typeof getPlaybackTarget().close).toBe('function');
+  });
+});

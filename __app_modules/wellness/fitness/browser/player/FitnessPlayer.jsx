@@ -2010,16 +2010,20 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // A Bluetooth remote's Playback buttons (Bluetooth screen → Edit buttons)
   // drive this player through the same controls as the footer and the
   // Settings volume strip (remoteButtonRuntime → registerPlaybackTarget).
+  // The phone's D-pad and Back reach the same controls through the cast
+  // receiver (useFitnessCastReceiver), which needs to know when a press did
+  // nothing: playPause says 'governed' or 'no-player'.
   const remoteControlsRef = useRef(null);
   remoteControlsRef.current = {
     playIsGoverned: Boolean(effectiveGovernanceState?.videoLocked), hasNext, hasPrev, handleNext, handlePrev, videoVolume,
+    close: handleClose,
   };
   useEffect(() => registerPlaybackTarget({
     id: 'fitness-player',
     playPause: () => {
       const c = remoteControlsRef.current;
-      if (c.playIsGoverned) { logger.info('fitness.remote-buttons.play-governed', {}); return; }
-      const api = playerRef.current; if (!api) return;
+      if (c.playIsGoverned) { logger.info('fitness.remote-buttons.play-governed', {}); return 'governed'; }
+      const api = playerRef.current; if (!api) return 'no-player';
       const media = api.getMediaElement?.() || null;
       const action = decideFooterPlayPause({
         elPaused: media ? media.paused : null,
@@ -2030,6 +2034,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       if (action === 'play') api.play?.();
       else if (action === 'pause') api.pause?.();
       else if (action === 'toggle') api.toggle();
+      return action;
     },
     // Next at the end of the queue would close the player: a button press never does.
     next: () => { const c = remoteControlsRef.current; if (c.hasNext) c.handleNext(); },
@@ -2044,6 +2049,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       const level = snapToTouchLevel(linearLevelFromVolume(v?.volume));
       v?.setVolume?.(linearVolumeFromLevel(Math.max(0, level - 10)));
     },
+    // The player's own Back (the close the footer's Back runs).
+    close: () => remoteControlsRef.current.close?.(),
   }), [logger]);
 
   // Prepare additional metadata that might be useful for the Player
