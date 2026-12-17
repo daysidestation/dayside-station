@@ -34,7 +34,7 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  * @returns {express.Router}
  */
 export function createAdminHouseholdRouter(config) {
-  const { householdAdminService: service, shutdownDiagnostics, logger = console } = config;
+  const { householdAdminService: service, shutdownDiagnostics, kioskCooldowns, logger = console } = config;
   if (!service) {
     throw new Error('createAdminHouseholdRouter requires an injected householdAdminService');
   }
@@ -45,6 +45,26 @@ export function createAdminHouseholdRouter(config) {
     if(!shutdownDiagnostics?.read)return res.status(503).json({error:'SHUTDOWN_DIAGNOSTICS_UNAVAILABLE'});
     if(req.householdId!==shutdownDiagnostics.householdId || (req.query.householdId!=null && req.query.householdId!==shutdownDiagnostics.householdId))return res.status(404).json({error:'SHUTDOWN_HOUSEHOLD_UNAVAILABLE'});
     res.set('Cache-Control','no-store').json(await shutdownDiagnostics.read());
+  }));
+
+  // Active kiosk friction breaks: see them, end one early. The service may be absent
+  // (cooldowns need a timezone), and it is bound to one household like /shutdown/status.
+  const cooldownGuard = (req, res) => {
+    if (!kioskCooldowns) { res.status(503).json({ error: 'KIOSK_COOLDOWNS_UNAVAILABLE' }); return false; }
+    const bound = shutdownDiagnostics?.householdId;
+    if (bound != null && req.householdId !== bound) { res.status(404).json({ error: 'SHUTDOWN_HOUSEHOLD_UNAVAILABLE' }); return false; }
+    return true;
+  };
+  router.get('/shutdown/cooldowns', asyncHandler(async (req, res) => {
+    if (!cooldownGuard(req, res)) return;
+    const cooldowns = kioskCooldowns.list(Date.now()).map(({ deviceId, lockedUntil, kind, hold }) => ({ deviceId, lockedUntil, kind, hold }));
+    res.set('Cache-Control', 'no-store').json({ cooldowns });
+  }));
+  router.post('/shutdown/cooldowns/:deviceId/release', asyncHandler(async (req, res) => {
+    if (!cooldownGuard(req, res)) return;
+    const released = await kioskCooldowns.release({ deviceId: req.params.deviceId, actorId: req.user?.sub ?? req.user?.id ?? null });
+    if (!released) return res.status(404).json({ released: false });
+    res.json({ released: true });
   }));
 
   // GET / - Read household config + all member profiles

@@ -16,9 +16,18 @@ import { EmptyState, ErrorState, LoadingState } from '../../../lib/ui/states.jsx
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { DEVICE_TYPES, deviceTypeBadgeColor } from '../utils/constants.js';
 
+// Every kind the tracker trips on is button-mashing or code-guessing for now.
+function breakLabel({ deviceId, lockedUntil, hold }) {
+  const when = hold
+    ? 'for the rest of the day'
+    : `until ${new Date(lockedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  return `${deviceId}: Break ${when} \u2014 button-mashing`;
+}
+
 const DEVICES_PATH = '/api/v1/admin/household/devices';
 
 function DevicesIndex() {
+  const [cooldowns,setCooldowns]=useState([]),[ending,setEnding]=useState(null);
   const [shutdown,setShutdown]=useState(null),[enforcementNow,setEnforcementNow]=useState(()=>Date.now());
   const { data, loading, error, reload, invalidateAfterWrite } = useAdminRoster(DEVICES_PATH, { retryTransient: true });
   const { regionProps, retry } = useRetryRegion(reload, loading);
@@ -29,8 +38,17 @@ function DevicesIndex() {
   const [createErrors, setCreateErrors] = useState({});
   const [creating, setCreating] = useState(false);
 
+  const readCooldowns = useCallback(async (isCurrent, signal) => {
+    try {
+      const res = await DaysideAPI('/api/v1/admin/household/shutdown/cooldowns', {}, 'GET', signal ? { signal } : {});
+      if (isCurrent()) setCooldowns(Array.isArray(res?.cooldowns) ? res.cooldowns : []);
+    } catch {
+      if (isCurrent()) setCooldowns([]);
+    }
+  }, []);
   const readEnforcement = useCallback(async (isCurrent, signal) => {
     setEnforcementNow(Date.now());
+    readCooldowns(isCurrent, signal);
     try {
       const status = await DaysideAPI('/api/v1/admin/household/shutdown/status', {}, 'GET', { signal });
       if (!isCurrent()) return;
@@ -39,7 +57,7 @@ function DevicesIndex() {
     } catch {
       if (isCurrent()) setShutdown(null);
     }
-  }, []);
+  }, [readCooldowns]);
   const { reload: refreshEnforcement, poll } = useRefreshableRead(readEnforcement);
   const pollEnforcement = useCallback(() => {
     // Age the displayed acknowledgement even when an in-flight read skips this tick.
@@ -50,6 +68,18 @@ function DevicesIndex() {
     if (document.visibilityState === 'visible') refreshEnforcement();
   }, [refreshEnforcement]);
   useVisibleRefresh({ intervalMs: 2000, reload: refreshEnforcement, poll: pollEnforcement });
+
+  const endBreak = async (deviceId) => {
+    setEnding(deviceId);
+    try {
+      await DaysideAPI(`/api/v1/admin/household/shutdown/cooldowns/${encodeURIComponent(deviceId)}/release`, {}, 'POST');
+    } catch {
+      // A 404 means it already ended; the refetch shows the truth either way.
+    } finally {
+      setEnding(null);
+      refreshEnforcement();
+    }
+  };
 
   const handleCreateFormChange = (field, value) => {
     setCreateForm(prev => ({ ...prev, [field]: value }));
@@ -118,6 +148,12 @@ function DevicesIndex() {
           <Text fw={600}>Kiosk Stop enforcement</Text>
           {shutdown?.mode==='legacy' && <Text>{shutdown.locked?'Timed Stop requested':'No active timed Stop'}</Text>}
           <EnforcementStatus {...shutdown?.enforcement} nowMs={enforcementNow}/>
+          {cooldowns.map(c => (
+            <Group key={c.deviceId} justify="space-between" mt="xs" data-testid={`break-${c.deviceId}`}>
+              <Text>{breakLabel(c)}</Text>
+              <Button size="xs" variant="light" loading={ending === c.deviceId} onClick={() => endBreak(c.deviceId)}>End break</Button>
+            </Group>
+          ))}
         </Card>
       </>)}
 

@@ -56,3 +56,20 @@ it('lets interval reads finish and replaces a held read on foreground return', a
     vi.useRealTimers();
   }
 });
+
+it('shows an active break and ends it with a release then refetch',async()=>{
+ let active=[{deviceId:'portal',lockedUntil:'2026-12-17T18:04:00.000Z',kind:'key-burst',hold:false},{deviceId:'tv',lockedUntil:'2026-12-18T08:00:00.000Z',kind:'code-rejected',hold:true}];
+ api.mockImplementation(async(path,_b,method)=>{
+  if(path.endsWith('/shutdown/cooldowns'))return {cooldowns:active};
+  if(path.endsWith('/release')){active=active.filter(c=>c.deviceId!=='portal');return {released:true};}
+  if(path.endsWith('/shutdown/status'))return {mode:'legacy',locked:false};
+  return {devices:[]};
+ });
+ render(<MantineProvider><MemoryRouter><DevicesIndex/></MemoryRouter></MantineProvider>);
+ expect(await screen.findByText(/portal: Break until .*button-mashing/)).toBeTruthy();
+ expect(screen.getByText(/tv: Break for the rest of the day .*button-mashing/)).toBeTruthy();
+ await act(async()=>{fireEvent.click(screen.getAllByText('End break')[0]);});
+ expect(api).toHaveBeenCalledWith('/api/v1/admin/household/shutdown/cooldowns/portal/release',{},'POST');
+ await vi.waitFor(()=>expect(screen.queryByText(/portal: Break/)).toBeNull());
+ expect(screen.getByText(/tv: Break/)).toBeTruthy();
+});

@@ -5600,6 +5600,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
+    kioskCooldowns:kioskCooldownService,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
     economyAdminRouter: economyApi.market.adminRouter,

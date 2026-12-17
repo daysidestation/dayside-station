@@ -70,6 +70,15 @@ describe('HTTP router policies', () => {
     expect(new ActionCatalog([policy]).action(policy.id)).toBeTruthy();
   });
 
+  it('a friction break is read as admin data and ended as an admin command, never by a device', () => {
+    const list = policyForHttp('GET', '/api/v1/admin/household/shutdown/cooldowns');
+    const release = policyForHttp('POST', '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release');
+    expect(list).toMatchObject({ kind: 'data', scope: 'household', authority: 'admin' });
+    expect(release).toMatchObject({ kind: 'command', scope: 'household', authority: 'admin' });
+    expect(release.callerKinds ?? release.credential?.callerKinds ?? []).not.toContain('device');
+    expect(JSON.stringify(release)).not.toMatch(/"device"/);
+  });
+
   it('a phone mix command is governed like a phone volume command', () => {
     expect(policyForHttp('PUT', '/api/v1/device/:deviceId/session/mix'))
       .toEqual(policyForHttp('PUT', '/api/v1/device/:deviceId/session/volume'));

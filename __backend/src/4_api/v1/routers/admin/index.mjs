@@ -65,6 +65,7 @@ export function createAdminRouter(config) {
     eventBusAdministration,
     householdAdminService,
     shutdownDiagnostics,
+    kioskCooldowns,
     yamlConfigFileService,
     appsConfigService,
     schedulerAdminService,
@@ -122,6 +123,7 @@ export function createAdminRouter(config) {
   const householdRouter = createAdminHouseholdRouter({
     householdAdminService,
     shutdownDiagnostics,
+    kioskCooldowns,
     logger: logger.child?.({ submodule: 'household' }) || logger
   });
   router.use('/household', householdRouter);
