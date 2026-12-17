@@ -151,13 +151,15 @@ describe('useCommandAckPublisher', () => {
     expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['pn', true], ['px', true]]);
   });
 
-  it('acks shuffle/repeat/volume config by outcome, not on receipt; other settings still ack on receipt', () => {
+  it('acks shuffle/repeat/volume/shader config by outcome, not on receipt; other settings still ack on receipt', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
     act(() => bus.emit('media:config-set', { setting: 'shuffle', value: true, commandId: 'k1' }));
     act(() => bus.emit('media:config-set', { setting: 'shader', value: 'dark', commandId: 'k2' }));
-    expect(ackCalls().map(([m]) => m.commandId)).toEqual(['k2']);
+    act(() => bus.emit('media:config-set', { setting: 'addOnly', value: true, commandId: 'k4' }));
+    expect(ackCalls().map(([m]) => m.commandId)).toEqual(['k4']);
     act(() => bus.emit('media:session-control-applied', { commandId: 'k1' }));
-    expect(ackCalls().map(([m]) => m.commandId)).toEqual(['k2', 'k1']);
+    act(() => bus.emit('command-handler-error', { commandId: 'k2', code: 'INVALID_VALUE', error: 'x' }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['k4', true], ['k1', true], ['k2', false]]);
     act(() => bus.emit('media:config-set', { setting: 'volume', value: 5, commandId: 'k3' }));
     act(() => bus.emit('command-handler-error', { commandId: 'k3', code: 'QUEUE_OWNER_UNAVAILABLE', error: 'x' }));
     expect(ackCalls().at(-1)[0]).toMatchObject({ commandId: 'k3', ok: false });

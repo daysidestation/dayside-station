@@ -65,7 +65,7 @@ const PRESENCE_INTERVAL_MS = 10_000;
  * @param {object} opts.actionBus  - ActionBus with `.subscribe(action, handler)`.
  */
 // Config settings acked by their outcome rather than on receipt (see successHandler).
-const OUTCOME_ACKED_SETTINGS = new Set(['shuffle', 'repeat', 'volume', 'fit', 'fullscreen']);
+const OUTCOME_ACKED_SETTINGS = new Set(['shuffle', 'repeat', 'volume', 'fit', 'fullscreen', 'shader']);
 
 export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = null } = {}) {
   const deviceIdRef = useRef(deviceId);
@@ -132,7 +132,7 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
       // (add, item actions, reorder, clear, remove, and any op the screen cannot
       // apply) is acked by its outcome, so a dropped op is never reported applied.
       if (payload?.op !== undefined && !RECEIPT_ACKED_QUEUE_OPS.has(payload.op)) return;
-      // Shuffle/repeat/volume/fit/fullscreen are acked by their outcome (ScreenActionHandler.handleMediaConfigSet),
+      // Shuffle/repeat/volume/fit/fullscreen/shader are acked by their outcome (ScreenActionHandler.handleMediaConfigSet),
       // so a bad value, a missing owner or a setting the screen does not have reaches the Remote.
       if (payload?.setting && OUTCOME_ACKED_SETTINGS.has(payload.setting)) return;
       publishAck({ commandId, ok: true });

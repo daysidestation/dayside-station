@@ -33,6 +33,11 @@ export function createScreenItemActions({ source, targetId }) {
         format: item.format ?? (['audio', 'track', 'song'].includes(item.mediaType ?? item.type) ? 'audio' : 'video'),
       }));
       if (snapshot.currentItem) snapshot.currentItem.format ??= snapshot.queue.items[snapshot.queue.currentIndex]?.format ?? 'video';
+      // A Play now / Shuffle replaces what the screen plays, like any external
+      // load: the captured shader belonged to the content it replaces (music
+      // launched dark kept a cast cartoon black, 2026-12-17). With none, the
+      // Player shows the new items' own shader, else default.
+      if (replacesPlayback) snapshot.config = { ...snapshot.config, shader: null };
       if (operationId && markers.has(operationId)) {
         const addedBy = markers.get(operationId);
         snapshot.queue.items = snapshot.queue.items.map(item => (item.itemActionId === operationId ? { ...item, addedBy } : item));

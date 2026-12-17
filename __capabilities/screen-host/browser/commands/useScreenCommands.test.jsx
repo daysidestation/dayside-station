@@ -198,18 +198,15 @@ describe('useScreenCommands (structured envelope)', () => {
       );
     });
 
-    it('dispatches config setting shader and also emits display:shader', () => {
+    // The Player (or, with none, the dimming overlay) is chosen by ScreenActionHandler.
+    it('dispatches config setting shader as media:config-set only (no direct display:shader)', () => {
       mountOk();
       act(() => capturedCallback(env('config', { setting: 'shader', value: 'wave' })));
       expect(actionBus.emit).toHaveBeenCalledWith(
         'media:config-set',
         { setting: 'shader', value: 'wave', commandId: 'c1' },
       );
-      expect(actionBus.emit).toHaveBeenCalledWith(
-        'display:shader',
-        { shader: 'wave' },
-      );
-      expect(actionBus.emit).toHaveBeenCalledTimes(2);
+      expect(actionBus.emit).toHaveBeenCalledTimes(1);
     });
 
     it('dispatches config setting volume as media:config-set only (no legacy display:volume)', () => {

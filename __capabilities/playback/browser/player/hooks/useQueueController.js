@@ -74,6 +74,10 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
   const [originalQueue, setOriginalQueue] = useState([]);
   const [isShuffle, setIsShuffle] = useState(!!play?.shuffle || !!queue?.shuffle || !!shuffle || false);
   const [shaderUserCycled, setShaderUserCycled] = useState(false);
+  // Once something external replaces what this Player plays (a queue op, an
+  // adopted snapshot), the launch's own play.shader / queue.shader no longer
+  // describes the content on screen and must not win again.
+  const [launchShaderRetired, setLaunchShaderRetired] = useState(false);
   const [queueAudio, setQueueAudio] = useState(null);
   const [onDeck, setOnDeckState] = useState(null);
   const [onDeckFlashKey, setOnDeckFlashKey] = useState(0);
@@ -177,8 +181,13 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     setRepeatMode(snapshot.config.repeat);
     setVolume(snapshot.config.volume / 100);
     setPlaybackRate(snapshot.config.playbackRate);
-    setShaderUserCycled(true);
-    setShaderState(snapshot.config.shader ?? 'default');
+    // A snapshot that carries a shader keeps it (a move, a restore); one that
+    // carries none (an item action's Play now) shows the new items' own shader,
+    // else default. Either way the launch's shader is retired.
+    const adoptedShader = snapshot.config.shader ?? null;
+    setLaunchShaderRetired(true);
+    setShaderUserCycled(adoptedShader !== null);
+    setShaderState(adoptedShader ?? 'default');
     return true;
   }, [issueOwnerRevision, play, queue]);
 
@@ -266,6 +275,8 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
       return;
     }
 
+    // The Player is loading its launch source again: its launch shader applies.
+    setLaunchShaderRetired(false);
     let isCancelled = false;
     let isCompleted = false;
     const initEpoch = ++queueInitEpochRef.current;
@@ -687,6 +698,8 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     shaderUserCycled,
     setShader,
     setShaderUserCycled,
+    launchShaderRetired,
+    setLaunchShaderRetired,
     isQueue,
     isShuffle,
     setRepeatMode,

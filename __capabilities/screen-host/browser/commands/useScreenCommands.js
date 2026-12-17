@@ -253,12 +253,9 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
       const { setting, value } = params;
       logger().info('commands.config', { commandId, params });
       bus.emit('media:config-set', { setting, value, commandId });
-      // Back-compat: also emit the legacy UX events so existing visual
-      // consumers (shader, volume display) keep working without rewiring.
-      if (setting === 'shader') {
-        bus.emit('display:shader', { shader: value });
-      }
-      // Volume is applied by the playback owner via media:config-set (ScreenActionHandler); no legacy display event.
+      // Shader and volume are applied via media:config-set (ScreenActionHandler): a shader by the
+      // foreground Player, or, with none, by the legacy dimming overlay (display:shader) there.
+      // Emitting display:shader here as well stepped the overlay darker on every remote shader.
       return;
     }
 

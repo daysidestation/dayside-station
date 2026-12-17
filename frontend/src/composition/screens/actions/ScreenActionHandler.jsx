@@ -486,15 +486,28 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     });
   }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, setMasterVolume]);
 
-  // --- Remote shuffle / repeat / volume / playback speed (`config` command -> media:config-set) ---
-  // Only the playback-config settings are handled here; shader and the session-control settings
+  // --- Remote shuffle / repeat / volume / playback speed / shader (`config` command -> media:config-set) ---
+  // Only the playback-config settings are handled here; the session-control settings
   // (addOnly, endOfQueue, stopAfterCurrent) have their own paths and are ignored.
   const handleMediaConfigSet = useCallback((payload = {}) => {
     const { setting, value, commandId } = payload;
     const fail = (code, error) => getActionBus().emit('command-handler-error', { commandId, code, error });
     // A player's own fullscreen is an app's (the garage player's); a screen has none, so it says so at once.
     if (setting === 'fullscreen') return fail('UNSUPPORTED', 'This screen has no fullscreen of its own');
-    if (!['shuffle', 'repeat', 'volume', 'playbackRate', 'fit'].includes(setting)) return;
+    if (!['shuffle', 'repeat', 'volume', 'playbackRate', 'fit', 'shader'].includes(setting)) return;
+    if (setting === 'shader') {
+      // The foreground Player's shader: it validates the name and acks by its outcome.
+      // Before 2026-12-17 this reached only the dimming overlay below, so a remote
+      // "default" was acked while the Player stayed on blackout.
+      if (value !== null && typeof value !== 'string') return fail('INVALID_VALUE', 'shader requires a name or null');
+      const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });
+      logger().info('media.config-set.dispatched', { setting, value, dispatched });
+      if (dispatched) return;
+      // No Player: the screen's dimming overlay steps, as it always has.
+      getActionBus().emit('display:shader', { shader: value });
+      getActionBus().emit('media:session-control-applied', { commandId });
+      return;
+    }
     if (setting === 'fit') {
       // How the picture meets the screen: a screen-wide style, so it needs no player.
       if (!setPlaybackFit(value)) return fail('INVALID_VALUE', 'fit requires fit|zoom|fill');

@@ -354,6 +354,8 @@ const Player = forwardRef(function Player(props, ref) {
     adoptQueueSnapshot,
     applyQueueSnapshot,
     setShaderUserCycled,
+    launchShaderRetired,
+    setLaunchShaderRetired,
     isShuffle,
     repeatMode,
     setRepeatMode,
@@ -2213,7 +2215,12 @@ const Player = forwardRef(function Player(props, ref) {
   // The queue item owns presentation policy. Resolved transport metadata can
   // omit that policy, so never let it erase an item-level focused mode.
   const currentItemShader = activeSource?.shader || effectiveMeta?.shader;
-  const rawExplicitShader = play?.shader || queue?.shader || currentItemShader;
+  // The launch's own shader describes the launched content only: once an
+  // external load or an adopted snapshot replaced it, the item's shader (else
+  // default) applies. Before 2026-12-17 music launched `shader=dark` kept a cast
+  // cartoon behind blackout: sound, black screen.
+  const launchShader = launchShaderRetired ? null : (play?.shader || queue?.shader);
+  const rawExplicitShader = launchShader || currentItemShader;
   const explicitShader = SHADER_ALIASES[rawExplicitShader] ?? rawExplicitShader;
   // willLoop drives the "hide progress bar" shader fallback. It must reflect
   // *actual* loop intent (continuous flag), not "queue happens to be 1 item" —
@@ -3191,6 +3198,18 @@ const Player = forwardRef(function Player(props, ref) {
     mountedOperationObserversRef.current.clear();
   }, [clearRemountTimer, cancelPendingRendererOperation]);
 
+  // The shader after an external load/replace (a play-now, play-next or
+  // container load): the request's shader is an override; with none, the
+  // launch's shader is retired so the new items' own shader (focused
+  // slideshow videos) or default applies.
+  const applyExternalLoadShader = useCallback((requestedShader) => {
+    const aliased = SHADER_ALIASES[requestedShader] ?? requestedShader;
+    const requested = aliased && classes.includes(aliased) ? aliased : null;
+    setLaunchShaderRetired(true);
+    setShaderUserCycled(!!requested);
+    if ((requested ?? 'default') !== queueShader) setShader(requested ?? 'default');
+  }, [classes, queueShader, setShader, setShaderUserCycled, setLaunchShaderRetired]);
+
   // --- On-deck: handle the one queue op this Player owns ---
   const handleQueueOp = useCallback(async (payload = {}) => {
     const { op, contentId, shader: requestedShader } = payload;
@@ -3210,6 +3229,21 @@ const Player = forwardRef(function Player(props, ref) {
       else if (setting === 'repeat') { setRepeatMode(value); setIsContinuous(value === 'all'); }
       else if (setting === 'volume') setOwnerVolume(Math.max(0, Math.min(1, Number(value) / 100)));
       else if (setting === 'playbackRate') setOwnerPlaybackRate(Number(value));
+      else if (setting === 'shader') {
+        // A remote's shader is a person's choice, like a manual cycle: it beats
+        // the launch and item shaders. null is "back to default". Acked here.
+        const aliased = value == null ? 'default' : (SHADER_ALIASES[value] ?? value);
+        if (!classes.includes(aliased)) {
+          playbackLog('remote-config-refused', { setting, value }, { level: 'info' });
+          getActionBus().emit('command-handler-error', { commandId: payload.commandId, code: 'INVALID_VALUE', error: `shader must be one of ${classes.join('|')} or null` });
+          return;
+        }
+        setShaderUserCycled(true);
+        setShader(aliased);
+        playbackLog('remote-config-applied', { setting, value, shader: aliased }, { level: 'info' });
+        getActionBus().emit('media:session-control-applied', { commandId: payload.commandId });
+        return;
+      }
       playbackLog('remote-config-applied', { setting, value });
       return;
     }
@@ -3338,15 +3372,7 @@ const Player = forwardRef(function Player(props, ref) {
       const startIndex = resolvedQueue.startIndex ?? 0;
       const items = withLoadStart(resolvedQueue.items, startIndex, { startItem: payload.startItem ?? null, ...loadStart });
       replaceQueue(withItemShares(items, share, payload.origin ?? null), { audio: resolvedQueue.audio, startIndex: resolvedQueue.startIndex });
-      const aliased = SHADER_ALIASES[requestedShader] ?? requestedShader;
-      if (aliased && classes.includes(aliased)) {
-        setShader(aliased);
-        setShaderUserCycled(true);
-      } else {
-        // Preserve item-level presentation such as focused slideshow videos.
-        setShader('default');
-        setShaderUserCycled(false);
-      }
+      applyExternalLoadShader(requestedShader);
       return;
     }
     const item = {
@@ -3378,19 +3404,11 @@ const Player = forwardRef(function Player(props, ref) {
       return;
     }
 
-    // External queue ops (NFC, voice, button) reset the shader to either the
-    // request's override or 'default'. Without this, the shader sticks to
-    // whatever the original session was launched with (e.g. a kitchen button
-    // that set shader=minimal), which is surprising for users who expect each
-    // NFC scan to behave like a fresh launch.
-    const aliased = SHADER_ALIASES[requestedShader] ?? requestedShader;
-    const targetShader = (aliased && classes.includes(aliased)) ? aliased : 'default';
-    if (targetShader !== queueShader) {
-      setShader(targetShader);
-    }
-    // Mark as override so it beats explicitShader in the effectiveShader
-    // resolution (otherwise play?.shader from the original launch wins).
-    setShaderUserCycled(true);
+    // External queue ops (NFC, voice, button) behave like a fresh launch for
+    // the shader: the request's override, else the new item's own, else
+    // default. Without this, the shader sticks to whatever the original session
+    // was launched with (e.g. a kitchen button that set shader=minimal).
+    applyExternalLoadShader(requestedShader);
 
     if (op === 'play-now') {
       beginRecoveryVisit();
@@ -3427,7 +3445,7 @@ const Player = forwardRef(function Player(props, ref) {
     }
 
     pushOnDeck(item, { displaceToQueue: !!onDeckCfg?.displace_to_queue });
-  }, [queueSnapshot, applyQueueSnapshot, issueOwnerRevision, setRepeatMode, setIsContinuous, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.format, effectiveMeta?.mediaType, effectiveMeta?.contentId, activeSource?.format, activeSource?.mediaType, activeSource?.contentId, playQueue, onDeck, onDeckCfg, pushOnDeck, flashOnDeck, playNow, replaceQueue, append, playerInstanceId, queueShader, classes, setShader, setShaderUserCycled, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, seekOwnerRelative, advance, isQueue, singleAdvance, effectiveMeta?.isLive, activeSource?.isLive, isRemoteTimelineItem, beginRecoveryVisit, retryHeldPlayback, retireQueueLookups]);
+  }, [queueSnapshot, applyQueueSnapshot, issueOwnerRevision, setRepeatMode, setIsContinuous, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.format, effectiveMeta?.mediaType, effectiveMeta?.contentId, activeSource?.format, activeSource?.mediaType, activeSource?.contentId, playQueue, onDeck, onDeckCfg, pushOnDeck, flashOnDeck, playNow, replaceQueue, append, playerInstanceId, queueShader, classes, setShader, setShaderUserCycled, applyExternalLoadShader, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, seekOwnerRelative, advance, isQueue, singleAdvance, effectiveMeta?.isLive, activeSource?.isLive, isRemoteTimelineItem, beginRecoveryVisit, retryHeldPlayback, retireQueueLookups]);
 
   // Register once in mount order while the ref supplies the latest stateful
   // callback. Re-registering on every queue change would let a background

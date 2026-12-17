@@ -96,6 +96,23 @@ describe('screen item actions', () => {
     await actions.execute({ kind: 'playNow', item: { contentId: 'new', format: 'video' }, operationId: 'from-zero', tappedAt: Date.now() });
     expect(adopted[0].position).toBe(0);
   });
+  // Music launched `shader=dark` then a cartoon sent with Play now (2026-12-17): the
+  // captured blackout went into the adopted snapshot and the cartoon played black.
+  it('a Play now / Shuffle never carries the replaced content\'s shader; a queue edit keeps it', async () => {
+    const c = createLocalSessionController({ clientId: 'screen' });
+    c.queue.playNow({ contentId: 'music', format: 'audio' });
+    c.store.replace({ ...c.getSnapshot(), config: { ...c.getSnapshot().config, shader: 'blackout' } });
+    const adopted = [];
+    const actions = createScreenItemActions({ source: {
+      capture: c.portability.capture,
+      applyQueue: queue => { c.store.replace({ ...c.getSnapshot(), queue }); return { ok: true }; },
+      adopt: (snapshot, options) => { adopted.push(structuredClone(snapshot)); return { ok: true }; },
+    }, targetId: 'screen' });
+    await actions.execute({ kind: 'playNow', item: { contentId: 'cartoon', format: 'video' }, operationId: 'pn', tappedAt: Date.now() });
+    await actions.execute({ kind: 'shuffle', item: { contentId: 'show' }, collectionItems: [{ contentId: 'e1' }, { contentId: 'e2' }], operationId: 'sh', tappedAt: Date.now() });
+    expect(adopted.map((s) => s.config.shader)).toEqual([null, null]);
+    expect(c.getSnapshot().config.shader).toBe('blackout');
+  });
   it('executes FIFO next and undo against the actual source without replacing current playback', async () => {
     const c = createLocalSessionController({ clientId: 'screen' });
     c.queue.playNow({ contentId: 'old', format: 'video' });

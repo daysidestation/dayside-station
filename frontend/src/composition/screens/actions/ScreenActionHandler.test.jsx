@@ -428,16 +428,53 @@ describe('ScreenActionHandler', () => {
       unmount();
     });
 
-    it('leaves other settings (shader, session flags) alone, and rejects a bad value or a missing owner', () => {
+    it('leaves other settings (session flags) alone, and rejects a bad value or a missing owner', () => {
       const owner = vi.fn();
       const errors = [];
       getActionBus().subscribe('command-handler-error', (e) => errors.push(e));
       const { unmount } = mountHandler();
-      act(() => getActionBus().emit('media:config-set', { setting: 'shader', value: 'dark', commandId: 'c4' }));
+      act(() => getActionBus().emit('media:config-set', { setting: 'addOnly', value: true, commandId: 'c4' }));
       act(() => getActionBus().emit('media:config-set', { setting: 'repeat', value: 'sometimes', commandId: 'c5' }));
       act(() => getActionBus().emit('media:config-set', { setting: 'shuffle', value: true, commandId: 'c6' }));
       expect(owner).not.toHaveBeenCalled();
       expect(errors.map((e) => [e.commandId, e.code])).toEqual([['c5', 'INVALID_VALUE'], ['c6', 'QUEUE_OWNER_UNAVAILABLE']]);
+      unmount();
+    });
+  });
+
+  describe('media:config-set shader (Remote shader)', () => {
+    const mountHandler = () => render(
+      <ScreenOverlayProvider>
+        <ScreenActionHandler actions={{}} />
+      </ScreenOverlayProvider>
+    );
+
+    // Before 2026-12-17 a remote shader reached only the dimming overlay: acked ok while
+    // the Player stayed on blackout. The Player applies it now and acks by its outcome.
+    it('hands the shader to the Player, which acks it; the dimming overlay is left alone', () => {
+      const owner = vi.fn();
+      getPlayerQueueOpRegistry().register(owner);
+      const applied = [];
+      getActionBus().subscribe('media:session-control-applied', (e) => applied.push(e.commandId));
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:config-set', { setting: 'shader', value: null, commandId: 'sh1' }));
+      expect(owner).toHaveBeenCalledWith(expect.objectContaining({ op: 'set-config', setting: 'shader', value: null, commandId: 'sh1' }));
+      expect(applied).toEqual([]);
+      expect(parseFloat(document.querySelector('.screen-action-shader')?.style.opacity ?? '0') || 0).toBe(0);
+      unmount();
+    });
+
+    it('with no Player, steps the dimming overlay as before and acks it; a non-string is INVALID_VALUE', () => {
+      const applied = [];
+      const errors = [];
+      getActionBus().subscribe('media:session-control-applied', (e) => applied.push(e.commandId));
+      getActionBus().subscribe('command-handler-error', (e) => errors.push([e.commandId, e.code]));
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:config-set', { setting: 'shader', value: 'dark', commandId: 'sh2' }));
+      expect(document.querySelector('.screen-action-shader').style.opacity).toBe('0.25');
+      expect(applied).toEqual(['sh2']);
+      act(() => getActionBus().emit('media:config-set', { setting: 'shader', value: 42, commandId: 'sh3' }));
+      expect(errors).toEqual([['sh3', 'INVALID_VALUE']]);
       unmount();
     });
   });
