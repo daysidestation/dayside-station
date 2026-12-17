@@ -63,6 +63,32 @@ describe('fitnessLegacyImport', () => {
     });
   });
 
+  it('with a global video level stored, episode trims are relative to the Video level imported from it (episode loudness unchanged)', async () => {
+    const { gainFromLevel, gainFromTrimDb, dbFromGain } = await import('../../../../../shared/contracts/audio-mix/levels.mjs');
+    const { FITNESS_MIX_DECLARATION } = await import('./fitnessMixDeclaration.js');
+    const plexGain = gainFromTrimDb(FITNESS_MIX_DECLARATION.assets['plex:*'].trim);
+    // The episode was heard at 0.5^2 = 0.25; the global (no-entry) video at 0.3^2 = 0.09.
+    // Storage order must not matter: the episode comes before the global entry.
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:111:222:333': entry(0.5, 1),
+      'volume:fitness:fitness:global:video': entry(0.3),
+    }));
+    const video = out.channels.video.level;
+    const heard = gainFromLevel(video) * plexGain * gainFromTrimDb(out.contentTrims['plex:333']);
+    expect(dbFromGain(heard)).toBeCloseTo(dbFromGain(0.25), 0);
+    // Not the 0.36 default: against that it would be -3.2 dB.
+    expect(out.contentTrims['plex:333']).not.toBe(-3.2);
+    expect(out.contentTrims['plex:show:111']).toBe(out.contentTrims['plex:333']);
+  });
+
+  it('with the global video level at the old default, episode trims are as against 0.36', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:fitness:global:video': entry(0.6),
+      'volume:fitness:111:222:335': entry(0.3, 1, { boost: 5 }),
+    }));
+    expect(out.contentTrims['plex:335']).toBeCloseTo(1.9, 0);
+  });
+
   it('the global video level becomes the Video channel level, heard as level squared (the old amplifier) through the plex:* trim', () => {
     // 0.6 was the old default: 0.36 heard, which Video 90 with the -4.9 dB plex:* trim reproduces.
     expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.6) })).channels)

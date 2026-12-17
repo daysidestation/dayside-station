@@ -20,7 +20,10 @@
  *                                          amplifier carried the level on the element AND on its
  *                                          gain node) against 0.36 (0.6²), and plex:show:<show>
  *                                          from that show's newest entry. The plex:* asset trim
- *                                          (−4.9 dB) puts Video 90 at that old 0.36.
+ *                                          (−4.9 dB) puts Video 90 at that old 0.36. When a global
+ *                                          video level is stored, episodes are trimmed against what
+ *                                          the imported Video level plays instead (Video gain × the
+ *                                          plex:* trim), so every episode keeps its own loudness.
  *
  * Trims are rounded to 0.1 dB and clamped to the trim range; a stored 0 is
  * the quietest trim (−60 dB), never silence. The only channel level imported
@@ -29,7 +32,7 @@
  * key has no exact asset to trim (emulator games share the game:emulator:*
  * prefix and content trims match exactly) and is not imported.
  */
-import { dbFromGain, clampTrimDb, TRIM_MIN_DB, levelFromGain, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+import { dbFromGain, clampTrimDb, TRIM_MIN_DB, levelFromGain, gainFromLevel, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
 import { FITNESS_MIX_DECLARATION } from './fitnessMixDeclaration.js';
 import { logVolumeFromLevel } from '../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
 
@@ -81,13 +84,22 @@ export function fitnessLegacyImport(storage = defaultStorage()) {
   const dancePlaylists = {};
   const newestPerShow = new Map();
   const gameDefault = logVolumeFromLevel(OLD_GAME_DEFAULT_LEVEL);
-  for (const e of readEntries(storage)) {
+  const entries = readEntries(storage);
+  // What an episode with no trim of its own will be heard at: the Video level
+  // imported from the global entry through the plex:* trim, else the old
+  // default (the device's config default reproduces 0.36).
+  let episodeBase = OLD_VIDEO_DEFAULT_GAIN;
+  for (const e of entries) {
     if (e.grandparent === 'fitness' && e.parent === 'global' && e.track === 'video') {
       const heard = e.level * e.level * e.boost;
       const level = heard > 0 ? levelFromGain(heard / gainFromTrimDb(PLEX_ASSET_TRIM_DB)) : 0;
       channels.video = e.muted ? { level, muted: true } : { level };
-      continue;
+      const base = gainFromLevel(level) * gainFromTrimDb(PLEX_ASSET_TRIM_DB);
+      if (base > 0) episodeBase = base;
     }
+  }
+  for (const e of entries) {
+    if (e.grandparent === 'fitness' && e.parent === 'global' && e.track === 'video') continue;
     if (e.grandparent === 'fitness-music' && e.track === 'playlist') {
       if (e.parent !== 'global') contentTrims[`playlist:${e.parent}`] = trimFor(e.level, OLD_DEFAULT_GAIN);
       continue;
@@ -110,7 +122,7 @@ export function fitnessLegacyImport(storage = defaultStorage()) {
     // The player keyed the track by content id (`plex:<id>`), older builds by the bare id.
     const track = e.track.replace(/^plex:/, '');
     if (!PLEX_ID.test(e.grandparent) || !PLEX_ID.test(track)) continue;
-    const trim = trimFor(e.level * e.level * e.boost, OLD_VIDEO_DEFAULT_GAIN);
+    const trim = trimFor(e.level * e.level * e.boost, episodeBase);
     contentTrims[`plex:${track}`] = trim;
     const newest = newestPerShow.get(e.grandparent);
     if (!newest || e.updatedAt > newest.updatedAt) newestPerShow.set(e.grandparent, { updatedAt: e.updatedAt, trim });
