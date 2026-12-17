@@ -12,8 +12,6 @@ import { useDanceStrobe } from "./useDanceStrobe.js";
 import { useDanceBpm } from "./useDanceBpm.js";
 import { useBpmPublisher } from "./useBpmPublisher.js";
 import DanceNowPlayingBar from "./DanceNowPlayingBar.jsx";
-import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import getLogger from '@/lib/logging/Logger.js';
 import "./DancePartyWidget.scss";
@@ -189,22 +187,6 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
   usePlayerElementBinding(audioRef, musicAsset, { contentSelectors: musicAsset ? [musicAsset] : [] });
   const videoAsset = videoAudio && videoPlaylistId != null ? `plex:${videoPlaylistId}` : null;
   usePlayerElementBinding(videoRef, videoAsset, { contentSelectors: videoAsset ? [videoAsset] : [] });
-  const musicChannel = useAudioChannel('music');
-  const videoChannel = useAudioChannel('video');
-  const volumeLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
-  const handleVolumeSelect = useCallback((level) => {
-    musicChannel.set(level);
-    logger.info('fitness.dance.volume_select', { level });
-  }, [musicChannel, logger]);
-  const videoVolumeLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
-  const handleVideoVolumeSelect = useCallback((level) => {
-    videoChannel.set(level);
-    logger.info('fitness.dance.video_volume_select', { level });
-  }, [videoChannel, logger]);
-  const volumeChannels = useMemo(() => [
-    { id: 'music', label: 'Music', level: volumeLevel, onSelect: handleVolumeSelect },
-    ...(videoAudio ? [{ id: 'video', label: 'Video sound', level: videoVolumeLevel, onSelect: handleVideoVolumeSelect }] : [])
-  ], [volumeLevel, handleVolumeSelect, videoAudio, videoVolumeLevel, handleVideoVolumeSelect]);
 
   // Press the video → fullscreen party: the widget root escapes the app frame
   // (fixed overlay over the fitness sidebar/chrome); press again to restore.
@@ -287,7 +269,6 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
         onPlayPause={togglePlay}
         onNext={next}
         onExit={onClose}
-        volumeChannels={volumeChannels}
         immersive={immersive}
         onToggleImmersive={enterImmersive}
         onOpenEffects={effects.length > 0 ? () => setEffectsOpen((v) => !v) : undefined}

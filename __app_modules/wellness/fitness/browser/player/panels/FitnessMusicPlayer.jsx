@@ -2,9 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, forwardRef, u
 import { ContentDisplayUrl } from '@/lib/api.mjs';
 import { Player as Player } from "../../../../../media/media/browser/playback.mjs";
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
-import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
 import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { FitnessSoundButton } from "../../audio/FitnessSoundButton.jsx";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import FitnessPlaylistSelector from "./FitnessPlaylistSelector.jsx";
 import "../FitnessSidebar.scss";
@@ -16,7 +15,7 @@ import { marqueeScrollDistance } from "./marqueeDistance.js";
 import { useMusicRecovery } from "./useMusicRecovery.js";
 import { formatMusicErrorMessage, isRecoverableMusicError } from "./musicPlayerErrorFormat.js";
 
-const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, ref) => {
+const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef: _videoPlayerRef }, ref) => {
   const [currentTrack, setCurrentTrack] = useState(null);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -31,7 +30,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   const [scrollDistance, setScrollDistance] = useState(0);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
-  const [isVideoAvailable, setIsVideoAvailable] = useState(false);
   useRef(false);
   useRef(false);
   // BUG-04 Fix: Precise timestamp guarding for interaction transitions
@@ -211,7 +209,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   const musicAsset = selectedPlaylistId ? `playlist:${selectedPlaylistId}` : 'playlist:none';
   usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset] });
   const musicChannel = useAudioChannel('music');
-  const videoChannel = useAudioChannel('video');
 
   const handlePlayerError = useCallback((err) => {
     setPlayerError(err);
@@ -240,35 +237,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
 
   const playerPlayProp = useMemo(() => ({ volume: 1 }), []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    
-    if (!videoPlayerRef) {
-      setIsVideoAvailable(false);
-      return;
-    }
-
-    let frameId = null;
-    // Poll until the fitness video exposes its media element so the slider can mirror the live volume.
-    const probeVideoElement = () => {
-      if (!videoPlayerRef?.current) {
-        setIsVideoAvailable(false);
-        frameId = window.requestAnimationFrame(probeVideoElement);
-        return;
-      }
-      const media = videoPlayerRef.current.getMediaElement?.();
-      if (!media) {
-        setIsVideoAvailable(false);
-        frameId = window.requestAnimationFrame(probeVideoElement);
-        return;
-      }
-      setIsVideoAvailable(true);
-    };
-    probeVideoElement();
-    return () => {
-      if (frameId) window.cancelAnimationFrame(frameId);
-    };
-  }, [videoPlayerRef]);
 
   // Clear current track when playlist changes (including switching between playlists)
   const prevPlaylistIdRef = useRef(selectedPlaylistId);
@@ -431,15 +399,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
     }
   };
 
-  const videoDisplayLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
-  const musicDisplayLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
-
-  const handleVideoLevelSelect = (level) => { videoChannel.set(level); };
-
-  const handleMusicLevelSelect = (level) => {
-    musicChannel.set(level);
-    getLogger().info('fitness.music.volume_select', { level, playlistId: selectedPlaylistId || null });
-  };
 
   const toggleControls = (e = null) => {
     if (e && typeof e.preventDefault === 'function') {
@@ -527,8 +486,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
     }
   };
 
-  Boolean(videoPlayerRef?.current?.getMediaElement?.());
-  const musicMediaAvailable = Boolean(audioPlayerRef.current?.getMediaElement?.());
 
 
   const formatTime = (seconds) => {
@@ -660,35 +617,8 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
               {controlsOpen && (
           <div className="music-player-expanded" onPointerDownCapture={scheduleCollapse}>
 
-            <div className="expanded-section">
-              {isVideoAvailable && (
-                <div className="mix-row">
-                  <label id="video-volume-label" className="mix-label">Video Volume: {videoDisplayLevel}%
-
-                  </label>
-                  <div className="mix-controls">
-                    <TouchVolumeButtons
-                      controlId="video-volume"
-                      currentLevel={videoDisplayLevel}
-                      disabled={!isVideoAvailable}
-                      onSelect={(level) => { handleVideoLevelSelect(level); scheduleCollapse(); }}
-                    />
-                  </div>
-                </div>
-              )}
-              <div className="mix-row">
-                <label id="music-volume-label" className="mix-label">Music Volume: {musicDisplayLevel}%
-
-                </label>
-                <div className="mix-controls">
-            <TouchVolumeButtons
-              controlId="music-volume"
-              currentLevel={musicDisplayLevel}
-              disabled={!musicMediaAvailable}
-              onSelect={(level) => { handleMusicLevelSelect(level); scheduleCollapse(); }}
-            />
-                </div>
-              </div>
+            <div className="expanded-section expanded-section--sound">
+              <FitnessSoundButton focusChannel="music" onOpenChange={(open) => (open ? cancelCollapse() : scheduleCollapse())} />
             </div>
             <div className="expanded-section">
               {playlists.length > 0 ? (

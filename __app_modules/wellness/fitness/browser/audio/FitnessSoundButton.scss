@@ -1,0 +1,19 @@
+.fitness-sound-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: #1d2330;
+  color: #f3f5f9;
+  font-size: 1.15rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid #6fb3ff;
+    outline-offset: 2px;
+  }
+}

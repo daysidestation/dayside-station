@@ -14,4 +14,3 @@ export { default as StatusBadge } from "./StatusBadge/index.js";
 export { default as ElapsedTimer } from "./ElapsedTimer/index.js";
 export { default as MicLevelIndicator } from "./MicLevelIndicator/index.js";
 export { default as CountdownRing } from "./CountdownRing/index.js";
-export { default as VolumeControl } from "./VolumeControl/index.js";

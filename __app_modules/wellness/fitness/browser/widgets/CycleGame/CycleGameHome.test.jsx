@@ -413,20 +413,20 @@ describe('CycleGameHome', () => {
     expect(queryByTestId('ghost-picker')).toBeNull();
   });
 
-  it('volume lives behind an icon that opens a modal with a numeric readout', () => {
-    const { getByTestId, queryByTestId, rerender } = render(
-      <CycleGameHome bikes={bikes} people={people} records={[]} masterVolume={0.7} />
+  it('sound lives behind an icon that opens the screen mixer on the Games row; B (Escape) closes it', async () => {
+    const { FitnessTestMix } = await import('../../audio/fitnessMixTestKit.jsx');
+    const { getByTestId, queryByTestId } = render(
+      <FitnessTestMix><CycleGameHome bikes={bikes} people={people} records={[]} masterMuted={false} /></FitnessTestMix>
     );
-    // Closed by default — only the icon shows in the rail.
-    expect(queryByTestId('cycle-game-volume-modal')).toBeNull();
-    expect(getByTestId('cycle-game-volume-open')).toBeTruthy();
+    expect(queryByTestId('channel-mixer-panel')).toBeNull();
     fireEvent.click(getByTestId('cycle-game-volume-open'));
-    expect(getByTestId('cycle-game-volume-modal')).toBeTruthy();
-    expect(getByTestId('cycle-game-volume-readout').textContent).toBe('70%');
-    rerender(
-      <CycleGameHome bikes={bikes} people={people} records={[]} masterVolume={0.7} masterMuted />
-    );
-    expect(getByTestId('cycle-game-volume-readout').textContent).toBe('Muted');
+    const panel = getByTestId('channel-mixer-panel');
+    expect([...panel.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label')))
+      .toEqual(['Master', 'Video', 'Music', 'Background', 'Effects', 'Games']);
+    expect(panel.querySelector('.mix-row.is-focused').getAttribute('aria-label')).toBe('Games');
+    expect(document.querySelector('.touch-volume')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(queryByTestId('channel-mixer-panel')).toBeNull();
   });
 
   it('high scores: render above history and tap into the recap like a record', () => {
@@ -656,11 +656,11 @@ describe('CycleGameHome — busy (a start is pending)', () => {
     expect(h.onSelectRecord).not.toHaveBeenCalled();
   });
 
-  it('the volume button does not open the volume modal', () => {
+  it('the volume button does not open the mixer', () => {
     const { getByTestId, queryByTestId } = renderHome({ busy: true });
     expect(getByTestId('cycle-game-volume-open').disabled).toBe(true);
     fireEvent.click(getByTestId('cycle-game-volume-open'));
-    expect(queryByTestId('cycle-game-volume-modal')).toBeNull();
+    expect(queryByTestId('channel-mixer-panel')).toBeNull();
   });
 
   it('a picker that was already open stays mounted but cannot commit a change', () => {
@@ -733,17 +733,13 @@ describe('CycleGameHome — busy (a start is pending)', () => {
       expect(h.onClearGhost).not.toHaveBeenCalled();
     });
 
-    it('an open volume modal cannot set the volume', () => {
+    it('an open mixer is taken down while the lobby is busy', () => {
       const h = handlers();
-      const { getByTestId, rerender } = render(home(h));
+      const { getByTestId, queryByTestId, rerender } = render(home(h));
       fireEvent.click(getByTestId('cycle-game-volume-open'));
-      const press = () => getByTestId('cycle-game-volume').querySelectorAll('button').forEach((b) => fireEvent.click(b));
-      press();
-      expect(h.onSetMasterVolume).toHaveBeenCalled(); // the buttons do work when the lobby is live
-      h.onSetMasterVolume.mockClear();
+      expect(getByTestId('channel-mixer-panel')).toBeTruthy();
       rerender(home(h, { busy: true }));
-      press();
-      expect(h.onSetMasterVolume).not.toHaveBeenCalled();
+      expect(queryByTestId('channel-mixer-panel')).toBeNull();
     });
   });
 });

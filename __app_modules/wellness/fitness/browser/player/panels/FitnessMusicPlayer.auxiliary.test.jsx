@@ -25,3 +25,13 @@ it('plays the workout music in an auxiliary Player', () => {
   expect(playerProps.at(-1)).toMatchObject({ playerType: 'audio', auxiliary: true });
   view.unmount();
 });
+
+it('the expanded controls hold one Sound button (the screen mixer), no volume rows; the Player plays at 1', async () => {
+  const { fireEvent, screen } = await import('@testing-library/react');
+  const view = render(<FitnessMusicPlayer selectedPlaylistId="playlist-1" />);
+  expect(playerProps.at(-1).play).toMatchObject({ volume: 1 });
+  fireEvent.keyDown(view.container.querySelector('.music-player-info'), { key: 'Enter' });
+  expect(screen.getByRole('button', { name: 'Sound' })).toBeTruthy();
+  expect(view.container.querySelector('.touch-volume')).toBeNull();
+  view.unmount();
+});

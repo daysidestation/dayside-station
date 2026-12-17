@@ -7,7 +7,8 @@ import BikeSlot from "./home/BikeSlot.jsx";
 import GhostSlot from "./home/GhostSlot.jsx";
 import RiderPicker from "./home/RiderPicker.jsx";
 import GhostPicker from "./home/GhostPicker.jsx";
-import VolumeModal from "./home/VolumeModal.jsx";
+import { createPortal } from "react-dom";
+import { ChannelMixerPanel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import HighScores from "./home/HighScores.jsx";
 import HistoryTable from "./home/HistoryTable.jsx";
 import FeaturedCourseCard from "./home/FeaturedCourseCard.jsx";
@@ -43,9 +44,7 @@ export default function CycleGameHome({
   ghostCandidates = [],
   onSelectGhost,
   onClearGhost,
-  masterVolume = 1,
   masterMuted = false,
-  onSetMasterVolume,
   onStart,
   canStart = false,
   featured = null,
@@ -143,7 +142,7 @@ export default function CycleGameHome({
         className={`cgh-volume-fab cgh-volume-fab--corner${masterMuted ? ' is-muted' : ''}`}
         data-testid="cycle-game-volume-open"
         disabled={busy}
-        aria-label={masterMuted ? 'Volume — muted' : `Volume — ${Math.round((masterVolume ?? 0) * 100)}%`}
+        aria-label={masterMuted ? 'Sound — muted' : 'Sound'}
         onClick={() => { uiLog().debug('cycle_game.ui.volume_open', {}); setShowVolume(true); }}
       >
         <VolumeIcon muted={masterMuted} />
@@ -265,13 +264,11 @@ export default function CycleGameHome({
         />
       )}
 
-      {showVolume && (
-        <VolumeModal
-          volume={masterVolume}
-          muted={masterMuted}
-          onSetVolume={busy ? undefined : onSetMasterVolume}
-          onClose={() => { uiLog().debug('cycle_game.ui.volume_close', {}); setShowVolume(false); }}
-        />
+      {/* The screen's mixer, on the Games row (the race's own channel). */}
+      {showVolume && !busy && createPortal(
+        <ChannelMixerPanel open focusChannel="games"
+          onClose={() => { uiLog().debug('cycle_game.ui.volume_close', {}); setShowVolume(false); }} />,
+        document.body
       )}
     </div>
   );
@@ -298,9 +295,7 @@ CycleGameHome.propTypes = {
   ghostCandidates: PropTypes.array,
   onSelectGhost: PropTypes.func,
   onClearGhost: PropTypes.func,
-  masterVolume: PropTypes.number,
   masterMuted: PropTypes.bool,
-  onSetMasterVolume: PropTypes.func,
   onStart: PropTypes.func,
   canStart: PropTypes.bool,
   featured: PropTypes.object,
