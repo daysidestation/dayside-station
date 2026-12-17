@@ -59,6 +59,8 @@ import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 import dev.daysidestation.dayside.shellkit.ListItem;
 import dev.daysidestation.dayside.shellkit.MaxWidthFrame;
 import dev.daysidestation.dayside.shellkit.Space;
+import dev.daysidestation.dayside.shellkit.LibraryTiles;
+import dev.daysidestation.dayside.shellkit.LibraryViews;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
 import dev.daysidestation.dayside.shellkit.WindowClass;
 
@@ -599,7 +601,6 @@ public final class BrowseActivity extends Activity {
         main.removeCallbacks(warmSoon);
         if (mini != null) mini.release();   // null: the page gave way to its one season in onCreate (OneSeason)
         io.shutdownNow();
-        shelfArt.shutdownNow();
         searchIo.shutdownNow();
         letSearchGo();
         cancelIo.shutdown();
@@ -1663,8 +1664,6 @@ public final class BrowseActivity extends Activity {
     private LinearLayout shelvesBox;
     /** The last shelves answer drawn, so the same answer again redraws nothing. */
     private String shelvesDrawn = "";
-    /** The pictures of the tiles load here, off the level's own thread. */
-    private final ExecutorService shelfArt = Executors.newFixedThreadPool(2);
     /** The Library's last shelves answer, kept for the next open. */
     private static final String SHELVES_KEY = "libShelves";
 
@@ -1696,139 +1695,16 @@ public final class BrowseActivity extends Activity {
         shelvesBox.removeAllViews();
         shelvesBox.setVisibility(View.VISIBLE);
         int contentPx = Math.max(dp(200), getResources().getDisplayMetrics().widthPixels - 2 * dp(16));
-        int side = LibraryTiles.tileWidth(Math.min(contentPx, dp(dev.daysidestation.dayside.shellkit.WindowClass.PAGE_MAX_DP)), dp(LibraryTiles.GAP_DP));
-        for (int g = 0; groups != null && g < groups.length(); g++) {
-            JSONObject group = groups.optJSONObject(g);
-            JSONArray tiles = group == null ? null : group.optJSONArray("shelves");
-            if (tiles == null || tiles.length() == 0) continue;
-            shelvesBox.addView(shelfHeading(group.optString("title")));
-            LibraryViews.Columns grid = new LibraryViews.Columns(this, LibraryTiles.COLUMNS, dp(LibraryTiles.GAP_DP));
-            for (int i = 0; i < tiles.length(); i++) {
-                JSONObject tile = tiles.optJSONObject(i);
-                if (tile != null) grid.addView(shelfTile(tile, side));
-            }
-            shelvesBox.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        if (shelfPage == null) {
+            // The shelves' drawing is shell-kit's, shared with the Play tab: a tile opens its shelf's level.
+            shelfPage = new dev.daysidestation.dayside.shellkit.ShelfPage(this, t, (tile, openArt) -> open(this, "level",
+                    tile.optString("id"), tile.optString("pageKind", "library"), tile.optString("title"), tile.optString("word"), openArt));
         }
+        shelfPage.draw(shelvesBox, answer, contentPx, false);
     }
 
-    /**
-     * A group's heading as a rail that partitions the page: its name, then a hairline to the page's
-     * edge, with a group's room above it (none above the first).
-     */
-    private View shelfHeading(String title) {
-        LinearLayout rail = new LinearLayout(this);
-        rail.setGravity(Gravity.CENTER_VERTICAL);
-        boolean first = shelvesBox == null || shelvesBox.getChildCount() == 0;
-        rail.setPadding(0, dp(first ? Space.S : Space.XL), 0, dp(Space.S));
-        TextView h = t.text(this, title, Type.TITLE, t.ink, true);
-        if (android.os.Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
-        rail.addView(h, new LinearLayout.LayoutParams(-2, -2));
-        View rule = new View(this);
-        rule.setBackgroundColor(DaysideTheme.withAlpha(t.ink, 0x33));
-        rule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1);
-        lp.setMarginStart(dp(Space.M));
-        rail.addView(rule, lp);
-        return rail;
-    }
+    private dev.daysidestation.dayside.shellkit.ShelfPage shelfPage;
 
-    /** One shelf: the square (art, mosaic or glyph), the title and the word; a tap opens its level. */
-    private View shelfTile(JSONObject tile, int side) {
-        final String title = tile.optString("title"), word = tile.optString("word"), art = tile.optString("art", "");
-        final float corner = t.radius(Radius.SMALL);
-        LinearLayout cell = new LinearLayout(this);
-        cell.setOrientation(LinearLayout.VERTICAL);
-        LibraryViews.Square square = new LibraryViews.Square(this);
-        square.setClipToOutline(true);
-        square.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
-        });
-        org.json.JSONArray covers = tile.optJSONArray("covers");
-        int n = covers == null ? 0 : Math.min(4, covers.length());
-        if (!art.isEmpty()) {
-            // The emblem sits on the page's own colour: no fill, no scrim of ours under it.
-            ImageView pic = new ImageView(this);
-            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            square.addView(pic, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            String url = LibraryTiles.sized(art, side);
-            loadShelfArt(url, side, true, b -> pic.setImageBitmap(b));
-        } else if (n > 0) {
-            square.setBackground(t.round(t.surface, Radius.SMALL));
-            LibraryViews.Mosaic mosaic = new LibraryViews.Mosaic(this, n);
-            square.addView(mosaic, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            for (int i = 0; i < n; i++) {
-                final int at = i;
-                loadShelfArt(covers.optString(i), Math.max(1, side / (n == 1 ? 1 : 2)) * 2, b -> mosaic.set(at, b));
-            }
-        } else {
-            ImageView glyph = new ImageView(this);
-            dev.daysidestation.dayside.shellkit.CoverGlyph.behind(glyph, t,
-                    dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.valueOf(LibraryTiles.glyph(tile.optString("kind", null))), side, corner);
-            square.addView(glyph, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        }
-        cell.addView(square, new LinearLayout.LayoutParams(-1, -2));
-        TextView name = t.text(this, title, Type.LABEL, t.ink, true);
-        name.setMaxLines(2);
-        name.setGravity(Gravity.CENTER_HORIZONTAL);
-        // A long single word ("Documentaries") breaks with a hyphen, never bare mid-word.
-        name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_FULL);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setPadding(0, dp(LibraryTiles.TEXT_GAP_DP), 0, 0);
-        cell.addView(name);
-        cell.setContentDescription(title);
-        // The ripple and the long-press tint keep to the tile's rounded shape (DaysideTheme.pressable's mask).
-        cell.setForeground(t.pressable(DaysideTheme.round(0x00000000, corner)));
-        UiTelemetry.tag(cell, "browse.shelf");
-        final String id = tile.optString("id"), pageKind = tile.optString("pageKind", "library");
-        // A shelf whose square is one cover (a songbook) opens with that cover in its header from the first frame.
-        final String openArt = !art.isEmpty() || n != 1 ? art : covers.optString(0, "");
-        cell.setOnClickListener(v -> {
-            UiTelemetry.event("Browse", "browse.shelf_open", new JSONObject(java.util.Map.of("shelf", tile.optString("key"))));
-            open(this, "level", id, pageKind, title, word, openArt);
-        });
-        return cell;
-    }
-
-    /** A tile's picture: from memory at once, else read off the main thread. */
-    private void loadShelfArt(String url, int px, java.util.function.Consumer<Bitmap> into) { loadShelfArt(url, px, false, into); }
-
-    /** A shelf's picture at {@code px}; {@code emblem}: cropped to its emblem (LibraryTiles.emblemBox), off the main thread. */
-    private void loadShelfArt(String url, int px, boolean emblem, java.util.function.Consumer<Bitmap> into) {
-        if (url == null || url.isEmpty()) return;
-        String key = emblem ? url + "#emblem" : url;
-        Bitmap cropped = emblem ? EMBLEMS.get(key) : null;
-        if (cropped != null) { into.accept(cropped); return; }
-        Bitmap hit = emblem ? null : dev.daysidestation.dayside.shellkit.PlaylistArtwork.cached(url, px);
-        if (hit != null) { into.accept(hit); return; }
-        shelfArt.execute(() -> {
-            Bitmap b = dev.daysidestation.dayside.shellkit.PlaylistArtwork.load(url, px);
-            if (b != null && emblem) {
-                b = toEmblem(b);
-                EMBLEMS.put(key, b);
-            }
-            Bitmap shown = b;
-            if (shown != null) main.post(() -> { if (!isFinishing() && !isDestroyed()) into.accept(shown); });
-        });
-    }
-
-    /** Shelf art cropped to its emblem, by URL: the Library's next draw uses the same at once. */
-    private static final android.util.LruCache<String, Bitmap> EMBLEMS = new android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
-        @Override protected int sizeOf(String key, Bitmap value) { return Math.max(1, value.getAllocationByteCount()); }
-    };
-
-    /** {@code b} cropped to its emblem with a little room (LibraryTiles.emblemBox), read from a 64 px copy; b itself when there is nothing to crop. */
-    private static Bitmap toEmblem(Bitmap b) {
-        final int probe = 64;
-        Bitmap small = Bitmap.createScaledBitmap(b, probe, probe, true);
-        int[] px = new int[probe * probe];
-        small.getPixels(px, 0, probe, 0, 0, probe, probe);
-        int[] box = LibraryTiles.emblemBox(px, probe, probe);
-        if (box == null) return b;
-        float sx = b.getWidth() / (float) probe, sy = b.getHeight() / (float) probe;
-        int l = Math.round(box[0] * sx), t = Math.round(box[1] * sy);
-        int w = Math.min(b.getWidth() - l, Math.round((box[2] - box[0]) * sx)), h = Math.min(b.getHeight() - t, Math.round((box[3] - box[1]) * sy));
-        return w <= 0 || h <= 0 ? b : Bitmap.createBitmap(b, l, t, w, h);
-    }
 
     private static String cacheKeyOf(String mode, String parent) { return MODE_LIBRARY.equals(mode) ? "lib" : "lvl|" + parent; }
 

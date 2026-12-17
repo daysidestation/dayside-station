@@ -38,7 +38,7 @@ public final class DrivingRadioSettings {
         /** An https thumbnail, or "" when none was captured yet. */
         public final String art;
 
-        Staple(String id, String title, String art) {
+        public Staple(String id, String title, String art) {
             this.id = id;
             this.title = title;
             this.art = art;
