@@ -150,6 +150,15 @@ describe('message ingest', () => {
     adapter.close();
   });
 
+  it('warns without disclosing malformed sensor data or parser text', () => {
+    const { adapter } = connected();
+    try {
+      const topic = 'zigbee2mqtt/bike-a';
+      lastClient().deliver(topic, 'PRIVATE-payload');
+      expect(silentLogger.warn).toHaveBeenLastCalledWith('mqtt.message.parseFailed', { topic });
+    } finally { adapter.close(); }
+  });
+
   it.each([
     ['not json at all'],
     [JSON.stringify({ x_axis: 1 })],                     // no vibration flag
