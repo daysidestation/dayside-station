@@ -568,16 +568,10 @@ public class NowPlayingFrameTest {
         assertEquals("Fill", NowPlayingFrame.fitWord("fill"));
     }
 
-    /** A screen with a sound mix: ⋮ has a Sound row (the channels), after the volume rows. */
-    @Test public void aScreenWithAMixHasASoundRow() {
+    /** A screen's channels open from a long press on its volume control, never from a ⋮ row. */
+    @Test public void moreHasNoSoundRow() {
         NowPlayingFrame.More m = more(true, false, false, false, false);
         m.volume = true;
-        m.sound = true;
-        assertEquals(Arrays.asList("stop-home", "volume-down", "volume-up", "sound", "search"), NowPlayingFrame.moreRows(m));
-        m.sound = false;
-        assertFalse(NowPlayingFrame.moreRows(m).contains("sound"));
-        NowPlayingFrame.More phone = more(false, true, false, false, false);
-        phone.sound = true;
-        assertFalse("this phone has no screen mix", NowPlayingFrame.moreRows(phone).contains("sound"));
+        assertEquals(Arrays.asList("stop-home", "volume-down", "volume-up", "search"), NowPlayingFrame.moreRows(m));
     }
 }

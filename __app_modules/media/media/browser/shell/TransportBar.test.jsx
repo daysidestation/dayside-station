@@ -503,6 +503,14 @@ describe('TransportBar', () => {
     });
     const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
     const mixPuts = () => mixApi.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/session/mix')).map((c) => c.body);
+    // The Sound sheet has no button: a long press on the volume control opens it.
+    const longPress = async (el) => {
+      fireEvent.pointerDown(el, { button: 0, clientX: 10, clientY: 10 });
+      await act(async () => { await new Promise((res) => setTimeout(res, 650)); });
+      fireEvent.pointerUp(el, { clientX: 10, clientY: 10 });
+      fireEvent.click(el);
+      await settle();
+    };
 
     beforeEach(() => {
       mixApi.calls.length = 0;
@@ -617,9 +625,9 @@ describe('TransportBar', () => {
       await withPointer(true, async () => {
         render(<TransportBar target={remote} />);
         await settle();
-        fireEvent.click(screen.getByTestId('np-sound'));
-        await settle();
+        await longPress(screen.getByRole('button', { name: 'Increase volume' }));
       });
+      expect(mixApi.calls.filter((c) => c.path.startsWith('api/v1/device/screen-a/volume/'))).toEqual([]); // the hold did not step
       const rows = screen.getAllByTestId(/^phone-mix-row-/).map((el) => el.dataset.channel);
       expect(rows).toEqual(['speaker', 'master', 'video']);
       expect(within(screen.getByTestId('phone-mix-row-speaker')).getByTestId('phone-mix-level')).toHaveTextContent('30');
@@ -631,6 +639,24 @@ describe('TransportBar', () => {
       await settle();
       expect(mixPuts()).toEqual([expect.objectContaining({ channel: 'master', step: 1 })]);
       expect(config.setVolume).not.toHaveBeenCalled();
+    });
+
+    it('a screen with a mix shows no Sound button; a short press on the volume control steps and opens nothing', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('master'));
+      mixApi.routes['PUT api/v1/device/screen-a/session/mix'] = () => Promise.resolve({ ok: true, appliedAs: { channel: 'master', level: 50, muted: false, revision: 4 } });
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        expect(screen.queryByTestId('np-sound')).toBeNull();
+        expect(screen.queryByRole('button', { name: /^sound$/i })).toBeNull();
+        const plus = screen.getByRole('button', { name: 'Increase volume' });
+        fireEvent.pointerDown(plus, { button: 0 });
+        fireEvent.pointerUp(plus);
+        fireEvent.click(plus);
+        await settle();
+      });
+      expect(mixPuts()).toEqual([expect.objectContaining({ channel: 'master', step: 1 })]);
+      expect(screen.queryAllByTestId(/^phone-mix-row-/)).toEqual([]);
     });
 
     it('no mix (404): no Sound button, and the single control keeps today\'s path', async () => {
@@ -654,8 +680,7 @@ describe('TransportBar', () => {
       });
       expect(screen.getByTestId('np-mix-words')).toHaveTextContent('Locked on this screen');
       expect(screen.getByTestId('np-volume-level')).toHaveTextContent('45%');
-      fireEvent.click(screen.getByTestId('np-sound'));
-      await settle();
+      await longPress(screen.getByRole('button', { name: 'Increase volume' }));
       expect(screen.getAllByTestId(/^phone-mix-row-/).map((el) => el.dataset.channel)).toEqual(['master', 'video']);
     });
 

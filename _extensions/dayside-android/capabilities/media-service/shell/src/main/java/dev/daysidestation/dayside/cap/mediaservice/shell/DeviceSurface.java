@@ -124,6 +124,14 @@ final class DeviceSurface {
         return VolumePath.SESSION;
     }
 
+    /**
+     * Whether a long press on the volume control opens the Sound sheet (the screen's channels): only for a screen
+     * with a sound mix. There is no button or ⋮ row for it; a tap on the control stays its step.
+     */
+    static boolean soundOnHold(Kind kind, MixAdvert mix) {
+        return kind == Kind.SCREEN && mix != null;
+    }
+
     /** The mix channels, in the shared contract's order (shared/contracts/audio-mix/channels.mjs), and their labels. */
     static final List<String> MIX_CHANNELS = Collections.unmodifiableList(Arrays.asList(
             "master", "video", "music", "background", "effects", "games", "instrument", "voice"));

@@ -5,7 +5,7 @@
 //   lead:   what plays (title and subtitle), when the caller passes it;
 //   centre: prev · back 10 s · play/pause (amber) · forward 10 s · next;
 //   end:    volume (slider on a pointer device, −/+ on touch, never both) ·
-//           Sound (a screen's mix: the phone's mixer sheet) ·
+//           (a long press on volume opens a screen's mix: the Sound sheet) ·
 //           subtitles/audio · ⚙ (Speed, then the caller's settings) ·
 //           Play on… (the caller's) · More ⋯ (Stop, then the caller's items).
 // Every command is issued through the selected session controller. The
@@ -14,7 +14,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Drawer, Menu, Tooltip, UnstyledButton } from '@mantine/core';
 import {
-  IconAdjustmentsHorizontal,
   IconDots,
   IconMinus,
   IconPlus,
@@ -41,6 +40,54 @@ import { useSpeakerVolume } from "./useSpeakerVolume.js";
 import "./NowPlaying.scss";
 
 const PLAYING_STATES = new Set(['playing', 'buffering']);
+const SOUND_HOLD_MS = 600;
+const SOUND_HOLD_SLOP_PX = 10;
+
+/**
+ * A long press on the volume control opens the screen's Sound sheet; there
+ * is no button for it. A short press is the control's own (a step, or the
+ * slider). A press that moves (a slider drag) is never a hold, and the
+ * release after a hold does nothing.
+ */
+function useSoundHold(enabled, onHold) {
+  const press = useRef(null);
+  const timer = useRef(null);
+  const swallow = useRef(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!enabled) return {};
+  const cancel = () => { clearTimeout(timer.current); timer.current = null; };
+  return {
+    onPointerDownCapture: (e) => {
+      if (e.button != null && e.button !== 0) return;
+      swallow.current = false;
+      press.current = { x: e.clientX ?? 0, y: e.clientY ?? 0, fired: false };
+      cancel();
+      timer.current = setTimeout(() => {
+        if (!press.current) return;
+        press.current.fired = true;
+        onHold();
+      }, SOUND_HOLD_MS);
+    },
+    onPointerMoveCapture: (e) => {
+      const p = press.current;
+      if (!p || p.fired) return;
+      if (Math.abs((e.clientX ?? p.x) - p.x) > SOUND_HOLD_SLOP_PX || Math.abs((e.clientY ?? p.y) - p.y) > SOUND_HOLD_SLOP_PX) cancel();
+    },
+    onPointerUpCapture: (e) => {
+      cancel();
+      if (press.current?.fired) { e.preventDefault(); e.stopPropagation(); swallow.current = true; }
+      press.current = null;
+    },
+    onPointerCancelCapture: () => { cancel(); press.current = null; },
+    onClickCapture: (e) => {
+      if (!swallow.current) return;
+      swallow.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    onContextMenuCapture: (e) => e.preventDefault(),
+  };
+}
 // On a screen these are intents (peek/intent.js): their words name the screen
 // and the control ("Office is still paused"), so the generic failure line
 // stays out of their way.
@@ -295,6 +342,11 @@ export function TransportBar({
   useEffect(() => { setSoundOpen(false); }, [targetKey]);
   const hardwareVolume = mix.advertisement?.phoneVolume === 'output';
   const speaker = useSpeakerVolume(remoteId, hardwareVolume);
+  const soundHold = useSoundHold(Boolean(mix.advertisement), () => {
+    mix.clearRefusal();
+    setSoundOpen(true);
+    mediaLog.nowPlayingSoundOpened?.({ target: targetKey });
+  });
   const mixWords = hardwareVolume ? speaker.words
     : mix.refusal?.channel === 'master' && mixMaster ? mix.refusal.words : null;
   // A screen's speed is an intent (peek/intent.js): the asked rate shows, and
@@ -439,6 +491,7 @@ export function TransportBar({
         <div className="np-bar-end">
           {/* Speed is rare: it lives in the ⚙ menu; the bar shows it only when it is not 1×. */}
           {rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
+          <div className="np-volume-hold" data-testid="np-volume-hold" style={{ display: 'contents' }} {...soundHold}>
           {hardwareVolume ? (
             <VolumeControl
               volume={speaker.level ?? 0}
@@ -472,20 +525,7 @@ export function TransportBar({
               intentAttr={volumeIntentAttr}
             />
           )}
-          {mix.advertisement && (
-            <ActionIcon
-              data-testid="np-sound"
-              className="np-icon-btn"
-              variant="default"
-              size={44}
-              radius="xl"
-              aria-label="Sound"
-              title="Sound"
-              onClick={() => { mix.clearRefusal(); setSoundOpen(true); }}
-            >
-              <IconAdjustmentsHorizontal size={20} />
-            </ActionIcon>
-          )}
+          </div>
           <TrackButtons target={target} snapshot={snapshotOverride} />
           <ActionMenu
             position="top-end"

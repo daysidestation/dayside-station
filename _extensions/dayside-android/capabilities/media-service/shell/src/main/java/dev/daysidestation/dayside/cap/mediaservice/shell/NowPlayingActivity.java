@@ -7097,7 +7097,6 @@ public class NowPlayingActivity extends Activity {
         m.screen = remote();
         m.power = controls != null && controls.power;
         m.volume = controls != null && controls.volume;
-        m.sound = controls != null && deviceKind() == DeviceSurface.Kind.SCREEN && mixAdvertOf(target) != null;
         // Picture stays ⋮'s row only where home's screen list does not say (an older home); else it is beside the volume.
         m.picture = remote() && isVideo() && pictureNow().fitInMore;
         m.quality = qa != null && qa.choosable() && !qualityInRow;
@@ -7128,10 +7127,6 @@ public class NowPlayingActivity extends Activity {
                     break;
                 case "volume-up":
                     sheet.row(R.drawable.dayside_np_volume_up, "Volume up", () -> volumeTapped(null, true));
-                    break;
-                case "sound":
-                    // The screen's channels (audio-mix §5h): −/+ and a mute each, Master first.
-                    sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_tune, "Sound", "", this::openSound);
                     break;
                 case "picture":
                     // How the picture meets that screen: each tap goes to the next (Fit, Zoom, Fill) and is kept for the
@@ -7707,6 +7702,10 @@ public class NowPlayingActivity extends Activity {
         box.setGravity(Gravity.CENTER_VERTICAL);
         volumeDownButton = railButton(R.drawable.dayside_np_minus, "Volume down", "device.volume-down", v -> volumeTapped(v, false));
         volumeUpButton = railButton(R.drawable.dayside_np_plus, "Volume up", "device.volume-up", v -> volumeTapped(v, true));
+        // A long press on either opens the screen's channels (the Sound sheet); a tap stays one step. A consumed long
+        // click is never also a click, so the release does nothing.
+        volumeDownButton.setOnLongClickListener(this::volumeHeld);
+        volumeUpButton.setOnLongClickListener(this::volumeHeld);
         volumeMark = new ImageView(this);
         volumeMark.setImageResource(R.drawable.dayside_np_volume_up);
         volumeMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -7992,7 +7991,15 @@ public class NowPlayingActivity extends Activity {
     /** The Sound sheet open now (null when none); closed when the target changes. */
     private SoundSheet soundSheet;
 
-    /** ⋮'s Sound: the target screen's channels, read from home, each with −/+ and a mute (SoundSheet). */
+    /** A long press on the volume control: the Sound sheet on a screen with a mix; elsewhere not taken. */
+    private boolean volumeHeld(View v) {
+        if (!remote() || !DeviceSurface.soundOnHold(deviceKind(), mixAdvertOf(target))) return false;
+        note("device.volume-held");
+        openSound();
+        return true;
+    }
+
+    /** The Sound sheet: the target screen's channels, read from home, each with −/+ and a mute (SoundSheet). */
     private void openSound() {
         if (!remote()) return;
         note("device.sound-open");

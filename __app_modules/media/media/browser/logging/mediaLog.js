@@ -313,6 +313,8 @@ export const mediaLog = {
   nowPlayingPlayOnOpened:     info('nowplaying.play-on-opened'),
   nowPlayingMoreOpened:       debug('nowplaying.more-opened'),
   nowPlayingExpanded:         info('nowplaying.expanded'),
+  // A long press on the volume control opened a screen's Sound sheet: { target }.
+  nowPlayingSoundOpened:      info('nowplaying.sound-opened'),
   // Stop on the bottom bar clears the item (shell/handleStop.js): { target:
   // 'local' | <screen id>, contentId }; a screen's stop that failed or was refused.
   miniPlayerStopped:          info('miniplayer.stopped'),

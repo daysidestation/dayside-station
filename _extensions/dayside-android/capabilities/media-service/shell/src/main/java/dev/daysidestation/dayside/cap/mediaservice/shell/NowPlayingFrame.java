@@ -170,8 +170,6 @@ final class NowPlayingFrame {
         boolean screen;
         /** That screen has power and volume controls. */
         boolean power, volume;
-        /** That screen has a sound mix: a Sound row opens its channels (audio-mix §5h). */
-        boolean sound;
         /** That screen shows a picture whose fit (fit, zoom, fill) can be changed from here. */
         boolean picture;
         /** Quality can be chosen here and the bottom row does not already offer it (one place per action). */
@@ -199,7 +197,6 @@ final class NowPlayingFrame {
             r.add("stop-home");
             if (m.power) r.add("power");
             if (m.volume) { r.add("volume-down"); r.add("volume-up"); }
-            if (m.sound) r.add("sound");
             if (m.picture) r.add("picture");
         }
         if (m.quality) r.add("quality");

@@ -339,6 +339,14 @@ public class DeviceSurfaceTest {
         assertEquals(DeviceSurface.VolumePath.MIX_MASTER, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, false, master));
     }
 
+    @Test public void aLongPressOnVolumeOpensTheSoundSheetOnlyOnAScreenWithAMix() throws Exception {
+        DeviceSurface.MixAdvert master = advert("{\"channels\":[\"master\",\"video\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"master\"}");
+        assertTrue(DeviceSurface.soundOnHold(DeviceSurface.Kind.SCREEN, master));
+        assertFalse(DeviceSurface.soundOnHold(DeviceSurface.Kind.SCREEN, null));
+        assertFalse(DeviceSurface.soundOnHold(DeviceSurface.Kind.SPEAKER, master));
+        assertFalse(DeviceSurface.soundOnHold(DeviceSurface.Kind.PHONE, master));
+    }
+
     @Test public void volumeKeysWithoutAMixKeepTheSessionVolume() {
         assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, null));
         assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SPEAKER, false, null));
