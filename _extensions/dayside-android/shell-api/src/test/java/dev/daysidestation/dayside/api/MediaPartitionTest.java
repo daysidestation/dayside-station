@@ -14,7 +14,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import org.junit.Test;
 
-/** An unpaired phone keeps the one shared store and stays able to send; a paired one is its owner's, by lease. */
+/** An unpaired legacy phone keeps the one shared store and stays able to send; a paired one is its owner's, by lease. */
 public class MediaPartitionTest {
     private static final String OWNER = "ab".repeat(32);
 
