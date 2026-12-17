@@ -188,6 +188,11 @@ export class SessionControlService extends ISessionControl {
    * @param {string} deviceId
    * @returns {null | { snapshot: Object, lastSeenAt: string, online: boolean }}
    */
+  /** Every device with a cached snapshot (the liveness cache's ids), [] when it keeps none. */
+  knownDeviceIds() {
+    return typeof this.#livenessService?.knownDeviceIds === 'function' ? this.#livenessService.knownDeviceIds() : [];
+  }
+
   getSnapshot(deviceId) {
     if (typeof this.#livenessService.getLastSnapshot !== 'function') {
       return null;

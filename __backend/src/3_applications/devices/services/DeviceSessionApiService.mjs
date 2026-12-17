@@ -1,5 +1,8 @@
 import { validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 
+/** A session in one of these is playing (or about to): paused, idle and ended are not. */
+const PLAYING_STATES = new Set(['playing', 'buffering']);
+
 const nonEmpty = (value) => typeof value === 'string' && value.length > 0;
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -15,6 +18,19 @@ export class DeviceSessionApiService {
   }
   configured() { return !!this.#sessions; }
   snapshot(deviceId) { return this.#sessions.getSnapshot(deviceId); }
+  /**
+   * The devices playing now, from the last snapshot each sent: online, and playing or
+   * buffering. One read of the cache, for a count (the phone's Devices badge) without
+   * asking every player in turn.
+   * @returns {string[]}
+   */
+  playing() {
+    const ids = typeof this.#sessions.knownDeviceIds === 'function' ? this.#sessions.knownDeviceIds() : [];
+    return ids.filter((id) => {
+      const last = this.#sessions.getSnapshot(id);
+      return !!last && last.online === true && PLAYING_STATES.has(last.snapshot?.state);
+    }).sort();
+  }
   /** A send wakes it: to the person sending, a sleeping wakeable screen is ready. */
   canWake(deviceId) {
     try { return this.#wakeable(deviceId) === true; } catch { return false; }

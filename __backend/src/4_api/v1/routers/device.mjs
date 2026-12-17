@@ -188,6 +188,14 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     return res.json(ambienceRuntime.status());
   }));
 
+  // The devices playing now (a count for the phone's Devices tab), from the session cache.
+  // Before '/:deviceId': "playing" is not a device id.
+  router.get('/playing', (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const devices = sessionService.playing();
+    return res.json({ ok: true, count: devices.length, devices });
+  });
+
   router.get('/config', (req, res) => res.json(fleetService.configuration(req.query.householdId)));
 
   /**

@@ -142,6 +142,7 @@ public class PhoneHomeActivity extends Activity {
         }
         if (watchingBox != null && watchingBox.getParent() != null) loadWatching(watchingBox);
         timer.post(livePoll);
+        timer.post(playingPoll);
         if (!launcherPicker) {
             observingPlacement = true;
             placements.prefs.registerOnSharedPreferenceChangeListener(placementChanged);
@@ -159,6 +160,7 @@ public class PhoneHomeActivity extends Activity {
         timer.removeCallbacks(keptTick);
         timer.removeCallbacks(gamePoll);
         timer.removeCallbacks(livePoll);
+        timer.removeCallbacks(playingPoll);
         dev.daysidestation.dayside.shellkit.LiveDownloads.unlisten(liveRedraw);
         super.onStop();
     }
@@ -393,6 +395,7 @@ public class PhoneHomeActivity extends Activity {
         for (int section : HomeSections.order(games)) {
             destinations.add(new AdaptiveNav.Destination(section, TABS[section], navIcon(section)));
         }
+        nav.badge(HomeSections.DEVICES, playingCount, "playing");
         nav.show(destinations, tab, d -> selectTab(d.key,
                 HomeSections.position(d.key, games) > HomeSections.position(tab, games) ? 1 : -1));
     }
@@ -2809,6 +2812,25 @@ public class PhoneHomeActivity extends Activity {
     /** The tiles on screen by player id, filled in place as each answer arrives. */
     private final java.util.Map<String, PlayerCard> deviceTiles = new java.util.HashMap<>();
     private static final long LIVE_POLL_MS = 20_000;
+
+    private static final long PLAYING_POLL_MS = 30_000;
+    /** The Devices tab's count of players playing (PlayingCount), drawn on its icon. */
+    private int playingCount;
+
+    /** Asks home which players are playing, while home is in front, every 30 s: the Devices badge. */
+    private final Runnable playingPoll = new Runnable() {
+        @Override public void run() {
+            timer.removeCallbacks(this);
+            if (nav != null && !launcherPicker) {
+                call("media", "{\"op\":\"playing\"}", reply -> {
+                    String listed = getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "");
+                    playingCount = PlayingCount.of(reply.optJSONArray("devices"), listed);
+                    if (nav != null) nav.badge(HomeSections.DEVICES, playingCount, "playing");
+                }, failure -> { /* the badge keeps its last count */ });
+            }
+            timer.postDelayed(this, PLAYING_POLL_MS);
+        }
+    };
 
     /** Asks every player what it is doing (and Other its state), while Devices is shown, every 20 s. */
     private final Runnable livePoll = new Runnable() {

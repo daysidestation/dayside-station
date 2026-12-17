@@ -52,6 +52,10 @@ export class RoutingSessionControl {
     return this.#screens.getSnapshot(deviceId);
   }
 
+  knownDeviceIds() {
+    return typeof this.#screens.knownDeviceIds === 'function' ? this.#screens.knownDeviceIds() : [];
+  }
+
   waitForStateChange(deviceId, predicate, timeoutMs) {
     return this.#screens.waitForStateChange(deviceId, predicate, timeoutMs);
   }

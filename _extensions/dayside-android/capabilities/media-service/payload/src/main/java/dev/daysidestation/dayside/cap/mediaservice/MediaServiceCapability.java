@@ -1175,6 +1175,7 @@ public final class MediaServiceCapability implements Capability {
             if ("share-retry".equals(op)) return shareRetry(request);
             if ("screens".equals(op)) return new Outcome(200, ScreenRemote.without(screens.screens(), core.deviceId(), InboxIdentity.inboxDeviceId(core.deviceId(), emulator)));
             if ("fleet".equals(op)) return new Outcome(200, screens.fleet());
+            if ("playing".equals(op)) return new Outcome(200, screens.playing());
             if ("fleet-member".equals(op)) return new Outcome(200, screens.fleetMember(Json.str(request, "id"),
                     Json.str(request, "q"), request.optInt("hours", 24)));
             if ("screen-session".equals(op)) return new Outcome(200, ScreenThumbs.absolutize(screens.session(Json.str(request, "device")), ref -> backend.absolute(ref)));

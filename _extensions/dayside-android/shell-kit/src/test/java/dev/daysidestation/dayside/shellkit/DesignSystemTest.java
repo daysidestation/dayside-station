@@ -134,6 +134,9 @@ public class DesignSystemTest {
     @Test public void navigationSpeaksItsPlace() {
         assertEquals("Play, tab 1 of 5, selected", AdaptiveNav.spoken("Play", 0, 5, true));
         assertEquals("Services, tab 4 of 4", AdaptiveNav.spoken("Services", 3, 4, false));
+        assertEquals("", AdaptiveNav.badgeText(0));
+        assertEquals("2", AdaptiveNav.badgeText(2));
+        assertEquals("9+", AdaptiveNav.badgeText(12));
     }
 
     @Test public void listItemHeightsAreM3() {
