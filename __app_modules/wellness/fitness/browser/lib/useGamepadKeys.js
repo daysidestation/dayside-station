@@ -77,6 +77,19 @@ export function gamepadKeyEdges(previous, pads, centred = new Map()) {
   return { pressed, edges, centred: nextCentred };
 }
 
+// A focused element inside `[data-activate-on-release]` (a volume strip under
+// MixerHold) is pressed like a keyboard: Enter keydown when A goes down, keyup
+// when it comes up, so the owner can tell a tap from a hold. Everything else
+// gets the plain press.
+const RELEASE_SELECTOR = '[data-activate-on-release]';
+const activateOnReleaseTarget = () => {
+  const el = typeof document !== 'undefined' ? document.activeElement : null;
+  return el?.closest?.(RELEASE_SELECTOR) ? el : null;
+};
+const sendEnter = (el, type) => {
+  try { el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true, cancelable: true })); } catch (_) { /* detached */ }
+};
+
 let _logger;
 const logger = () => (_logger ||= getLogger().child({ component: 'fitness-gamepad-keys' }));
 
@@ -99,6 +112,7 @@ export function useGamepadKeys(active, onKey) {
     let previous = null;
     // Axes 0/1 seen at rest this activation; a fresh activation starts empty.
     let centred = new Map();
+    let releaseTarget = null; // element holding a delivered Enter keydown
     const poll = () => {
       if (stopped) return;
       let pads = [];
@@ -112,9 +126,24 @@ export function useGamepadKeys(active, onKey) {
       // An open mixer panel owns the pad (it polls it itself): track what is
       // held, fire nothing, so a press that closes it never also acts here.
       const edges = previous === null || isMixerPanelOpen() ? [] : result.edges;
+      const wasEnter = previous?.has('Enter');
       previous = pressed;
       centred = result.centred;
+      if (releaseTarget && !pressed.has('Enter')) {
+        const el = releaseTarget;
+        releaseTarget = null;
+        sendEnter(el, 'keyup');
+      }
       for (const key of edges) {
+        if (key === 'Enter' && !releaseTarget && !wasEnter) {
+          const el = activateOnReleaseTarget();
+          if (el) {
+            logger().debug('gamepad-key', { key, onRelease: true });
+            releaseTarget = el;
+            sendEnter(el, 'keydown');
+            continue;
+          }
+        }
         logger().debug('gamepad-key', { key });
         onKeyRef.current?.(key);
       }
@@ -122,6 +151,10 @@ export function useGamepadKeys(active, onKey) {
       raf = requestAnimationFrame(poll);
     };
     raf = requestAnimationFrame(poll);
-    return () => { stopped = true; if (raf !== null) cancelAnimationFrame(raf); };
+    return () => {
+      stopped = true;
+      if (raf !== null) cancelAnimationFrame(raf);
+      if (releaseTarget) { const el = releaseTarget; releaseTarget = null; sendEnter(el, 'keyup'); }
+    };
   }, [active]);
 }

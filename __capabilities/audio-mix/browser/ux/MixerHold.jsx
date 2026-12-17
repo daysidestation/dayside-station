@@ -162,10 +162,12 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
       if (previous === null) previous = held; // already held when focus came: wait for a new press
       else if (held && !previous) {
         heldSince = now();
-        pressRef.current = { t: heldSince, source: 'gamepad' };
+        // A host loop may already have delivered this press as Enter keydown:
+        // keep that one (it knows the target, and its keyup activates).
+        if (!(pressRef.current?.source === 'key' && !pressRef.current.fired)) pressRef.current = { t: heldSince, source: 'gamepad' };
       } else if (!held) heldSince = null;
       previous = held;
-      if (held && heldSince != null && now() - heldSince >= holdMs && pressRef.current?.source === 'gamepad') {
+      if (held && heldSince != null && now() - heldSince >= holdMs && pressRef.current && !pressRef.current.fired) {
         heldSince = null;
         fire('gamepad');
       }
@@ -183,6 +185,7 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
       className="mix-hold"
       style={{ display: 'contents' }}
       data-mix-hold={channel}
+      data-activate-on-release=""
       onPointerDownCapture={onPointerDownCapture}
       onPointerUpCapture={endPointer}
       onPointerCancelCapture={endPointer}

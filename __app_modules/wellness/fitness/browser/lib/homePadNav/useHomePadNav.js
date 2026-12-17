@@ -245,6 +245,8 @@ export function useHomePadNav({ rootRef, active }) {
     if (!active) return undefined;
     const onKeyDown = (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // An activate-on-release control (a volume strip) owns its Enter: down starts the press, up applies it.
+      if (e.key === 'Enter' && e.target?.closest?.('[data-activate-on-release]')) return;
       if (e.key === 'Enter' && e.repeat) {
         // A held Enter presses once: swallow the repeats on a home target.
         if (!suspended() && isTarget(rootRef.current, document.activeElement)) { e.preventDefault(); e.stopPropagation(); }
