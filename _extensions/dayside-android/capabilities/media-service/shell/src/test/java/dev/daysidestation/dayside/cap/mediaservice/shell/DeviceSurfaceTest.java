@@ -323,4 +323,24 @@ public class DeviceSurfaceTest {
         assertEquals("Master: Couldn't change the sound on Screen A: boom",
                 DeviceSurface.mixLine("Screen A", "master", false, -1, false, "", "boom"));
     }
+
+    // ── the phone's own volume keys on a screen (audio-mix §5h) ──
+
+    @Test public void volumeKeysOnAnOutputScreenStepItsHardwareNeverMaster() throws Exception {
+        DeviceSurface.MixAdvert output = advert("{\"channels\":[\"master\",\"video\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"output\"}");
+        assertEquals(DeviceSurface.VolumePath.HOME_STEP, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, output));
+        // Home offers no hardware step: the keys stay the phone's own, still never Master.
+        assertEquals(DeviceSurface.VolumePath.NONE, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, false, output));
+    }
+
+    @Test public void volumeKeysOnAMasterScreenStepItsMaster() throws Exception {
+        DeviceSurface.MixAdvert master = advert("{\"channels\":[\"master\",\"video\"],\"step\":5,\"locks\":[],\"phoneVolume\":\"master\"}");
+        assertEquals(DeviceSurface.VolumePath.MIX_MASTER, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, master));
+        assertEquals(DeviceSurface.VolumePath.MIX_MASTER, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, false, master));
+    }
+
+    @Test public void volumeKeysWithoutAMixKeepTheSessionVolume() {
+        assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, null));
+        assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SPEAKER, false, null));
+    }
 }

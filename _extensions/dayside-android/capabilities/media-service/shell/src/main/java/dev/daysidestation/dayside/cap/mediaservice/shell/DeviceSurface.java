@@ -109,6 +109,21 @@ final class DeviceSurface {
         }
     }
 
+    /**
+     * Where the phone's own volume keys go while a target is shown (audio-mix §5h). A screen whose mix says
+     * {@code output}: its hardware, home's hardware step (HOME_STEP), exactly as the rail's Vol ± there; NONE (the
+     * keys stay the phone's) when home offers no step. Never Master: Master on such a screen is only in the Sound
+     * sheet. A screen whose mix says {@code master}: its Master (MIX_MASTER). Anything else, a screen with no mix
+     * included: the target's session volume, as before.
+     */
+    static VolumePath keyVolumePath(Kind kind, boolean homeVolume, MixAdvert mix) {
+        if (kind == Kind.SCREEN && mix != null) {
+            if (MixAdvert.MASTER.equals(mix.phoneVolume)) return VolumePath.MIX_MASTER;
+            return homeVolume ? VolumePath.HOME_STEP : VolumePath.NONE;
+        }
+        return VolumePath.SESSION;
+    }
+
     /** The mix channels, in the shared contract's order (shared/contracts/audio-mix/channels.mjs), and their labels. */
     static final List<String> MIX_CHANNELS = Collections.unmodifiableList(Arrays.asList(
             "master", "video", "music", "background", "effects", "games", "instrument", "voice"));

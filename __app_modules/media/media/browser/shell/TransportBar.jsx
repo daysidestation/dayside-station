@@ -283,16 +283,20 @@ export function TransportBar({
   const volumeCue = intentCue(volumeIntent);
   // A screen's sound mix (audio-mix §5h). Where the screen says
   // `phoneVolume: 'master'` the single control is its Master channel, a step
-  // of the grid per press; where its real volume is hardware ('output') or it
-  // has no mix, the control stays on the path above. The Sound sheet draws
-  // every channel the screen advertises.
+  // of the grid per press. Where its real volume is hardware ('output') the
+  // single control is that hardware: the device's own volume steps
+  // (useSpeakerVolume), − / + only, never Master; Master stays in the Sound
+  // sheet. A screen with no mix keeps the session volume path. The Sound
+  // sheet draws every channel the screen advertises.
   const mix = useRemoteMix(remoteId);
   const mixMaster = mix.advertisement?.phoneVolume === 'master' ? mix.view?.channels?.master ?? null : null;
   const mixStep = mix.view?.step ?? 5;
   const [soundOpen, setSoundOpen] = useState(false);
   useEffect(() => { setSoundOpen(false); }, [targetKey]);
-  const speaker = useSpeakerVolume(remoteId, soundOpen && mix.advertisement?.phoneVolume === 'output');
-  const mixWords = mix.refusal?.channel === 'master' && mixMaster ? mix.refusal.words : null;
+  const hardwareVolume = mix.advertisement?.phoneVolume === 'output';
+  const speaker = useSpeakerVolume(remoteId, hardwareVolume);
+  const mixWords = hardwareVolume ? speaker.words
+    : mix.refusal?.channel === 'master' && mixMaster ? mix.refusal.words : null;
   // A screen's speed is an intent (peek/intent.js): the asked rate shows, and
   // the next press steps from it, until the screen reports it. Three fast
   // presses all sent 1.25 when this read the snapshot alone (2026-12-02).
@@ -435,7 +439,17 @@ export function TransportBar({
         <div className="np-bar-end">
           {/* Speed is rare: it lives in the ⚙ menu; the bar shows it only when it is not 1×. */}
           {rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
-          {mixMaster ? (
+          {hardwareVolume ? (
+            <VolumeControl
+              volume={speaker.level ?? 0}
+              disabled={speaker.disabled || speaker.level === null}
+              onSet={() => {}}
+              onStep={(delta) => speaker.onStep(delta > 0 ? 1 : -1)}
+              coarse
+              throttleMs={0}
+              intentAttr={speaker.disabled ? 'pending' : undefined}
+            />
+          ) : mixMaster ? (
             <VolumeControl
               volume={mixMaster.muted ? 0 : mixMaster.level}
               disabled={false}

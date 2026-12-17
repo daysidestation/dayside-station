@@ -7390,10 +7390,26 @@ public class NowPlayingActivity extends Activity {
     /**
      * While a screen is the target, the volume keys set its volume (Jellyfin hides its
      * slider where there are physical keys). On this phone they stay the phone's.
+     * Which volume (DeviceSurface.keyVolumePath): a screen whose mix says output steps its
+     * hardware (home's step, as the rail's Vol ±), one that says master steps its Master,
+     * anything else its session volume, as before.
      */
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
         boolean up = keyCode == KeyEvent.KEYCODE_VOLUME_UP, down = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN;
-        if ((up || down) && stepSessionVolume(up)) return true;
+        if ((up || down) && remote()) {
+            switch (DeviceSurface.keyVolumePath(deviceKind(), homeVolume(target), mixAdvertOf(target))) {
+                case HOME_STEP:
+                case MIX_MASTER:
+                    // volumeTapped follows zoneControls(), whose path is the same for these two.
+                    volumeTapped(null, up);
+                    return true;
+                case SESSION:
+                    if (stepSessionVolume(up)) return true;
+                    break;
+                default:
+                    break;
+            }
+        }
         return super.onKeyDown(keyCode, event);
     }
 

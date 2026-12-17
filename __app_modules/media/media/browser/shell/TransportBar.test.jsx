@@ -545,15 +545,63 @@ describe('TransportBar', () => {
       expect(config.setVolume).not.toHaveBeenCalled();
     });
 
-    it('phoneVolume output: the single control keeps today\'s volume path; the sheet has a Speaker row', async () => {
+    it('phoneVolume output: the single control steps the hardware volume (never Master, never session volume)', async () => {
       mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
       mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: true, level: 30 });
       mixApi.routes['GET api/v1/device/screen-a/volume/+'] = () => Promise.resolve({ ok: true, level: 32 });
+      mixApi.routes['GET api/v1/device/screen-a/volume/-'] = () => Promise.resolve({ ok: true, level: 28 });
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        expect(screen.getByTestId('np-volume-level')).toHaveTextContent('30%');
+        fireEvent.click(screen.getByRole('button', { name: 'Increase volume' }));
+        await settle();
+      });
+      expect(mixApi.calls.filter((c) => c.path.startsWith('api/v1/device/screen-a/volume/')).map((c) => c.path))
+        .toEqual(['api/v1/device/screen-a/volume/+']);
+      expect(screen.getByTestId('np-volume-level')).toHaveTextContent('32%');
+      expect(config.setVolume).not.toHaveBeenCalled();
+      expect(mixPuts()).toEqual([]);
+    });
+
+    it('phoneVolume output on a pointer device: hardware has only steps, so the bar shows − / +, not a slider', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
+      mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: true, level: 30 });
+      mixApi.routes['GET api/v1/device/screen-a/volume/-'] = () => Promise.resolve({ ok: true, level: 28 });
+      await withPointer(false, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        expect(screen.queryByRole('slider', { name: 'Volume' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Decrease volume' }));
+        await settle();
+      });
+      expect(mixApi.calls.some((c) => c.path === 'api/v1/device/screen-a/volume/-')).toBe(true);
+      expect(config.setVolume).not.toHaveBeenCalled();
+      expect(mixPuts()).toEqual([]);
+    });
+
+    it('phoneVolume output: a refused hardware step says why under the bar', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
+      mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: true, level: 30 });
+      mixApi.routes['GET api/v1/device/screen-a/volume/+'] = () => Promise.resolve({ ok: false, error: 'at its cap' });
       await withPointer(true, async () => {
         render(<TransportBar target={remote} />);
         await settle();
         fireEvent.click(screen.getByRole('button', { name: 'Increase volume' }));
-        expect(config.setVolume).toHaveBeenCalledWith(90);
+        await settle();
+      });
+      expect(screen.getByTestId('np-mix-words')).toHaveTextContent('Speaker: at its cap');
+      expect(screen.getByTestId('np-volume-level')).toHaveTextContent('30%');
+    });
+
+    it('phoneVolume output: Master stays in the Sound sheet, after a Speaker row', async () => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
+      mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: true, level: 30 });
+      mixApi.routes['GET api/v1/device/screen-a/volume/+'] = () => Promise.resolve({ ok: true, level: 32 });
+      mixApi.routes['PUT api/v1/device/screen-a/session/mix'] = () => Promise.resolve({ ok: true, appliedAs: { channel: 'master', level: 50, muted: false, revision: 4 } });
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
         fireEvent.click(screen.getByTestId('np-sound'));
         await settle();
       });
@@ -562,9 +610,12 @@ describe('TransportBar', () => {
       expect(within(screen.getByTestId('phone-mix-row-speaker')).getByTestId('phone-mix-level')).toHaveTextContent('30');
       fireEvent.click(screen.getByRole('button', { name: 'Speaker up' }));
       await settle();
-      expect(mixApi.calls.some((c) => c.path === 'api/v1/device/screen-a/volume/+')).toBe(true);
       expect(within(screen.getByTestId('phone-mix-row-speaker')).getByTestId('phone-mix-level')).toHaveTextContent('32');
       expect(mixPuts()).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Master up' }));
+      await settle();
+      expect(mixPuts()).toEqual([expect.objectContaining({ channel: 'master', step: 1 })]);
+      expect(config.setVolume).not.toHaveBeenCalled();
     });
 
     it('no mix (404): no Sound button, and the single control keeps today\'s path', async () => {
