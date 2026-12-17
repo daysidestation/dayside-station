@@ -135,9 +135,9 @@ test('a delayed legacy ACK records completion time after the failure alert and i
  const {EnforcementIncidentReporter}=await import('../../../../__app_modules/household/supervision/server/application/EnforcementIncidentReporter.mjs');
  const {emptySupervisionState}=await import('../../../../__app_modules/household/supervision/shared/contracts.mjs');
  const {presentEnforcement}=await import('../../../../__app_modules/household/supervision/browser/enforcementPresentation.js');
- let now=1000,finish,state=emptySupervisionState();const alerts=[];
+ let now=1000,finish,calls=0,state=emptySupervisionState();const alerts=[];
  const reporter=new EnforcementIncidentReporter({repository:{read:async()=>structuredClone(state),transaction:async fn=>fn(state)},monotonicNow:()=>now,notifyIncident:async event=>{alerts.push(event);return {accepted:true,delivered:null};}});
- const f=fakes(),service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,clock:{now:()=>now},incidentReporter:reporter,portal:{setLockdown:()=>new Promise(resolve=>{finish=resolve;})}});
+ const f=fakes(),service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,clock:{now:()=>now},incidentReporter:reporter,portal:{setLockdown:()=>{if(!calls++)return Promise.resolve({ok:false,skipped:true,code:'CAPABILITY_UNAVAILABLE'});return new Promise(resolve=>{finish=resolve;});}}});
  const activation=service.activate({now});await new Promise(resolve=>setImmediate(resolve));
  now=6000;const retry=service.reconcile(now);await new Promise(resolve=>setImmediate(resolve));
  assert.equal(alerts[0].type,'enforcement-unverified');now=7000;finish({ok:true,blocked:true});await Promise.all([activation,retry]);

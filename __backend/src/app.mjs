@@ -4045,7 +4045,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   } : null;
   const shutdownDatastore=new YamlShutdownDatastore({configService});
   // Gated before anything opens the ledger: a dev backend sharing the data tree is not its writer.
-  const shutdownIncidents=createShutdownIncidentReporting({datastore:shutdownDatastore,shutdownConfig,supervisionEnabled:parentalSupervision.enabled,gateOptions:ledgerWriterRuntime,logger:rootLogger.child({module:'shutdown-incidents'}),notifyIncident:createEnforcementIncidentNotifier({notificationService:notificationStack.notificationService,recipientId:shutdownConfig.enforcement_alerts?.recipient_id,resolveRecipient:()=>configService.getHeadOfHousehold?.(householdId)})});
+  const reconcileSeconds=Number(shutdownConfig.reconcile_seconds);
+  const shutdownIncidents=createShutdownIncidentReporting({reconcileMs:(Number.isFinite(reconcileSeconds)&&reconcileSeconds>=1&&reconcileSeconds<=60?reconcileSeconds:5)*1000,datastore:shutdownDatastore,shutdownConfig,supervisionEnabled:parentalSupervision.enabled,gateOptions:ledgerWriterRuntime,logger:rootLogger.child({module:'shutdown-incidents'}),notifyIncident:createEnforcementIncidentNotifier({notificationService:notificationStack.notificationService,recipientId:shutdownConfig.enforcement_alerts?.recipient_id,resolveRecipient:()=>configService.getHeadOfHousehold?.(householdId)})});
   const shutdownIncidentRepository=shutdownIncidents.repository;
   const shutdownIncidentReporter=shutdownIncidents.reporter;
   const shutdownService = new ShutdownService({

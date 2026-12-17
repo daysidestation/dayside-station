@@ -70,11 +70,11 @@ it('retains pending legacy incident metadata across disk reopen without changing
   // This test is the ledger's writer; LedgerWriterGate refuses every other host.
   const asWriter={writer:{writer_env:'incident-test'},environment:'incident-test'};
   const before=await readFile(datastore.path(),'utf8');repository=datastore.incidentRepository(asWriter);
-  let now=1000;const row={deviceId:'portal',capability:'input-lock',commandRevision:1000,acknowledged:false,desiredBlocked:true};
+  let now=1000;const row={deviceId:'portal',capability:'input-lock',commandRevision:1000,acknowledged:false,error:'CONSUMER_UNREACHABLE',desiredBlocked:true};
   let reporter=new EnforcementIncidentReporter({repository,monotonicNow:()=>now,notifyIncident:async()=>({accepted:false,delivered:false})});
   await reporter.observe({health:[row],nowMs:now});now=6000;await reporter.observe({health:[row],nowMs:now});await repository.close();
   repository=datastore.incidentRepository(asWriter);const alerts=[];reporter=new EnforcementIncidentReporter({repository,notifyIncident:async event=>{alerts.push(event);return {accepted:true,delivered:null};}});
-  await reporter.observe({health:[{...row,acknowledged:true,blocked:true,lastContactAt:7000}],nowMs:7000});
+  await reporter.observe({health:[{...row,acknowledged:true,blocked:true,lastContactAt:7000,error:null}],nowMs:7000});
   expect(alerts.map(event=>event.type)).toEqual(['enforcement-unverified','enforcement-restored']);
   expect((await reporter.incidents())[0]).toMatchObject({status:'recovered',alert:{status:'accepted'},recovery:{status:'accepted'}});
   // A later outage/recovery keeps the same Stop revision but a new durable identity.
@@ -126,7 +126,7 @@ it('keeps one pending notification record per required push incident during retr
 });
 it('records the capability failure that follows an initially pending Stop',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter(h.options);
- await h.observe(reporter,1000,{...h.row,error:null});await h.observe(reporter,6000,h.row);
+ await h.observe(reporter,1000,{...h.row,acknowledged:true,lastContactAt:1000,error:null});await h.observe(reporter,6000,h.row);
  expect(h.parentAlerts[0].error).toBe('CAPABILITY_UNAVAILABLE');
 });
 
@@ -173,4 +173,45 @@ it('the shutdown incident ledger refuses a backend that is not its writer, uncon
   await expect(access(join(dir,'enforcement-incidents.json.lock'))).rejects.toMatchObject({code:'ENOENT'});
   await repository.close();
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+it('no incident before the first attempt in this process',async()=>{
+ const h=fixture();let reporter=new EnforcementIncidentReporter(h.options);
+ await h.observe(reporter,1000);
+ reporter=new EnforcementIncidentReporter(h.options);
+ await h.observe(reporter,61000,{...h.row,blocked:false,acknowledged:false,lastContactAt:null,error:null});
+ expect(h.parentAlerts).toHaveLength(0);
+ expect(Object.values((await h.repository.read()).enforcementIncidents)[0].status).toBe('watching');
+ const fresh=fixture(),r2=new EnforcementIncidentReporter(fresh.options);
+ await fresh.observe(r2,1000,{...fresh.row,acknowledged:false,lastContactAt:null,error:null});
+ expect(Object.values((await fresh.repository.read()).enforcementIncidents)).toHaveLength(0);
+});
+it('freshness uses freshForMs',async()=>{
+ const h=fixture(),reporter=new EnforcementIncidentReporter({...h.options,freshForMs:15000});
+ await h.observe(reporter,20000,{...h.row,blocked:true,acknowledged:true,lastContactAt:11000,error:null});
+ expect(Object.values((await h.repository.read()).enforcementIncidents)).toHaveLength(0);
+ expect(h.parentAlerts).toHaveLength(0);
+});
+it('alert waits alertAfterMs',async()=>{
+ const h=fixture(),reporter=new EnforcementIncidentReporter({...h.options,alertAfterMs:30000});
+ const row={...h.row,error:'CONSUMER_UNREACHABLE'};
+ await h.observe(reporter,1000,row);await h.observe(reporter,30000,row);
+ expect(h.parentAlerts).toHaveLength(0);
+ await h.observe(reporter,31000,row);
+ expect(h.parentAlerts).toHaveLength(1);
+});
+it('failed delivery is retried at most once a minute',async()=>{
+ const h=fixture(),calls=[];
+ const reporter=new EnforcementIncidentReporter({...h.options,failedRetryMs:60000,notifyIncident:async e=>{calls.push(e);return {accepted:false};}});
+ await h.observe(reporter,1000);
+ for(let s=0;s<60;s+=5)await h.observe(reporter,6000+s*1000);
+ expect(calls).toHaveLength(1);
+ await h.observe(reporter,66000);
+ expect(calls).toHaveLength(2);
+});
+it('incident log carries the delivery error',async()=>{
+ const h=fixture(),lines=[];
+ const reporter=new EnforcementIncidentReporter({...h.options,logger:{info:(e,d)=>lines.push([e,d])},notifyIncident:async()=>({accepted:false,error:'PARENT_NOTIFICATION_UNDELIVERED'})});
+ await h.observe(reporter,1000);await h.observe(reporter,6000);
+ expect(lines.find(l=>l[0]==='supervision.enforcement.incident')[1].deliveryError).toBe('PARENT_NOTIFICATION_UNDELIVERED');
 });

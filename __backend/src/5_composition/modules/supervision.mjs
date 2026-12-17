@@ -163,8 +163,8 @@ export function createEnforcementIncidentNotifier({notificationService,recipient
     const recipient=recipientId??resolveRecipient?.();
     if(!recipient || !notificationService?.send)return {accepted:false,delivered:false,error:'PARENT_NOTIFICATION_UNCONFIGURED'};
     const results=await notificationService.send({
-      category:'system',urgency:'high',title:event.type==='enforcement-restored'?'Kiosk enforcement restored':'Kiosk Stop unverified',
-      body:`${event.deviceId} — ${event.capability}: ${event.type==='enforcement-restored'?'fresh matching acknowledgement received':'required Stop acknowledgement missing'}.`,
+      category:'system',urgency:'high',title:event.type==='enforcement-restored'?'Screen locked':"Screen didn't lock",
+      body:event.type==='enforcement-restored'?`${event.deviceId} is locked now.`:`${event.deviceId} is off or unreachable. It will lock as soon as it's back.`,
       dedupeKey:`${event.incidentId}:${event.type}`,createdAt:event.at,
       metadata:{username:recipient,deliveryRequired:'push',incidentId:event.incidentId,type:event.type,deviceId:event.deviceId,capability:event.capability,commandRevision:event.commandRevision,pushData:{tag:`${event.incidentId}:${event.type}`,alert_once:true}},
     });
@@ -179,10 +179,10 @@ export function createEnforcementIncidentNotifier({notificationService,recipient
  * dev host sharing the data tree, so it is logged once and reported as
  * 'not-writer' instead of failing every Portal job.
  */
-export function createShutdownIncidentReporting({datastore,shutdownConfig={},supervisionEnabled,gateOptions={},logger,notifyIncident}){
+export function createShutdownIncidentReporting({datastore,shutdownConfig={},supervisionEnabled,gateOptions={},logger,notifyIncident,reconcileMs=5000}){
   if(supervisionEnabled)return {repository:null,reporter:null,status:null};
   const writerGate=datastore.incidentWriterGate({writer:shutdownConfig.writer,...gateOptions});
   if(!writerGate.allowed){logger?.info?.('shutdown.incidents.not_writer',{message:writerGate.message});return {repository:null,reporter:null,status:'not-writer'};}
   const repository=datastore.incidentRepository({writerGate});
-  return {repository,reporter:new EnforcementIncidentReporter({repository,logger,notifyIncident}),status:'active'};
+  return {repository,reporter:new EnforcementIncidentReporter({repository,logger,notifyIncident,freshForMs:3*reconcileMs,alertAfterMs:30000,failedRetryMs:60000}),status:'active'};
 }
