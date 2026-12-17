@@ -4,7 +4,7 @@ import { Player as Player } from "../../../../../media/media/browser/playback.mj
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { useAudioChannel, MixerHold } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import { UNSEEN_PLAYLIST_SELECTOR } from "../../audio/fitnessMixDeclaration.js";
 import FitnessPlaylistSelector from "./FitnessPlaylistSelector.jsx";
@@ -463,11 +463,14 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   // interaction inside the expanded panel resets the timer.
   const INACTIVITY_MS = 15_000;
   const inactivityTimerRef = useRef(null);
+  // A long press on a volume row opens the mixer; the controls stay open under it.
+  const mixerOpenRef = useRef(false);
   const scheduleCollapse = useCallback(() => {
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
     inactivityTimerRef.current = setTimeout(() => {
-      setControlsOpen(false);
       inactivityTimerRef.current = null;
+      if (mixerOpenRef.current) return;
+      setControlsOpen(false);
     }, INACTIVITY_MS);
   }, []);
   const cancelCollapse = useCallback(() => {
@@ -476,6 +479,11 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
       inactivityTimerRef.current = null;
     }
   }, []);
+  const handleMixerOpenChange = useCallback((open) => {
+    mixerOpenRef.current = open;
+    if (open) cancelCollapse();
+    else scheduleCollapse();
+  }, [cancelCollapse, scheduleCollapse]);
   useEffect(() => {
     if (controlsOpen) scheduleCollapse();
     else cancelCollapse();
@@ -671,12 +679,14 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
 
                   </label>
                   <div className="mix-controls">
+                    <MixerHold channel="video" onOpenChange={handleMixerOpenChange}>
                     <TouchVolumeButtons
                       controlId="video-volume"
                       currentLevel={videoDisplayLevel}
                       disabled={!isVideoAvailable}
                       onSelect={(level) => { handleVideoLevelSelect(level); scheduleCollapse(); }}
                     />
+                    </MixerHold>
                   </div>
                 </div>
               )}
@@ -685,12 +695,14 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
 
                 </label>
                 <div className="mix-controls">
+            <MixerHold channel="music" onOpenChange={handleMixerOpenChange}>
             <TouchVolumeButtons
               controlId="music-volume"
               currentLevel={musicDisplayLevel}
               disabled={!musicMediaAvailable}
               onSelect={(level) => { handleMusicLevelSelect(level); scheduleCollapse(); }}
             />
+            </MixerHold>
                 </div>
               </div>
             </div>

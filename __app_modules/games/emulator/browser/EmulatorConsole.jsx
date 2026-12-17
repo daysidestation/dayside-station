@@ -27,7 +27,7 @@ import { createSessionSupervisor } from "./core/sessionSupervisor.js";
 import { isActive, readPadActivity, activitySignature } from "./input/inputActivity.js";
 import { TouchVolumeButtons } from "../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { logVolumeFromLevel, snapToTouchLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAssetGain, useAudioChannel } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { useAssetGain, useAudioChannel, MixerHold } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
@@ -1607,11 +1607,13 @@ export function EmulatorConsole({
             <div className="emulator-settings-modal__row emulator-settings-modal__row--label">
               <span id="emulator-volume-label">Sound · {soundAsset ? gamesRowLevel : volumeLevel}%</span>
             </div>
-            <TouchVolumeButtons
-              controlId="emulator-volume"
-              currentLevel={soundAsset ? snapToTouchLevel(gamesRowLevel) : volumeLevel}
-              onSelect={soundAsset ? selectGamesLevel : applyVolume}
-            />
+            {soundAsset ? (
+              <MixerHold channel="games">
+                <TouchVolumeButtons controlId="emulator-volume" currentLevel={snapToTouchLevel(gamesRowLevel)} onSelect={selectGamesLevel} />
+              </MixerHold>
+            ) : (
+              <TouchVolumeButtons controlId="emulator-volume" currentLevel={volumeLevel} onSelect={applyVolume} />
+            )}
             <div className="emulator-settings-modal__row">
               <span>Screen shade</span>
               <button type="button" className="emulator-shade-cycle" onClick={cycleShade}>

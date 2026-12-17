@@ -12,6 +12,8 @@ export { mediaElementSink, fadingElementSink, guardedElementSink, webAudioSink, 
 export { useAssetGain } from './runtime/useAssetGain.js';
 export { VolumeChangeToast } from './ux/VolumeChangeToast.jsx';
 export { ChannelMixerPanel } from './ux/ChannelMixerPanel.jsx';
+export { MixerHold, HOLD_MS } from './ux/MixerHold.jsx';
+export { isMixerPanelOpen, subscribeMixerPanelOpen } from './ux/mixerPanelOpen.js';
 export { ChannelRow } from './ux/ChannelRow.jsx';
 export { ChannelIcon } from './ux/channelIcons.jsx';
 export { mixPanelKeyAction } from './ux/mixKeymap.js';

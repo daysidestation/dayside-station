@@ -41,17 +41,25 @@ describe('ChannelMixerPanel', () => {
     expect(screen.queryByTestId('channel-mixer-panel')).toBeNull();
   });
 
-  it('rows are Master first, then the declared order', () => {
+  it('rows are only the channels the app declares, in its order', () => {
     mount();
-    expect(rows().map((r) => r.dataset.channel)).toEqual(['master', 'video', 'music', 'effects']);
-    expect(rows()[0].textContent).toContain('Master');
+    expect(rows().map((r) => r.dataset.channel)).toEqual(['video', 'music', 'effects']);
+    expect(rows()[0].textContent).toContain('Video');
     expect(rows()[0].className).toContain('is-focused');
   });
 
-  it('each row has −/+ and 20 level buttons on the grid of 5, and no slider', () => {
+  it('is compact: a narrow panel on the side it is given, not a centred sheet', () => {
+    mount({ side: 'left' });
+    const panel = screen.getByTestId('channel-mixer-panel');
+    expect(panel.className).toContain('mix-panel--compact');
+    expect(panel.className).toContain('mix-panel--left');
+  });
+
+  it('each row has −/+, a 20-segment bar on the grid of 5 that only shows the level, and no slider', () => {
     mount();
-    const row = rows()[2];
+    const row = rows()[1];
     expect(row.querySelectorAll('.mix-row__level')).toHaveLength(20);
+    expect(row.querySelectorAll('.mix-row__levels button')).toHaveLength(0);
     expect(row.querySelector('[aria-label="Music down"]')).not.toBeNull();
     expect(row.querySelector('[aria-label="Music up"]')).not.toBeNull();
     expect(document.querySelector('input[type=range]')).toBeNull();
@@ -61,7 +69,8 @@ describe('ChannelMixerPanel', () => {
     mount();
     const before = getMixStore().getView().channels.video.level;
     press('ArrowDown');
-    expect(rows()[1].className).toContain('is-focused');
+    press('ArrowUp');
+    expect(rows()[0].className).toContain('is-focused');
     press('ArrowRight');
     expect(getMixStore().getView().channels.video.level).toBe(before + 5);
     expect(getMixStore().lastChange()).toMatchObject({ channel: 'video', origin: 'local-touch' });
@@ -74,16 +83,15 @@ describe('ChannelMixerPanel', () => {
     press('ArrowUp');
     expect(rows()[0].className).toContain('is-focused');
     for (let i = 0; i < 6; i += 1) press('ArrowDown');
-    expect(rows()[3].className).toContain('is-focused');
+    expect(rows()[2].className).toContain('is-focused');
   });
 
   it('Enter toggles mute on the focused row', () => {
     mount();
     press('ArrowDown');
-    press('ArrowDown');
     press('Enter');
     expect(getMixStore().getView().channels.music.muted).toBe(true);
-    expect(rows()[2].textContent).toContain('Muted');
+    expect(rows()[1].textContent).toContain('Muted');
     press('Enter');
     expect(getMixStore().getView().channels.music.muted).toBe(false);
   });
@@ -99,11 +107,15 @@ describe('ChannelMixerPanel', () => {
     window.removeEventListener('keydown', outer);
   });
 
-  it('a touch on a level button sets that level', () => {
+  it('a touch on the bar changes nothing; − and + step the row and focus it', () => {
     mount();
-    const row = rows()[2];
-    fireEvent.click(row.querySelector('[aria-label="Music 35"]'));
-    expect(getMixStore().getView().channels.music.level).toBe(35);
+    const row = rows()[1];
+    const before = getMixStore().getView().channels.music.level;
+    fireEvent.click(row.querySelectorAll('.mix-row__level')[6]);
+    fireEvent.pointerDown(row.querySelector('.mix-row__levels'));
+    expect(getMixStore().getView().channels.music.level).toBe(before);
+    fireEvent.click(row.querySelector('[aria-label="Music up"]'));
+    expect(getMixStore().getView().channels.music.level).toBe(before + 5);
     expect(row.className).toContain('is-focused');
   });
 
@@ -111,24 +123,50 @@ describe('ChannelMixerPanel', () => {
     mount();
     const level = String(getMixStore().getView().channels.music.level);
     act(() => { getDuckManager().start({ factor: 0.3, channels: ['music'], durationMs: 5000 }); });
-    const row = rows()[2];
+    const row = rows()[1];
     expect(row.textContent).toContain('under a cue');
     expect(row.querySelector('.mix-row__readout').textContent).toBe(level);
-    expect(rows()[1].textContent).not.toContain('under a cue');
+    expect(rows()[0].textContent).not.toContain('under a cue');
   });
 
   it('a locked row says so and refuses', () => {
     mount();
-    act(() => { getMixStore().setView({ ...getMixStore().getView(), revision: 9, locks: ['master'] }, { authoritative: true }); });
+    act(() => { getMixStore().setView({ ...getMixStore().getView(), revision: 9, locks: ['video'] }, { authoritative: true }); });
     const row = rows()[0];
     expect(row.textContent).toContain('Locked');
-    const before = getMixStore().getView().channels.master.level;
+    const before = getMixStore().getView().channels.video.level;
     press('ArrowRight');
-    expect(getMixStore().getView().channels.master.level).toBe(before);
+    expect(getMixStore().getView().channels.video.level).toBe(before);
   });
 
   it('focusChannel opens with that row focused', () => {
     mount({ focusChannel: 'music' });
-    expect(rows()[2].className).toContain('is-focused');
+    expect(rows()[1].className).toContain('is-focused');
+  });
+
+  it('with gamepad on, the pad drives it: D-pad down + right steps Music, A mutes, B closes', () => {
+    let pressed = new Set();
+    const pad = () => ({ id: 'pad', index: 0, mapping: 'standard', axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.has(i), value: pressed.has(i) ? 1 : 0 })) });
+    const frames = [];
+    vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const getGamepads = vi.fn(() => [pad()]);
+    Object.defineProperty(navigator, 'getGamepads', { value: getGamepads, configurable: true });
+    const tick = () => act(() => { const fns = frames.splice(0); fns.forEach((fn) => fn(0)); });
+    const hit = (b) => { pressed = new Set([b]); tick(); pressed = new Set(); tick(); };
+    const { onClose } = mount({ gamepad: true });
+    tick();
+    const before = getMixStore().getView().channels.music.level;
+    hit(13); // down
+    expect(rows()[1].className).toContain('is-focused');
+    hit(15); // right
+    expect(getMixStore().getView().channels.music.level).toBe(before + 5);
+    hit(0);
+    expect(getMixStore().getView().channels.music.muted).toBe(true);
+    hit(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    delete navigator.getGamepads;
   });
 });

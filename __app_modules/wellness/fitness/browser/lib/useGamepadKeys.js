@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
+import { isMixerPanelOpen } from '../../../../../__capabilities/audio-mix/browser/public.js';
 
 // Standard-mapping gamepad -> menu keys. Edge-triggered: a held button fires
 // once. D-pad 12-15, A (0) = Enter, B (1) = Escape. The left stick (axes 0/1)
@@ -108,7 +109,9 @@ export function useGamepadKeys(active, onKey) {
       }
       const result = gamepadKeyEdges(previous || new Set(), pads, centred);
       const { pressed } = result;
-      const edges = previous === null ? [] : result.edges;
+      // An open mixer panel owns the pad (it polls it itself): track what is
+      // held, fire nothing, so a press that closes it never also acts here.
+      const edges = previous === null || isMixerPanelOpen() ? [] : result.edges;
       previous = pressed;
       centred = result.centred;
       for (const key of edges) {

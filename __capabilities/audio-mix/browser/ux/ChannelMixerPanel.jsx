@@ -1,6 +1,9 @@
 /**
- * ChannelMixerPanel: the on-screen mixer (spec §5h). One row per channel
- * the screen advertises, Master first, then the app's declared order.
+ * ChannelMixerPanel: the on-screen mixer (spec §5h), an escalation from an
+ * inline volume control (MixerHold: a long press). Compact: a narrow panel
+ * on one side of the screen (`side`), so it never covers the picture, with
+ * one row per channel the app declares (Master is the phone's and the
+ * remote's). A row's bar only shows the level; − / + and mute change it.
  *
  * Changes made here use origin `local-touch`: the row already shows them,
  * so no toast. Keys (and gamepads, which arrive as keys): Up/Down rows,
@@ -16,13 +19,17 @@ import { getDuckManager } from '../runtime/ducks.js';
 import { ChannelRow } from './ChannelRow.jsx';
 import { CloseIcon } from './channelIcons.jsx';
 import { mixPanelKeyAction } from './mixKeymap.js';
+import { markMixerPanelOpen } from './mixerPanelOpen.js';
+import { useMixGamepad } from './mixGamepad.js';
 import './ChannelMixerPanel.css';
 
 const ORIGIN = 'local-touch';
 
 function rowChannels(view, declaration) {
+  const declared = (declaration?.channels ?? []).filter((c) => c !== 'master');
   const advertised = view?.advertisement?.channels;
-  const order = Array.isArray(advertised) && advertised.length ? advertised : ['master', ...(declaration?.channels ?? [])];
+  const order = declared.length ? declared
+    : (Array.isArray(advertised) && advertised.length ? advertised : ['master']);
   const seen = new Set();
   return order.filter((c) => isMixChannel(c) && view?.channels?.[c] && !seen.has(c) && seen.add(c));
 }
@@ -37,7 +44,7 @@ function useDuckedSet(channels) {
   return useMemo(() => new Set(key ? key.split(',') : []), [key]);
 }
 
-export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 'Sound' }) {
+export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 'Sound', side = 'right', gamepad = false }) {
   const { view, declaration, apply } = useMix();
   const channels = useMemo(() => rowChannels(view, declaration), [view, declaration]);
   const ducked = useDuckedSet(channels);
@@ -66,6 +73,9 @@ export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 
     }
   }, [channels, apply, locked, onClose]);
 
+  useEffect(() => (open ? markMixerPanelOpen() : undefined), [open]);
+  useMixGamepad(Boolean(open && gamepad), run);
+
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
@@ -82,11 +92,11 @@ export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 
   if (!open) return null;
 
   return (
-    <div className="mix-panel" role="dialog" aria-modal="true" aria-label={title} data-testid="channel-mixer-panel">
+    <div className={`mix-panel mix-panel--compact mix-panel--${side === 'left' ? 'left' : 'right'}`} role="dialog" aria-modal="true" aria-label={title} data-testid="channel-mixer-panel">
       <div className="mix-panel__header">
         <h2 className="mix-panel__title">{title}</h2>
         <button type="button" className="mix-panel__close" aria-label="Close" onClick={() => onClose?.()}>
-          <CloseIcon size={30} />
+          <CloseIcon size={26} />
         </button>
       </div>
       <div className="mix-panel__rows">
@@ -103,7 +113,6 @@ export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 
               focused={i === focusRef.current}
               onFocus={() => setFocus(i)}
               onStep={(dir) => apply({ channel, step: dir }, ORIGIN)}
-              onSet={(level) => apply({ channel, level }, ORIGIN)}
               onToggleMute={() => apply({ channel, toggleMute: true }, ORIGIN)}
             />
           );

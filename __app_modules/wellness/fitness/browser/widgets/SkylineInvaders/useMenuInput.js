@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useGamepadKeys } from '../../lib/useGamepadKeys.js';
 import { menuAction } from '../../lib/skylineInvaders/menuKeys.js';
+import { isMixerPanelOpen } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
@@ -21,6 +22,7 @@ export default function useMenuInput(active, onAction) {
     const onKeyDown = (event) => {
       const target = event.target;
       if (target && (TYPING_TAGS.has(target.tagName) || target.isContentEditable)) return;
+      if (isMixerPanelOpen()) return; // the open mixer owns the keys
       // A held key is one press. It is still ours: swallow the repeats.
       const action = menuAction({ key: event.key, code: event.code, ctrlKey: event.ctrlKey, altKey: event.altKey, metaKey: event.metaKey });
       if (!action) return;

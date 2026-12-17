@@ -1,121 +1,142 @@
-/* On-screen mixer. Opaque, centred, fits 8 rows at 1280x800 without scrolling. */
-.mix-panel {
+/*
+ * On-screen mixer, compact: a narrow opaque panel on one side of the screen
+ * (the side the pressed control sits on), vertically centred, so the
+ * picture stays in view. Two lines per row; fits 5 rows at 1280x800.
+ */
+.mix-panel  {
   position: fixed;
   z-index: 9000;
   top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(1280px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+  transform: translateY(-50%);
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 20px 24px 24px;
-  border-radius: 18px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
   background: #14171c;
   border: 2px solid #2e3440;
   color: #f3f5f8;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-.mix-panel__header {
+.mix-panel--right { right: 16px; }
+.mix-panel--left { left: 16px; }
+
+.mix-panel__header  {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
-.mix-panel__title {
+.mix-panel__title  {
   margin: 0;
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 700;
 }
 
-.mix-panel__close {
+.mix-panel__close  {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #232831;
   color: #f3f5f8;
   cursor: pointer;
 }
 
-.mix-panel__rows {
+.mix-panel__rows  {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
 }
 
-.mix-row {
-  display: grid;
-  grid-template-columns: 230px 96px 64px 1fr 64px 64px;
-  align-items: center;
-  gap: 12px;
-  height: 76px;
-  padding: 0 12px;
+.mix-panel .mix-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
   box-sizing: border-box;
   border-radius: 12px;
   border: 3px solid transparent;
   background: #1b1f26;
 }
 
-.mix-row.is-focused {
+.mix-panel .mix-row.is-focused {
   border-color: #5cc8ff;
   background: #1f2630;
 }
 
-.mix-row__name {
+.mix-panel .mix-row__head {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
 }
 
-.mix-row__icon { flex: none; color: #5cc8ff; }
-.mix-row.is-muted .mix-row__icon { color: #ff6b6b; }
+.mix-panel .mix-row__controls {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px 52px;
+  align-items: center;
+  gap: 8px;
+}
 
-.mix-row__labels {
+.mix-panel .mix-row__name {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
-.mix-row__label {
-  font-size: 24px;
+.mix-panel .mix-row__icon { flex: none; color: #5cc8ff; }
+.mix-panel .mix-row.is-muted .mix-row__icon { color: #ff6b6b; }
+
+.mix-panel .mix-row__labels {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mix-panel .mix-row__label {
+  font-size: 20px;
   font-weight: 650;
   white-space: nowrap;
 }
 
-.mix-row__status {
-  font-size: 16px;
+.mix-panel .mix-row__status {
+  font-size: 15px;
   color: #f5c451;
   white-space: nowrap;
 }
 
-.mix-row__status.is-locked { color: #a6adbb; }
+.mix-panel .mix-row__status.is-locked { color: #a6adbb; }
 
-.mix-row__readout {
-  font-size: 28px;
+.mix-panel .mix-row__readout {
+  font-size: 22px;
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.mix-row.is-muted .mix-row__readout {
-  font-size: 20px;
+.mix-panel .mix-row.is-muted .mix-row__readout {
+  font-size: 18px;
   color: #ff6b6b;
 }
 
-.mix-row__step,
-.mix-row__mute {
+.mix-panel .mix-row__step,
+.mix-panel .mix-row__mute {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 56px;
+  width: 52px;
+  height: 48px;
   border: 0;
   border-radius: 10px;
   background: #2a303a;
@@ -123,50 +144,40 @@
   cursor: pointer;
 }
 
-.mix-row__mute.is-active {
+.mix-panel .mix-row__mute.is-active {
   background: #5a2328;
   color: #ffb3b3;
 }
 
-.mix-row__levels {
+/* The bar shows the level; it is not a control. */
+.mix-panel .mix-row__levels  {
   display: flex;
   align-items: stretch;
-  gap: 4px;
-  height: 52px;
+  gap: 3px;
+  height: 26px;
   min-width: 0;
+  pointer-events: none;
 }
 
-.mix-row__level {
+.mix-panel .mix-row__level {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
+  border-radius: 3px;
   background: #343b47;
-  cursor: pointer;
 }
 
-.mix-row__level.is-on { background: #3d8fc0; }
-.mix-row__level.is-current { background: #5cc8ff; }
-.mix-row.is-muted .mix-row__level.is-current { background: #6b7280; }
+.mix-panel .mix-row__level.is-on { background: #3d8fc0; }
+.mix-panel .mix-row__level.is-current { background: #5cc8ff; }
+.mix-panel .mix-row.is-muted .mix-row__level.is-current { background: #6b7280; }
 
-.mix-row button:disabled {
+.mix-panel .mix-row button:disabled {
   cursor: default;
   background: #22262d;
   color: #5d6470;
 }
 
 /* A locked row still shows its level: the same bar, dimmed (opaque colours, no opacity). */
-.mix-row.is-locked .mix-row__level { background: #262b33; }
-.mix-row.is-locked .mix-row__level.is-on { background: #2f5068; }
-.mix-row.is-locked .mix-row__level.is-current { background: #3f6c86; }
-.mix-row.is-locked.is-muted .mix-row__level.is-current { background: #4a4f58; }
-
-@media (max-height: 820px) {
-  .mix-panel { padding: 14px 18px 18px; }
-  .mix-panel__header { margin-bottom: 8px; }
-  .mix-panel__close { width: 48px; height: 48px; }
-  .mix-row { height: 70px; grid-template-columns: 200px 84px 60px 1fr 60px 60px; }
-  .mix-row__step, .mix-row__mute { width: 60px; height: 50px; }
-  .mix-row__levels { height: 46px; }
-}
+.mix-panel .mix-row.is-locked .mix-row__level { background: #262b33; }
+.mix-panel .mix-row.is-locked .mix-row__level.is-on { background: #2f5068; }
+.mix-panel .mix-row.is-locked .mix-row__level.is-current { background: #3f6c86; }
+.mix-panel .mix-row.is-locked.is-muted .mix-row__level.is-current { background: #4a4f58; }

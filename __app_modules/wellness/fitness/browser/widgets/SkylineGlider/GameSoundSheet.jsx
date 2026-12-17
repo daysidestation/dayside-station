@@ -1,6 +1,7 @@
 import React from 'react';
 import { PixelIcon } from './SkylinePixelIcons.jsx';
 import { TouchVolumeButtons } from '../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx';
+import { MixerHold } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 
 /**
  * The body of a fitness game's Sound sheet: a readout, the house touch volume
@@ -23,7 +24,10 @@ export default function GameSoundSheet({
       <PixelIcon name="sound"/>{muted ? 'Muted' : `Volume ${shown}`}
     </strong>
     <div className={`${classPrefix}__volume`}>
-      <TouchVolumeButtons controlId={controlId} currentLevel={muted ? 0 : shown} onSelect={(next) => onLevel?.(next)}/>
+      {/* A long press on the strip opens the mixer on Games. */}
+      <MixerHold channel="games">
+        <TouchVolumeButtons controlId={controlId} currentLevel={muted ? 0 : shown} onSelect={(next) => onLevel?.(next)}/>
+      </MixerHold>
     </div>
     {showMute && <button type="button" className={`${classPrefix}__mute`} aria-pressed={!!muted} onClick={() => onToggleMute?.()}>{muted ? 'Unmute' : 'Mute'}</button>}
   </>;

@@ -3,7 +3,7 @@ import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { useAudioChannel, MixerHold } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { buildGuestOptions, nextGenericGuestName, zonesMapToArray } from "../../lib/guestOptionsBuilder.js";
 import { genericGuestImageId } from "../../lib/guestPlaceholders.js";
 import FeedbackOverlay from '@/modules/Feedback/FeedbackOverlay.jsx';
@@ -139,11 +139,13 @@ const FitnessSidebarMenu = ({
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
   }, []);
 
+  // A long press on the volume row opens the mixer; the menu stays open under it.
+  const mixerOpenRef = React.useRef(false);
   const scheduleIdleClose = React.useCallback(() => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
-      if (!focusWithinRef.current && !feedbackOpenRef.current && !controllersOpenRef.current) onClose?.();
+      if (!focusWithinRef.current && !feedbackOpenRef.current && !controllersOpenRef.current && !mixerOpenRef.current) onClose?.();
     }, MENU_IDLE_CLOSE_MS);
   }, [onClose]);
 
@@ -193,6 +195,11 @@ const FitnessSidebarMenu = ({
     videoChannel.set(level);
     ackSelection('video-volume');
   }, [videoChannel, ackSelection]);
+
+  const handleMixerOpenChange = React.useCallback((open) => {
+    mixerOpenRef.current = open;
+    if (!open) scheduleIdleClose();
+  }, [scheduleIdleClose]);
 
   const handleReloadPage = () => {
     hardReload('settings-menu');
@@ -395,8 +402,10 @@ const FitnessSidebarMenu = ({
         <section className="menu-section" aria-label="Workout audio">
           <div className="menu-item touch-volume-item">
             <div className="mix-label" id="settings-video-volume-label">Video volume</div>
-            <TouchVolumeButtons controlId="settings-video-volume" currentLevel={videoDisplayLevel}
-              disabled={!videoMediaAvailable} onSelect={handleVideoLevelSelect} />
+            <MixerHold channel="video" onOpenChange={handleMixerOpenChange}>
+              <TouchVolumeButtons controlId="settings-video-volume" currentLevel={videoDisplayLevel}
+                disabled={!videoMediaAvailable} onSelect={handleVideoLevelSelect} />
+            </MixerHold>
             {!videoMediaAvailable && <div className="menu-item-subtext">Video player inactive.</div>}
           </div>
         </section>

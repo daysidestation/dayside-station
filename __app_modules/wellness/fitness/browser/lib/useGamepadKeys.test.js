@@ -8,6 +8,7 @@ vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ info: (...a) => logInfo(...a), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }) }),
 }));
 import { gamepadKeyEdges, padShape, useGamepadKeys } from './useGamepadKeys.js';
+import { markMixerPanelOpen } from '../../../../../__capabilities/audio-mix/browser/ux/mixerPanelOpen.js';
 
 const pad = (pressed) => ({ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) })) });
 
@@ -131,6 +132,23 @@ describe('useGamepadKeys — activation', () => {
     pads = [pad([])]; tick();
     pads = [pad([1])]; tick();
     expect(onKey).toHaveBeenCalledWith('Escape');
+    expect(onKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('stands aside while a mixer panel is open (the panel owns the pad); presses held over its close wait for a release', () => {
+    const onKey = vi.fn();
+    renderHook(() => useGamepadKeys(true, onKey));
+    tick();
+    const release = markMixerPanelOpen();
+    pads = [pad([13])]; tick();
+    pads = [pad([])]; tick();
+    pads = [pad([1])]; tick(); // B closes the panel...
+    release();
+    tick(); // ...and is still held: it must not also act on the page
+    expect(onKey).not.toHaveBeenCalled();
+    pads = [pad([])]; tick();
+    pads = [pad([13])]; tick();
+    expect(onKey).toHaveBeenCalledWith('ArrowDown');
     expect(onKey).toHaveBeenCalledTimes(1);
   });
 

@@ -2,6 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { TouchVolumeButtons } from "../../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { snapToTouchLevel, linearVolumeFromLevel, linearLevelFromVolume } from "../../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { MixerHold } from "../../../../../../../__capabilities/audio-mix/browser/public.js";
 import { useEscapeToClose } from "./useEscapeToClose.js";
 import "./picker.scss";
 import "./VolumeModal.scss";
@@ -26,11 +27,14 @@ export function VolumeModal({ volume = 1, muted = false, onSetVolume, onClose })
           <button type="button" className="cgh-picker__close" aria-label="close" onClick={onClose}>×</button>
         </div>
         <div className="cgh-volume" data-testid="cycle-game-volume">
-          <TouchVolumeButtons
-            controlId="cycle-game-volume"
-            currentLevel={snapToTouchLevel(linearLevelFromVolume(muted ? 0 : volume))}
-            onSelect={(level) => onSetVolume?.(linearVolumeFromLevel(level))}
-          />
+          {/* The race's Games channel; a long press opens the mixer there. */}
+          <MixerHold channel="games">
+            <TouchVolumeButtons
+              controlId="cycle-game-volume"
+              currentLevel={snapToTouchLevel(linearLevelFromVolume(muted ? 0 : volume))}
+              onSelect={(level) => onSetVolume?.(linearVolumeFromLevel(level))}
+            />
+          </MixerHold>
         </div>
       </div>
     </div>

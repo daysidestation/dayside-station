@@ -134,6 +134,22 @@ describe('Settings primary controls and interaction', () => {
     expect(video.set).toHaveBeenCalledWith(30);
     expect(screen.queryByRole('group', { name: 'Boost' })).toBeNull();
   });
+  it('a long press on the Video strip opens the mixer (no visible button for it); the menu stays open under it, Escape closes only the mixer', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    const p = props(); render(<FitnessSidebarMenu {...p} />);
+    expect(screen.queryByRole('button', { name: /^Sound$/ })).toBeNull();
+    act(() => vi.advanceTimersByTime(1000));
+    const strip = document.querySelector('.touch-volume');
+    fireEvent.pointerDown(strip, { button: 0 });
+    act(() => vi.advanceTimersByTime(700));
+    expect(screen.getByTestId('channel-mixer-panel')).toBeTruthy();
+    fireEvent.pointerUp(strip);
+    act(() => vi.advanceTimersByTime(20000));
+    expect(p.onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByTestId('channel-mixer-panel')).toBeNull();
+    expect(p.onClose).not.toHaveBeenCalled();
+  });
   it('End Session retains explicit confirmation', () => {
     const p = props(); render(<FitnessSidebarMenu {...p} />);
     fireEvent.click(screen.getByRole('button', { name: /End current/ }));
