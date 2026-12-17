@@ -451,9 +451,14 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         // state so a later capture cannot miss it between polls.
         issueOwnerRevision({ playback: true, queue: true });
         if (contentRef) _signatureCache.set(contentRef, nextSignature);
-        const startAt = startGuid ? validQueue.findIndex((item) => item.guid === startGuid) : -1;
-        setQueue(startAt > 0 ? validQueue.slice(startAt) : validQueue);
-        setOriginalQueue(validQueue);
+        // The launch's shader describes what the launch loaded: it travels on
+        // those items (ahead of their own, as it always has), so an item added
+        // later plays with its own shader, else default.
+        const launchShader = play?.shader || queue?.shader;
+        const launchedQueue = launchShader ? validQueue.map((item) => ({ ...item, shader: launchShader })) : validQueue;
+        const startAt = startGuid ? launchedQueue.findIndex((item) => item.guid === startGuid) : -1;
+        setQueue(startAt > 0 ? launchedQueue.slice(startAt) : launchedQueue);
+        setOriginalQueue(launchedQueue);
         setQueueAudio(fetchedAudio);
         isCompleted = true;
       }

@@ -2215,12 +2215,14 @@ const Player = forwardRef(function Player(props, ref) {
   // The queue item owns presentation policy. Resolved transport metadata can
   // omit that policy, so never let it erase an item-level focused mode.
   const currentItemShader = activeSource?.shader || effectiveMeta?.shader;
-  // The launch's own shader describes the launched content only: once an
-  // external load or an adopted snapshot replaced it, the item's shader (else
-  // default) applies. Before 2026-12-17 music launched `shader=dark` kept a cast
-  // cartoon behind blackout: sound, black screen.
-  const launchShader = launchShaderRetired ? null : (play?.shader || queue?.shader);
-  const rawExplicitShader = launchShader || currentItemShader;
+  // The launch's own shader describes the launched content only. It travels on
+  // the items the launch loaded (useQueueController initQueue), so an added
+  // item, an external load or an adopted snapshot plays with its own shader,
+  // else default. The props apply only while the launch has no item yet.
+  // Before 2026-12-17 music launched `shader=dark` kept a cast cartoon behind
+  // blackout: sound, black screen.
+  const launchShader = activeSource || launchShaderRetired ? null : (play?.shader || queue?.shader);
+  const rawExplicitShader = currentItemShader || launchShader;
   const explicitShader = SHADER_ALIASES[rawExplicitShader] ?? rawExplicitShader;
   // willLoop drives the "hide progress bar" shader fallback. It must reflect
   // *actual* loop intent (continuous flag), not "queue happens to be 1 item" —
@@ -2230,6 +2232,9 @@ const Player = forwardRef(function Player(props, ref) {
                    (!isQueue && singlePlayerProps?.continuous);
   // Once the user manually cycles the shader (ArrowUp/ArrowDown), their choice takes
   // precedence over item-level and queue-level metadata until the queue resets.
+  // Until then the owner's shader state is not consulted: with no item shader
+  // the picture is default (it starts as the launch's shader, which the launch's
+  // items already carry).
   //
   // `forceShader` sits above all of that: it is how SurroundHost enforces "an
   // enriched item always plays focused" — the frame owns the chrome, so it wins
@@ -2239,7 +2244,7 @@ const Player = forwardRef(function Player(props, ref) {
   const effectiveShader = forceShader
     || (shaderUserCycled
       ? queueShader
-      : explicitShader || (willLoop ? 'focused' : queueShader));
+      : explicitShader || (willLoop ? 'focused' : 'default'));
 
   // Create appropriate advance function for single continuous items
   const singleAdvance = useCallback(() => {
@@ -3162,7 +3167,10 @@ const Player = forwardRef(function Player(props, ref) {
       }
       return stopOwner();
     },
-    getShader: () => queueShader,
+    // A person's override only (a cycle, a remote shader, a load or adopt
+    // that named one). An item's own shader travels with the item, so a saved,
+    // moved or restored session must not freeze it as a session-wide override.
+    getShader: () => (shaderUserCycled ? queueShader : null),
     getMediaController: () => controllerRef.current,
     getMediaResilienceController: () => resilienceControllerRef.current,
     getMediaResilienceState: () => resilienceControllerRef.current?.getState?.() || null,
@@ -3190,7 +3198,7 @@ const Player = forwardRef(function Player(props, ref) {
         fromContentId: effectiveMeta?.contentId ?? effectiveMeta?.assetId ?? null,
       }, { level: 'info' });
     },
-  }), [recoveryIdentity, externalRecoveryIdentity, acceptRecoveryIntent, beginRecoveryVisit, isQueue, isShuffle, shuffleOn, repeatMode, advance, singleAdvance, rawJumpTo, sessionVolume, sessionPlaybackRate, effectivePlaybackRate, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.assetId, effectiveMeta?.contentId, resilienceControllerRef, withTransport, queueSnapshot, playerInstanceId, queueShader, issueOwnerRevision, adoptQueueSnapshot, applyQueueSnapshot, setTargetTimeSeconds, setShader, setShaderUserCycled, inspectRendererBoundaryRequest, beginRendererBoundary, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, currentTrackState, forceSinglePlayerRemount, adoptSessionSnapshot, retryHeldPlayback, onDeck, playQueue]);
+  }), [recoveryIdentity, externalRecoveryIdentity, acceptRecoveryIntent, beginRecoveryVisit, isQueue, isShuffle, shuffleOn, repeatMode, advance, singleAdvance, rawJumpTo, sessionVolume, sessionPlaybackRate, effectivePlaybackRate, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.assetId, effectiveMeta?.contentId, resilienceControllerRef, withTransport, queueSnapshot, playerInstanceId, queueShader, shaderUserCycled, issueOwnerRevision, adoptQueueSnapshot, applyQueueSnapshot, setTargetTimeSeconds, setShader, setShaderUserCycled, inspectRendererBoundaryRequest, beginRendererBoundary, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, currentTrackState, forceSinglePlayerRemount, adoptSessionSnapshot, retryHeldPlayback, onDeck, playQueue]);
 
   useEffect(() => () => {
     clearRemountTimer();
@@ -3207,8 +3215,9 @@ const Player = forwardRef(function Player(props, ref) {
     const requested = aliased && classes.includes(aliased) ? aliased : null;
     setLaunchShaderRetired(true);
     setShaderUserCycled(!!requested);
-    if ((requested ?? 'default') !== queueShader) setShader(requested ?? 'default');
-  }, [classes, queueShader, setShader, setShaderUserCycled, setLaunchShaderRetired]);
+    // Unconditional: the caller may have awaited a lookup since this render.
+    setShader(requested ?? 'default');
+  }, [classes, setShader, setShaderUserCycled, setLaunchShaderRetired]);
 
   // --- On-deck: handle the one queue op this Player owns ---
   const handleQueueOp = useCallback(async (payload = {}) => {

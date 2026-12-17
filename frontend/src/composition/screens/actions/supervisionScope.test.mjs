@@ -17,3 +17,12 @@ it.each(['retry','pause','play','toggle'])('scopes %s to the canonical current i
 it.each(['skipNext','skipPrev','next','previous','clear'])('%s cannot borrow current-item authority to change the visit',command=>{
  expect(screenActionActivity('media:playback',{command},{currentItem:{contentId:'plex:42'}})).toBe('unsupported');
 });
+
+// A remote shader / volume is the same display setting as display:shader / display:volume: no grant needed, so
+// a supervised screen applies and acks it instead of dropping it (the phone waited out its timeout).
+it.each(['shader','volume'])('a remote %s config is a display setting, free of the grant',setting=>{
+ expect(screenActionActivity('media:config-set',{setting,value:null})).toBeNull();
+});
+it.each(['shuffle','repeat','playbackRate'])('a remote %s config still needs the grant',setting=>{
+ expect(screenActionActivity('media:config-set',{setting,value:true})).toBe('unsupported');
+});

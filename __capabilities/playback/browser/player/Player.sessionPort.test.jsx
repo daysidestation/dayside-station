@@ -791,7 +791,8 @@ describe('Player session port', () => {
     first.items[0].title = 'consumer mutation';
     expect(second.items[0].title).toBe('A');
     expect(ref.current.getPlayerInstanceId()).toEqual(expect.any(String));
-    expect(ref.current.getShader()).toBe('default');
+    // No person chose a shader: the session reports no override (null).
+    expect(ref.current.getShader()).toBe(null);
   });
 
   it('issues owner revisions for actual duplicate advance, restart, and config actions before bridge observation', async () => {

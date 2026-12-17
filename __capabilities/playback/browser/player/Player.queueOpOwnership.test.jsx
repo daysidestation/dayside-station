@@ -8,11 +8,11 @@ import {
 
 let transport;
 vi.mock('./components/SinglePlayer.jsx', () => ({
-  SinglePlayer: ({ contentId, onController, volume }) => {
+  SinglePlayer: ({ contentId, onController, volume, shader }) => {
     React.useEffect(() => {
       onController?.(transport);
     }, [onController]);
-    return <div data-testid="single-player" data-content-id={contentId} data-volume={volume} />;
+    return <div data-testid="single-player" data-content-id={contentId} data-volume={volume} data-shader={shader} />;
   },
 }));
 
@@ -192,7 +192,7 @@ describe('Player queue-op ownership integration', () => {
     queue.shader = 'dark';
     render(<Player ref={ref} queue={queue} />);
     await waitFor(() => expect(ref.current?.getQueueSnapshot().items).toHaveLength(1));
-    expect(ref.current.getShader()).toBe('blackout');
+    await waitFor(() => expect(screen.getByTestId('single-player').dataset.shader).toBe('blackout'));
     const before = ref.current.getPlaybackIdentity();
 
     await act(async () => {
@@ -201,7 +201,7 @@ describe('Player queue-op ownership integration', () => {
     });
 
     await waitFor(() => expect(ref.current.getQueueSnapshot().items).toHaveLength(2));
-    expect(ref.current.getShader()).toBe('blackout');
+    expect(screen.getByTestId('single-player').dataset.shader).toBe('blackout');
     expect(ref.current.getPlaybackIdentity()).toMatchObject({
       playbackRevision: before.playbackRevision,
       queueRevision: before.queueRevision + 1,

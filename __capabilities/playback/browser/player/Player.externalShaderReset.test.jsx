@@ -36,6 +36,9 @@ vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
 
 import Player from './Player.jsx';
 import { getActionBus, resetActionBus } from '../../../screen-host/browser/input/ActionBus.js';
+import { createPlayerSessionBridge } from '../sessions/playerSessionBridge.js';
+import { createPlayerSessionRegistry } from '../sessions/playerSessionRegistry.js';
+import { createRegistrySessionSource } from '../sessions/registrySessionSource.js';
 
 const shown = () => screen.getByTestId('single-player');
 
@@ -139,6 +142,67 @@ describe('an external load retires the launch shader', () => {
     render(<Player queue={queue} />);
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:other'));
     expect(shown().dataset.shader).toBe('night');
+  });
+});
+
+// The launch's shader belongs to what the launch loaded, not to the queue: an item
+// added later (a Media app Add / Play next) plays with its own shader, else default.
+describe('items added after the launch', () => {
+  beforeEach(() => { __resetPlayerQueueOpRegistryForTests(); resetActionBus?.(); });
+  afterEach(() => cleanup());
+
+  it('an added video plays at default while the launched music stays dark', async () => {
+    const ref = createRef();
+    const queue = [{ contentId: 'plex:music' }, { contentId: 'plex:music2' }];
+    queue.shader = 'dark';
+    render(<Player ref={ref} queue={queue} />);
+    await waitFor(() => expect(shown().dataset.contentId).toBe('plex:music'));
+    expect(shown().dataset.shader).toBe('blackout');
+    await dispatch({ op: 'add', contentId: 'plex:cartoon' });
+    await waitFor(() => expect(ref.current.getQueueSnapshot().items).toHaveLength(3));
+    act(() => { ref.current.advance(); });
+    await waitFor(() => expect(shown().dataset.contentId).toBe('plex:music2'));
+    expect(shown().dataset.shader).toBe('blackout');
+    act(() => { ref.current.advance(); });
+    await waitFor(() => expect(shown().dataset.contentId).toBe('plex:cartoon'));
+    expect(shown().dataset.shader).toBe('default');
+  });
+});
+
+// A session is saved, moved and restored through its snapshot. An item's own shader
+// travels with the item; config.shader is only a person's override.
+describe('the shader a session reports', () => {
+  beforeEach(() => { __resetPlayerQueueOpRegistryForTests(); resetActionBus?.(); });
+  afterEach(() => cleanup());
+
+  it('a focused load is captured without a default override, and its adopt stays focused', async () => {
+    const sourceRef = createRef();
+    const destinationRef = createRef();
+    render(<>
+      <div data-testid="destination"><Player ref={destinationRef} play={[]} /></div>
+      <Player ref={sourceRef} queue={darkQueue()} />
+    </>);
+    await waitFor(() => expect(sourceRef.current?.getQueueSnapshot().items).toHaveLength(1));
+    await dispatch({ op: 'play-now', contentId: 'plex:slideshow' });
+    await waitFor(() => expect(sourceRef.current.getQueueSnapshot().items[0]?.contentId).toBe('plex:ep3'));
+    const registry = createPlayerSessionRegistry();
+    const bridge = createPlayerSessionBridge({ getPlayerHandle: () => sourceRef.current, registry, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+    bridge.start();
+    const snapshot = createRegistrySessionSource({ registry, ownerId: 'screen', sessionId: 'focused' }).capture().snapshot;
+    bridge.stop();
+    expect(snapshot.config.shader ?? null).not.toBe('default');
+    expect(snapshot.config.shader ?? null).not.toBe('blackout');
+    act(() => { expect(destinationRef.current.adoptSessionSnapshot(snapshot, { autoplay: false })).toEqual({ ok: true }); });
+    const destination = () => screen.getByTestId('destination').querySelector('[data-testid="single-player"]');
+    await waitFor(() => expect(destination()?.dataset.contentId).toBe('plex:ep3'));
+    expect(destination().dataset.shader).toBe('focused');
+  });
+
+  it('a person\'s shader is reported as the override', async () => {
+    const ref = await launchedDark();
+    expect(ref.current.getShader()).toBe(null);
+    await dispatch({ op: 'set-config', setting: 'shader', value: 'night', commandId: 'n1' });
+    expect(ref.current.getShader()).toBe('night');
   });
 });
 
