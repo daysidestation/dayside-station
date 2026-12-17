@@ -157,6 +157,25 @@ test('a Portal failure that keeps repeating warns once, and again when it change
  assert.equal(warns.length,3,'a failure after a recovery is a new failure');
 });
 
+test('logs acknowledged once per state change',async()=>{
+ const f=fakes(),infos=[];
+ const portal={setLockdown:async({locked})=>({ok:true,blocked:locked})};
+ const service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,portal,logger:{info:(e,d)=>infos.push([e,d])}});
+ await service.activate({now:1000});await service.reconcile(1001);await service.reconcile(1002);
+ assert.equal(infos.length,1);assert.equal(infos[0][0],'shutdown.portal_sync_acknowledged');
+ assert.equal(infos[0][1].blocked,true);assert.equal(typeof infos[0][1].lockedUntil,'string');assert.equal(infos[0][1].source,null);
+ await service.reconcile(1000+1800*1000+1);await service.reconcile(1000+1800*1000+2);
+ assert.equal(infos.length,2);assert.equal(infos[1][1].blocked,false);assert.equal(infos[1][1].lockedUntil,null);
+});
+
+test('logs acknowledged again after a failure',async()=>{
+ const f=fakes(),infos=[],warns=[];let ok=false;
+ const portal={setLockdown:async({locked})=>ok?{ok:true,blocked:locked}:{ok:false,skipped:true,code:'CAPABILITY_UNAVAILABLE'}};
+ const service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,portal,logger:{info:(e)=>infos.push(e),warn:(e)=>warns.push(e)}});
+ await service.reconcile(1000);await service.reconcile(1001);ok=true;await service.reconcile(1002);await service.reconcile(1003);
+ assert.equal(warns.length,1);assert.equal(infos.length,1);
+});
+
 test('a failed incident report logs the error code and message',async()=>{
  const f=fakes(),warnings=[];
  const failure=Object.assign(Error('The shutdown incident ledger is written only by writer_env=docker'),{code:'SUPERVISION_WRITER_HOST_REFUSED'});

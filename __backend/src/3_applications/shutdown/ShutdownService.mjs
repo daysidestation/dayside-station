@@ -3,7 +3,7 @@ import { composeKioskShutdownPush } from '#domains/shutdown/shutdownPush.mjs';
 
 /** Owns activation plus periodic disk→websocket→Portal reconciliation. */
 export class ShutdownService {
-  #supervision; #repo; #notifier; #policy; #cue; #portal; #timezone; #logger; #scheduleEvery; #cancelSchedule = null; #signature = null; #portalSignature = null; #incidentReporter; #portalDeviceId; #health=null; #incidentReportingError=null; #incidentReporting; #portalJob=null; #clock;
+  #supervision; #repo; #notifier; #policy; #cue; #portal; #timezone; #logger; #scheduleEvery; #cancelSchedule = null; #signature = null; #portalSignature = null; #incidentReporter; #portalDeviceId; #health=null; #incidentReportingError=null; #incidentReporting; #portalJob=null; #clock; #ackSignature=null;
   constructor({ repo, notifier, getPolicy, cue = null, portal = null, timezone = null, scheduleEvery = null, supervision = null, incidentReporter = null, incidentReporting = null, portalDeviceId = 'portal', clock = {now:()=>Date.now()}, logger = console } = {}) {
     if (!repo || !notifier?.publishState || !getPolicy) throw new Error('ShutdownService: repo, notifier, getPolicy required');
     this.#clock=clock;this.#supervision = supervision; this.#incidentReporter=incidentReporter;this.#portalDeviceId=portalDeviceId;
@@ -76,12 +76,15 @@ export class ShutdownService {
         const result=await this.#portal.setLockdown(desired);
         if(result?.ok!==true || result?.blocked!==desired.locked)throw Object.assign(Error('Portal input lock is unavailable'),{code:result?.code??'CAPABILITY_UNAVAILABLE'});
         health.acknowledged=true;health.blocked=result.blocked;
+        // Log a landed lock once per change, not on every steady re-push.
+        if(this.#ackSignature!==signature){this.#ackSignature=signature;this.#logger.info?.('shutdown.portal_sync_acknowledged',{blocked:result.blocked,lockedUntil:desired.lockedUntil,source:null});}
       } catch(error){
         health.error=error.code??'CONSUMER_UNREACHABLE';
+        this.#ackSignature=null;
         // The reconciler retries every few seconds, so an unreachable or
         // unconfigured Portal fails every time. Warn when the failure starts or
         // changes; status() keeps reporting it on every read.
-        if(health.error!==priorError)this.#logger.warn?.('shutdown.portal_sync_failed',{error:health.error});
+        if(health.error!==priorError)this.#logger.warn?.('shutdown.portal_sync_failed',{error:health.error,...(error.detail??error.message?{detail:error.detail??error.message}:{})});
       }
       const completedAt=this.#clock.now();
       if(health.acknowledged)health.lastContactAt=completedAt;
