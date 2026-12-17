@@ -57,7 +57,9 @@ const FALLBACK_AVATAR = '/media/static/img/users/user';
  */
 export default function UnlockPrompt({ open, state, lockLabel, onCancel, timeoutMs = DEFAULT_TIMEOUT_MS, unlockedUser }) {
   const logger = useMemo(() => getLogger().child({ component: 'unlock-prompt' }), []);
-  const expected = useContext(IdentityContext)?.expectedPeople ?? [];
+  const identityCtx = useContext(IdentityContext);
+  const expected = identityCtx?.expectedPeople ?? [];
+  const expectEnforced = !!identityCtx?.expectEnforced;
 
   // Keep the latest onCancel without re-arming the timeout / re-binding listeners.
   const onCancelRef = useRef(onCancel);
@@ -149,7 +151,11 @@ export default function UnlockPrompt({ open, state, lockLabel, onCancel, timeout
           </div>
         )}
 
-        <div className="unlock-prompt__title">{copy.title}</div>
+        <div className="unlock-prompt__title">
+          {state === 'unauthorized' && expectEnforced && expected.length
+            ? `That's not ${expected.map((person) => person.name).join(' or ')}`
+            : copy.title}
+        </div>
         {(isGranted || isUnauthorized || isConfirm) && unlockedUser?.name ? (
           <div className="unlock-prompt__user-name">{unlockedUser.name}</div>
         ) : null}

@@ -325,3 +325,53 @@ test('with no prompt open, an admin’s first touch still says to touch again', 
   expect(view.container.textContent).not.toContain('touch again');
   expect(emergency.release).toHaveBeenCalledTimes(1);
 });
+
+// --- expect enforcement (a prompt for a named person accepts only that finger) ---
+const settled = async (p) => { let done = false; p.then(() => { done = true; }); await Promise.resolve(); await Promise.resolve(); return done; };
+const noLocks = { admin: false, locks: [] };
+test('identify with expect: another recognised finger is unauthorized and the promise stays pending', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerIdentify('reward-episode', { expect: ['child-a'] }); });
+  emit({ matched: true, userId: 'child-b', authz: noLocks });
+  await waitFor(() => expect(api.unlockState).toBe('unauthorized'));
+  expect(api.unlockedUser).toMatchObject({ userId: 'child-b' });
+  expect(await settled(p)).toBe(false);
+  emit({ matched: true, userId: 'child-a', authz: noLocks });
+  await expect(p).resolves.toEqual({ matched: true, userId: 'child-a' });
+});
+test('identify without expect still grants any recognised finger', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerIdentify('who'); });
+  emit({ matched: true, userId: 'child-b', authz: noLocks });
+  await expect(p).resolves.toEqual({ matched: true, userId: 'child-b' });
+});
+test('identify with an empty expect behaves as unrestricted', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerIdentify('who', { expect: [] }); });
+  emit({ matched: true, userId: 'child-b', authz: noLocks });
+  await expect(p).resolves.toEqual({ matched: true, userId: 'child-b' });
+});
+test('admin prompt with expect refuses another admin', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerUnlock('admin', { adminOnly: true, expect: ['parent-a'] }); });
+  emit({ matched: true, userId: 'parent-b', authz: { admin: true, locks: [] } });
+  await waitFor(() => expect(api.unlockState).toBe('unauthorized'));
+  expect(await settled(p)).toBe(false);
+  emit({ matched: true, userId: 'parent-a', authz: { admin: true, locks: [] } });
+  await expect(p).resolves.toEqual({ matched: true, userId: 'parent-a' });
+});
+test('lock prompt with expect refuses an authorized-for-lock finger outside expect', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerUnlock('dance_party', { expect: ['child-a'] }); });
+  emit({ matched: true, userId: 'kc', authz: { admin: false, locks: ['dance_party'] } });
+  await waitFor(() => expect(api.unlockState).toBe('unauthorized'));
+  expect(await settled(p)).toBe(false);
+});
+test('expectEnforced is exposed only while an expect prompt is open', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  expect(api.expectEnforced).toBeFalsy();
+  act(() => { api.registerIdentify('r', { expect: ['child-a'] }); });
+  expect(api.expectEnforced).toBe(true);
+  act(() => { api.clearUnlock(); });
+  expect(api.expectEnforced).toBe(false);
+});

@@ -92,6 +92,9 @@ export function IdentityProvider({ children }) {
   // adminOnly: resolve ONLY on authz.admin === true (e.g. the emulator arcade
   // unlock gate that requires a parent's finger regardless of per-lock perms).
   const adminOnlyRef = useRef(false);
+  // Ids the open prompt will accept (null/empty = no restriction).
+  const expectIdsRef = useRef(null);
+  const [expectEnforced, setExpectEnforced] = useState(false);
   const verdictResolverRef = useRef(null);
   // A decided-but-not-yet-resolved grant (during the "Access Granted" chime
   // hold). If a cancel/tap lands in that window, clearUnlock must honor THIS
@@ -170,7 +173,9 @@ export function IdentityProvider({ children }) {
         return;
       }
       const recognized = msg.matched === true;
-      const authorized = recognized
+      const expectIds = expectIdsRef.current;
+      const notExpected = recognized && !!expectIds?.length && !expectIds.includes(msg.userId);
+      const authorized = recognized && !notExpected
         && (identifyOnlyRef.current
           || (adminOnlyRef.current
             ? msg.authz?.admin === true
@@ -183,7 +188,7 @@ export function IdentityProvider({ children }) {
           // prompt can say "recognized, but not allowed" rather than "unknown".
           setUnlockedUser(resolvePerson(msg.userId));
           setUnlockState('unauthorized');
-          logger().info('unlock-unauthorized', { lock, userId: msg.userId ?? null });
+          logger().info('unlock-unauthorized', { lock, userId: msg.userId ?? null, ...(notExpected ? { reason: 'not-expected' } : {}) });
         } else {
           setUnlockState('denied');
           logger().info('unlock-denied', { lock });
@@ -300,6 +305,9 @@ export function IdentityProvider({ children }) {
       emergencyRef.current?.dismissCeremony?.();
     }
     identifyOnlyRef.current = !!identifyOnly;
+    const enforced = Array.isArray(expect) && expect.length > 0;
+    expectIdsRef.current = enforced ? expect : null;
+    setExpectEnforced(enforced);
     adminOnlyRef.current = !!adminOnly;
     pendingGrantRef.current = null; // fresh attempt — no decided grant yet
     setActiveLock(lock);
@@ -337,6 +345,8 @@ export function IdentityProvider({ children }) {
     activeLockRef.current = null;
     identifyOnlyRef.current = false;
     adminOnlyRef.current = false;
+    expectIdsRef.current = null;
+    setExpectEnforced(false);
     setActiveLock(null);
     setUnlockedUser(null);
     setExpectedPeople([]);
@@ -366,10 +376,11 @@ export function IdentityProvider({ children }) {
     unlockState,
     unlockedUser,
     expectedPeople,
+    expectEnforced,
   }), [
     emergency.phase, emergency.lockedUntil, emergency.lockedBy,
     emergency.commit, emergency.abort, emergency.release, emergency.dismissCeremony,
-    registerUnlock, registerIdentify, registerAdmin, clearUnlock, activeLock, unlockState, unlockedUser, expectedPeople,
+    registerUnlock, registerIdentify, registerAdmin, clearUnlock, activeLock, unlockState, unlockedUser, expectedPeople, expectEnforced,
   ]);
 
   return (
