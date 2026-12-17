@@ -775,7 +775,9 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     const deviceId = req.params.deviceId;
     const result = await sessionService.config(deviceId, { setting: 'mix', value, commandId: body.commandId });
     if (result?.code === ERROR_CODES.DEVICE_OFFLINE && audioMix?.applyMixCommand) {
-      const direct = await audioMix.applyMixCommand({ deviceId, value, origin: 'remote' });
+      // The commandId goes along: the phone retries an unanswered step with the
+      // same id, and the use case applies one id once.
+      const direct = await audioMix.applyMixCommand({ deviceId, value, origin: 'remote', commandId: body.commandId });
       if (direct.ok) return res.status(200).json({ ok: true, appliedAs: direct.appliedAs, offline: true });
       return res.status(MIX_REFUSAL_HTTP_STATUS[direct.code] ?? 502).json(buildErrorBody({ error: 'Mix change refused', code: direct.code }));
     }

@@ -26,8 +26,8 @@ describe('DeviceMix', () => {
     expect(m.apply({ channel: 'music', step: 1 }, opts()))
       .toMatchObject({
         ok: true,
-        appliedAs: { channel: 'music', level: 75, muted: false, revision: 1 },
-        change: { deviceId: 'screen-a', channel: 'music', level: 75, muted: false, previous: { level: 70, muted: false }, origin: 'remote', revision: 1 },
+        appliedAs: { channel: 'music', level: 75, muted: false, revision: 2 },
+        change: { deviceId: 'screen-a', channel: 'music', level: 75, muted: false, previous: { level: 70, muted: false }, origin: 'remote', revision: 2 },
       });
     expect(m.toRecord().updatedBy).toEqual({ origin: 'remote' });
     expect(m.toRecord().updatedAt).toBe(new Date(T1).toISOString());
@@ -59,13 +59,16 @@ describe('DeviceMix', () => {
     expect(m.view(viewOpts).channels.music).toEqual({ level: 40, muted: false });
   });
 
-  it('declare reports whether the declaration changed', () => {
+  it('declare reports whether the declaration changed, and a change bumps the revision', () => {
     const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
     expect(m.declare({ app: 'app-a', channels: ['video'], now: T0 })).toBe(true);
     const r = m.toRecord();
+    expect(r.revision).toBe(1);
+    expect(r.updatedBy).toEqual({ origin: 'system' });
     expect(m.declare({ app: 'app-a', channels: ['video'], now: T1 })).toBe(false);
     expect(m.toRecord()).toEqual(r);
     expect(m.declare({ app: 'app-a', channels: ['video', 'music'], now: T1 })).toBe(true);
+    expect(m.toRecord().revision).toBe(2);
   });
 
   it('declare drops master and unknown channels', () => {
@@ -90,6 +93,15 @@ describe('DeviceMix', () => {
       contentTrims: { 'plex:1': -4 },
       advertisement: { channels: ['master'], step: 5, locks: [], phoneVolume: 'master' },
     });
+  });
+
+  it('a locked channel other than master keeps its level and refuses', () => {
+    const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
+    m.declare({ app: 'app-a', channels: ['music'], now: T0 });
+    m.apply({ channel: 'music', level: 40 }, opts());
+    const v = m.view({ ...viewOpts, locks: ['music'] });
+    expect(v.channels.music).toEqual({ level: 40, muted: false });
+    expect(m.apply({ channel: 'music', step: 1 }, opts({ locks: ['music'] }))).toEqual({ ok: false, code: 'MIX_LOCKED' });
   });
 
   it('locked master reports 100 and refuses', () => {
@@ -121,6 +133,13 @@ describe('DeviceMix', () => {
     expect(m.toRecord().migrated).toBe(true);
   });
 
+  it('fromRecord takes the device id it was loaded for, not the file\'s', () => {
+    const m = DeviceMix.fromRecord({ deviceId: 'screen-b', revision: 2, channels: {} }, { defaults, deviceId: 'screen-a' });
+    expect(m.deviceId).toBe('screen-a');
+    expect(m.toRecord().deviceId).toBe('screen-a');
+    expect(m.view(viewOpts).deviceId).toBe('screen-a');
+  });
+
   it('fromRecord fills a channel added to MIX_CHANNELS later from defaults', () => {
     const old = {
       deviceId: 'screen-a', revision: 7, migrated: true,
@@ -130,6 +149,7 @@ describe('DeviceMix', () => {
     };
     const m = DeviceMix.fromRecord(old, { defaults });
     const r = m.toRecord();
+    expect(r.deviceId).toBe('screen-a');
     expect(r.revision).toBe(7);
     expect(r.channels.master).toEqual({ level: 55, muted: false });
     expect(r.channels.video).toEqual({ level: 30, muted: true });

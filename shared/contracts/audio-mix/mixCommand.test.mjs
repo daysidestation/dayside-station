@@ -86,6 +86,12 @@ describe('legacyVolumeToMix', () => {
     expect(legacyVolumeToMix(100)).toEqual({ channel: 'master', level: 100 });
     expect(legacyVolumeToMix(0)).toEqual({ channel: 'master', level: 0 });
   });
+
+  it('a legacy volume that is not a number is the master default, never silence', () => {
+    for (const v of [NaN, undefined, null, 'loud', Infinity]) {
+      expect(legacyVolumeToMix(v)).toEqual({ channel: 'master', level: 70 });
+    }
+  });
 });
 
 describe('pickMixValue', () => {

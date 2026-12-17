@@ -160,6 +160,19 @@ describe('MixProvider', () => {
     expect(getMixStore().getPending()).toEqual({});
   });
 
+  it('a system-origin local change is sent as local-touch (the server takes only remote|local-touch|local-key)', async () => {
+    const put = vi.fn(async () => ({ ok: true, appliedAs: { channel: 'music', level: 65, muted: false, revision: 6 } }));
+    routeApi({
+      'GET api/v1/device/screen-a/mix': async () => serverView(5),
+      'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5),
+      'PUT api/v1/device/screen-a/mix': put,
+    });
+    render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+    await flush();
+    await act(async () => { await captured.apply({ channel: 'music', step: 1 }, 'system'); });
+    expect(put).toHaveBeenCalledWith({ channel: 'music', step: 1, origin: 'local-touch', revision: 5 });
+  });
+
   it('a failed PUT keeps the local level and retries the value on reconnect', async () => {
     let fail = true;
     const put = vi.fn(async () => {
@@ -181,7 +194,7 @@ describe('MixProvider', () => {
     await act(async () => { ws.state.statusListeners.forEach((fn) => fn({ connected: false })); });
     await act(async () => { ws.state.statusListeners.forEach((fn) => fn({ connected: true })); });
     await flush();
-    expect(put).toHaveBeenLastCalledWith({ channel: 'music', level: 65, muted: false, origin: 'system' });
+    expect(put).toHaveBeenLastCalledWith({ channel: 'music', level: 65, muted: false, origin: 'local-touch' });
     expect(getMixStore().getPending()).toEqual({});
   });
 
@@ -235,5 +248,142 @@ describe('MixProvider', () => {
     expect(getMixStore().lastChange()).toMatchObject({ origin: 'remote' });
     unmount();
     expect(await handleMixConfig({ setting: 'volume', value: 42 })).toMatchObject({ ok: false, code: 'UNSUPPORTED' });
+  });
+
+  describe('fix round 1', () => {
+    afterEach(() => vi.useRealTimers());
+    const offline = () => Object.assign(new Error('Network error'), { transient: true });
+
+    it('offline taps and a concurrent phone change are both reflected after reconnect', async () => {
+      let up = true;
+      let server = serverView(5);
+      const put = vi.fn(async (body) => {
+        if (!up) throw offline();
+        const rev = server.revision + 1;
+        server = { ...server, revision: rev, channels: { ...server.channels, [body.channel]: { level: body.level, muted: body.muted ?? false } } };
+        return { ok: true, appliedAs: { channel: body.channel, level: body.level, muted: false, revision: rev } };
+      });
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => server,
+        'PUT api/v1/device/screen-a/mix/surface': async () => server,
+        'PUT api/v1/device/screen-a/mix': put,
+      });
+      render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      await flush();
+      up = false;
+      await act(async () => { await captured.apply({ channel: 'master', level: 40 }, 'local-key'); });
+      await act(async () => { await captured.apply({ channel: 'master', level: 35 }, 'local-key'); });
+      // The phone changed music on the server meanwhile (offline fallback); its frame arrives.
+      server = { ...server, revision: 6, channels: { ...server.channels, music: { level: 25, muted: false } } };
+      act(() => deliver({ topic: 'device-mix:screen-a', type: 'mix-changed', mix: server, change: { channel: 'music', origin: 'remote', revision: 6 } }));
+      expect(getMixStore().getView().channels).toMatchObject({ master: { level: 35 }, music: { level: 25 } });
+      up = true;
+      await act(async () => { ws.state.statusListeners.forEach((fn) => fn({ connected: false })); });
+      await act(async () => { ws.state.statusListeners.forEach((fn) => fn({ connected: true })); });
+      await flush();
+      expect(put).toHaveBeenLastCalledWith({ channel: 'master', level: 35, muted: false, origin: 'local-touch' });
+      expect(getMixStore().getPending()).toEqual({});
+      expect(getMixStore().getView().channels).toMatchObject({ master: { level: 35 }, music: { level: 25 } });
+      expect(getMixStore().getView().revision).toBe(7);
+    });
+
+    it('a failed write is retried on a backoff timer with the socket up', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let fail = true;
+      const put = vi.fn(async (body) => {
+        if (fail) throw offline();
+        return { ok: true, appliedAs: { channel: body.channel, level: body.level ?? 65, muted: false, revision: 6 } };
+      });
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => serverView(5),
+        'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5),
+        'PUT api/v1/device/screen-a/mix': put,
+      });
+      render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      await flush();
+      await act(async () => { await captured.apply({ channel: 'music', step: 1 }, 'remote'); });
+      expect(put).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(put).toHaveBeenCalledTimes(2); // retried, still failing
+      fail = false;
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      await flush();
+      expect(put).toHaveBeenLastCalledWith({ channel: 'music', level: 65, muted: false, origin: 'local-touch' });
+      expect(getMixStore().getPending()).toEqual({});
+    });
+
+    it('a failed boot GET is retried on a timer: declare and import still happen', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let gets = 0;
+      const imported = vi.fn(async () => ({ ok: true, seeded: true, view: serverView(7, {}, { migrated: true }) }));
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => {
+          gets += 1;
+          if (gets === 1) throw Object.assign(new Error('HTTP 502'), { status: 502, transient: true });
+          return serverView(5, {}, { migrated: false });
+        },
+        'PUT api/v1/device/screen-a/mix/surface': async () => serverView(6, {}, { migrated: false }),
+        'POST api/v1/device/screen-a/mix/import': imported,
+      });
+      render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL} legacyImport={() => null}><Probe /></MixProvider>);
+      await flush();
+      expect(gets).toBe(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      await flush();
+      expect(gets).toBe(2);
+      expect(api.DaysideAPI).toHaveBeenCalledWith('api/v1/device/screen-a/mix/surface', expect.any(Object), 'PUT');
+      expect(imported).toHaveBeenCalledTimes(1);
+      expect(getMixStore().getView().revision).toBe(7);
+    });
+
+    it('a declared channel missing from the boot GET keeps its seeded level (never unity)', async () => {
+      const pending = deferred();
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => ({ ...serverView(4), channels: { master: { level: 50, muted: false } } }),
+        'PUT api/v1/device/screen-a/mix/surface': () => pending.promise,
+      });
+      render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      await flush();
+      expect(getMixStore().getView().channels.master.level).toBe(50);
+      expect(getMixStore().getView().channels.music).toEqual({ level: 60, muted: false });
+      expect(getMixStore().getView().channels.effects).toEqual({ level: 70, muted: false });
+    });
+
+    it('a boot GET older than a frame already taken is ignored', async () => {
+      const get = deferred();
+      routeApi({
+        'GET api/v1/device/screen-a/mix': () => get.promise,
+        'PUT api/v1/device/screen-a/mix/surface': async () => serverView(8, { music: 30 }),
+      });
+      render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      act(() => deliver({ topic: 'device-mix:screen-a', type: 'mix-changed', mix: serverView(8, { music: 30 }), change: { channel: 'music', origin: 'remote', revision: 8 } }));
+      await act(async () => { get.resolve(serverView(7, { music: 90 })); });
+      await flush();
+      expect(getMixStore().getView().channels.music.level).toBe(30);
+      expect(getMixStore().getView().revision).toBe(8);
+    });
+
+    it('a remount on another device never writes its view under the first key or sends the first one\'s pending values', async () => {
+      const putsA = vi.fn(async () => { throw offline(); });
+      const putsB = vi.fn(async () => ({ ok: true, appliedAs: {} }));
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => serverView(5, { master: 20 }),
+        'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5, { master: 20 }),
+        'PUT api/v1/device/screen-a/mix': putsA,
+        'GET api/v1/device/screen-b/mix': async () => ({ ...serverView(3, { master: 90 }), deviceId: 'screen-b' }),
+        'PUT api/v1/device/screen-b/mix/surface': async () => ({ ...serverView(3, { master: 90 }), deviceId: 'screen-b' }),
+        'PUT api/v1/device/screen-b/mix': putsB,
+      });
+      const { rerender } = render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      await flush();
+      await act(async () => { await captured.apply({ channel: 'master', level: 25 }, 'local-key'); });
+      rerender(<MixProvider deviceId="screen-b" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      await flush();
+      expect(getMixStore().getView().channels.master.level).toBe(90);
+      expect(JSON.parse(localStorage.getItem('audio-mix:screen-a')).channels.master.level).toBe(25);
+      expect(JSON.parse(localStorage.getItem('audio-mix:screen-b')).channels.master.level).toBe(90);
+      expect(putsB).not.toHaveBeenCalled();
+      expect(getMixStore().getPending()).toEqual({});
+    });
   });
 });

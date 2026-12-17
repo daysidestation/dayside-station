@@ -33,7 +33,8 @@ describe('PUT /device/:id/session/mix (a phone moves one channel)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true, appliedAs: APPLIED, offline: true });
     expect(audioMix.applyMixCommand).toHaveBeenCalledTimes(1);
-    expect(audioMix.applyMixCommand).toHaveBeenCalledWith({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote' });
+    // the commandId goes along, so a retried step is applied once
+    expect(audioMix.applyMixCommand).toHaveBeenCalledWith({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote', commandId: 'c1' });
   });
 
   it('an offline write that is refused answers the refusal', async () => {

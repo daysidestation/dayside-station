@@ -9,7 +9,7 @@
  * mute as well as level (ruling 10). Master is always declared.
  * Spec §6b.
  */
-import { isMixChannel } from './channels.mjs';
+import { isMixChannel, DEFAULT_CHANNEL_LEVELS } from './channels.mjs';
 import { DEFAULT_STEP, snapLevel, stepLevel } from './levels.mjs';
 
 export const MIX_REFUSAL_CODES = Object.freeze({
@@ -85,7 +85,11 @@ export function applyMixValue(channels, value, { locks = [], declared = [], step
   return { ok: true, channel, next: { level, muted }, previous };
 }
 
-/** Legacy `config volume` (0..100) means Master. */
+/**
+ * Legacy `config volume` (0..100) means Master. A value that is not a finite
+ * number is the Master default, never silence (snapLevel would make it 0).
+ */
 export function legacyVolumeToMix(value) {
-  return { channel: 'master', level: snapLevel(value) };
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_CHANNEL_LEVELS.master;
+  return { channel: 'master', level: snapLevel(n) };
 }

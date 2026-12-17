@@ -7,8 +7,14 @@
  * Writes are serialized in-process and atomic on disk. A device id that is
  * not a plain file name (`../x`, `a/b`, `browser:<token>`) throws before any
  * path is built, so nothing is written outside `devices/`.
+ *
+ * Content trims are read on every view, so they are kept in memory and
+ * re-read only when the file's signature changes (a hand edit is still
+ * seen). A content-trims file that is not valid YAML reads as no trims and
+ * warns once — one bad file must not fail every screen's mix — and is never
+ * overwritten by a merge, so nobody's edits are lost to it.
  */
-import { loadYaml, saveYaml } from '#system/utils/FileIO.mjs';
+import { loadYaml, loadYamlSafe, saveYaml, yamlExists, fileSignature } from '#system/utils/FileIO.mjs';
 import { clampTrimDb } from '#shared/contracts/audio-mix/levels.mjs';
 import { IMixStateRepository } from '../application/ports/IMixStateRepository.mjs';
 
@@ -26,13 +32,18 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export class YamlMixStateRepository extends IMixStateRepository {
   #basePath;
+  #logger;
   #chain = Promise.resolve();
+  /** { signature, trims, corrupt } of the content-trims file as last read */
+  #trimsCache = null;
+  #warnedSignature = null;
 
-  /** @param {{basePath: string}} deps the state directory */
-  constructor({ basePath } = {}) {
+  /** @param {{basePath: string, logger?: object}} deps basePath = the state directory */
+  constructor({ basePath, logger = console } = {}) {
     super();
     if (typeof basePath !== 'string' || !basePath) throw new Error('YamlMixStateRepository requires a basePath');
     this.#basePath = basePath.replace(/\/+$/, '');
+    this.#logger = logger;
   }
 
   #devicePath(deviceId) { return `${this.#basePath}/devices/${deviceId}.yml`; }
@@ -56,19 +67,34 @@ export class YamlMixStateRepository extends IMixStateRepository {
     return this.#serial(() => saveYaml(this.#devicePath(record.deviceId), record));
   }
 
+  /** The trims as on disk now (cached by file signature). */
   #readTrims() {
-    const doc = loadYaml(this.#trimsPath());
-    return isObj(doc) ? doc : {};
+    const path = this.#trimsPath();
+    const signature = fileSignature(path);
+    if (this.#trimsCache && this.#trimsCache.signature === signature) return this.#trimsCache;
+    const doc = loadYamlSafe(path);
+    const corrupt = doc === null && yamlExists(path);
+    if (corrupt && this.#warnedSignature !== signature) {
+      this.#warnedSignature = signature;
+      this.#logger.warn?.('audio-mix.content-trims.unreadable', { file: 'content-trims.yml' });
+    }
+    this.#trimsCache = { signature, trims: isObj(doc) ? doc : {}, corrupt };
+    return this.#trimsCache;
   }
 
   async loadContentTrims() {
     await this.#chain;
-    return this.#readTrims();
+    return { ...this.#readTrims().trims };
   }
 
   async mergeContentTrims(entries) {
     return this.#serial(() => {
-      const current = this.#readTrims();
+      const read = this.#readTrims();
+      if (read.corrupt) {
+        this.#logger.warn?.('audio-mix.content-trims.merge-skipped', { reason: 'unreadable', entries: Object.keys(isObj(entries) ? entries : {}).length });
+        return { added: 0 };
+      }
+      const current = { ...read.trims };
       let added = 0;
       for (const [selector, value] of Object.entries(isObj(entries) ? entries : {})) {
         if (!selector || typeof value !== 'number' || !Number.isFinite(value)) continue;

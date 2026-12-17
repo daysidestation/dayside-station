@@ -55,7 +55,7 @@ export class DeviceMixAccess {
       const seeded = !record;
       const mix = seeded
         ? DeviceMix.seed({ deviceId, defaults: settings.defaults, now: this.#now() })
-        : DeviceMix.fromRecord(record, { defaults: settings.defaults });
+        : DeviceMix.fromRecord(record, { defaults: settings.defaults, deviceId });
       const { result, dirty = false } = await fn({ mix, settings });
       if (seeded || dirty) await this.#repository.save(mix.toRecord());
       return result;

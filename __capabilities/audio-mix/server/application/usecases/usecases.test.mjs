@@ -29,10 +29,11 @@ function fakes({ known = ['screen-a'], device = {} } = {}) {
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
   let t = Date.parse('2026-12-17T10:00:00Z');
   const now = () => (t += 1000);
+  const advance = (ms) => { t += ms; };
   const access = new DeviceMixAccess({ repository, settings, now });
   const deps = { access, publisher, logger, now };
   return {
-    records, repository, publisher, logger,
+    records, repository, publisher, logger, advance,
     get: new GetDeviceMix(deps),
     apply: new ApplyMixCommand(deps),
     seed: new SeedDeviceMix(deps),
@@ -75,8 +76,9 @@ describe('ApplyMixCommand', () => {
       f.apply.execute({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote' }),
       f.apply.execute({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote' }),
     ]);
-    expect(a.appliedAs).toEqual({ channel: 'music', level: 75, muted: false, revision: 1 });
-    expect(b.appliedAs).toEqual({ channel: 'music', level: 80, muted: false, revision: 2 });
+    // revision 1 is the declaration
+    expect(a.appliedAs).toEqual({ channel: 'music', level: 75, muted: false, revision: 2 });
+    expect(b.appliedAs).toEqual({ channel: 'music', level: 80, muted: false, revision: 3 });
     expect(f.records.get('screen-a').channels.music.level).toBe(80);
   });
 
@@ -132,6 +134,52 @@ describe('ApplyMixCommand', () => {
     await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote' });
     await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote', revision: 0 });
     expect(f.logger.info).not.toHaveBeenCalledWith('audio-mix.stale-set', expect.anything());
+  });
+});
+
+describe('ApplyMixCommand — a repeated commandId applies once', () => {
+  const step = (f, commandId, deviceId = 'screen-a') => f.apply.execute({ deviceId, value: { channel: 'master', step: 1 }, origin: 'remote', commandId });
+
+  it('a retry with the same commandId answers the first result and changes nothing', async () => {
+    const f = fakes();
+    const first = await step(f, 'c1');
+    const again = await step(f, 'c1');
+    expect(again).toEqual(first);
+    expect(f.records.get('screen-a').channels.master.level).toBe(75);
+    expect(f.records.get('screen-a').revision).toBe(1);
+    expect(f.publisher.changed).toHaveBeenCalledTimes(1);
+    expect(f.logger.info).toHaveBeenCalledWith('audio-mix.duplicate-command', expect.objectContaining({ deviceId: 'screen-a', commandId: 'c1' }));
+  });
+
+  it('concurrent duplicates also apply once', async () => {
+    const f = fakes();
+    const [a, b] = await Promise.all([step(f, 'c1'), step(f, 'c1')]);
+    expect(a).toEqual(b);
+    expect(f.records.get('screen-a').channels.master.level).toBe(75);
+  });
+
+  it('a different commandId, or none, applies again', async () => {
+    const f = fakes();
+    await step(f, 'c1');
+    await step(f, 'c2');
+    await step(f, undefined);
+    await step(f, undefined);
+    expect(f.records.get('screen-a').channels.master.level).toBe(90);
+  });
+
+  it('the memory lasts about a minute', async () => {
+    const f = fakes();
+    await step(f, 'c1');
+    f.advance(61_000);
+    await step(f, 'c1');
+    expect(f.records.get('screen-a').channels.master.level).toBe(80);
+  });
+
+  it('a refusal is remembered as the answer too', async () => {
+    const f = fakes({ device: { mix: { locks: ['master'] } } });
+    expect(await step(f, 'c1')).toEqual({ ok: false, code: 'MIX_LOCKED' });
+    expect(await step(f, 'c1')).toEqual({ ok: false, code: 'MIX_LOCKED' });
+    expect(f.publisher.refused).toHaveBeenCalledTimes(1);
   });
 });
 

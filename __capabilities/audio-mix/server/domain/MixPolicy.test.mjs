@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { CODE_DEFAULTS, effectiveMixSettings } from './MixPolicy.mjs';
+import { DEFAULT_CHANNEL_LEVELS } from '#shared/contracts/audio-mix/channels.mjs';
 
 const levels = (defaults) => Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, v.level]));
 
 describe('MixPolicy', () => {
   it('pins the household code defaults', () => {
     expect(CODE_DEFAULTS).toEqual({ master: 70, video: 80, music: 60, background: 30, effects: 70, games: 70, instrument: 80, voice: 80 });
+    expect(CODE_DEFAULTS).toBe(DEFAULT_CHANNEL_LEVELS); // one source, shared with the browser
   });
 
   it('no config → code defaults, 40 dB, step 5, master on the phone', () => {

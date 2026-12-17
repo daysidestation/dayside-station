@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mkdtempSync, rmSync, readdirSync, existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { YamlMixStateRepository } from './YamlMixStateRepository.mjs';
@@ -53,5 +53,29 @@ describe('YamlMixStateRepository', () => {
     const repo = new YamlMixStateRepository({ basePath: base });
     await Promise.all([repo.mergeContentTrims({ a: -1 }), repo.mergeContentTrims({ b: -2 }), repo.mergeContentTrims({ c: -3 })]);
     expect(await repo.loadContentTrims()).toEqual({ a: -1, b: -2, c: -3 });
+  });
+
+  it('a corrupt content-trims file reads as empty, warns once, and is never overwritten', async () => {
+    mkdirSync(base, { recursive: true });
+    const file = join(base, 'content-trims.yml');
+    writeFileSync(file, 'plex:1: [unclosed\n  - : :\n');
+    const logger = { warn: vi.fn(), info: vi.fn() };
+    const repo = new YamlMixStateRepository({ basePath: base, logger });
+    expect(await repo.loadContentTrims()).toEqual({});
+    expect(await repo.loadContentTrims()).toEqual({});
+    expect(logger.warn.mock.calls.filter(([e]) => e === 'audio-mix.content-trims.unreadable')).toHaveLength(1);
+    expect(await repo.mergeContentTrims({ 'plex:2': -3 })).toEqual({ added: 0 });
+    expect(readFileSync(file, 'utf8')).toBe('plex:1: [unclosed\n  - : :\n');
+  });
+
+  it('keeps the trims in memory and still sees a hand edit of the file', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    await repo.mergeContentTrims({ a: -1 });
+    expect(await repo.loadContentTrims()).toEqual({ a: -1 });
+    const first = await repo.loadContentTrims();
+    first.a = -50; // callers get a copy
+    expect(await repo.loadContentTrims()).toEqual({ a: -1 });
+    writeFileSync(join(base, 'content-trims.yml'), 'a: -1\nb: -7\n');
+    expect(await repo.loadContentTrims()).toEqual({ a: -1, b: -7 });
   });
 });

@@ -38,6 +38,14 @@ describe('mix router', () => {
     expect(deps.applyMixCommand).toHaveBeenCalledWith({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote', revision: 1 });
   });
 
+  it('PUT passes a commandId so a retry applies once', async () => {
+    const { a, deps } = app();
+    await request(a).put('/api/v1/device/screen-a/mix').send({ channel: 'master', step: 1, commandId: 'c9' });
+    expect(deps.applyMixCommand).toHaveBeenCalledWith({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote', commandId: 'c9' });
+    const bad = await request(a).put('/api/v1/device/screen-a/mix').send({ channel: 'master', step: 1, commandId: 7 });
+    expect(bad.status).toBe(400);
+  });
+
   it('PUT passes a named origin', async () => {
     const { a, deps } = app();
     await request(a).put('/api/v1/device/screen-a/mix').send({ channel: 'master', toggleMute: true, origin: 'local-key' });
@@ -61,6 +69,9 @@ describe('mix router', () => {
     const { a, deps } = app();
     for (const body of [
       { channel: 'master', step: 1, origin: 'bogus' },
+      { channel: 'master', step: 1, origin: 'system' },     // only the server speaks as the system
+      { channel: 'master', step: 1, origin: 'migration' },  // migration is POST …/import
+
       { channel: 'master', step: 1, revision: -1 },
       { channel: 'music' },
       { channel: 'music', level: 60, step: 1 },

@@ -10,12 +10,11 @@
  * device has an Output `volume:` provider (hardware is the real volume),
  * else `master` (spec §5h, decision 12).
  */
-import { MIX_CHANNELS, isMixChannel } from '#shared/contracts/audio-mix/channels.mjs';
+import { MIX_CHANNELS, isMixChannel, DEFAULT_CHANNEL_LEVELS } from '#shared/contracts/audio-mix/channels.mjs';
 import { DEFAULT_RANGE_DB, DEFAULT_STEP, snapLevel } from '#shared/contracts/audio-mix/levels.mjs';
 
-export const CODE_DEFAULTS = Object.freeze({
-  master: 70, video: 80, music: 60, background: 30, effects: 70, games: 70, instrument: 80, voice: 80,
-});
+/** The household code defaults: the shared contract's, so server and browser seed alike. */
+export const CODE_DEFAULTS = DEFAULT_CHANNEL_LEVELS;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isLevel = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;

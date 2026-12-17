@@ -2,7 +2,8 @@
  * Audio mix API, mounted under `/api/v1/device` (by the device router):
  *
  *   GET  /:deviceId/mix          the Device Mix view                 200 | 404
- *   PUT  /:deviceId/mix          { channel, level?|step?, muted?|toggleMute?, origin = 'remote', revision? }
+ *   PUT  /:deviceId/mix          { channel, level?|step?, muted?|toggleMute?, origin = 'remote' (remote|local-touch|local-key),
+ *                                  revision?, commandId? }
  *                                → { ok, appliedAs }                 200 | 400 | 404 | 409 | 422
  *   POST /:deviceId/mix/import   { channels, contentTrims } → { ok, seeded, view }   200 | 400 | 404
  *   PUT  /:deviceId/mix/surface  { app, channels } → view            200 | 400 | 404
@@ -14,7 +15,6 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { buildErrorBody } from '#shared/contracts/media/errors.mjs';
-import { isMixOrigin } from '#shared/contracts/audio-mix/channels.mjs';
 import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared/contracts/audio-mix/mixCommand.mjs';
 
 const MESSAGES = Object.freeze({
@@ -24,6 +24,10 @@ const MESSAGES = Object.freeze({
   UNKNOWN_CHANNEL: 'Unknown channel',
   CHANNEL_NOT_DECLARED: 'This screen has no such channel',
 });
+
+// Origins a caller may claim over HTTP. `system` and `migration` are the
+// server's own (a migration arrives through POST …/import).
+const HTTP_ORIGINS = Object.freeze(['remote', 'local-touch', 'local-key']);
 
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -45,15 +49,20 @@ export function createMixRouter({ getDeviceMix, applyMixCommand, seedDeviceMix, 
   router.put('/:deviceId/mix', asyncHandler(async (req, res) => {
     const body = isRecord(req.body) ? req.body : {};
     const origin = body.origin ?? 'remote';
-    if (!isMixOrigin(origin)) return refuse(res, 'INVALID_VALUE', ['origin: local-touch|local-key|remote|system|migration']);
+    if (!HTTP_ORIGINS.includes(origin)) return refuse(res, 'INVALID_VALUE', [`origin: ${HTTP_ORIGINS.join('|')}`]);
     if (body.revision !== undefined && !(Number.isInteger(body.revision) && body.revision >= 0)) {
       return refuse(res, 'INVALID_VALUE', ['revision: non-negative integer']);
+    }
+    if (body.commandId !== undefined && !(typeof body.commandId === 'string' && body.commandId && body.commandId.length <= 128)) {
+      return refuse(res, 'INVALID_VALUE', ['commandId: string of 1-128 characters']);
     }
     const value = pickMixValue(body);
     const errors = validateMixValue(value);
     if (errors.length) return refuse(res, 'INVALID_VALUE', errors);
     const result = await applyMixCommand({
-      deviceId: req.params.deviceId, value, origin, ...(body.revision !== undefined ? { revision: body.revision } : {}),
+      deviceId: req.params.deviceId, value, origin,
+      ...(body.revision !== undefined ? { revision: body.revision } : {}),
+      ...(body.commandId !== undefined ? { commandId: body.commandId } : {}),
     });
     if (!result.ok) return refuse(res, result.code);
     return res.json({ ok: true, appliedAs: result.appliedAs });

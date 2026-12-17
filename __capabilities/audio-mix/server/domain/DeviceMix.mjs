@@ -69,14 +69,18 @@ export class DeviceMix {
     });
   }
 
-  /** A stored record; channels it lacks (added to the vocabulary later) come from defaults. */
-  static fromRecord(record, { defaults } = {}) {
+  /**
+   * A stored record; channels it lacks (added to the vocabulary later) come
+   * from defaults. `deviceId` is the id the record was loaded for and wins
+   * over whatever the file says (a copied or renamed file).
+   */
+  static fromRecord(record, { defaults, deviceId } = {}) {
     const r = isObj(record) ? record : {};
     const declared = isObj(r.declared)
       ? { app: typeof r.declared.app === 'string' ? r.declared.app : null, channels: declaredChannels(r.declared.channels), at: r.declared.at ?? null }
       : null;
     return new DeviceMix({
-      deviceId: r.deviceId,
+      deviceId: deviceId ?? r.deviceId,
       revision: Number.isInteger(r.revision) && r.revision >= 0 ? r.revision : 0,
       channels: fullChannels(r.channels, defaults),
       declared,
@@ -114,9 +118,10 @@ export class DeviceMix {
   }
 
   /**
-   * The running app declares its channels (master is implicit). Not a level
-   * change: no revision bump. Returns false, changing nothing, when the same
-   * app declares the same channels again.
+   * The running app declares its channels (master is implicit). A changed
+   * declaration bumps the revision (origin `system`), so two declarations
+   * delivered out of order never tie. Returns false, changing nothing, when
+   * the same app declares the same channels again.
    */
   declare({ app, channels, now }) {
     const next = { app: typeof app === 'string' ? app : null, channels: declaredChannels(channels) };
@@ -124,6 +129,9 @@ export class DeviceMix {
     if (prev && prev.app === next.app && prev.channels.length === next.channels.length
       && prev.channels.every((c, i) => c === next.channels[i])) return false;
     this.#declared = { ...next, at: iso(now) };
+    this.#revision += 1;
+    this.#updatedAt = iso(now);
+    this.#updatedBy = { origin: 'system' };
     return true;
   }
 
@@ -150,7 +158,9 @@ export class DeviceMix {
   view({ locks = [], step, rangeDb, phoneVolume = 'master', contentTrims = {} } = {}) {
     const advertised = ['master', ...(this.#declared?.channels ?? [])];
     const channels = Object.fromEntries(advertised.map((c) => [
-      c, locks.includes(c) ? { level: 100, muted: false } : { ...this.#channels[c] },
+      // A locked Master is fixed at full (Output owns loudness); any other
+      // locked dial keeps the level it has, it just cannot be moved.
+      c, c === 'master' && locks.includes(c) ? { level: 100, muted: false } : { ...this.#channels[c] },
     ]));
     return {
       deviceId: this.#deviceId,

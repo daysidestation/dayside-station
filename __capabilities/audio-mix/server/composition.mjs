@@ -29,7 +29,7 @@ import { createMixRouter } from './api/mixRouter.mjs';
 export function createAudioMixModule({ configService, eventBus, householdId = null, logger = console, now = () => Date.now() }) {
   const log = logger.child?.({ module: 'audio-mix' }) ?? logger;
   const access = new DeviceMixAccess({
-    repository: new YamlMixStateRepository({ basePath: configService.getHouseholdPath('state/audio-mix', householdId) }),
+    repository: new YamlMixStateRepository({ basePath: configService.getHouseholdPath('state/audio-mix', householdId), logger: log }),
     settings: new HouseholdMixSettings({ configService, householdId }),
     now,
   });

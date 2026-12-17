@@ -5,6 +5,8 @@
  * An app ships a code default declaration; its config `audio.mix` overrides
  * it key by key (top-level `channels` / `defaultChannel` replace; `assets`
  * and `safety` entries replace per asset id). Spec §6d, planning ruling 9.
+ * Every asset and the default channel must be on a declared channel (or
+ * Master); one that is not is an error and is dropped.
  *
  *   assets:  { '<id>' | '<prefix>*': { channel, trim?, duck? } }   // '*' = prefix, longest wins
  *   safety:  { '<id>': { level, duck? } }                          // off-channel, ignores Master
@@ -61,7 +63,7 @@ function normalizeSafety(id, entry, errors) {
  * @returns {{channels: string[], defaultChannel: string, assets: Record<string,{channel:string,trimDb:number,duck:number|null}>,
  *   safety: Record<string,{level:number,duck:number|null}>, errors: string[], warnings: string[]}}
  */
-export function normalizeMixDeclaration(raw, appDefault = { channels: [], defaultChannel: FALLBACK_CHANNEL, assets: {}, safety: {} }) {
+export function normalizeMixDeclaration(raw, appDefault = { channels: [], assets: {}, safety: {} }) {
   const errors = [];
   const warnings = [];
   const cfg = isObj(raw) ? raw : {};
@@ -76,10 +78,21 @@ export function normalizeMixDeclaration(raw, appDefault = { channels: [], defaul
     if (!channels.includes(c)) channels.push(c);
   }
 
-  let defaultChannel = cfg.defaultChannel ?? app.defaultChannel ?? FALLBACK_CHANNEL;
-  if (!isMixChannel(defaultChannel)) {
-    errors.push(`defaultChannel: unknown channel "${String(defaultChannel)}"; using ${FALLBACK_CHANNEL}`);
-    defaultChannel = FALLBACK_CHANNEL;
+  // Every asset, and the default, must sit on a channel the app declares (or
+  // on Master, which is always declared): a sound on an undeclared channel
+  // would play with no dial the phone or the panel can show.
+  const declared = (c) => c === 'master' || channels.includes(c);
+  const fallback = declared(FALLBACK_CHANNEL) ? FALLBACK_CHANNEL : (channels[0] ?? 'master');
+  const askedDefault = cfg.defaultChannel ?? app.defaultChannel;
+  let defaultChannel = fallback;
+  if (askedDefault !== undefined && askedDefault !== null) {
+    if (!isMixChannel(askedDefault)) {
+      errors.push(`defaultChannel: unknown channel "${String(askedDefault)}"; using ${fallback}`);
+    } else if (!declared(askedDefault)) {
+      errors.push(`defaultChannel: "${askedDefault}" is not in channels; using ${fallback}`);
+    } else {
+      defaultChannel = askedDefault;
+    }
   }
 
   // Merge key by key. A config entry for an id replaces the app's entry for
@@ -109,7 +122,12 @@ export function normalizeMixDeclaration(raw, appDefault = { channels: [], defaul
       continue;
     }
     const a = normalizeAsset(id, entry, defaultChannel, errors, warnings);
-    if (a) assets[id] = a;
+    if (!a) continue;
+    if (!declared(a.channel)) {
+      errors.push(`assets.${id}: channel "${a.channel}" is not in channels; dropped`);
+      continue;
+    }
+    assets[id] = a;
   }
 
   return { channels, defaultChannel, assets, safety, errors, warnings };

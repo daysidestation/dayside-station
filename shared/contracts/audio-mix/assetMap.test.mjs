@@ -23,6 +23,7 @@ describe('resolveAsset', () => {
 
   it('longest prefix wins: dance_soundboard:* over dance:*', () => {
     const d = normalizeMixDeclaration({
+      channels: ['music', 'effects'],
       assets: { 'dance:*': { channel: 'music' }, 'dance_soundboard:*': { channel: 'effects', duck: 0.35 } },
     });
     expect(resolveAsset(d, 'dance_soundboard:horn')).toMatchObject({ channel: 'effects', duck: 0.35, key: 'dance_soundboard:*' });
@@ -30,12 +31,12 @@ describe('resolveAsset', () => {
   });
 
   it('exact beats a prefix', () => {
-    const d = normalizeMixDeclaration({ assets: { 'game:*': { channel: 'games' }, 'game:menu': { channel: 'background' } } });
+    const d = normalizeMixDeclaration({ channels: ['games', 'background'], assets: { 'game:*': { channel: 'games' }, 'game:menu': { channel: 'background' } } });
     expect(resolveAsset(d, 'game:menu')).toMatchObject({ channel: 'background', key: 'game:menu' });
   });
 
   it('falls to the declared default channel', () => {
-    const d = normalizeMixDeclaration({ defaultChannel: 'games' });
+    const d = normalizeMixDeclaration({ channels: ['games'], defaultChannel: 'games' });
     expect(resolveAsset(d, 'whatever')).toMatchObject({ kind: 'channel', channel: 'games', key: null });
   });
 });
@@ -43,6 +44,7 @@ describe('resolveAsset', () => {
 describe('normalizeMixDeclaration', () => {
   it('asset in both assets and safety is an error and stays safety-only', () => {
     const d = normalizeMixDeclaration({
+      channels: ['effects'],
       assets: { 'emergency.powerdown': { channel: 'effects' } },
       safety: { 'emergency.powerdown': { level: 90 } },
     });
@@ -52,14 +54,14 @@ describe('normalizeMixDeclaration', () => {
   });
 
   it('unknown channel id in channels or an asset is an error and is dropped', () => {
-    const d = normalizeMixDeclaration({ channels: ['music', 'speaker'], assets: { x: { channel: 'speaker' } } });
+    const d = normalizeMixDeclaration({ channels: ['music', 'speaker'], defaultChannel: 'music', assets: { x: { channel: 'speaker' } } });
     expect(d.channels).toEqual(['music']);
     expect(d.assets.x).toBeUndefined();
     expect(d.errors.filter((e) => e.includes('speaker'))).toHaveLength(2);
   });
 
   it('trim outside [-60,12] is clamped with a warning', () => {
-    const d = normalizeMixDeclaration({ assets: { loud: { channel: 'effects', trim: 20 }, quiet: { channel: 'effects', trim: -90 } } });
+    const d = normalizeMixDeclaration({ channels: ['effects'], assets: { loud: { channel: 'effects', trim: 20 }, quiet: { channel: 'effects', trim: -90 } } });
     expect(d.assets.loud.trimDb).toBe(12);
     expect(d.assets.quiet.trimDb).toBe(-60);
     expect(d.warnings).toHaveLength(2);
@@ -68,6 +70,7 @@ describe('normalizeMixDeclaration', () => {
 
   it('duck outside (0,1] is dropped with an error', () => {
     const d = normalizeMixDeclaration({
+      channels: ['effects'],
       assets: { a: { channel: 'effects', duck: 0 }, b: { channel: 'effects', duck: 1.5 }, c: { channel: 'effects', duck: 1 } },
       safety: { s: { level: 80, duck: -1 } },
     });
@@ -105,8 +108,8 @@ describe('normalizeMixDeclaration', () => {
     expect(d.safety.alarm).toEqual({ level: 90, duck: null });
     expect(d.errors).toEqual([]);
 
-    const moved = normalizeMixDeclaration({ channels: ['music'], safety: { ding: { level: 70 } } }, appDefault);
-    expect(moved.channels).toEqual(['music']);
+    const moved = normalizeMixDeclaration({ channels: ['music', 'effects'], safety: { ding: { level: 70 } } }, appDefault);
+    expect(moved.channels).toEqual(['music', 'effects']);
     expect(moved.assets.ding).toBeUndefined();          // config moved it onto the safety list
     expect(moved.safety.ding).toEqual({ level: 70, duck: null });
     expect(moved.errors).toEqual([]);
@@ -114,13 +117,40 @@ describe('normalizeMixDeclaration', () => {
 
   it('an empty or missing config is the app default', () => {
     const d = normalizeMixDeclaration(null);
-    expect(d).toEqual({ channels: [], defaultChannel: 'effects', assets: {}, safety: {}, errors: [], warnings: [] });
+    expect(d).toEqual({ channels: [], defaultChannel: 'master', assets: {}, safety: {}, errors: [], warnings: [] });
   });
 
-  it('an unknown default channel is an error and falls back to effects', () => {
-    const d = normalizeMixDeclaration({ defaultChannel: 'speaker' });
+  it('an unknown default channel is an error and falls back', () => {
+    const d = normalizeMixDeclaration({ channels: ['effects'], defaultChannel: 'speaker' });
     expect(d.defaultChannel).toBe('effects');
     expect(d.errors).toHaveLength(1);
+  });
+
+  it('an asset on a channel the app does not declare is an error and is dropped', () => {
+    const d = normalizeMixDeclaration({ channels: ['effects'], assets: { tune: { channel: 'music' }, ding: { channel: 'effects' } } });
+    expect(d.assets.tune).toBeUndefined();
+    expect(d.assets.ding).toBeDefined();
+    expect(d.errors).toEqual([expect.stringContaining('assets.tune')]);
+  });
+
+  it('master is always declared, so an asset may sit on it', () => {
+    const d = normalizeMixDeclaration({ channels: [], assets: { chime: { channel: 'master' } } });
+    expect(d.assets.chime).toEqual({ channel: 'master', trimDb: 0, duck: null });
+    expect(d.errors).toEqual([]);
+  });
+
+  it('a default channel the app does not declare is an error; it falls back to a declared one', () => {
+    const d = normalizeMixDeclaration({ channels: ['video', 'music'], defaultChannel: 'games' });
+    expect(d.errors).toEqual([expect.stringContaining('defaultChannel')]);
+    expect(d.defaultChannel).toBe('video');
+    const withEffects = normalizeMixDeclaration({ channels: ['video', 'effects'], defaultChannel: 'games' });
+    expect(withEffects.defaultChannel).toBe('effects');
+  });
+
+  it('with no default given: effects when declared, else the first channel, else master — no error', () => {
+    expect(normalizeMixDeclaration({ channels: ['music', 'effects'] })).toMatchObject({ defaultChannel: 'effects', errors: [] });
+    expect(normalizeMixDeclaration({ channels: ['music'] })).toMatchObject({ defaultChannel: 'music', errors: [] });
+    expect(normalizeMixDeclaration({ channels: [] })).toMatchObject({ defaultChannel: 'master', errors: [] });
   });
 });
 

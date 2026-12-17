@@ -14,8 +14,9 @@
  * the order safe.
  *
  * Local changes apply optimistically, then PUT …/mix with their origin. A
- * transient failure keeps the local value and retries it (origin `system`,
- * so nobody is shown a toast for it) on the next socket reconnect. A refusal
+ * transient failure keeps the local value and retries it (origin
+ * `local-touch`, so nobody is shown a toast for it; the server takes only
+ * remote|local-touch|local-key over HTTP) on the next socket reconnect. A refusal
  * answers its code and re-reads the server's mix.
  *
  * No `deviceId` (or an id the server does not know): local-only. Levels
@@ -23,6 +24,9 @@
  */
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
+
+// Origins the server takes over HTTP; anything else is sent as local-touch.
+const HTTP_ORIGINS = ['remote', 'local-touch', 'local-key'];
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { DEVICE_MIX_TOPIC } from '../../../../shared/contracts/media/topics.mjs';
 import { DEFAULT_CHANNEL_LEVELS, isMixChannel } from '../../../../shared/contracts/audio-mix/channels.mjs';
@@ -97,7 +101,7 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
     if (mode !== 'server') return;
     for (const [channel, entry] of Object.entries(store.getPending())) {
       try {
-        await DaysideAPI(base, { channel, level: entry.level, muted: entry.muted, origin: 'system' }, 'PUT');
+        await DaysideAPI(base, { channel, level: entry.level, muted: entry.muted, origin: 'local-touch' }, 'PUT');
         store.clearPending(channel, entry);
       } catch (err) {
         if (!isRefusal(err)) return; // still offline: keep it for the next reconnect
@@ -171,7 +175,8 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
       return res;
     }
     try {
-      const ack = await DaysideAPI(base, { ...pickMixValue(value), origin, revision: res.appliedAs.revision - 1 }, 'PUT');
+      const wireOrigin = HTTP_ORIGINS.includes(origin) ? origin : 'local-touch';
+      const ack = await DaysideAPI(base, { ...pickMixValue(value), origin: wireOrigin, revision: res.appliedAs.revision - 1 }, 'PUT');
       store.clearPending(channel, entry);
       return { ok: true, appliedAs: ack?.appliedAs ?? res.appliedAs };
     } catch (err) {

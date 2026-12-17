@@ -27,10 +27,12 @@ const SOURCE = '__source';
 
 let bindings = new WeakMap(); // target | unbind handle -> binding
 let unknownLogged = new Set();
+let undeclaredLogged = new Set();
 
 export function __resetBindingsForTests() {
   bindings = new WeakMap();
   unknownLogged = new Set();
+  undeclaredLogged = new Set();
 }
 
 const isMediaElement = (t) => t && typeof t === 'object' && 'volume' in t && 'muted' in t && typeof t.play === 'function';
@@ -71,6 +73,13 @@ export function bindSource(target, assetId, { contentSelectors = [], sink } = {}
       getMixLogger().info('audio-mix.unknown-asset', { assetId, channel: asset.channel, declared: Boolean(store.getDeclaration()) });
     }
     const view = store.getView();
+    // A channel the screen's mix does not report has no dial: it plays at
+    // unity for that channel (gainResolver), and is logged once per channel.
+    if (asset.kind === 'channel' && asset.channel !== 'master' && view?.channels
+      && !view.channels[asset.channel] && !undeclaredLogged.has(asset.channel)) {
+      undeclaredLogged.add(asset.channel);
+      getMixLogger().info('audio-mix.undeclared-channel', { assetId, channel: asset.channel, reported: Object.keys(view.channels) });
+    }
     let resolved = asset;
     let duck = 1;
     if (asset.kind === 'channel') {

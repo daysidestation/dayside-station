@@ -142,6 +142,23 @@ describe('bindSource', () => {
     expect(unknown[0][1]).toMatchObject({ assetId: 'mystery', channel: 'effects' });
   });
 
+  it('a channel the mix does not report plays at unity for that dial and is logged once', () => {
+    getMixStore().setDeclaration(normalizeMixDeclaration({ channels: ['music', 'effects'], assets: { tune: { channel: 'music' } } }));
+    setMix({ master: 50, effects: 100 }); // the screen's view has no music dial
+    const a = document.createElement('audio');
+    bindSource(a, 'tune');
+    bindSource(document.createElement('audio'), 'tune');
+    expect(a.volume).toBeCloseTo(gainFromLevel(50), 5);
+    const undeclared = logger.info.mock.calls.filter(([e]) => e === 'audio-mix.undeclared-channel');
+    expect(undeclared).toHaveLength(1);
+    expect(undeclared[0][1]).toMatchObject({ assetId: 'tune', channel: 'music' });
+  });
+
+  it('no undeclared-channel log before the mix has a view', () => {
+    bindSource(document.createElement('audio'), 'plex:1');
+    expect(logger.info.mock.calls.filter(([e]) => e === 'audio-mix.undeclared-channel')).toHaveLength(0);
+  });
+
   it('a GainNode target gets the unclamped gain through a ramp', () => {
     setMix({ master: 100, effects: 100 });
     const setTargetAtTime = vi.fn();
