@@ -48,6 +48,9 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   supervision:      'supervision/config',
   ambient:          'ambient/config',
   art:              'art/config',
+  // Household audio mix: curve, step grid and channel default levels
+  // (__capabilities/audio-mix). Optional; code defaults govern without it.
+  'audio-mix':      'audio/mix',
   artmode:          'art/artmode',
   barcode:          'hardware/barcode/config',
   'barcode-relay':  'hardware/barcode/relay',

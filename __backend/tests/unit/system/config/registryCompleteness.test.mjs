@@ -40,7 +40,10 @@ function requireDataDir() {
 // The Home Assistant bridge exposes nothing without its config
 // (normalizeExposure(null) is {gates: [], triggers: []}); Admin writes the file
 // when someone first exposes a gate or trigger.
-const OPTIONAL_CONFIGS = new Set(['state-gates', 'libby', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge']);
+// The audio mix runs on code defaults (MixPolicy.CODE_DEFAULTS in
+// __capabilities/audio-mix/server/domain) until the household writes
+// audio/mix.yml; each device's own `mix:` block lives in devices.yml.
+const OPTIONAL_CONFIGS = new Set(['state-gates', 'libby', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix']);
 
 it('every registered app config exists on disk at its registered path', () => {
   const dataDir = requireDataDir();

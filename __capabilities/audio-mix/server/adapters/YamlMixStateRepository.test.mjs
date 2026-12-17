@@ -1,0 +1,57 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { YamlMixStateRepository } from './YamlMixStateRepository.mjs';
+
+let root;
+let base;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'audio-mix-repo-'));
+  base = join(root, 'state', 'audio-mix');
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const record = { deviceId: 'screen-a', revision: 3, channels: { master: { level: 70, muted: false } }, migrated: false };
+
+describe('YamlMixStateRepository', () => {
+  it('round-trips a record', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    await repo.save(record);
+    expect(existsSync(join(base, 'devices', 'screen-a.yml'))).toBe(true);
+    expect(await repo.load('screen-a')).toEqual(record);
+  });
+
+  it('load of a missing id is null', async () => {
+    expect(await new YamlMixStateRepository({ basePath: base }).load('screen-b')).toBeNull();
+  });
+
+  it('refuses unsafe device ids and writes nothing', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    await expect(repo.save({ ...record, deviceId: '../x' })).rejects.toThrow();
+    await expect(repo.load('a/b')).rejects.toThrow();
+    await expect(repo.save({ ...record, deviceId: 'browser:abc' })).rejects.toThrow();
+    await expect(repo.save({ ...record, deviceId: '' })).rejects.toThrow();
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it('content trims: missing is empty; merge never overwrites', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    expect(await repo.loadContentTrims()).toEqual({});
+    expect(await repo.mergeContentTrims({ 'plex:show:9': -4 })).toEqual({ added: 1 });
+    expect(await repo.mergeContentTrims({ 'plex:show:9': -9, 'plex:77': -2 })).toEqual({ added: 1 });
+    expect(await repo.loadContentTrims()).toEqual({ 'plex:show:9': -4, 'plex:77': -2 });
+  });
+
+  it('content trims: bad values are skipped and out-of-range ones clamped', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    expect(await repo.mergeContentTrims({ a: 'x', b: -90, '': -3 })).toEqual({ added: 1 });
+    expect(await repo.loadContentTrims()).toEqual({ b: -60 });
+  });
+
+  it('serializes concurrent writes', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    await Promise.all([repo.mergeContentTrims({ a: -1 }), repo.mergeContentTrims({ b: -2 }), repo.mergeContentTrims({ c: -3 })]);
+    expect(await repo.loadContentTrims()).toEqual({ a: -1, b: -2, c: -3 });
+  });
+});

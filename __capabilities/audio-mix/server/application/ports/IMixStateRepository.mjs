@@ -1,0 +1,26 @@
+/**
+ * IMixStateRepository — where Device Mix records and the household's content
+ * trims are kept. Durable across restarts and redeploys.
+ *
+ * Records are keyed by device id; an id that is not a safe file name throws
+ * and writes nothing. `mergeContentTrims` adds selectors that are not yet
+ * present and never overwrites one (an imported trim never replaces an
+ * edited one).
+ *
+ * @interface
+ */
+export class IMixStateRepository {
+  /** @returns {Promise<object|null>} the stored record, or null */
+  async load(_deviceId) { throw new Error('IMixStateRepository.load must be implemented'); }
+
+  /** @returns {Promise<void>} */
+  async save(_record) { throw new Error('IMixStateRepository.save must be implemented'); }
+
+  /** @returns {Promise<Record<string, number>>} content trims (dB) by selector */
+  async loadContentTrims() { throw new Error('IMixStateRepository.loadContentTrims must be implemented'); }
+
+  /** @returns {Promise<{added: number}>} */
+  async mergeContentTrims(_entries) { throw new Error('IMixStateRepository.mergeContentTrims must be implemented'); }
+}
+
+export default IMixStateRepository;
