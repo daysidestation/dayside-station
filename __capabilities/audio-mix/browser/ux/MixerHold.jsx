@@ -58,10 +58,14 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
   const timerRef = useRef(null);
   const swallowClickRef = useRef(false);
 
+  // Through a ref so `fire` stays the same function when a host passes an
+  // inline onOpenChange: the gamepad poll below must outlive a re-render.
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
   const setOpenAndTell = useCallback((next) => {
     setOpen(next);
-    onOpenChange?.(next);
-  }, [onOpenChange]);
+    onOpenChangeRef.current?.(next);
+  }, []);
 
   const restoreBefore = useCallback((t) => {
     const before = [...historyRef.current].reverse().find((e) => e.t < t - PRESS_LEAD_MS) ?? null;
@@ -148,12 +152,16 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
   const onBlurCapture = (event) => {
     if (!rootRef.current?.contains(event.relatedTarget)) setFocused(false);
   };
+  const padStateRef = useRef({ previous: null, heldSince: null });
   useEffect(() => {
+    if (!focused) padStateRef.current = { previous: null, heldSince: null }; // fresh focus: wait for a new press
     if (!gamepad || !focused || open || typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return undefined;
     let raf = null;
     let stopped = false;
-    let heldSince = null;
-    let previous = null;
+    // Kept across a re-created effect, so a re-render mid-hold does not read A as already held.
+    const st = padStateRef.current;
+    let heldSince = st.heldSince;
+    let previous = st.previous;
     const poll = () => {
       if (stopped) return;
       let pads = [];
@@ -167,8 +175,11 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
         if (!(pressRef.current?.source === 'key' && !pressRef.current.fired)) pressRef.current = { t: heldSince, source: 'gamepad' };
       } else if (!held) heldSince = null;
       previous = held;
+      st.previous = previous;
+      st.heldSince = heldSince;
       if (held && heldSince != null && now() - heldSince >= holdMs && pressRef.current && !pressRef.current.fired) {
         heldSince = null;
+        st.heldSince = null;
         fire('gamepad');
       }
       if (!stopped) raf = requestAnimationFrame(poll);

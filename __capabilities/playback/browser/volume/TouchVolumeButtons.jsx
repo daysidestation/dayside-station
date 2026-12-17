@@ -74,7 +74,7 @@ export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect
             onClick={(event) => {
               // Pointer input is handled by the continuous track above (applied on release). Keyboard
               // and assistive activation dispatch a click with zero detail.
-              if (event.detail === 0 && !disabled) onSelect(level);
+              if (event.detail === 0 && !disabled && level !== currentLevel) onSelect(level);
             }}
           />
         );

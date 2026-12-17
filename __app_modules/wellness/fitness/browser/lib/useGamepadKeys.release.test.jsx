@@ -22,6 +22,12 @@ const { __resetDuckManagerForTests } = await import('../../../../../__capabiliti
 
 const DECL = { channels: ['video', 'music', 'effects'], defaultChannel: 'effects', assets: {}, safety: {} };
 const writes = [];
+// Re-renders the hold every 100 ms with a fresh inline onOpenChange, the way a live host does.
+function Churn({ children }) {
+  const [n, setN] = React.useState(0);
+  React.useEffect(() => { const t = setInterval(() => setN((v) => v + 1), 100); return () => clearInterval(t); }, []);
+  return children(n);
+}
 const normalClicks = [];
 
 function Strip({ channel }) {
@@ -37,22 +43,25 @@ function Host({ children }) {
 describe('gamepad A on an activate-on-release control', () => {
   let a = false;
   const frames = [];
+  const padObj = { id: 'pad', index: 0, buttons: Array.from({ length: 17 }, () => ({ pressed: false })), axes: [0, 0] };
   const tick = (ms = 16) => act(() => { vi.advanceTimersByTime(ms); frames.splice(0).forEach((fn) => fn(0)); });
 
   beforeEach(() => {
     writes.length = 0; normalClicks.length = 0; a = false; frames.length = 0;
     __resetMixStoreForTests(); __resetDuckManagerForTests(); localStorage.clear();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
     vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
     vi.stubGlobal('cancelAnimationFrame', () => {});
     Object.defineProperty(navigator, 'getGamepads', {
       configurable: true,
-      value: () => [{ id: 'pad', index: 0, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 0 && a })), axes: [0, 0] }],
+      value: () => { padObj.buttons[0].pressed = a; return [padObj]; },
     });
     render(
       <MixProvider app="app-a" declaration={DECL} toast={false}>
         <Host>
-          <MixerHold channel="music"><Strip channel="music" /></MixerHold>
+          <Churn>{(n) => (
+            <MixerHold channel="music" onOpenChange={() => n}><Strip channel="music" /></MixerHold>
+          )}</Churn>
           <button type="button" data-testid="plain" onClick={() => normalClicks.push(1)}>plain</button>
         </Host>
       </MixProvider>,
@@ -77,7 +86,7 @@ describe('gamepad A on an activate-on-release control', () => {
     const seg = document.querySelector('.touch-volume-button[aria-label="20% volume"]');
     act(() => { seg.focus(); });
     tick();
-    a = true; tick(); tick(350); tick(350);
+    a = true; for (let i = 0; i < 45; i++) tick(16);
     expect(screen.queryByTestId('channel-mixer-panel')).not.toBeNull();
     a = false; tick();
     expect(writes).toEqual([]);
