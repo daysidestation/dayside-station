@@ -62,9 +62,14 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<void>}
    */
-  async replace(queue, householdId) {
-    const hid = this.#hid(householdId);
+  async #save(queue, hid, authorize) {
+    if (authorize) await authorize(queue);
     await this.#queueStore.save(queue, hid);
+  }
+
+  async replace(queue, householdId, authorize) {
+    const hid = this.#hid(householdId);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.saved', { householdId: hid, length: queue.length });
   }
 
@@ -76,11 +81,11 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<Array<Object>>} The stamped items that were added.
    */
-  async addItems(items, placement = 'end', householdId) {
+  async addItems(items, placement = 'end', householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
     const added = queue.addItems(items, placement, this.#newQueueId);
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.items-added', { householdId: hid, count: added.length, placement });
     return added;
   }
@@ -92,11 +97,11 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<MediaQueue>}
    */
-  async removeItem(queueId, householdId) {
+  async removeItem(queueId, householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
     queue.removeByQueueId(queueId);
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.item-removed', { householdId: hid, queueId });
     return queue;
   }
@@ -109,11 +114,11 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<MediaQueue>}
    */
-  async reorder(queueId, toIndex, householdId) {
+  async reorder(queueId, toIndex, householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
     queue.reorder(queueId, toIndex);
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.reordered', { householdId: hid, queueId, toIndex });
     return queue;
   }
@@ -125,11 +130,11 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<MediaQueue>}
    */
-  async setPosition(position, householdId) {
+  async setPosition(position, householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
     queue.position = position;
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.position-changed', { householdId: hid, position });
     return queue;
   }
@@ -141,7 +146,7 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<MediaQueue>}
    */
-  async updateState(state, householdId) {
+  async updateState(state, householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
 
@@ -155,7 +160,7 @@ export class MediaQueueService {
       queue.volume = state.volume;
     }
 
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.state-updated', { householdId: hid, state });
     return queue;
   }
@@ -166,11 +171,11 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<MediaQueue>}
    */
-  async clear(householdId) {
+  async clear(householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
     queue.clear();
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.cleared', { householdId: hid });
     return queue;
   }
@@ -184,11 +189,11 @@ export class MediaQueueService {
    * @param {string} [householdId]
    * @returns {Promise<MediaQueue>}
    */
-  async advance(step = 1, { auto = false } = {}, householdId) {
+  async advance(step = 1, { auto = false } = {}, householdId, authorize) {
     const hid = this.#hid(householdId);
     const queue = await this.load(hid);
     queue.advance(step, { auto });
-    await this.#queueStore.save(queue, hid);
+    await this.#save(queue, hid, authorize);
     this.#logger?.info?.('media-queue.advanced', { householdId: hid, step, auto });
     return queue;
   }

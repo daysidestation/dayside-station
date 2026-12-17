@@ -16,6 +16,7 @@ export default function InviteAccept() {
   const [loading, setLoading] = useState(true);
   const [invalid, setInvalid] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const [recipientCode, setRecipientCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState(null);
@@ -42,12 +43,14 @@ export default function InviteAccept() {
     try {
       const result = await DaysideAPI(`/api/v1/auth/invite/${token}/accept`, {
         password,
+        ...(invite.requiresCode ? { recipientCode } : {}),
+        ...(invite.requiresCode === false ? { existingPassword: password } : {}),
         displayName
       }, 'POST');
-      setToken(result.token);
+      if (result?.token) setToken(result.token);
       navigate('/');
     } catch {
-      setError('Failed to accept invite. The link may have expired.');
+      setError('Check your credentials or ask for a fresh invitation.');
     } finally {
       setSubmitting(false);
     }
@@ -87,8 +90,18 @@ export default function InviteAccept() {
               value={displayName}
               onChange={(e) => setDisplayName(e.currentTarget.value)}
             />
+            {invite.requiresCode && (
+              <PasswordInput
+                label="Recipient code"
+                description="Ask the person who invited you for the separate code."
+                autoComplete="one-time-code"
+                value={recipientCode}
+                onChange={(e) => setRecipientCode(e.currentTarget.value)}
+                required
+              />
+            )}
             <PasswordInput
-              label="Password"
+              label={invite.requiresCode === false ? 'Current password' : 'Password'}
               value={password}
               onChange={(e) => setPassword(e.currentTarget.value)}
               placeholder="At least 8 characters"

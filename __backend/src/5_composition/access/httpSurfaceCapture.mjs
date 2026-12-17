@@ -1,7 +1,11 @@
+import { createRequire } from 'node:module';
+import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { inspectableRouterMountPath } from '#system/http/inspectableRouterMount.mjs';
 import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
+
+import { inheritHttp } from './inheritedHttp.mjs';
 
 const capturing = new WeakSet();
 const absent = Symbol('mount path unavailable');
@@ -9,31 +13,41 @@ const concatenated = (parent, child) => `${parent.replace(/\/$/, '')}/${child.re
 const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
 const literalPath = path => typeof path === 'string' && path.startsWith('/');
 
-export async function captureExpressAssembly({ Router, assemble, catalog, edgeOperations = [] }) {
-  const { prototype } = Router;
-  if (capturing.has(prototype)) throw new Error('Express route capture is already active');
+export async function captureExpressAssembly({ Router, assemble, catalog, policyRuntime, edgeOperations = [] }) {
+  // App modules resolve Express from the workspace, which can have its own Router.
+  const appRouter = createRequire(new URL('../../../../package.json', import.meta.url))('express').Router;
+  const prototypes = new Set([Router.prototype, appRouter.prototype]);
+  if ([...prototypes].some(proto => capturing.has(proto))) throw new Error('Express route capture is already active');
   const mounts = new WeakMap();
-  const originalUse = prototype.use;
-  const tracedUse = function (first, ...args) {
-    const start = this.stack.length;
-    const result = originalUse.call(this, first, ...args);
-    const values = pathsFor(first);
-    const paths = typeof values[0] === 'function' ? ['/'] : values;
-    for (const layer of this.stack.slice(start)) mounts.set(layer, paths);
-    return result;
-  };
-  capturing.add(prototype);
-  prototype.use = tracedUse;
+  const originals = new Map();
+  for (const prototype of prototypes) {
+    const originalUse = prototype.use;
+    originals.set(prototype, originalUse);
+    capturing.add(prototype);
+    prototype.use = function (first, ...args) {
+      const start = this.stack.length;
+      const result = originalUse.call(this, first, ...args);
+      const values = pathsFor(first);
+      const paths = typeof values[0] === 'function' ? ['/'] : values;
+      for (const layer of this.stack.slice(start)) mounts.set(layer, paths);
+      return result;
+    };
+  }
   let result;
   try { result = await assemble(); }
   finally {
-    prototype.use = originalUse;
-    capturing.delete(prototype);
+    for (const [prototype, originalUse] of originals) {
+      prototype.use = originalUse;
+      capturing.delete(prototype);
+    }
   }
 
+  const binding = policyRuntime?.();
+  const liveCatalog = typeof catalog === 'function' ? catalog() : catalog;
+  if (policyRuntime && !binding && !liveCatalog) return { result, mounted: [], opaque: [] };
   const root = result.router ?? result;
   if (!Array.isArray(root?.stack)) throw new Error('No assembled Express router to inspect');
-  const registrations = (typeof catalog === 'function' ? catalog() : catalog).inventory();
+  const registrations = liveCatalog.inventory();
   const byOperation = new Map();
   for (const row of registrations.surfaces.filter(entry => entry.channel === 'http')) {
     const entries = byOperation.get(row.operation) ?? [];
@@ -43,6 +57,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
 
   const mounted = [];
   const opaque = [];
+  const inherited = binding && inheritHttp(binding, opaque);
   const terminalPrefixes = new Set();
   const uninspectable = (parentPath, reason) => opaque.push({ channel: 'http', parentPath, reason });
   function registerTerminalPrefix(path) {
@@ -63,7 +78,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
     if (direct || !path.startsWith('/api/v1/')) return direct ?? [];
     return byOperation.get(`${method} ${path.slice('/api/v1'.length)}`) ?? [];
   }
-  function register(method, path, fixedRefusal = false) {
+  function register(method, path, fixedRefusal = false, layer = null) {
     const matches = matching(method, path);
     if (matches.length > 1) {
       const callers = new Set(matches.map(row => row.httpCallerKind));
@@ -73,6 +88,10 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
       }
       uninspectable(path, 'ambiguous_registration');
     }
+    if (!matches.length && inherited) {
+      mounted.push(inherited.classify(method, path, layer, fixedRefusal));
+      return;
+    }
     const row = matches.length === 1 ? matches[0] : null;
     const unavailable = row?.kind === 'unavailable';
     if (unavailable && !fixedRefusal) uninspectable(path, 'unavailable_handler_unverified');
@@ -80,11 +99,13 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
       operation: row?.operation ?? `${method} ${path}`, ...(unavailable && fixedRefusal && { unavailable: true }) });
   }
 
+  const headPaths = new Set();
   function visit(router, parent = '/', pathRouters = []) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
     for (const layer of router.stack) {
       if (layer.route) {
         const { path, methods, stack } = layer.route;
+        if (stack.at(-1)?.handle === routerHandoff) continue;
         const hasFixedRefusal = handlers => handlers.length === 1 && isFixedHttpRefusal(handlers[0].handle);
         const fixedRefusalFor = method => hasFixedRefusal(stack.filter(handler => !handler.method || handler.method === method));
         for (const route of pathsFor(path)) {
@@ -92,12 +113,13 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack) && matching('*', full).length === 1) register('*', full, true);
+            if (hasFixedRefusal(stack)) register('*', full, true, layer);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method));
-          if (methods.get && !methods.head) register('HEAD', full, fixedRefusalFor('get'));
+          for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method), layer);
+          if (methods.get && !methods.head && !headPaths.has(full)) register('HEAD', full, fixedRefusalFor('get'), layer);
+          if (methods.head) headPaths.add(full);
         }
         continue;
       }
@@ -124,5 +146,6 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
   }
   visit(root);
   for (const { method, path } of edgeOperations) register(method, path);
-  return { result, mounted, opaque, registrations };
+  inherited?.install();
+  return { result, mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
 }

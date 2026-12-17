@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
@@ -86,8 +88,8 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         this.player = player;
         this.host = host;
         this.io = io;
-        this.prefs = this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        this.stateFile = new File(new File(this.context.getFilesDir(), "queue"), "state.json");
+        this.prefs = this.context.getSharedPreferences(PREFS + MediaPartition.suffix(), Context.MODE_PRIVATE);
+        this.stateFile = new File(new File(MediaPartition.files(this.context.getFilesDir()), "queue"), "state.json");
         this.model = new QueueModel<>(item -> item.mediaId, NodeItems::longFormKind, NodeItems::isVideo, new Random());
         // A collection of readings (home's text kind) lists its items as rows: each is a piece of its own.
         model.listParts(item -> !NodeItems.textKind(item).isEmpty());

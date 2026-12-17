@@ -41,11 +41,11 @@ function fixture() {
       return value;
     },
   };
-  let inviteId = 0;
+  let inviteId = 0, entropy = 0;
   const authentication = {
     hashSecret: async secret => 'hash:' + secret,
     verifySecret: async (secret, digest) => 'hash:' + secret === digest,
-    createInviteToken: () => `enrollment-secret-${inviteId}`, createJwtSecret: () => 'test-key',
+    createInviteToken: () => `enrollment-secret-${++entropy}`, createJwtSecret: () => 'test-key',
   };
   const authService = new AuthService({
     accounts, memberships: membership, logger: {}, authentication,
@@ -147,7 +147,12 @@ describe('credential lifecycle is restricted to eligible people and the active t
 
     const issued = await request(app).post('/auth/invite').set('Cookie', ownerCookie).send({ username: 'alice' }).expect(200);
     const accept = '/auth' + issued.body.inviteUrl + '/accept';
-    const password = { password: 'new-password' };
+    const password = { password: 'new-password', recipientCode: issued.body.recipientCode };
+    expect(issued.body.recipientCode).toBeTruthy();
+    expect(accept).not.toContain(issued.body.recipientCode);
+    const lookup = await request(app).get('/auth' + issued.body.inviteUrl).expect(200);
+    expect(lookup.body).not.toHaveProperty('recipientCode');
+    await request(app).post(accept).send({ password: password.password }).expect(403);
     await request(app).post(accept).set('Host', 'b.example').send(password).expect(404);
     const both = await Promise.all([request(app).post(accept).send(password), request(app).post(accept).send(password)]);
     expect(both.map(outcome => outcome.status).sort()).toEqual([204, 409]);

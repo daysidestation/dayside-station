@@ -19,6 +19,7 @@ import { initConfigService, getConfigService as getInstance, resetConfigService 
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import { HomeAssistantAdapter } from "../../__capabilities/home-control/server/adapters/homeassistant/HomeAssistantAdapter.mjs";
 import { JevAdapter } from '#adapters/ai/JevAdapter.mjs';
+import { configureLegacyCliCredentials } from '#composition/secrets/openSecrets.mjs';
 import { createSecretsProvider } from '#adapters/secrets/createSecretsProvider.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { assertHomeAutomationGateway } from "../../__capabilities/home-control/server/application/ports/IHomeAutomationGateway.mjs";
@@ -85,7 +86,9 @@ export async function getConfigService() {
     } catch {
       // Not initialized yet — do it now.
       const dataDir = resolveDataDir();
-      _configService = await initConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
+      const configService = await initConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
+      configureLegacyCliCredentials(configService);
+      _configService = configService;
       return _configService;
     }
   })();

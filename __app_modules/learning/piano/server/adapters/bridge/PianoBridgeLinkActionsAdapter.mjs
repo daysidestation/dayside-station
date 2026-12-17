@@ -30,7 +30,7 @@ export class PianoBridgeLinkActionsAdapter {
     this.#baseUrl = bridgeUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
     this.#fetchImpl = fetchImpl;
     this.#timeoutMs = timeoutMs;
-    this.#headers = { ...headers };
+    this.#headers = headers;
     this.#sleep = sleep;
   }
 
@@ -125,7 +125,7 @@ export class PianoBridgeLinkActionsAdapter {
 
   async #get(path) {
     const res = await this.#fetchImpl(`${this.#baseUrl}${path}`, {
-      method: 'GET', headers: this.#headers, signal: AbortSignal.timeout(this.#timeoutMs),
+      redirect: 'error', method: 'GET', headers: { ...this.#headers }, signal: AbortSignal.timeout(this.#timeoutMs),
     });
     if (!res?.ok) throw new Error(`HTTP ${res?.status ?? 'error'} from ${path}`);
     return res.json();
@@ -134,7 +134,7 @@ export class PianoBridgeLinkActionsAdapter {
   async #post(path, body, timeoutMs = this.#timeoutMs) {
     try {
       const res = await this.#fetchImpl(`${this.#baseUrl}${path}`, {
-        method: 'POST',
+        redirect: 'error', method: 'POST',
         headers: body === undefined ? this.#headers : { ...this.#headers, 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),

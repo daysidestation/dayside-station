@@ -4,6 +4,7 @@ import { NavLink, Stack, Text, Box } from '@mantine/core';
 import { useUnsavedGuardRegistry } from './shared/useUnsavedGuardRegistry.js';
 import { shouldGuardNavigation } from './shared/GuardedLink.jsx';
 import { useDismissLayer } from '../../lib/ui/dismiss/useDismissLayer.js';
+import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import {
   IconMenu2, IconPlayerRecord, IconCalendarEvent,
@@ -87,6 +88,7 @@ export const navSections = [
     items: [
       { label: 'Members', icon: IconUsers, to: '/admin/household/members' },
       { label: 'Devices', icon: IconDevices, to: '/admin/household/devices' },
+      { label: 'Access', icon: IconShieldHalf, to: '/admin/household/access' },
       { label: 'Sessions', icon: IconDevices, to: '/admin/household/sessions' },
     ]
   },
@@ -102,6 +104,7 @@ export const navSections = [
 ];
 
 function AdminNav({ opened, onDismiss }) {
+  const scoped = React.useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
   const list = useRef(null);
   const location = useLocation();
   const guardRegistry = useUnsavedGuardRegistry();
@@ -154,6 +157,7 @@ function AdminNav({ opened, onDismiss }) {
             {section.label}
           </Text>
           {section.items.map(item => {
+            if (item.to === '/admin/household/access' && !scoped) return null;
             const isActive = isNavItemActive(item, location.pathname);
             return (
               <NavLink

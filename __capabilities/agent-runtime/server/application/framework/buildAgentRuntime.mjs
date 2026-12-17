@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+
 // __backend/src/3_applications/agents/framework/buildAgentRuntime.mjs
 
 /**
@@ -38,3 +41,24 @@ export function buildAgentRuntime(memory, sharedDeps = {}, processors = null) {
 }
 
 export default buildAgentRuntime;
+
+
+const delegated = new AsyncLocalStorage();
+
+export function withJobMemory(receipt, effect) {
+  const partition = createHash('sha256').update(JSON.stringify(receipt)).digest('hex');
+  return delegated.run({ partition, personId: receipt.personId }, effect);
+}
+
+export function delegatedMemory(userId, thread) {
+  const job = delegated.getStore();
+  if (!job) return { resource: userId, thread };
+  if (job.personId !== userId) throw new Error('Job memory owner mismatch');
+  return { resource: job.partition, thread: thread && job.partition + ':' + thread, partition: job.partition };
+}
+
+export function currentJobPersonId() {
+  const job = delegated.getStore();
+  if (!job) throw new Error('Missing job scope');
+  return job.personId;
+}

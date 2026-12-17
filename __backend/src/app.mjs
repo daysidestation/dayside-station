@@ -46,6 +46,8 @@ import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/s
 import {createMediaPlayLedger} from "../../__app_modules/media/media/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/composition/jobs-runtime.mjs";
 import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
+import { MediaQueueCommandService } from '../../__app_modules/media/media/server/application/MediaQueueCommandService.mjs';
+import { PlaybackAudiencePolicy } from '../../__app_modules/media/media/server/application/PlaybackAudiencePolicy.mjs';
 import { createMediaApiRuntime, mountHouseholdPlaylists } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
@@ -89,6 +91,8 @@ import { personDisplayName } from "#domains/notification/push/pushText.mjs";
  */
 
 import express from 'express';
+import { createPolicyAdministration } from './5_composition/access/policyAdministration.mjs';
+import { mountAdministration } from '../../__capabilities/iam/server/public.mjs';
 import cors from 'cors';
 import axios from 'axios';
 import crypto from 'node:crypto';
@@ -136,6 +140,8 @@ import { createPlaybackStallDetector } from '#composition/modules/playbackStall.
 import { createHubFleetBridge, getHubFleetBridge } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
 import { createPlexHubSessions } from "../../__app_modules/media/media/server/composition/plexHubSessions.mjs";
 import { createArcadeBluetoothRuntime } from "../../__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs";
+import { BiometricArcadeGameAuthorization } from "../../__app_modules/games/arcade/server/adapters/BiometricArcadeGameAuthorization.mjs";
+import { getUnlockService } from "../../__app_modules/wellness/fitness/server/application/unlockService.mjs";
 import { createArcadeGameSessionTracking } from "../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs";
 import { createArcadeGameSessionsRouter } from "../../__app_modules/games/arcade/server/api/arcadeGameSessions.mjs";
 import { createApiRouters } from "./5_composition/modules/contentApi.mjs";
@@ -256,7 +262,7 @@ import { DeviceRemoteAdministrationService } from '#apps/admin/DeviceRemoteAdmin
 import { ListManagementService } from "../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs";
 import { HouseholdContextService } from '#apps/common/context/HouseholdContextService.mjs';
 import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
-import { createBrowserCutover } from '#composition/access/browserCutover.mjs';
+import { createBrowserCutover, createInstallationRollout, legacyCredentialHousehold } from '#composition/access/browserCutover.mjs';
 import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
@@ -351,7 +357,7 @@ import { normalizeWindows } from "../../__app_modules/household/screens/server/w
 import { loadArtmodeConfig } from "../../__app_modules/media/art/server/adapters/artmodeConfig.mjs";
 import { YamlJobDatastore } from '#adapters/scheduling/YamlJobDatastore.mjs';
 import { YamlStateDatastore } from '#adapters/scheduling/YamlStateDatastore.mjs';
-import { inspectInstalledCli, inspectRuntimeJobs } from './5_composition/access/workloadSurfaceInventory.mjs';
+import { createJobDispatch, currentJobPersonId, inspectInstalledCli, inspectRuntimeJobs } from './5_composition/access/workloadSurfaceInventory.mjs';
 import { CompositeJobDatastore } from '#adapters/scheduling/CompositeJobDatastore.mjs';
 import { createApplicationScheduledJobs } from '#composition/modules/applicationScheduledJobs.mjs';
 import { Scheduler } from "./0_system/scheduling/Scheduler.mjs";
@@ -385,11 +391,15 @@ import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuth
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { householdResolver } from '#api/middleware/householdResolver.mjs';
-import { deviceResolver } from '#api/middleware/deviceResolver.mjs';
+import { createRoomActivities } from './5_composition/access/roomActivities.mjs';
+import { installedDispatch } from './5_composition/access/verifiedDispatch.mjs';
+import { createWorkloads } from './5_composition/access/workloads.mjs';
+import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
+import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver.mjs';
 
 // Conversation state persistence
 import { YamlConversationStateDatastore } from '#adapters/messaging/YamlConversationStateDatastore.mjs';
@@ -582,7 +592,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerOperatorAuthority, registerRuntimeSurfaceInventory }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -713,12 +723,21 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   const jwtConfig = authConfig?.jwt || { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256' };
-  const scopedHouseholds = configService.getAllHouseholdIds().filter(id => (
-    authConfig.iam?.households?.[id]?.sessions === 'scoped'
-  ));
+  const rollout = createInstallationRollout({
+    ids: configService.getAllHouseholdIds(), iam: authConfig.iam, dataService,
+  });
+  const { scopedHouseholds } = rollout;
+  const legacyHousehold = legacyCredentialHousehold(configService.getAllHouseholdIds(), authConfig.iam);
+  configService.setLegacyCredentialHousehold(legacyHousehold);
+  if (rollout.required) {
+    // Boot for local inventory and recovery, but hold every public route closed
+    // before workload dispatch, legacy authentication or household reads.
+    app.use((_req, res, next) => rollout.available() ? next()
+      : res.status(503).json({ code: 'access_surface_unavailable' }));
+  }
   const browserCutover = scopedHouseholds.length ? createBrowserCutover({
     dataService, householdExists: id => configService.householdExists(id),
-    configuredMode: () => 'observe', logger: rootLogger.child({ module: 'access-cutover' }),
+    rollout, configuredMode: () => 'observe', logger: rootLogger.child({ module: 'access-cutover' }),
   }) : null;
   let operatorAuthority;
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
@@ -727,8 +746,28 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
 
+  if (scopedAuthRuntime) registerHttpPolicy?.({
+    runtime: scopedAuthRuntime, primary: configService.getDefaultHouseholdId(), enforce: rollout.required,
+  });
   const domainConfig = dataService.system.read('config/domains') || {};
-  const socketAccess = createScopedSocketAccess({ scopedAuth: scopedAuthRuntime, domainConfig });
+  const mediaOwner = configService.getDefaultHouseholdId();
+  let playbackPolicy;
+  const socketAccess = createScopedSocketAccess({
+    scopedAuth: scopedAuthRuntime, domainConfig, requireIsolation: rollout.required,
+    media: {
+      ownerId: mediaOwner,
+      authorizePlayback: input => playbackPolicy().authorizePlayback(input),
+      execute: (command, checkQueue) => new MediaQueueCommandService({
+        queues: mediaServices.mediaQueueService, createQueueId: crypto.randomUUID,
+        authorizeCommand: () => ({ checkQueue }),
+        publications: { changed: payload => eventBus.broadcastScoped({
+          householdId: mediaOwner, topic: 'media:queue', payload,
+          action: 'media.queue', projectionId: 'media.queue.live',
+          resource: { householdId: mediaOwner, type: 'media', id: '/queue' },
+        }) },
+      }).execute(command),
+    },
+  });
   if (operatorEnrollment && scopedAuthRuntime) {
     const cutover = createOperatorCutover({
       configService, dataService, scopedAuth: scopedAuthRuntime, inventoryOptions: operatorEnrollment.inventoryOptions,
@@ -739,7 +778,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       surfaceReady: (_id, surface) => ['admin', 'finance-household'].includes(surface),
     });
     operatorAuthority = createInstalledOperator({
-      options: operatorEnrollment, dataService, scopedAuth: scopedAuthRuntime, cutover,
+      options: {
+        ...operatorEnrollment,
+        primaryHousehold: () => configService.getDefaultHouseholdId(),
+        sendRecoveryAlert: username => notificationStack.notificationService.send({
+          title: 'Dayside emergency recovery',
+          body: 'An operator used emergency recovery. Review administrator access now.',
+          category: 'household_alert', urgency: 'normal', metadata: { username },
+        }),
+      }, dataService, scopedAuth: scopedAuthRuntime, cutover,
     });
     registerOperatorAuthority(operatorAuthority, scopedAuthRuntime.catalog);
   }
@@ -775,12 +822,43 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     householdContext,
     resolveHousehold,
     configuredHouseholds: configService.getAllHouseholdIds(),
+    enrolled: scopedAuthRuntime?.registry.enrolled ?? (() => dataService.system.readStrictEntry('auth/home-registry').found),
     observe: accessObservation?.recordResolution,
   }));
 
+  const workloads = scopedAuthRuntime && createWorkloads({
+    runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds,
+    logger: rootLogger.child({ module: 'workloads' }),
+  });
+  const jobDispatch = createJobDispatch({
+    registry: workloads, householdId: configService.getDefaultHouseholdId(),
+    bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
+    resolveScope: input => {
+      const scope = scopedAuthRuntime.resolveScope(input);
+      const member = scopedAuthRuntime.directory.member(scope.ownerId, scope.personId);
+      if (!member?.active || member.storageKey !== scope.personId ||
+          configService.getDefaultHouseholdId() !== scope.ownerId) return null;
+      return scope;
+    },
+  });
+  if (workloads) {
+    app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads));
+    scopedAuthRuntime.catalog.registerAction({ id: 'media.offline-progress', scope: 'household',
+      surfaces: ['service'], callerKinds: ['device'], proof: ['device'] });
+    app.post('/api/v1/device/:deviceId/offline-progress', phoneProgress({
+      registry: workloads, householdId: mediaOwner,
+      runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
+      record: body => contentServices.recordPlaybackProgress.execute(body),
+    }));
+    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads));
+    app.use('/api/v1', workloadResolver(workloads), installedDispatch({
+      runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
+    }));
+  }
+
   // 2. networkTrustResolver assigns household roles for LAN requests
   app.use('/api/v1', networkTrustResolver({
-    householdRoles: authConfig?.household_roles || {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
+    requireIsolation: rollout.required, householdRoles: authConfig?.household_roles || {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
   }));
 
   // 3. tokenResolver parses JWT, merges roles
@@ -793,8 +871,60 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }));
 
   if (scopedAuthRuntime) {
+    const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
+    for (const id of ['media.play', 'media.queue', 'media.history', 'media.progress']) {
+      if (!catalog.action(id)) catalog.registerAction({
+        id, scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'],
+      });
+    }
+    playbackPolicy = req => new PlaybackAudiencePolicy({
+        ownerId: mediaOwner,
+        runAuthorized: accessService.runAuthorized.bind(accessService),
+        participationFor: delegation.participationFor.bind(delegation),
+        current: identity => identity.stationId ? req.currentMediaStation() :
+          routes.isCurrent(identity) && !!authSessionStore.resolve({
+            householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id,
+          }),
+        evaluator: {
+          async check({ resource, audience, operation, action }) {
+            const rules = dataService.household.readStrictEntry('auth/media', mediaOwner).value?.rules;
+            const matches = rules?.filter(rule => rule.itemId === resource.id && rule.audience === audience
+              && rule.operations.includes(operation));
+            if (matches?.length !== 1) return null;
+            const { requirements } = matches[0];
+            if (!Array.isArray(requirements)) return null;
+            if (!requirements.length) return { effect: 'allow' };
+            return accessService.domains['state-gates']?.check({
+              action, resource: { ...resource, householdId: mediaOwner },
+              ctx: { gateContext: { dependentId: audience, hostId: mediaOwner, requirements } },
+            });
+          },
+        },
+      });
+    app.use('/api/v1', (req, res, next) => {
+      if (!routes.enabledFor(req)) return next();
+      const policy = playbackPolicy(req);
+      req.authorizePlayback = (itemId, operation) => {
+        const stationId = req.currentMediaStation && req.screen.id;
+        const actor = stationId ? { stationId, householdId: req.householdId }
+          : { ...req.authIdentity, surface: 'browser' };
+        if (actor.householdId !== req.householdId || (!stationId && !actor.session)) return { ok: false };
+        const audience = stationId ? 'station:' + stationId : actor.membership?.personId;
+        return policy.authorizePlayback({ actor, itemId, operation, audience });
+      };
+      next();
+    });
+    app.use('/api/v1', roomAccess({
+      activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir() }),
+      registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
+      installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,
+    }));
     app.use('/api/v1', sensitiveBrowserAccess({
+      installationHousehold: configService.getDefaultHouseholdId(),
       scopedAuth: scopedAuthRuntime, browserCutover, appRoutes: authConfig?.app_routes,
+      sessionCurrent: ({ householdId, actor, session }) => Boolean(authSessionStore.resolve({
+        householdId, accountId: actor.id, sid: session.id,
+      })),
     }));
   } else {
     const logger = rootLogger.child({ module: 'live-browser-access' });
@@ -809,6 +939,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     over the house network gets req.screen — never req.user. Only routes that opt in
   //     via screenOrUserViewerFor accept it. __docs/reference/content/participant-launch.md
   app.use('/api/v1', screenIdentityResolver({
+    scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
     isDeclaredScreen: (id, hid) => {
       const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
       return Boolean(device && (device.content_control || device.fleet === true));
@@ -819,6 +950,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
   app.use('/api/v1', permissionGate({
+    requireAdmission: rollout.required,
+    inheritedAdmission: (req, res, next) => scopedAuthRuntime?.inheritedAdmission
+      ? scopedAuthRuntime.inheritedAdmission(req, res, next) : res.sendStatus(503),
     roles: authConfig?.roles || {},
     appRoutes: authConfig?.app_routes || {},
     // Routes whose router checks a phone's own device credential (the location
@@ -1728,55 +1862,26 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'media' })
   });
 
-  // Media command handler (registered separately because mediaServices must be in scope)
+  // Legacy commands remain unavailable to scoped sockets.
+  const mediaCommands = new MediaQueueCommandService({
+    queues: mediaServices.mediaQueueService,
+    createQueueId: crypto.randomUUID,
+    publications: { changed: snapshot => eventBus.broadcast('media:queue', snapshot) },
+    authorizeCommand: ({ householdId: target }) => {
+      if (scopedAuthRuntime || (target && target !== householdId)) return null;
+      return { checkQueue: async queue => {
+        if (queue.items.some(item => typeof item.contentId !== 'string' || !item.contentId.trim())) {
+          throw new Error('Invalid media queue item');
+        }
+      } };
+    },
+  });
   eventBus.onClientMessage((clientId, message) => {
     if (message.topic !== 'media:command') return;
-
     const { action, contentId, householdId } = message;
-    rootLogger.info?.('eventbus.media.command', { clientId, action, contentId });
-
-    (async () => {
-      try {
-        const mediaQueueService = mediaServices.mediaQueueService;
-
-        if (action === 'play') {
-          // Insert after current, advance to it — load once, mutate, save once
-          const queue = await mediaQueueService.load(householdId);
-          const added = queue.addItems([{ contentId, addedFrom: 'WEBSOCKET' }], 'next');
-          const insertedIdx = queue.items.findIndex(i => i.queueId === added[0].queueId);
-          if (insertedIdx >= 0) queue.position = insertedIdx;
-          await mediaQueueService.replace(queue, householdId);
-          eventBus.broadcast('media:queue', queue.toJSON());
-        } else if (action === 'add') {
-          // Load once → mutate in memory → save once (matches play/queue pattern)
-          const queue = await mediaQueueService.load(householdId);
-          queue.addItems([{ contentId, addedFrom: 'WEBSOCKET' }], 'end');
-          await mediaQueueService.replace(queue, householdId);
-          eventBus.broadcast('media:queue', queue.toJSON());
-        } else if (action === 'next') {
-          // Load once → mutate in memory → save once (matches play/queue pattern)
-          const queue = await mediaQueueService.load(householdId);
-          queue.addItems([{ contentId, addedFrom: 'WEBSOCKET' }], 'next');
-          await mediaQueueService.replace(queue, householdId);
-          eventBus.broadcast('media:queue', queue.toJSON());
-        } else if (action === 'clear') {
-          const queue = await mediaQueueService.clear(householdId);
-          eventBus.broadcast('media:queue', queue.toJSON());
-        } else if (action === 'queue') {
-          // Replace entire queue with item — load once, mutate, save once
-          const queue = await mediaQueueService.load(householdId);
-          queue.clear();
-          queue.addItems([{ contentId, addedFrom: 'WEBSOCKET' }], 'end');
-          queue.position = 0;
-          await mediaQueueService.replace(queue, householdId);
-          eventBus.broadcast('media:queue', queue.toJSON());
-        } else {
-          rootLogger.warn?.('eventbus.media.unknown-action', { action });
-        }
-      } catch (err) {
-        rootLogger.error?.('eventbus.media.command.error', { action, error: err.message });
-      }
-    })();
+    mediaCommands.execute({ action, contentId, householdId }).catch(() => {
+      rootLogger.error?.('eventbus.media.command.error', { action });
+    });
   });
 
   // Pose frame logging — streams raw keypoints to JSONL files
@@ -1856,6 +1961,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       .filter(([, device]) => device?.owner === userId).map(([deviceId]) => deviceId)
     : []);
   const stateGatesModule = await createStateGatesModule({
+    scopedAuth: scopedAuthRuntime,
     configService,
     eventBus,
     householdId,
@@ -1898,6 +2004,30 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     },
     logger: rootLogger,
   });
+  if (scopedAuthRuntime) {
+    const reader = new BiometricArcadeGameAuthorization({
+      biometricGateway: { requestUnlock: (...args) => getUnlockService()?.requestUnlock(...args) },
+      readerFor({ hostId, gateHouseholdId = hostId, ctx }) {
+        if (!hostId || !ctx?.actor?.id || ctx.householdId !== gateHouseholdId) return null;
+        const member = scopedAuthRuntime.directory.forAccount(gateHouseholdId, ctx.actor.id);
+        if (!member?.active || member.ageClass !== 'adult') return null;
+        const config = configService.getHouseholdAuth('arcade-reader', hostId);
+        if (!config?.public_key) return null;
+        const prints = userService.getProfile(member.storageKey)?.identities?.fingerprints ?? [];
+        const candidates = prints.filter(print => !print.simulated && typeof print.id === 'string' && print.id)
+          .map(print => ({ uuid: print.id, username: member.personId }));
+        return { publicKey: crypto.createPublicKey(config.public_key), candidates };
+      },
+      logger: rootLogger.child({ module: 'arcade-authorization' }),
+    });
+    const { exceptions } = stateGatesModule;
+    app.locals.gateExceptions = Object.freeze({
+      issueException: input => exceptions.issueException(input),
+      approveArcade: input => reader.approveException(input, grant => exceptions.issueException(grant)),
+      revoke: (id, issuer) => exceptions.revoke(id, issuer),
+    });
+  }
+
   // Parent approvals: a kiosk asks (POST /api/v1/approvals/requests), each
   // approver's phone gets a card it signs a decision on, and a grant is a State
   // Gates claim the household policy reads. Types live in
@@ -2187,6 +2317,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Entropy domain router
   v1Routers.entropy = createEntropyApiRouter({
+    personalStorage: scopedAuthRuntime?.personalStorage,
     entropyServices,
     configService,
     logger: rootLogger.child({ module: 'entropy-api' })
@@ -2494,7 +2625,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability, undefined, { inputSource: 'mqtt-selector' });
 
   // A mixed installation must never bridge a household topic through the ambient broker.
-  const legacyMqtt = !scopedAuthRuntime;
+  const legacyMqtt = !scopedAuthRuntime && !rollout.required;
   const householdInputs = new Map();
   const unavailableInputs = [];
   if (enableMqtt && scopedAuthRuntime) {
@@ -2508,7 +2639,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
           memberFor: (hid, personId) => scopedAuthRuntime.directory.member(hid, personId),
           broadcast: frame => eventBus.broadcastScoped(frame),
         });
-        inputs.start();
+        if (rollout.available()) inputs.start();
         householdInputs.set(id, inputs);
       } catch {
         inputs?.close();
@@ -4332,6 +4463,21 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService: (service) => { observationService = service; } });
 
   const nutribotApiResult = createNutribotApiRouter({
+    sponsoredMeals: scopedAuthRuntime && {
+      runtime: scopedAuthRuntime,
+      async analyze(apiKey, text) {
+        const { OpenAIAdapter } = await import('#adapters/ai/OpenAIAdapter.mjs');
+        const provider = new OpenAIAdapter({ apiKey }, {
+          httpClient: axios, logger: {},
+          aiUsageLedger: { record({ error, ...usage }) { aiUsageLedger?.record(usage); } },
+        });
+        return provider.chat([
+          { role: 'system', content: 'Estimate calories and macronutrients for the described meal.' },
+          { role: 'user', content: text },
+        ]);
+      },
+      recordUsage: row => dataService.system.writeAtomic(`auth/usage/${crypto.randomUUID()}`, row),
+    },
     cleanupProvider: () => nutritionCleanup,
     nutribotServices,
     userResolver,
@@ -4508,6 +4654,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Agents services — build orchestrator + services without constructing a router
   const agentsServices = await createAgentsServices({
+    jobDispatch,
     logger: rootLogger.child({ module: 'agents-api' }),
     agentUsageRecorder,
     healthStore: healthServices.healthStore,
@@ -5125,7 +5272,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     mediaMemoryValidator,
     calendarReminders: notificationStack.calendarReminders,
     resolveHouseholdId: () => defaultHouseholdId,
-    resolveUsername: () => configService.getHeadOfHousehold?.() || 'user_1',
+    resolveUsername: jobDispatch ? currentJobPersonId : () => configService.getHeadOfHousehold?.() || 'user_1',
     logger: rootLogger.child({ module: 'scheduled-applications' }),
   });
 
@@ -5136,13 +5283,16 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     scheduler: new NodeApplicationScheduler(),
     jobStore: compositeJobStore,
     stateStore: schedulingStateStore,
+    stateKey: jobDispatch?.stateKey,
     harvesterExecutor: harvesterServices.jobExecutor,
     applicationExecutor: applicationJobExecutor,
     mediaExecutor,
     newsReporterExecutor: newsReporter.executor,
     schoolExecutor: schoolMaintenanceExecutor,
     // AI spend a job causes is stamped `job:<id>` in the usage ledger.
-    runInJobContext: (jobId, work) => runWithOrigin(`job:${jobId}`, work),
+    runInJobContext: (jobId, work) => jobDispatch
+      ? jobDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)))
+      : runWithOrigin(`job:${jobId}`, work),
     logger: rootLogger.child({ module: 'scheduler' })
   });
 
@@ -5250,7 +5400,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // device on any other provider as NOT_DAYSIDE_ANDROID.
     gateway: new DaysideAndroidRemoteAdministrationAdapter({
       readDevices: () => adminConfigStore.readDevices(),
-      resolveAuth: authRef => configService.getHouseholdAuth(authRef),
+      resolveAuth: authRef => {
+        configService.refreshHouseholdAuth(authRef)?.catch(() => {});
+        return configService.getHouseholdAuth(authRef);
+      },
       httpClient: axios,
       logger: adminApiLogger.child?.({ submodule: 'dayside-android-transport' }) || adminApiLogger,
     }),
@@ -5425,6 +5578,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     oauthRouter,
     logger: adminApiLogger
   });
+
+  if (scopedAuthRuntime) {
+    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
+    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
+    v1Routers.admin.use('/access', mountAdministration(express.Router(), administration));
+  }
 
   // Test infrastructure router (dev/test only)
   const { createTestRouter } = await import("./4_api/v1/routers/test.mjs");
@@ -5620,7 +5779,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Dev server should NEVER serve dist - Vite handles frontend in development.
   // Static files are served BEFORE API router so frontend paths like /fitness
   // get the React app, not the API JSON response.
-  if (isDocker) {
+  if (isDocker || (process.env.NODE_ENV === 'test' && process.env.DAYSIDE_TEST_MOUNT_FRONTEND === '1')) {
     const frontendPath = join(__dirname, '..', '..', 'frontend', 'dist');
     const frontendExists = assetProbe.exists(frontendPath);
 
@@ -5786,10 +5945,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (registerRuntimeSurfaceInventory) {
     const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog);
     registerRuntimeSurfaceInventory('cli', () => cli);
-    registerRuntimeSurfaceInventory('job', () => inspectRuntimeJobs({
+    registerRuntimeSurfaceInventory('job', () => ({ delegatedJobs: Boolean(jobDispatch), ...inspectRuntimeJobs({
       catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
       agents: agentsServices.scheduler, ambient: enableScheduler,
-    }));
+    }) }));
   }
   accessObservation?.recordScheduledJobs(agentsServices.scheduler?.list?.() ?? []);
 

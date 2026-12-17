@@ -276,7 +276,7 @@ export class TriggerDispatchService {
       this.#scans.delete(key);
       throw err;
     }
-    if (!result?.ok) this.#scans.delete(key);
+    if (!result?.ok || result.dispatch?.retryable) this.#scans.delete(key);
     return result;
   }
 
@@ -546,6 +546,12 @@ export class TriggerDispatchService {
     if (actor && typeof actor === 'object') out.actor = { userId: actor.userId ?? null, deviceId: actor.deviceId ?? null };
     if (typeof event?.meta?.transport === 'string') out.transport = event.meta.transport;
     return out;
+  }
+
+  dispatchVerified({ sender, target, eventId, operation }, effect) {
+    if (!sender.verifyWorkload) return effect();
+    if (!sender.dispatchVerified || !target.id) return { ok: false, code: 'AUTHORIZE_DENIED' };
+    return sender.dispatchVerified({ sender, target, eventId, operation }, effect);
   }
 
   async handleTrigger(location, modality, value, options = {}) {

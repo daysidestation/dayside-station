@@ -26,7 +26,7 @@ export class AccountFactors {
   async issueClaim({ accountId, householdId, recover = false }) {
     const { personId, revision:membershipRevision } = this.#adult(householdId, accountId);
     const row = this.repository.read(accountId);
-    requireValid(recover || !row.factor);
+    requireValid(recover || (!row.factor && row.revision === 0));
     const claim = this.verifier.token();
     const expiresAt = this.clock() + 600000;
     this.repository.replace(accountId, row.version, {

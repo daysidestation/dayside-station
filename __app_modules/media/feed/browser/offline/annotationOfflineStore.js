@@ -3,8 +3,8 @@ import { feedQueueOwner as annotationOwner } from './feedOfflineStore.js';
 
 export { annotationOwner };
 
-const CACHE_PREFIX = 'feed:annotation-cache:';
-const QUEUE_PREFIX = 'feed:annotation-queue:';
+const CACHE_PREFIX = 'feed:annotation-cache:v2:';
+const QUEUE_PREFIX = 'feed:annotation-queue:v2:';
 const MAX_CACHED = 250;
 const mutations = createBrowserMutationQueue({
   prefix: QUEUE_PREFIX,

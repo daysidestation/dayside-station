@@ -1,3 +1,6 @@
+import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
+import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
+
 // __backend/src/4_api/middleware/screenIdentityResolver.mjs
 
 /**
@@ -12,12 +15,12 @@
  *
  * Fails closed: an unreadable device registry identifies no screen.
  */
-export function screenIdentityResolver({ isDeclaredScreen, logger = null, observe = null, clock = Date.now }) {
+export function screenIdentityResolver({ isDeclaredScreen, scoped = () => false, logger = null, observe = null, clock = Date.now }) {
   if (typeof isDeclaredScreen !== 'function') throw new Error('isDeclaredScreen is required');
   const announced = new Set();
   let currentHour;
   return (req, _res, next) => {
-    if (req.user || !req.isLocal || req.deviceIdSource !== 'header') return next();
+    if (req.screen || scoped(req) || req.user || !req.isLocal || req.deviceIdSource !== 'header') return next();
     const deviceId = req.deviceId;
     if (typeof deviceId !== 'string' || !deviceId.startsWith('fleet:')) return next();
     const id = deviceId.slice('fleet:'.length);
@@ -43,3 +46,163 @@ export function screenIdentityResolver({ isDeclaredScreen, logger = null, observ
 }
 
 export default screenIdentityResolver;
+
+// Android's native challenge exchange sends no browser Origin.
+export function stationIngress(stationOrigin) {
+  return (req, res, next) => {
+    if (!stationOrigin || !req.secure || 'https://' + req.get('Host')?.toLowerCase() !== stationOrigin
+        || (req.get('Origin') !== undefined && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
+    return next();
+  };
+}
+
+const stationRequests = new WeakMap();
+
+export function admittedStationRequest(req) {
+  const admission = stationRequests.get(req);
+  return !!admission && admission.screen === req.screen && admission.method === req.method
+    && admission.url === req.originalUrl && admission.householdId === req.householdId;
+}
+
+// The station host is dedicated. Even a valid person cookie cannot widen its API.
+export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {} }) {
+  const origin = stationOrigin && new URL(stationOrigin);
+  if (origin && (origin.protocol !== 'https:' || origin.origin !== stationOrigin)) {
+    throw new Error('station_origin must be a canonical HTTPS origin');
+  }
+  return async (req, res, next) => {
+    const { householdId } = req;
+    const cookies = (req.get('Cookie') ?? '').split(';').map(s => s.trim())
+      .filter(s => s.startsWith('__Host-dayside_station='));
+    const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
+    const admit = () => {
+      if (dedicated && req.screen) {
+        stationRequests.set(req, { screen: req.screen, method: req.method, url: req.originalUrl, householdId });
+      }
+      admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
+      return next();
+    };
+    if (dedicated || cookies.length) {
+      res.set('Cache-Control', 'private, no-store');
+      if (!dedicated || !req.secure || !scopedAuth.routes.enabledFor(req)
+        || (req.get('Origin') && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
+      if (cookies.length !== 1) return res.sendStatus(401);
+      const station = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
+      if (!station || station.kind !== 'device' || station.householdId !== householdId) return res.sendStatus(401);
+      if (req.user || req.authIdentity) return res.sendStatus(403);
+      const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
+        && g.resource.type === 'app' && g.resource.id === id);
+      const activity = /^\/(piano|fitness|school)\/activity(?:\/seat)?$/.exec(req.path)?.[1];
+      if (activity && req.method === 'POST') {
+        const canRecord = device => device?.kind === 'device' && device.id === station.id
+          && device.householdId === householdId && ['room.view', 'activity.record'].every(action =>
+            device.grants.some(g => g.action === action && g.scope === 'resource'
+              && g.resource.type === 'app' && g.resource.id === activity));
+        if (!activitySeats || req.get('Origin') !== stationOrigin || !canRecord(station)) return res.sendStatus(403);
+        req.screen = { id: station.id, householdId, appId: activity, activity: true };
+        if (req.path.endsWith('/seat')) {
+          try {
+            const seatId = activitySeats.issueRoomSeat?.({
+              hostId: householdId, stationId: station.id, activityId: activity,
+            }, req.body);
+            return seatId ? res.json({ seatId }) : res.sendStatus(403);
+          } catch {
+            return res.sendStatus(503);
+          }
+        }
+        req.recordRoomActivity = async appId => {
+          if (!admittedStationRequest(req) || appId !== activity || !req.body
+              || Object.keys(req.body).some(key => !['seatId', 'eventId'].includes(key))) return res.sendStatus(403);
+          try {
+            const result = await activitySeats.recordActivity({ hostId: householdId, activityId: activity,
+              seatId: req.body.seatId, eventId: req.body.eventId }, req.screen, async () =>
+                canRecord(await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId)));
+            if (!result) return res.sendStatus(403);
+            return res.json({ groupReceipt: result.groupReceipt, heartRate: result.heartRate });
+          } catch {
+            return res.sendStatus(503);
+          }
+        };
+        return admit();
+      }
+      if (householdId === installationHousehold) {
+        if (granted('media') && ['GET', 'HEAD'].includes(req.method) && req.path.startsWith('/proxy/')) {
+          req.screen = { id: station.id, householdId, appId: 'media' };
+          req.currentMediaStation = async () => {
+            const latest = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
+            return latest?.id === station.id && latest.kind === 'device' && latest.householdId === householdId
+              && latest.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
+                && g.resource.type === 'app' && g.resource.id === 'media');
+          };
+          return admit();
+        }
+        const device = '/device/' + station.id;
+        const operation = req.method + ' ' + req.path;
+        const read = ['GET ' + device, 'GET ' + device + '/screen/override'].includes(operation);
+        const power = ['GET ' + device + '/screen/on', 'GET ' + device + '/screen/off'].includes(operation);
+        const release = operation === 'DELETE ' + device + '/screen/override';
+        // The WebView omits Origin on same-origin GETs. Fetch Metadata distinguishes
+        // the legacy screen power fetch from cross-site images and navigations.
+        const sameOrigin = req.get('Origin') === stationOrigin || (power && req.get('Sec-Fetch-Site') === 'same-origin');
+        if (granted('piano') && (read || ((power || release) && sameOrigin))) {
+          req.screen = { id: station.id, householdId, appId: 'piano', pianoDevice: true };
+          return admit();
+        }
+        if (granted('party-games') && /^GET \/gaming\/environments\/party-games\/(profile|catalog)$/.test(operation)) {
+          req.screen = { id: station.id, householdId, appId: 'party-games' };
+          return admit();
+        }
+        if (['GET /supervision/bootstrap', 'GET /supervision/access'].includes(operation)
+            || (operation === 'POST /supervision/consumer-ack' && sameOrigin)) {
+          req.screen = { id: station.id, householdId, stationCredential: station.credentialId };
+          return admit();
+        }
+      }
+      if (req.method !== 'GET') return res.sendStatus(403);
+      // Screen files are installation-bound. Publish only a deliberately shared layout.
+      if (householdId === installationHousehold && req.path === '/screens/' + station.id
+          && station.grants.some(g => g.scope === 'resource' && g.action === 'room.view'
+            && g.resource.type === 'screen' && g.resource.id === station.id)) {
+        req.screen = { id: station.id, householdId, sharedLayout: true };
+        return admit();
+      }
+      const match = /^\/screens\/([\w-]+)\/apps\/([\w-]+)$/.exec(req.path);
+      const appId = req.path === '/piano/display-config' ? 'piano' : match?.[2];
+      if (!appId || (match && match[1] !== station.id)
+          || !granted(appId)) return res.sendStatus(403);
+      req.screen = { id: station.id, householdId, appId };
+      return admit();
+    }
+
+    if (!scopedAuth.routes.enabledFor(req)) return next();
+    const prefix = req.path.split('/')[1].toLowerCase();
+    if (!['camera', 'home', 'home-automation', 'home-dashboard', 'screens', 'piano'].includes(prefix)) return next();
+    res.set('Cache-Control', 'private, no-store');
+    const identity = req.authIdentity;
+    if (!identity?.session || identity.actor?.kind !== 'account') return res.sendStatus(401);
+    if (householdId !== installationHousehold || identity.householdId !== householdId) return res.sendStatus(403);
+    for (const data of [req.query, req.body]) {
+      if ([data?.hid, data?.household, data?.householdId, data?.homeId]
+        .some(id => id !== undefined && id !== householdId)) return res.sendStatus(403);
+    }
+    // Some legacy GET paths operate equipment. Only known data paths
+    // share the home.read grant with the dashboard.
+    const home = ['home', 'home-automation'].includes(prefix);
+    const readOnly = /^\/(?:home|home-automation)\/(?:entropy|weather|status|ha\/state\/[^/]+)\/?$/i.test(req.path);
+    const control = !['GET', 'HEAD'].includes(req.method) || (home && !readOnly);
+    if (control && (!req.secure || req.get('Origin') !== 'https://' + req.get('Host'))) return res.sendStatus(403);
+    const domain = prefix.startsWith('home') ? 'home' : prefix;
+    try {
+      return await scopedAuth.accessService.runAuthorized({
+        ctx: { ...identity, surface: 'browser' },
+        action: domain + (control ? '.control' : '.read'),
+        resource: { type: 'app', id: domain, householdId },
+        revalidate: () => scopedAuth.routes.isCurrent(identity) && !!scopedAuth.sessionStore.resolve({
+          householdId, accountId: identity.actor.id, sid: identity.session.id,
+        }),
+      }, () => { req.roomAdmission = domain + (control ? '.control' : '.read'); return admit(); });
+    } catch (error) {
+      return res.sendStatus(accessErrorStatus(error) ?? 503);
+    }
+  };
+}

@@ -100,11 +100,6 @@ public final class NfcTapCapability implements Capability {
     }
 
     private String inboxToken() {
-        try {
-            String t = core.shell().inboxToken();
-            return t == null ? "" : t;
-        } catch (LinkageError olderShell) {
-            return "";
-        }
+        return Backend.phoneCredential(core);
     }
 }

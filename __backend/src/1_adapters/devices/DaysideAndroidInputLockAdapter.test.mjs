@@ -68,3 +68,23 @@ describe('Portal input lock selection at startup', () => {
     expect(httpClient.post).not.toHaveBeenCalled();
   });
 });
+
+it('activates an existing Portal input lock after live enrollment', async () => {
+  let stored, snapshot;
+  const configService = {
+    getDeviceConfig: () => ({content_control: {provider:'dayside-android', host:'portal.test', auth_ref:'android'}}),
+    getHouseholdAuth: () => snapshot,
+    refreshHouseholdAuth: vi.fn(async () => { snapshot = stored; }),
+  };
+  const httpClient = {
+    get: vi.fn(), delete: vi.fn(),
+    post: vi.fn(async () => ({data:{ok:true,inputReady:true,inputLocked:true,revision:1}})),
+  };
+  const actuator = createPortalInputLock({configService, deviceId:'portal', householdId:'test', httpClient, logger:{}});
+  await expect(actuator.stop({commandRevision:1})).rejects.toMatchObject({contacted:false});
+  expect(httpClient.post).not.toHaveBeenCalled();
+  stored = {portal:{controlToken:'control',recoveryToken:'recovery'}};
+  await expect(actuator.stop({commandRevision:1})).resolves.toMatchObject({ok:true});
+  expect(configService.refreshHouseholdAuth).toHaveBeenCalledWith('android', 'test');
+  expect(httpClient.post.mock.calls[0][2].headers['X-Dayside-Token']).toBe('control');
+});

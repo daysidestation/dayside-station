@@ -20,7 +20,7 @@ export function createTriageRouter({ resolvePolicy, defaultUsername, isKnownUser
 
   router.use((req, res, next) => {
     const requested = typeof req.query?.username === 'string' && req.query.username ? req.query.username : null;
-    const username = requested || req.user?.sub || (typeof defaultUsername === 'function' ? defaultUsername() : defaultUsername);
+    const username = req.personal?.storageKey || requested || req.user?.sub || (typeof defaultUsername === 'function' ? defaultUsername() : defaultUsername);
     if (!username || !isKnownUser?.(username)) {
       logger?.warn?.('triage.user.unknown', { username: username ?? null });
       return res.status(404).json({ error: `Unknown user: ${username}` });

@@ -54,6 +54,9 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 // A screen id as the ledger and the screen registry write it (mediaHouse.mjs has the same).
 const CARRY_ON_SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
+class QueueDenied extends Error {}
+const queueGuard = req => req.checkQueue ? [req.checkQueue] : [];
+
 function serializeMediaQueue(queue) {
   return {
     position: queue.position,
@@ -91,6 +94,27 @@ export function createMediaRouter(config) {
 
   const router = express.Router();
 
+  router.use(async (req, res, next) => {
+    if (!req.authorizePlayback) return next();
+    res.set('Cache-Control', 'private, no-store');
+    const queue = /^\/queue(?:\/|$)/i.test(req.path);
+    const operation = queue ? 'queue' : ['GET', 'HEAD'].includes(req.method) ? 'history' : 'progress';
+    const grant = await req.authorizePlayback(req.path, operation);
+    if (!grant.ok || (req.query.household && req.query.household !== grant.ownerId)) return res.sendStatus(403);
+    req.playbackOwner = grant.ownerId;
+    if (queue) {
+      // A write to the shared queue casts to the household regardless of
+      // caller-supplied provenance. Check the resulting snapshot before save.
+      const operation = ['PUT', 'POST'].includes(req.method) && !/\/advance\/?$/i.test(req.path) ? 'cast' : 'resume';
+      req.checkQueue = async snapshot => {
+        for (const item of snapshot.items) {
+          if (!(await req.authorizePlayback(item?.contentId, operation)).ok) throw new QueueDenied();
+        }
+      };
+    }
+    return next();
+  });
+
   // ── Internal helpers ───────────────────────────────────────────
 
   /**
@@ -99,7 +123,7 @@ export function createMediaRouter(config) {
    * @returns {string|undefined}
    */
   function resolveHid(req) {
-    return req.query.household || undefined;
+    return req.playbackOwner || req.query.household || undefined;
   }
 
   /**
@@ -147,6 +171,7 @@ export function createMediaRouter(config) {
   router.get('/queue', asyncHandler(async (req, res) => {
     const hid = resolveHid(req);
     const queue = await mediaQueueService.load(hid);
+    await req.checkQueue?.(queue);
     res.json(serializeMediaQueue(queue));
   }));
 
@@ -156,7 +181,7 @@ export function createMediaRouter(config) {
     const hid = resolveHid(req);
     const { items, position, shuffle, repeat, volume, mutationId } = req.body;
     const queue = createMediaQueue({ items, position, shuffle, repeat, volume });
-    await mediaQueueService.replace(queue, hid);
+    await mediaQueueService.replace(queue, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -171,8 +196,9 @@ export function createMediaRouter(config) {
       return res.status(400).json({ error: 'items must be an array' });
     }
 
-    const added = await mediaQueueService.addItems(items, placement || 'end', hid);
+    const added = await mediaQueueService.addItems(items, placement || 'end', hid, ...queueGuard(req));
     const queue = await mediaQueueService.load(hid);
+    await req.checkQueue?.(queue);
     broadcast(queue, mutationId);
     res.json({ added, queue: serializeMediaQueue(queue) });
   }));
@@ -183,7 +209,7 @@ export function createMediaRouter(config) {
     const hid = resolveHid(req);
     const { queueId } = req.params;
     const mutationId = req.body?.mutationId || req.query.mutationId;
-    const queue = await mediaQueueService.removeItem(queueId, hid);
+    const queue = await mediaQueueService.removeItem(queueId, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -193,7 +219,7 @@ export function createMediaRouter(config) {
   router.patch('/queue/items/reorder', asyncHandler(async (req, res) => {
     const hid = resolveHid(req);
     const { queueId, toIndex, mutationId } = req.body;
-    const queue = await mediaQueueService.reorder(queueId, toIndex, hid);
+    const queue = await mediaQueueService.reorder(queueId, toIndex, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -210,7 +236,7 @@ export function createMediaRouter(config) {
       return res.status(400).json({ error: 'step must be an integer' });
     }
 
-    const queue = await mediaQueueService.advance(step, { auto }, hid);
+    const queue = await mediaQueueService.advance(step, { auto }, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -227,7 +253,7 @@ export function createMediaRouter(config) {
       return res.status(400).json({ error: 'position must be a non-negative integer' });
     }
 
-    const queue = await mediaQueueService.setPosition(position, hid);
+    const queue = await mediaQueueService.setPosition(position, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -244,7 +270,7 @@ export function createMediaRouter(config) {
     if (repeat !== undefined) state.repeat = repeat;
     if (volume !== undefined) state.volume = volume;
 
-    const queue = await mediaQueueService.updateState(state, hid);
+    const queue = await mediaQueueService.updateState(state, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -254,7 +280,7 @@ export function createMediaRouter(config) {
   router.delete('/queue', asyncHandler(async (req, res) => {
     const hid = resolveHid(req);
     const mutationId = req.body?.mutationId || req.query.mutationId;
-    const queue = await mediaQueueService.clear(hid);
+    const queue = await mediaQueueService.clear(hid, ...queueGuard(req));
     broadcast(queue, mutationId);
     res.json(serializeMediaQueue(queue));
   }));
@@ -434,6 +460,10 @@ export function createMediaRouter(config) {
     res.json(await householdMediaMemory.markWatched(contentId, watched));
   }));
 
+  router.use((error, req, res, next) => {
+    if (error instanceof QueueDenied) return res.sendStatus(403);
+    return next(error);
+  });
   return router;
 }
 

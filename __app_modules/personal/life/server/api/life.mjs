@@ -12,7 +12,11 @@ export default function createLifeRouter(config) {
   const users = createUsernameResolver({ lifeApi: config.lifeApi });
 
   // Resolve + validate the requesting user before anything else
-  router.use(users.middleware);
+  router.use((req, res, next) => {
+    if (!req.personal) return users.middleware(req, res, next);
+    req.lifeUsername = req.personal.storageKey;
+    next();
+  });
 
   // Request logging middleware for all life routes
   router.use((req, res, next) => {
@@ -39,6 +43,7 @@ export default function createLifeRouter(config) {
   // No username param, so the identity middleware resolves the default user
   // (always valid) and lets this through.
   router.get('/users', (req, res) => {
+    if (req.personal) return res.json({ users: [config.lifeApi.user(req.lifeUsername)] });
     res.json({ users: config.lifeApi.roster() });
   });
 

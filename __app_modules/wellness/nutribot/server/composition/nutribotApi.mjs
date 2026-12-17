@@ -10,6 +10,7 @@ import { createNutritionWebDependencies } from "../../../health/server/compositi
 import { WebNutribotAdapter } from "../adapters/WebNutribotAdapter.mjs";
 import { NutribotInputRouter } from "../application/services/NutribotInputRouter.mjs";
 import { LegacyNutribotInputRouter } from "../adapters/LegacyNutribotInputRouter.mjs";
+import { createMealRoute, createSponsoredMeals } from '../adapters/TelegramNutribotIdentity.mjs';
 import { TelegramWebhookParser } from '#adapters/telegram/TelegramWebhookParser.mjs';
 import { createBotWebhookHandler } from '#adapters/telegram/createBotWebhookHandler.mjs';
 import { createNutribotRouter } from "../api/routers/nutribot.mjs";
@@ -69,6 +70,9 @@ export function createNutribotApiRouter(config) {
         botName: 'nutribot',
         botId,
         parser: webhookParser,
+        secretToken: config.secretToken,
+        mealRoute: config.sponsoredMeals && createMealRoute({ runtime: config.sponsoredMeals.runtime, configService, userIdentityService }),
+        sponsoredMeals: config.sponsoredMeals && createSponsoredMeals({ ...config.sponsoredMeals, configService: config.configService }),
         inputRouter,
         gateway,
         logger,

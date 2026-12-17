@@ -1,9 +1,40 @@
-import { YamlAccessCutoverStore } from '#adapters/auth/YamlAccessCutoverStore.mjs';
+import { installedBuild } from '#adapters/auth/InstalledBuild.mjs';
+import { selectPolicy, verifiedRelease } from '#apps/auth/AccessCutover.mjs';
+import { readRelease, YamlAccessCutoverStore } from '#adapters/auth/YamlAccessCutoverStore.mjs';
 
 const closed = () => Object.assign(new Error('This access surface is closed'), { status: 503, code: 'access_surface_unavailable' });
 const stale = () => Object.assign(new Error('Access surface revision changed'), { status: 409, code: 'stale_revision' });
 
-export function createBrowserCutover({ dataService, householdExists, configuredMode, logger, installationHousehold }) {
+export function legacyCredentialHousehold(ids, iam) {
+  const hasScopedSessions = Object.values(iam?.households ?? {}).some(config => config?.sessions === 'scoped');
+  if (ids.length === 1 && iam?.release_revision === undefined && !hasScopedSessions) return ids[0];
+  return undefined;
+}
+
+export function createInstallationRollout({ ids, iam, dataService, runningBuild }) {
+  const scopedHouseholds = ids.filter(id => iam?.households?.[id]?.sessions === 'scoped');
+  const revision = iam?.release_revision;
+  const required = ids.length !== 1 || revision !== undefined;
+  if (required && revision && runningBuild === undefined) {
+    try { runningBuild = installedBuild(); } catch { runningBuild = null; }
+  }
+  function current() {
+    if (!revision || !ids.length || scopedHouseholds.length !== ids.length) return {};
+    try {
+      const snapshot = readRelease(dataService.system, revision);
+      const control = dataService.system.readStrictEntry('auth/iam-rollout');
+      if (control.found) return { enabled: control.value.enabled, revision, snapshot, runningBuild };
+    } catch { /* Keep diagnostics available when the release is unreadable. */ }
+    return {};
+  }
+  return {
+    required, scopedHouseholds,
+    available: () => !required || verifiedRelease(current()),
+    selectPolicy: required ? ({ operation }) => selectPolicy({ ...current(), operation }) : null,
+  };
+}
+
+export function createBrowserCutover({ dataService, householdExists, configuredMode, logger, rollout, installationHousehold }) {
   const store = new YamlAccessCutoverStore({ dataService });
   function state(householdId, surfaceId) {
     if (!householdExists(householdId)) return {};
@@ -17,6 +48,7 @@ export function createBrowserCutover({ dataService, householdExists, configuredM
   }
 
   return {
+    selectPolicy: rollout?.selectPolicy,
     requiresFactor(householdId, surfaceId) {
       const entry = state(householdId, surfaceId);
       if (entry.mode === 'closed') throw closed();

@@ -20,7 +20,7 @@ export class EventBusBiometricGateway {
     const requestId = this.#idFn();
     return new Promise((resolve) => {
       const timer = this.#setTimer(() => this.#settle(requestId, timeoutResult), timeoutMs);
-      this.#pending.set(requestId, { resolve, timer, onProgress });
+      this.#pending.set(requestId, { resolve, timer, onProgress, challenge: payload.challenge });
       this.#eventBus.broadcast(topic, { requestId, ...payload });
     });
   }
@@ -30,6 +30,13 @@ export class EventBusBiometricGateway {
   }
   #handle(message) {
     const requestId = message?.requestId; if (typeof requestId !== 'string') return;
+    if (this.#pending.get(requestId)?.challenge) {
+      if (message.topic !== TOPICS.unlockResult) return;
+      // The caller authenticates the signed payload against the pinned reader key.
+      this.#settle(requestId, { requestId, matched: message.matched === true, userId: message.userId,
+        uuid: message.uuid, signature: message.signature });
+      return;
+    }
     if (message.topic === TOPICS.unlockResult) {
       this.#settle(requestId, { matched: !!message.matched, userId: message.userId });
     } else if (message.topic === TOPICS.enrollProgress) {
@@ -45,8 +52,8 @@ export class EventBusBiometricGateway {
         : { success: false, error: message.error || 'quality-failed' });
     }
   }
-  requestUnlock(lockName, candidateUuids, { timeoutMs } = {}) {
-    return this.#request(TOPICS.unlockRequest, { lockName, candidateUuids },
+  requestUnlock(lockName, candidateUuids, { timeoutMs, challenge } = {}) {
+    return this.#request(TOPICS.unlockRequest, { lockName, candidateUuids, ...(challenge ? { challenge } : {}) },
       Number.isFinite(timeoutMs) ? timeoutMs : this.#timeouts.unlockTimeoutMs, { matched: false, reason: 'timeout' });
   }
   requestEnroll({ finger, username, clientToken }) {

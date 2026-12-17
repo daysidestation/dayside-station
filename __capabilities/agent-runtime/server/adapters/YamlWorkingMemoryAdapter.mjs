@@ -1,3 +1,4 @@
+import { delegatedMemory } from '../application/framework/buildAgentRuntime.mjs';
 // __backend/src/1_adapters/agents/YamlWorkingMemoryAdapter.mjs
 
 import { IWorkingMemoryRecordStore } from "../application/ports/IWorkingMemoryRecordStore.mjs";
@@ -16,7 +17,8 @@ export class YamlWorkingMemoryAdapter extends IWorkingMemoryRecordStore {
   }
 
   async loadRecord(agentId, userId) {
-    const relativePath = `agents/${agentId}/working-memory`;
+    const { partition } = delegatedMemory(userId);
+    const relativePath = partition ? `agents/${agentId}/jobs/${partition}/working-memory` : `agents/${agentId}/working-memory`;
     const data = this.#dataService.user.read(relativePath, userId);
 
     if (!data) {
@@ -33,7 +35,8 @@ export class YamlWorkingMemoryAdapter extends IWorkingMemoryRecordStore {
   }
 
   async saveRecord(agentId, userId, data) {
-    const relativePath = `agents/${agentId}/working-memory`;
+    const { partition } = delegatedMemory(userId);
+    const relativePath = partition ? `agents/${agentId}/jobs/${partition}/working-memory` : `agents/${agentId}/working-memory`;
 
     this.#dataService.user.write(relativePath, data, userId);
 

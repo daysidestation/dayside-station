@@ -9,6 +9,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args
 describe('AnnotationPanel', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('ds_token', 'header.' + btoa(JSON.stringify({ hid: 'home', sub: 'sam', aid: 'a', sid: 's', exp: 4102444800 })) + '.signature');
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     const notes = [{ id: 'note-1', itemId: 'one', note: 'Remember', quote: 'Quoted', color: 'yellow', updatedAt: '2026-08-24T12:00:00.000Z' }];
     apiMock.mockReset().mockImplementation(async (path, data, method) => {
@@ -384,8 +385,8 @@ describe('AnnotationPanel', () => {
   test('reconciles a peer replay completed before the storage notification arrives', async () => {
     render(<AnnotationPanel item={{ id: 'one' }} />);
     await screen.findByText('Remember');
-    const key = 'feed:annotation-queue:household';
-    localStorage.setItem('feed:annotation-cache:household', JSON.stringify([{ id: 'note-1', itemId: 'one', note: 'Already replayed' }]));
+    const key = 'feed:annotation-queue:v2:["home","sam"]';
+    localStorage.setItem('feed:annotation-cache:v2:["home","sam"]', JSON.stringify([{ id: 'note-1', itemId: 'one', note: 'Already replayed' }]));
     localStorage.setItem(key, '[]');
     apiMock.mockRejectedValue(new TypeError('Failed to fetch'));
     const event = new Event('storage');
@@ -400,15 +401,15 @@ describe('AnnotationPanel', () => {
     let rejectWrite;
     apiMock.mockImplementationOnce(() => new Promise((_, reject) => { rejectWrite = reject; }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    localStorage.setItem('ds_token', 'header.' + btoa(JSON.stringify({ sub: 'next' })) + '.signature');
+    localStorage.setItem('ds_token', 'header.' + btoa(JSON.stringify({ hid: 'home', sub: 'next', aid: 'b', sid: 't', exp: 4102444800 })) + '.signature');
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     apiMock.mockRejectedValue(new TypeError('Failed to fetch'));
     panel.rerender(<AnnotationPanel item={{ id: 'one' }} />);
     await act(async () => rejectWrite(new TypeError('Failed to fetch')));
     await screen.findByRole('textbox', { name: 'Add a note' });
     expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
-    expect(localStorage.getItem('feed:annotation-queue:next')).toBeNull();
-    expect(localStorage.getItem('feed:annotation-queue:household')).toBeNull();
+    expect(localStorage.getItem('feed:annotation-queue:v2:["home","next"]')).toBeNull();
+    expect(localStorage.getItem('feed:annotation-queue:v2:["home","sam"]')).toBeNull();
   });
 
   test.each([true, false])('retries a late failure once if a reconnect was observed (%s)', async reconnects => {
@@ -431,7 +432,7 @@ describe('AnnotationPanel', () => {
     }
     await act(async () => rejectPost(new TypeError('Failed to fetch')));
     expect(writes).toEqual(reconnects ? ['POST', 'POST'] : ['POST']);
-    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:household'))).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:v2:["home","sam"]'))).toHaveLength(1);
   });
 
   test('orders an edit made while its offline creation is replaying', async () => {
@@ -482,6 +483,6 @@ describe('AnnotationPanel', () => {
 
     expect(await screen.findByText('1 note change waiting to sync.')).toBeInTheDocument();
     expect(screen.getByText('Offline thought')).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:household'))).toMatchObject([{ method: 'POST', data: { itemId: 'one', note: 'Offline thought' } }]);
+    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:v2:["home","sam"]'))).toMatchObject([{ method: 'POST', data: { itemId: 'one', note: 'Offline thought' } }]);
   });
 });

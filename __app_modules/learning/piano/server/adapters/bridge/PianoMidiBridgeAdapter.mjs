@@ -48,7 +48,7 @@ export class PianoMidiBridgeAdapter extends IPianoMidiBridge {
     this.#ws = null;
     this.#stopped = false;
     this.#onNoteOn = null;
-    this.#headers = { ...headers };
+    this.#headers = headers;
     this.#now = now;
     this.#onRelayFailed = typeof onRelayFailed === 'function' ? onRelayFailed : null;
   }
@@ -71,7 +71,7 @@ export class PianoMidiBridgeAdapter extends IPianoMidiBridge {
     let ws;
     try {
       ws = Object.keys(this.#headers).length
-        ? new this.#WebSocketImpl(this.#bridgeUrl, { headers: this.#headers })
+        ? new this.#WebSocketImpl(this.#bridgeUrl, { headers: { ...this.#headers } })
         : new this.#WebSocketImpl(this.#bridgeUrl);
     } catch (err) {
       this.#logger.warn?.('piano-midi-wake.ws.error', { error: String(err?.message ?? err) });
@@ -117,7 +117,7 @@ export class PianoMidiBridgeAdapter extends IPianoMidiBridge {
     const value = deadlineMs > this.#now() ? Math.min(Math.ceil(deadlineMs / 1000), SUPPRESS_MAX_SEC) : 0;
     try {
       const response = await this.#fetchImpl(`${httpBase}/settings`, {
-        method: 'POST',
+        redirect: 'error', method: 'POST',
         headers: { ...this.#headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: SUPPRESS_SETTING, value }),
         signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),

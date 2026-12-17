@@ -976,7 +976,13 @@ export class WebSocketEventBus {
   }
 
   #scopedInput(client, message) {
-    if (!this.#live(client) || message?.type !== 'bus_command') return;
+    if (!this.#live(client)) return;
+    if (message?.topic === 'media:command') {
+      void this.#socketAccess.publish(client.identity, message, () => this.#live(client))
+        .catch(() => this.#logger.warn?.('eventbus.media.denied'));
+      return;
+    }
+    if (message?.type !== 'bus_command') return;
     const { action } = message;
     const topics = message.topics ?? [message.topic];
     if (!Array.isArray(topics)) return;
@@ -996,13 +1002,18 @@ export class WebSocketEventBus {
   async broadcastScoped(frame) {
     if (!this.#socketAccess || !this.#socketAccess.accepts(frame?.topic)) return 0;
     const { topic, payload, householdId } = frame;
+    let revision;
+    try { revision = this.#socketAccess.revisionFor(householdId); } catch { return 0; }
+    if (revision == null) return 0;
     const wire = JSON.stringify({ timestamp: nowTs(), ...payload, topic, householdId });
     let sent = 0;
     for (const client of this.#clients.values()) {
       if (client.identity?.householdId !== householdId || !client.meta.subscriptions.has(topic) || !this.#live(client)) continue;
       try {
-        if (!await this.#socketAccess.deliver(client.identity, frame)) continue;
-        if (!this.#live(client) || !client.meta.subscriptions.has(topic)) continue;
+        const allowed = await this.#socketAccess.deliver(client.identity, frame, revision);
+        if (frame.sourceCurrent && !await frame.sourceCurrent()) continue;
+        if (!this.#live(client) || !allowed || revision !== this.#socketAccess.revisionFor(householdId)) continue;
+        if (!client.meta.subscriptions.has(topic)) continue;
         client.ws.send(wire);
         sent++;
       } catch { /* No delivery without a current positive access decision. */ }

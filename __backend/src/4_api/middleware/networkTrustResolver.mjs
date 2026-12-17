@@ -16,15 +16,15 @@ function isPrivateIp(ip) {
   return PRIVATE_IP_PATTERNS.some(pattern => pattern.test(ip));
 }
 
-export function networkTrustResolver({ householdRoles, scopedSessions = null }) {
+export function networkTrustResolver({ householdRoles, scopedSessions = null, requireIsolation = false }) {
   return (req, res, next) => {
     // A scoped installation can serve legacy households too. Never infer a
     // person or screen from a proxy address on either side of that boundary.
     // Legacy household members can still sign in with their own cookie.
-    if (scopedSessions) {
+    if (scopedSessions || requireIsolation) {
       req.roles = [];
       req.isLocal = false;
-      if (!scopedSessions.boundFor(req)) return res.status(404).json({ code: 'unknown_household' });
+      if (scopedSessions && !scopedSessions.boundFor(req)) return res.status(404).json({ code: 'unknown_household' });
       return next();
     }
 

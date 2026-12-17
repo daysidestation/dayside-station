@@ -31,9 +31,11 @@ const configDir = path.join(dataDir, 'system', 'config');
 const { hydrateProcessEnvFromConfigs } = await import('#system/logging/config.mjs');
 const { initConfigService, configService } = await import('#system/config/index.mjs');
 const { createSecretsProvider } = await import('#adapters/secrets/createSecretsProvider.mjs');
+const { configureLegacyCliCredentials } = await import('#composition/secrets/openSecrets.mjs');
 
 hydrateProcessEnvFromConfigs(configDir);
 await initConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
+configureLegacyCliCredentials(configService);
 
 const { ABSEbookFeedAdapter } = await import("../server/adapters/sources/ABSEbookFeedAdapter.mjs");
 const { AudiobookshelfClient } = await import("../../../../__capabilities/content-catalog/server/adapters/providers/readable/audiobookshelf/AudiobookshelfClient.mjs");

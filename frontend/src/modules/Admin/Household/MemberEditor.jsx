@@ -66,6 +66,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [inviteUrl, setInviteUrl] = useState(null);
+  const [recipientCode, setRecipientCode] = useState(null);
   const [inviteLoading, setInviteLoading] = useState(false);
 
   const dirty = JSON.stringify(profile) !== JSON.stringify(original);
@@ -77,10 +78,12 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
   const handleGenerateInvite = useCallback(async () => {
     setInviteLoading(true);
     setInviteUrl(null);
+    setRecipientCode(null);
     try {
       const result = await generateInvite(username);
       const fullUrl = `${window.location.origin}${result.inviteUrl}`;
       setInviteUrl(fullUrl);
+      setRecipientCode(result.recipientCode);
     } catch (err) {
       setError(err.message || 'Failed to generate invite link');
     } finally {
@@ -454,7 +457,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
               <Stack gap="sm">
                 <Text size="sm" c="dimmed">
                   Generate a one-time invite link for this user to set their password.
-                  This will reset any existing password.
+                  Existing accounts must confirm their current password.
                 </Text>
                 <Button
                   variant="light"
@@ -464,6 +467,14 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
                 >
                   Generate Invite Link
                 </Button>
+                {recipientCode && (
+                  <TextInput
+                    label="Recipient code"
+                    description="Give the recipient this code in person. Send the link separately. It expires in 15 minutes."
+                    value={recipientCode}
+                    readOnly
+                  />
+                )}
                 {inviteUrl && (
                   <Group gap="xs" align="flex-end">
                     <TextInput

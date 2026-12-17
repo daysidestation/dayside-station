@@ -15,6 +15,7 @@ import ConfigIndex from '../modules/Admin/Config/ConfigIndex.jsx';
 import ConfigFileEditor from '../modules/Admin/Config/ConfigFileEditor.jsx';
 import SchedulerIndex from '../modules/Admin/Scheduler/SchedulerIndex.jsx';
 import JobDetail from '../modules/Admin/Scheduler/JobDetail.jsx';
+import AccessSettings from '../modules/Admin/Household/AccessSettings.jsx';
 import MembersIndex from '../modules/Admin/Household/MembersIndex.jsx';
 import MemberEditor from '../modules/Admin/Household/MemberEditor.jsx';
 import DevicesIndex from '../modules/Admin/Household/DevicesIndex.jsx';
@@ -100,6 +101,7 @@ function AdminApp() {
               <Route path="apps/:appId" element={<AppConfigEditor />} />
 
               {/* Household */}
+              <Route path="household/access" element={<AccessSettings />} />
               <Route path="household/members" element={<MembersIndex />} />
               <Route path="household/members/:username" element={<MemberEditor />} />
               <Route path="household/sessions" element={<SessionsIndex />} />

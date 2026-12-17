@@ -1,3 +1,4 @@
+import { captureRelease, hasInventoryOwner } from './releaseInventory.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { LogStoreRequestObservationSource } from '#adapters/auth/LogStoreRequestObservationSource.mjs';
 import { readAccessInventoryEvidence } from '#adapters/auth/ReadOnlyAccessInventoryEvidence.mjs';
@@ -48,4 +49,13 @@ export function createAccessInventory({ configService, logStoreUrl, fetchImpl, e
     registrationSource, observationSource,
     requiredActivities: ['school', 'workout', 'piano', 'film', 'phone-share'],
   });
+}
+
+export function captureInstalledRelease({ build, runtime, observed }) {
+  const opaque = [...runtime.opaque];
+  if (!observed.coverage.complete) opaque.push({ channel: 'observations' });
+  for (const caller of [...observed.unknown, ...observed.callers.filter(row => !hasInventoryOwner(row.provisioningOwner))]) {
+    opaque.push({ channel: caller.kind, surfaceId: caller.householdId, operation: caller.id });
+  }
+  return captureRelease({ build, mounted: runtime.mounted, registrations: runtime.registrations, opaque });
 }

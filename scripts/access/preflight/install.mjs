@@ -1,0 +1,81 @@
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { hashPassword } from '#system/auth/password.mjs';
+
+export async function install(root) {
+  for (const port of [23113, 23114, 23115, 23116]) {
+    const listener = createServer().listen(port, '127.0.0.1');
+    await once(listener, 'listening');
+    await new Promise(resolve => listener.close(resolve));
+  }
+  const base = join(root, 'base');
+  const data = join(base, 'data');
+  const privateDir = join(root, 'private');
+  mkdirSync(privateDir, { mode: 0o700 });
+  mkdirSync(join(base, 'media'), { recursive: true });
+  cpSync('__docs/configuration/starter/data', data, { recursive: true });
+  cpSync(join(data, 'household'), join(data, 'household-east'), { recursive: true });
+  cpSync(join(data, 'users/admin'), join(data, 'users/east'), { recursive: true });
+  const east = join(data, 'household-east/household.yml');
+  writeFileSync(east, readFileSync(east, 'utf8').replaceAll('admin', 'east'));
+  for (const household of ['household', 'household-east']) {
+    const hardware = join(data, household, 'hardware');
+    mkdirSync(hardware);
+    // Same declared devices on both rosters. Neither header is an authority.
+    writeFileSync(join(hardware, 'devices.yml'), 'devices:\n  den: {type: screen}\n  piano: {type: screen}\n');
+  }
+  for (const user of ['admin', 'east']) {
+    const dir = join(data, 'users', user);
+    const profile = join(dir, 'profile.yml');
+    const text = readFileSync(profile, 'utf8');
+    writeFileSync(profile, (user === 'admin' ? text : text.replace(/^username: admin/m, 'username: east')
+      .replace(/^household_id: default/m, 'household_id: east')) + '\ntype: owner\nbirthyear: 1980\n');
+    mkdirSync(join(dir, 'account'));
+    writeFileSync(join(dir, 'account/login.yml'), 'password_hash: ' + await hashPassword(randomBytes(32).toString('hex')) + '\n');
+  }
+  const config = join(data, 'system/config');
+  appendFileSync(join(config, 'system.yml'), '\napp:\n  port: 23113\n');
+  writeFileSync(join(config, 'domains.yml'), 'domain_mapping:\n  default.test: default\n  east.test: east\n');
+  writeFileSync(join(config, 'auth.yml'), JSON.stringify({
+    jwt: { secret: randomBytes(32).toString('hex'), issuer: 'dayside-station', expiry: '1h', algorithm: 'HS256' },
+    iam: { households: { default: { sessions: 'scoped' }, east: { sessions: 'scoped' } } },
+  }));
+  const key = name => {
+    const path = join(privateDir, name);
+    writeFileSync(path, 'v1_' + randomBytes(32).toString('base64url'), { mode: 0o600 });
+    return path;
+  };
+  return {
+    PATH: process.env.PATH, HOME: root, TMPDIR: root, NODE_ENV: 'test',
+    DAYSIDE_BASE_PATH: base, DAYSIDE_DATA_PATH: data, DAYSIDE_LOCAL_OPERATOR_ENABLED: '1',
+    DAYSIDE_OPERATOR_URL: 'http://127.0.0.1:23115', DAYSIDE_OPERATOR_KEY_FILE: key('operator'),
+    DAYSIDE_RECOVERY_KEY_FILE: key('recovery'), DAYSIDE_LOGSTORE: 'http://127.0.0.1:23116',
+    DAYSIDE_ACCESS_EVIDENCE: join(privateDir, 'observations.json'),
+    ...(existsSync('frontend/dist/index.html') && { DAYSIDE_TEST_MOUNT_FRONTEND: '1' }),
+  };
+}
+
+export async function withBackend(env, cli, run) {
+  const server = spawn('python3', ['scripts/access/preflight/isolate.py', './scripts/access/preflight/bind.cjs'], {
+    env, stdio: 'ignore',
+  });
+  const closed = new Promise(resolve => server.once('close', resolve));
+  try {
+    for (let i = 0; i < 120; i++) {
+      if (server.exitCode !== null || server.signalCode) throw new Error('Synthetic boot failed');
+      const report = cli('preflight');
+      if (report.exit === 0) return await run(report.value);
+      await delay(1000);
+    }
+    throw new Error('Synthetic boot timed out');
+  } finally {
+    server.kill();
+    if (!await Promise.race([closed.then(() => true), delay(3000, false, { ref: false })])) server.kill('SIGKILL');
+    await closed;
+  }
+}

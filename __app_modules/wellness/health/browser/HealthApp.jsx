@@ -42,15 +42,15 @@ function tabForPath(pathname) {
 // Start reading the disk cache while the bundle is still evaluating.
 hydrateHealthCache();
 
-// Restore the disk cache before the first read, so a reopened page paints its
-// last-seen data on the first frame (healthCache.js).
+// Restore before the first read, but only show snapshots after confirming
+// the current account with the server.
 const HealthApp = () => (useHealthCacheHydrated() ? <HealthGate />
   : <AppThemeProvider pack="health"><LoadingState label="Health" /></AppThemeProvider>);
 
 const HealthGate = () => {
   const context = useApiResource(HEALTH_CONTEXT_PATH, { swr: true });
   const confirmedContext = !context.revalidating && !context.loading && !context.error ? context.data : null;
-  const [, setClaimedUserId] = useState(null);
+  const [claimedUserId, setClaimedUserId] = useState(null);
   useEffect(() => {
     if (!confirmedContext?.userId) return;
     claimHealthCacheOwner(confirmedContext);
@@ -59,7 +59,7 @@ const HealthGate = () => {
   // The server named someone other than whose snapshots the cache holds: do
   // not mount their shell on the other person's data; the claim above clears it.
   const heldByOther = healthCacheHeldByOther(context.data?.userId);
-  const canShowShell = Boolean(context.data?.userId) && !heldByOther;
+  const canShowShell = Boolean(claimedUserId) && claimedUserId === context.data?.userId && !heldByOther;
   const { regionProps, retry } = useRetryRegion(context.reload, !canShowShell && (context.loading || context.revalidating));
   return (
     <section aria-label="Health" {...regionProps}>

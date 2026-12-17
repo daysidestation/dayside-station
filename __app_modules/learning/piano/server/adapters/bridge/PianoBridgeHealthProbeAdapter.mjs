@@ -26,7 +26,7 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
     this.#baseUrl = bridgeUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
     this.#fetchImpl = fetchImpl;
     this.#timeoutMs = timeoutMs;
-    this.#headers = { ...headers };
+    this.#headers = headers;
   }
 
   async readHealth() {
@@ -59,8 +59,8 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
 
   async #getJson(path) {
     const res = await this.#fetchImpl(`${this.#baseUrl}${path}`, {
-      method: 'GET',
-      headers: this.#headers,
+      redirect: 'error', method: 'GET',
+      headers: { ...this.#headers },
       signal: AbortSignal.timeout(this.#timeoutMs),
     });
     if (res?.status === 401) throw Object.assign(new Error('unauthorized'), { unauthorized: true });

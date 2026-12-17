@@ -44,9 +44,11 @@ export async function readIdentityOperator(env, fetch) {
   const origin = localOrigin(env.DAYSIDE_OPERATOR_URL);
   const key = await readPrivateKey(env.DAYSIDE_OPERATOR_KEY_FILE, [env.DAYSIDE_DATA_PATH, env.DAYSIDE_BASE_PATH]);
   return async function request(operation, body) {
+    const emergency = operation === 'recover-owner' || operation === 'recover-factor';
+    const offline = emergency && await readPrivateKey(env.DAYSIDE_RECOVERY_KEY_FILE, [env.DAYSIDE_DATA_PATH, env.DAYSIDE_BASE_PATH]);
     const response = await fetch(`${origin}/${operation}`, {
       method: body === null ? 'GET' : 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
-      headers: { 'X-Dayside-Operator-Key': key, ...(body !== null && { 'Content-Type': 'application/json' }) },
+      headers: { ...(offline && { 'X-Dayside-Recovery-Key': offline }), 'X-Dayside-Operator-Key': key, ...(body !== null && { 'Content-Type': 'application/json' }) },
       ...(body !== null && { body: JSON.stringify(body) }),
     });
     const result = await response.json().catch(() => null);

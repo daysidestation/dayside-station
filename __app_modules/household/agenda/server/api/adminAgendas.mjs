@@ -16,8 +16,7 @@ export function createAdminAgendasRouter({householdId,planning,program,logger,da
   const environment={dataRoot:dataRoot==='shadow'?'shadow':'household'};
   router.get('/_environment',handler(logger,async(req,res)=>{viewerFor(req,householdId,true);res.json(environment);}));
   // The planner's edits are series commands; the program's own commands are refused (planner_series).
-  installSeriesCommandRoutes({router,householdId,commands:seriesCommands,logger});
-  installProgramRoutes({router,householdId,program,logger});
+  installProgramRoutes({router,householdId,program,logger,seriesCommands});
   const route=fn=>handler(logger,async(req,res)=>{
     const viewer=viewerFor(req,householdId,true);
     await fn(req,res,installed(planning),viewer);
@@ -126,7 +125,7 @@ function plannerSeries() {
   return Object.assign(new Error('The planner now plans the series: reload the planner'), { code: 'planner_series' });
 }
 
-function installProgramRoutes({ router, householdId, program, logger }) {
+function installProgramRoutes({ router, householdId, program, logger, seriesCommands }) {
   const route = (fn) => programHandler(logger, async (req, res) => {
     const viewer = viewerFor(req, householdId, true);
     const scope = { householdId, seriesId: req.params.seriesId };
@@ -146,13 +145,14 @@ function installProgramRoutes({ router, householdId, program, logger }) {
   }));
 
   // The program's own commands, their undo and its meeting-day change: the planner sends series commands now.
-  router.post('/:seriesId/commands', route(async ({ req }) => {
-    commandList(req.body);
-    throw plannerSeries();
-  }));
-  router.post('/:seriesId/commands/:opId/undo', route(async () => {
-    throw plannerSeries();
-  }));
+  installSeriesCommandRoutes({
+    router, householdId, commands: seriesCommands, logger,
+    refuseCommand: route(async ({ req }) => {
+      commandList(req.body);
+      throw plannerSeries();
+    }),
+    refuseUndo: route(async () => { throw plannerSeries(); }),
+  });
   router.put('/:seriesId/calendar', route(async () => {
     throw plannerSeries();
   }));

@@ -1,3 +1,4 @@
+import { hasInventoryOwner } from './releaseInventory.mjs';
 import { YamlAccessCutoverStore } from '#adapters/auth/YamlAccessCutoverStore.mjs';
 import { AccessCutover } from '#apps/auth/AccessCutover.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
@@ -21,7 +22,7 @@ function evidenceFor(dataService, householdId) {
   return value;
 }
 
-export function createInstalledBrowserCutover({ dataService, configService, scopedAuth, inventory, checkCoverage, sourceIdentity,
+export function createInstalledBrowserCutover({ dataService, configService, scopedAuth, inventory, releaseBuild, checkCoverage, sourceIdentity,
   clock = Date.now, householdActive = () => true, credentialReady = () => false, runtimeHostMapped,
   factorReady = () => false, surfaceReady = () => true, recordAccessEvent }) {
   const multiHousehold = configService.getAllHouseholdIds().length > 1;
@@ -39,6 +40,9 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     'auto-household': { decisions, choices, rehearsals: ['browser-owner', 'auto-household'], affected: ['auto-household'] },
     'media-playback': { decisions, choices, rehearsals: ['browser-owner', 'media-playback'], affected: ['media-playback'] },
   };
+  if (releaseBuild !== undefined) {
+    for (const surface of Object.values(surfaces)) surface.rehearsals.push('release-inventory');
+  }
   function scopedFacts(householdId, surfaceId, evidence) {
     const roster = scopedAuth?.memberships.read(householdId);
     const members = roster?.members ?? [];
@@ -46,6 +50,10 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     const build = sourceIdentity();
     const sourceDigest = build?.source === 'baked-build-metadata' && /^[a-f0-9]{40}$/.test(build.commit ?? '') ? build.metadataSha256 : null;
     const rehearsals = { ...evidence.rehearsals };
+    const release = rehearsals['release-inventory'];
+    if (!releaseBuild || release?.exitCode !== 0 || release.build !== releaseBuild || release.sourceCheckExitCode !== 0) {
+      delete rehearsals['release-inventory'];
+    }
     const { factorRehearsal } = surfaces[surfaceId];
     if (factorRehearsal && evidence.decisions?.['second-factor']?.choice === 'required'
         && !factorReady({ householdId, surfaceId, rehearsal: rehearsals[factorRehearsal], sourceDigest, runtimeHostMapped })) {
@@ -72,9 +80,15 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
       },
     };
   }
-  const observations = inventory && { report: interval => inventory.report(interval).catch(() => ({
-    coverage: { complete: false }, devices: [], callers: [], unknown: [], hosts: [],
-  })) };
+  const observations = inventory && {
+    async report(interval) {
+      const report = await inventory.report(interval).catch(() => ({
+        coverage: { complete: false }, devices: [], callers: [], unknown: [], hosts: [],
+      }));
+      if (!report.unknown.length && report.callers.every(row => hasInventoryOwner(row.provisioningOwner))) return report;
+      return { ...report, coverage: { ...report.coverage, complete: false } };
+    },
+  };
   async function readinessFor(householdId, surfaceId) {
     const evidence = evidenceFor(dataService, householdId);
     const facts = () => scopedFacts(householdId, surfaceId, evidence);
@@ -83,7 +97,8 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     const read = createInventoryCutoverReadiness({ inventory: observations, clock, scopedFacts: facts,
       requiresCredential: checks.requiresCredential, credentialReady: checks.hasCurrentCredential, runtimeHostMapped,
     });
-    return { ...await read(householdId, surfaceId), acceptanceSnapshot: JSON.stringify(evidence) };
+    const snapshot = await read(householdId, surfaceId);
+    return { ...snapshot, acceptanceSnapshot: JSON.stringify(evidence) };
   }
 
   return new AccessCutover({ store: new YamlAccessCutoverStore({ dataService }), clock, surfaces, recordAccessEvent,

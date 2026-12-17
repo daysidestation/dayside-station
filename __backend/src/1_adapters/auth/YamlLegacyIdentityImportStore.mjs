@@ -1,3 +1,6 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { deleteFileStrict, ensureDir } from '#system/utils/FileIO.mjs';
 import { createHash } from 'node:crypto';
 import { ILegacyIdentityImportStore } from '#apps/auth/ports/ILegacyIdentityImportStore.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
@@ -20,6 +23,25 @@ export class YamlLegacyIdentityImportStore extends ILegacyIdentityImportStore {
     this.data = dataService;
   }
 
+  // SQLite holds the writer lock across processes and releases it on process exit.
+  // No identity data is stored here. The YAML journal handles publication failures.
+  withPublicationLock(publish) {
+    const directory = this.data.system.resolveDir('auth');
+    ensureDir(directory);
+    const lock = new DatabaseSync(join(directory, 'identity-import-lock.sqlite'));
+    try {
+      try {
+        lock.exec('BEGIN IMMEDIATE');
+      } catch (cause) {
+        if (cause.errcode !== 5) throw cause; // SQLITE_BUSY
+        throw new InfrastructureError('Identity import in progress', { code: 'identity_import_busy', cause });
+      }
+      return publish();
+    } finally {
+      lock.close();
+    }
+  }
+
   read() {
     try {
       const entry = this.data.system.readStrictEntry(path);
@@ -38,6 +60,23 @@ export class YamlLegacyIdentityImportStore extends ILegacyIdentityImportStore {
     if (!this.data.system.writeAtomic(path, progress)) {
       throw new InfrastructureError('Identity import progress could not be saved', { code: 'store_unreadable' });
     }
+  }
+
+  // Only remove files this attempt created, and never overwrite a subsequent edit.
+  rollback({ rosters, credentials, before, progress }) {
+    const remove = (scope, key, expected, id) => {
+      const entry = scope.readStrictEntry(key, id);
+      if (!entry.found) return;
+      if (this.digest(entry.value) !== this.digest(expected)) throw new Error('Import rollback target changed');
+      deleteFileStrict(scope.resolvePath(key, id), { durable: true });
+    };
+    if (!rosters.every(row => isAccessIdentifier(row.householdId))
+        || !credentials.every(row => isAccessIdentifier(row.accountId))) throw new Error('Invalid rollback scope');
+    if (this.digest(this.read()) !== this.digest(progress)) throw new Error('Import progress changed');
+    for (const roster of rosters) remove(this.data.household, 'auth/memberships', roster, roster.householdId);
+    for (const account of credentials) remove(this.data.system, `auth/accounts/${account.accountId}.yml`, account);
+    if (before) this.write(before);
+    else remove(this.data.system, path, progress);
   }
 
   backup(householdId, before) {

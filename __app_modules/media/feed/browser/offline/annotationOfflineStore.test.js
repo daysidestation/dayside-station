@@ -8,7 +8,10 @@ import {
 } from "./annotationOfflineStore.js";
 
 describe('annotationOfflineStore', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('ds_token', 'header.' + btoa(JSON.stringify({ hid: 'home', sub: 'sam', aid: 'a', sid: 's', exp: 4102444800 })) + '.signature');
+  });
 
   test('scopes cached notes to an item', () => {
     cacheAnnotations('one', [{ id: 'a', itemId: 'one', note: 'First', updatedAt: '2026-08-24T10:00:00Z' }]);
@@ -84,7 +87,7 @@ describe('annotationOfflineStore', () => {
   });
 
   test('rejects a full or unreadable queue without replacing its contents', () => {
-    const key = 'feed:annotation-queue:household';
+    const key = 'feed:annotation-queue:v2:["home","sam"]';
     for (const raw of [JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ queueId: String(i) }))), 'corrupt']) {
       localStorage.setItem(key, raw);
       expect(() => queueAnnotationMutation({ queueId: 'new' })).toThrow();
@@ -93,7 +96,7 @@ describe('annotationOfflineStore', () => {
   });
 
   test('retains the canonical acknowledgement until the submitting account returns', async () => {
-    const switchTo = owner => localStorage.setItem('ds_token', 'header.' + btoa(JSON.stringify({ sub: owner })) + '.signature');
+    const switchTo = owner => localStorage.setItem('ds_token', 'header.' + btoa(JSON.stringify({ hid: 'home', aid: 'a', sid: 's', exp: 4102444800, sub: owner })) + '.signature');
     switchTo('first');
     const prior = { id: 'note', itemId: 'story', note: 'Original' };
     const saved = { ...prior, note: 'Server revision' };
@@ -113,17 +116,17 @@ describe('annotationOfflineStore', () => {
   });
 
   test('does not write a completed replay into a different account queue', async () => {
-    const tokenFor = username => `header.${btoa(JSON.stringify({ sub: username })).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')}.signature`;
+    const tokenFor = username => `header.${btoa(JSON.stringify({ hid: 'home', aid: 'a', sid: 's', exp: 4102444800, sub: username })).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')}.signature`;
     localStorage.setItem('ds_token', tokenFor('alice'));
     queueAnnotationMutation({ queueId: 'alice-note', method: 'POST', path: '/annotations', data: { note: 'Alice' } });
-    localStorage.setItem('feed:annotation-queue:bob', JSON.stringify([{ queueId: 'bob-note', method: 'POST', path: '/annotations', data: { note: 'Bob' } }]));
+    localStorage.setItem('feed:annotation-queue:v2:["home","bob"]', JSON.stringify([{ queueId: 'bob-note', method: 'POST', path: '/annotations', data: { note: 'Bob' } }]));
     let release;
     const replay = flushAnnotationMutations(() => new Promise(resolve => { release = resolve; }));
     localStorage.setItem('ds_token', tokenFor('bob'));
     release({});
 
     expect(await replay).toBe(0);
-    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:alice'))).toHaveLength(1);
-    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:bob'))).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:v2:["home","alice"]'))).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('feed:annotation-queue:v2:["home","bob"]'))).toHaveLength(1);
   });
 });

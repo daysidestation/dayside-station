@@ -41,8 +41,12 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
     const grants = value.grants.map(row => {
       const grant = new Grant(row);
       const action = this.catalog.action(grant.action);
-      if (!action || seen.has(grant.id) || (householdId === null) !== (action.scope === 'system')
-          || (grant.scope === 'system') !== (action.scope === 'system')) throw invalid();
+      const installationLimit = householdId === null && grant.mandatory && grant.scope === 'system';
+      if (!action || seen.has(grant.id)) throw invalid();
+      // System actions have no household membership against which to resolve these selectors.
+      if (action.scope === 'system' && ['age', 'group', 'person'].includes(grant.grantee.kind)) throw invalid();
+      if (!installationLimit && ((householdId === null) !== (action.scope === 'system')
+          || (grant.scope === 'system') !== (action.scope === 'system'))) throw invalid();
       seen.add(grant.id);
       return grant;
     });
@@ -55,6 +59,14 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
       throw new ValidationError('Invalid policy assignments', { code, details: errors });
     }
     return immutable(snapshot);
+  }
+
+  readForDecision(householdId) {
+    const policy = this.read(householdId);
+    if (householdId === null) return policy;
+    const installation = this.read(null);
+    return immutable({ ...policy, installationRevision: installation.revision,
+      installationLimits: installation.grants.filter(row => row.mandatory) });
   }
 
   read(householdId) {

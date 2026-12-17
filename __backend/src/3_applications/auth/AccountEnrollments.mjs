@@ -4,6 +4,7 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 
 const lifetime = 48 * 3_600_000;
+const codeLifetime = 15 * 60_000;
 const eligible = member => member?.active && member.ageClass === 'adult' && isAccessIdentifier(member.accountId);
 const invalid = () => new ApplicationError('Enrollment is unavailable', { code: 'invalid_invite' });
 const refused = () => new ApplicationError('The account cannot be enrolled', { code: 'forbidden' });
@@ -11,8 +12,8 @@ const refused = () => new ApplicationError('The account cannot be enrolled', { c
 export class AccountEnrollments {
   #serialized = Promise.resolve();
 
-  constructor({ accounts, memberships, store, authentication, clock, id, operator = null, revokeAccountSessions = null }) {
-    Object.assign(this, { accounts, memberships, store, authentication, clock, id, operator, revokeAccountSessions });
+  constructor({ accounts, memberships, store, authentication, clock, id, operator = null, isInstallationOwner = () => false, verifyRecipient = null, revokeAccountSessions = null }) {
+    Object.assign(this, { accounts, memberships, store, authentication, clock, id, operator, isInstallationOwner, verifyRecipient, revokeAccountSessions });
   }
 
   #run(operation) {
@@ -34,26 +35,32 @@ export class AccountEnrollments {
       && (!member.roles.some(role => role === 'owner' || role === 'admin') || actor.roles.includes('owner'));
   }
 
-  issueInvite({ householdId, loginName, invitedBy }) {
+  issueInvite({ householdId, loginName, invitedBy, channel = 'password' }) {
     return this.#run(async () => {
       const member = this.memberships.forLogin(householdId, loginName);
       if (!member) throw new EntityNotFoundError('Membership', 'unresolved');
-      if (!eligible(member)) throw refused();
+      if (!eligible(member) || !['password', 'telegram'].includes(channel)) throw refused();
+      if (channel === 'telegram' && (!this.verifyRecipient || member.roles.some(role => role !== 'member'))) throw refused();
       if (!this.#mayInvite(householdId, invitedBy, member)) throw refused();
       const id = this.id();
       const token = this.authentication.createInviteToken();
       const verifier = await this.authentication.hashSecret(token);
+      const firstPassword = channel === 'password' && !this.accounts.credentialFor(member.accountId)?.passwordDigest;
+      // Separate from the URL. The issuer hands this to the recipient in person.
+      const recipientCode = firstPassword ? this.authentication.createInviteToken().slice(0, 20) : null;
+      const codeVerifier = firstPassword ? await this.authentication.hashSecret(recipientCode) : null;
       const current = this.#member(householdId, member.accountId, member.personId);
       if (!this.#mayInvite(householdId, invitedBy, current)) throw refused();
       const now = this.clock();
+      const expiresAt = now + (firstPassword ? codeLifetime : lifetime);
       const invites = this.store.read(householdId).filter(row => row.expiresAt > now).map(row => (
         row.personId === member.personId && row.status === 'pending' ? { ...row, status: 'cancelled' } : row
       ));
       this.store.write(householdId, [...invites, {
-        id, verifier, issuedAt: now, expiresAt: now + lifetime, status: 'pending',
-        accountId: member.accountId, personId: member.personId, invitedBy,
+        id, verifier, channel, codeVerifier, attempts: 0, issuedAt: now, expiresAt, status: 'pending',
+        accountId: member.accountId, personId: member.personId, membershipRevision: current.revision, invitedBy,
       }]);
-      return { secret: `${id}.${token}`, inviteId: id, expiresAt: now + lifetime };
+      return { secret: `${id}.${token}`, inviteId: id, expiresAt, recipientCode };
     });
   }
 
@@ -74,7 +81,7 @@ export class AccountEnrollments {
     try {
       const { row } = await this.#readInvite(householdId, secret);
       const member = this.#member(householdId, row.accountId, row.personId);
-      return { username: member.alias, householdId };
+      return { username: member.alias, householdId, requiresCode: !!row.codeVerifier };
     } catch (error) {
       if (['invalid_invite', 'invite_consumed', 'forbidden'].includes(error.code)) return null;
       throw error;
@@ -90,7 +97,7 @@ export class AccountEnrollments {
     });
   }
 
-  async #establish(member, password, enrollmentId, existingPassword, allowExisting) {
+  async #establish(member, password, enrollmentId, existingPassword, allowExisting, invitation) {
     const { accountId, householdId, personId } = member;
     const previous = this.accounts.credentialFor(accountId);
     if (previous?.passwordDigest) {
@@ -102,8 +109,10 @@ export class AccountEnrollments {
       if (this.accounts.credentialFor(accountId)?.revision !== previous.revision) throw refused();
       return this.#sessionInput(current, previous);
     }
+    if (invitation) await this.#verifyFirstPassword(member, previous, invitation);
     const passwordDigest = await this.authentication.hashSecret(password);
     const current = this.#member(householdId, accountId, personId);
+    if (invitation) this.#pending(householdId, invitation.row);
     const credential = this.accounts.replaceCredential(accountId, previous?.revision ?? 0, { passwordDigest, enrollmentId });
     return this.#sessionInput(current, credential);
   }
@@ -111,13 +120,13 @@ export class AccountEnrollments {
   #sessionInput(member, credential) {
     return {
       username: member.alias, accountId: member.accountId, personId: member.personId,
-      householdId: member.householdId, credentialRevision: credential.revision,
+      householdId: member.householdId, membershipRevision: member.revision, credentialRevision: credential.revision,
     };
   }
 
   #recoveryMembership({ householdId, personId, accountId }, proof) {
     const owner = this.#member(householdId, accountId, personId);
-    if (!owner.roles.includes('owner') || owner.revision !== proof.membershipRevision || owner.accountId !== proof.accountId) throw refused();
+    if (!this.isInstallationOwner(owner) || owner.revision !== proof.membershipRevision || owner.accountId !== proof.accountId) throw refused();
     return owner;
   }
 
@@ -139,17 +148,88 @@ export class AccountEnrollments {
     }
     currentOwner();
     await this.revokeAccountSessions(accountId);
-    const owner = currentOwner();
+    currentOwner();
     if (this.accounts.credentialFor(accountId)?.revision !== credential.revision) throw refused();
-    return this.#sessionInput(owner, credential);
+    return { repairOnly: true, accountId, credentialRevision: credential.revision };
   }
 
-  acceptInvite({ householdId, secret, password, existingPassword }) {
+  #pending(householdId, row) {
+    const invites = this.store.read(householdId);
+    const current = invites.find(invite => invite.id === row.id);
+    if (current?.status !== 'pending' || current.verifier !== row.verifier || current.expiresAt <= this.clock()
+        || current.accountId !== row.accountId || current.personId !== row.personId) throw invalid();
+    const member = this.#member(householdId, row.accountId, row.personId);
+    if ((row.membershipRevision !== undefined && row.membershipRevision !== member.revision)
+        || !this.#mayInvite(householdId, row.invitedBy, member)) throw refused();
+    return { member, invites };
+  }
+
+  #consume(householdId, row) {
+    const { invites } = this.#pending(householdId, row);
+    this.store.write(householdId, invites.map(invite => invite.id === row.id ? { ...invite, status: 'consumed' } : invite));
+  }
+
+  acceptLinkedInvite({ householdId, secret }, subject) {
     return this.#run(async () => {
-      const { row, invites } = await this.#readInvite(householdId, secret);
-      const member = this.#member(householdId, row.accountId, row.personId);
-      const user = await this.#establish(member, password, row.id, existingPassword, true);
-      this.store.write(householdId, invites.map(invite => invite.id === row.id ? { ...invite, status: 'consumed' } : invite));
+      // Installation invitations for ordinary members without a local admin.
+      // The first credential is the durable consumption marker.
+      if (typeof secret === 'string' && /^[a-f0-9]{64}$/.test(secret)) {
+        const recipient = await this.verifyRecipient?.(subject, secret);
+        if (recipient?.provider !== 'telegram' || !recipient.issuer || !recipient.subject
+            || recipient.householdId !== householdId || !recipient.enrollmentId
+            || !Number.isSafeInteger(recipient.inviteExpiresAt) || recipient.inviteExpiresAt <= this.clock()
+            || recipient.inviteExpiresAt > this.clock() + lifetime) throw invalid();
+        const member = this.#member(householdId, recipient.accountId, recipient.personId);
+        if (member.roles.length !== 1 || member.roles[0] !== 'member'
+            || this.accounts.credentialFor(member.accountId)) throw refused();
+        this.accounts.replaceCredential(member.accountId, 0, { passwordDigest: null, enrollmentId: recipient.enrollmentId });
+        return member.accountId;
+      }
+      const { row } = await this.#readInvite(householdId, secret);
+      const { member } = this.#pending(householdId, row);
+      if (row.channel !== 'telegram') throw refused();
+      // The adapter authenticates the transport and resolves exactly one link
+      // by provider, bot and stable sender ID, independently of the invite.
+      const recipient = await this.verifyRecipient?.(subject);
+      if (recipient?.provider !== 'telegram' || !recipient.issuer || !recipient.subject
+          || recipient.householdId !== householdId || row.personId !== recipient.personId || row.accountId !== recipient.accountId
+          || member.roles.some(role => role !== 'member')) throw refused();
+      this.#pending(householdId, row);
+      const previous = this.accounts.credentialFor(row.accountId);
+      if (!previous?.passwordDigest && !previous?.enrollmentId) {
+        this.accounts.replaceCredential(row.accountId, previous?.revision ?? 0, { passwordDigest: null, enrollmentId: recipient.enrollmentId ?? row.id });
+      }
+      this.#consume(householdId, row);
+      return row.accountId;
+    });
+  }
+
+  async #verifyFirstPassword(member, previous, { row, recipientCode, subject }) {
+    const { householdId } = member;
+    if (!row.codeVerifier || !Number.isInteger(row.attempts) || row.attempts < 0 || row.attempts >= 5
+        || typeof recipientCode !== 'string' || !recipientCode || recipientCode.length > 20) throw refused();
+    if (!await this.authentication.verifySecret(recipientCode, row.codeVerifier)) {
+      const { invites } = this.#pending(householdId, row);
+      this.store.write(householdId, invites.map(entry => entry.id === row.id
+        ? { ...entry, attempts: entry.attempts + 1 } : entry));
+      throw refused();
+    }
+    if (previous?.enrollmentId) {
+      if (subject == null) throw refused();
+      const linked = await this.verifyRecipient?.(subject);
+      if (linked?.provider !== 'telegram' || !linked.issuer || !linked.subject
+          || linked.householdId !== householdId || linked.personId !== member.personId
+          || linked.accountId !== member.accountId) throw refused();
+    }
+  }
+
+  acceptInvite({ householdId, secret, password, existingPassword, recipientCode, subject }) {
+    return this.#run(async () => {
+      const { row } = await this.#readInvite(householdId, secret);
+      const { member } = this.#pending(householdId, row);
+      if ((row.channel ?? 'password') !== 'password') throw refused();
+      const user = await this.#establish(member, password, row.id, existingPassword, true, { row, recipientCode, subject });
+      this.#consume(householdId, row);
       return user;
     });
   }
@@ -158,10 +238,10 @@ export class AccountEnrollments {
     if (!this.operator) throw new InfrastructureError('Owner enrollment unavailable', { code: 'policy_adapter_unavailable' });
     return this.#run(async () => {
       const member = this.memberships.forLogin(householdId, loginName);
-      if (!eligible(member) || !member.roles.includes('owner')) throw refused();
+      if (!eligible(member)) throw refused();
       return this.operator.consumeBootstrap({ householdId, personId: member.personId, secret }, (enrollmentId, proof) => {
         if (proof?.kind === 'recovery') return this.#recover(member, password, enrollmentId, proof);
-        if (proof) throw refused();
+        if (proof || !member.roles.includes('owner')) throw refused();
         return this.#establish(member, password, enrollmentId, null, false);
       });
     });

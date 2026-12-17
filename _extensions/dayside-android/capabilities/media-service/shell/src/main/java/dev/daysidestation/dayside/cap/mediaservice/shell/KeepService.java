@@ -6,8 +6,8 @@ import android.content.Intent;
 
 import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadManager;
-import androidx.media3.exoplayer.offline.DownloadService;
-import androidx.media3.exoplayer.scheduler.Scheduler;
+import dev.daysidestation.dayside.api.MediaPartition;
+
 
 import java.util.List;
 
@@ -18,7 +18,7 @@ import java.util.List;
  * whose job starts a foreground service from the background (refused on Android 12+).
  * Not exported: only this app starts it (the notification's actions included).
  */
-public final class KeepService extends DownloadService {
+public final class KeepService extends android.app.Service {
     /**
      * The running-download card's own channel ("Downloading"), apart from dayside_downloads (the keep and undo
      * notices): a foreground service's card must show while it runs, so its channel is never one of the switchable
@@ -32,26 +32,49 @@ public final class KeepService extends DownloadService {
     private volatile boolean foreground;
     private final Runnable liveChanged = this::updateNotification;
 
-    public KeepService() {
-        super(NOTIFICATION_ID, DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL, CHANNEL, R.string.dayside_downloads_running_channel, 0);
+    private static final String PAUSE = "dev.daysidestation.dayside.keep.PAUSE";
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private String binding;
+    private final Runnable tick = this::maintain;
+
+    static Intent intent(android.content.Context context, String owner) {
+        return new Intent(context, KeepService.class).setData(android.net.Uri.parse("dayside-keep:owner" + owner));
+    }
+
+    @Override public android.os.IBinder onBind(Intent ignored) { return null; }
+
+    private void maintain() {
+        if (!MediaPartition.active() || !MediaPartition.suffix().equals(binding)) { stopSelf(); return; }
+        DownloadManager manager = KeepStore.get(this).manager;
+        if (manager.isIdle()) {
+            KeepScheduler scheduler = new KeepScheduler(this);
+            if (manager.isWaitingForRequirements()) scheduler.schedule(manager.getRequirements(), "", "");
+            else scheduler.cancel();
+            stopSelf();
+            return;
+        }
+        updateNotification();
+        main.postDelayed(tick, 1000);
     }
 
     @Override public void onCreate() {
         super.onCreate();
+        getSystemService(android.app.NotificationManager.class).createNotificationChannel(
+                new android.app.NotificationChannel(CHANNEL, getString(R.string.dayside_downloads_running_channel),
+                        android.app.NotificationManager.IMPORTANCE_LOW));
         dev.daysidestation.dayside.shellkit.LiveDownloads.listen(liveChanged);
     }
 
     @Override public void onDestroy() {
         dev.daysidestation.dayside.shellkit.LiveDownloads.unlisten(liveChanged);
         foreground = false;
+        main.removeCallbacks(tick);
         super.onDestroy();
     }
 
     /** Each second the keep store publishes live bytes (main thread): the notification shows them. Only while it is the foreground one. */
     private void updateNotification() {
-        // Nothing downloading: the foreground notification is going away. It is posted again only by Media3 (which sets the flag).
-        if (!dev.daysidestation.dayside.shellkit.LiveDownloads.any()) { foreground = false; return; }
-        if (!foreground) return;
+        if (!foreground || !MediaPartition.suffix().equals(binding)) return;
         try {
             DownloadManager m = KeepStore.get(this).manager;
             ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE))
@@ -59,12 +82,17 @@ public final class KeepService extends DownloadService {
         } catch (RuntimeException ignored) { }
     }
 
-    @Override protected DownloadManager getDownloadManager() { return KeepStore.get(this).manager; }
-
-    @Override protected Scheduler getScheduler() { return new KeepScheduler(this); }
-
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        String action = intent == null ? null : intent.getAction();
+        String owner = MediaPartition.suffix();
+        if (!MediaPartition.active() || intent == null || !intent(this, owner).getData().equals(intent.getData())) {
+            if (!owner.equals(binding)) stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        binding = owner;
+        DownloadManager manager = KeepStore.get(this).manager;
+        startForeground(NOTIFICATION_ID, getForegroundNotification(manager.getCurrentDownloads(), manager.getNotMetRequirements()));
+        String action = intent.getAction();
+        if (PAUSE.equals(action)) manager.pauseDownloads();
         if (KeepStore.ACTION_UNDO.equals(action)) {
             String cid = intent.getStringExtra("contentId");
             if (cid != null) KeepStore.get(this).action("undo", cid, "", null);
@@ -86,7 +114,9 @@ public final class KeepService extends DownloadService {
                 store.keep(mediaId, null);
             }
         }
-        return super.onStartCommand(intent, flags, startId);
+        main.removeCallbacks(tick);
+        main.postDelayed(tick, 1000);
+        return START_NOT_STICKY;
     }
 
     private void cancelUndo(String cid) {
@@ -102,7 +132,7 @@ public final class KeepService extends DownloadService {
         return line.isEmpty() ? otherwise : line;
     }
 
-    @Override protected Notification getForegroundNotification(List<Download> downloads, int notMetRequirements) {
+    private Notification getForegroundNotification(List<Download> downloads, int notMetRequirements) {
         foreground = true;
         int[] p = KeepStore.get(this).progressCached();
         // Android requires this notification while bytes move; for automatic keeps alone it says
@@ -111,9 +141,9 @@ public final class KeepService extends DownloadService {
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, DownloadsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags);
-        PendingIntent pause = PendingIntent.getService(this, 1, buildPauseDownloadsIntent(this, KeepService.class, true), flags);
+        PendingIntent pause = PendingIntent.getService(this, 1, intent(this, binding).setAction(PAUSE), flags);
         PendingIntent cancel = PendingIntent.getService(this, 2,
-                new Intent(this, KeepService.class).setAction(KeepStore.ACTION_CANCEL), flags);
+                intent(this, binding).setAction(KeepStore.ACTION_CANCEL), flags);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(dev.daysidestation.dayside.shellkit.R.drawable.ic_dayside_small)
                 .setContentTitle(title)
@@ -126,7 +156,7 @@ public final class KeepService extends DownloadService {
                 .addAction(new Notification.Action.Builder(null, "Cancel", cancel).build());
         // Only while an item's bytes have stopped: restarts the transfer (the same as Retry on its row).
         if (dev.daysidestation.dayside.shellkit.LiveDownloads.anyStalled()) {
-            PendingIntent again = PendingIntent.getService(this, 3, new Intent(this, KeepService.class).setAction(ACTION_TRY_AGAIN), flags);
+            PendingIntent again = PendingIntent.getService(this, 3, intent(this, binding).setAction(ACTION_TRY_AGAIN), flags);
             b.addAction(new Notification.Action.Builder(null, "Try again", again).build());
         }
         return b.build();

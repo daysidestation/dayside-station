@@ -9,7 +9,8 @@ export const PublicAuthContext = createContext(null);
  * `fallback` is drawn until the read settles (the page's boot surface). */
 export function SetupCheck({ children, fallback = null }) {
   const { pathname } = useLocation();
-  const bypass = pathname === '/setup' || pathname.startsWith('/invite/');
+  const setup = /^\/setup\/*$/i.test(pathname);
+  const bypass = /^\/invite\/[^/]+\/*$/i.test(pathname);
   const [released, setReleased] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -53,7 +54,9 @@ export function SetupCheck({ children, fallback = null }) {
   const current = result?.pathname === pathname ? result : null;
   const data = current?.data ?? null;
   if (!released && !bypass) return fallback;
-  if (!bypass && data?.needsSetup && !data.setupAdmin) return <Navigate to="/setup" replace />;
+  if (setup && !current) return fallback;
+  if (setup && (!data?.needsSetup || data.setupAdmin)) return <Navigate to="/" replace />;
+  if (!setup && !bypass && data?.needsSetup && !data.setupAdmin) return <Navigate to="/setup" replace />;
 
   return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, reload }}>
     {children}

@@ -153,12 +153,20 @@ function serializeWorkout(workout) {
   return record;
 }
 
-function serializeHealthMetric(metric) {
+async function includeNutrition(req) {
+  return !req.personal || (await req.canReadNutrition?.()) === true;
+}
+
+function withoutNutrition({ nutrition, protein, calorieBalance, ...health }) {
+  return health;
+}
+
+function serializeHealthMetric(metric, nutritionAllowed) {
   const summary = metric.getWorkoutSummary();
   return {
     date: metric.date,
     weight: metric.weight,
-    nutrition: metric.nutrition,
+    ...(nutritionAllowed ? { nutrition: metric.nutrition } : {}),
     steps: metric.steps,
     workouts: metric.workouts.map(serializeWorkout),
     summary: {
@@ -208,7 +216,7 @@ export function createHealthRouter(config) {
    * this safe to land ahead of anyone actually logging in.
    */
   const getDefaultUsername = (req = null) => (
-    req?.user?.sub || healthOperations.defaultUsername()
+    req?.personal?.storageKey || req?.user?.sub || healthOperations.defaultUsername()
   );
 
   /**
@@ -473,10 +481,11 @@ export function createHealthRouter(config) {
       recordCount: Object.keys(healthData).length
     });
 
+    const nutritionAllowed = await includeNutrition(req);
     res.json({
       message: 'Daily health data retrieved successfully',
       data: Object.fromEntries(
-        Object.entries(healthData).map(([date, metric]) => [date, serializeHealthMetric(metric)])
+        Object.entries(healthData).map(([date, metric]) => [date, serializeHealthMetric(metric, nutritionAllowed)])
       )
     });
   }));
@@ -492,6 +501,9 @@ export function createHealthRouter(config) {
   router.get('/longitudinal', asyncHandler(async (req, res) => {
     const username = getDefaultUsername(req);
     const result = await longitudinalService.aggregate(username);
+    if (!await includeNutrition(req)) {
+      return res.json({ ...result, daily: result.daily.map(withoutNutrition) });
+    }
     res.json(result);
   }));
 
@@ -515,7 +527,7 @@ export function createHealthRouter(config) {
 
     res.json({
       message: 'Health data retrieved successfully',
-      data: serializeHealthMetric(metric)
+      data: serializeHealthMetric(metric, await includeNutrition(req))
     });
   }));
 
@@ -536,11 +548,12 @@ export function createHealthRouter(config) {
     }
 
     const metrics = await healthService.getHealthForRange(username, start, end);
+    const nutritionAllowed = await includeNutrition(req);
 
     res.json({
       message: 'Health data retrieved successfully',
       data: Object.fromEntries(
-        Object.entries(metrics).map(([date, metric]) => [date, serializeHealthMetric(metric)])
+        Object.entries(metrics).map(([date, metric]) => [date, serializeHealthMetric(metric, nutritionAllowed)])
       ),
       range: { start, end }
     });
@@ -627,7 +640,7 @@ export function createHealthRouter(config) {
    * the UI shows an empty-state message.
    */
   router.get('/coaching/schema', asyncHandler(async (req, res) => {
-    const username = healthOperations.coachingUsername(req.query.username);
+    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username);
     if (!username) {
       return res.status(400).json({ error: 'username required' });
     }
@@ -658,7 +671,7 @@ export function createHealthRouter(config) {
    * SetDailyCoachingUseCase, which handles validation.
    */
   router.post('/coaching/:date', asyncHandler(async (req, res) => {
-    const username = healthOperations.coachingUsername(req.query.username);
+    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username);
     if (!username) {
       return res.status(400).json({ error: 'username required' });
     }
@@ -727,6 +740,11 @@ export function createHealthRouter(config) {
     logger.debug?.('health.dashboard.request', { userId });
 
     const dashboard = await dashboardService.execute(userId);
+    if (!await includeNutrition(req)) {
+      const history = Object.fromEntries(Object.entries(dashboard.history)
+        .map(([tier, metrics]) => [tier, metrics.map(withoutNutrition)]));
+      return res.json({ ...dashboard, today: withoutNutrition(dashboard.today), history });
+    }
     return res.json(dashboard);
   }));
 

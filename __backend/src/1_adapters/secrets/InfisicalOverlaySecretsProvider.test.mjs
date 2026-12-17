@@ -115,7 +115,8 @@ async function build({ env = ENV, fetch = fakeFetch(), systemConfig = SYSTEM_CON
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
   });
   await provider.initialize();
-  const config = new ConfigService({ system: { defaultHouseholdId: 'default' } }, new SecretsHandler(provider));
+  const config = new ConfigService({ system: { defaultHouseholdId: 'default' }, households: { default: {} } }, new SecretsHandler(provider));
+  config.setLegacyCredentialHousehold('default');
   return { provider, config, logger, calls, timers, fetch };
 }
 

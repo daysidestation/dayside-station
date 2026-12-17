@@ -86,7 +86,7 @@ public class BackendHttpTest {
     @Test public void aRedirectIsReturnedAndNotFollowed() throws Exception {
         // A request built for the backend must not be sent on, with its headers, to
         // wherever a response points.
-        Http.Reply r = new BackendHttp(() -> "fleet:phone").get(base + "/elsewhere");
+        Http.Reply r = new BackendHttp(() -> "fleet:phone").get(base + "/elsewhere", Collections.singletonMap("Authorization", "Bearer synthetic"));
         assertTrue(String.valueOf(r.status), r.status >= 300 && r.status < 400);
         assertFalse(r.ok());
     }

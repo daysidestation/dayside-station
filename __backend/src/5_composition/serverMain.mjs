@@ -240,6 +240,7 @@ export async function main() {
   const localOperator = configureLocalOperator({ env: process.env, syncedRoots: [baseDir, dataDir], uid: process.getuid?.(), logger });
   let operatorAuthority;
   let actionCatalog;
+  let routeBinding;
   let installedHttpSurfaces;
   const runtimeSurfaceReaders = new Map();
   const inspectSurfaces = () => inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
@@ -248,6 +249,7 @@ export async function main() {
     operatorEnrollment: localOperator && { ...localOperator.enrollment, inspectSurfaces,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
     },
+    registerHttpPolicy(binding) { routeBinding = binding; actionCatalog = binding.runtime.catalog; },
     registerOperatorAuthority(authority, catalog) {
       operatorAuthority = authority;
       actionCatalog = catalog;
@@ -259,12 +261,13 @@ export async function main() {
     configExists,
     accessObservation,
   });
-  const capture = localOperator ? await captureExpressAssembly({
+  const capture = await captureExpressAssembly({
+    policyRuntime: () => routeBinding,
     Router: express.Router, assemble, catalog: () => actionCatalog,
     // The HTTP edge currently accepts every method for these two literal paths.
     edgeOperations: ['/healthz', '/api/v1/health/live'].map(path => ({ method: '*', path })),
-  }) : null;
-  const app = capture?.result ?? await assemble();
+  });
+  const app = capture.result;
   if (capture) installedHttpSurfaces = { mounted: capture.mounted, opaque: capture.opaque, registrations: capture.registrations };
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');

@@ -41,7 +41,7 @@ describe('ConfigDeviceBlueprintFactory dayside-android provider', () => {
     expect(config).toEqual({
       host: 'kiosk.test',
       port: 8780,
-      token: TOKEN,
+      token: expect.any(Function),
       daysideHost: 'https://dayside.test',
     });
     expect(deps.httpClient).toBe(httpClient);
@@ -55,7 +55,7 @@ describe('ConfigDeviceBlueprintFactory dayside-android provider', () => {
 
     await factory.createBlueprint('piano-tablet', { content_control: content });
 
-    expect(factories.daysideAndroid.mock.calls[0][0].token).toBe('');
+    expect(factories.daysideAndroid.mock.calls[0][0].token.read()).toBe('');
     expect(logger.warn).toHaveBeenCalledWith('deviceFactory.noAuthToken', {
       auth_ref: 'dayside-android', deviceId: 'piano-tablet',
     });
@@ -70,8 +70,8 @@ describe('ConfigDeviceBlueprintFactory dayside-android provider', () => {
       volume: { provider: 'dayside-android', token: 'inline-volume-token' },
     });
 
-    expect(factories.daysideAndroid.mock.calls[0][0].token).toBe(TOKEN);
-    expect(factories.daysideAndroidVolume.mock.calls[0][0].token).toBe(TOKEN);
+    expect(factories.daysideAndroid.mock.calls[0][0].token.read()).toBe(TOKEN);
+    expect(factories.daysideAndroidVolume.mock.calls[0][0].token.read()).toBe(TOKEN);
     expect(logger.warn).toHaveBeenCalledWith('deviceFactory.inlineTokenIgnored', { deviceId: 'piano-tablet', block: 'content_control' });
     expect(logger.warn).toHaveBeenCalledWith('deviceFactory.inlineTokenIgnored', { deviceId: 'piano-tablet', block: 'volume' });
     expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/inline-(content|volume)-token/);
@@ -80,7 +80,7 @@ describe('ConfigDeviceBlueprintFactory dayside-android provider', () => {
   it('an inline token does not stand in for a missing auth entry', async () => {
     const { factory, factories } = build({ auth: {} });
     await factory.createBlueprint('piano-tablet', { content_control: { ...content, token: 'inline-content-token' } });
-    expect(factories.daysideAndroid.mock.calls[0][0].token).toBe('');
+    expect(factories.daysideAndroid.mock.calls[0][0].token.read()).toBe('');
   });
 
   it('hands an ADB fallback to the adapter for the camera probe', async () => {
@@ -113,7 +113,7 @@ describe('ConfigDeviceBlueprintFactory dayside-android provider', () => {
 
     expect(factories.daysideAndroidVolume).toHaveBeenCalledTimes(1);
     expect(factories.daysideAndroidVolume.mock.calls[0][0]).toEqual({
-      host: 'kiosk.test', port: 8780, token: TOKEN, stream: 3,
+      host: 'kiosk.test', port: 8780, token: expect.any(Function), stream: 3,
     });
     expect(blueprint.capabilities.volumeControl.made).toBe('daysideAndroidVolume');
     expect(blueprint.descriptor.volumeCap).toBe(60);

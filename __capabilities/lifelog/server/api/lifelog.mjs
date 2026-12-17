@@ -31,6 +31,13 @@ function isValidDate(dateStr) {
 export function createLifelogRouter(config) {
   const { aggregator, weightService } = config;
   const router = express.Router();
+  router.param('username', (req, res, next, value) => {
+    if (req.personal) {
+      if (![req.personal.personId, req.personal.storageKey].includes(value)) return res.sendStatus(403);
+      req.params.username = req.personal.storageKey;
+    }
+    next();
+  });
 
   /**
    * GET /api/lifelog/aggregate/:username/:date - Aggregate lifelog data by path params
@@ -73,7 +80,7 @@ export function createLifelogRouter(config) {
   router.get('/weight', async (req, res) => {
     try {
       // Get current user from session or use default
-      const { username, data: weightData } = weightService.read(req.user?.username || null);
+      const { username, data: weightData } = weightService.read(req.personal?.storageKey || req.user?.username || null);
       
       console.log('[lifelog] Weight request for user:', username);
       

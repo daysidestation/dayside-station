@@ -64,10 +64,14 @@ export function createHarvestRouter({ harvesterService, principalResolver, reque
     const requestId = requestIds.next();
     if (!harvesterService.has(serviceId)) return res.status(404).json({ ok: false,
       error: `Unknown harvester: ${serviceId}`, available: available(), requestId });
-    logger.info?.('harvest.request', { serviceId, username: username(req), requestId, method: req.method });
+    const owner = serviceId === 'shopping' ? req.scope?.personId : username(req);
+    if (serviceId === 'shopping' && (!owner || [req.query.user, req.body?.user].some(id => id !== undefined && id !== owner))) {
+      return res.status(403).json({ ok: false, error: 'Shopping requires the verified mailbox owner', requestId });
+    }
+    logger.info?.('harvest.request', { serviceId, username: owner, requestId, method: req.method });
     try {
       const timeoutMs = timeoutPolicy(serviceId);
-      const result = await deadline.run(harvesterService.harvest(serviceId, username(req), options), {
+      const result = await deadline.run(harvesterService.harvest(serviceId, owner, options), {
         timeoutMs, message: `Timeout: ${serviceId} exceeded ${timeoutMs}ms limit`,
       });
       const failure = harvesterService.describeFailure(result);

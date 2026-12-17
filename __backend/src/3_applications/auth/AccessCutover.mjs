@@ -117,3 +117,30 @@ export class AccessCutover {
     return { householdId, ...next };
   }
 }
+
+// The revision pins evaluator versions and supported operations, never mutable grants.
+function validOperations(ids) {
+  return Array.isArray(ids) && ids.length > 0 && ids.every(isAccessIdentifier) && new Set(ids).size === ids.length;
+}
+
+export function releaseSnapshot({ capture, baseline, candidate }) {
+  if (capture?.ready !== true || typeof capture.build !== 'string' || !digest.test(capture.build)
+      || !['missing', 'duplicates', 'opaque'].every(key => Array.isArray(capture[key]) && !capture[key].length)
+      || ![baseline, candidate].every(validOperations)) throw reject('cutover_not_ready');
+  return { schema: 'dayside-iam/v1', build: capture.build, baseline, candidate };
+}
+
+export function verifiedRelease({ enabled, revision, snapshot, runningBuild }) {
+  if (typeof enabled !== 'boolean' || !snapshot || snapshot.revision !== revision
+      || typeof revision !== 'string' || !digest.test(revision)
+      || snapshot.build !== runningBuild || typeof snapshot.build !== 'string' || !digest.test(snapshot.build)
+      || !validOperations(snapshot.baseline) || !validOperations(snapshot.candidate)
+      || snapshot.schema !== 'dayside-iam/v1') return false;
+  return true;
+}
+
+export function selectPolicy({ enabled, operation, revision, snapshot, runningBuild }) {
+  if (!verifiedRelease({ enabled, revision, snapshot, runningBuild })) return null;
+  const evaluator = enabled ? 'candidate' : 'baseline';
+  return snapshot[evaluator].includes(operation) ? { evaluator, revision } : null;
+}

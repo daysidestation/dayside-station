@@ -69,7 +69,7 @@ public final class CoreRuntime implements CoreContext {
         this.shell = shell;
         this.deviceId = deviceId;
         this.payloadVersion = payloadVersion;
-        this.auth = new Auth(shell.controlToken());
+        this.auth = Auth.live(shell);
         this.router = new Router(auth);
         this.components = new Components(shell);
         this.socket = new SocketHub(deviceId, status);

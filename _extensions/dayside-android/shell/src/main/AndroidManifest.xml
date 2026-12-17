@@ -29,6 +29,7 @@
          Backup: nothing is backed up or transferred to another device (the two rule
          files exclude every domain), on top of allowBackup="false". -->
     <application
+        android:name=".DaysideApplication"
         android:label="${appLabel}"
         android:usesCleartextTraffic="true"
         android:allowBackup="false"
@@ -36,6 +37,7 @@
         android:dataExtractionRules="@xml/dayside_data_extraction_rules"
         tools:targetApi="s">
 
+        <activity android:name=".ProvisionActivity" android:exported="true" android:permission="android.permission.DUMP" android:excludeFromRecents="true" />
         <activity android:name=".MainActivity" android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>

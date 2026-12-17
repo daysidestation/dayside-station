@@ -21,6 +21,16 @@ public class BackendTest {
     }
 
     private Backend backend() { return Backend.from(settings, "phone"); }
+    @Test public void phonePinRejectsCleartextAndChangedOrigins() {
+        Backend phone = Backend.from(settings, "phone", false, "https://home.example");
+        settings.set(Backend.BASE_URL, "https://home.example:443");
+        assertEquals("https://home.example/api", phone.url("/api"));
+        for (String bad : new String[]{"http://home.example","https://home.example.evil","https://home.example:8443"}) {
+            settings.set(Backend.BASE_URL, bad);
+            assertFalse(phone.configured());
+            message(() -> phone.url("/api"));
+        }
+    }
 
     private static String message(Runnable r) {
         try { r.run(); } catch (RuntimeException e) { return e.getMessage(); }

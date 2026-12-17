@@ -1,3 +1,4 @@
+import { resolveGrants } from '../../../../../__capabilities/iam/server/public.mjs';
 import { AccessDecision } from '../value-objects/AccessDecision.mjs';
 
 const baseProof = { account: 'session', device: 'device', service: 'service' };
@@ -5,24 +6,6 @@ const challengeProofs = new Set(['biometric_self', 'biometric_user', 'biometric_
 const adultAdmin = membership => membership?.ageClass === 'adult'
   && (membership.roles?.includes('owner') || membership.roles?.includes('admin'));
 const matchesTarget = (target, resource) => !target || (target.type === resource.type && target.id === resource.id);
-
-function matchingGrantee(grantee, ctx, system) {
-  const { actor, membership } = ctx;
-  if (grantee.kind === actor.kind) return grantee.id === actor.id;
-  if (actor.kind !== 'account') return false;
-  if (grantee.kind === 'role') {
-    return (system ? ctx.installationRoles : membership?.roles)?.includes(grantee.id) === true;
-  }
-  return !system && grantee.kind === 'person' && membership?.personId === grantee.id;
-}
-
-function matchingGrant(grant, ctx, action, resource) {
-  const system = action.scope === 'system';
-  if (grant.action !== action.id || (grant.scope === 'system') !== system
-    || !matchesTarget(grant.resource, resource) || !matchingGrantee(grant.grantee, ctx, system)) return false;
-  if (grant.scope === 'self') return Boolean(resource.ownerId && resource.ownerId === ctx.membership?.personId);
-  return true;
-}
 
 function delegationMatches(ctx, action, resource) {
   const delegated = ctx.delegation;
@@ -33,7 +16,7 @@ function delegationMatches(ctx, action, resource) {
 }
 
 /** Evaluate a single registered action over a verified caller and an owned resource. */
-export function decideAccess(ctx, action, resource, policy) {
+export function decideAccess(ctx, action, resource, policy, evaluator) {
   const revision = Number.isSafeInteger(policy?.revision) ? policy.revision : null;
   const decision = (effect, reason) => new AccessDecision({ effect, reason, policyRevision: revision });
   if (!action?.id) return decision('deny', 'unknown_action');
@@ -68,10 +51,9 @@ export function decideAccess(ctx, action, resource, policy) {
   if (Object.hasOwn(policy, 'householdId') && policy.householdId !== resource.householdId) {
     return decision('unavailable', 'policy_adapter_unavailable');
   }
-  const matching = policy.grants.filter(grant => matchingGrant(grant, ctx, action, resource));
-  if (matching.some(grant => grant.effect === 'deny')) return decision('deny', 'explicit_denial');
+  const grants = resolveGrants(ctx, action, resource, policy, evaluator);
   const open = actor.kind === 'anonymous' && action.proof.includes('open');
-  if (!open && !matching.some(grant => grant.effect === 'allow')) return decision('deny', 'forbidden');
+  if (grants.effect === 'deny' && !(open && grants.reason === 'forbidden')) return decision('deny', grants.reason);
 
   if (open || action.proof.some(kind => kind !== 'open' && hasProof(kind))) return decision('allow', 'granted');
   const expectedChallenges = action.proof.filter(kind => challengeProofs.has(kind));

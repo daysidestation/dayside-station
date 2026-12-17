@@ -29,7 +29,7 @@ describe('createDeviceFileSource', () => {
     });
     expect(configService.getHouseholdAuth).toHaveBeenCalledWith('dayside-android');
     expect(factories.daysideAndroid).toHaveBeenCalledWith(
-      { host: 'h', port: 8780, token: 'tok' },
+      { host: 'h', port: 8780, token: expect.any(Function) },
       { httpClient, logger },
     );
   });
@@ -46,7 +46,7 @@ describe('createDeviceFileSource', () => {
       },
       configService, httpClient, logger, factories,
     });
-    expect(factories.daysideAndroid.mock.calls[0][0]).toEqual({ host: 'h2', port: 9000, token: 'tok2' });
+    expect(factories.daysideAndroid.mock.calls[0][0]).toEqual({ host: 'h2', port: 9000, token: expect.any(Function) });
     expect(logger.warn).toHaveBeenCalledWith('deviceFactory.inlineTokenIgnored', { deviceId: 'tv', block: 'file_server' });
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('inline"');
   });

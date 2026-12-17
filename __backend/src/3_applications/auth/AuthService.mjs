@@ -83,11 +83,11 @@ export class AuthService {
     const credential = this.#accounts.credentialFor(membership.accountId);
     if (!credential?.passwordDigest || !await this.#authentication.verifySecret(password, credential.passwordDigest)) return null;
     const current = this.#memberships.forAccount(householdId, membership.accountId);
-    if (!current || current.revision !== membership.revision || current.ageClass !== 'adult'
+    if (!current?.active || current.personId !== membership.personId || current.revision !== membership.revision || current.ageClass !== 'adult'
         || this.#accounts.credentialFor(membership.accountId)?.revision !== credential.revision) return null;
     return {
       username: membership.alias, accountId: membership.accountId, personId: membership.personId,
-      householdId, credentialRevision: credential.revision,
+      householdId, membershipRevision: current.revision, credentialRevision: credential.revision,
     };
   }
 

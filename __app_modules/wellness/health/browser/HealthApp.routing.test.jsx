@@ -104,3 +104,18 @@ describe('HealthApp routed tabs', () => {
     expect(lastPath).toBe('/health');
   });
 });
+
+it('keeps prior Health snapshots hidden while confirming a new browser account', async () => {
+  const { DaysideAPI } = await import('../../../../frontend/src/lib/api.mjs');
+  const first = renderApp('/health');
+  await screen.findByText('TodayStub');
+  first.unmount();
+  let confirm;
+  const pending = new Promise(resolve => { confirm = resolve; });
+  DaysideAPI.mockReturnValueOnce(pending);
+  renderApp('/health');
+  const stale = screen.queryByText('TodayStub');
+  confirm({ userId: 'another-fixture' });
+  await screen.findByText('TodayStub');
+  expect(stale).toBeNull();
+});

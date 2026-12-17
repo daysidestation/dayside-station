@@ -105,20 +105,11 @@ the payload last wrote.
 A `none` build has no control token compiled in. The payload's router is handed a
 random token made up for that process, which nothing can present.
 
-It does compile one other token: the **inbox token** (`BuildConfig.INBOX_TOKEN`), the
-device's entry in the private tokens file, which the payload sends as a bearer token
-when it polls the backend's command inbox (Play on Phone, Keep on Phone) and when it
-sends its trail (`location`). Its scope is this device's inbox (its own commands, acks
-and keeps report) and its bound user's location (`POST /api/v1/location/points`, and
-the places and timeline of that user only, as `devices.yml` binds the device with
-`location: {users: [...]}`), never a control API and never another device. It is readable by other apps on the phone, the same as any
-compiled value; that is the accepted risk for what it guards. Rotating it means a new
-value in the tokens file and a rebuild and install (the backend reloads its copy). A
-build for an emulator (`-PemulatorInbox`) carries the `<id>-emulator` entry instead,
-never the device's own, and a device build that finds itself on an emulator sends no
-token at all. A phone build without an entry for its id polls with no token, which the
-backend refuses once it requires one. A value of `control.bind` the app does not
-know is treated as `none`; the build accepts only `lan`, `loopback` and `none`.
+The phone reads its runtime inbox credential from private shell preferences on
+each request or push hello. Follow [local provisioning](README.md#local-provisioning)
+to replace or forget it. Use a separate emulator identity with `-PemulatorInbox`.
+A regular phone build suppresses the credential on an emulator. Until provisioning,
+the shell supplies an empty token.
 
 **Debugging a phone build is over adb.** `adb logcat` for the app's log lines
 (tags starting `Dayside`), and, because every build is debuggable,
@@ -5817,7 +5808,7 @@ reports the app version, the profile, the activity, the permission states (below
 `onHomeWifi` (the phone compares the Wi-Fi name with `location.homeWifi`; the name
 is never sent) and the queue depth. The request carries `Authorization: Bearer
 <inbox token>`, `X-Dayside-Device: fleet:phone` and `?user=<identity.user>`; a
-build with no inbox token sends nothing and says so in `GET /location/status`.
+phone with no inbox token sends nothing and says so in `GET /location/status`.
 
 The backend's permission gate passes these requests to the location router, whose
 device check decides (see "The permission gate" in the location reference), so a
@@ -5895,7 +5886,7 @@ exactly one of the two.
 
 | Step | What happens |
 |---|---|
-| Hello | On connect, and then every `push.helloSec` (30 s) while a window of the app is on screen or every `push.helloBackgroundSec` (240 s) otherwise, the phone sends `push.hello` with its user (`identity.user`), its device id (`phone`), an install id, this build's inbox token, the interval, its `caps` (`attentionMax`, `notifications`, `fullScreen`) and `economy`. The backend checks the token and that the user is the device's `owner:` in the household `devices.yml`, and counts the phone gone after 2.5 intervals. Once the phone's device key is active at home, the first hello on each socket must also be signed: home answers an unsigned one with `push.challenge {id, nonce}` and the phone sends the hello again with a `push:hello` proof by the device key (Device trust, below); later hellos on that socket go unsigned |
+| Hello | On connect, and then every `push.helloSec` (30 s) while a window of the app is on screen or every `push.helloBackgroundSec` (240 s) otherwise, the phone sends `push.hello` with its user (`identity.user`), its device id (`phone`), an install id, the current inbox token, the interval, its `caps` (`attentionMax`, `notifications`, `fullScreen`) and `economy`. The backend checks the token and that the user is the device's `owner:` in the household `devices.yml`, and counts the phone gone after 2.5 intervals. Once the phone's device key is active at home, the first hello on each socket must also be signed: home answers an unsigned one with `push.challenge {id, nonce}` and the phone sends the hello again with a `push:hello` proof by the device key (Device trust, below); later hellos on that socket go unsigned |
 | Push | `push.notification`: shown at its attention level, lowered to what this phone may do (Attention levels, below), on its family's channel. A tag replaces the card shown under it. A tap opens the push's page through the link activity, with the link key; a full-screen push's tap opens its view again |
 | Ack | `push.ack {id, rendered, requested, reason}` after the card is up. A push that showed nothing (notifications off, its channel blocked) is not acked, and Home Assistant shows it |
 | Cancel, dismiss | `push.cancel {id}` removes that card (home timed out waiting for the ack); `push.dismiss {tag}` removes the card shown under a tag |

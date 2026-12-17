@@ -46,3 +46,26 @@ it('tells the app it is shown in a preview only when asked', async () => {
   cleanup();
   registrySpy.mockRestore();
 });
+
+it('waits for a station app grant and unmounts on a denied sibling', async () => {
+  const React = await import('react');
+  const { render, screen, cleanup } = await import('@testing-library/react');
+  const { RoomContext } = await import('../../composition/screens/RoomContext.js');
+  const { default: AppContainer } = await import('./AppContainer.jsx');
+  const room = { householdId: 'one', stationId: 'den' };
+  const api = vi.spyOn(await import('../../lib/api.mjs'), 'DaysideAPI')
+    .mockResolvedValueOnce({ ...room, appId: 'keycode' }).mockRejectedValueOnce(new Error('Denied'));
+  const component = vi.fn(async () => ({ default: () => React.createElement('div', null, 'mounted') }));
+  const registry = vi.spyOn(await import('../../lib/appRegistry.js'), 'getApp').mockReturnValue({ component });
+  const tree = open => React.createElement(RoomContext.Provider, { value: room },
+    React.createElement(AppContainer, { open, clear: () => {} }));
+  try {
+    const view = render(tree('keycode'));
+    expect(await screen.findByText('mounted')).toBeTruthy();
+    view.rerender(tree('bank'));
+    expect(screen.queryByText('mounted')).toBeNull();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(api.mock.calls.map(([path]) => path)).toEqual(['api/v1/screens/den/apps/keycode', 'api/v1/screens/den/apps/bank']);
+    expect(component).toHaveBeenCalledTimes(1);
+  } finally { cleanup(); registry.mockRestore(); api.mockRestore(); }
+});

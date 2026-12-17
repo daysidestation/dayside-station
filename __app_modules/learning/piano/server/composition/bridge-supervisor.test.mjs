@@ -214,11 +214,20 @@ test('a tablet whose content control is not the Android app: an error, and nothi
   assert.equal(d.logs.find((l) => l.event === 'piano-bridge.supervisor.not-started')?.level, 'error');
 });
 
-test('no token for the device: an error, and nothing starts', () => {
-  const d = androidDeps({ contentControl: androidControl, auth: { piano: { token: TOKEN } } });
+test('an existing supervisor can use credentials provisioned after startup', async () => {
+  let auth;
+  const d = androidDeps({ contentControl: androidControl, auth: {} });
+  d.args.configService.getHouseholdAuth = () => auth;
+  d.args.configService.refreshHouseholdAuth = async () => {
+    await Promise.resolve();
+    auth = { 'yellow-room-tablet': { controlToken: 'control', recoveryToken: 'recovery' } };
+  };
   const { pianoBridgeSupervisor } = createPianoBridgeSupervisor(d.args);
-  assert.equal(pianoBridgeSupervisor, null);
-  assert.equal(d.logs.find((l) => l.event === 'piano-bridge.supervisor.no-token')?.level, 'error');
+  assert.ok(pianoBridgeSupervisor);
+  assert.throws(() => ({ ...d.made.probe.headers }), { unauthorized: true });
+  await Promise.resolve();
+  assert.equal(d.made.probe.headers['X-Dayside-Token'], 'control');
+  assert.equal(d.made.restart.headers['X-Dayside-Token'], 'recovery');
 });
 
 test('each reachable tick lets the wake-hold sync reconcile', async () => {

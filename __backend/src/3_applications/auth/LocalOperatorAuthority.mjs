@@ -10,10 +10,10 @@ const validDigest = /^[a-f0-9]{64}$/;
 export class LocalOperatorAuthority {
   #queued = Promise.resolve();
 
-  constructor({ verifyOperator, rotateOperator, store, secrets, clock, findDesignatedOwner, findRecoveryOwner,
-    findRecoverySuccessor, appointRecoverySuccessor, inspect, importMemberships, inspectSurfaces, cutover, issueFactorEnrollment, recoverAccountFactors }) {
-    Object.assign(this, { verifyOperator, rotateOperator, store, secrets, clock, findDesignatedOwner, findRecoveryOwner,
-      findRecoverySuccessor, appointRecoverySuccessor, inspect, importMemberships, inspectSurfaces, cutover, issueFactorEnrollment, recoverAccountFactors });
+  constructor({ inspectStaleGrants, verifyRecovery, consumeRecovery, notifyRecovery, revokeAccount, verifyOperator, rotateOperator, store, secrets, clock = Date.now, findDesignatedOwner, findRecoveryOwner,
+    bootstrapInstallation, findRecoverySuccessor, appointRecoverySuccessor, inspect, importMemberships, inspectSurfaces, cutover, issueFactorEnrollment, findFactorRecoveryAccount, recoverAccountFactors }) {
+    Object.assign(this, { inspectStaleGrants, verifyRecovery, consumeRecovery, notifyRecovery, revokeAccount, verifyOperator, rotateOperator, store, secrets, clock, findDesignatedOwner, findRecoveryOwner,
+      bootstrapInstallation, findRecoverySuccessor, appointRecoverySuccessor, inspect, importMemberships, inspectSurfaces, cutover, issueFactorEnrollment, findFactorRecoveryAccount, recoverAccountFactors });
   }
 
   #serialize(operation) {
@@ -22,8 +22,28 @@ export class LocalOperatorAuthority {
     return result;
   }
 
+  #failures = [];
+  async #verify(check, proof) {
+    const now = this.clock();
+    this.#failures = this.#failures.filter(item => item.until > now);
+    if (this.#failures.length >= 5) throw unauthorized();
+    const attempt = { until: now + 60000 };
+    this.#failures.push(attempt);
+    const verified = await check?.(proof);
+    if (!verified) throw unauthorized();
+    this.#failures = this.#failures.filter(item => item !== attempt);
+    return verified;
+  }
+
+  async #emergency(proof, offline, event) {
+    if (!offline || proof === offline || !this.consumeRecovery || !this.notifyRecovery) throw unauthorized();
+    const verified = await this.#verify(this.verifyRecovery, offline);
+    await this.consumeRecovery(verified);
+    await this.notifyRecovery({ event, at: this.clock() });
+  }
+
   async #requireOperator(proof) {
-    const operator = await this.verifyOperator(proof);
+    const operator = await this.#verify(this.verifyOperator, proof);
     if (!operator) throw unauthorized();
     return operator;
   }
@@ -38,6 +58,12 @@ export class LocalOperatorAuthority {
   async preflight(proof) {
     await this.#requireOperator(proof);
     return this.inspect();
+  }
+
+  async staleGrants(proof) {
+    await this.#requireOperator(proof);
+    if (!this.inspectStaleGrants) throw new ApplicationError('Report unavailable', { code: 'policy_adapter_unavailable' });
+    return this.inspectStaleGrants();
   }
 
   async surfaceInventory(proof) {
@@ -73,11 +99,11 @@ export class LocalOperatorAuthority {
     return this.#factorOperation(target, proof, this.issueFactorEnrollment);
   }
 
-  recoverFactor(target, proof) {
-    return this.#factorOperation(target, proof, this.recoverAccountFactors);
+  recoverFactor(target, proof, offline) {
+    return this.#factorOperation(target, proof, this.recoverAccountFactors, offline);
   }
 
-  #factorOperation(target, proof, execute) {
+  #factorOperation(target, proof, execute, offline) {
     return this.#serialize(async () => {
       const operator = await this.#requireOperator(proof);
       if (!execute) throw new ApplicationError('Account factor operation unavailable', { code: 'policy_adapter_unavailable' });
@@ -85,7 +111,13 @@ export class LocalOperatorAuthority {
           || Object.keys(target).some(key => !['householdId', 'personId'].includes(key))) {
         throw new ApplicationError('A household and person are required', { code: 'invalid_binding' });
       }
-      const result = await execute(target);
+      let accountId;
+      if (execute === this.recoverAccountFactors) {
+        accountId = this.findFactorRecoveryAccount?.(target);
+        if (!isAccessIdentifier(accountId)) throw new ApplicationError('Recovery unavailable', { code: 'forbidden' });
+        await this.#emergency(proof, offline, 'factor');
+      }
+      const result = await execute(target, accountId);
       await this.rotateOperator(operator);
       return result;
     });
@@ -103,6 +135,14 @@ export class LocalOperatorAuthority {
       const confirmation = { confirmedAt: this.clock(), keyVersion, ...(owner.sourceDigest && { sourceDigest: owner.sourceDigest }) };
       this.store.write(householdId, personId, { ...previous, confirmation });
       return { householdId, personId, ...confirmation };
+    });
+  }
+
+  bootstrapInstallationOwner({ householdId, personId }, proof) {
+    return this.#serialize(async () => {
+      const operator = await this.#requireOperator(proof);
+      if (!this.bootstrapInstallation || ![householdId, personId].every(isAccessIdentifier)) throw unauthorized();
+      return this.bootstrapInstallation(householdId, personId, () => this.rotateOperator(operator));
     });
   }
 
@@ -144,7 +184,7 @@ export class LocalOperatorAuthority {
     return owner;
   }
 
-  recoverOwner(target, proof) {
+  recoverOwner(target, proof, offline) {
     return this.#serialize(async () => {
       const operator = await this.#requireOperator(proof);
       const { householdId, personId } = target;
@@ -154,17 +194,20 @@ export class LocalOperatorAuthority {
       if (!owner && !successor) throw new EntityNotFoundError('Recovery owner', personId);
       const secret = this.secrets.issue();
       const secretDigest = await this.secrets.digest(secret);
-      const expiresAt = this.clock() + enrollmentLifetimeMs;
+      const expiresAt = this.clock() + 600000;
       const enrollmentId = `owner-recovery-${operator.keyVersion}-${expiresAt}`;
       const previous = this.store.read(householdId, personId);
       if (owner) this.#assertRecoveryOwner(target, owner);
+      if (!this.revokeAccount) throw unauthorized();
+      await this.#emergency(proof, offline, 'owner');
+      await this.revokeAccount((owner ?? successor).accountId);
       await this.rotateOperator(operator);
       const current = successor ? this.appointRecoverySuccessor(successor) : this.#assertRecoveryOwner(target, owner);
       this.store.write(householdId, personId, { ...previous, kind: successor ? 'successor' : 'recovery', keyVersion: operator.keyVersion, enrollmentId,
         secretDigest, expiresAt, consumedAt: null, accountId: current.accountId, membershipRevision: current.revision,
         credentialRevision: current.credentialRevision,
       });
-      return { householdId, personId, secret, expiresAt };
+      return { householdId, personId, secret, expiresAt, canReadRecords: false };
     });
   }
 

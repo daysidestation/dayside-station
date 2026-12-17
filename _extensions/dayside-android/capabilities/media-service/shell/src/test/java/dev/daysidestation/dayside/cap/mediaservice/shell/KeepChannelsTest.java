@@ -22,7 +22,7 @@ public class KeepChannelsTest {
     @Test public void theRunningCardIsOnItsOwnChannel() throws Exception {
         assertTrue(KeepService.CHANNEL.equals("dayside_downloads_running"));
         String service = source("KeepService.java");
-        assertTrue(service.contains("CHANNEL, R.string.dayside_downloads_running_channel, 0)"));
+        assertTrue(service.contains("CHANNEL, getString(R.string.dayside_downloads_running_channel)"));
         assertTrue(service.contains("new Notification.Builder(this, CHANNEL)"));
     }
 

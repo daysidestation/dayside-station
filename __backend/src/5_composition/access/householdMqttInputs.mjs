@@ -1,3 +1,4 @@
+import { inspectBoundBrokerInputs } from './brokerInventory.mjs';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { createHouseholdMqttBinding } from '#apps/eventbus/HouseholdMqttBinding.mjs';
@@ -60,10 +61,18 @@ export async function createHouseholdMqttInputs({
     catalog.registerSurface({ ...selector, action, projectionId, owner: topic === 'gaming' ? 'party-games' : 'fitness', kind: 'data' });
     entries.set(local, selector);
   }
+  let closed = false;
   function emit(topic, id, payload, ownerId) {
     const [action, projectionId, type] = mqttDeliveryTopics[topic];
     const resource = { householdId, type, id, ...(ownerId && { ownerId }) };
-    void Promise.resolve(broadcast({ householdId, topic, resource, payload, action, projectionId }))
+    void Promise.resolve(broadcast({ householdId, topic, resource, payload, action, projectionId,
+      sourceCurrent: async () => {
+        if (!await binding.isCurrent('subscribe') || closed) return false;
+        if (!ownerId) return true;
+        const member = memberFor(householdId, ownerId);
+        return member?.active && member.householdId === householdId && member.personId === ownerId;
+      },
+    }))
       .catch(() => logger.warn?.('mqtt.delivery_failed', { householdId, topic }));
   }
 
@@ -95,16 +104,9 @@ export async function createHouseholdMqttInputs({
       if (equipment.length) sensor.init(equipment);
       if (selectors.length) selector.init();
     },
-    close() { sensor.close(); selector.close(); },
+    close() { closed = true; sensor.close(); selector.close(); },
     surfaceInventory() {
-      const mounted = [], opaque = [];
-      const statuses = new Map([...sensor.subscriptionStatus(), ...selector.subscriptionStatus()].map(row => [row.topic, row.status]));
-      for (const [local, entry] of entries) {
-        const status = statuses.get(local) ?? 'offline';
-        if (status === 'granted') mounted.push({ ...entry, status });
-        else opaque.push({ ...entry, householdId, status, reason: 'broker_input_unavailable' });
-      }
-      return { mounted, opaque };
+      return inspectBoundBrokerInputs({ householdId, entries, sensor, selector, closed });
     },
   };
 }

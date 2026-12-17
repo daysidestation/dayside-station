@@ -1,3 +1,4 @@
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -49,4 +50,26 @@ it.each(['admin', 'finance'])('checks the live %s decision even on a local brows
   expect(screen.queryByText('Protected app')).toBeNull();
   view.rerender(gateWith([app]));
   expect(screen.getByText('Protected app')).toBeTruthy();
+});
+
+it.each([
+  ['/admin/household/access', '/admin/*', 'admin'],
+  ['/budget', '/budget', 'finance'],
+  ['/finances', '/finances', 'finance'],
+  ['/auto/vehicles', '/auto/*', 'auto'],
+  ['/settings/sessions', '/settings/sessions', 'settings'],
+])('does not mount denied deep link %s', async (url, path, app) => {
+  const PrivateApp = vi.fn(() => <div>Private data</div>);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    householdId: 'home', accountId: 'adult', personId: 'sam', sessionId: 'new',
+    apps: [app === 'finance' ? 'admin' : 'finance'], stepUpApps: [],
+  })));
+  const data = { householdId: 'home', sessionMode: 'scoped' };
+  render(<MantineProvider><PublicAuthContext.Provider value={{ data }}>
+    <MemoryRouter initialEntries={[url]}>
+      <Routes><Route path={path} element={<AuthGate app={app}><PrivateApp /></AuthGate>} /></Routes>
+    </MemoryRouter>
+  </PublicAuthContext.Provider></MantineProvider>);
+  expect(await screen.findByText('Access denied')).toBeTruthy();
+  expect(PrivateApp).not.toHaveBeenCalled();
 });

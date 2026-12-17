@@ -481,12 +481,7 @@ public final class LocationCapability implements Capability {
     }
 
     private String inboxToken() {
-        try {
-            Object shell = core == null ? null : core.shell();
-            return shell == null ? "" : ((dev.daysidestation.dayside.api.ShellServices) shell).inboxToken();
-        } catch (LinkageError olderShell) {
-            return "";
-        }
+        return Backend.phoneCredential(core);
     }
 
     private static JSONObject readJson(File f) {

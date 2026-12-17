@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
@@ -113,4 +115,36 @@ it('leaves unregistered and nonliteral fixed prefixes opaque', async () => {
     { channel: 'http', parentPath: '/dynamic/:target', reason: 'nonliteral_terminal_mount' },
     { channel: 'http', parentPath: '/', reason: 'nonliteral_terminal_mount' },
   ]);
+});
+
+it('distinguishes guard handoffs, explicit HEAD and duplicate terminal routes', async () => {
+  const { mounted, opaque } = await captureExpressAssembly({
+    Router: express.Router, catalog: new ActionCatalog(), assemble() {
+      const guard = express.Router();
+      guard.get('/guard-only', routerHandoff);
+      guard.get('/read', routerHandoff);
+      const end = (_req, res) => res.end();
+      return express().use(guard).head('/read', end).get('/read', end)
+        .get('/duplicate', end).get('/duplicate', end)
+        .use('/nested', express.Router().all('/disabled', fixedHttpRefusal(403, 'disabled')));
+    },
+  });
+  expect(opaque).toEqual([]);
+  expect(mounted.map(row => row.operation)).toEqual([
+    'HEAD /read', 'GET /read', 'GET /duplicate', 'HEAD /duplicate',
+    'GET /duplicate', 'HEAD /duplicate', '* /nested/disabled',
+  ]);
+});
+
+it('traces workspace app modules mounted under the backend Express installation', async () => {
+  const backend = createRequire(new URL('../../../../__backend/package.json', import.meta.url))('express');
+  const workspace = createRequire(new URL('../../../../package.json', import.meta.url))('express');
+  const { mounted, opaque } = await captureExpressAssembly({
+    Router: backend.Router, catalog: new ActionCatalog(), assemble() {
+      const leaf = workspace.Router().post('/save', (_req, res) => res.end());
+      return backend().use('/api', workspace.Router().use('/module', leaf));
+    },
+  });
+  expect(opaque).toEqual([]);
+  expect(mounted.map(row => row.operation)).toEqual(['POST /api/module/save']);
 });

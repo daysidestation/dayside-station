@@ -10,6 +10,11 @@ export default function createLogRouter(config) {
   // Validate path-param usernames against known profiles (when a resolver
   // with a user directory is provided by the parent router)
   router.param('username', (req, res, next, value) => {
+    if (req.personal) {
+      if (![req.personal.personId, req.personal.storageKey].includes(value)) return res.sendStatus(403);
+      req.params.username = req.personal.storageKey;
+      return next();
+    }
     if (usernameResolver && !usernameResolver.isKnown(value)) {
       return res.status(404).json({ error: `Unknown user: ${value}` });
     }
@@ -68,7 +73,7 @@ export default function createLogRouter(config) {
     res.set('Cache-Control', 'private, no-store');
     const { username, date } = req.params;
     if (!req.user?.sub) return res.status(401).json({ error: 'Sign in to view location history' });
-    if (req.user.sub !== username) return res.status(403).json({ error: 'Location history is private' });
+    if ((req.personal?.storageKey ?? req.user.sub) !== username) return res.status(403).json({ error: 'Location history is private' });
     try {
       const outcome = await lifeApi.dayLocation(username, date);
       if (outcome.kind === 'invalid_date') return res.status(400).json({ error: 'Invalid date' });

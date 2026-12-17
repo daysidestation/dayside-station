@@ -14,15 +14,21 @@ public interface ShellServices {
 
     int shellVersionCode();
 
-    /** The secret every control API request must present. */
+    /** Legacy payloads receive an unreachable process-local value. */
     String controlToken();
+    default boolean acceptsControl(String token, boolean recovery) { return false; }
+    default void watchControl(String token, Runnable abort) { abort.run(); }
+    default void forgetControl(Runnable abort) { }
+    /** Public HTTPS origin pinned by the installed kiosk shell. */
+    default String stationOrigin() { return ""; }
 
-    /**
-     * The device's bearer token for the backend's command inbox (a phone polled for Play-on
-     * and Keep commands); "" when the build holds none. Default: none, for shells older
-     * than the inbox.
-     */
+    /** Older payloads cannot enforce origin binding. */
     default String inboxToken() { return ""; }
+    /** Recheck the current phone binding online before replaying queued media. */
+    default boolean mediaReplayAllowed() { return phoneOrigin().isEmpty(); }
+    default long phoneBindingRevision() { return 0; }
+    default String phoneOrigin() { return ""; }
+    default String phoneCredential(String origin) { return ""; }
 
     /** Directory payloads live in. A payload may keep its own state beneath it. */
     File payloadDir();

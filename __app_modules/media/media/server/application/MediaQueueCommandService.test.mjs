@@ -7,6 +7,7 @@ function harness(items = [{ queueId: 'old', contentId: 'old' }]) {
   const changed = vi.fn();
   let sequence = 0;
   const service = new MediaQueueCommandService({
+    authorizeCommand: () => ({ checkQueue: async () => {} }),
     queues: {
       load: async () => queue,
       replace: async (next) => { queue = next; },

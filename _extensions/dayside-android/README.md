@@ -164,7 +164,7 @@ device (`<id>_keystore` and its three companions under `placeholders:`; see
 otherwise unsigned and not installable. `verify-build.mjs <device> --release`
 checks a signed one. For a debug build the limit is this: on a device with ADB
 enabled, `run-as <package>` opens the app's private storage, so anyone with ADB
-access can read the device's control token and the stored settings, secret ones
+access can read the device's control verifier and the stored settings, secret ones
 (`presence.token`, `lease.credential`) included. ADB is enabled on these devices
 by design, so ADB access to a device is to be treated as access to its token.
 
@@ -254,7 +254,7 @@ strip the libraries when it packages the APK.
 
 ## The tokens file
 
-Every request to a device needs that device's control token. Tokens live in a
+Legacy clients source tokens from a
 private YAML file outside the repo. Its source is the Infisical secret
 `DAYSIDE_ANDROID_PRIVATE` (env `prod`, folder `/home/dayside-android`), which
 also holds the backend's id for the Shield, `livingroom-tv`, as a copy of the
@@ -288,11 +288,9 @@ placeholders:
   piano_speaker_name: "{speaker-name}"
 ```
 
-The token is compiled into the shell APK. A device build with no token fails, since
-it would install an API nobody could reach. The exception is a device with
-`control.bind: none`: it has no API, gets no token compiled in, and needs none. Rotating a token means installing a new
-shell. Never print the file, and never put a token in a command line, a doc or a
-commit.
+Inbound credentials are provisioned at runtime. Follow the pairing and rotation
+steps in [Android authentication](../../__docs/reference/android/README.md#authentication).
+Never print private files or put bearer tokens in command arguments.
 
 ## Add a device
 

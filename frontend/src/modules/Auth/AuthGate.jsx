@@ -50,7 +50,7 @@ function ScopedGate({ app, householdId, children, renderOffline, methods }) {
   return <AccessSessionContext.Provider key={scopedSessionKey(session)} value={session}>{children}</AccessSessionContext.Provider>;
 }
 
-export default function AuthGate({ app, children, renderOffline, LegacyBoundary = LegacyGate }) {
+export default function AuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
   const context = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
   if (context?.data?.station) {
@@ -67,10 +67,12 @@ export default function AuthGate({ app, children, renderOffline, LegacyBoundary 
   }
   if (context?.error) return <ErrorState error={context.error} onRetry={context.reload} label="Session check" />;
   if (!context?.data) return <LoadingState label="session" rows={2} />;
+  if (scopedOnly) return <AccessDenied app={app} />;
   const access = context.data.browserAccess;
-  if (access && ['admin', 'finance'].includes(app)) {
+  const legacyApp = app === 'auto' ? 'admin' : app;
+  if (access && ['admin', 'finance'].includes(legacyApp)) {
     if (!access.signedIn) return <LoginScreen onLogin={context.reload} />;
-    if (!access.apps?.includes(app)) return <AccessDenied app={app} />;
+    if (!access.apps?.includes(legacyApp)) return <AccessDenied app={app} />;
     return children;
   }
   return <LegacyBoundary>{children}</LegacyBoundary>;

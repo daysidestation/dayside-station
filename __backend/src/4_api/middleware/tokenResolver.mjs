@@ -60,6 +60,18 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scope
       return next();
     }
 
+    if (scoped && scopedSessions.accountSessions) {
+      const identity = scopedSessions.accountSessions.authenticate({ token, householdId: req.householdId, householdBinding: req.householdBinding });
+      if (identity) {
+        const { membership, householdId, session } = identity;
+        req.scope = scopedSessions.resolveScope({ origin: householdId, actorId: membership.personId });
+        req.user = { sub: membership.personId, accountId: membership.accountId, hid: householdId, sid: session.id, roles: membership.roles };
+        req.authIdentity = identity;
+        req.roles = [...membership.roles];
+      }
+      return next();
+    }
+
     const current = scoped ? scopedSessions.signingConfig?.() : null;
     const payload = verifyToken(token, scoped ? current?.secret ?? jwtSecret : jwtSecret, {
       issuer: current?.issuer ?? jwtConfig.issuer,
@@ -73,6 +85,9 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scope
     if (scoped) {
       const resolved = scopedUser(req, payload, sessionStore, scopedSessions.memberships, scopedSessions.credentialRevision);
       if (resolved) {
+        if (scopedSessions.resolveScope) {
+          req.scope = scopedSessions.resolveScope({ origin: req.householdId, actorId: resolved.user.sub });
+        }
         req.user = resolved.user;
         req.authIdentity = resolved.identity;
         req.roles = [...resolved.user.roles];
@@ -82,6 +97,7 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scope
 
     // Account sessions must always pass the scoped membership and
     // credential checks, even when a household switches session mode.
+    if (req.householdBinding?.isolated && (!payload.hid || payload.hid !== req.householdId)) return next();
     if (payload.aid != null || (payload.hid && req.householdId && payload.hid !== req.householdId)) return next();
 
     // A REVOKED SESSION IS NOT A USER. The JWT is configured for ten years, so

@@ -4,7 +4,7 @@ import { householdResolver, matchPatterns } from '#backend/src/4_api/middleware/
 import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
 
 describe('householdResolver middleware', () => {
-  test('annotates the edge request without changing fallback routing', () => {
+  test('annotates mapped requests and rejects unmatched configured origins', () => {
     const observe = vi.fn();
     const resolver = householdResolver({
       domainConfig: { domain_mapping: { 'mapped.example': 'a' }, patterns: [] },
@@ -14,10 +14,11 @@ describe('householdResolver middleware', () => {
     const mapped = { headers: { host: 'mapped.example' } };
     const fallback = { headers: { host: 'legacy.example' } };
     resolver(mapped, {}, vi.fn());
-    resolver(fallback, {}, vi.fn());
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    resolver(fallback, res, vi.fn());
     expect(mapped.accessObservation).toEqual({ resolution: 'exact', householdId: 'a' });
-    expect(fallback.household).toEqual({ id: 'default' });
-    expect(observe).toHaveBeenCalledWith({ host: 'legacy.example', resolution: 'fallback', householdId: 'default' });
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(observe).toHaveBeenCalledTimes(1);
   });
 
   test('strict resolution skips the fallback and ignores caller-declared ingress', () => {

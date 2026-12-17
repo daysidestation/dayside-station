@@ -21,6 +21,7 @@ import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { androidToken, needsRecovery } from '#adapters/devices/androidCredentials.mjs';
 import { fleetFromProvider } from './providerFleet.mjs';
 import { devicesDir } from '../tools/devices-dir.mjs';
 
@@ -159,15 +160,15 @@ const short = (v) => {
  * Requests to one device. `control` and `lifeline` answer {status, json, text, bytes, headers}
  * or {error} when nothing answered. They never throw.
  */
-export function deviceApi({ host, ports, token, fetchImpl = fetch }) {
+export function deviceApi({ host, ports, token, recoveryToken = token, fetchImpl = fetch }) {
   const call = async (port, method, path, { body, timeoutMs = 15000, withToken = true, tokenValue, binary = false } = {}) => {
     const headers = {};
-    if (withToken) headers['X-Dayside-Token'] = tokenValue ?? token;
+    if (withToken) headers['X-Dayside-Token'] = tokenValue ?? (port === ports.lifelinePort || needsRecovery(method, path) ? recoveryToken : token);
     let payload;
     if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
     try {
       const res = await fetchImpl(`http://${host}:${port}${path}`, {
-        method, headers, body: payload, signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'error', method, headers, body: payload, signal: AbortSignal.timeout(timeoutMs),
       });
       if (binary) {
         const bytes = Buffer.from(await res.arrayBuffer());
@@ -759,9 +760,9 @@ export async function serveBadPayload(spec, listen = createServer) {
  * Runs the selected checks in order and prints a line for each. Returns the exit code.
  * deps: fetchImpl, out (a line printer), sleep, pollMs.
  */
-export async function runAcceptance({ deviceFile, host, token, opts, deps = {} }) {
+export async function runAcceptance({ deviceFile, host, token, recoveryToken, opts, deps = {} }) {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const clean = (text) => (token ? String(text).split(token).join('[token]') : String(text));
+  const clean = (text) => (token ? String(text).split(token).join('[token]').split(recoveryToken || token).join('[token]') : String(text));
   const print = deps.out ?? ((line) => console.log(line));
   const out = (line) => print(clean(line));
   const unmatched = unmatchedOnly(deviceFile, opts);
@@ -819,7 +820,7 @@ export async function runAcceptance({ deviceFile, host, token, opts, deps = {} }
     if (interrupt) throw new Error('interrupted');
   };
   const pollMs = deps.pollMs ?? 2000;
-  const cleanupApi = deviceApi({ host, ports: deviceFile.control, token, fetchImpl });
+  const cleanupApi = deviceApi({ host, ports: deviceFile.control, token, recoveryToken, fetchImpl });
   const api = {
     ...cleanupApi,
     async control(method, path, options) {
@@ -921,11 +922,11 @@ export function loadDeviceFile(name, dir = devicesDir()) {
 /** Host from --host, else the private file; the token from the private file only. Never a default host. */
 export function resolveTarget(name, opts, fleet) {
   const entry = fleet?.[name];
-  if (!entry?.token) throw new Error(`no token for '${name}' in the private tokens file`);
+  if (!androidToken(entry)) throw new Error(`no token for '${name}' in the private tokens file`);
   const host = opts.host || entry.host;
   if (!host) throw new Error(`no host for '${name}': pass --host or add host to its entry in the private tokens file`);
   const overridden = !!opts.host && String(opts.host) !== String(entry.host ?? '');
-  return { host: String(host), token: String(entry.token), overridden };
+  return { host: String(host), token: androidToken(entry), ...(entry.recoveryToken && { recoveryToken: entry.recoveryToken }), overridden };
 }
 
 /**
@@ -954,9 +955,9 @@ export async function main(argv, deps = {}) {
     return 0;
   }
   const fleet = deps.fleet ?? (tokensPath() ? readTokensFile(tokensPath()) : await fleetFromProvider());
-  const { host, token, overridden } = resolveTarget(opts.device, opts, fleet);
+  const { host, token, recoveryToken, overridden } = resolveTarget(opts.device, opts, fleet);
   if (overridden) (deps.out ?? ((line) => console.log(line)))(`the token goes to ${host} (--host), not the tokens file's host`);
-  return runAcceptance({ deviceFile, host, token, opts, deps });
+  return runAcceptance({ deviceFile, host, token, recoveryToken, opts, deps });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

@@ -52,6 +52,16 @@ export function createAdminDeviceRemoteRouter({ service, logger = console } = {}
   if (!service) throw new Error('createAdminDeviceRemoteRouter requires service');
   const router = express.Router({ mergeParams: true });
 
+  // The installed remote service controls only the primary device registry.
+  router.use(asyncHandler(async (req, res, next) => {
+    if (req.verifyWorkload && (!req.dispatchHouseholdId || req.householdId !== req.dispatchHouseholdId)) {
+      return res.sendStatus(404);
+    }
+    if (!req.verifyWorkload) return next();
+    if (!req.authorizeRemote) return res.sendStatus(403);
+    return req.authorizeRemote(() => next());
+  }));
+
   router.get('/status', asyncHandler(async (req, res) => {
     res.json(await service.getStatus(req.params.deviceId));
   }));

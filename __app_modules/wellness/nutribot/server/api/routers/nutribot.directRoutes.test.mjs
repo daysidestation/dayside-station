@@ -282,3 +282,13 @@ describe('what the guard logs', () => {
     expect(JSON.stringify(logger.events)).not.toContain('sourdough');
   });
 });
+
+it.each(['upc', 'image', 'text'])('refuses unsupported methods on /%s without logging food', async route => {
+  const { app, calls } = build();
+  for (const method of ['head', 'put', 'patch', 'delete']) {
+    await request(app)[method](`${BASE}/${route}`).set(DEVICE)
+      .query({ user: 'user_1', upc: '749826002019', text: 'x', img_url: 'https://images.example/a.jpg' })
+      .expect(405);
+  }
+  expect(calls[route]).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 import { acquireExclusiveFileLock } from '#system/utils/exclusiveFileLock.mjs';
 import { ensureDir, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
@@ -87,11 +87,10 @@ export class YamlServiceCredentialStore extends IServiceCredentialRepository {
     }
   }
 
-  async write(record, expectedVersion, { beforeCommit = null, allowBindingUpdate = false } = {}) {
+  async write(record, expectedVersion, { beforeCommit = null } = {}) {
     const next = normalizeServiceCredential(record);
     if ((expectedVersion !== null && !isCredentialVersion(expectedVersion))
-        || (next.version !== (expectedVersion ?? 0) + 1
-          && !(allowBindingUpdate && expectedVersion !== null && next.version === expectedVersion))
+        || next.version !== (expectedVersion ?? 0) + 1
         || (beforeCommit !== null && typeof beforeCommit !== 'function')) {
       throw new ValidationError('Credential writes require the next version', { code: 'invalid_service_credential' });
     }
@@ -135,6 +134,24 @@ export class YamlServiceCredentialStore extends IServiceCredentialRepository {
 
 /** Keeps generated material outside the persisted record and compares digests in constant time. */
 export class NodeServiceCredentialSecrets extends IServiceCredentialSecrets {
+  validStationKey(value) {
+    if (typeof value !== 'string' || value.length !== 124) return false;
+    try {
+      const key = createPublicKey({ key: Buffer.from(value, 'base64'), format: 'der', type: 'spki' });
+      return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails.namedCurve === 'prime256v1'
+        && key.export({ type: 'spki', format: 'der' }).toString('base64') === value;
+    } catch { return false; }
+  }
+
+  verifyStationProof(value, challenge, signature) {
+    if (!this.validStationKey(value) || typeof signature !== 'string' || signature.length > 100) return false;
+    try {
+      return verify('sha256', Buffer.from(challenge), {
+        key: Buffer.from(value, 'base64'), format: 'der', type: 'spki',
+      }, Buffer.from(signature, 'base64'));
+    } catch { return false; }
+  }
+
   generate() { return randomBytes(32).toString('base64url'); }
   digest(credential) { return sha256Text(credential); }
   matches(credential, digest) {

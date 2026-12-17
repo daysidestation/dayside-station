@@ -1,3 +1,4 @@
+import { HouseholdDelegation, HomeRegistry, YamlHomeRegistry } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
 import { YamlLegacyIdentityImportStore } from '#adapters/auth/YamlLegacyIdentityImportStore.mjs';
 import { YamlMembershipRepository } from '#adapters/auth/YamlMembershipRepository.mjs';
@@ -19,14 +20,30 @@ export function createMembershipRuntime({ configService, dataService, logger, cl
   const accounts = new DataServiceAuthAccountRepository({ configService, dataService });
   const memberships = new YamlMembershipRepository({ dataService, logger, validateMemberships });
   const staging = new YamlLegacyIdentityImportStore({ dataService });
-  const directory = new MembershipDirectory({ memberships, householdExists: id => configService.householdExists(id) });
+  const homeStore = new YamlHomeRegistry({ dataService, validId: isAccessIdentifier });
+  const enrolled = () => homeStore.read() !== null;
+  const homeOf = personId => registry.homeOf(personId);
+  const acceptsHome = (householdId, personId) => enrolled()
+    ? homeOf(personId) === householdId
+    : configService.getAllHouseholdIds().length === 1;
+  const directory = new MembershipDirectory({
+    memberships, householdExists: id => configService.householdExists(id), acceptsHome,
+  });
   const personData = new ScopedPersonData({
+    directory,
     userData: dataService.user,
-    ownsStorageKey: (householdId, storageKey) => directory.ownsStorageKey(householdId, storageKey),
+    ownsStorageKey(householdId, storageKey) {
+      const member = directory.storageOwner(householdId, storageKey);
+      if (!member || !enrolled()) return Boolean(member);
+      // Imported directories use the immutable person ID. New directories
+      // use the same household/person digest as LegacyIdentityImport.
+      return storageKey === member.personId || (!homeOf(storageKey)
+        && storageKey === `person-${staging.digest([householdId, member.personId]).slice(0, 48)}`);
+    },
   });
 
   const source = {
-    read() {
+    read({ v1 = false } = {}) {
       const year = new Date(clock()).getUTCFullYear();
       const rosters = configService.getAllHouseholdIds().sort().map(householdId => ({
         householdId, users: configService.getHouseholdUsers(householdId),
@@ -36,10 +53,10 @@ export function createMembershipRuntime({ configService, dataService, logger, cl
         for (const id of users) occurrences.set(id, (occurrences.get(id) ?? 0) + 1);
       }
       return rosters.map(({ householdId, users }) => ({
-        householdId,
+        householdId, primary: householdId === configService.getDefaultHouseholdId(),
         people: users.map(personId => {
           if (!isAccessIdentifier(personId)) return { personId, conflict: 'invalid_legacy_membership' };
-          const { profile, login, hasStorageDirectory } = accounts.readLegacyIdentity(personId);
+          const { profile, login, hasStorageDirectory } = accounts.readLegacyIdentity(personId, { v1 });
           const profileHousehold = profile?.household_id;
           const conflictsWithRoster = profileHousehold ? profileHousehold !== householdId : occurrences.get(personId) > 1;
           if (conflictsWithRoster) return { personId, conflict: 'ambiguous_legacy_owner' };
@@ -66,13 +83,24 @@ export function createMembershipRuntime({ configService, dataService, logger, cl
     },
   };
 
+  const registry = new HomeRegistry({
+    source,
+    store: homeStore,
+    digest: value => staging.digest(value),
+  });
   const profileForHousehold = (householdId, personId) => {
     const member = directory.member(householdId, personId);
     return member ? personData.forStorageKey(householdId, member.storageKey).read('profile') : null;
   };
 
+  const importer = new LegacyIdentityImport({ source, memberships, staging, accounts, registry });
   return {
-    directory, profileForHousehold, memberships, personData, accounts,
-    importer: new LegacyIdentityImport({ source, memberships, staging, accounts }),
+    delegation: new HouseholdDelegation({ store: homeStore, directory }),
+    directory, profileForHousehold, memberships, personData, accounts, importer, homeOf,
+    registry: {
+      previewHomes: () => importer.previewHomes(),
+      commitHomes: digest => importer.commitHomes(digest),
+      homeOf, enrolled,
+    },
   };
 }

@@ -25,10 +25,22 @@ export function createEntropyRouter(config) {
   const { entropyService, principalResolver, logger = console } = config;
   const router = express.Router();
 
-  /**
-   * Get default username for requests
-   */
-  const getDefaultUsername = req => req.user?.sub ?? principalResolver.resolve();
+  router.use((req, res, next) => {
+    if (!req.scope && !req.householdBinding?.isolated) return next();
+    if (!req.scope || req.scope.actingId !== req.householdId) return res.sendStatus(401);
+    if (req.query.username !== undefined && req.query.username !== req.scope.personId) return res.sendStatus(404);
+    const storage = config.personalStorage?.(req.scope);
+    if (!storage) return res.sendStatus(404);
+    res.locals.entropyStorage = storage;
+    res.set('Cache-Control', 'private, no-cache');
+    return next();
+  });
+
+  function send(res, value) {
+    const storage = res.locals.entropyStorage;
+    if (storage) res.set('ETag', storage.etag('entropy', value));
+    res.json(value);
+  }
 
   // ==========================================================================
   // Endpoints
@@ -46,7 +58,7 @@ export function createEntropyRouter(config) {
   router.get(
     '/',
     asyncHandler(async (req, res) => {
-      const username = getDefaultUsername(req);
+      const username = res.locals.entropyStorage?.storageKey ?? req.user?.sub ?? principalResolver.resolve();
 
       logger.debug?.('entropy.report.request', { username });
 
@@ -58,7 +70,7 @@ export function createEntropyRouter(config) {
         summary: report.summary,
       });
 
-      res.json({ ...presentEntropyReport(report), username });
+      send(res, { ...presentEntropyReport(report), username: req.scope?.personId ?? username });
     })
   );
 
@@ -72,7 +84,7 @@ export function createEntropyRouter(config) {
     '/:source',
     asyncHandler(async (req, res) => {
       const { source } = req.params;
-      const username = getDefaultUsername(req);
+      const username = res.locals.entropyStorage?.storageKey ?? req.user?.sub ?? principalResolver.resolve();
 
       logger.debug?.('entropy.source.request', { username, source });
 
@@ -91,7 +103,7 @@ export function createEntropyRouter(config) {
         status: item.status,
       });
 
-      res.json(presentEntropyItem(item));
+      send(res, presentEntropyItem(item));
     })
   );
 

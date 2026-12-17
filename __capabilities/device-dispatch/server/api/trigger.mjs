@@ -38,6 +38,13 @@ export function createTriggerRouter({
     throw new Error('createTriggerRouter: sideEffectExecutor required');
   }
   const router = express.Router();
+  const dispatch = (sender, operation, id, eventId, effect) => {
+    if (!sender.verifyWorkload) return effect();
+    return triggerDispatchService.dispatchVerified({
+      sender, operation, eventId: eventId ?? sender.get('Idempotency-Key'),
+      target: { householdId: sender.dispatchHouseholdId, type: operation === 'trigger.marker' ? 'device' : 'reader', id },
+    }, effect);
+  };
 
   router.get('/:location/:type/:value', asyncHandler(async (req, res) => {
     const { location, type, value } = req.params;
@@ -51,7 +58,8 @@ export function createTriggerRouter({
 
     logger.debug?.('trigger.router.fire', { location, type, value, dryRun: !!options.dryRun, scanId: options.scanId });
 
-    const result = await triggerDispatchService.handleTrigger(location, type, value, options);
+    const result = await dispatch(req, 'trigger.fire', location, options.scanId,
+      () => triggerDispatchService.handleTrigger(location, type, value, options));
 
     if (result.ok) return res.status(200).json(result);
 
@@ -66,7 +74,8 @@ export function createTriggerRouter({
 
     logger.debug?.('trigger.router.set_note', { location, type, value, hasNote: typeof note === 'string' });
 
-    const result = await triggerDispatchService.setNote(location, type, value, note, { token });
+    const result = await dispatch(req, 'trigger.note', location, null,
+      () => triggerDispatchService.setNote(location, type, value, note, { token }));
 
     if (result.ok) return res.status(200).json(result);
     const status = STATUS_BY_CODE[result.code] || 500;
@@ -83,7 +92,9 @@ export function createTriggerRouter({
     }
 
     try {
-      const outcome = await sideEffectExecutor.execute({ behavior, location, deviceId, markerId });
+      const outcome = await dispatch(req, 'trigger.marker', deviceId, markerId,
+        () => sideEffectExecutor.execute({ behavior, location, deviceId, markerId }));
+      if (outcome.code === 'AUTHORIZE_DENIED') return res.status(403).json(outcome);
       if (outcome.kind === 'deduped') {
         logger.info?.('trigger.side-effect.deduped', { ...baseLog });
         return res.status(200).json({ ok: true, deduped: true });
@@ -111,13 +122,15 @@ export function createTriggerRouter({
       const options = { token };
       if (req.query.dryRun === '1' || req.query.dryRun === 'true') options.dryRun = true;
       logger.debug?.('trigger.router.voice', { location, chars: typeof req.body?.transcript === 'string' ? req.body.transcript.length : null });
-      return send(res, await voiceTriggerService.handleTranscript(location, req.body?.transcript, options));
+      return send(res, await dispatch(req, 'trigger.voice', location, null,
+      () => voiceTriggerService.handleTranscript(location, req.body?.transcript, options)));
     }));
 
     router.post('/:location/voice/confirm', express.json(), asyncHandler(async (req, res) => {
       const { location } = req.params;
       const token = req.query.token ?? req.body?.token;
-      return send(res, await voiceTriggerService.confirm(location, req.body?.proposal, { token }));
+      return send(res, await dispatch(req, 'trigger.confirm', location, null,
+      () => voiceTriggerService.confirm(location, req.body?.proposal, { token })));
     }));
   }
 

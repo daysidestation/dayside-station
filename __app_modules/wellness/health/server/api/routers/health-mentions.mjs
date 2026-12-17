@@ -42,14 +42,14 @@ export function createHealthMentionsRouter({
   // ── Routes ──
 
   router.get('/periods', async (req, res) => {
-    const userId = req.query.user;
+    const userId = req.personal?.storageKey ?? req.query.user;
     if (!userId) return res.status(400).json({ error: 'user query param required' });
     const prefix = (req.query.prefix || '').toString().toLowerCase();
     res.json({ suggestions: await fetchPeriodsInternal({ userId, prefix }) });
   });
 
   router.get('/recent-days', async (req, res) => {
-    const userId = req.query.user;
+    const userId = req.personal?.storageKey ?? req.query.user;
     if (!userId) return res.status(400).json({ error: 'user query param required' });
     const prefix = (req.query.prefix || '').toString().toLowerCase();
     const days = Math.min(365, Math.max(1, parseInt(req.query.days, 10) || 30));
@@ -63,7 +63,7 @@ export function createHealthMentionsRouter({
   });
 
   router.get('/all', async (req, res) => {
-    const userId = req.query.user;
+    const userId = req.personal?.storageKey ?? req.query.user;
     if (!userId) return res.status(400).json({ error: 'user query param required' });
     const prefix = (req.query.prefix || '').toString().toLowerCase();
 

@@ -27,3 +27,22 @@ describe('AdminNav sections', () => {
     expect(source).not.toMatch(/['"`]\/admin\/content\/agendas\b/);
   });
 });
+
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
+import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
+import AdminNav from './AdminNav.jsx';
+
+it.each(['primary', 'secondary'])('shows Access in scoped %s admin navigation only', householdId => {
+  function render(sessionMode) {
+    return renderToStaticMarkup(<MemoryRouter initialEntries={['/admin/household/access']}>
+      <PublicAuthContext.Provider value={{ data: { householdId, sessionMode } }}>
+        <MantineProvider><AdminNav opened={false} /></MantineProvider>
+      </PublicAuthContext.Provider>
+    </MemoryRouter>);
+  }
+  expect(render('scoped')).toContain('href="/admin/household/access"');
+  expect(render('legacy')).not.toContain('href="/admin/household/access"');
+});

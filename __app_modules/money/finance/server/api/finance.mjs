@@ -23,10 +23,12 @@ function serializeTransaction(transaction) {
 
 export function createFinanceRouter({ financeService, logger = console }) {
   const router = express.Router();
-  const household = requested => financeService.householdId(requested);
+  const household = req => req.financeHouseholdId ?? financeService.householdId(
+    ['GET', 'HEAD'].includes(req.method) ? req.query.household : req.body?.household || req.query.household,
+  );
 
   router.get('/', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       const result = financeService.overview(householdId);
       if (!result) return res.status(404).json({ error: 'Finance configuration not found' });
@@ -38,7 +40,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/data', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       const result = financeService.compiled(householdId);
       if (!result) return res.status(404).json({ error: 'Compiled finances not found' });
@@ -50,7 +52,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/data/daytoday', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       const result = financeService.dayToDay(householdId);
       if (result.kind === 'budget_not_found') return res.status(404).json({ error: 'Budget data not found' });
@@ -63,13 +65,13 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/accounts', asyncHandler(async (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     const result = await financeService.accounts({ householdId, refresh: req.query.refresh === 'true' });
     return res.json({ ...result, accounts: result.accounts.map(serializeAccount) });
   }));
 
   router.get('/transactions', asyncHandler(async (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     const { startDate, endDate, category, account, budgetDate } = req.query;
     const result = await financeService.transactions({ householdId, startDate, endDate, category, account, budgetDate });
     return res.json({ ...result, transactions: result.transactions.map(serializeTransaction) });
@@ -84,7 +86,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   }));
 
   router.get('/budgets', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       const result = financeService.budgets(householdId);
       if (!result) return res.status(404).json({ error: 'Budget data not found' });
@@ -96,7 +98,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/budgets/:budgetId', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     const { budgetId } = req.params;
     try {
       const result = financeService.budget(householdId, budgetId);
@@ -110,7 +112,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/mortgage', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       const result = financeService.mortgage(householdId);
       if (!result) return res.status(404).json({ error: 'Mortgage data not found' });
@@ -123,7 +125,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
 
   router.post('/refresh', asyncHandler(async (req, res) => {
     const body = req.body || {};
-    const householdId = household(body.household || req.query.household);
+    const householdId = household(req);
     const result = await financeService.refresh(householdId, body);
     if (result.kind === 'service_not_configured') {
       return res.status(503).json({ error: 'Harvest service not configured', hint: 'Initialize FinanceHarvestService in bootstrap' });
@@ -135,7 +137,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   }));
 
   router.post('/compile', asyncHandler(async (req, res) => {
-    const householdId = household(req.body.household || req.query.household);
+    const householdId = household(req);
     const result = await financeService.compile(householdId);
     if (!result) {
       return res.status(503).json({ error: 'Compilation service not configured', hint: 'Initialize BudgetCompilationService in bootstrap' });
@@ -144,7 +146,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   }));
 
   router.post('/categorize', asyncHandler(async (req, res) => {
-    const householdId = household(req.body.household || req.query.household);
+    const householdId = household(req);
     const result = await financeService.categorize(householdId, req.body);
     if (!result) {
       return res.status(503).json({ error: 'Categorization service not configured', hint: 'Initialize TransactionCategorizationService in bootstrap' });
@@ -153,7 +155,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   }));
 
   router.post('/memos/:transactionId', (req, res) => {
-    const householdId = household(req.body.household || req.query.household);
+    const householdId = household(req);
     const { transactionId } = req.params;
     try {
       return res.json(financeService.saveMemo(householdId, transactionId, req.body));
@@ -164,7 +166,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/memos', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       return res.json(financeService.memos(householdId));
     } catch (error) {
@@ -174,7 +176,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.get('/pairs', (req, res) => {
-    const householdId = household(req.query.household);
+    const householdId = household(req);
     try {
       return res.json(financeService.pairs(householdId));
     } catch (error) {
@@ -184,7 +186,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.post('/pairs', async (req, res) => {
-    const householdId = household(req.body.household || req.query.household);
+    const householdId = household(req);
     const { debit, credit, desc } = req.body;
     if (!debit || !credit) return res.status(400).json({ error: 'debit and credit transaction IDs required' });
     try {
@@ -196,7 +198,7 @@ export function createFinanceRouter({ financeService, logger = console }) {
   });
 
   router.delete('/pairs', async (req, res) => {
-    const householdId = household(req.body.household || req.query.household);
+    const householdId = household(req);
     const { debit, credit } = req.body;
     if (!debit || !credit) return res.status(400).json({ error: 'debit and credit transaction IDs required' });
     try {

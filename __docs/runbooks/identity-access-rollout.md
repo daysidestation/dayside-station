@@ -1,5 +1,7 @@
 # Household access rollout
 
+See the [IAM reference](../reference/iam/README.md) for scope boundaries and enforcement evidence.
+
 Keep each surface in observation until the owner has approved its policy and the installed preview reports readiness. A passing synthetic suite does not establish installed coverage.
 
 ## Prepare the rehearsal
@@ -20,6 +22,42 @@ node tools/cli/identity-access.cli.mjs preview --household example --surface adm
 Exit code 2 means the preview found blockers. Exit code 1 means the request failed. Inspect the household's private `auth/access-acceptance` record, the mounted operation inventory and seven complete days of ingress observations. Resolve every unmapped host, unknown caller, credential gap, membership conflict and missing rehearsal. An empty runtime capture cannot authorize promotion.
 
 The acceptance record uses schema `household-access-acceptance/v1`. Each decision includes a choice and revision. Record the browser owner and surface rehearsal outcomes against the installed source digest. When the owner requires a second factor, the matching `factor-admin` or `factor-finance` rehearsal also needs the owner person ID, current factor revision, origin map and timestamp in milliseconds. Rehearse again after a build, factor or mapping change. This implementation expires factor evidence after seven days.
+
+## F6 installed acceptance
+
+### Reproduce the synthetic preflight
+
+On a disposable Linux host with Node 24, project dependencies, Playwright Chromium, OpenSSL, Python 3 and libseccomp.so.2, reserve loopback ports 23113 through 23116. Run from the repository root without a local `.env` file. Include the release’s built `frontend/dist` to exercise static mounting.
+
+```sh
+node scripts/access/rehearse-installed.mjs
+```
+
+The harness creates and removes a private starter installation with two adult owners who have matching display names. It restricts server listeners to loopback, denies outbound connections and submits real operator commands and anonymous Chromium requests. It compares data snapshots, probes recovery and rollback, then restarts the server to recheck the owner and policy revision. The JSON includes separate fixture results for meal capture, visiting child credit, shared TV and piano, offline recovery, revoked delivery and policy rollback.
+
+Expect exit 2 on this fresh installation. It has no seven-day observation history or verified release. Exit 1 means the harness failed to finish. Check `unverified` before interpreting any fixture results. HTTP 503 means the installed handler could not be exercised. This command cannot publish a baseline or retire the bridge.
+
+### Check an installed build
+
+Use the running image and the same external configuration for every command. Set `SINCE` and `UNTIL` to the complete seven-day UTC observation window. Keep raw captures in a private scratch directory outside synced storage. Run each step separately and retain its exit code.
+
+```sh
+umask 077
+BUILD=$(node tools/cli/iam-rollout.mjs build)
+node tools/cli/identity-access.cli.mjs surface-inventory > "$PRIVATE/mounted.json"
+node scripts/access/check-surface-coverage.mjs --inventory "$PRIVATE/mounted.json" --source-check > "$PRIVATE/coverage.json"
+node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" > "$PRIVATE/release.json"
+```
+
+Stop promotion unless both the coverage check and release inventory exit zero. Record their actual results in each household’s private acceptance record under `rehearsals.release-inventory`. Use `sourceCheckExitCode` for coverage, `exitCode` for inventory, `build` for the running image digest and `sourceDigest` for the baked source digest from preview. Mark `passed` true only after both succeed on that build. A missing source digest blocks activation.
+
+Repeat the following read-only check even when promotion is blocked. It returns redacted inventory selectors and one preview per household and surface. Missing observations count as opaque. Exit 2 means at least one gate remains closed. Set `DAYSIDE_DATA_PATH` to the absolute path of the quiescent rehearsal data tree. The check compares content and filesystem metadata before and after each preview. The `previewWrites` count measures changed entries, including directory changes. It cannot detect external effects. An unreadable snapshot or symlink produces a null count and blocks readiness.
+
+```sh
+node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" --household default,east --surface admin,finance-household
+```
+
+Before retiring the bridge, compare both evaluators on the same synthetic workload under load. Capture one Telegram meal twice and verify one personal record. Confirm the shared TV opens without adult login, the visiting child receives only the agreed activity credit and the idle piano refreshes. Revoke the station and subscriptions and check queued and retained deliveries. Exercise sole-owner recovery with independent offline proof. Record denied effects and protected reads, the on/off/on results, restart persistence and release digest. A refusal before an operation reaches its handler leaves the positive case unverified.
 
 ## Controlled activation and rollback
 
@@ -59,3 +97,14 @@ Use `status` to read the stored setting and `on` to enable the policy again. The
 The single-household policy applies to Admin, Finance and Cost, invitation issuance, and session administration. It requires a signed session with a live matching username, household, roster entry and adult profile. The owner must be the household head with an owner profile and sysadmin role. Adult administrators also have access. Adult parents can enter Finance. Network roles alone do not satisfy this check. Existing permission checks still run. Installations provisioned for scoped authentication use their own cutover controls.
 
 Check `GET /api/v1/auth/context` without credentials. With the policy on, expect `browserAccess.signedIn` to be false and `browserAccess.apps` to be empty. With it off, expect the field to be absent. Verify a signed-in owner can open Admin and Finance. Reload an already open browser tab to refresh its displayed status. The server checks protected requests immediately. The switch preserves credentials and sessions, leaves requests already handed to application code alone, and does not change WebSocket or MQTT delivery. Turning it off restores prior network-based permissions.
+
+### Router policy inventory
+
+Run `node scripts/access/rehearse-installed.mjs` in the isolated Linux test checkout with a built frontend. Read `coverage` and `pendingByPolicy` together. A zero count for `unclassified` means every captured operation has a declaration. Promotion still requires verified enforcement, a complete inventory, successful installed scenarios and a compatible baseline. The rehearsal currently reports blocked until those installed scenarios are available.
+
+- Exact catalog registrations take precedence. The assembled Express route and method select the inherited rule in `__backend/src/5_composition/access/routerPolicies.mjs`. Keep narrower exceptions ahead of family defaults. Check GET and implicit HEAD for side effects when adding a route.
+- Unknown families remain unclassified. A route with an assigned policy that still needs a caller or resource adapter appears in `pendingEnforcement`. Either condition blocks publication. A verified constant refusal counts as unavailable only when the mounted handler matches the refusal marker.
+- For a mapped app the first check only previews the current grant. The terminal handler rechecks the session and authorization before reading or consuming a single-use permission. Existing personal and station guards retain the verified subject or station context. Generic installation-bound handlers are restricted to the primary household.
+- CLI and job declarations live in `workloadPolicies.mjs`. Local shell access alone does not establish operator authentication. A scheduled job needs the installed delegated dispatcher. Unavailable scheduler or broker evidence remains opaque.
+
+For a pending policy, bind verified caller and owner evidence at the real dispatch point, test an allowed request and a wrong-owner or revoked request, and repeat the installed inventory. Do not add a grant to clear an inventory warning.

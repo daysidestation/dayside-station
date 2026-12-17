@@ -1,3 +1,4 @@
+import { androidToken } from './androidCredentials.mjs';
 import { IDeviceRemoteAdministrationGateway } from '#apps/admin/ports/IDeviceRemoteAdministrationGateway.mjs';
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
@@ -275,8 +276,8 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       fail('DaysideStation Android device configuration is incomplete', 'DAYSIDE_ANDROID_CONFIGURATION_ERROR');
     }
     // The auth file holds one entry per device id: { <deviceId>: { host, token } }.
-    const token = this.#resolveAuth(content.auth_ref)?.[deviceId]?.token;
-    if (!token) fail('DaysideStation Android token is not configured for this device', 'DAYSIDE_ANDROID_CONFIGURATION_ERROR');
+    const token = recovery => androidToken(this.#resolveAuth(content.auth_ref)?.[deviceId], recovery);
+    if (!token()) fail('DaysideStation Android token is not configured for this device', 'DAYSIDE_ANDROID_CONFIGURATION_ERROR');
 
     const port = content.port || DEFAULT_PORT;
     return {

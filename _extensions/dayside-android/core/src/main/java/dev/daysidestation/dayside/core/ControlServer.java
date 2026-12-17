@@ -96,10 +96,6 @@ public final class ControlServer extends NanoWSD {
                 return respond(Router.Response.error(404, "unknown_route", "message", "no socket on this server"));
             }
             String token = session.getHeaders().get(Auth.HEADER);
-            if (token == null) {
-                List<String> q = session.getParameters().get("token");
-                if (q != null && !q.isEmpty()) token = q.get(0);
-            }
             if (!auth.accepts(token)) return respond(Router.Response.error(401, "unauthorized", "message", null));
         }
         return super.serve(session);
@@ -119,7 +115,7 @@ public final class ControlServer extends NanoWSD {
     protected Response serveHttp(IHTTPSession session) {
         Method method = session.getMethod();
         long declared = declaredLength(session);
-        if (!router.authorized(session.getHeaders().get(Auth.HEADER))) {
+        if (!router.authorized(method.name(), session.getUri(), session.getHeaders().get(Auth.HEADER))) {
             return refuse(session, declared, Router.Response.error(401, "unauthorized", "message", null));
         }
         if (declared < 0) {
@@ -213,15 +209,21 @@ public final class ControlServer extends NanoWSD {
     }
 
     private final class HubSocket extends WebSocket implements SocketHub.Client {
+        private final Runnable retire = this::abort;
+        private String token() { return getHandshakeRequest().getHeaders().get(Auth.HEADER); }
         HubSocket(IHTTPSession handshake) { super(handshake); }
 
-        @Override protected void onOpen() { hub.opened(this); }
-        @Override protected void onClose(WebSocketFrame.CloseCode code, String reason, boolean initiatedByRemote) { hub.closed(this); }
-        @Override protected void onMessage(WebSocketFrame message) { hub.message(this, message.getTextPayload()); }
+        @Override protected void onOpen() { hub.opened(this); auth.watch(token(), retire); }
+        @Override protected void onClose(WebSocketFrame.CloseCode code, String reason, boolean initiatedByRemote) { auth.forget(retire); hub.closed(this); }
+        @Override protected void onMessage(WebSocketFrame message) { if (auth.accepts(token())) hub.message(this, message.getTextPayload()); else abort(); }
         @Override protected void onPong(WebSocketFrame pong) { }
-        @Override protected void onException(IOException exception) { hub.closed(this); }
+        @Override protected void onException(IOException exception) { auth.forget(retire); hub.closed(this); }
 
-        @Override public void ping() throws IOException { ping(new byte[] { 'k', 'a' }); }
+        @Override public void send(String text) throws IOException {
+            if (!auth.accepts(token())) { abort(); throw new IOException("expired"); }
+            super.send(text);
+        }
+        @Override public void ping() throws IOException { if (!auth.accepts(token())) { abort(); return; } ping(new byte[] { 'k', 'a' }); }
         @Override public void close() {
             try { close(WebSocketFrame.CloseCode.GoingAway, "payload swap", false); } catch (IOException ignored) { }
         }

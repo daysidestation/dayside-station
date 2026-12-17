@@ -1,5 +1,6 @@
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
+import { createHash } from 'node:crypto';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs';
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
@@ -130,6 +131,31 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
   phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, ambienceRuntime = null } = {}) {
   const router = express.Router();
+
+  // Never dispatch a station id through broad fleet routes (including /config).
+  router.use(asyncHandler(async (req, res, next) => {
+    if (!req.screen?.pianoDevice) return next();
+    const id = req.screen.id;
+    if (req.path === '/' + id) {
+      const result = await fleetService.state(id);
+      if (result.kind === 'not_found') return notFound(res);
+      const value = result.state?.content?.screenOn;
+      return res.json({ content: { screenOn: typeof value === 'boolean' ? value : null } });
+    }
+    if (req.path === '/' + id + '/screen/override') {
+      if (req.method === 'DELETE') {
+        await screenService.clearOverride(id);
+        return res.json({ ok: true });
+      }
+      const { override } = await screenService.override(id);
+      return res.json({ override: override ? { state: override.state } : null });
+    }
+    const state = req.path === '/' + id + '/screen/on' ? 'on' : 'off';
+    if (req.path !== '/' + id + '/screen/' + state) return res.sendStatus(403);
+    const result = await screenService.setScreen(id, state);
+    if (result.kind === 'not_found') return notFound(res);
+    return res.json({ ok: result.result?.ok === true });
+  }));
 
   // An ad-hoc screen is a browser (`browser:<token>`, /screen/adhoc): its commands and
   // session go through the same routes as a configured screen's. Only the token shape a
@@ -942,3 +968,105 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
 }
 
 export default createDeviceRouter;
+
+function phonePartition(phone) {
+  const { householdId, personId, accountId } = phone.owner;
+  return createHash('sha256').update(JSON.stringify([
+    householdId, personId, accountId, phone.credentialId, phone.bindingRevision,
+  ])).digest('hex');
+}
+
+async function verifiedPhone(registry, req) {
+  const credential = /^Bearer (\S+)$/.exec(req.get('Authorization') || '')?.[1];
+  const phone = await registry.verify({ credential, usage: 'phone-inbox', originHouseholdId: req.householdId });
+  return phone?.kind === 'device' && phone.owner && phone.id === req.params.deviceId ? phone : null;
+}
+
+/** The phone receives an opaque storage partition for its verified owner. */
+export function phoneOfflineBinding(registry) {
+  return asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!req.secure || !req.householdId) return res.sendStatus(403);
+    const phone = await verifiedPhone(registry, req);
+    if (!phone) return res.sendStatus(401);
+    return res.json({ partition: phonePartition(phone), bindingRevision: phone.bindingRevision,
+      until: Date.now() + 24 * 60 * 60 * 1000 });
+  });
+}
+
+/** The installed playback recorder stores the primary household's media progress. */
+export function phoneProgress({ registry, householdId, runAuthorized, record }) {
+  return asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!req.secure || !householdId || req.householdId !== householdId) return res.sendStatus(403);
+    const action = 'media.offline-progress';
+    const id = req.params.deviceId;
+    const resource = { householdId, type: 'device', id };
+    const verify = async () => {
+      const phone = await verifiedPhone(registry, req);
+      if (!phone || String(phone.bindingRevision) !== req.get('X-Dayside-Binding-Revision')
+          || phonePartition(phone) !== req.get('X-Dayside-Partition')) return null;
+      const grants = phone.grants.filter(g => g.scope === 'resource' && g.action === action
+        && g.resource.type === resource.type && g.resource.id === id && phone.householdId === householdId);
+      return grants.length ? { ...phone, grants } : null;
+    };
+    const phone = await verify();
+    if (!phone) return res.sendStatus(403);
+    const { type, assetId, seconds, percent, title, listId, naturalEnd, observedAt, sessionId, rate, sentAt } = req.body ?? {};
+    if (typeof type !== 'string' || typeof assetId !== 'string' || !assetId.startsWith(type + ':')
+        || !Number.isFinite(seconds) || !Number.isFinite(percent) || (seconds < 10 && percent < 90)) return res.sendStatus(400);
+    const revalidate = async () => (await verify())?.version === phone.version;
+    try {
+      const result = await runAuthorized({
+        action, resource, revalidate, ctx: {
+          householdId, actor: { kind: 'device', id }, credentialGrants: phone.grants,
+          surface: 'service', evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }],
+        },
+      }, async () => {
+        if (!await revalidate()) return null;
+        return record({ type, assetId, seconds, percent, title, listId, naturalEnd, observedAt, sessionId, rate, sentAt,
+          deviceId: 'fleet:' + id, spotDeviceId: 'fleet:' + id });
+      });
+      return result == null ? res.sendStatus(403) : res.json(result);
+    } catch (error) {
+      if (error.accessDecision) return res.sendStatus(403);
+      throw error;
+    }
+  });
+}
+
+/** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
+export function stationRouter(registry) {
+  const router = express.Router();
+  for (const [path, method] of [
+    ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
+  ]) {
+    router.post('/' + path, asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const result = await registry[method]({ ...req.body, householdId: req.householdId });
+      if (!result) return res.sendStatus(401);
+      return res.json(result);
+    }));
+  }
+  return router;
+}
+
+export function workloadManagementRouter(registry) {
+  const router = express.Router();
+  for (const method of ['issue', 'rotate', 'revoke', 'metadata', 'bindOwner']) {
+    router.post('/' + method, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const { householdId, authIdentity: ctx } = req;
+      if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);
+      const { credentialId, expectedVersion, expectedBindingRevision, personId } = req.body ?? {};
+      try {
+        return res.json(await registry[method]({
+          householdId, ctx, credentialId, expectedVersion, expectedBindingRevision, personId,
+        }));
+      } catch (error) {
+        return res.sendStatus(error.code === 'stale_revision' ? 409 : 403);
+      }
+    });
+  }
+  return router;
+}

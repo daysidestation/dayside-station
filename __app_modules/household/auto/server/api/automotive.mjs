@@ -83,7 +83,7 @@ export function createAutomotiveRouter({ automotiveQuery, automotiveCommands, lo
   }));
 
   router.post('/vehicles/:id/fuel', asyncHandler(async (req, res) => {
-    const log = await automotiveCommands.logFuel({ vehicleId: req.params.id, ...(req.body || {}) });
+    const log = await automotiveCommands.logFuel({ ...(req.body || {}), vehicleId: req.params.id });
     res.json(presentFuelLog(log));
   }));
 
@@ -103,7 +103,7 @@ export function createAutomotiveRouter({ automotiveQuery, automotiveCommands, lo
   }));
 
   router.post('/vehicles/:id/service', asyncHandler(async (req, res) => {
-    const record = await automotiveCommands.logService({ vehicleId: req.params.id, ...(req.body || {}) });
+    const record = await automotiveCommands.logService({ ...(req.body || {}), vehicleId: req.params.id });
     res.json(presentServiceRecord(record));
   }));
 

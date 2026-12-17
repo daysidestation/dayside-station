@@ -22,7 +22,10 @@ export function resolveHousehold({
       || (originHouseholdId && credentialHouseholdId && originHouseholdId !== credentialHouseholdId)) {
     throw unknownHousehold();
   }
-  if (ingressKind === 'service' && credentialHouseholdId) return credentialHouseholdId;
+  if (ingressKind === 'service') {
+    if (!credentialHouseholdId) throw unknownHousehold();
+    return credentialHouseholdId;
+  }
   if (mode === 'observe') {
     const householdId = originHouseholdId ?? fallbackHouseholdId;
     if (known.has(householdId) && (!credentialHouseholdId || credentialHouseholdId === householdId)) return householdId;
@@ -30,4 +33,17 @@ export function resolveHousehold({
   if (ingressKind === 'browser' && originHouseholdId) return originHouseholdId;
   if (ingressKind === 'designated-single' && mode === 'single') return singleHouseholdId;
   throw unknownHousehold();
+}
+
+// Origin is the household selected by trusted ingress, never a client selector.
+// Cross-home grants must be evaluated separately before extending this boundary.
+export function resolveScope({ origin, actorId, resource = {} }, homeOf) {
+  if (!isAccessIdentifier(origin) || !isAccessIdentifier(actorId)) throw unknownHousehold();
+  const homeId = homeOf(actorId);
+  const ownerId = resource.ownerId ?? origin;
+  if (homeId !== origin || ownerId !== origin
+      || (resource.householdId ?? origin) !== origin || (resource.personId ?? actorId) !== actorId) {
+    throw unknownHousehold();
+  }
+  return Object.freeze({ homeId, actingId: origin, ownerId, personId: actorId });
 }

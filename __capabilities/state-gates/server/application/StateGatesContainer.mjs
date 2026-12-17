@@ -1,3 +1,4 @@
+import { GateExceptions } from './GateExceptions.mjs';
 import { StateGatesEngine } from "./StateGatesEngine.mjs";
 import {
   ActivatePolicyGraph, DecideEntitlements, EvaluateGates, GetCurrentEntitlements,
@@ -8,6 +9,7 @@ import {
 
 export class StateGatesContainer {
   constructor(dependencies) {
+    this.exceptions = new GateExceptions(dependencies);
     this.engine = new StateGatesEngine(dependencies);
     this.useCases = Object.freeze({
       observeAssertion: new ObserveAssertion(this.engine),

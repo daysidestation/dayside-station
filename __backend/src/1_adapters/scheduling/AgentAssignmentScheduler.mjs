@@ -12,14 +12,16 @@ import { runWithOrigin } from '#system/runtime/aiContext.mjs';
 export class Scheduler {
   #jobs = new Map();
   #logger;
+  #dispatch;
   #intervalId = null;
   #intervalMs;
   #running = false;
   #enabled;
   #recentRuns = new Map(); // key: jobKey:dateHour → timestamp
 
-  constructor({ logger = console, intervalMs = 30_000, enabled = false } = {}) {
+  constructor({ dispatch = (_id, work) => work({}), logger = console, intervalMs = 30_000, enabled = false } = {}) {
     this.#logger = logger;
+    this.#dispatch = dispatch;
     this.#intervalMs = intervalMs;
     this.#enabled = enabled;
   }
@@ -130,13 +132,13 @@ export class Scheduler {
           this.#logger.info?.('scheduler.trigger', { jobKey });
           try {
             // AI spend a scheduled run causes is stamped `job:<jobKey>`.
-            await runWithOrigin(`job:${jobKey}`, () => (job.handler
+            await this.#dispatch(jobKey, ({ personId }) => runWithOrigin(`job:${jobKey}`, () => (job.handler
               ? job.handler()
               : job.orchestrator.runAssignment(
                 job.agentId,
                 job.assignmentId,
-                { triggeredBy: 'scheduler' }
-              )));
+                { triggeredBy: 'scheduler', ...(personId && { userId: personId }) }
+              ))));
           } catch (err) {
             this.#logger.error?.('scheduler.failed', { jobKey, error: err.message });
           }
@@ -169,7 +171,7 @@ export class Scheduler {
    */
   async trigger(jobKey, orchestrator) {
     const [agentId, assignmentId] = jobKey.split(':');
-    return runWithOrigin(`job:${jobKey}`, () => orchestrator.runAssignment(agentId, assignmentId, { triggeredBy: 'manual' }));
+    return this.#dispatch(jobKey, ({ personId }) => runWithOrigin(`job:${jobKey}`, () => orchestrator.runAssignment(agentId, assignmentId, { triggeredBy: 'manual', ...(personId && { userId: personId }) })));
   }
 
   /**

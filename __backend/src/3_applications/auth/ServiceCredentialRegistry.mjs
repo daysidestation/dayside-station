@@ -113,14 +113,16 @@ export class ServiceCredentialRegistry {
       throw new OperationUnavailableError('Credential generation is unavailable', { code: 'credential_generation_unavailable' });
     }
     const credential = [PREFIX, fields.householdId, fields.credentialId, fields.version, secret].join('~');
-    const record = normalizeServiceCredential({ ...fields, verifierDigest: this.#secrets.digest(credential) });
+    const station = fields.usages?.includes('station') ? {
+      claimExpiresAt: this.#time() + 300_000, stationKey: null,
+    } : {};
+    const record = normalizeServiceCredential({ ...fields, ...station, verifierDigest: this.#secrets.digest(credential) });
     return { credential, record };
   }
 
-  #publish(ctx, operation, record, expectedVersion, allowBindingUpdate = false) {
+  #publish(ctx, operation, record, expectedVersion) {
     const { householdId, credentialId } = record;
     return this.#repository.write(record, expectedVersion, {
-      allowBindingUpdate,
       beforeCommit: publish => this.#manage({ ctx, householdId, credentialId }, operation, publish, metadata(record)),
     });
   }
@@ -212,31 +214,124 @@ export class ServiceCredentialRegistry {
         throw new ValidationError('Owner must be an active linked household member', { code: 'invalid_owner_binding' });
       }
       const owner = { householdId, accountId: membership.accountId, personId: membership.personId };
-      if (current.owner?.accountId === owner.accountId && current.owner?.personId === owner.personId) return metadata(current);
-      const record = normalizeServiceCredential({
-        ...current, owner, bindingRevision: current.bindingRevision + 1,
+      if (current.owner?.accountId === owner.accountId && current.owner?.personId === owner.personId) {
+        return Object.freeze({ credential: null, metadata: metadata(current) });
+      }
+      // A previous holder must never inherit the next owner's access. Advancing
+      // the version also serializes binding changes against rotation and revoke.
+      const { record, credential } = this.#newCredential({
+        ...current, owner, version: current.version + 1, previous: null, bindingRevision: current.bindingRevision + 1,
       });
-      await this.#publish(ctx, 'bind-owner', record, expectedVersion, true);
+      await this.#publish(ctx, 'bind-owner', record, expectedVersion);
       this.#log('owner-bound', record, ctx);
-      return metadata(record);
+      return Object.freeze({ credential, metadata: metadata(record) });
     });
   }
 
   async #currentIdentity(record, version = record.version) {
     if (record.owner) {
       const membership = await this.#resolveMembership?.(record.householdId, record.owner.personId);
-      if (!membership?.active || membership.accountId !== record.owner.accountId) return null;
+      if (!membership?.active || membership.personId !== record.owner.personId || membership.accountId !== record.owner.accountId) return null;
     }
     return identity(record, version);
   }
 
+  async redeemStation({ householdId, claim, publicKey }) {
+    const parsed = parseCredential(claim);
+    if (!parsed || parsed.householdId !== householdId || !this.#secrets.validStationKey(publicKey)) return null;
+    const current = await this.#read(householdId, parsed.credentialId);
+    if (!current?.claimExpiresAt || current.revoked || this.#time() >= current.claimExpiresAt
+        || parsed.version !== current.version || !this.#secrets.matches(claim, current.verifierDigest)) return null;
+    const next = normalizeServiceCredential({
+      ...current, version: current.version + 1, verifierDigest: this.#secrets.digest(publicKey),
+      stationKey: publicKey, claimExpiresAt: null,
+    });
+    try {
+      await this.#repository.write(next, current.version, {
+        beforeCommit: publish => {
+          if (this.#time() >= current.claimExpiresAt) throw new ServiceCredentialConflict(current.version, current.version);
+          return publish();
+        },
+      });
+    } catch (error) {
+      if (error instanceof ServiceCredentialConflict) return null;
+      throw error;
+    }
+    this.#log('paired', next);
+    return { householdId, credentialId: next.credentialId, id: next.id, version: next.version };
+  }
+
+  // Ephemeral proofs and sessions fail closed on restart. Only persist the public key.
+  #challenges = new Map();
+  #sessions = new Map();
+
+  #remember(cache, key, value) {
+    if (cache.size >= 4096) cache.delete(cache.keys().next().value);
+    cache.set(key, value);
+  }
+
+  async stationChallenge({ householdId, credentialId }) {
+    if (![householdId, credentialId].every(isCredentialIdentifier)) return null;
+    const record = await this.#read(householdId, credentialId);
+    if (!record?.stationKey || record.revoked) return null;
+    const expiresAt = this.#time() + 60_000;
+    const challenge = ['dayside.station.session.v1', householdId, credentialId, record.version,
+      expiresAt, this.#secrets.generate()].join('~');
+    this.#remember(this.#challenges, challenge, { householdId, credentialId, version: record.version, expiresAt });
+    return { challenge, expiresAt };
+  }
+
+  async stationSession({ householdId, challenge, signature }) {
+    const pending = this.#challenges.get(challenge);
+    if (!pending || pending.householdId !== householdId) return null;
+    this.#challenges.delete(challenge);
+    const { credentialId, version } = pending;
+    const record = await this.#read(householdId, credentialId);
+    if (!record?.stationKey || record.revoked || record.version !== version || pending.expiresAt <= this.#time()
+        || !this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return null;
+    const credential = 'dss1~' + this.#secrets.generate();
+    const expiresAt = this.#time() + 300_000;
+    this.#remember(this.#sessions, this.#secrets.digest(credential), { householdId, credentialId, version, expiresAt });
+    return { credential, expiresAt };
+  }
+
+  async verifyStation(credential, householdId) {
+    if (typeof credential !== 'string' || !/^dss1~[A-Za-z0-9_-]{43}$/.test(credential)) return null;
+    const session = this.#sessions.get(this.#secrets.digest(credential));
+    if (!session || householdId !== session.householdId || session.expiresAt <= this.#time()) return null;
+    const record = await this.#read(householdId, session.credentialId);
+    return record?.stationKey && !record.revoked && record.version === session.version ? identity(record) : null;
+  }
+
+  async verifyWorkload({ credential, operation, target }) {
+    if (![operation, target?.householdId, target?.type, target?.id].every(isCredentialIdentifier)) return null;
+    const claims = parseCredential(credential);
+    let principal;
+    if (claims) {
+      if (claims.householdId !== target.householdId) return null;
+      const record = await this.#read(claims.householdId, claims.credentialId);
+      if (!record || record.revoked || record.usages.includes('station')) return null;
+      principal = await this.#verifyBearer(record, credential, claims.version);
+      if (principal?.kind === 'device' && !principal.owner) return null;
+    } else {
+      principal = await this.verifyStation(credential, target.householdId);
+    }
+    const grants = principal?.grants.filter(g => g.scope === 'resource' && g.action === operation
+      && g.resource.type === target.type && g.resource.id === target.id);
+    return grants?.length ? { ...principal, principalId: principal.id, grants } : null;
+  }
+
   async verify({ credential, usage, originHouseholdId = null } = {}) {
     const claims = parseCredential(credential);
-    if (!claims || !isCredentialIdentifier(usage)
+    if (!claims || usage === 'station' || !isCredentialIdentifier(usage)
         || (originHouseholdId !== null && originHouseholdId !== claims.householdId)) return null;
     const { householdId, credentialId, version } = claims;
     const record = await this.#read(householdId, credentialId);
     if (!record || record.revoked || !record.usages.includes(usage)) return null;
+    return this.#verifyBearer(record, credential, version);
+  }
+
+  #verifyBearer(record, credential, version) {
     if (version === record.version && this.#secrets.matches(credential, record.verifierDigest)) {
       return this.#currentIdentity(record);
     }
@@ -247,7 +342,7 @@ export class ServiceCredentialRegistry {
 
   /** Recheck previously authenticated version claims before delayed work or delivery. */
   async verifyVersion({ householdId, credentialId, version, usage } = {}) {
-    if (![householdId, credentialId, usage].every(isCredentialIdentifier) || !isCredentialVersion(version)) return null;
+    if (usage === 'station' || ![householdId, credentialId, usage].every(isCredentialIdentifier) || !isCredentialVersion(version)) return null;
     const record = await this.#read(householdId, credentialId);
     return record && !record.revoked && record.version === version && record.usages.includes(usage)
       ? this.#currentIdentity(record) : null;

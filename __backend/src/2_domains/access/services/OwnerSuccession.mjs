@@ -4,6 +4,13 @@ import { isAccessIdentifier } from '../value-objects/Membership.mjs';
 export const isEligibleOwner = member => member?.active && member.ageClass === 'adult'
   && isAccessIdentifier(member.accountId) && member.roles.includes('owner');
 
+export function installationRolesFor(member, primaryId, assignment) {
+  if (!member?.active || member.householdId !== primaryId || member.ageClass !== 'adult'
+      || !isAccessIdentifier(member.accountId)) return [];
+  if (assignment?.personId === member.personId && assignment?.accountId === member.accountId) return ['installation-owner', 'installation-admin'];
+  return member.roles.includes('installation-admin') ? ['installation-admin'] : [];
+}
+
 export function requireOwnerContinuity(previous, revised, { ageCorrection = false } = {}) {
   if (!ageCorrection && previous.some(isEligibleOwner) && !revised.some(isEligibleOwner)) {
     throw new DomainInvariantError('The household needs one eligible owner', { code: 'last_owner_required' });

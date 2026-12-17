@@ -8,9 +8,9 @@ export function requireOwnerSession(req, res, next) {
   if (!user || !user.sub || !user.sid) {
     return res.status(401).json({ error: 'login_required' });
   }
-  if (user.sub !== req.triageUsername) {
+  if ((req.personal?.storageKey ?? user.sub) !== req.triageUsername || (req.personal && user.sub !== req.personal.personId)) {
     return res.status(403).json({ error: 'session_user_mismatch' });
   }
-  req.triageSession = { username: user.sub, sid: user.sid };
+  req.triageSession = { username: req.triageUsername, sid: user.sid };
   next();
 }

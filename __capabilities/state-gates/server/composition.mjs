@@ -53,7 +53,7 @@ export function stateGatesRetryDelay(policy, channel, householdId, attempt) {
 export async function createStateGatesModule({
   configService, eventBus, householdId, clock = { now: () => Date.now() }, logger = console,
   roleIds = [], producerPrincipals = {},
-  installedPolicy,
+  installedPolicy, authorizeIssuer,
   // Journal + projection share current.json and every commit rewrites the
   // whole file, so journal size is the cost of every write (JSON since
   // 2026-09-25: about 5 ms for 500 entries). 5000 entries / 30 days
@@ -102,7 +102,7 @@ export async function createStateGatesModule({
   const principals = { ...producerPrincipals, [PARENT_CODE_PUBLISHER]: parentCodePrincipal, [PARENT_PHONE_PUBLISHER]: parentPhonePrincipal };
   const publisherIds = async () => ['manual-attestation', ...Object.keys(principals)];
   const container = new StateGatesContainer({
-    policySource,
+    policySource, authorizeIssuer,
     projectionRepository,
     transitionRepository,
     eventPublisher: new StateGatesEventBusPublisher({ eventBus }),
@@ -278,6 +278,7 @@ export async function createStateGatesModule({
   }
   return {
     container,
+    exceptions: container.exceptions,
     ingress,
     parentUnlocks,
     stateGatesRouter: createStateGatesRouter({ operations, actorFromRequest, parentUnlocks }),
@@ -286,6 +287,7 @@ export async function createStateGatesModule({
     actorFromRequest,
     dispose() {
       disposed = true;
+      container.exceptions.dispose();
       for (const timer of [...boundaryTimers.values(), ...deliveryTimers.values()]) clearTimeout(timer);
       boundaryTimers.clear();
       deliveryTimers.clear();
