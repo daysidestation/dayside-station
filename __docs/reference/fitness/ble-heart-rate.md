@@ -32,10 +32,7 @@ BLE HR Device (Apple Watch, etc.)
 
 1. **Scan-based discovery, no pairing** — BLE devices (especially Apple Watch) rotate MAC addresses. The scanner discovers any device advertising HR Service UUID 0x180D, connects, and streams data. No Bluetooth pairing step required.
 
-2. **Best-effort user matching** — Discovered BLE HR devices are matched to configured `ble_users` via a priority cascade:
-   - Known device name match
-   - Single unmatched device + single unmatched user → auto-assign
-   - Multiple simultaneous unknown devices would require future enhancement (name matching or UI claiming)
+2. **Address-only user matching** — A discovered BLE HR device is matched to a user only when its address is listed in `ble_users` (`{ user, address }`, case-insensitive). There is no auto-match cascade: a bare user id pairs nothing, so a dual-mode armband already tracked over ANT+ cannot become a phantom second participant. Unknown devices are ignored and logged once per address (`Ignoring unconfigured BLE HR device <name> [<address>]`); copy the address from that line into config.
 
 3. **Frontend-transparent** — BLE HR messages use `type: 'ant'` with `data.ComputedHeartRate`, so the frontend's DeviceEventRouter handles them identically to ANT+ HR. Zero frontend changes needed.
 
@@ -80,10 +77,11 @@ BLE HR users need entries in the device mapping with synthetic device IDs:
 devices:
   heart_rate:
     12345: user_a        # ANT+ numeric ID
-    ble_user_b: user_b   # BLE (auto-matched, synthetic ID)
+    ble_user_b: user_b   # BLE (synthetic ID)
 
 ble_users:
-  - user_b               # users expected via BLE HR
+  - user: user_b         # users expected via BLE HR
+    address: "AA:BB:CC:DD:EE:FF"   # required to pair; bare ids pair nothing
 
 device_colors:
   heart_rate:
@@ -171,6 +169,6 @@ The simulator sends data directly via WebSocket, bypassing the BLE scan layer. U
 ## Limitations
 
 - **Apple Watch requires active Workout** — HR is only broadcast over BLE during an active Workout app session
-- **MAC address rotation** — handled by scan-based discovery (no address-based config)
-- **Single BLE HR user works best** — best-effort matching is reliable for one unmatched device + one unmatched user. Multiple simultaneous unknown BLE HR devices need enhanced matching
+- **MAC address rotation** — a device that rotates its address (e.g. Apple Watch) must be re-pinned; the once-logged unknown-device line shows the new address
+- **Every BLE HR user needs an address** — pairing is explicit; unknown devices are ignored
 - **Bluetooth range** — ~10 meters from the Bluetooth adapter on the fitness host

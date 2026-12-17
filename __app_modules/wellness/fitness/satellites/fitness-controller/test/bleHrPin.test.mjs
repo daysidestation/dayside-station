@@ -47,3 +47,31 @@ test('an unknown device is logged once per address with name and address', () =>
   const next = capture(() => m._matchHRDevice('AA:BB:CC:00:00:33', 'Third'));
   assert.equal(next.length, 1);
 });
+
+test('a matched address re-pairs after a disconnect and a re-found', () => {
+  const m = new BLEManager(() => {});
+  capture(() => m.configureBleUsers([{ user: 'user-a', address: ADDR_A }]));
+  capture(() => m._matchHRDevice(ADDR_A, 'Strap'));
+  capture(() => m._handleHRMessage({ status: 'disconnected', address: ADDR_A }));
+  assert.equal(m.hrMatched.size, 0);
+  capture(() => m._handleHRMessage({ status: 'found', address: ADDR_A, name: 'Strap' }));
+  assert.equal(m.hrMatched.get(ADDR_A), 'user-a');
+});
+
+test('two entries sharing one address warn at configure time, last wins', () => {
+  const m = new BLEManager(() => {});
+  const lines = capture(() => m.configureBleUsers([
+    { user: 'user-a', address: ADDR_A }, { user: 'user-b', address: ADDR_A.toLowerCase() },
+  ]));
+  assert.equal(lines.filter(l => l.includes('both user-a and user-b')).length, 1);
+  capture(() => m._matchHRDevice(ADDR_A, 'Strap'));
+  assert.equal(m.hrMatched.get(ADDR_A), 'user-b');
+});
+
+test('all-address-less config warns once at configure time', () => {
+  const m = new BLEManager(() => {});
+  const lines = capture(() => m.configureBleUsers(['user-a', 'user-b']));
+  assert.equal(lines.filter(l => l.includes('can never pair')).length, 1);
+  const ok = capture(() => m.configureBleUsers([{ user: 'user-a', address: ADDR_A }]));
+  assert.equal(ok.filter(l => l.includes('can never pair')).length, 0);
+});

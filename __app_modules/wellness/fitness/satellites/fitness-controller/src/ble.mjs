@@ -400,8 +400,14 @@ if __name__ == "__main__":
       if (!user) continue;
       this.bleUsers.push(user);
       const address = typeof entry === 'object' ? normalizeBleAddress(entry.address) : null;
-      if (address) this.bleAddressUsers.set(address, user);
-      else console.log(`⚠️  BLE HR user ${user} has no address in config - it will not pair`);
+      if (address) {
+        const prior = this.bleAddressUsers.get(address);
+        if (prior && prior !== user) console.log(`⚠️  BLE HR address ${address} is configured for both ${prior} and ${user} - ${user} wins`);
+        this.bleAddressUsers.set(address, user);
+      } else console.log(`⚠️  BLE HR user ${user} has no address in config - it will not pair`);
+    }
+    if (this.bleUsers.length > 0 && this.bleAddressUsers.size === 0) {
+      console.log('⚠️  No ble_users entry has an address - the BLE HR scan can never pair; add { user, address } entries');
     }
     console.log(`📋 BLE HR users configured: ${this.bleUsers.join(', ') || 'none'}`);
   }

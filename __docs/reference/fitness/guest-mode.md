@@ -19,7 +19,7 @@ A guest can join in one of two ways:
 | Flow | What the guest brings | Pairing mechanism | When to use |
 |------|----------------------|-------------------|-------------|
 | **Borrow** | Nothing | Reassign a household device to the guest via the sidebar menu | Guest has no compatible HR monitor; or fastest path |
-| **Own monitor** | Their BLE HR monitor (Apple Watch, Polar, Garmin) | Best-effort BLE auto-match against pre-registered friend/family user IDs | Guest already wears a monitor during the session |
+| **Own monitor** | Their BLE HR monitor (Apple Watch, Polar, Garmin) | BLE match by the address pinned in `ble_users` | Guest already wears a monitor during the session |
 
 Both flows funnel into the same downstream subsystems: zone tracking, coin awards, governance evaluation, timeline recording, session persistence. Once a guest is "in the roster" their data flows identically to a household user.
 
@@ -31,7 +31,7 @@ Not all guests are the same kind of identity. There are three classes, and which
 
 | Class | Identity (profileId) | Name shown | Avatar | How it arises |
 |-------|---------------------|------------|--------|---------------|
-| **Named guest** | Configured user ID (e.g. `friend-b`) | Their configured name | `/static/img/users/{id}` (their photo) | Picked from the Friends/Family tabs, or BLE auto-match |
+| **Named guest** | Configured user ID (e.g. `friend-b`) | Their configured name | `/static/img/users/{id}` (their photo) | Picked from the Friends/Family tabs, or a pinned BLE address |
 | **Generic Guest** | `guest_<deviceId>` (device-keyed alias, W2) | "Guest" — numbered when simultaneous ("Guest 2", "Guest 3", …) | `guest-adult` / `guest-kid` placeholder (falls back to untagged placeholder `user` until the assets exist) | "Guest" top option in the picker (adult, or the kid variant badged "Kid") |
 | **Untagged (untagged placeholder)** | Synthetic — `#<deviceId>` card label; `guest-<timestamp>` if GuestAssignmentService receives no profileId | `#<deviceId>` | untagged placeholder fallback | Unknown ANT+ strap broadcasts; nobody has tagged it |
 
@@ -97,7 +97,7 @@ A guest arrives wanting to join the workout
 │
 ├─ Wearing their own BLE monitor (Apple Watch etc.)?
 │   ├─ Pre-registered in ble_users + fitness.yml?
-│   │   → They start a Workout on the watch. BLE auto-match fires.
+│   │   → They start a Workout on the watch. it pairs once its address is in `ble_users`.
 │   │     Their card appears under their own name. Done — zero UI taps.
 │   └─ Not registered?
 │       → Nothing happens (BLE unknowns are silently dropped — no card).
@@ -159,10 +159,9 @@ The guest wears a BLE-broadcasting HR monitor (most commonly Apple Watch in Work
 1. Guest's user ID must be pre-registered as a BLE HR user (env BLE_HR_USERS + fitness.yml entry)
 2. Guest starts a Workout on their watch (Apple Watch only broadcasts HR during workouts)
 3. BLEManager scan finds an unmatched device advertising HR Service 0x180D
-4. Best-effort matching:
-     - If device name matches a known mapping → assign
-     - If exactly one unmatched device + one unmatched expected user → auto-pair
-     - Otherwise: data arrives but is not routed to a user (logged)
+4. Address-only matching:
+     - If the device address is pinned in `ble_users` → assign
+     - Otherwise: ignored and logged once per address (copy the address from that line into config); no auto-pair
 5. BleHeartRateDecoder parses GATT 0x2A37 packets → BPM
 6. WebSocket broadcast with type:'ant', profile:'HR', deviceId:'ble_<userId>'
 7. Frontend DeviceEventRouter handles identically to ANT+ HR
@@ -182,10 +181,11 @@ The guest wears a BLE-broadcasting HR monitor (most commonly Apple Watch in Work
 devices:
   heart_rate:
     "11111": user-a             # ANT+ household monitor
-    ble_friend_b: friend-b      # BLE — synthetic ID, auto-matched
+    ble_friend_b: friend-b      # BLE — synthetic ID
 
 ble_users:
-  - friend-b                    # expected to connect via BLE
+  - user: friend-b              # expected to connect via BLE
+    address: "AA:BB:CC:DD:EE:FF"  # required; copy from the unknown-device log line
 
 # Surfaces in the Friends tab of the guest picker for borrow flow too:
 friends:
@@ -444,9 +444,9 @@ device_colors:
     "101": purple    # color-allocated visitor slot — strap-colored heart + zone avatar ring + "Purple strap" label, no user mapping
     "11521": beige
 
-ble_users:                  # subset of user IDs reachable via BLE
-  - family-a
-  - friend-a
+ble_users:                  # users reachable via BLE, each pinned by address
+  - { user: family-a, address: "AA:BB:CC:DD:EE:01" }
+  - { user: friend-a, address: "AA:BB:CC:DD:EE:02" }
 
 guest_profiles:             # enables the kid Guest picker option (badge "Kid")
   kid:

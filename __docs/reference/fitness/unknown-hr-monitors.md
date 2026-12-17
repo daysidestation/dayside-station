@@ -103,18 +103,14 @@ This means an ANT+ stranger wandering past with an HR strap will literally show 
 
 ### BLE (BLEManager)
 
-BLE handling is the opposite — best-effort matching happens BEFORE data is broadcast to the frontend, and unmatched devices are dropped:
+BLE handling is the opposite — matching happens BEFORE data is broadcast to the frontend, and unmatched devices are dropped:
 
-**The matching cascade** (`_extensions/fitness/src/ble.mjs`):
-1. **Known device name** matches `ble_users` entry → assign
-2. **One unmatched device + one unmatched expected user** → auto-pair
-3. **Multiple unmatched devices** → log warning, drop data (`if (!userId) return;` at line ~415)
-4. **All expected users already matched** → ignore
+**Address-only matching** (`ble.mjs`): a device pairs only if its address is listed in a `ble_users` entry (`{ user, address }`). There is no auto-match cascade; a bare user id pairs nothing.
 
 **Result for an unknown BLE device:**
 - No card appears in the sidebar
 - No data reaches the frontend
-- A warning is logged: `⚠️ BLE HR device {addr} found but N unmatched users — cannot auto-assign`
+- Logged once per address: `Ignoring unconfigured BLE HR device {name} [{addr}]`. Copy the address from that line into `ble_users` to pair it.
 
 The asymmetry is intentional: BLE devices (Apple Watches, phones) are common in the ambient environment and you don't want every neighbor's watch creating phantom untagged placeholder cards. ANT+ devices are deliberately worn for fitness, so admitting them by default is reasonable.
 
@@ -207,7 +203,8 @@ devices:
     ble_grannie: grannie
 
 ble_users:
-  - grannie
+  - user: grannie
+    address: "AA:BB:CC:DD:EE:FF"   # from the once-logged unknown-device line
 ```
 
 ---
