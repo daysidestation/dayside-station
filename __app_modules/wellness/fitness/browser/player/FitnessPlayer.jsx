@@ -12,7 +12,6 @@ import { DaysideMediaPath, DaysideAPI } from '@/lib/api.mjs';
 import FitnessPlayerFooter from "./FitnessPlayerFooter.jsx";
 import FitnessPlayerOverlay from "./FitnessPlayerOverlay.jsx";
 import { playbackLog } from "../../../../../__capabilities/playback/browser/contracts.mjs";
-import { useFitnessVolumeControls } from "../nav/useFitnessVolumeControls.js";
 import { resolveContentId, durationFromSeconds } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { resolvePause, PAUSE_REASON } from "../../../../../__capabilities/playback/browser/player-support/gate/pauseArbiter.js";
 import { GATE_ID } from "../../../../../__capabilities/playback/browser/player-support/gate/gateIds.js";
@@ -26,13 +25,13 @@ import { useCloseWatchdog } from "../../../../../__capabilities/playback/browser
 import { offerPlaybackFullscreen, reportPlaybackFullscreen } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { useMediaAmplifier } from "../components/useMediaAmplifier.js";
 import { FitnessPlayerFrame } from "./frames/index.js";
-import { useVolumeSync } from "../hooks/useVolumeSync.js";
 import { useGovernanceAudioDuck } from "./hooks/useGovernanceAudioDuck.js";
 import { installCueAudioUnlock } from "./hooks/audioCuePlayer.js";
 import UnlockPrompt from "./overlays/UnlockPrompt.jsx";
 import { registerPlaybackTarget } from "../lib/remoteButtons/remotePlaybackTarget.js";
 import { decideFooterPlayPause } from "./footer/footerPlayPause.js";
-import { snapToTouchLevel, linearVolumeFromLevel, linearLevelFromVolume } from "../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useAudioChannel } from "../../../../../__capabilities/audio-mix/browser/public.js";
+import { videoAssetOf } from "../audio/videoAsset.js";
 import PresenceGateNotice from "./overlays/PresenceGateNotice.jsx";
 import PlaybackBudgetNotice from "./overlays/PlaybackBudgetNotice.jsx";
 import usePresenceGate from "../hooks/usePresenceGate.js";
@@ -892,11 +891,6 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     [enhancedCurrentItem?.grandparentId, currentItem?.grandparentId, currentItem?.seriesId, currentItem?.plex]
   );
 
-  const parentId = useMemo(
-    () => enhancedCurrentItem?.parentId || currentItem?.parentId || 'unknown',
-    [enhancedCurrentItem?.parentId, currentItem?.parentId]
-  );
-
   const currentMediaIdentity = useMemo(
     () => resolveContentId(enhancedCurrentItem || currentItem),
     [enhancedCurrentItem, currentItem]
@@ -925,30 +919,17 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     isGoverned: Boolean(effectiveGovernanceState?.videoLocked)
   }), [currentItem, enhancedCurrentItem, playerMode, effectiveGovernanceState?.videoLocked]);
 
-  const { videoVolume } = useFitnessVolumeControls({
-    videoPlayerRef: playerRef,
-    videoGrandparentId: grandparentId,
-    videoParentId: parentId,
-    videoTrackId: currentMediaIdentity
-  });
-
-  // WebAudio boost amplifier. It takes the UN-DUCKED level so normal playback
-  // keeps its loudness while a governance duck scales the output by exactly
-  // duck_to (see useMediaAmplifier and __docs/reference/fitness/audio-duck-cues.md).
-  const { boostLevel, setBoost } = useMediaAmplifier(mediaElement, {
-    grandparentId: currentItem?.grandparentId,
-    parentId: currentItem?.parentId,
-    trackId: currentItem?.id,
-    level: videoVolume?.volume
-  });
-
-  // Apply persisted volume when media element becomes available or after recovery
-  // This fixes race conditions and ensures volume persists after stall/restart
-  useVolumeSync({
-    mediaElement,
-    resilienceStatus: resilienceState?.status,
-    applyVolume: videoVolume?.applyToPlayer
-  });
+  // The video's sound is the audio mix's (Video channel, plex:<id> with the
+  // episode's and the show's content trims): the amplifier's gain node is the
+  // one writer. The Player is handed volume 1 and the element stays there.
+  const videoAsset = useMemo(
+    () => videoAssetOf({ ...(enhancedCurrentItem || {}), plex: enhancedCurrentItem?.plex ?? currentItem?.plex, grandparentId }),
+    [enhancedCurrentItem, currentItem?.plex, grandparentId]
+  );
+  useMediaAmplifier(mediaElement, videoAsset);
+  // The remote's volume buttons step the screen's Master, the channel the
+  // phone's volume steps (no second video volume).
+  const masterChannel = useAudioChannel('master');
 
   // Governance cues: play the configured SFX through the audio mix, which dips
   // every playing channel by the cue's declared duck while it plays.
@@ -1667,8 +1648,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       title: enhancedCurrentItem.title,
       seconds: enhancedCurrentItem.seconds,
       shader: 'minimal',
-      // Use volumeRef for synchronous access to avoid race condition (3B fix)
-      volume: videoVolume.volumeRef?.current ?? videoVolume.volume,
+      // The audio mix owns loudness (useMediaAmplifier): the element plays at 1.
+      volume: 1,
       playbackRate: currentItem?.playbackRate || 1.0,
       type: 'video',
       continuous: false,
@@ -1682,7 +1663,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         riderIds: riderIdsOf(playRosterRef.current),
       })
     };
-  }, [enhancedCurrentItem, currentItem?.launchContext, videoVolume.volume, videoVolume.volumeRef, currentItem?.playbackRate, videoHeld]);
+  }, [enhancedCurrentItem, currentItem?.launchContext, currentItem?.playbackRate, videoHeld]);
 
   const autoplayEnabled = Boolean(playObject?.autoplay);
 
@@ -2055,7 +2036,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // say false with no volume to step.
   const remoteControlsRef = useRef(null);
   remoteControlsRef.current = {
-    playIsGoverned: Boolean(effectiveGovernanceState?.videoLocked), hasNext, hasPrev, handleNext, handlePrev, videoVolume,
+    playIsGoverned: Boolean(effectiveGovernanceState?.videoLocked), hasNext, hasPrev, handleNext, handlePrev, masterChannel,
     close: handleClose,
   };
   useEffect(() => registerPlaybackTarget({
@@ -2081,18 +2062,17 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     // Next at the end of the queue would close the player: a button press never does.
     next: () => { const c = remoteControlsRef.current; if (c.hasNext) c.handleNext(); },
     previous: () => { const c = remoteControlsRef.current; if (c.hasPrev) c.handlePrev(); },
+    // A key press (origin local-key): the mix shows its toast.
     volumeUp: () => {
-      const v = remoteControlsRef.current.videoVolume;
-      if (typeof v?.setVolume !== 'function') return false;
-      const level = snapToTouchLevel(linearLevelFromVolume(v.volume));
-      v.setVolume(linearVolumeFromLevel(Math.min(100, level + 10)));
+      const m = remoteControlsRef.current.masterChannel;
+      if (m?.level == null) return false;
+      m.step(1, 'local-key');
       return true;
     },
     volumeDown: () => {
-      const v = remoteControlsRef.current.videoVolume;
-      if (typeof v?.setVolume !== 'function') return false;
-      const level = snapToTouchLevel(linearLevelFromVolume(v.volume));
-      v.setVolume(linearVolumeFromLevel(Math.max(0, level - 10)));
+      const m = remoteControlsRef.current.masterChannel;
+      if (m?.level == null) return false;
+      m.step(-1, 'local-key');
       return true;
     },
     // The player's own Back (the close the footer's Back runs).
@@ -2385,13 +2365,10 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const sidebarContent = (hasActiveItem && !contentMode.studyUx) ? (
     <FitnessSidebar
       playerRef={playerRef}
-      videoVolume={videoVolume}
       onReloadVideo={handleReloadEpisode}
       reloadTargetSeconds={reloadTargetSeconds}
       onToggleChart={() => setShowChart(prev => !prev)}
       showChart={showChart}
-      boostLevel={boostLevel}
-      setBoost={setBoost}
     />
   ) : null;
 

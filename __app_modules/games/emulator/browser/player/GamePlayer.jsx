@@ -703,6 +703,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             governanceGate={launch.gate}
             identity={{ getActivePlayerId: () => launch.userId }}
             persistence={launch.persistence}
+            soundAsset={host.soundAssetFor?.(launch.game) ?? null}
             overlayData={overlayData}
             createEffects={createEffects}
             autosaveSeconds={autosaveSeconds}

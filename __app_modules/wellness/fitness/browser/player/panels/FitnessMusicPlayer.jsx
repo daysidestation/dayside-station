@@ -3,10 +3,11 @@ import { ContentDisplayUrl } from '@/lib/api.mjs';
 import { Player as Player } from "../../../../../media/media/browser/playback.mjs";
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { snapToTouchLevel, linearVolumeFromLevel, linearLevelFromVolume, logVolumeFromLevel, logLevelFromVolume } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import FitnessPlaylistSelector from "./FitnessPlaylistSelector.jsx";
 import "../FitnessSidebar.scss";
-import { usePersistentVolume } from "../../nav/usePersistentVolume.js";
 import { durationFromSeconds } from "../../../../../../__capabilities/playback/browser/contracts.mjs";
 import { guid } from "../../../../../../__capabilities/playback/browser/contracts.mjs";
 import getLogger from '@/lib/logging/Logger.js';
@@ -15,7 +16,7 @@ import { marqueeScrollDistance } from "./marqueeDistance.js";
 import { useMusicRecovery } from "./useMusicRecovery.js";
 import { formatMusicErrorMessage, isRecoverableMusicError } from "./musicPlayerErrorFormat.js";
 
-const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, videoVolume }, ref) => {
+const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, ref) => {
   const [currentTrack, setCurrentTrack] = useState(null);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -204,17 +205,13 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
       || null;
   }, [currentTrack]);
 
-  // One level per playlist. Keying by track let any song adjusted weeks ago
-  // come back at its old level when shuffle reached it (2026-10-20: a 0.0631
-  // track from Oct 5 played at 4x the session's 0.0158). The track only
-  // re-applies the playlist level to each new audio element.
-  const musicVolumeState = usePersistentVolume({
-    grandparentId: 'fitness-music',
-    parentId: selectedPlaylistId || 'global',
-    trackId: 'playlist',
-    reapplyKey: currentTrackIdentity,
-    playerRef: audioPlayerRef
-  });
+  // The music is the audio mix's (Music channel, playlist:<id> with the
+  // playlist's content trim). The binding follows each track's element and is
+  // its one volume writer; the Player is handed volume 1.
+  const musicAsset = selectedPlaylistId ? `playlist:${selectedPlaylistId}` : 'playlist:none';
+  usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset] });
+  const musicChannel = useAudioChannel('music');
+  const videoChannel = useAudioChannel('video');
 
   const handlePlayerError = useCallback((err) => {
     setPlayerError(err);
@@ -241,9 +238,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
     shuffle: true
   }), [selectedPlaylistId]);
 
-  const playerPlayProp = useMemo(() => ({
-    volume: musicVolumeState.volume
-  }), [musicVolumeState.volume]);
+  const playerPlayProp = useMemo(() => ({ volume: 1 }), []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -268,13 +263,12 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
         return;
       }
       setIsVideoAvailable(true);
-      videoVolume?.applyToPlayer?.();
     };
     probeVideoElement();
     return () => {
       if (frameId) window.cancelAnimationFrame(frameId);
     };
-  }, [videoPlayerRef, videoVolume]);
+  }, [videoPlayerRef]);
 
   // Clear current track when playlist changes (including switching between playlists)
   const prevPlaylistIdRef = useRef(selectedPlaylistId);
@@ -364,7 +358,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
       plexId: currentTrack?.plex || null,
       mediaKey: currentTrack?.key || currentTrack?.assetId || null,
       durationSeconds,
-      volume: Math.round((musicVolumeState.volume || 0) * 100) / 100,
+      musicLevel: musicChannel.level,
       musicEnabled: Boolean(musicEnabled)
     });
 
@@ -376,7 +370,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
         });
       }
     };
-  }, [sessionInstance, currentTrackIdentity, currentTrack, selectedPlaylistId, musicVolumeState.volume, musicEnabled]);
+  }, [sessionInstance, currentTrackIdentity, currentTrack, selectedPlaylistId, musicEnabled]);
 
   const handleNext = (e) => {
     // Interaction Isolation
@@ -437,24 +431,14 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
     }
   };
 
-  const videoDisplayLevel = useMemo(
-    () => snapToTouchLevel(linearLevelFromVolume(videoVolume?.volume)),
-    [videoVolume?.volume]
-  );
-  const musicDisplayLevel = useMemo(
-    () => snapToTouchLevel(logLevelFromVolume(musicVolumeState.volume)),
-    [musicVolumeState.volume]
-  );
+  const videoDisplayLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
+  const musicDisplayLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
 
-  const handleVideoLevelSelect = (level) => {
-    videoVolume?.setVolume?.(linearVolumeFromLevel(level));
-  };
+  const handleVideoLevelSelect = (level) => { videoChannel.set(level); };
 
   const handleMusicLevelSelect = (level) => {
-    musicVolumeState.setVolume(logVolumeFromLevel(level));
-    getLogger().info('fitness.music.volume_select', {
-      level, volume: logVolumeFromLevel(level), playlistId: selectedPlaylistId || null,
-    });
+    musicChannel.set(level);
+    getLogger().info('fitness.music.volume_select', { level, playlistId: selectedPlaylistId || null });
   };
 
   const toggleControls = (e = null) => {
@@ -546,11 +530,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
   Boolean(videoPlayerRef?.current?.getMediaElement?.());
   const musicMediaAvailable = Boolean(audioPlayerRef.current?.getMediaElement?.());
 
-  useEffect(() => {
-    if (musicMediaAvailable) {
-      musicVolumeState.applyToPlayer();
-    }
-  }, [musicMediaAvailable, musicVolumeState]);
 
   const formatTime = (seconds) => {
     if (!seconds || !isFinite(seconds)) return '0:00';
@@ -684,7 +663,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
             <div className="expanded-section">
               {isVideoAvailable && (
                 <div className="mix-row">
-                  <label id="video-volume-label" className="mix-label">Video Volume: {Math.round((videoVolume?.volume || 0) * 100)}%
+                  <label id="video-volume-label" className="mix-label">Video Volume: {videoDisplayLevel}%
 
                   </label>
                   <div className="mix-controls">
@@ -698,7 +677,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef, vid
                 </div>
               )}
               <div className="mix-row">
-                <label id="music-volume-label" className="mix-label">Music Volume: {Math.round((musicVolumeState.volume || 0) * 100)}%
+                <label id="music-volume-label" className="mix-label">Music Volume: {musicDisplayLevel}%
 
                 </label>
                 <div className="mix-controls">

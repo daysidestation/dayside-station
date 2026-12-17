@@ -15,7 +15,7 @@ import { buildGuestCandidates } from "../lib/guestOptionsBuilder.js";
 import "./FitnessSidebar.scss";
 import "./panels/FitnessGovernance.scss";
 
-const FitnessSidebar = forwardRef(({ playerRef, videoVolume, onReloadVideo, reloadTargetSeconds = 0, mode = 'player', governanceDisabled = false, viewMode = 'cam', onToggleViewMode = null, miniCamContent = null, onToggleChart = null, showChart = true, boostLevel, setBoost }, ref) => {
+const FitnessSidebar = forwardRef(({ playerRef, onReloadVideo, reloadTargetSeconds = 0, mode = 'player', governanceDisabled = false, viewMode = 'cam', onToggleViewMode = null, miniCamContent = null, onToggleChart = null, showChart = true }, ref) => {
   useRenderProfiler('FitnessSidebar');
   const fitnessContext = useFitnessContext();
   const isGovernedInitial = governanceDisabled ? false : Boolean(fitnessContext?.governanceState?.isGoverned);
@@ -188,7 +188,6 @@ const FitnessSidebar = forwardRef(({ playerRef, videoVolume, onReloadVideo, relo
             ref={musicPlayerRef}
             selectedPlaylistId={selectedPlaylistId}
             videoPlayerRef={playerRef}
-            videoVolume={videoVolume}
           />
         </div>
       )}
@@ -266,9 +265,6 @@ const FitnessSidebar = forwardRef(({ playerRef, videoVolume, onReloadVideo, relo
             onToggleViewMode={onToggleViewMode}
             showChart={showChart}
             onToggleChart={onToggleChart}
-            boostLevel={boostLevel}
-            setBoost={setBoost}
-            videoVolume={videoVolume}
             activeSessionId={activeSessionId}
             endingSession={endingSession}
             endSessionError={endSessionError}

@@ -203,3 +203,15 @@ describe('isAssetDeclared', () => {
     expect(isAssetDeclared('coin')).toBe(false);
   });
 });
+
+describe('bindSource sink lifecycle', () => {
+  beforeEach(() => { __resetMixStoreForTests(); __resetBindingsForTests(); });
+  it('unbind disposes the sink', () => {
+    const dispose = vi.fn();
+    const unbind = bindSource(undefined, 'governance.challenge_hurry', { sink: { kind: 'x', apply() {}, dispose } });
+    unbind();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    unbind();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});

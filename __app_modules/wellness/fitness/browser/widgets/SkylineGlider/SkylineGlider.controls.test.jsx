@@ -15,8 +15,6 @@ const gateMocks = vi.hoisted(() => ({
   clearUnlock: vi.fn(),
   library: { input: { controllers: [] } },
 }));
-const mockVolume = { volume: 0.4, muted: false, source: 'global', setVolume: vi.fn(), toggleMute: vi.fn() };
-vi.mock("../../nav/usePersistentVolume.js", () => ({ usePersistentVolume: () => mockVolume }));
 vi.mock("../../context/FitnessContext.jsx", () => ({ useFitnessContext: () => mockCtx }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => mockLog }) }));
 vi.mock('@/lib/kioskEnv.js', () => ({
@@ -41,6 +39,8 @@ vi.mock("../../identity/useIdentity.js", () => ({
   }),
 }));
 import SkylineGlider from "./SkylineGlider.jsx";
+import { FitnessTestMix } from "../../audio/fitnessMixTestKit.jsx";
+import { getMixStore, __resetMixStoreForTests } from "../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js";
 import { FlightScene, RpmGauge } from "./SkylineGlider.jsx";
 import { FitnessBluetoothContext } from "../../context/FitnessBluetoothContext.jsx";
 import { isRemoteHeld, resetRemoteButtonHolds } from "../../lib/remoteButtons/remoteButtonHolds.js";
@@ -76,6 +76,8 @@ const skylineEntitlement = (decision = 'denied', basisState = 'unsatisfied', rid
 });
 
 beforeEach(() => {
+  localStorage.removeItem('audio-mix:local:fitness-test');
+  __resetMixStoreForTests();
   localStorage.clear();
   mockLog.info.mockClear();
   mockLog.debug.mockClear();
@@ -112,46 +114,44 @@ async function mount(options={}){
  if(options.nonSchoolAdult)mockCtx.getUserByName=id=>({id,schoolLearner:id!=='adult'});
  const duration=options.duration||100;
  apiFetch.mockResolvedValue({ok:true,json:async()=>({courses:[{...course,duration_s:duration,rules:{...course.rules,weapons:{enabled:!options.noWeapons}},segments:[{id:'finish',type:'finish',start_s:duration}]},...(options.extraCourses||[])]})});
- const view=render(wrap(<SkylineGlider/>));await flush();await press(1);await flush();return view;
+ const view=render(<FitnessTestMix>{wrap(<SkylineGlider/>)}</FitnessTestMix>);await flush();await press(1);await flush();return view;
 }
 async function launch(){await press(4);await advance(4250);await advance(100)}
 describe('complete bike lifecycle',()=>{
- it('plays an unset game at the audible default level, never the 10% video level through the curve again',async()=>{
+ it('plays at the Games level (60), never the 10% video level through the curve again',async()=>{
   // 2026-11-12: the video store level 0.1 went through the log curve to 0.0158 -- silence.
-  mockVolume.volume=0.1;mockVolume.muted=false;mockVolume.source='global';mockLog.info.mockClear();
+  mockLog.info.mockClear();
   await mount();
-  expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.audio.volume',expect.objectContaining({level:60,isDefault:true,output:expect.closeTo(0.158,3)}));
+  expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.audio.volume',expect.objectContaining({level:60,output:expect.closeTo(0.158,3)}));
  });
- it('drives game audio from its own stored level (the output gain itself), mute included',async()=>{
-  mockVolume.volume=0.0631;mockVolume.muted=false;mockVolume.source='exact';mockLog.info.mockClear();
-  const view=await mount();
+ it('drives game audio from the screen mix (Games channel), mute included',async()=>{
+  mockLog.info.mockClear();
+  await mount();
+  const view=getMixStore().getView();
+  act(()=>{getMixStore().setView({...view,revision:view.revision+1,channels:{...view.channels,games:{level:40,muted:false}}},{authoritative:true})});await flush();
   expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.audio.volume',expect.objectContaining({level:40,muted:false,output:expect.closeTo(0.0631,3)}));
-  mockVolume.muted=true;view.rerender(<SkylineGlider/>);await flush();
+  act(()=>{getMixStore().setView({...view,revision:view.revision+2,channels:{...view.channels,games:{level:40,muted:true}}},{authoritative:true})});await flush();
   expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.audio.volume',expect.objectContaining({muted:true,output:0}));
-  mockVolume.muted=false;mockVolume.source='global';mockVolume.volume=0.4;
  });
  it('the bike buttons reach the sound sheet from the flight menu and step the level',async()=>{
-  mockVolume.volume=0.1;mockVolume.source='exact';mockVolume.setVolume.mockClear();
   await mount();await launch();await press(4,'long');await press(2);
   expect(screen.getByTestId('skyline-sound-sheet')).toBeInTheDocument();
+  mockLog.info.mockClear();
   await press(2);
-  expect(mockVolume.setVolume).toHaveBeenLastCalledWith(expect.closeTo(0.158,3)); // 50 -> 60
+  expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.audio.level_set',expect.objectContaining({control:'bike'}));
+  expect(getMixStore().getView().channels.games.level).not.toBe(60);
   await press(3);
   expect(document.querySelector('[data-control-phase="menu"]')).not.toBeNull();
-  mockVolume.source='global';mockVolume.volume=0.4;
  });
  it('a touch on more mid-flight opens sound over the flight; Done returns with no countdown',async()=>{
-  mockVolume.volume=0.1;mockVolume.source='exact';mockVolume.setVolume.mockClear();
   await mount();await launch();mockLog.info.mockClear();
   fireEvent.click(screen.getByTestId('skyline-glider-more'));await flush();
   expect(screen.getByTestId('skyline-glider-flight')).toHaveAttribute('data-control-phase','flight');
   expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.settings.opened',expect.objectContaining({phase:'flight',overlay:true}));
   const overlay=screen.getByTestId('skyline-sound-overlay');
   const before=Number(screen.getByTestId('skyline-glider-flight').dataset.courseTime);
-  // The mock store keeps what is written, so the next render reads level 100.
-  mockVolume.setVolume.mockImplementationOnce(v=>{mockVolume.volume=v});
   fireEvent.click(overlay.querySelectorAll('.touch-volume-button')[10]);await flush();
-  expect(mockVolume.setVolume).toHaveBeenLastCalledWith(1);
+  expect(getMixStore().getView().channels.games.level).toBe(100);
   await advance(500);
   expect(Number(screen.getByTestId('skyline-glider-flight').dataset.courseTime)).toBeGreaterThan(before);
   expect(mockLog.info).not.toHaveBeenCalledWith('skyline_glider.control.action',expect.objectContaining({action:'pause'}));
@@ -160,7 +160,6 @@ describe('complete bike lifecycle',()=>{
   expect(screen.getByTestId('skyline-glider-flight')).toHaveAttribute('data-control-phase','flight');
   expect(screen.queryByTestId('skyline-glider-countdown')).toBeNull();
   expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.settings.closed',expect.objectContaining({source:'touch',phase:'flight',level:100}));
-  mockVolume.source='global';mockVolume.volume=0.4;
  });
  it('the sound overlay closes itself after 8 s without a change, and a second tap on more closes it',async()=>{
   await mount();await launch();
@@ -177,7 +176,7 @@ describe('complete bike lifecycle',()=>{
   apiFetch.mockResolvedValue({ok:false,status:503});await press(3);await flush();
   const key='fitness:skyline-glider:dad:mountain-pass',pending=JSON.parse(localStorage.getItem(key));
   expect(pending.lifecycle).toBe('pending_terminal');
-  mockCtx.riderSelectors=[{...mockCtx.riderSelectors[0],id:'replacement'}];view.rerender(<SkylineGlider/>);await flush();
+  mockCtx.riderSelectors=[{...mockCtx.riderSelectors[0],id:'replacement'}];view.rerender(<FitnessTestMix><SkylineGlider/></FitnessTestMix>);await flush();
   expect(JSON.parse(localStorage.getItem(key))).toEqual(pending);
   expect(screen.getByTestId('skyline-glider-result')).toHaveTextContent('Save failed');
   apiFetch.mockResolvedValue({ok:true,json:async()=>({created:true})});

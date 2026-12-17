@@ -50,8 +50,12 @@ vi.mock('./SessionCameraCapture.jsx', () => ({ default: () => null }));
 vi.mock('../hooks/fitness/usePlayerFrameCapture.js', () => ({ default: () => {} }));
 vi.mock('../hooks/fitness/useRenderProfiler.js', () => ({ useRenderProfiler: () => {} }));
 vi.mock('../hooks/fitness/useContentMode.js', () => ({ default: () => ({ resolved: true, captureDisabled: false, studyUx: false }) }));
-vi.mock('../components/useMediaAmplifier.js', () => ({ useMediaAmplifier: () => ({ boostLevel: 1, setBoost: vi.fn() }) }));
-vi.mock('../nav/useFitnessVolumeControls.js', () => ({ useFitnessVolumeControls: () => ({ videoVolume: fixture.videoVolume }) }));
+vi.mock('../components/useMediaAmplifier.js', () => ({ useMediaAmplifier: () => {} }));
+// The screen's mix: the remote's volume buttons step the same channel the phone's do (Master).
+vi.mock('../../../../../__capabilities/audio-mix/browser/public.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useAudioChannel: (channel) => fixture.channels?.[channel] ?? { level: null, step: vi.fn() },
+}));
 // Cue element is the browser-media boundary; the real duck hook owns volume changes.
 vi.mock('./hooks/audioCuePlayer.js', () => ({
   installCueAudioUnlock: () => () => {},
@@ -79,7 +83,7 @@ beforeEach(() => {
   fixture.cueAudio = new EventTarget();
   fixture.cueAudio.play = vi.fn(async () => {});
   fixture.cueAudio.pause = vi.fn();
-  fixture.videoVolume = { volume: 1, volumeRef: { current: 1 }, setDuck: () => {}, setVolume: vi.fn() };
+  fixture.channels = { master: { level: 100, step: vi.fn() } };
   fixture.identity = {
     registerUnlock: vi.fn(() => new Promise(() => {})), registerAdmin: vi.fn(() => new Promise(() => {})),
     clearUnlock: vi.fn(), unlockState: 'scanning', phase: 'normal',
@@ -132,12 +136,14 @@ describe('FitnessPlayer as a remote playback target', () => {
     expect(root(container).className).toContain('mode-fullscreen');
   });
 
-  it('a volume step says whether there was a volume to step', () => {
+  it('a volume step moves the screen Master (as the phone does), as a key press; false with no mix', () => {
     render(node());
     expect(getPlaybackTarget().volumeUp()).toBe(true);
-    expect(fixture.videoVolume.setVolume).toHaveBeenCalledTimes(1);
+    expect(fixture.channels.master.step).toHaveBeenCalledWith(1, 'local-key');
+    expect(getPlaybackTarget().volumeDown()).toBe(true);
+    expect(fixture.channels.master.step).toHaveBeenLastCalledWith(-1, 'local-key');
     cleanup();
-    fixture.videoVolume = { volume: 1, volumeRef: { current: 1 }, setDuck: () => {} };
+    fixture.channels = {};
     render(node());
     expect(getPlaybackTarget().volumeDown()).toBe(false);
   });

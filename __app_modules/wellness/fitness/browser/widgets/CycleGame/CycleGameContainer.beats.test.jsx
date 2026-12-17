@@ -7,7 +7,7 @@ import { render, fireEvent, act } from '@testing-library/react';
 // and enlarge the clock.
 //
 // ── mocks (mirrors CycleGameContainer.parked.test.jsx) ────────────────────
-const logSpy = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() };
+const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => logSpy })
 }));
@@ -17,12 +17,20 @@ vi.mock("../../context/FitnessContext.jsx", () => ({
   useFitnessContext: () => mockCtx
 }));
 
-const mockVolume = vi.hoisted(() => ({ volume: 1, muted: false, source: 'exact' }));
-vi.mock("../../nav/usePersistentVolume.js", () => ({
-  usePersistentVolume: () => ({ ...mockVolume, setVolume: vi.fn(), toggleMute: vi.fn() })
-}));
 
 import CycleGameContainer from "./CycleGameContainer.jsx";
+import { getMixStore, __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { __resetDuckManagerForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/ducks.js';
+import { fitnessMixDeclaration } from '../../audio/fitnessMixDeclaration.js';
+import { gainFromLevel, gainFromTrimDb } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
+
+// The race music plays on the screen's audio mix: Games 60 × the game:cycle
+// trim (−5.2 dB, the old music_volume 0.55), the finale ×(0.70/0.55).
+const RACE_MUSIC = gainFromLevel(60) * gainFromTrimDb(-5.2);
+const setMix = ({ video = 90 } = {}) => getMixStore().setView({
+  deviceId: 's', revision: 1, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: {},
+  channels: { master: { level: 100, muted: false }, video: { level: video, muted: false }, games: { level: 60, muted: false } },
+}, { authoritative: true });
 
 // "Race my best" is opt-in (2026-11-10): these tests are about the rival, so
 // they switch it on first, the way a rider would in the lobby.
@@ -101,6 +109,9 @@ describe('CycleGameContainer — race beats', () => {
   let seen; // every distinct toast shown, in order: { variant, text, elapsedS }
 
   beforeEach(() => {
+    __resetMixStoreForTests(); __resetDuckManagerForTests();
+    getMixStore().setDeclaration(fitnessMixDeclaration(null));
+    setMix();
     rpmByBike = {};
     audios = [];
     seen = [];
@@ -175,14 +186,14 @@ describe('CycleGameContainer — race beats', () => {
     const beepsBeforeRace = beeps();
 
     ticksUntil(view, 119);
-    expect(racingTrack().volume).toBeCloseTo(0.5);
+    expect(racingTrack().volume).toBeCloseTo(RACE_MUSIC, 4);
     expect(view.getByTestId('cycle-race-screen').classList.contains('is-finale')).toBe(false);
     ticksUntil(view, 120);
     expect(view.getByTestId('cycle-event-toast').dataset.variant).toBe('last-minute');
     expect(view.getByTestId('cycle-event-toast').textContent).toContain('One minute left');
-    // The finale: the screen tightens and the music lifts by 15% of master.
+    // The finale: the screen tightens and the music lifts (+2.1 dB).
     expect(view.getByTestId('cycle-race-screen').classList.contains('is-finale')).toBe(true);
-    expect(racingTrack().volume).toBeCloseTo(0.65);
+    expect(racingTrack().volume).toBeCloseTo(RACE_MUSIC * 0.70 / 0.55, 4);
     expect(logsOf('info', 'cycle_game.finale_started')).toHaveLength(1);
 
     ticksUntil(view, 169);
@@ -195,7 +206,7 @@ describe('CycleGameContainer — race beats', () => {
     ticksUntil(view, 185);
     expect(view.getByTestId('race-results')).toBeTruthy();
     // The lift ends with the race: the results track plays at the plain level.
-    expect(audios.find((a) => a.src === '/sfx/end.mp3').volume).toBeCloseTo(0.5);
+    expect(audios.find((a) => a.src === '/sfx/end.mp3').volume).toBeCloseTo(RACE_MUSIC, 4);
 
     const halfway = beatToastsSeen().filter((t) => t.variant === 'halfway');
     expect(halfway).toHaveLength(1);
@@ -216,17 +227,15 @@ describe('CycleGameContainer — race beats', () => {
   });
 
   // 2026-11-12: the race read the video level (10%) through the log curve and
-  // played at 1.6% — silent. An unset game volume plays at the game default.
-  it('an unset game volume races audibly at the game default, whatever the video level', async () => {
-    Object.assign(mockVolume, { volume: 0.1, source: 'global' });
-    try {
-      mockCtx = makeCtx({ bike_b: 'user_1' });
-      const view = render(<CycleGameContainer />);
-      await start(view, 'time', 'short');
-      ticksUntil(view, 10);
-      expect(racingTrack().volume).toBeCloseTo(0.5 * 0.158, 3);
-      expect(logsOf('info', 'cycle_game.audio.volume').at(-1)).toMatchObject({ level: 60, isDefault: true });
-    } finally { Object.assign(mockVolume, { volume: 1, source: 'exact' }); }
+  // played at 1.6% — silent. The race plays on Games, whatever Video is.
+  it('the race plays at the Games level, whatever the video level', async () => {
+    setMix({ video: 10 });
+    mockCtx = makeCtx({ bike_b: 'user_1' });
+    const view = render(<CycleGameContainer />);
+    await start(view, 'time', 'short');
+    ticksUntil(view, 10);
+    expect(racingTrack().volume).toBeCloseTo(RACE_MUSIC, 4);
+    expect(logsOf('info', 'cycle_game.audio.volume').at(-1)).toMatchObject({ level: 60 });
   });
 
   it('a group race has no rival: halfway without a gap, no split toasts, the last minute', () => {

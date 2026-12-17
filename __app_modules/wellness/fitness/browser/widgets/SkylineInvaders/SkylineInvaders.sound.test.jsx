@@ -1,5 +1,5 @@
 // The game's own volume and the Sound sheet, through the real shell and the
-// real fitness volume store (VolumeProvider over an in-memory storage). Only
+// real audio mix (a local-only fitness mix: the Games channel). Only
 // the edges are faked: audio, pose bridge, identity, the bike-button router's
 // wire (the router itself is real).
 import React from 'react';
@@ -27,25 +27,12 @@ vi.mock('../../lib/skylineGlider/skylineAudio.js', () => ({ createSkylineAudio: 
 vi.mock('../../lib/useGamepadKeys.js', () => ({ useGamepadKeys: () => {} }));
 
 import SkylineInvaders from './SkylineInvaders.jsx';
-import { VolumeProvider } from '../../nav/VolumeProvider.jsx';
 import { createSelectorInputRouter } from '../../lib/selectorInputRouter.js';
 import { flush, installFrames, makeCtx, routeFetch } from './invadersTestKit.js';
-
-const GAME_KEY = 'volume:fitness:fitness-game-skyline-invaders:global:game';
-const memoryStorage = (seed = {}) => {
-  const data = new Map(Object.entries(seed));
-  return {
-    getItem: (k) => (data.has(k) ? data.get(k) : null),
-    setItem: (k, v) => data.set(k, String(v)),
-    removeItem: (k) => data.delete(k),
-    key: (i) => Array.from(data.keys())[i] ?? null,
-    get length() { return data.size; },
-    data,
-  };
-};
+import { FitnessTestMix } from '../../audio/fitnessMixTestKit.jsx';
+import { __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
 
 let f;
-let storage;
 const press = (name) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
 // The touch keys by position; on Who's defending? the people are tiles, in order.
 const pad = (n) => act(async () => {
@@ -66,11 +53,10 @@ const readout = () => screen.getByTestId('skyline-invaders-sound-readout').textC
 const lastOutput = () => h.audio.setVolume.mock.calls.at(-1)[0];
 const logged = (name) => h.log.info.mock.calls.filter(([event]) => event === name).map(([, data]) => data);
 
-async function mount(seed = {}) {
+async function mount() {
   f = installFrames();
   routeFetch();
-  storage = memoryStorage(seed);
-  render(<VolumeProvider storage={storage}><SkylineInvaders /></VolumeProvider>);
+  render(<FitnessTestMix><SkylineInvaders /></FitnessTestMix>);
   await flush();
 }
 async function start() {
@@ -81,6 +67,8 @@ async function start() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  __resetMixStoreForTests();
   Object.values(h.log).forEach((fn) => fn.mockClear());
   h.ctx = makeCtx();
   h.ctx.selectorInputRouter = createSelectorInputRouter();
@@ -94,31 +82,26 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('Skyline Invaders — game volume', () => {
-  it('plays at its own audible default, never at full gain and never at the video level', async () => {
-    await mount({ 'volume:fitness:fitness:global:video': JSON.stringify({ level: 0.1, muted: false }) });
+  it('plays at the Games level (60), never at full gain and never at the video level', async () => {
+    await mount();
     expect(h.audio.setVolume).toHaveBeenCalled();
     expect(lastOutput()).toBeCloseTo(0.158, 2);          // level 60 on the house curve
-    expect(logged('skyline_invaders.audio.volume').at(-1)).toMatchObject({ level: 60, muted: false, isDefault: true });
+    expect(logged('skyline_invaders.audio.volume').at(-1)).toMatchObject({ level: 60, muted: false });
   });
 
-  it('the level set in one visit is the level of the next: the store outlives the game (2026-11-13 garage check)', async () => {
+  it('the level set in one visit is the level of the next: the screen mix outlives the game (2026-11-13 check)', async () => {
     await mount();
     await press('Sound and settings');
     const keys = sheet().querySelectorAll('.touch-volume-button');
     await act(async () => { fireEvent.click(keys[2], { detail: 0 }); });
     expect(readout()).toBe('Volume 20');
     cleanup();
-    // Leave the game and come back on the same kiosk (the same browser storage).
+    // Leave the game and come back on the same screen (its cached mix).
     h.audio.setVolume.mockClear();
-    render(<VolumeProvider storage={storage}><SkylineInvaders /></VolumeProvider>);
+    render(<FitnessTestMix><SkylineInvaders /></FitnessTestMix>);
     await flush();
-    expect(logged('skyline_invaders.audio.volume').at(-1)).toMatchObject({ level: 20, isDefault: false });
+    expect(logged('skyline_invaders.audio.volume').at(-1)).toMatchObject({ level: 20 });
     expect(lastOutput()).toBeCloseTo(0.0251, 3);
-  });
-
-  it('a stored level is the output gain (curve applied once)', async () => {
-    await mount({ [GAME_KEY]: JSON.stringify({ level: 0.1, muted: false }) });
-    expect(lastOutput()).toBeCloseTo(0.1, 5);
   });
 });
 
@@ -135,7 +118,6 @@ describe('Skyline Invaders — the Sound sheet by touch', () => {
     await act(async () => { fireEvent.click(keys[8], { detail: 0 }); });
     expect(readout()).toBe('Volume 80');
     expect(lastOutput()).toBeCloseTo(0.398, 2);
-    expect(JSON.parse(storage.data.get(GAME_KEY)).level).toBeCloseTo(0.398, 2);
     await press('Mute');
     expect(readout()).toBe('Muted');
     expect(lastOutput()).toBe(0);

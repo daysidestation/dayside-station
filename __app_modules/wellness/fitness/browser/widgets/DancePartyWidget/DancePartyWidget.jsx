@@ -12,8 +12,9 @@ import { useDanceStrobe } from "./useDanceStrobe.js";
 import { useDanceBpm } from "./useDanceBpm.js";
 import { useBpmPublisher } from "./useBpmPublisher.js";
 import DanceNowPlayingBar from "./DanceNowPlayingBar.jsx";
-import { usePersistentVolume } from "../../nav/usePersistentVolume.js";
-import { snapToTouchLevel, logVolumeFromLevel, logLevelFromVolume } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import getLogger from '@/lib/logging/Logger.js';
 import "./DancePartyWidget.scss";
 
@@ -181,43 +182,25 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
     audioRef.current?.advance?.(1);
   }, []);
 
-  // Persistent volume (VolumeProvider store): survives exits/reloads, one
-  // level per dance audio playlist. The current track key is the reapplyKey,
-  // so the hook re-applies that level whenever the audio element swaps on
-  // track change without storing a level per track. Touch levels map through
-  // the shared log curve (level 50 ≈ 10% output) so the low buttons are
-  // meaningful loudness choices.
-  const volumeState = usePersistentVolume({
-    grandparentId: 'fitness-dance',
-    parentId: audioPlaylistId != null ? String(audioPlaylistId) : 'global',
-    trackId: 'playlist',
-    reapplyKey: track?.key,
-    playerRef: audioRef
-  });
-  const volumeLevel = snapToTouchLevel(logLevelFromVolume(volumeState.muted ? 0 : volumeState.volume));
+  // The party's sound is the audio mix's: its music on the Music channel
+  // (playlist:<id>), an ambience video's soundtrack on Video (plex:<id>).
+  // The bindings follow each track's element and are its one volume writer.
+  const musicAsset = audioPlaylistId != null ? `playlist:${audioPlaylistId}` : null;
+  usePlayerElementBinding(audioRef, musicAsset, { contentSelectors: musicAsset ? [musicAsset] : [] });
+  const videoAsset = videoAudio && videoPlaylistId != null ? `plex:${videoPlaylistId}` : null;
+  usePlayerElementBinding(videoRef, videoAsset, { contentSelectors: videoAsset ? [videoAsset] : [] });
+  const musicChannel = useAudioChannel('music');
+  const videoChannel = useAudioChannel('video');
+  const volumeLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
   const handleVolumeSelect = useCallback((level) => {
-    volumeState.setVolume(logVolumeFromLevel(level));
-    logger.info('fitness.dance.volume_select', { level, volume: logVolumeFromLevel(level) });
-  }, [volumeState, logger]);
-
-  // Video soundtrack channel (ambience video_audio only): its own persisted
-  // level per video, applied to the video Player; re-applied when it loads.
-  const noPlayerRef = useRef(null);
-  // Its own grandparent: under 'fitness-dance' an unset video level resolved
-  // to the music entry (the store's sibling fallback) and every music change
-  // re-applied to the video — the two bars moved together (2026-10-31).
-  const videoVolumeState = usePersistentVolume({
-    grandparentId: 'fitness-ambience-video',
-    parentId: videoPlaylistId != null ? `video-${videoPlaylistId}` : 'video',
-    trackId: 'video',
-    reapplyKey: videoKey,
-    playerRef: videoAudio ? videoRef : noPlayerRef
-  });
-  const videoVolumeLevel = snapToTouchLevel(logLevelFromVolume(videoVolumeState.muted ? 0 : videoVolumeState.volume));
+    musicChannel.set(level);
+    logger.info('fitness.dance.volume_select', { level });
+  }, [musicChannel, logger]);
+  const videoVolumeLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
   const handleVideoVolumeSelect = useCallback((level) => {
-    videoVolumeState.setVolume(logVolumeFromLevel(level));
-    logger.info('fitness.dance.video_volume_select', { level, volume: logVolumeFromLevel(level) });
-  }, [videoVolumeState, logger]);
+    videoChannel.set(level);
+    logger.info('fitness.dance.video_volume_select', { level });
+  }, [videoChannel, logger]);
   const volumeChannels = useMemo(() => [
     { id: 'music', label: 'Music', level: volumeLevel, onSelect: handleVolumeSelect },
     ...(videoAudio ? [{ id: 'video', label: 'Video sound', level: videoVolumeLevel, onSelect: handleVideoVolumeSelect }] : [])

@@ -17,7 +17,6 @@ vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => st
 vi.mock('../../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({
   default: (props) => { if (props) playerProps.push(props); return null; },
 }));
-vi.mock('../../nav/usePersistentVolume.js', () => ({ usePersistentVolume: () => ({ volume: 0.1, setVolume: vi.fn(), applyToPlayer: vi.fn() }) }));
 import FitnessMusicPlayer from './FitnessMusicPlayer.jsx';
 
 it('plays the workout music in an auxiliary Player', () => {

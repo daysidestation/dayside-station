@@ -9,7 +9,6 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("../../context/FitnessContext.jsx", () => ({ useFitnessContext: () => state }));
 vi.mock("../../../../../../__capabilities/playback/browser/player/Player.jsx", () => ({ default: () => null }));
-vi.mock("../../nav/usePersistentVolume.js", () => ({ usePersistentVolume: () => ({ volume: 0.1, setVolume: vi.fn(), applyToPlayer: vi.fn() }) }));
 import FitnessMusicPlayer from "./FitnessMusicPlayer.jsx";
 
 it('chooses the default playlist without creating a persistent manual music override', async () => {

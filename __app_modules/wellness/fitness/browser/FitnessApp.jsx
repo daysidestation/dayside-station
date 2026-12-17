@@ -15,7 +15,6 @@ import FitnessModuleContainer from "./player/FitnessModuleContainer.jsx";
 import { GarageHumanActivityPublisher } from "./GarageHumanActivityPublisher.jsx";
 import { getModuleManifest } from "./index.js";
 import { parseDirectLaunch } from "./widgets/EmulatorGame/directLaunch.js";
-import { VolumeProvider } from "./nav/VolumeProvider.jsx";
 import { FitnessProvider } from "./context/FitnessContext.jsx";
 import getLogger, { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
 import { guardedReload } from "../../../../frontend/src/lib/reloadGuard.js";
@@ -25,7 +24,7 @@ import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.js";
 import { MixProvider } from "../../../../__capabilities/audio-mix/browser/public.js";
-import { fitnessMixDeclaration } from "./audio/fitnessMixDeclaration.js";
+import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
 import { fitnessLegacyImport } from "./audio/fitnessLegacyImport.js";
 import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
@@ -1690,10 +1689,11 @@ const FitnessApp = () => {
         app="fitness"
         declaration={mixDeclaration}
         legacyImport={fitnessLegacyImport}
+        defaults={FITNESS_MIX_DEFAULTS}
         toast={FITNESS_MIX_TOAST}
       >
       <ScreenMoveProgress />
-      <VolumeProvider>
+      <>
         <FitnessProvider
           deviceId={FLEET_DEVICE_ID}
           fitnessConfiguration={fitnessConfiguration}
@@ -1946,7 +1946,7 @@ const FitnessApp = () => {
           </RemoteButtonsHost>
           </IdentityProvider>
       </FitnessProvider>
-    </VolumeProvider>
+    </>
       </MixProvider>
     </MantineProvider>
   );

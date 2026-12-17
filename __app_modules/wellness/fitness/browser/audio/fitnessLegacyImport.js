@@ -9,8 +9,11 @@
  *   fitness-music:<playlistId>:playlist  → playlist:<playlistId>  against 0.6
  *   fitness-game-<id>:global:game        → game:<id>              against the old game default (level 60, log curve)
  *   fitness:global:video                 → nothing (the Video channel default)
- *   <show>:<season>:<episode> (Plex ids) → plex:<episode>         against 0.6,
- *                                          and plex:show:<show> from that show's newest entry
+ *   <show>:<season>:<episode> (Plex ids) → plex:<episode>         heard at level² × boost (the old
+ *                                          amplifier carried the level on the element AND on its
+ *                                          gain node) against 0.36 (0.6²), and plex:show:<show>
+ *                                          from that show's newest entry. The plex:* asset trim
+ *                                          (−4.9 dB) puts Video 90 at that old 0.36.
  *
  * Trims are rounded to 0.1 dB and clamped to the trim range; a stored 0 is
  * the quietest trim (−60 dB), never silence. Channel levels are left to the
@@ -23,6 +26,7 @@ import { logVolumeFromLevel } from '../../../../../__capabilities/playback/brows
 
 const KEY = /^volume:fitness:([^:]+):([^:]+):(.+)$/;
 const OLD_DEFAULT_GAIN = 0.6;
+const OLD_VIDEO_DEFAULT_GAIN = OLD_DEFAULT_GAIN ** 2;
 const OLD_GAME_DEFAULT_LEVEL = 60;
 const PLEX_ID = /^\d+$/;
 
@@ -50,7 +54,8 @@ function readEntries(storage) {
       const parsed = JSON.parse(storage.getItem(key));
       const level = Number(parsed?.level);
       if (!Number.isFinite(level)) continue;
-      out.push({ grandparent: m[1], parent: m[2], track: m[3], level, updatedAt: Number(parsed?.updatedAt) || 0 });
+      const boost = Number(parsed?.boost);
+      out.push({ grandparent: m[1], parent: m[2], track: m[3], level, boost: Number.isFinite(boost) && boost > 0 ? boost : 1, updatedAt: Number(parsed?.updatedAt) || 0 });
     } catch { /* not ours */ }
   }
   return out;
@@ -75,9 +80,11 @@ export function fitnessLegacyImport(storage = defaultStorage()) {
       continue;
     }
     // Episodes: Plex ids only (the app's own players use `fitness*` grandparents).
-    if (!PLEX_ID.test(e.grandparent) || !PLEX_ID.test(e.track)) continue;
-    const trim = trimFor(e.level, OLD_DEFAULT_GAIN);
-    contentTrims[`plex:${e.track}`] = trim;
+    // The player keyed the track by content id (`plex:<id>`), older builds by the bare id.
+    const track = e.track.replace(/^plex:/, '');
+    if (!PLEX_ID.test(e.grandparent) || !PLEX_ID.test(track)) continue;
+    const trim = trimFor(e.level * e.level * e.boost, OLD_VIDEO_DEFAULT_GAIN);
+    contentTrims[`plex:${track}`] = trim;
     const newest = newestPerShow.get(e.grandparent);
     if (!newest || e.updatedAt > newest.updatedAt) newestPerShow.set(e.grandparent, { updatedAt: e.updatedAt, trim });
   }

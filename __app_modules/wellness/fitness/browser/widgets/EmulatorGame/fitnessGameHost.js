@@ -37,6 +37,9 @@ const fitnessFullscreenClass = () => fullscreenClass(isKioskEnv());
  * @param {Function} [opts.onClose]       leave the arcade
  * @returns {object} a GameHost
  */
+// game:emulator:<id> (Games channel; the emulator:* trim keeps its old default level 70).
+const soundAssetForGame = (game) => (game?.id ? `game:emulator:${game.id}` : null);
+
 export function useFitnessGameHost({ fitnessContext, deviceId = null, config, onClose } = {}) {
   const logger = useMemo(() => getLogger().child({ component: FITNESS_LOG_NAMESPACE }), []);
   const { registerIdentify, registerAdmin, clearUnlock, unlockState, unlockedUser } = useIdentity();
@@ -185,6 +188,8 @@ export function useFitnessGameHost({ fitnessContext, deviceId = null, config, on
     onLaunchEnded,
     onStopRequest,
     sessionTimer,
+    // The game plays on the screen's audio mix (Games channel, game:<id> trim).
+    soundAssetFor: soundAssetForGame,
   }), [meterDeviceId, requestDevice, logger, identity, admission, createGate, btInventory, renderPrompt, chrome, onPlayState, onLaunchEnded, onStopRequest, sessionTimer?.text, sessionTimer?.urgency]);
 }
 

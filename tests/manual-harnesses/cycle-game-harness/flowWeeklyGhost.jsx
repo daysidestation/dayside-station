@@ -4,7 +4,6 @@
 // the weekly course. Ids are user_N; names Rider A..D.
 import React from 'react';
 import { FitnessContext } from './stubs/FitnessContext.jsx';
-import { VolumeProvider } from '../../../__app_modules/wellness/fitness/browser/nav/VolumeProvider.jsx';
 import CycleGameContainer from '../../../__app_modules/wellness/fitness/browser/widgets/CycleGame/CycleGameContainer.jsx';
 import { SessionSerializerV3 } from '../../../__app_modules/wellness/fitness/browser/hooks/fitness/SessionSerializerV3.js';
 
@@ -92,7 +91,7 @@ function makeCtx() {
 
 const Flow = ({ ladder }) => {
   const ctx = React.useMemo(() => { installFetch(LADDERS[ladder]); return makeCtx(); }, [ladder]);
-  return <VolumeProvider><FitnessContext.Provider value={ctx}><CycleGameContainer /></FitnessContext.Provider></VolumeProvider>;
+  return <><FitnessContext.Provider value={ctx}><CycleGameContainer /></FitnessContext.Provider></>;
 };
 
 export const FLOW_SCENES = {

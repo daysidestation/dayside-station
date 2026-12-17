@@ -101,6 +101,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sink } = {}
     if (!live) return;
     live = false;
     offs.forEach((off) => off());
+    try { out.dispose?.(); } catch { /* a sink that fails to let go must not block unbind */ }
     if (target && bindings.get(target) === binding) bindings.delete(target);
     bindings.delete(unbind);
   };
@@ -110,6 +111,25 @@ export function bindSource(target, assetId, { contentSelectors = [], sink } = {}
   bindings.set(unbind, binding);
   apply();
   return unbind;
+}
+
+/**
+ * The gain an asset would get right now (channel × trim × content trim ×
+ * ducks × fade, master included) without binding anything: for a renderer
+ * whose output is not an element or gain node it owns (a game engine's own
+ * volume API).
+ */
+export function assetGain(assetId, { contentSelectors = [] } = {}) {
+  const store = getMixStore();
+  const asset = resolveBoundAsset(assetId);
+  const view = store.getView();
+  let resolved = asset;
+  let duck = 1;
+  if (asset.kind === 'channel') {
+    resolved = { ...asset, trimDb: (asset.trimDb ?? 0) + resolveContentTrim(view?.contentTrims ?? {}, contentSelectors) };
+    duck = getDuckManager().factorFor(asset.channel);
+  }
+  return resolveGain({ mix: view, asset: resolved, duck, fade: store.getFade() });
 }
 
 /**

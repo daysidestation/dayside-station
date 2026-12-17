@@ -6,7 +6,7 @@ import { render, fireEvent, act } from '@testing-library/react';
 // and length, names the solo rival, offers a Rematch, and has one way out.
 //
 // ── mocks (mirrors CycleGameContainer.raceMenu.test.jsx) ──────────────────
-const logSpy = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() };
+const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => logSpy })
 }));
@@ -16,9 +16,6 @@ vi.mock("../../context/FitnessContext.jsx", () => ({
   useFitnessContext: () => mockCtx
 }));
 
-vi.mock("../../nav/usePersistentVolume.js", () => ({
-  usePersistentVolume: () => ({ volume: 1, muted: false, source: 'exact', setVolume: vi.fn(), toggleMute: vi.fn() })
-}));
 
 import CycleGameContainer from "./CycleGameContainer.jsx";
 import { endRaceHere } from "./raceMenuTestHelpers.js";

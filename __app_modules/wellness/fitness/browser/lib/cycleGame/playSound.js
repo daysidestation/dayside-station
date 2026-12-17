@@ -1,29 +1,29 @@
+import { playCue } from '../../../../../../__capabilities/audio-mix/browser/public.js';
+
+/**
+ * The cycle game's one-shot effects. They play through the audio mix on the
+ * Games channel (`game:cycle.sfx` resolves to `game:*`: the game output,
+ * not the race music's own trim), so Master, Games and the household's
+ * trims set their loudness; nothing here writes a volume.
+ */
+export const CYCLE_SFX_ASSET = 'game:cycle.sfx';
+
 /**
  * Play a sound effect by URL. No-op (silent) when the URL is null/empty so
  * unconfigured sounds simply don't play — config drives whether a sound exists.
- * Never throws (browser autoplay policies can reject playback). Pass `volume`
- * (0–1) already scaled by the caller's master volume.
+ * Never throws (browser autoplay policies can reject playback).
  *
  * @param {string|null|undefined} url
- * @param {{ volume?: number }} [opts]
  * @returns {boolean} true if playback was attempted
  */
-export function playSound(url, { volume = 1 } = {}) {
+export function playSound(url, { asset = CYCLE_SFX_ASSET } = {}) {
   if (!url || typeof url !== 'string') return false;
   if (typeof Audio === 'undefined') return false;
-  let audio;
   try {
-    audio = new Audio(url);
+    playCue(asset, { src: url }).catch(() => {});
   } catch {
     return false;
   }
-  // Playback itself may reject (autoplay policy, or unimplemented under jsdom) —
-  // that's fine; the effect was attempted. Swallow the error and report attempted.
-  try {
-    audio.volume = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
-    const p = audio.play();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch { /* attempted; ignore */ }
   return true;
 }
 

@@ -1,67 +1,75 @@
-import React from 'react';
-import { describe, expect, it } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
-import { VolumeProvider } from './VolumeProvider.jsx';
-import { useGameVolume } from './useGameVolume.js';
-import { usePersistentVolume } from './usePersistentVolume.js';
+// @vitest-environment dayside-dom
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
 
-const memoryStorage = (seed = {}) => {
-  const data = new Map(Object.entries(seed));
+// A fitness game's sound is the audio mix's Games channel; its own level is
+// a content trim (game:<id>) the household sets, never learned here.
+const calls = vi.hoisted(() => []);
+vi.mock('../../../../../__capabilities/audio-mix/browser/public.js', async (importOriginal) => {
+  const real = await importOriginal();
   return {
-    getItem: (k) => (data.has(k) ? data.get(k) : null),
-    setItem: (k, v) => data.set(k, String(v)),
-    removeItem: (k) => data.delete(k),
-    key: (i) => Array.from(data.keys())[i] ?? null,
-    get length() { return data.size; },
-    data,
+    ...real,
+    useAudioChannel: (channel) => {
+      const c = real.useAudioChannel(channel);
+      return { ...c, set: (...a) => calls.push(['set', channel, ...a]), toggleMute: (...a) => calls.push(['toggleMute', channel, ...a]) };
+    },
   };
-};
+});
 
-const wrap = (storage) => ({ children }) => <VolumeProvider storage={storage}>{children}</VolumeProvider>;
+import { useGameVolume } from './useGameVolume.js';
+import { getMixStore, __resetMixStoreForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { getDuckManager, __resetDuckManagerForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/ducks.js';
+import { gainFromLevel, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+import { fitnessMixDeclaration } from '../audio/fitnessMixDeclaration.js';
+
+let rev = 0;
+const setMix = (games, { muted = false, video = 10, trims = {} } = {}) => act(() => getMixStore().setView({
+  deviceId: 'screen-a', revision: ++rev, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: trims,
+  channels: { master: { level: 100, muted: false }, video: { level: video, muted: false }, games: { level: games, muted } },
+}));
 
 describe('useGameVolume', () => {
-  it('plays an unset game at the audible default even when the video level is 10%', () => {
-    const storage = memoryStorage({ 'volume:fitness:fitness:global:video': JSON.stringify({ level: 0.1, muted: false }) });
-    const { result } = renderHook(() => useGameVolume('skyline-glider'), { wrapper: wrap(storage) });
+  beforeEach(() => {
+    calls.length = 0; rev = 0;
+    __resetMixStoreForTests(); __resetDuckManagerForTests();
+    getMixStore().setDeclaration(fitnessMixDeclaration(null));
+    localStorage.clear();
+  });
+
+  it('output is the Games channel × the game trim, whatever the video level; games 60 is the old default (−16 dB)', () => {
+    setMix(60, { video: 10 });
+    const { result } = renderHook(() => useGameVolume('skyline-glider'));
     expect(result.current.level).toBe(60);
-    expect(result.current.output).toBeGreaterThan(0.15);
+    expect(result.current.output).toBeCloseTo(0.1585, 3);
+    setMix(60, { trims: { 'game:skyline-glider': -6 } });
+    expect(result.current.output).toBeCloseTo(gainFromLevel(60) * gainFromTrimDb(-6), 4);
   });
 
-  it('setLevel persists the output gain on the game track only (video level untouched)', () => {
-    const storage = memoryStorage({ 'volume:fitness:fitness:global:video': JSON.stringify({ level: 0.1, muted: false }) });
-    const { result } = renderHook(() => ({
-      game: useGameVolume('cycle-game'),
-      video: usePersistentVolume({ grandparentId: 'fitness', parentId: 'global', trackId: 'video' }),
-    }), { wrapper: wrap(storage) });
-    act(() => result.current.game.setLevel(80));
-    expect(result.current.game.level).toBe(80);
-    expect(result.current.game.output).toBeCloseTo(0.398, 2);
-    expect(result.current.video.volume).toBe(0.1);
-    const saved = JSON.parse(storage.data.get('volume:fitness:fitness-game-cycle-game:global:game'));
-    expect(saved.level).toBeCloseTo(0.398, 2);
-  });
-
-  it('toggleMute on an unset track keeps the default level, then unmutes to it', () => {
-    const storage = memoryStorage();
-    const { result } = renderHook(() => useGameVolume('skyline-glider'), { wrapper: wrap(storage) });
-    act(() => result.current.toggleMute());
+  it('a cue duck dips the output; mute silences it', () => {
+    setMix(80);
+    const { result } = renderHook(() => useGameVolume('cycle-game'));
+    let id;
+    act(() => { id = getDuckManager().start({ factor: 0.2, durationMs: 1000 }); });
+    expect(result.current.output).toBeCloseTo(gainFromLevel(80) * 0.2, 4);
+    act(() => getDuckManager().end(id));
+    setMix(80, { muted: true });
     expect(result.current.muted).toBe(true);
     expect(result.current.output).toBe(0);
-    expect(result.current.level).toBe(60);
-    act(() => result.current.toggleMute());
-    expect(result.current.muted).toBe(false);
-    expect(result.current.level).toBe(60);
   });
 
-  it('choosing a level unmutes; choosing 0 mutes', () => {
-    const storage = memoryStorage();
-    const { result } = renderHook(() => useGameVolume('skyline-glider'), { wrapper: wrap(storage) });
+  it('setLevel and toggleMute move the Games channel (nothing stored on the device)', () => {
+    setMix(60);
+    const { result } = renderHook(() => useGameVolume('cycle-game'));
+    act(() => result.current.setLevel(85));
     act(() => result.current.toggleMute());
-    act(() => result.current.setLevel(30));
-    expect(result.current.muted).toBe(false);
-    expect(result.current.level).toBe(30);
-    act(() => result.current.setLevel(0));
-    expect(result.current.muted).toBe(true);
-    expect(result.current.output).toBe(0);
+    expect(calls).toEqual([['set', 'games', 85], ['toggleMute', 'games']]);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('choosing a level while muted unmutes', () => {
+    setMix(60, { muted: true });
+    const { result } = renderHook(() => useGameVolume('cycle-game'));
+    act(() => result.current.setLevel(40));
+    expect(calls).toEqual([['set', 'games', 40], ['toggleMute', 'games']]);
   });
 });

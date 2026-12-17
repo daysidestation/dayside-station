@@ -13,6 +13,13 @@
  */
 import { normalizeMixDeclaration } from '../../../../../shared/contracts/audio-mix/assetMap.mjs';
 
+/**
+ * The fitness device's channel levels before the server's mix arrives (and
+ * on a screen with no device id): the importer's approved defaults
+ * (cli/importers/fitness.mjs FITNESS_DEVICE_DEFAULTS).
+ */
+export const FITNESS_MIX_DEFAULTS = Object.freeze({ master: 100, video: 90, music: 90, background: 25, effects: 100, games: 60 });
+
 /** Off-channel safety sounds: they ignore Master and every channel (owner-confirmed list). */
 export const FITNESS_SAFETY_IDS = Object.freeze(['governance.challenge_warning', 'emergency.powerdown']);
 
@@ -20,7 +27,10 @@ export const FITNESS_MIX_DECLARATION = Object.freeze({
   channels: ['video', 'music', 'background', 'effects', 'games'],
   defaultChannel: 'effects',
   assets: {
-    'plex:*': { channel: 'video' },
+    // Video was heard at level² (element volume and the amplifier's gain
+    // both carried the level): the old default 0.6 → 0.36 (−8.9 dB). Video
+    // 90 is −4 dB, so the asset trims −4.9 to land there.
+    'plex:*': { channel: 'video', trim: -4.9 },
     'playlist:*': { channel: 'music' },
     'game:*': { channel: 'games' },
     menu_music: { channel: 'background' },
@@ -38,6 +48,8 @@ export const FITNESS_MIX_DECLARATION = Object.freeze({
     rest_timer: { channel: 'effects' },
     'dance_soundboard:*': { channel: 'effects', duck: 0.35 },
     'game:cycle': { channel: 'games', trim: -5.2 },
+    // Emulator games defaulted to level 70 on the log curve (−12 dB), not 60.
+    'game:emulator:*': { channel: 'games', trim: 4 },
     // Code-only sounds the importer had no config row for (config can still
     // retune them by id): the governance lock-screen bed (0.85 today) and the
     // fire toast (0.8 today, the coin's level).

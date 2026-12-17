@@ -29,6 +29,7 @@ import { paceDelta } from "../../lib/cycleGame/paceDelta.js";
 import { boostState, formatMultiplier } from "../../lib/cycleGame/boostState.js";
 import { pushToast, nextToast, toastDurationMs } from "../../lib/cycleGame/toastQueue.js";
 import { useGameVolume } from "../../nav/useGameVolume.js";
+import { bindSource, mediaElementSink } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import CycleGameHome from "./CycleGameHome.jsx";
 import CountdownStoplight from "./CountdownStoplight.jsx";
 import RaceMenu from "./RaceMenu.jsx";
@@ -123,7 +124,9 @@ const plainName = (name) => String(name || '').replace(/\s*👻\s*$/u, '');
 
 // How much the racing music rises for the finale (last minute / last stretch),
 // as a share of the master volume.
-const FINALE_MUSIC_LIFT = 0.15;
+// The finale lifts the race music by what 0.15 on top of the old 0.55 music
+// level was (+2.1 dB), as a multiplier on the mix gain.
+const FINALE_MUSIC_LIFT = (0.55 + 0.15) / 0.55;
 
 /**
  * Each live rider's history at this exact race type and length, from the
@@ -294,12 +297,10 @@ export default function CycleGameContainer({ onMount } = {}) {
   );
   const soundsRef = useRef(sounds);
   soundsRef.current = sounds;
-  const musicVolume = Number.isFinite(cycleGameConfig?.music_volume) ? cycleGameConfig.music_volume : 0.55;
-  const musicVolumeRef = useRef(musicVolume);
-  musicVolumeRef.current = musicVolume;
-  // The finale lift (FINALE_MUSIC_LIFT while a race is in its finale, else 0),
-  // added to the music level before the master scales it.
-  const musicLiftRef = useRef(0);
+  // The finale lift (FINALE_MUSIC_LIFT while a race is in its finale, else 1),
+  // a multiplier on the music's mix gain. The music's own level is the mix's
+  // `game:cycle` trim (−5.2 dB = the old config music_volume 0.55).
+  const musicLiftRef = useRef(1);
 
   // Master volume — the Cycle Game's own level in the fitness volume store
   // (useGameVolume), not the video level: the household plays videos at ~10%,
@@ -311,20 +312,21 @@ export default function CycleGameContainer({ onMount } = {}) {
   useEffect(() => {
     log.info('cycle_game.audio.volume', { level: gameVolume.level, muted: gameVolume.muted, isDefault: gameVolume.isDefault, output: effectiveMaster });
   }, [gameVolume.level, gameVolume.muted, gameVolume.isDefault, effectiveMaster, log]);
-  const masterRef = useRef(1);
-  masterRef.current = effectiveMaster;
 
   // Background-music channel (one looping track at a time, swapped per phase).
   // Separate from the one-shot SFX channel (playSound). Null/absent = silent.
   const musicRef = useRef(null);
   const musicKeyRef = useRef(null);
-  // The level every music track plays at: (music_volume + finale lift) × master.
-  const musicLevel = useCallback((master = masterRef.current) => Math.max(0, Math.min(1,
-    (musicVolumeRef.current + musicLiftRef.current) * (Number.isFinite(master) ? master : 1))), []);
+  // Each track is bound to the mix as `game:cycle` (Games channel, its own
+  // trim); the sink applies the finale lift on top. `relift()` re-applies.
+  const musicBindingRef = useRef(null);
+  const relift = useCallback(() => { musicBindingRef.current?.relift(); }, []);
   const stopMusic = useCallback(() => {
     if (musicRef.current) {
       try { musicRef.current.pause(); musicRef.current.src = ''; } catch { /* ignore */ }
     }
+    musicBindingRef.current?.unbind();
+    musicBindingRef.current = null;
     musicRef.current = null;
     musicKeyRef.current = null;
   }, []);
@@ -335,7 +337,11 @@ export default function CycleGameContainer({ onMount } = {}) {
     try {
       const a = new Audio(url);
       a.loop = loop;
-      a.volume = musicLevel();
+      const base = mediaElementSink(a);
+      let last = { gain: 0, opts: {} };
+      const sink = { kind: 'cycle-music', apply(gain, opts) { last = { gain, opts }; base.apply(gain * musicLiftRef.current, opts); } };
+      const unbind = bindSource(a, 'game:cycle', { sink });
+      musicBindingRef.current = { unbind, relift: () => base.apply(last.gain * musicLiftRef.current, last.opts) };
       // Autoplay can defer until a user gesture — benign, logged at debug so a
       // "no music" report can be told apart from a genuine load failure.
       a.play().catch((err) => { log.debug('cycle_game.music_deferred', { key, error: err?.message || String(err) }); });
@@ -345,7 +351,7 @@ export default function CycleGameContainer({ onMount } = {}) {
     } catch (err) {
       log.warn('cycle_game.music_unavailable', { key, error: err?.message || String(err) });
     }
-  }, [musicLevel, stopMusic, log]);
+  }, [stopMusic, log]);
   // Pick a random track from the racing playlist folder.
   const pickRacingTrack = useCallback(() => {
     const r = soundsRef.current?.racing;
@@ -1104,7 +1110,7 @@ export default function CycleGameContainer({ onMount } = {}) {
     finalSecondsRef.current = false;
     finalSecondsLoggedRef.current = false;
     finaleRef.current = false;
-    musicLiftRef.current = 0;
+    musicLiftRef.current = 1;
     tickCountRef.current = 0;
     setSaveFailed(false);
     setLadderNotes([]);
@@ -1458,7 +1464,7 @@ export default function CycleGameContainer({ onMount } = {}) {
         // GREEN LIGHT. HOLD the green light while the engine is already live — the
         // race interval ticks in the 'go' phase, so RPMs count from green — and
         // switch to the race screen after GO_HOLD_MS.
-        log.debug('cycle_game.sfx', { cue: 'go', attempted: playSound(soundsRef.current?.go, { volume: masterRef.current }) }); // null = silent
+        log.debug('cycle_game.sfx', { cue: 'go', attempted: playSound(soundsRef.current?.go) }); // null = silent
         log.info('cycle_game.race_started', {
           raceId: raceMetaRef.current?.raceId,
           riders: Object.keys(state.engineState?.riders || {}),
@@ -1469,7 +1475,7 @@ export default function CycleGameContainer({ onMount } = {}) {
         if (goHoldTimerRef.current) clearTimeout(goHoldTimerRef.current);
         goHoldTimerRef.current = setTimeout(() => setPhase('racing'), GO_HOLD_MS);
       } else {
-        playSound(soundsRef.current?.countdown, { volume: masterRef.current }); // beep per tick; null = silent
+        playSound(soundsRef.current?.countdown); // beep per tick; null = silent
         applySnapshot(state);
       }
     }, COUNTDOWN_TICK_MS);
@@ -1516,7 +1522,7 @@ export default function CycleGameContainer({ onMount } = {}) {
       const isFinal = beat === 'FINAL_SECONDS';
       if (isFinal) {
         // Its own key: `sounds.countdown` is the stoplight cue, which a household may leave unset on purpose.
-        playSound(soundsRef.current?.final_seconds, { volume: masterRef.current }); // unset = silent
+        playSound(soundsRef.current?.final_seconds); // unset = silent
         if (finalSecondsLoggedRef.current) return; // logged once, when it starts
         finalSecondsLoggedRef.current = true;
       }
@@ -1526,13 +1532,13 @@ export default function CycleGameContainer({ onMount } = {}) {
       if ((beat === 'LAST_MINUTE' || beat === 'LAST_STRETCH') && !finaleRef.current) {
         finaleRef.current = true;
         musicLiftRef.current = FINALE_MUSIC_LIFT;
-        if (musicRef.current) musicRef.current.volume = musicLevel();
+        relift();
         log.info('cycle_game.finale_started', { raceId: meta?.raceId ?? null, beat, elapsedS });
       }
       beatToasts(beat, { delta, rivalName, rivalKind: meta?.rivalKind ?? null, elapsedS })
         .forEach((t) => showToast({ icon: null, ...t }));
     });
-  }, [log, musicLevel, showToast]);
+  }, [log, relift, showToast]);
 
   // The finale ends with the race (results, discard): the music lift and the
   // final-seconds clock are dropped.
@@ -1540,11 +1546,11 @@ export default function CycleGameContainer({ onMount } = {}) {
     if (phase === 'go' || phase === 'racing') return;
     finaleRef.current = false;
     finalSecondsRef.current = false;
-    if (musicLiftRef.current) {
-      musicLiftRef.current = 0;
-      if (musicRef.current) musicRef.current.volume = musicLevel();
+    if (musicLiftRef.current !== 1) {
+      musicLiftRef.current = 1;
+      relift();
     }
-  }, [phase, musicLevel]);
+  }, [phase, relift]);
 
   // ── engine-live span (wall clock) ────────────────────────────────────────
   // True for the ENTIRE go+racing span — the exact window the race-tick effect
@@ -1912,7 +1918,7 @@ export default function CycleGameContainer({ onMount } = {}) {
           savedAt: Date.now()
         });
         const standings = finalState.engineState?.standings || [];
-        log.debug('cycle_game.sfx', { cue: 'finish', attempted: playSound(soundsRef.current?.finish, { volume: masterRef.current }) }); // null = silent
+        log.debug('cycle_game.sfx', { cue: 'finish', attempted: playSound(soundsRef.current?.finish) }); // null = silent
         log.info('cycle_game.race_finished', {
           raceId: raceMetaRef.current?.raceId,
           standings: standings.map((s) => ({
@@ -2178,18 +2184,13 @@ export default function CycleGameContainer({ onMount } = {}) {
       playMusic(s.ready || s.lobby, s.ready ? 'ready' : 'lobby');
     } else if (phase === 'countdown') {
       stopMusic();
-      log.debug('cycle_game.sfx', { cue: 'start', attempted: playSound(s.start, { volume: masterRef.current }) }); // one-shot 3-2-1 jingle
+      log.debug('cycle_game.sfx', { cue: 'start', attempted: playSound(s.start) }); // one-shot 3-2-1 jingle
     } else if (phase === 'racing') {
       playMusic(pickRacingTrack(), 'racing');
     } else if (phase === 'results') {
       playMusic(s.end, 'end', { loop: false });
     }
   }, [phase, playMusic, stopMusic, pickRacingTrack, log]);
-
-  // Keep the currently-playing track in sync with live master-volume changes.
-  useEffect(() => {
-    if (musicRef.current) musicRef.current.volume = musicLevel(effectiveMaster);
-  }, [effectiveMaster, musicVolume, musicLevel]);
 
   // Silence everything (and cancel any pending staging) when the game unmounts.
   useEffect(() => () => {

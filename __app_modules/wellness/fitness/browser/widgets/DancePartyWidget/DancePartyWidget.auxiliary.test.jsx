@@ -18,7 +18,6 @@ vi.mock('./useAmbienceLighting.js', () => ({ useAmbienceLighting: () => ({ light
 vi.mock('./useDanceStrobe.js', () => ({ useDanceStrobe: () => ({ strobeStyle: null }) }));
 vi.mock('./useDanceBpm.js', () => ({ useDanceBpm: () => ({ detectedBpm: null }) }));
 vi.mock('./useBpmPublisher.js', () => ({ useBpmPublisher: () => {} }));
-vi.mock('../../nav/usePersistentVolume.js', () => ({ usePersistentVolume: () => ({ volume: 0.5, setVolume: vi.fn(), applyToPlayer: vi.fn() }) }));
 vi.mock('lottie-web', () => ({ default: { loadAnimation: () => ({ destroy() {} }) } }));
 import DancePartyWidget from './DancePartyWidget.jsx';
 

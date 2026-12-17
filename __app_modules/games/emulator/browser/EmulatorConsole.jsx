@@ -27,6 +27,7 @@ import { createSessionSupervisor } from "./core/sessionSupervisor.js";
 import { isActive, readPadActivity, activitySignature } from "./input/inputActivity.js";
 import { TouchVolumeButtons } from "../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { logVolumeFromLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useAssetGain } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
@@ -133,6 +134,10 @@ export function EmulatorConsole({
   // loadResume/saveResume/clearResume). Drives boot-time resume injection,
   // persist-on-exit, and the reset hotspot. Null ⇒ anonymous, no persistence.
   persistence = null,
+  // A host with an audio mix (the fitness app) hands the game's asset id
+  // (`game:<id>`): its gain IS the game volume, and the console stores no
+  // level and shows no Sound row of its own. Null keeps the console's own.
+  soundAsset = null,
   // Interval in seconds to auto-persist the resume blob while playing.
   // Keyed on persistence?.persist/userId so claiming post-mount starts it.
   autosaveSeconds = 15,
@@ -376,6 +381,20 @@ export function EmulatorConsole({
 
   // Bluetooth screen, opened from the 🎮 toggle or the game menu.
   const [btOpen, setBtOpen] = useState(false);
+
+  const mixGain = useAssetGain(soundAsset || 'game:none', { contentSelectors: soundAsset ? [soundAsset] : [] });
+  const mixGainRef = useRef(mixGain);
+  mixGainRef.current = mixGain;
+  const soundAssetRef = useRef(soundAsset);
+  soundAssetRef.current = soundAsset;
+  // The game bus volume this console wants now: the mix's gain under a mixed
+  // host, else the console's own level on the log curve.
+  const desiredGameVolume = useCallback(
+    () => (soundAssetRef.current ? mixGainRef.current : logVolumeFromLevel(volumeLevelRef.current)), []);
+  useEffect(() => {
+    if (!soundAsset) return;
+    runtimeRef.current?.mixer?.setBusVolume?.('game', mixGain);
+  }, [soundAsset, mixGain]);
 
   const [volumeLevel, setVolumeLevel] = useState(() => {
     try {
@@ -818,10 +837,10 @@ export function EmulatorConsole({
   useEffect(() => {
     if (!settingsOpen) return;
     const level = volumeLevelRef.current;
-    const v = logVolumeFromLevel(level);
+    const v = desiredGameVolume();
     runtimeRef.current?.mixer?.setBusVolume?.('game', v);
-    logger.info('emulator.console.volume-applied', { reason: 'panel-open', level, volume: v, bus: 'game' });
-  }, [settingsOpen, logger]);
+    logger.info('emulator.console.volume-applied', { reason: 'panel-open', level, volume: v, bus: 'game', mixed: Boolean(soundAssetRef.current) });
+  }, [settingsOpen, logger, desiredGameVolume]);
 
   // The Bluetooth screen opens over the game menu, so the game stays paused
   // (settingsOpen) and the menu's own input is off while it is up.
@@ -930,7 +949,7 @@ export function EmulatorConsole({
       if (handoff) checkpoint.attachEngine(engine);
       setProgress(checkpoint.getState());
     } else { checkpointRef.current = null; setProgress(null); }
-    const sessionEngineConfig = { ...engineConfig, volume: logVolumeFromLevel(volumeLevelRef.current) };
+    const sessionEngineConfig = { ...engineConfig, volume: desiredGameVolume() };
     const mixer = fns.createMixer({
       setGameVolume: engine.setVolume,
       createClip: fns.createClip,
@@ -1029,7 +1048,7 @@ export function EmulatorConsole({
         // Apply the persisted (or default) volume to the game bus on boot — and
         // LOG it (info), so "did the saved volume take on load?" is answerable.
         const level = volumeLevelRef.current;
-        const gameVol = logVolumeFromLevel(level);
+        const gameVol = desiredGameVolume();
         mixer.setBusVolume?.('game', gameVol);
         logger.info('emulator.console.volume-applied', {
           reason: 'boot',
@@ -1037,6 +1056,7 @@ export function EmulatorConsole({
           volume: gameVol,
           bus: 'game',
           isDefault: level === DEFAULT_VOLUME_LEVEL,
+          mixed: Boolean(soundAssetRef.current),
         });
         // NOTE: audioContext is deliberately NOT logged here. Probed at this point
         // it read `null` in 24/24 real sessions — the core's audio glue does not
@@ -1063,7 +1083,7 @@ export function EmulatorConsole({
         // point is EJS's own start chain, which re-asserts its volume and rebuilds
         // gamepadSelection — clobbering anything we set early. See bootSettle.js.
         try {
-          const desiredVolume = logVolumeFromLevel(volumeLevelRef.current);
+          const desiredVolume = desiredGameVolume();
           const settle = await settleBoot({
             // A build that cannot report the barrier must not stall boot for the
             // full deadline — proceed immediately and let the contract assert
@@ -1549,14 +1569,18 @@ export function EmulatorConsole({
             {typeof menuSection === 'function'
               ? menuSection({ closeMenu: () => setSettingsOpen(false) })
               : menuSection}
-            <div className="emulator-settings-modal__row emulator-settings-modal__row--label">
-              <span id="emulator-volume-label">Sound · {volumeLevel}%</span>
-            </div>
-            <TouchVolumeButtons
-              controlId="emulator-volume"
-              currentLevel={volumeLevel}
-              onSelect={applyVolume}
-            />
+            {!soundAsset && (
+              <>
+                <div className="emulator-settings-modal__row emulator-settings-modal__row--label">
+                  <span id="emulator-volume-label">Sound · {volumeLevel}%</span>
+                </div>
+                <TouchVolumeButtons
+                  controlId="emulator-volume"
+                  currentLevel={volumeLevel}
+                  onSelect={applyVolume}
+                />
+              </>
+            )}
             <div className="emulator-settings-modal__row">
               <span>Screen shade</span>
               <button type="button" className="emulator-shade-cycle" onClick={cycleShade}>

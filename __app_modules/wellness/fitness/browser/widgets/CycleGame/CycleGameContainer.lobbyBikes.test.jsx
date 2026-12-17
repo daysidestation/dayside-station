@@ -4,14 +4,11 @@ import { render, act } from '@testing-library/react';
 // The lobby's bike list as the container hands it to CycleGameHome. The lobby
 // component is replaced by a probe so this file asserts on the data, not on how
 // the lobby draws it.
-const logSpy = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => logSpy }) }));
 
 let mockCtx;
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => mockCtx }));
-vi.mock('../../nav/usePersistentVolume.js', () => ({
-  usePersistentVolume: () => ({ volume: 1, muted: false, source: 'exact', setVolume: vi.fn(), toggleMute: vi.fn() })
-}));
 
 let lastHomeProps = null;
 vi.mock('./CycleGameHome.jsx', () => ({

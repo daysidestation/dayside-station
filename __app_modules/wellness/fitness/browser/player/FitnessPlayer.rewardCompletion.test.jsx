@@ -51,7 +51,6 @@ vi.mock('../hooks/fitness/usePlayerFrameCapture.js', () => ({ default: () => {} 
 vi.mock('../hooks/fitness/useRenderProfiler.js', () => ({ useRenderProfiler: () => {} }));
 vi.mock('../hooks/fitness/useContentMode.js', () => ({ default: () => ({ resolved: true, captureDisabled: false, studyUx: false }) }));
 vi.mock('../components/useMediaAmplifier.js', () => ({ useMediaAmplifier: () => ({ boostLevel: 1, setBoost: vi.fn() }) }));
-vi.mock('../nav/useFitnessVolumeControls.js', () => ({ useFitnessVolumeControls: () => ({ videoVolume: fixture.videoVolume }) }));
 // Cue element is the browser-media boundary; the real duck hook owns volume changes.
 vi.mock('./hooks/audioCuePlayer.js', () => ({
   installCueAudioUnlock: () => () => {},

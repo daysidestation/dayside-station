@@ -50,6 +50,12 @@ const TODAY = [
   ['rest_timer', 1.0, 'shared cue element, no volume'],
   ['menu_music', 0.03, 'menu_music.volume'],
   ['dance_soundboard:airhorn', 1.0, 'new Audio(), no volume'],
+  ['plex:123', 0.36, 'default video level 0.6, heard squared (element × amplifier gain)'],
+  ['playlist:pl-1', 0.6, 'default music playlist level 0.6'],
+  ['game:skyline-glider', 0.1585, 'game default level 60 on the log curve'],
+  ['game:cycle', 0.55 * 0.1585, 'cycle music_volume 0.55 × game level 60'],
+  ['game:cycle.sfx', 0.1585, 'cycle one-shots at the game level'],
+  ['game:emulator:example-quest', 0.2512, 'emulator default level 70 on the log curve'],
 ];
 
 describe('fitness sounds on the audio mix', () => {
@@ -103,15 +109,8 @@ describe('fitness sounds on the audio mix', () => {
 describe('no fitness code writes an element volume itself', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const root = join(here, '..');
-  // FitnessPlayer's video element and the amplifier are bound in the next step
-  // of this migration (they still own the video level until then).
-  const ALLOWED = new Set([
-    'components/useMediaAmplifier.js',
-    'player/FitnessPlayer.jsx',
-    'nav/VolumeProvider.jsx',
-    'widgets/CycleGame/CycleGameContainer.jsx',
-    'lib/cycleGame/playSound.js',
-  ]);
+  // Every fitness source is bound; nothing may write an element volume.
+  const ALLOWED = new Set([]);
 
   const walk = (dir) => readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -119,7 +118,7 @@ describe('no fitness code writes an element volume itself', () => {
     return /\.(jsx?|mjs)$/.test(name) && !/\.test\./.test(name) ? [p] : [];
   });
 
-  it('finds no `.volume =` outside the files bound in the next step', () => {
+  it('finds no `.volume =` anywhere in the fitness browser', () => {
     const offenders = [];
     for (const file of walk(root)) {
       const rel = relative(root, file);

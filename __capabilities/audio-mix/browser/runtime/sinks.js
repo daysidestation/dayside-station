@@ -71,6 +71,36 @@ export function fadingElementSink(el, { fade: initialFade = 1 } = {}) {
   };
 }
 
+/**
+ * An HTMLMediaElement a shared renderer (the Player) also writes on every
+ * track. The binding stays the one writer: a foreign volume write is put
+ * back on the next `volumechange`. `dispose()` (called by unbind) stops
+ * guarding.
+ */
+export function guardedElementSink(el) {
+  const inner = mediaElementSink(el);
+  let want = null;
+  const restore = () => {
+    if (!want) return;
+    if (el.volume !== want.volume || el.muted !== want.muted) {
+      el.volume = want.volume;
+      el.muted = want.muted;
+    }
+  };
+  el.addEventListener?.('volumechange', restore);
+  return {
+    kind: 'media-element-guarded',
+    apply(gain, opts) {
+      inner.apply(gain, opts);
+      want = { volume: el.volume, muted: el.muted };
+    },
+    dispose() {
+      want = null;
+      el.removeEventListener?.('volumechange', restore);
+    },
+  };
+}
+
 function clamp01(v) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;

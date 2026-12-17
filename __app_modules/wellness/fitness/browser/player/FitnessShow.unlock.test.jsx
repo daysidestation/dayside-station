@@ -13,7 +13,7 @@ beforeAll(() => {
 });
 
 // ── mocks ────────────────────────────────────────────────────────────────
-const logSpy = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => logSpy })
 }));

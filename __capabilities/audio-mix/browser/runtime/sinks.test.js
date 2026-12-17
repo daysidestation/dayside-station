@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mediaElementSink, fadingElementSink, webAudioSink, midiCc7Sink, __resetSinkLogsForTests } from './sinks.js';
+import { mediaElementSink, fadingElementSink, guardedElementSink, webAudioSink, midiCc7Sink, __resetSinkLogsForTests } from './sinks.js';
 import { __setMixLoggerForTests } from './mixLog.js';
 
 describe('sinks', () => {
@@ -40,6 +40,23 @@ describe('sinks', () => {
     expect(el.volume).toBe(1);
     expect(el.muted).toBe(false);
     expect(logger.warn).toHaveBeenCalledWith('audio-mix.trim-clamped', expect.objectContaining({ assetKey: 'menu' }));
+  });
+
+  it('guarded element sink: a foreign volume write is put back; dispose stops guarding', () => {
+    const el = new EventTarget();
+    el.volume = 1; el.muted = false;
+    const sink = guardedElementSink(el);
+    sink.apply(0.25, { assetKey: 'playlist:1' });
+    expect(el.volume).toBe(0.25);
+    el.volume = 0.8; // a shared Player writing its own volume on a new track
+    el.dispatchEvent(new Event('volumechange'));
+    expect(el.volume).toBe(0.25);
+    sink.apply(0.5);
+    expect(el.volume).toBe(0.5);
+    sink.dispose();
+    el.volume = 0.9;
+    el.dispatchEvent(new Event('volumechange'));
+    expect(el.volume).toBe(0.9);
   });
 
   it('element sink mutes at 0 and unmutes when audible', () => {

@@ -2,7 +2,8 @@ import React from 'react';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { snapToTouchLevel, linearVolumeFromLevel, linearLevelFromVolume } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { buildGuestOptions, nextGenericGuestName, zonesMapToArray } from "../../lib/guestOptionsBuilder.js";
 import { genericGuestImageId } from "../../lib/guestPlaceholders.js";
 import FeedbackOverlay from '@/modules/Feedback/FeedbackOverlay.jsx';
@@ -37,9 +38,6 @@ const FitnessSidebarMenu = ({
   onSelectMicrophone: _onSelectMicrophone,
   sidebarSizeMode: _sidebarSizeMode = 'regular',
   onToggleChart: _onToggleChart = null,
-  boostLevel,
-  setBoost,
-  videoVolume,
   activeSessionId = null,
   endingSession = false,
   endSessionError = null,
@@ -108,7 +106,7 @@ const FitnessSidebarMenu = ({
   
   const videoMediaAvailable = Boolean(mediaElement);
 
-  // Track media element replacements so boost can rebind after player remounts
+  // Track media element replacements (the video row is disabled with no video)
   React.useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     let cancelled = false;
@@ -126,16 +124,9 @@ const FitnessSidebarMenu = ({
     };
   }, [playerRef]);
 
-  React.useEffect(() => {
-    if (mediaElement && videoVolume) {
-      videoVolume.applyToPlayer?.();
-    }
-  }, [mediaElement, videoVolume]);
-
-  const videoDisplayLevel = React.useMemo(
-    () => snapToTouchLevel(linearLevelFromVolume(videoVolume?.volume)),
-    [videoVolume?.volume]
-  );
+  // The screen's Video channel in the audio mix.
+  const videoChannel = useAudioChannel('video');
+  const videoDisplayLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
 
   // Tracks which control is mid-ack-flash. The menu auto-closes after
   // MENU_IDLE_CLOSE_MS of no pointer/key/change activity inside its root.
@@ -199,10 +190,9 @@ const FitnessSidebarMenu = ({
   }, [scheduleIdleClose]);
 
   const handleVideoLevelSelect = React.useCallback((level) => {
-    const next = linearVolumeFromLevel(level);
-    videoVolume?.setVolume?.(next);
+    videoChannel.set(level);
     ackSelection('video-volume');
-  }, [videoVolume, ackSelection]);
+  }, [videoChannel, ackSelection]);
 
   const handleReloadPage = () => {
     hardReload('settings-menu');
@@ -274,11 +264,6 @@ const FitnessSidebarMenu = ({
     ackSelection(component);
   };
 
-  
-  const handleBoostSelect = (level) => {
-    setBoost(level);
-    ackSelection(`boost-${level}`);
-  };
 
   const handleAssignGuest = (option) => {
     if (!assignGuestToDevice || !deviceIdStr) return;
@@ -388,21 +373,6 @@ const FitnessSidebarMenu = ({
             <span className="toggle-slider" />
           </span>
         </label>
-        {appMode === 'player' && (
-          <div className="menu-item boost-item" role="group" aria-labelledby="settings-video-boost-label">
-            <span className="mix-label" id="settings-video-boost-label">Boost</span>
-            <div className="volume-boost-controls">
-              {[1, 5, 10, 20].map(level => (
-                <button key={level} type="button"
-                  className={`boost-btn ${boostLevel === level ? 'active' : ''}${flashingId === `boost-${level}` ? ' is-ack-flash' : ''}`}
-                  onClick={() => handleBoostSelect(level)} disabled={!videoMediaAvailable}
-                  aria-label={`Video boost ${level} times`} aria-pressed={boostLevel === level}>
-                  {level}x
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <label className={`menu-item toggle-item${flashingId === 'treasureBox' ? ' is-ack-flash' : ''}`}>
           <span><RingIcon /> Treasure Box</span>
           <span className="toggle-switch">

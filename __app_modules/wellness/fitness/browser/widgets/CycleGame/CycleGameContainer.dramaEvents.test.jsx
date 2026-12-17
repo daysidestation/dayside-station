@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, act } from '@testing-library/react';
 
 // ── mocks (mirrors CycleGameContainer.wallclock.test.jsx) ─────────────────
-const logSpy = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => logSpy })
 }));
@@ -12,9 +12,6 @@ vi.mock("../../context/FitnessContext.jsx", () => ({
   useFitnessContext: () => mockCtx
 }));
 
-vi.mock("../../nav/usePersistentVolume.js", () => ({
-  usePersistentVolume: () => ({ volume: 1, muted: false, source: 'exact', setVolume: vi.fn(), toggleMute: vi.fn() })
-}));
 
 import CycleGameContainer from "./CycleGameContainer.jsx";
 

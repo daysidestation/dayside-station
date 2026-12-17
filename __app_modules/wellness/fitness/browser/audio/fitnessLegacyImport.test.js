@@ -35,6 +35,19 @@ describe('fitnessLegacyImport', () => {
     expect(out.contentTrims['game:x']).toBe(0);
   });
 
+  it('an episode was heard at level squared times boost (the old amplifier): the trim keeps that loudness against the plex:* default', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:111:222:335': entry(0.3, 1, { boost: 5 }),
+    }));
+    // 0.3^2 x 5 = 0.45 against 0.36 (0.6^2) = +1.9 dB
+    expect(out.contentTrims['plex:335']).toBe(1.9);
+  });
+
+  it('the player keyed episodes by content id (plex:<id>): those import too', () => {
+    const out = fitnessLegacyImport(fakeStorage({ 'volume:fitness:111:222:plex:336': entry(0.6, 5) }));
+    expect(out.contentTrims).toEqual({ 'plex:336': 0, 'plex:show:111': 0 });
+  });
+
   it('two episodes of one show: an episode trim each and a show trim equal to the newer one', () => {
     const out = fitnessLegacyImport(fakeStorage({
       'volume:fitness:111:222:333': entry(0.3, 100),
@@ -42,9 +55,9 @@ describe('fitnessLegacyImport', () => {
       'volume:fitness:999:888:777': entry(0.6, 50),
     }));
     expect(out.contentTrims).toEqual({
-      'plex:333': -6,
-      'plex:334': -12,
-      'plex:show:111': -12,
+      'plex:333': -12,
+      'plex:334': -24.1,
+      'plex:show:111': -24.1,
       'plex:777': 0,
       'plex:show:999': 0,
     });

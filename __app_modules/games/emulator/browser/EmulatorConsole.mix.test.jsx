@@ -1,0 +1,54 @@
+// @vitest-environment dayside-dom
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import React from 'react';
+import { render, act, cleanup } from '@testing-library/react';
+import { EmulatorConsole } from './EmulatorConsole.jsx';
+import { getMixStore, __resetMixStoreForTests } from '../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { __resetDuckManagerForTests } from '../../../../__capabilities/audio-mix/browser/runtime/ducks.js';
+import { normalizeMixDeclaration } from '../../../../shared/contracts/audio-mix/assetMap.mjs';
+import { gainFromLevel, gainFromTrimDb } from '../../../../shared/contracts/audio-mix/levels.mjs';
+
+// Under a host that hands it a sound asset (the fitness app: game:<id>), the
+// console's game volume is the audio mix's gain for that asset: no stored
+// level, no Sound row of its own.
+let rev = 0;
+const setGames = (level) => act(() => getMixStore().setView({
+  deviceId: 's', revision: ++rev, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: { 'game:example-quest': -2 },
+  channels: { master: { level: 100, muted: false }, games: { level, muted: false } },
+}));
+
+function mount(props = {}) {
+  const engine = { setVolume: vi.fn(), pause: vi.fn(), resume: vi.fn(), destroy: vi.fn(), isReady: vi.fn(() => true), isStarted: () => true, getEjsVolume: () => null };
+  const mixer = { playMusic: vi.fn(), stopMusic: vi.fn(), playCue: vi.fn(), setBusVolume: vi.fn(), muteBus: vi.fn() };
+  const session = { start: vi.fn(() => Promise.resolve({})), stop: vi.fn(), destroy: vi.fn(), runActions: vi.fn(), getGameState: vi.fn(() => ({})) };
+  const factories = {
+    createEngine: vi.fn(() => engine), createMixer: vi.fn(() => mixer),
+    createSession: vi.fn((opts) => { factories.sessionOpts = opts; return session; }),
+    createClip: vi.fn(() => ({ play() {}, stop() {}, setVolume() {}, onEnded() {} })),
+  };
+  const game = { id: 'example-quest', system: 'gb', romUrl: '/rom.gb', states: {}, bindings: [], chrome: 'gameboy', presentation: {} };
+  const r = render(<EmulatorConsole game={game} engineConfig={{ core: 'gb' }} governanceGate={{ mode: 'free', isPlayable: () => true, getStatus: () => ({ state: 'playing' }), onChange: () => () => {} }}
+    factories={factories} menuInitiallyOpen {...props} />);
+  return { ...r, mixer, factories };
+}
+
+describe('EmulatorConsole under the audio mix', () => {
+  beforeEach(() => {
+    cleanup(); rev = 0; localStorage.clear();
+    __resetMixStoreForTests(); __resetDuckManagerForTests();
+    getMixStore().setDeclaration(normalizeMixDeclaration({ channels: ['games'], assets: { 'game:*': { channel: 'games' } } }));
+    setGames(60);
+  });
+
+  it('boots at the mix gain, follows a Games change, stores nothing and shows no Sound row', async () => {
+    const { mixer, factories, container } = mount({ soundAsset: 'game:example-quest' });
+    await act(async () => {});
+    const want = gainFromLevel(60) * gainFromTrimDb(-2);
+    expect(factories.sessionOpts.engineConfig.volume).toBeCloseTo(want, 6);
+    expect(mixer.setBusVolume).toHaveBeenLastCalledWith('game', expect.closeTo(want, 6));
+    setGames(80);
+    expect(mixer.setBusVolume).toHaveBeenLastCalledWith('game', expect.closeTo(gainFromLevel(80) * gainFromTrimDb(-2), 6));
+    expect(localStorage.getItem('emulator:volume-level')).toBeNull();
+    expect(container.querySelector('#emulator-volume-label')).toBeNull();
+  });
+});
