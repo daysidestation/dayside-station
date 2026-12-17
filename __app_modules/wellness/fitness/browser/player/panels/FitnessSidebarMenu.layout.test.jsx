@@ -3,12 +3,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 const ctx = { value: {} };
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => ctx.value }));
+// The Video row is the screen's Video channel in the audio mix.
+const video = vi.hoisted(() => ({ set: null }));
+vi.mock('../../../../../../__capabilities/audio-mix/browser/public.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useAudioChannel: () => ({ level: 50, muted: false, set: video.set, step: () => {}, toggleMute: () => {} }),
+}));
 vi.mock('@/modules/Feedback/FeedbackOverlay.jsx', () => ({ default: ({ open, onClose }) => open ? <div role="dialog" aria-label="Feedback"><button onClick={onClose}>Close feedback</button></div> : null }));
 import FitnessSidebarMenu from './FitnessSidebarMenu.jsx';
-const props = () => ({ onClose: vi.fn(), visibility: {}, onToggleVisibility: vi.fn(), playerRef: { current: { getMediaElement: () => ({}) } }, activeSessionId: 'session', onEndSession: vi.fn() });
+const props = () => { video.set = vi.fn(); return { onClose: vi.fn(), visibility: {}, onToggleVisibility: vi.fn(), playerRef: { current: { getMediaElement: () => ({}) } }, activeSessionId: 'session', onEndSession: vi.fn() }; };
 afterEach(() => { vi.useRealTimers(); ctx.value = {}; });
 describe('Settings primary controls and interaction', () => {
-  it('stacks bottom-up by priority: End Session top, then tools, webcam, treasure, Sound, Close last (no Boost, no volume strip)', () => {
+  it('stacks bottom-up by priority: End Session top, then tools, webcam, treasure, volume, Close last (no Boost: a content trim replaces it)', () => {
     const { container } = render(<FitnessSidebarMenu {...props()} />);
     const order = [
       screen.getByRole('button', { name: /End current/ }),
@@ -17,7 +23,7 @@ describe('Settings primary controls and interaction', () => {
       screen.getByRole('button', { name: /Hard-reload/ }),
       screen.getByRole('checkbox', { name: 'Sidebar Webcam' }),
       screen.getByRole('checkbox', { name: 'Treasure Box' }),
-      screen.getByRole('button', { name: 'Sound' }),
+      screen.getByRole('group', { name: 'Video volume' }),
       screen.getByRole('button', { name: 'Close settings' }),
     ];
     for (let i = 1; i < order.length; i++) {
@@ -26,7 +32,7 @@ describe('Settings primary controls and interaction', () => {
     expect(container.querySelector('details')).toBeNull();
     expect(screen.queryByText('More')).toBeNull();
     expect(container.querySelector('.sidebar-menu-footer .close-btn')).toBeTruthy();
-    expect(container.querySelector('.touch-volume')).toBeNull();
+    expect(container.querySelectorAll('#settings-video-volume-label')).toHaveLength(1);
   });
   it('Tools is one row of three: each button stacks its glyph over a short label', () => {
     render(<FitnessSidebarMenu {...props()} />);
@@ -57,11 +63,11 @@ describe('Settings primary controls and interaction', () => {
     fireEvent.click(container.querySelector('.sidebar-menu-content'));
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
-  it('Up/Down walk the stack in visual order; Sound is one stop', () => {
+  it('Up/Down walk the stack in visual order; the volume strip is one stop', () => {
     render(<FitnessSidebarMenu {...props()} />);
     const close = screen.getByRole('button', { name: 'Close settings' });
     fireEvent.keyDown(close, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Sound' }));
+    expect(document.activeElement.closest('.touch-volume')).toBeTruthy();
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Background music' }));
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
@@ -71,17 +77,13 @@ describe('Settings primary controls and interaction', () => {
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(close);
   });
-  it('Sound opens the screen mixer over the menu, which stays open while it is up', () => {
-    vi.useFakeTimers();
+  it('Left/Right on the volume strip step the level', () => {
     const p = props(); render(<FitnessSidebarMenu {...p} />);
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Sound' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
-    expect(screen.getByTestId('channel-mixer-panel')).toBeTruthy();
-    act(() => { vi.advanceTimersByTime(10000); });
-    expect(p.onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('channel-mixer-panel')).toBeNull();
-    expect(p.onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close settings' }), { key: 'ArrowUp' });
+    const start = document.activeElement;
+    fireEvent.keyDown(start, { key: 'ArrowRight' });
+    expect(document.activeElement).not.toBe(start);
+    expect(video.set).toHaveBeenCalledTimes(1);
   });
   it('offers the Music toggle on an untagged video, where on forces music for it', () => {
     const setMusicOverride = vi.fn();
@@ -108,7 +110,7 @@ describe('Settings primary controls and interaction', () => {
     render(<FitnessSidebarMenu {...p} />);
     const music = screen.getByRole('checkbox', { name: 'Background music' });
     expect(music.checked).toBe(true);
-    expect(music.compareDocumentPosition(screen.getByRole('button', { name: 'Sound' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(music.compareDocumentPosition(screen.getByRole('group', { name: 'Video volume' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(music);
     expect(setMusicOverride).toHaveBeenCalledWith(false);
   });
@@ -125,6 +127,12 @@ describe('Settings primary controls and interaction', () => {
     const p = props(); render(<FitnessSidebarMenu {...p} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sidebar Webcam' }));
     expect(p.onToggleVisibility).toHaveBeenCalledWith('sidebarCam');
+  });
+  it('volume buttons support semantic activation and set the Video channel', () => {
+    const p = props(); render(<FitnessSidebarMenu {...p} />);
+    fireEvent.click(screen.getByRole('button', { name: '30% volume' }));
+    expect(video.set).toHaveBeenCalledWith(30);
+    expect(screen.queryByRole('group', { name: 'Boost' })).toBeNull();
   });
   it('End Session retains explicit confirmation', () => {
     const p = props(); render(<FitnessSidebarMenu {...p} />);

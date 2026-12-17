@@ -69,7 +69,7 @@ export default function SkylineMenus({state,riders,acts,onEvent,crashNote,summar
  // 2 louder, 4 mute, 3 back) and say so on their own keys.
  if(state.phase==='settings')return <section className="skyline-menus skyline-menus--settings" data-phase="settings" data-testid="skyline-sound-sheet">
   <h1>Sound</h1>
-  <GameSoundSheet level={sound?.level??0} muted={!!sound?.muted} onLevel={l=>sound?.onLevel?.(l)} onToggleMute={()=>sound?.onToggleMute?.()}/>
+  <GameSoundSheet level={sound?.level??0} muted={!!sound?.muted} onLevel={l=>sound?.onLevel?.(l)} onToggleMute={()=>sound?.onToggleMute?.()} controlId="skyline-volume"/>
  </section>;
  if(state.phase==='ready'||state.phase==='countdown'){
   // 2026-11-20: a resume showed "Pedal to take off" like a new launch and read as a restart.

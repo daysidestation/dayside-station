@@ -43,11 +43,3 @@ it('the Player starts at the mixed gain and hands each element it mounts to the 
   __resetMixStoreForTests();
 });
 
-it('the expanded controls hold one Sound button (the screen mixer), no volume rows', async () => {
-  const { fireEvent, screen } = await import('@testing-library/react');
-  const view = render(<FitnessMusicPlayer selectedPlaylistId="playlist-1" />);
-  fireEvent.keyDown(view.container.querySelector('.music-player-info'), { key: 'Enter' });
-  expect(screen.getByRole('button', { name: 'Sound' })).toBeTruthy();
-  expect(view.container.querySelector('.touch-volume')).toBeNull();
-  view.unmount();
-});

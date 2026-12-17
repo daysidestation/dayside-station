@@ -1,7 +1,6 @@
 import { useState, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { createPortal } from "react-dom";
-import { ChannelMixerPanel, useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import DanceVolumeModal from "./DanceVolumeModal.jsx";
 import "./DancePartyWidget.scss";
 
 // Volume icon: svgrepo.com/svg/532519/volume-max (stroke follows currentColor).
@@ -56,6 +55,7 @@ const WandIcon = () => (
 
 export default function DanceNowPlayingBar({
   track, isPlaying, onPlayPause, onNext, onExit,
+  volumeChannels = [],
   lightsOn = false, onToggleLights,
   strobeOn = false, onToggleStrobe,
   immersive = false, onToggleImmersive,
@@ -63,10 +63,7 @@ export default function DanceNowPlayingBar({
 }) {
   const [volumeOpen, setVolumeOpen] = useState(false);
   const closeVolume = useCallback(() => setVolumeOpen(false), []);
-  // The party's sound is the screen mix: the icon opens its mixer on Music.
-  const music = useAudioChannel('music');
-  const master = useAudioChannel('master');
-  const allMuted = Boolean(master.muted || music.muted);
+  const allMuted = volumeChannels.length > 0 && volumeChannels.every((ch) => ch.level === 0);
   if (immersive) {
     // Immersive: nothing but a faint Next — the one control that must stay.
     return (
@@ -76,7 +73,9 @@ export default function DanceNowPlayingBar({
   return (
     <>
       <button type="button" className="dance-exit" aria-label="Exit dance party" onClick={onExit}>✕</button>
-      {volumeOpen && createPortal(<ChannelMixerPanel open focusChannel="music" onClose={closeVolume} />, document.body)}
+      {volumeOpen && volumeChannels.length > 0 && (
+        <DanceVolumeModal channels={volumeChannels} onClose={closeVolume} />
+      )}
       <div className="dance-nowplaying">
         <div className="dance-cover">
           {track?.coverUrl ? <img src={track.coverUrl} alt="" /> : <span className="dance-cover__ph">♪</span>}
@@ -113,14 +112,16 @@ export default function DanceNowPlayingBar({
               <LightsIcon />
             </button>
           )}
-          <button
-            type="button"
-            className={`dance-volume-btn${allMuted ? ' is-muted' : ''}`}
-            aria-label="Volume"
-            onClick={() => setVolumeOpen((v) => !v)}
-          >
-            <VolumeIcon />
-          </button>
+          {volumeChannels.length > 0 && (
+            <button
+              type="button"
+              className={`dance-volume-btn${allMuted ? ' is-muted' : ''}`}
+              aria-label="Volume"
+              onClick={() => setVolumeOpen((v) => !v)}
+            >
+              <VolumeIcon />
+            </button>
+          )}
           <button type="button" aria-label={isPlaying ? 'Pause' : 'Play'} onClick={onPlayPause}>{isPlaying ? '⏸' : '▶'}</button>
           <button type="button" aria-label="Next" onClick={onNext}>⏭</button>
           {onToggleImmersive && (
@@ -140,6 +141,12 @@ DanceNowPlayingBar.propTypes = {
   onPlayPause: PropTypes.func.isRequired,
   onNext: PropTypes.func.isRequired,
   onExit: PropTypes.func.isRequired,
+  volumeChannels: PropTypes.arrayOf(PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    label: PropTypes.string.isRequired,
+    level: PropTypes.number.isRequired,
+    onSelect: PropTypes.func.isRequired
+  })),
   lightsOn: PropTypes.bool,
   onToggleLights: PropTypes.func,
   strobeOn: PropTypes.bool,

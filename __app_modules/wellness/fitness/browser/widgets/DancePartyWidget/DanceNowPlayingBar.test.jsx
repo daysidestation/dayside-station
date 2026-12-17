@@ -52,15 +52,15 @@ describe('DanceNowPlayingBar', () => {
     expect(onNext).toHaveBeenCalled();
   });
 
-  it('the volume icon opens the screen mixer on the Music row (no per-party strips); Escape closes it', async () => {
-    const { FitnessTestMix } = await import('../../audio/fitnessMixTestKit.jsx');
-    render(<FitnessTestMix><DanceNowPlayingBar track={track} isPlaying onPlayPause={()=>{}} onNext={()=>{}} onExit={()=>{}} onToggleImmersive={()=>{}} /></FitnessTestMix>);
+  it('opens one volume strip per channel', () => {
+    const channels = [
+      { id: 'music', label: 'Music', level: 50, onSelect: () => {} },
+      { id: 'video', label: 'Video sound', level: 30, onSelect: () => {} },
+    ];
+    render(<DanceNowPlayingBar track={track} isPlaying onPlayPause={()=>{}} onNext={()=>{}} onExit={()=>{}} volumeChannels={channels} onToggleImmersive={()=>{}} />);
     fireEvent.click(screen.getByLabelText('Volume'));
-    const panel = screen.getByTestId('channel-mixer-panel');
-    expect(panel.querySelector('.mix-row.is-focused').getAttribute('aria-label')).toBe('Music');
-    expect(document.querySelector('.touch-volume')).toBeNull();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('channel-mixer-panel')).toBeNull();
+    expect(screen.getByText('Music 50%')).toBeTruthy();
+    expect(screen.getByText('Video sound 30%')).toBeTruthy();
     expect(screen.getByLabelText('Immersive mode')).toBeTruthy();
   });
 });

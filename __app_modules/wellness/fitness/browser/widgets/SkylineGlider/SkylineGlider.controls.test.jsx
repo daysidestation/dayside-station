@@ -150,7 +150,7 @@ describe('complete bike lifecycle',()=>{
   expect(mockLog.info).toHaveBeenCalledWith('skyline_glider.settings.opened',expect.objectContaining({phase:'flight',overlay:true}));
   const overlay=screen.getByTestId('skyline-sound-overlay');
   const before=Number(screen.getByTestId('skyline-glider-flight').dataset.courseTime);
-  fireEvent.click(overlay.querySelectorAll('.mix-row__level')[19]);await flush();
+  fireEvent.click(overlay.querySelectorAll('.touch-volume-button')[10]);await flush();
   expect(getMixStore().getView().channels.games.level).toBe(100);
   await advance(500);
   expect(Number(screen.getByTestId('skyline-glider-flight').dataset.courseTime)).toBeGreaterThan(before);

@@ -26,7 +26,7 @@ import { settleBoot } from "./core/bootSettle.js";
 import { createSessionSupervisor } from "./core/sessionSupervisor.js";
 import { isActive, readPadActivity, activitySignature } from "./input/inputActivity.js";
 import { TouchVolumeButtons } from "../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { logVolumeFromLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { logVolumeFromLevel, snapToTouchLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
 import { useAssetGain, useAudioChannel } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
@@ -140,7 +140,7 @@ export function EmulatorConsole({
   persistence = null,
   // A host with an audio mix (the fitness app) hands the game's asset id
   // (`game:<id>`): its gain IS the game volume, and the console stores no
-  // level and shows no Sound row of its own. Null keeps the console's own.
+  // level; its Sound row moves the Games channel. Null keeps the console's own.
   soundAsset = null,
   // Interval in seconds to auto-persist the resume blob while playing.
   // Keyed on persistence?.persist/userId so claiming post-mount starts it.
@@ -408,6 +408,12 @@ export function EmulatorConsole({
   const gamesChannelRef = useRef(gamesChannel);
   gamesChannelRef.current = gamesChannel;
   const hotspotWrapLevelRef = useRef(null);
+  // The menu's Sound row under a mixed host: the Games channel's level.
+  const gamesRowLevel = gamesChannel.muted ? 0 : (gamesChannel.level ?? 0);
+  const selectGamesLevel = useCallback((level) => {
+    Promise.resolve(gamesChannelRef.current?.set?.(level)).catch((err) => logger.warn?.('emulator.console.mix-refused', { error: err?.message }));
+    logger.info('emulator.console.volume-applied', { reason: 'change', level, bus: 'game', mixed: true });
+  }, [logger]);
   const hotspotMixVerbs = useMemo(() => ({
     onVolumeStep: () => {
       const ch = gamesChannelRef.current;
@@ -1596,18 +1602,16 @@ export function EmulatorConsole({
             {typeof menuSection === 'function'
               ? menuSection({ closeMenu: () => setSettingsOpen(false) })
               : menuSection}
-            {!soundAsset && (
-              <>
-                <div className="emulator-settings-modal__row emulator-settings-modal__row--label">
-                  <span id="emulator-volume-label">Sound · {volumeLevel}%</span>
-                </div>
-                <TouchVolumeButtons
-                  controlId="emulator-volume"
-                  currentLevel={volumeLevel}
-                  onSelect={applyVolume}
-                />
-              </>
-            )}
+            {/* Under a mixed host the row moves the mix's Games channel (the
+                console stores nothing); otherwise the console's own level. */}
+            <div className="emulator-settings-modal__row emulator-settings-modal__row--label">
+              <span id="emulator-volume-label">Sound · {soundAsset ? gamesRowLevel : volumeLevel}%</span>
+            </div>
+            <TouchVolumeButtons
+              controlId="emulator-volume"
+              currentLevel={soundAsset ? snapToTouchLevel(gamesRowLevel) : volumeLevel}
+              onSelect={soundAsset ? selectGamesLevel : applyVolume}
+            />
             <div className="emulator-settings-modal__row">
               <span>Screen shade</span>
               <button type="button" className="emulator-shade-cycle" onClick={cycleShade}>

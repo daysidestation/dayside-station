@@ -302,10 +302,11 @@ export default function CycleGameContainer({ onMount } = {}) {
   // `game:cycle` trim (−5.2 dB = the old config music_volume 0.55).
   const musicLiftRef = useRef(1);
 
-  // The race's sound is the screen mix's Games channel (useGameVolume), not
-  // the video level: the household plays videos at ~10%, which through the
-  // house log curve put the race at 1.6% — silent (2026-11-12). The lobby's
-  // sound icon opens the screen mixer on the Games row.
+  // Master volume — the Cycle Game's own level in the fitness volume store
+  // (useGameVolume), not the video level: the household plays videos at ~10%,
+  // which through the house log curve put the race at 1.6% — silent
+  // (2026-11-12). Scales all cycle-game music + SFX; the lobby's standard
+  // TouchVolumeButtons control sets it.
   const gameVolume = useGameVolume('cycle-game');
   const effectiveMaster = gameVolume.output;
   useEffect(() => {
@@ -2378,6 +2379,14 @@ export default function CycleGameContainer({ onMount } = {}) {
     return () => clearInterval(id);
   }, [phase, bikes, session, noteBikeActivity, unassignBike, log]);
 
+  // The lobby strip reports its button as a 0..1 fraction (VolumeModal); the
+  // game volume takes the button level.
+  const setGameLevel = gameVolume.setLevel;
+  const onSetMasterVolume = useCallback((v) => {
+    const level = Math.round((Number(v) || 0) * 100);
+    setGameLevel(level);
+    log.info('cycle_game.volume_set', { level, control: 'lobby.volume' });
+  }, [setGameLevel, log]);
 
   // "End race here" (race menu): close the race where it stands and roll to
   // results so it saves — as an incomplete ride (the controller marks it
@@ -2501,7 +2510,9 @@ export default function CycleGameContainer({ onMount } = {}) {
           ghostCandidates={ghostCandidates}
           onSelectGhost={onSelectGhost}
           onClearGhost={onClearGhost}
+          masterVolume={gameVolume.level / 100}
           masterMuted={gameVolume.muted}
+          onSetMasterVolume={onSetMasterVolume}
           onStart={startRace}
           canStart={canStart}
           featured={featuredLadder}

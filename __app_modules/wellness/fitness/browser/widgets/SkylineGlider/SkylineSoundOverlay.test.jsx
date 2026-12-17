@@ -10,9 +10,9 @@ describe('SkylineSoundOverlay', () => {
     const { container } = render(<SkylineSoundOverlay sound={sound} onClose={onClose}/>);
     expect(screen.getByRole('dialog', { name: 'Sound' })).toBeInTheDocument();
     expect(screen.getByTestId('skyline-sound-readout')).toHaveTextContent('Volume 60');
-    fireEvent.click(container.querySelectorAll('.mix-row__level')[19]);
+    fireEvent.click(container.querySelectorAll('.touch-volume-button')[10]);
     expect(sound.onLevel).toHaveBeenCalledWith(100);
-    fireEvent.click(screen.getByRole('button', { name: 'Mute Games' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
     expect(sound.onToggleMute).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('skyline-sound-done'));
     expect(onClose).toHaveBeenCalledTimes(1);
