@@ -121,6 +121,7 @@ describe('MixProvider', () => {
     render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL} legacyImport={legacyImport}><Probe /></MixProvider>);
     await flush();
     expect(legacyImport).toHaveBeenCalledTimes(1);
+    expect(legacyImport).toHaveBeenCalledWith({ previousVersion: null });
     expect(imported).toHaveBeenCalledTimes(1);
     expect(imported).toHaveBeenCalledWith({ channels: { master: { level: 30, muted: false } }, contentTrims: { 'plex:1': -3 } });
     expect(getMixStore().getView().channels.master.level).toBe(30);
@@ -139,6 +140,7 @@ describe('MixProvider', () => {
     await flush();
     expect(imported).toHaveBeenCalledTimes(1);
     expect(imported).toHaveBeenCalledWith(data);
+    expect(legacyImport).toHaveBeenCalledWith({ previousVersion: 1 });
     expect(getMixStore().getView().revision).toBe(7);
   });
 

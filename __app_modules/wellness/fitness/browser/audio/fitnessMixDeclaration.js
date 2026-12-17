@@ -20,6 +20,14 @@ import { normalizeMixDeclaration } from '../../../../../shared/contracts/audio-m
  */
 export const FITNESS_MIX_DEFAULTS = Object.freeze({ master: 100, video: 90, music: 90, background: 25, effects: 100, games: 60 });
 
+/**
+ * The content trim a playlist with no trim of its own takes (selector order:
+ * `playlist:<id>` first). The legacy import sets it to the newest music level
+ * the screen had stored, so a playlist never played here starts where music
+ * was last set, as the old player did.
+ */
+export const UNSEEN_PLAYLIST_SELECTOR = 'playlist:*';
+
 /** Off-channel safety sounds: they ignore Master and every channel (owner-confirmed list). */
 export const FITNESS_SAFETY_IDS = Object.freeze(['governance.challenge_warning', 'emergency.powerdown']);
 

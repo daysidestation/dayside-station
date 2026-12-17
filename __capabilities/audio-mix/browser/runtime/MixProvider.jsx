@@ -11,7 +11,8 @@
  *   3. PUT …/mix/surface { app, channels } (the screen advertises its channels);
  *   4. when the mix is not yet migrated and the app has a legacy import:
  *      POST …/mix/import once; and once more when the importer's `version`
- *      is newer than the mix's `importVersion` (a corrected importer);
+ *      is newer than the mix's `importVersion` (a corrected importer), which
+ *      it is told (`legacyImport({previousVersion})`, null when never migrated);
  *   5. any change made while offline is sent as an absolute value.
  * A failed boot is retried on a backoff timer (1, 2, 5, 10, then every 30 s)
  * and at once on a socket reconnect. The `device-mix:<id>` subscription is
@@ -208,7 +209,8 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
       const outdated = current.migrated && Number.isInteger(current.importVersion) && current.importVersion < importerVersion;
       if (typeof legacyImport === 'function' && (!current.migrated || outdated)) {
         let data = null;
-        try { data = legacyImport(); } catch (err) {
+        const previousVersion = current.migrated ? (Number.isInteger(current.importVersion) ? current.importVersion : 1) : null;
+        try { data = legacyImport({ previousVersion }); } catch (err) {
           log().warn('audio-mix.legacy-import-failed', { deviceId, error: err?.message });
         }
         const body = {
@@ -385,7 +387,7 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, def
 
 /**
  * @param {{deviceId?: string|null, app: string, declaration: object,
- *   legacyImport?: (() => ({channels?: object, contentTrims?: object, version?: number, replaces?: object}|null)) & {version?: number},
+ *   legacyImport?: ((context: {previousVersion: number|null}) => ({channels?: object, contentTrims?: object, version?: number, replaces?: object}|null)) & {version?: number},
  *   toast?: {corner: string}|false,
  *   defaults?: Record<string, number>  levels to seed with when there is no cache (before the server answers),
  *   locks?: string[]  channels this screen locks itself, over whatever the server reports (a change remounts),

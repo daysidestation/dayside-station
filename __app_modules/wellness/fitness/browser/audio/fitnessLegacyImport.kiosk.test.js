@@ -6,9 +6,9 @@
  * from the mix's own gain equation with the imported values.
  */
 import { describe, it, expect } from 'vitest';
-import { fitnessLegacyImport, FITNESS_LEGACY_IMPORT_VERSION } from './fitnessLegacyImport.js';
+import { fitnessLegacyImport, fitnessMixLegacyImport, FITNESS_LEGACY_IMPORT_VERSION } from './fitnessLegacyImport.js';
 import { fitnessLegacyImportV1Candidates } from './fitnessLegacyImportV1.js';
-import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from './fitnessMixDeclaration.js';
+import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS, UNSEEN_PLAYLIST_SELECTOR } from './fitnessMixDeclaration.js';
 import { createVolumeStore } from './legacyVolumeStore.fixture.js';
 import KIOSK from './legacyImport.kioskStorage.fixture.json';
 import { resolveAsset, resolveContentTrim } from '../../../../../shared/contracts/audio-mix/assetMap.mjs';
@@ -57,7 +57,7 @@ const newEpisodeGain = (mix, show, id) => newGain(mix, `plex:${id}`, [`plex:${id
 const newPlaylistGain = (mix, playlist) => newGain(mix, `playlist:${playlist}`, [`playlist:${playlist}`]);
 const dB = (g) => dbFromGain(g);
 
-describe('fitness legacy import, version 2, on a real kiosk storage', () => {
+describe('fitness legacy import on a real kiosk storage (version 2 rules)', () => {
   const storage = fakeStorage(KIOSK);
   const out = fitnessLegacyImport(storage);
   const mix = mixOf(out);
@@ -134,5 +134,66 @@ describe('fitness legacy import, version 2, on a real kiosk storage', () => {
     const o = fitnessLegacyImport(fakeStorage({ ...KIOSK, ...STRAY_NO_SHOW_VIDEO }));
     expect(o.replaces.channels.video).toEqual([{ level: 10 }, { level: 70 }]);
     expect(o.replaces.contentTrims['plex:11042']).toEqual([12]);
+  });
+});
+
+describe('fitness legacy import, version 3: a playlist never played here starts at the newest music level', () => {
+  const unseenGain = (mix, playlist) => newGain(mix, `playlist:${playlist}`, [`playlist:${playlist}`, UNSEEN_PLAYLIST_SELECTOR]);
+  const seenGain = unseenGain;
+
+  it('on the kiosk storage: an unseen playlist plays at the old gain of the newest music entry', () => {
+    const storage = fakeStorage(KIOSK);
+    const out = fitnessLegacyImport(storage);
+    const old = oldPlaylistGain(storage, '999001');
+    // The newest music entry on the kiosk is 672596:140626 at 0.0158 (Dec 27).
+    expect(old).toBeCloseTo(0.015848931924611134, 9);
+    expect(Math.abs(dB(unseenGain(mixOf(out), '999001')) - dB(old))).toBeLessThanOrEqual(0.1);
+  });
+
+  it('with a newer music level set since: an unseen playlist follows that newest level', () => {
+    const storage = fakeStorage({ ...KIOSK, 'volume:fitness:fitness-music:672596:150001': { level: 0.1, muted: false, boost: 1, updatedAt: 1766999999999 } });
+    const out = fitnessLegacyImport(storage);
+    const old = oldPlaylistGain(storage, '999001');
+    expect(old).toBeCloseTo(0.1, 9);
+    expect(Math.abs(dB(unseenGain(mixOf(out), '999001')) - dB(old))).toBeLessThanOrEqual(0.1);
+  });
+
+  it('the newest level is the newest music entry of any kind, a playlist level included', () => {
+    const out = fitnessLegacyImport(fakeStorage({ ...KIOSK, 'volume:fitness:fitness-music:622869:playlist': { level: 0.25118864315095796, muted: false, updatedAt: 1766999999999 } }));
+    expect(Math.abs(dB(unseenGain(mixOf(out), '999001')) - dB(0.25118864315095796))).toBeLessThanOrEqual(0.1);
+  });
+
+  it('seen playlists are unchanged: their own trims, at their old gains', () => {
+    const storage = fakeStorage({ ...KIOSK, 'volume:fitness:fitness-music:672596:150001': { level: 0.1, muted: false, boost: 1, updatedAt: 1766999999999 } });
+    const out = fitnessLegacyImport(storage);
+    const mix = mixOf(out);
+    for (const pl of ['575842', '622869', '672596']) {
+      expect(Math.abs(dB(seenGain(mix, pl)) - dB(oldPlaylistGain(storage, pl))), pl).toBeLessThanOrEqual(0.1);
+      expect(dB(seenGain(mix, pl))).toBeCloseTo(dB(newPlaylistGain(mix, pl)), 9);
+    }
+  });
+
+  it('over a version 2 mix it only adds: no channels, nothing replaceable', () => {
+    const out = fitnessLegacyImport(fakeStorage(KIOSK), { previousVersion: 2 });
+    expect(out.version).toBe(3);
+    expect(out.channels).toEqual({});
+    expect(out.replaces).toEqual({ channels: {}, contentTrims: {} });
+    expect(out.contentTrims[UNSEEN_PLAYLIST_SELECTOR]).toBeCloseTo(dbFromGain(0.015848931924611134 / 0.630957344480193), 0);
+  });
+
+  it('over a version 1 mix (or a first import) it repairs as version 2 did', () => {
+    for (const previousVersion of [1, null, undefined]) {
+      const o = fitnessLegacyImport(fakeStorage({ ...KIOSK, ...STRAY_NO_SHOW_VIDEO }), { previousVersion });
+      expect(o.channels).toEqual({ video: { level: 90 } });
+      expect(o.replaces.channels.video).toEqual([{ level: 10 }, { level: 70 }]);
+      expect(o.replaces.contentTrims['plex:11042']).toEqual([12]);
+    }
+  });
+
+  it('the mix importer reads this screen\'s storage and the version the mix was imported at', () => {
+    expect(fitnessMixLegacyImport.version).toBe(3);
+    const o = fitnessMixLegacyImport({ previousVersion: 2 });
+    expect(o.version).toBe(3);
+    expect(o.channels).toEqual({});
   });
 });

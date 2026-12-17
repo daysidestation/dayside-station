@@ -26,7 +26,7 @@ import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.j
 import { MixProvider, getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
 import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
-import { fitnessLegacyImport } from "./audio/fitnessLegacyImport.js";
+import { fitnessMixLegacyImport } from "./audio/fitnessLegacyImport.js";
 import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
 import FitnessToast from "./player/overlays/FitnessToast.jsx";
@@ -1693,7 +1693,7 @@ const FitnessApp = () => {
         deviceId={FLEET_DEVICE_ID || null}
         app="fitness"
         declaration={mixDeclaration}
-        legacyImport={fitnessLegacyImport}
+        legacyImport={fitnessMixLegacyImport}
         defaults={FITNESS_MIX_DEFAULTS}
         toast={FITNESS_MIX_TOAST}
       >

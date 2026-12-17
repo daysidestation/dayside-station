@@ -16,7 +16,8 @@ describe('fitnessLegacyImport', () => {
   it('a playlist stored at 0.3 becomes a playlist trim of -6.5 dB (against Music 90 = 0.631)', () => {
     const out = fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness-music:pl-1:playlist': entry(0.3) }));
     expect(out.channels).toEqual({ video: { level: 90 } });
-    expect(out.contentTrims).toEqual({ 'playlist:pl-1': -6.5 });
+    // ...and, the newest music level, the trim of a playlist with none of its own
+    expect(out.contentTrims).toEqual({ 'playlist:pl-1': -6.5, 'playlist:*': -6.5 });
   });
 
   it('a playlist with no playlist key plays at its newest per-track entry (the old sibling lookup)', () => {
@@ -25,7 +26,7 @@ describe('fitnessLegacyImport', () => {
       'volume:fitness:fitness-music:pl-9:112': entry(0.0631, 9),
     }));
     // 0.0631 against 0.631 = -20 dB; no per-track key becomes a plex trim
-    expect(out.contentTrims).toEqual({ 'playlist:pl-9': -20 });
+    expect(out.contentTrims).toEqual({ 'playlist:pl-9': -20, 'playlist:*': -20 });
   });
 
   it('a very quiet game level imports low but present (never silent); a stored 0 imports as -60', () => {
@@ -133,6 +134,16 @@ describe('fitnessLegacyImport', () => {
     expect(out.contentTrims).toEqual({});
   });
 
+  it('a playlist with no trim of its own takes the newest music entry of any playlist (dance excluded)', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:fitness-music:pl-1:playlist': entry(0.3, 10),
+      'volume:fitness:fitness-music:pl-2:playlist': entry(0.0631, 30),
+      'volume:fitness:fitness-dance:pl-3:playlist': entry(0.6, 50),
+    }));
+    expect(out.contentTrims['playlist:*']).toBe(-20);
+    expect(out.contentTrims['playlist:pl-1']).toBe(-6.5);
+  });
+
   it('a loud level clamps at +12 dB', () => {
     const out = fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness-game-y:global:game': entry(1) }));
     // 20·log10(1/0.158) = +16 dB, past the trim range
@@ -140,6 +151,6 @@ describe('fitnessLegacyImport', () => {
   });
 
   it('no storage: nothing to import', () => {
-    expect(fitnessLegacyImport(null)).toEqual({ version: 2, channels: {}, contentTrims: {}, replaces: { channels: {}, contentTrims: {} } });
+    expect(fitnessLegacyImport(null)).toEqual({ version: 3, channels: {}, contentTrims: {}, replaces: { channels: {}, contentTrims: {} } });
   });
 });

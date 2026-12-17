@@ -1,5 +1,5 @@
 /**
- * The fitness app's legacy import (audio mix), version 2.
+ * The fitness app's legacy import (audio mix), version 3.
  *
  * Before the mix, the fitness browser kept levels in
  * `volume:fitness:<grandparent>:<parent>:<track>` keys and looked them up
@@ -28,6 +28,10 @@
  *                    Played on the element alone (level, not squared).
  *                    Dance (`fitness-dance:<id>:playlist`) the same, unless the
  *                    music player had that playlist.
+ *   playlist:*     → (version 3) a playlist with no trim of its own: the newest
+ *                    music entry of any kind, so a playlist never played here
+ *                    starts at the music level last set (the music player binds
+ *                    `playlist:<id>` then this selector).
  *   ambience_video:<id>, game:<id> → as version 1.
  *
  * Every trim is relative to what the mix plays with no trim: the imported
@@ -40,13 +44,18 @@
  * version 1 could have written from this same storage. The server replaces a
  * stored value only when it still equals one of those (nobody changed it
  * since) and only over an older import; anything else is kept.
+ *
+ * Version 3 adds the `playlist:*` trim. Over a version 2 mix (`previousVersion`
+ * 2, from the mix) it carries no channels and nothing replaceable: it only adds
+ * selectors not yet present, and every value version 2 wrote is the same.
+ * Over a version 1 mix (or a first import) it repairs as version 2 did.
  */
 import { dbFromGain, clampTrimDb, TRIM_MIN_DB, levelFromGain, gainFromLevel, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
-import { FITNESS_MIX_DECLARATION, FITNESS_MIX_DEFAULTS } from './fitnessMixDeclaration.js';
+import { FITNESS_MIX_DECLARATION, FITNESS_MIX_DEFAULTS, UNSEEN_PLAYLIST_SELECTOR } from './fitnessMixDeclaration.js';
 import { fitnessLegacyImportV1Candidates } from './fitnessLegacyImportV1.js';
 import { logVolumeFromLevel } from '../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
 
-export const FITNESS_LEGACY_IMPORT_VERSION = 2;
+export const FITNESS_LEGACY_IMPORT_VERSION = 3;
 
 /**
  * The Video level a person set by hand (from the phone, 2026-12-17) while
@@ -125,10 +134,11 @@ function replacesOf(storage) {
 
 /**
  * @param {Storage|null} [storage] defaults to localStorage
+ * @param {{previousVersion?: number|null}} [opts] the version the mix was imported at (none: never)
  * @returns {{version: number, channels: Record<string, {level: number, muted?: boolean}>, contentTrims: Record<string, number>,
  *   replaces: {channels: Record<string, Array<{level: number, muted?: boolean}>>, contentTrims: Record<string, number[]>}}}
  */
-export function fitnessLegacyImport(storage = defaultStorage()) {
+export function fitnessLegacyImport(storage = defaultStorage(), { previousVersion = null } = {}) {
   const empty = { version: FITNESS_LEGACY_IMPORT_VERSION, channels: {}, contentTrims: {}, replaces: { channels: {}, contentTrims: {} } };
   if (!storage || typeof storage.getItem !== 'function') return empty;
   const entries = readEntries(storage);
@@ -184,10 +194,27 @@ export function fitnessLegacyImport(storage = defaultStorage()) {
     if (game && e.track === 'game') contentTrims[`game:${game[1]}`] = trimFor(heardElement(e), gameBase);
   }
 
+  // A playlist with no trim of its own: the music level last set (version 3).
+  const lastMusic = newest(entries.filter((e) => e.grandparent === 'fitness-music'));
+  if (lastMusic) contentTrims[UNSEEN_PLAYLIST_SELECTOR] = trimFor(heardElement(lastMusic), musicBase);
+
+  if (Number.isInteger(previousVersion) && previousVersion >= 2) {
+    return { version: FITNESS_LEGACY_IMPORT_VERSION, channels: {}, contentTrims, replaces: { channels: {}, contentTrims: {} } };
+  }
   return { version: FITNESS_LEGACY_IMPORT_VERSION, channels, contentTrims, replaces: replacesOf(storage) };
 }
 
 /** Read by the mix runtime to decide whether a mix imported by an older version is re-imported. */
 fitnessLegacyImport.version = FITNESS_LEGACY_IMPORT_VERSION;
+
+/**
+ * The import as the mix runtime calls it (MixProvider `legacyImport`): this
+ * screen's localStorage, told the version the mix was imported at.
+ * @param {{previousVersion?: number|null}} [context]
+ */
+export function fitnessMixLegacyImport({ previousVersion = null } = {}) {
+  return fitnessLegacyImport(defaultStorage(), { previousVersion });
+}
+fitnessMixLegacyImport.version = FITNESS_LEGACY_IMPORT_VERSION;
 
 export default fitnessLegacyImport;

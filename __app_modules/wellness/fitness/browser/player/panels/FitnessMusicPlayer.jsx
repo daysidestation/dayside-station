@@ -5,6 +5,7 @@ import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { FitnessSoundButton } from "../../audio/FitnessSoundButton.jsx";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
+import { UNSEEN_PLAYLIST_SELECTOR } from "../../audio/fitnessMixDeclaration.js";
 import FitnessPlaylistSelector from "./FitnessPlaylistSelector.jsx";
 import "../FitnessSidebar.scss";
 import { durationFromSeconds } from "../../../../../../__capabilities/playback/browser/contracts.mjs";
@@ -208,7 +209,9 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef: _vi
   // its one volume writer, binding each new element as the Player mounts it;
   // the Player starts at the mixed gain so no frame plays above the mix.
   const musicAsset = selectedPlaylistId ? `playlist:${selectedPlaylistId}` : 'playlist:none';
-  const musicBinding = usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset] });
+  // A playlist with no trim of its own takes the unseen-playlist trim (the
+  // music level last set, from the legacy import).
+  const musicBinding = usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset, UNSEEN_PLAYLIST_SELECTOR] });
   const musicChannel = useAudioChannel('music');
 
   const handlePlayerError = useCallback((err) => {
