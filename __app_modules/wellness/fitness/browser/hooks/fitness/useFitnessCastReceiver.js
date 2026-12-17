@@ -4,7 +4,7 @@ import { buildCommandAck, validateCommandEnvelope } from '@shared-contracts/medi
 import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC, COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
-import { setPlaybackFit, isFitMode } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
+import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 import { getActionBus } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
@@ -27,7 +27,7 @@ const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)
  * Decide what a command means for the fitness kiosk. Pure, for tests.
  * The kiosk plays one Plex item now (Media app "Play on", or a move from another
  * screen), takes the transport the phone shows (play, pause, stop, seek, speed),
- * a Home or Back press, and the screen's volume and fit. Queue edits, adds and
+ * a Home or Back press, and the screen's volume, fit and fullscreen. Queue edits, adds and
  * the rest are refused with a reason so the sender fails fast instead of waiting
  * out a timeout.
  *
@@ -52,7 +52,9 @@ export function interpretCastCommand(msg, deviceId) {
     return { reject: { code: 'UNSUPPORTED', error: 'The garage screen takes Home and Back only' } };
   }
   if (command === 'config') {
-    if (params.setting === 'volume' || params.setting === 'fit') return { config: { setting: params.setting, value: params.value } };
+    if (params.setting === 'volume' || params.setting === 'fit' || params.setting === 'fullscreen') {
+      return { config: { setting: params.setting, value: params.value } };
+    }
     return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take the "${params.setting}" setting` } };
   }
   if (command !== 'queue') {
@@ -189,6 +191,12 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         if (setting === 'fit') {
           if (!setPlaybackFit(value)) { ack(commandId, { ok: false, code: 'INVALID_VALUE', error: 'fit requires fit|zoom|fill' }); return; }
           ack(commandId, { ok: true });
+          return;
+        }
+        if (setting === 'fullscreen') {
+          // The player offers its fullscreen while it is open (FitnessPlayer); with none, say so at once.
+          ack(commandId, requestPlaybackFullscreen(value) ? { ok: true }
+            : { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
           return;
         }
         const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });

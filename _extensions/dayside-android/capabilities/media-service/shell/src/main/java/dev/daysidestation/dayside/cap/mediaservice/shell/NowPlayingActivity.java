@@ -130,6 +130,8 @@ public class NowPlayingActivity extends Activity {
         /** Home's screen list on it: its power kind ("device", "screen", "" none), its hardware volume steps; null: not said. */
         final String power;
         final Boolean volume;
+        /** Home's screen list on its picture controls, as a comma list ("fit,fullscreen"; "" none); null: not said. */
+        String controls;
         Screen(String id, String name, String type, String power, Boolean volume) {
             this.id = id; this.name = name; this.type = type; this.power = power; this.volume = volume;
         }
@@ -184,6 +186,7 @@ public class NowPlayingActivity extends Activity {
         remoteLocked = extras.getString(RemoteControlService.EXTRA_LOCKED, "");
         remoteContext = ShowContext.decode(extras.getString(RemoteControlService.EXTRA_CONTEXT, ""));
         remoteRate = SpeedChip.decode(extras.getString(RemoteControlService.EXTRA_RATE, ""));
+        remoteDisplay = DisplayReport.decode(extras.getString(RemoteControlService.EXTRA_DISPLAY, ""));
         render();
     }
     /** The screen's rate report (RemoteControlService.EXTRA_RATE, SpeedChip.decode): actual, asked on this item, pending. */
@@ -503,6 +506,14 @@ public class NowPlayingActivity extends Activity {
     /** Under the context block while a screen's D-pad is up: Vol − and Vol + (buildDeviceBox). */
     private LinearLayout deviceBox;
     private ImageButton volumeDownButton, volumeUpButton;
+    /** The remote's top row: Fit, the volume pill, Fullscreen, each where the screen takes it (DeviceSurface.picture). */
+    private LinearLayout pictureRow;
+    private TextView fitKey;
+    private ImageButton fullscreenKey;
+    /** The screen's picture as it last reported it (RemoteControlService.EXTRA_DISPLAY). */
+    private DisplayReport remoteDisplay = DisplayReport.decode("");
+    /** What this phone last set a screen's fullscreen to, shown until the screen reports its own. */
+    private final java.util.Map<String, Boolean> fullscreenByScreen = new java.util.concurrent.ConcurrentHashMap<>();
     /** The header's D-pad toggle ("D-pad", or "Player" while the pad is up), in search's place for a screen. */
     private ImageButton padToggle;
     private TextView leftEdgeNumber, rightEdgeNumber, clearButton;
@@ -1412,6 +1423,7 @@ public class NowPlayingActivity extends Activity {
         remoteStatus = "";
         remoteReach = "";
         remoteLocked = "";
+        remoteDisplay = DisplayReport.decode("");
         remoteRate = SpeedChip.decode("");
         rememberedFor = "";
         rememberedRate = -1f;
@@ -1453,6 +1465,7 @@ public class NowPlayingActivity extends Activity {
                             said ? s.optString("power", "") : null, said ? s.optBoolean("volume", false) : null));
                     found.get(found.size() - 1).shortName = s.optString("shortName", "");
                     found.get(found.size() - 1).preposition = s.optString("preposition", "");
+                    found.get(found.size() - 1).controls = said ? pictureControls(s.optJSONArray("controls")) : null;
                 }
                 if (!reply.optBoolean("ok", false)) problem = "Screens unavailable";
             } catch (Exception unavailable) {
@@ -1468,6 +1481,7 @@ public class NowPlayingActivity extends Activity {
                     // What the rail offers, kept so it is drawn at once on the next open; left as it was when home's list did not answer.
                     if (sc.power != null) e.putString("power:" + sc.id, DeviceSurface.powerKnown(sc.power) ? sc.power : "");
                     if (sc.volume != null) e.putBoolean("volume:" + sc.id, sc.volume);
+                    if (sc.controls != null) e.putString("controls:" + sc.id, sc.controls);
                 }
                 e.apply();
                 screensProblem = p;
@@ -6384,6 +6398,12 @@ public class NowPlayingActivity extends Activity {
             boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
             boolean vol = chrome && NowPlayingFrame.volumeButtons(zoneControls().volume, padShown);
             deviceBox.setVisibility(vol ? View.VISIBLE : View.GONE);
+            DeviceSurface.Picture picture = pictureNow();
+            paintPictureKeys(picture, padShown);
+            if (pictureRow != null) {
+                boolean any = vol || fitKey.getVisibility() == View.VISIBLE || fullscreenKey.getVisibility() == View.VISIBLE;
+                pictureRow.setVisibility(any ? View.VISIBLE : View.GONE);
+            }
         }
     }
 
@@ -6394,6 +6414,41 @@ public class NowPlayingActivity extends Activity {
 
     /** The screen list's power kind for a player ("device", "screen"; "" when none or not said), kept across opens. */
     private String powerOf(String id) { return prefs().getString("power:" + id, ""); }
+
+    /** Home's picture controls for a player as a comma list ("fit,fullscreen"), kept across opens; null when never said. */
+    private String pictureControlsOf(String id) {
+        SharedPreferences p = prefs();
+        return p.contains("controls:" + id) ? p.getString("controls:" + id, "") : null;
+    }
+
+    /** The screen list's {@code controls} as a comma list; null when the list leaves it out (an older home). */
+    static String pictureControls(org.json.JSONArray list) {
+        if (list == null) return null;
+        java.util.List<String> words = new java.util.ArrayList<>();
+        for (int i = 0; i < list.length(); i++) {
+            String w = list.optString(i, "");
+            if ((w.equals("fit") || w.equals("fullscreen")) && !words.contains(w)) words.add(w);
+        }
+        return String.join(",", words);
+    }
+
+    /** The target's picture controls beside the volume pill (DeviceSurface.picture). */
+    private DeviceSurface.Picture pictureNow() {
+        return DeviceSurface.picture(deviceKind(), remote() ? pictureControlsOf(target) : null);
+    }
+
+    /** The fit the screen has: its own report, else what this phone last set there ("" when neither). */
+    private String fitShown() {
+        if (!remoteDisplay.fit.isEmpty()) return remoteDisplay.fit;
+        String mine = fitByScreen.get(target);
+        return mine == null ? "" : mine;
+    }
+
+    /** The screen's fullscreen: its own report, else what this phone last set there (false when neither). */
+    private boolean fullscreenShown() {
+        if (remoteDisplay.fullscreen >= 0) return remoteDisplay.fullscreen == 1;
+        return Boolean.TRUE.equals(fullscreenByScreen.get(target));
+    }
 
     /** The screen list says home steps this player's hardware volume. */
     private boolean homeVolume(String id) { return prefs().getBoolean("volume:" + id, false); }
@@ -6817,7 +6872,8 @@ public class NowPlayingActivity extends Activity {
         m.screen = remote();
         m.power = controls != null && controls.power;
         m.volume = controls != null && controls.volume;
-        m.picture = remote() && isVideo();
+        // Picture stays ⋮'s row only where home's screen list does not say (an older home); else it is beside the volume.
+        m.picture = remote() && isVideo() && pictureNow().fitInMore;
         m.quality = qa != null && qa.choosable() && !qualityInRow;
         m.captions = any && hasCaptions();
         m.session = any;
@@ -7414,6 +7470,84 @@ public class NowPlayingActivity extends Activity {
         return box;
     }
 
+    /**
+     * The remote's top row: Fit (says the screen's fit: Fit, Zoom, Fill; a tap goes to the next), the volume pill,
+     * Fullscreen (the screen player's own; the exit mark while it is on). Each shows only where home's screen list says
+     * the screen takes it, and says what the screen reports.
+     */
+    private LinearLayout buildPictureRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        fitKey = new TextView(this);
+        fitKey.setGravity(Gravity.CENTER);
+        fitKey.setMinWidth(dp(64));
+        fitKey.setPadding(dp(Space.S), 0, dp(Space.S), 0);
+        fitKey.setOnClickListener(v -> { tick(v); cycleFit(); });
+        UiTelemetry.tag(fitKey, "device.fit");
+        fullscreenKey = railButton(R.drawable.dayside_np_fullscreen, "Fullscreen", "device.fullscreen", this::fullscreenTapped);
+        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(-2, dp(NowPlayingFrame.TARGET_DP));
+        side.setMarginEnd(dp(Space.S));
+        row.addView(fitKey, side);
+        row.addView(deviceBox, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams after = new LinearLayout.LayoutParams(dp(NowPlayingFrame.TARGET_DP), dp(NowPlayingFrame.TARGET_DP));
+        after.setMarginStart(dp(Space.S));
+        row.addView(fullscreenKey, after);
+        fitKey.setVisibility(View.GONE);
+        fullscreenKey.setVisibility(View.GONE);
+        pictureRow = row;
+        return row;
+    }
+
+    /** Fit and Fullscreen as the screen has them: the word, the mark and what TalkBack says. */
+    private void paintPictureKeys(DeviceSurface.Picture picture, boolean padUp) {
+        if (fitKey == null || fullscreenKey == null) return;
+        boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
+        boolean fit = chrome && padUp && picture.fit, full = chrome && padUp && picture.fullscreen;
+        vis(fitKey, fit);
+        vis(fullscreenKey, full);
+        if (fit) {
+            String word = NowPlayingFrame.fitWord(fitShown());
+            if (!word.contentEquals(fitKey.getText())) fitKey.setText(word);
+            fitKey.setContentDescription("Picture, " + word + ", on " + targetName);
+        }
+        if (full) {
+            boolean on = fullscreenShown();
+            int glyph = on ? R.drawable.dayside_np_fullscreen_exit : R.drawable.dayside_np_fullscreen;
+            if (!Integer.valueOf(glyph).equals(fullscreenKey.getTag(R.id.dayside_np_pad_glyph))) {
+                fullscreenKey.setImageResource(glyph);
+                fullscreenKey.setTag(R.id.dayside_np_pad_glyph, glyph);
+            }
+            if (theme != null) fullscreenKey.setImageTintList(ColorStateList.valueOf(on ? theme.primary : theme.ink));
+            fullscreenKey.setContentDescription(on ? "Fullscreen on " + targetName + ", on" : "Fullscreen on " + targetName + ", off");
+        }
+    }
+
+    /** Fullscreen: the screen player's own, to the other state from what the screen has now. */
+    private void fullscreenTapped(View v) {
+        if (!remote()) return;
+        if (v != null) tick(v);
+        final String device = target, name = targetName;
+        final boolean next = !fullscreenShown();
+        note("device.fullscreen", "to", next ? "on" : "off");
+        padIo.execute(() -> {
+            JSONObject reply;
+            try {
+                reply = new JSONObject(media.screenCommand(ScreenCommands.fullscreen(device, next), 4000));
+            } catch (Exception unreachable) {
+                reply = null;
+            }
+            final JSONObject answered = reply;
+            main.post(() -> {
+                boolean ok = answered != null && answered.optBoolean("accepted", false);
+                if (ok) fullscreenByScreen.put(device, next);
+                if (!device.equals(target)) return;
+                sayBriefly(answered == null ? "Can't reach home"
+                        : DeviceSurface.fullscreenLine(name, ok, next, answered.optString("error", "")), ok ? 1500 : 4000);
+                paintPadToggle();
+            });
+        });
+    }
+
     /** The speaker mark between − and + in the volume pill (not a control of its own). */
     private ImageView volumeMark;
 
@@ -7512,7 +7646,7 @@ public class NowPlayingActivity extends Activity {
     private void cycleFit() {
         if (!remote()) return;
         final String device = target, name = targetName;
-        final String next = NowPlayingFrame.nextFit(fitByScreen.get(device));
+        final String next = NowPlayingFrame.nextFit(device.equals(target) ? fitShown() : fitByScreen.get(device));
         note("device.fit", "to", next);
         padIo.execute(() -> {
             JSONObject reply;
@@ -7528,6 +7662,7 @@ public class NowPlayingActivity extends Activity {
                 if (!device.equals(target)) return;
                 sayBriefly(answered == null ? "Can't reach home" : ok ? name + ": " + NowPlayingFrame.fitWord(next)
                         : name + " did not take it", ok ? 1500 : 4000);
+                paintPadToggle();
             });
         });
     }
@@ -7686,9 +7821,10 @@ public class NowPlayingActivity extends Activity {
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(0, dp(Space.XS), 0, 0);
         // The remote cluster, top down: the volume pill, centred, then the ring with Back and Home either side.
+        // Fit and Fullscreen either side of the pill, where the screen takes them.
         LinearLayout.LayoutParams volLp = new LinearLayout.LayoutParams(-2, -2);
         volLp.bottomMargin = dp(Space.M);
-        box.addView(deviceBox, volLp);
+        box.addView(buildPictureRow(), volLp);
         int ring = Math.min(dp(184), getResources().getDisplayMetrics().widthPixels - dp(176));
         int arrow = ring * 30 / 100;
 
@@ -8827,6 +8963,19 @@ public class NowPlayingActivity extends Activity {
             b.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(24))));
         }
         if (volumeMark != null) volumeMark.setImageTintList(ColorStateList.valueOf(t.inkMuted));
+        // Fit and Fullscreen: the pill's outline, so the row reads as one remote cluster.
+        if (fitKey != null) {
+            npStyle(fitKey, NowPlayingFrame.LABEL_SP, t.ink, true);
+            android.graphics.drawable.GradientDrawable outline = DaysideTheme.round(0x00000000, dp(NowPlayingFrame.TARGET_DP / 2));
+            outline.setStroke(dp(1), t.inkMuted);
+            fitKey.setBackground(t.pressable(outline));
+        }
+        if (fullscreenKey != null) {
+            android.graphics.drawable.GradientDrawable outline = DaysideTheme.round(0x00000000, dp(NowPlayingFrame.TARGET_DP / 2));
+            outline.setStroke(dp(1), t.inkMuted);
+            fullscreenKey.setBackground(t.pressable(outline));
+            fullscreenKey.setImageTintList(ColorStateList.valueOf(fullscreenShown() ? t.primary : t.ink));
+        }
         if (stopHome != null) {
             // Normal ink, no fill, an outline: never red, never the accent.
             npStyle(stopHome, NowPlayingFrame.LABEL_SP, t.ink, false);

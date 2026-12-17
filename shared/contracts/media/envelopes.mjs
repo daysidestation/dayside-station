@@ -192,6 +192,9 @@ function validateCommandParams(command, params, errors) {
       case 'fit':
         if (!isFitMode(p.value)) errors.push('params.value: fit requires enum (fit|zoom|fill)');
         break;
+      case 'fullscreen':
+        if (!isBool(p.value)) errors.push('params.value: fullscreen requires boolean');
+        break;
       case 'volume':
         if (!isIntInRange(p.value, 0, 100)) {
           errors.push('params.value: volume requires integer 0..100');

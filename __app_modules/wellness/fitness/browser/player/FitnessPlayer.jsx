@@ -23,6 +23,7 @@ import { makeCloseGuard } from "./closeGuard.js";
 import { useGovernanceProgressEnforcer } from "./governanceProgressEnforcer.js";
 import { decideVoiceMemoPause } from "./voiceMemoPauseDecision.js";
 import { useCloseWatchdog } from "../../../../../__capabilities/playback/browser/lifecycle.mjs";
+import { offerPlaybackFullscreen, reportPlaybackFullscreen } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { useMediaAmplifier } from "../components/useMediaAmplifier.js";
 import { FitnessPlayerFrame } from "./frames/index.js";
 import { useVolumeSync } from "../hooks/useVolumeSync.js";
@@ -1977,6 +1978,19 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       lastNonFullscreenRef.current = playerMode;
     }
   }, [playerMode]);
+
+  // A phone remote's Fullscreen button (the `fullscreen` setting): the player offers its
+  // fullscreen while it is open and reports each change, so the phone shows it as it is.
+  // Study mode keeps the footer, so a request for fullscreen there is answered and ignored.
+  const studyUxRef = useRef(contentMode.studyUx);
+  studyUxRef.current = contentMode.studyUx;
+  const playerModeRef = useRef(playerMode);
+  playerModeRef.current = playerMode;
+  useEffect(() => offerPlaybackFullscreen(playerModeRef.current === 'fullscreen', (on) => {
+    if (on && studyUxRef.current) return;
+    setPlayerMode(on ? 'fullscreen' : (lastNonFullscreenRef.current || 'normal'));
+  }), []);
+  useEffect(() => { reportPlaybackFullscreen(playerMode === 'fullscreen'); }, [playerMode]);
 
   // Study mode never uses fullscreen — the footer must stay reachable. contentMode.studyUx
   // can flip true mid-session (async label resolution), so this has to be a live effect

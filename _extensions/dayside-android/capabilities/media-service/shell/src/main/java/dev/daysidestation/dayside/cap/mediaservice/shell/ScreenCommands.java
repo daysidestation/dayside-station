@@ -201,6 +201,11 @@ final class ScreenCommands {
         return with(base(device, "fit"), "mode", mode);
     }
 
+    /** The screen player's own fullscreen, on or off (home's fullscreen setting). */
+    static JSONObject fullscreen(String device, boolean on) {
+        return with(base(device, "fullscreen"), "on", on);
+    }
+
     /**
      * What a Move carries beside the place: the volume the item was heard at on its source screen (0 to 100; none
      * when the screen did not report one) and how its picture fit that screen (none when this phone never changed it),
@@ -251,6 +256,7 @@ final class ScreenCommands {
         switch (command) {
             case "volume": return "volume";
             case "fit": return "fit";
+            case "fullscreen": return "fullscreen";
             case "queue": return "jump".equals(request.optString("queueOp", "")) ? "item" : "queue";
             case "transport": {
                 String action = request.optString("action", "");

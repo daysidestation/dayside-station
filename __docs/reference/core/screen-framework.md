@@ -543,7 +543,7 @@ waiting and sent the same move again does not load it twice.
 commands through `useFitnessCastReceiver`: `play-now` with its place, speed, volume and
 fit; transport (play, pause, stop, seek, speed) on the foreground Player through the same
 queue-op registry; `input` `home` and `escape` (Home stops the player, empties the queue
-and goes to the menu, with no voice-memo prompt); the `volume` and `fit` settings. It
+and goes to the menu, with no voice-memo prompt); the `volume`, `fit` and `fullscreen` settings. It
 mounts the same move card. Its power comes from `device_control` on `garage-tv` in
 `devices.yml` (`script.garage_tv_on`, `script.garage_tv_off`, `binary_sensor.garage_tv_state`;
 the on script retries for up to 21 s, so `powerOnWaitOptions.timeoutMs` is 40000).
@@ -557,6 +557,16 @@ screen, edges cropped) and `fill` (stretched). One value per screen, kept in
 does the rest, so a Player needs no prop. The phone's ⋮ sheet has a Picture row on a
 screen showing a video: each tap goes to the next mode and the phone remembers it per
 screen, so a Move carries it to the next one.
+
+The phone's remote shows Fit and Fullscreen beside the volume pill, each only where the
+screen list's `controls` names it (devices.yml `remote_controls`; a screen takes `fit` by
+default). Picture stays a ⋮ row only when the list does not say (an older home).
+`fullscreen` is a config setting too (`PUT /device/:id/session/fullscreen {on}`, a
+boolean): the player's own fullscreen, which the garage fitness player offers while it is
+open (`offerPlaybackFullscreen` in `playbackFullscreen.js`); a screen with no offer refuses
+it at once. Every screen's published snapshot carries `config.fit`, and `config.fullscreen`
+while an app offers one (`withDisplay` in `SessionStatePublisher`), so the phone shows each
+as the screen has it.
 
 **Android kiosk idle close.** A kiosk window with `webview.closeIdleSec` closed
 itself mid-move on 2026-12-11: the receiving tablet was silent while the new item

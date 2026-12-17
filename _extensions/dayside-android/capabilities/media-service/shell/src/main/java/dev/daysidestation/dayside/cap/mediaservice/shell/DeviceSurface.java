@@ -54,6 +54,33 @@ final class DeviceSurface {
     }
 
     /**
+     * The picture controls beside the remote's volume: Fit (fit, zoom, fill) and Fullscreen, each only where home's
+     * screen list says the screen takes it. A list that says nothing (an older home) keeps Picture as ⋮'s row.
+     */
+    static final class Picture {
+        final boolean fit, fullscreen, fitInMore;
+        Picture(boolean fit, boolean fullscreen, boolean fitInMore) {
+            this.fit = fit;
+            this.fullscreen = fullscreen;
+            this.fitInMore = fitInMore;
+        }
+    }
+
+    /** {@code said}: home's {@code controls} for the screen as a comma list ("fit,fullscreen"); null when not said. */
+    static Picture picture(Kind kind, String said) {
+        if (kind != Kind.SCREEN) return new Picture(false, false, false);
+        if (said == null) return new Picture(false, false, true);
+        java.util.List<String> words = java.util.Arrays.asList(said.split(","));
+        return new Picture(words.contains("fit"), words.contains("fullscreen"), false);
+    }
+
+    /** The status line after a Fullscreen press: what the screen did, or why not. */
+    static String fullscreenLine(String name, boolean accepted, boolean on, String error) {
+        if (accepted) return name + ": " + (on ? "fullscreen" : "fullscreen off");
+        return error == null || error.isEmpty() ? name + " did not take it" : error;
+    }
+
+    /**
      * What a target offers. {@code power} is home's screen list's ("device", "screen", or empty for none);
      * {@code homeVolume}: that list says its hardware level steps. A screen: the D-pad, and the rail's
      * buttons only where home said so. A speaker: no D-pad and no power; its volume is the playback hub's,

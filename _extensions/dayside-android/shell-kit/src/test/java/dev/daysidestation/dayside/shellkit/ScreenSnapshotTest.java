@@ -191,6 +191,21 @@ public class ScreenSnapshotTest {
         assertEquals("Shared from this phone", s.noteLine(true));
     }
 
+    @Test public void theScreensFitAndFullscreenAreReadWhenItReportsThem() throws Exception {
+        ScreenSnapshot with = ScreenSnapshot.parse(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\","
+                + "\"position\":1,\"config\":{\"fit\":\"zoom\",\"fullscreen\":true}}}"));
+        assertEquals("zoom", with.fit);
+        assertEquals(1, with.fullscreen);
+        ScreenSnapshot off = ScreenSnapshot.parse(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\","
+                + "\"position\":1,\"config\":{\"fit\":\"stretch\",\"fullscreen\":false}}}"));
+        assertEquals("an unknown fit is not said", "", off.fit);
+        assertEquals(0, off.fullscreen);
+        ScreenSnapshot none = ScreenSnapshot.parse(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\","
+                + "\"position\":1,\"config\":{}}}"));
+        assertEquals("", none.fit);
+        assertEquals(-1, none.fullscreen);
+    }
+
     @Test public void theScreensPlaybackRateIsReadWhenItCarriesOne() throws Exception {
         ScreenSnapshot with = ScreenSnapshot.parse(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\","
                 + "\"currentItem\":{\"contentId\":\"plex:1\",\"title\":\"A\"},\"position\":1,\"config\":{\"playbackRate\":1.25}}}"));

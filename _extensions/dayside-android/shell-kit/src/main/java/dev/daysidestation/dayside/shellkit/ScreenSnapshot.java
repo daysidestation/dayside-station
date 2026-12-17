@@ -103,6 +103,10 @@ public final class ScreenSnapshot {
     public float rate = -1f;
     /** The current item is a live stream or an embedded page: its speed cannot change. */
     public boolean rateLocked;
+    /** How the picture meets the screen as it reports it ({@code config.fit}: fit, zoom, fill); "" when it does not say. */
+    public String fit = "";
+    /** The screen player's own fullscreen as it reports it ({@code config.fullscreen}): 1 on, 0 off, -1 not said. */
+    public int fullscreen = -1;
     /**
      * The controls this target says it cannot take ({@code config.locked}: shuffle, repeat, queueEdit, rate,
      * subtitles, input). A hub speaker sends it; a screen does not, and then it is empty.
@@ -260,6 +264,10 @@ public final class ScreenSnapshot {
         parsed.rateLocked = cur != null && (cur.optBoolean("isLive", false) || cur.optBoolean("embed", false)
                 || "embed".equals(cur.optString("format", "")) || "iframe".equals(cur.optString("format", "")));
         parsed.locked = locked(config);
+        String fit = config == null ? "" : config.optString("fit", "");
+        parsed.fit = fit.equals("fit") || fit.equals("zoom") || fit.equals("fill") ? fit : "";
+        Object full = config == null ? null : config.opt("fullscreen");
+        parsed.fullscreen = full instanceof Boolean ? ((Boolean) full ? 1 : 0) : -1;
         parsed.context = ShowContext.of(cur);
         JSONObject meta = snap.optJSONObject("meta");
         parsed.updatedAt = meta == null ? "" : meta.optString("updatedAt", "");

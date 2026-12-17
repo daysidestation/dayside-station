@@ -11,6 +11,47 @@ import org.junit.Test;
 
 /** Now playing as the device surface (DeviceSurface): the controls row per target, the header line, Switch's choices. */
 public class DeviceSurfaceTest {
+    @Test public void fitAndFullscreenShowBesideTheVolumeOnlyWhereTheScreenListSaysSo() {
+        DeviceSurface.Picture garage = DeviceSurface.picture(DeviceSurface.Kind.SCREEN, "fit,fullscreen");
+        assertTrue(garage.fit);
+        assertTrue(garage.fullscreen);
+        assertFalse("beside the volume, so not in the menu", garage.fitInMore);
+        DeviceSurface.Picture office = DeviceSurface.picture(DeviceSurface.Kind.SCREEN, "fit");
+        assertTrue(office.fit);
+        assertFalse(office.fullscreen);
+        DeviceSurface.Picture none = DeviceSurface.picture(DeviceSurface.Kind.SCREEN, "");
+        assertFalse(none.fit || none.fullscreen || none.fitInMore);
+        DeviceSurface.Picture older = DeviceSurface.picture(DeviceSurface.Kind.SCREEN, null);
+        assertFalse(older.fit || older.fullscreen);
+        assertTrue("an older home says nothing: Picture stays a menu row", older.fitInMore);
+        DeviceSurface.Picture speaker = DeviceSurface.picture(DeviceSurface.Kind.SPEAKER, "fit,fullscreen");
+        assertFalse(speaker.fit || speaker.fullscreen || speaker.fitInMore);
+    }
+
+    @Test public void theScreenListsPictureControlsAreKeptAsACommaList() throws Exception {
+        assertNull(NowPlayingActivity.pictureControls(null));
+        assertEquals("fullscreen,fit", NowPlayingActivity.pictureControls(new org.json.JSONArray("[\"fullscreen\",\"eject\",\"fit\",\"fit\"]")));
+        assertEquals("", NowPlayingActivity.pictureControls(new org.json.JSONArray("[]")));
+    }
+
+    @Test public void aScreensPictureReportRidesTheSessionExtrasAndBack() {
+        DisplayReport r = DisplayReport.decode(DisplayReport.encode("fill", 1));
+        assertEquals("fill", r.fit);
+        assertEquals(1, r.fullscreen);
+        DisplayReport none = DisplayReport.decode("");
+        assertEquals("", none.fit);
+        assertEquals(-1, none.fullscreen);
+        assertEquals("", DisplayReport.decode("stretch,9").fit);
+    }
+
+    @Test public void aFullscreenPressSaysWhatTheScreenDid() {
+        assertEquals("Garage: fullscreen", DeviceSurface.fullscreenLine("Garage", true, true, ""));
+        assertEquals("Garage: fullscreen off", DeviceSurface.fullscreenLine("Garage", true, false, ""));
+        assertEquals("Nothing is playing on the garage screen",
+                DeviceSurface.fullscreenLine("Garage", false, true, "Nothing is playing on the garage screen"));
+        assertEquals("Garage did not take it", DeviceSurface.fullscreenLine("Garage", false, true, ""));
+    }
+
     @Test public void theKindComesFromRemotePadAndSpeaker() {
         assertEquals(DeviceSurface.Kind.PHONE, DeviceSurface.kind(false, false, false));
         assertEquals(DeviceSurface.Kind.SCREEN, DeviceSurface.kind(true, true, false));

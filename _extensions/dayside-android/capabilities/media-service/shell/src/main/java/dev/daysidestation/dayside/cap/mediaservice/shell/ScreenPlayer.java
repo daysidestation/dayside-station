@@ -364,6 +364,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
     /** The rate report last published with the line. */
     private String shownRate = "";
 
+    /** The screen's picture as it reports it, for the session extras: "fit,fullscreen" (DisplayReport.decode). */
+    String displayWords() { return DisplayReport.encode(snap.fit, snap.fullscreen); }
+
+    /** The picture report last published with the line. */
+    private String shownDisplay = "";
+
     /** The context last published with the line. */
     private String shownContext = "";
 
@@ -378,13 +384,14 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 : !intentLine().isEmpty() ? intentLine()
                 : !commandLine.isEmpty() && SystemClock.elapsedRealtime() - commandLineAt < COMMAND_LINE_MS
                 ? commandLine : snap.statusLine(name, startedHere(), place);
-        String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords();
+        String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords(), display = displayWords();
         // The reach rides with the line (Now playing's header reads it): a ready screen's line is the same
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate)) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay)) return;
         shownRate = rate;
+        shownDisplay = display;
         shownLine = line;
         shownLocked = locked;
         shownReach = reach;

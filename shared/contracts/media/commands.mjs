@@ -41,6 +41,9 @@ export const CONFIG_SETTINGS = Object.freeze([
   // How a picture meets the screen: fit (whole picture, bars where shapes differ),
   // zoom (fills the screen, edges cropped), fill (stretched to the screen).
   'fit',
+  // The player's own fullscreen (no sidebar or footer), on a screen whose app has one
+  // (the garage fitness player). A boolean: true = fullscreen.
+  'fullscreen',
 ]);
 
 export const FIT_MODES = Object.freeze(['fit', 'zoom', 'fill']);

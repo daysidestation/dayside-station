@@ -258,6 +258,18 @@ describe('a screen\'s remote controls (power, volume)', () => {
     expect(byId['fleet:odd'].power).toBeNull();
     expect([byId['browser:a'].power, byId['browser:a'].volume]).toEqual([null, false]);
   });
+
+  it('carries the picture controls beside the volume: the catalog list, fit for a browser, none for a speaker', () => {
+    const withControls = [
+      { ...configured[0], controls: ['fit', 'fullscreen'] },
+      { id: 'fleet:speaker-red', screenId: 'speaker-red', name: 'Red', room: null, type: 'speaker', controls: [] },
+    ];
+    const state = seen(emptyRegistry(), 'browser:a', 'Kitchen tablet');
+    const byId = Object.fromEntries(buildScreenView({ configured: withControls, state, now: NOW }).screens.map((s) => [s.id, s]));
+    expect(byId['fleet:livingroom-tv'].controls).toEqual(['fit', 'fullscreen']);
+    expect(byId['fleet:speaker-red'].controls).toEqual([]);
+    expect(byId['browser:a'].controls).toEqual(['fit']);
+  });
 });
 
 describe('room adjacency (PLACE.4a/AC6)', () => {

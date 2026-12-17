@@ -1,0 +1,27 @@
+// @vitest-environment dayside-dom
+import { describe, it, expect, beforeEach } from 'vitest';
+import { withDisplay } from './SessionStatePublisher.jsx';
+import { setPlaybackFit, offerPlaybackFullscreen } from '../../../playback/browser/playback-fit.mjs';
+import { resetPlaybackFit } from '../../../playback/browser/player/lib/playbackFit.js';
+import { resetPlaybackFullscreen } from '../../../playback/browser/player/lib/playbackFullscreen.js';
+
+const snap = () => ({ state: 'playing', config: { shuffle: false, repeat: 'off', shader: null, volume: 50 } });
+
+describe('withDisplay', () => {
+  beforeEach(() => { localStorage.clear(); resetPlaybackFit(); resetPlaybackFullscreen(); });
+
+  it('adds the screen fit, and no fullscreen while no app offers one', () => {
+    setPlaybackFit('zoom');
+    expect(withDisplay(snap()).config).toEqual({ shuffle: false, repeat: 'off', shader: null, volume: 50, fit: 'zoom' });
+  });
+
+  it('adds fullscreen while the screen app offers it', () => {
+    offerPlaybackFullscreen(true, () => {});
+    expect(withDisplay(snap()).config.fullscreen).toBe(true);
+  });
+
+  it('leaves a snapshot without config alone', () => {
+    expect(withDisplay(null)).toBeNull();
+    expect(withDisplay({ state: 'idle' })).toEqual({ state: 'idle' });
+  });
+});

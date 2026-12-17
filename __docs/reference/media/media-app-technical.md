@@ -1365,7 +1365,7 @@ a confirmed rename never breaks them.
   "name": "Den TV", "configuredName": "Living Room TV",
   "wasName": "Living Room TV", "renamedAt": "2026-10-03T08:00:00.000Z",
   "room": "Living Room", "type": "shield-tv", "configured": true, "wakeable": true,
-  "power": "device", "volume": true,
+  "power": "device", "volume": true, "controls": ["fit"],
   "source": "configured", "firstSeen": null, "lastSeen": "2026-10-03T05:00:00.000Z",
   "online": true, "retiredAt": null, "aliases": ["browser:c74f…"] }
 ```
@@ -1380,7 +1380,11 @@ as `true`, which is `"on"` (`ConfigMediaScreenCatalog.prepositionOf`); write it 
 (`dayside-android`) (a routine can turn it on). `power`: what a remote's
 power button toggles: `"device"` (`device_control`, `GET
 /api/v1/device/:id/toggle`), `"screen"` (the Dayside app's own display,
-`GET /api/v1/device/:id/screen/toggle`), or `null`. `volume`: home can step
+`GET /api/v1/device/:id/screen/toggle`), or `null`. `controls`: the picture
+controls a remote offers beside its volume, `fit` (fit, zoom, fill) and `fullscreen`
+(the player's own fullscreen, `PUT /api/v1/device/:id/session/fullscreen {on}`):
+devices.yml `remote_controls: [fit, fullscreen]`, else `["fit"]` for a screen and `[]`
+for a speaker (`ConfigMediaScreenCatalog.controlsOf`). `volume`: home can step
 its hardware level (`GET /api/v1/device/:id/volume/+` and `/-`): a `volume:`
 block (`dayside-android` or `homeassistant`). A speaker's volume is the playback hub's
 and is not in this list. `online`: from fleet liveness,

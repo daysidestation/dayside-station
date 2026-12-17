@@ -58,10 +58,11 @@ describe('interpretCastCommand', () => {
     expect(i('navigate', { direction: 'up' }).reject.code).toBe('UNSUPPORTED');
   });
 
-  it('takes volume and fit, refuses other settings', () => {
+  it('takes volume, fit and fullscreen, refuses other settings', () => {
     const c = (setting, value) => interpretCastCommand(cmd({ setting, value }, { command: 'config' }), 'garage-tv');
     expect(c('volume', 40)).toEqual({ config: { setting: 'volume', value: 40 } });
     expect(c('fit', 'fill')).toEqual({ config: { setting: 'fit', value: 'fill' } });
+    expect(c('fullscreen', true)).toEqual({ config: { setting: 'fullscreen', value: true } });
     expect(c('shuffle', true).reject.code).toBe('UNSUPPORTED');
   });
 });

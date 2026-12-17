@@ -241,4 +241,12 @@ public class ScreenCommandsTest {
         assertEquals("fill", fit.getString("mode"));
         assertEquals("fit", ScreenCommands.controlOf(fit));
     }
+
+    @Test public void fullscreenIsItsOwnCommandAndControl() throws Exception {
+        JSONObject on = ScreenCommands.fullscreen("garage-tv", true);
+        assertEquals("fullscreen", on.getString("command"));
+        assertTrue(on.getBoolean("on"));
+        assertFalse(ScreenCommands.fullscreen("garage-tv", false).getBoolean("on"));
+        assertEquals("fullscreen", ScreenCommands.controlOf(on));
+    }
 }

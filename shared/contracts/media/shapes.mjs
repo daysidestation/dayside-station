@@ -1,4 +1,4 @@
-import { isSessionState, isRepeatMode } from './commands.mjs';
+import { isSessionState, isRepeatMode, isFitMode } from './commands.mjs';
 import { validatePlaybackOwnerSessionSnapshot } from './playback-owner.mjs';
 import { validateSessionControls } from './sessionControls.mjs';
 import { shareShapeErrors } from './shareRef.mjs';
@@ -134,6 +134,9 @@ export function validateSessionSnapshot(obj) {
     if (c.shader !== null && !isStr(c.shader)) e.push('config.shader: string or null');
     if (!inRange(c.volume, 0, 100))  e.push('config.volume: 0..100');
     if (c.playbackRate != null && !isNum(c.playbackRate)) e.push('config.playbackRate: number');
+    // How the picture meets the screen, and the player's fullscreen, when the screen reports them.
+    if (c.fit !== undefined && !isFitMode(c.fit)) e.push('config.fit: one of fit, zoom, fill');
+    if (c.fullscreen !== undefined && !isBool(c.fullscreen)) e.push('config.fullscreen: boolean');
     if (c.locked !== undefined) {
       if (!Array.isArray(c.locked)) e.push('config.locked: array of control names');
       else c.locked.forEach((name, i) => {

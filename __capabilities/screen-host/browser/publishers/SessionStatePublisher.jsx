@@ -2,6 +2,23 @@ import React, { useMemo } from 'react';
 import { useSessionStatePublisher } from './useSessionStatePublisher.js';
 import { createSessionSource } from "../../../playback/browser/sessions.mjs";
 import { useSessionSourceContext } from "../../../playback/browser/sessions.mjs";
+import {
+  getPlaybackFit, subscribePlaybackFit, getPlaybackFullscreen, subscribePlaybackFullscreen,
+} from "../../../playback/browser/playback-fit.mjs";
+
+/**
+ * The snapshot with how the picture meets this screen (config.fit) and, when the
+ * screen's app offers one, its fullscreen (config.fullscreen), so a remote shows
+ * them as the screen has them.
+ */
+export function withDisplay(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object' || !snapshot.config) return snapshot;
+  const fullscreen = getPlaybackFullscreen();
+  return {
+    ...snapshot,
+    config: { ...snapshot.config, fit: getPlaybackFit(), ...(fullscreen === null ? {} : { fullscreen }) },
+  };
+}
 
 /**
  * SessionStatePublisher — renderless component that mounts the
@@ -25,11 +42,15 @@ export function SessionStatePublisher({ deviceId, source: explicitSource }) {
   const source = explicitSource ?? ctxSource ?? fallbackSource;
 
   const getSnapshot = useMemo(
-    () => (source ? () => source.getSnapshot() : null),
+    () => (source ? () => withDisplay(source.getSnapshot()) : null),
     [source],
   );
+  // A change of fit or fullscreen publishes too, as a player change does.
   const subscribe = useMemo(
-    () => (source ? source.subscribe.bind(source) : null),
+    () => (source ? (listener) => {
+      const offs = [source.subscribe(listener), subscribePlaybackFit(() => listener?.onChange?.()), subscribePlaybackFullscreen(() => listener?.onChange?.())];
+      return () => offs.forEach((off) => { if (typeof off === 'function') off(); });
+    } : null),
     [source],
   );
 

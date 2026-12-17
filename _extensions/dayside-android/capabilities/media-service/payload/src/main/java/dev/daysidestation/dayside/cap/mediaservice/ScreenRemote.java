@@ -119,6 +119,9 @@ final class ScreenRemote {
     /** The power kinds home's screen list names (media/screens {@code power}); anything else is no power button. */
     static final Pattern POWER = Pattern.compile("device|screen");
 
+    /** The picture controls home's screen list names ({@code controls}); anything else is not offered. */
+    static final Pattern PICTURE_CONTROL = Pattern.compile("fit|fullscreen");
+
     /**
      * What home can do to each player, as home's own screen list says, never worked out again here:
      * {@code wakeable} (it can turn the screen on before content loads), {@code power} (what the power
@@ -138,6 +141,16 @@ final class ScreenRemote {
             Object power = s.opt("power");
             if (power instanceof String && POWER.matcher((String) power).matches()) controls.put("power", power);
             if (s.opt("volume") instanceof Boolean) controls.put("volume", s.getBoolean("volume"));
+            // The picture controls the remote offers at its top level (fit, fullscreen); other words are dropped.
+            JSONArray picture = s.optJSONArray("controls");
+            if (picture != null) {
+                JSONArray known = new JSONArray();
+                for (int j = 0; j < picture.length(); j++) {
+                    String word = picture.optString(j, "");
+                    if (PICTURE_CONTROL.matcher(word).matches()) known.put(word);
+                }
+                controls.put("controls", known);
+            }
             // A configured screen by its fleet id, a browser screen by its own ("browser:<token>").
             String id = s.optString("screenId", "");
             if (s.isNull("screenId")) id = "";
@@ -443,6 +456,12 @@ final class ScreenRemote {
                 put = true;
                 break;
             }
+            case "fullscreen":
+                // The screen player's own fullscreen (home's fullscreen setting), on a screen that says it takes it.
+                body.put("on", request.getBoolean("on"));
+                path = "/fullscreen";
+                put = true;
+                break;
             case "volume": {
                 int level = request.getInt("level");
                 if (level < 0 || level > 100) throw new IllegalArgumentException("volume level");

@@ -728,6 +728,15 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'fit', value: mode, commandId }), res);
   }));
 
+  // The player's own fullscreen (no sidebar or footer), on a screen whose app has one.
+  router.put('/:deviceId/session/fullscreen', asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const { on, commandId } = req.body || {};
+    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
+    if (typeof on !== 'boolean') return res.status(400).json(buildErrorBody({ error: 'on must be a boolean' }));
+    return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'fullscreen', value: on, commandId }), res);
+  }));
+
   // Playback speed on a screen (the peek / remote speed control).
   router.put('/:deviceId/session/rate', asyncHandler(async (req, res) => {
     if (!requireSessions(sessionService, res)) return;

@@ -43,7 +43,8 @@ export class DeviceSessionApiService {
     const field = setting === 'shuffle' ? 'enabled'
       : setting === 'repeat' ? 'mode'
         : setting === 'volume' ? 'level'
-          : setting === 'playbackRate' ? 'rate' : setting;
+          : setting === 'playbackRate' ? 'rate'
+            : setting === 'fullscreen' ? 'on' : setting;
     this.#logger.info?.(`device.router.session.${setting}`, { deviceId, [field]: value, commandId });
     if (typeof this.#sessions.config === 'function') {
       return this.#sessions.config(deviceId, { setting, value, commandId, origin });

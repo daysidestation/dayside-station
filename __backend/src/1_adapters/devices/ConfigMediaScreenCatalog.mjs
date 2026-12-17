@@ -21,12 +21,27 @@
  * and /-): a `volume:` block, whose provider either reads the level back and
  * sets the next notch (dayside-android) or steps on its own (homeassistant,
  * a TV's media_player).
+ * `controls` = the picture controls a remote may offer at its top level: `fit`
+ * (fit / zoom / fill) and `fullscreen` (the player's own fullscreen). devices.yml
+ * `remote_controls: [fit, fullscreen]` says it; without one, a screen takes fit
+ * and a speaker takes none. Unknown words are dropped.
  *
  * devices.yml stays read-only here: names and rooms changed in the app are
  * overrides in the registry (YamlScreenRegistryDatastore).
  */
 // content_control providers whose adapter turns the screen on before loading.
 const WAKING_CONTENT_PROVIDERS = new Set(['dayside-android']);
+
+/** The picture controls a screen can say it takes (devices.yml `remote_controls`). */
+export const REMOTE_CONTROLS = Object.freeze(['fit', 'fullscreen']);
+
+/** What a remote offers on this device: its own list, or fit for a screen and nothing for a speaker. */
+export function controlsOf(device) {
+  if (Array.isArray(device.remote_controls)) {
+    return REMOTE_CONTROLS.filter((word) => device.remote_controls.includes(word));
+  }
+  return device.type === 'speaker' ? [] : ['fit'];
+}
 
 const PLAYBACK_TYPES = new Set(['shield-tv', 'linux-pc', 'android-tablet', 'speaker', 'smart-tv', 'chromecast', 'kiosk']);
 
@@ -60,7 +75,7 @@ export class ConfigMediaScreenCatalog {
   /**
    * @param {string} [householdId]
    * @returns {Array<{id:string, screenId:string, name:string, room:string|null, type:string|null,
-   *   wakeable:boolean, power:'device'|'screen'|null, volume:boolean, shortName?:string, preposition?:'in'|'on'}>}
+   *   wakeable:boolean, power:'device'|'screen'|null, volume:boolean, controls:string[], shortName?:string, preposition?:'in'|'on'}>}
    */
   list(householdId) {
     const devices = this.#config?.getHouseholdDevices?.(householdId)?.devices;
@@ -81,6 +96,7 @@ export class ConfigMediaScreenCatalog {
         wakeable: Boolean(device.device_control) || WAKING_CONTENT_PROVIDERS.has(device.content_control?.provider),
         power: powerOf(device),
         volume: Boolean(device.volume && typeof device.volume === 'object'),
+        controls: controlsOf(device),
         ...(shortName ? { shortName } : {}),
         ...(preposition ? { preposition } : {}),
       });

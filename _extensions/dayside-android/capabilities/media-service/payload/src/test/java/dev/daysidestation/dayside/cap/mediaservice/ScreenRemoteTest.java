@@ -345,6 +345,13 @@ public class ScreenRemoteTest {
         catch (IllegalArgumentException expected) { }
     }
 
+    /** The remote's Fullscreen: PUT /session/fullscreen with on. */
+    @Test public void fullscreenIsAPutToTheScreensFullscreenRoute() throws Exception {
+        remote.command(new JSONObject().put("device", "garage-tv").put("command", "fullscreen").put("on", true));
+        assertTrue(calls.get(0), calls.get(0).startsWith("PUT https://home.example/api/v1/device/garage-tv/session/fullscreen "));
+        assertTrue(calls.get(0).contains("\"on\":true"));
+    }
+
     /** Phone 378: a Move to a screen replaces its queue (clearRest), never merges in front of it. */
     @Test public void aMoveToAScreenSendsReplace() throws Exception {
         remote.command(new JSONObject().put("device", "tablet").put("command", "load").put("play", "youtube:V-pMq-Grr0A")

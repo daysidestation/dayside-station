@@ -511,7 +511,7 @@ public class MediaServiceCapabilityTest {
                 sent.add("GET " + url);
                 if (url.endsWith("/config")) return new Reply(200, "{\"devices\":{\"office-tv\":{\"fleet\":true,\"name\":\"Office\"},"
                         + "\"gametab\":{\"fleet\":true,\"name\":\"Game tablet\"},\"garage-tv\":{\"fleet\":true}}}");
-                if (url.endsWith("/media/screens")) return new Reply(200, "{\"screens\":[{\"id\":\"fleet:office-tv\",\"screenId\":\"office-tv\",\"wakeable\":true,\"power\":\"device\",\"volume\":false},"
+                if (url.endsWith("/media/screens")) return new Reply(200, "{\"screens\":[{\"id\":\"fleet:office-tv\",\"screenId\":\"office-tv\",\"wakeable\":true,\"power\":\"device\",\"volume\":false,\"controls\":[\"fit\",\"fullscreen\",\"eject\"]},"
                         + "{\"id\":\"fleet:gametab\",\"screenId\":\"gametab\",\"wakeable\":false,\"power\":\"screen\",\"volume\":true},"
                         + "{\"id\":\"browser:mac-1d0c\",\"screenId\":null,\"name\":\"Mac\",\"online\":true,\"wakeable\":false,\"power\":null,\"volume\":false}]}");
                 return new Reply(200, "{\"ok\":true}");
@@ -533,6 +533,9 @@ public class MediaServiceCapabilityTest {
         assertFalse(byId.get("office-tv").getBoolean("volume"));
         assertTrue(byId.get("gametab").getBoolean("volume"));
         assertFalse("home did not say", byId.get("garage-tv").has("power") || byId.get("garage-tv").has("volume"));
+        // The picture controls beside the volume: the words the phone knows, and none when home does not say.
+        assertEquals("[\"fit\",\"fullscreen\"]", byId.get("office-tv").getJSONArray("controls").toString());
+        assertFalse(byId.get("gametab").has("controls"));
         assertEquals(2, sent.size());
         assertTrue(cap.call(new JSONObject().put("op", "screen-wake").put("device", "office-tv")).body.getBoolean("woken"));
         assertTrue(sent.get(2), sent.get(2).endsWith("/api/v1/device/office-tv/on"));

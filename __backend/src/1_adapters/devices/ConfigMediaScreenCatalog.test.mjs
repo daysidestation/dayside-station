@@ -8,7 +8,7 @@ const devices = {
       volume: { provider: 'homeassistant', entity: 'media_player.living_room_tv' } },
     'office-tv': { name: 'Office TV', type: 'shield-tv', content_control: { provider: 'dayside-android' },
       device_control: { displays: { tv: { provider: 'homeassistant', on_script: 'script.office_tv_on' } } } },
-    'garage-tv': { name: 'Garage TV', location: 'Garage', type: 'linux-pc', fleet: {} },
+    'garage-tv': { name: 'Garage TV', location: 'Garage', type: 'linux-pc', fleet: {}, remote_controls: ['fullscreen', 'fit', 'eject'] },
     'kitchen-relay': { name: 'Kitchen Relay', type: 'kitchen-relay' },
     'speaker-red': { name: 'Red Headset', location: "Kids' Rooms", type: 'speaker' },
     doorbell: { name: 'Doorbell Camera', type: 'ip-camera' },
@@ -23,16 +23,16 @@ describe('ConfigMediaScreenCatalog', () => {
     const catalog = new ConfigMediaScreenCatalog({ configService: { getHouseholdDevices: () => devices } });
     expect(catalog.list()).toEqual([
       // device_control is the TV's power; the homeassistant `volume:` block steps its media_player.
-      { id: 'fleet:livingroom-tv', screenId: 'livingroom-tv', name: 'Living Room TV', room: 'Living Room', type: 'shield-tv', wakeable: true, power: 'device', volume: true },
+      { id: 'fleet:livingroom-tv', screenId: 'livingroom-tv', name: 'Living Room TV', room: 'Living Room', type: 'shield-tv', wakeable: true, power: 'device', volume: true, controls: ['fit'] },
       // Power alone is not volume.
-      { id: 'fleet:office-tv', screenId: 'office-tv', name: 'Office TV', room: null, type: 'shield-tv', wakeable: true, power: 'device', volume: false },
-      { id: 'fleet:garage-tv', screenId: 'garage-tv', name: 'Garage TV', room: 'Garage', type: 'linux-pc', wakeable: false, power: null, volume: false },
+      { id: 'fleet:office-tv', screenId: 'office-tv', name: 'Office TV', room: null, type: 'shield-tv', wakeable: true, power: 'device', volume: false, controls: ['fit'] },
+      { id: 'fleet:garage-tv', screenId: 'garage-tv', name: 'Garage TV', room: 'Garage', type: 'linux-pc', wakeable: false, power: null, volume: false, controls: ['fit', 'fullscreen'] },
       // A speaker's volume is the playback hub's, not this list's.
-      { id: 'fleet:speaker-red', screenId: 'speaker-red', name: 'Red Headset', room: "Kids' Rooms", type: 'speaker', wakeable: false, power: null, volume: false },
+      { id: 'fleet:speaker-red', screenId: 'speaker-red', name: 'Red Headset', room: "Kids' Rooms", type: 'speaker', wakeable: false, power: null, volume: false, controls: [] },
       // A `volume:` block reads its level back, so it steps.
-      { id: 'fleet:portal', screenId: 'portal', name: 'portal', room: null, type: 'android-tablet', wakeable: false, power: null, volume: true },
+      { id: 'fleet:portal', screenId: 'portal', name: 'portal', room: null, type: 'android-tablet', wakeable: false, power: null, volume: true, controls: ['fit'] },
       // Its own display: the Dayside Station app wakes the screen before content loads, and turns it off and on.
-      { id: 'fleet:piano-tablet', screenId: 'piano-tablet', name: 'Piano Tablet', room: null, type: 'android-tablet', wakeable: true, power: 'screen', volume: false },
+      { id: 'fleet:piano-tablet', screenId: 'piano-tablet', name: 'Piano Tablet', room: null, type: 'android-tablet', wakeable: true, power: 'screen', volume: false, controls: ['fit'] },
     ]);
   });
   it('carries devices.yml short_name as shortName, and leaves it out when unset or blank', () => {
