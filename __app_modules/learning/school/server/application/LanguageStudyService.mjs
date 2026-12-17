@@ -1703,8 +1703,14 @@ export class SentenceLadderService {
     if (newLeft) parts.push(`${newLeft} new`);
     if (reviewLeft) parts.push(`${reviewLeft} to review`);
     parts.push(`${outstanding.length} ${outstanding.length === 1 ? 'step' : 'steps'} left`);
+    // The headline is the day's NEW sentences — the number the learner chose.
+    // Counting every sentence touched at any rung put "10 sentences today" on
+    // the card of a child enrolled at three (2026-12-16); reviews are detail.
+    const plural = (n) => (n === 1 ? 'sentence' : 'sentences');
     return {
-      label: `${left.size} ${left.size === 1 ? 'sentence' : 'sentences'} today`,
+      label: newLeft
+        ? `${newLeft} new ${plural(newLeft)} today`
+        : `${reviewLeft} ${plural(reviewLeft)} to review`,
       detail: `${parts.join(' · ')} — ${this.#describeOutstanding(outstanding)}`,
       estimate: { count: outstanding.length, unit: 'steps' },
       blocked: false,

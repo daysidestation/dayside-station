@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { languageLog } from "./languageLog.js";
 import { canCompose } from "../../ime/languages.js";
 import { useHardwareKeyboard } from "../../../../../../frontend/src/hooks/useHardwareKeyboard.js";
@@ -86,6 +86,9 @@ export function useCapabilities(corpusId, languages) {
   // come at any moment, so this flips from false to true mid-session and the
   // effect below has to run again when it does.
   const keyboard = useHardwareKeyboard();
+  // Set by `skipMicrophoneForSession`; the detection below re-runs when a
+  // keyboard turns up mid-session and must not hand the mic back.
+  const micSkipped = useRef(false);
 
   useEffect(() => {
     if (!corpusId) return undefined;
@@ -108,7 +111,7 @@ export function useCapabilities(corpusId, languages) {
       const detected = { microphone: mic, textInput: typable };
 
       const resolved = stored ?? detected;
-      setMicrophone(resolved.microphone);
+      setMicrophone(micSkipped.current ? false : resolved.microphone);
       setTextInput(resolved.textInput || []);
       setReady(true);
 
@@ -160,6 +163,25 @@ export function useCapabilities(corpusId, languages) {
     update({ microphone: !microphone });
   }, [microphone, update]);
 
+  // THE RECORDING RUNG'S ESCAPE HATCH IS FOR THIS SESSION ONLY (2026-12-16).
+  // A refused take is a fact about the microphone NOW — a permission lost in a
+  // kiosk package cutover came back the next morning — and saving it made the
+  // recording rung vanish for good, so the day could never be finished. The
+  // Device sheet's toggle is the deliberate, persistent choice; this is not.
+  const skipMicrophoneForSession = useCallback(() => {
+    if (!microphone) return;
+    micSkipped.current = true;
+    setMicrophone(false);
+    languageLog.capability('overridden', {
+      corpus: corpusId,
+      microphone: false,
+      textInput,
+      from: { microphone, textInput },
+      changed: ['microphone'],
+      scope: 'session',
+    });
+  }, [corpusId, microphone, textInput]);
+
   // Whether keyboard SHORTCUTS are worth mentioning — distinct from whether a
   // script can be typed. A touch panel may well have a Hangul IME on its
   // on-screen keyboard while having no F8 or Enter key at all, so telling
@@ -167,7 +189,9 @@ export function useCapabilities(corpusId, languages) {
   // they do not have.
   const hasHardwareKeyboard = keyboard;
 
-  return { capabilities, ready, update, toggleLanguage, toggleMicrophone, hasHardwareKeyboard };
+  return {
+    capabilities, ready, update, toggleLanguage, toggleMicrophone, skipMicrophoneForSession, hasHardwareKeyboard,
+  };
 }
 
 export default useCapabilities;

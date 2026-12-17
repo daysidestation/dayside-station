@@ -516,3 +516,79 @@ describe('spaced reviews (catchUp)', () => {
     expect(at(queue, 'dictation').map((e) => e.seq)).toEqual([1, 2, 3]);
   });
 });
+
+/**
+ * 2026-12-16, a learner's day 45: dailyLimit 3, catchUp 2, and the day came out
+ * 3 / 6 / 9 (repetition / dictation / interpretation). A late sentence drained
+ * at one rung became ON-TIME at the next rung the following day, so every rung
+ * carried the rung below's catch-up on top of its own: 3, 3+2, 5+2, 7+2.
+ * On-time means ON SCHEDULE — it entered the ladder exactly as many days ago
+ * as its rung is high, one rung a day with no gap — not merely "cleared the
+ * rung below yesterday".
+ */
+describe('spaced reviews do not cascade up the ladder', () => {
+  const at = (queue, rung) => credited(queue).filter((e) => e.rung === rung);
+  const plan = (log, day) => buildDayPlan({
+    log, day, dailyLimit: 3, corpusSize: 100,
+    capabilities: FULLY_EQUIPPED, languages: KOREAN, catchUp: 2,
+  });
+
+  it('treats a sentence caught up late at the rung below as late here too', () => {
+    // 1 and 2 entered on day 1 but did dictation late, on day 5. 10-12 entered
+    // on day 4 and did dictation on day 5: on schedule.
+    const log = [
+      ...[1, 2, 3, 4].map((seq) => ev(seq, 'repetition', 1)),
+      ...[10, 11, 12].map((seq) => ev(seq, 'repetition', 4)),
+      ...[1, 2, 10, 11, 12].map((seq) => ev(seq, 'dictation', 5)),
+      ev(3, 'dictation', 2), ev(4, 'dictation', 2),
+    ];
+    const { queue } = plan(log, 6);
+    const recording = at(queue, 'recording');
+    expect(recording.filter((e) => !e.late).map((e) => e.seq)).toEqual([10, 11, 12]);
+    // Late room is shared by every late sentence, so the rung is 3 + catchUp.
+    expect(recording).toHaveLength(5);
+  });
+
+  it('keeps a steady three-a-day learner with a backlog at three on time per rung', () => {
+    // Day 45 of the real log, shaped: a 3/day cohort every day plus a backlog.
+    const log = [];
+    for (let d = 1; d <= 5; d += 1) {
+      const cohort = [d * 10, d * 10 + 1, d * 10 + 2];
+      cohort.forEach((seq) => log.push(ev(seq, 'repetition', d)));
+      if (d + 1 <= 5) cohort.forEach((seq) => log.push(ev(seq, 'dictation', d + 1)));
+      if (d + 2 <= 5) cohort.forEach((seq) => log.push(ev(seq, 'recording', d + 2)));
+      if (d + 3 <= 5) cohort.forEach((seq) => log.push(ev(seq, 'interpretation', d + 3)));
+    }
+    // Backlog: six that entered on day 1 and never went further.
+    [91, 92, 93, 94, 95, 96].forEach((seq) => log.push(ev(seq, 'repetition', 1)));
+    // Day 6 is worked in full, late dictations included; on day 7 those must
+    // not swell recording.
+    const day6 = credited(plan(log, 6).queue);
+    expect(day6.filter((e) => e.rung === 'dictation' && e.late)).toHaveLength(2);
+    const log7 = [...log, ...day6.map((e) => ev(e.seq, e.rung, 6))];
+    const { queue } = plan(log7, 7);
+    expect(at(queue, 'dictation').filter((e) => !e.late)).toHaveLength(3);
+    expect(at(queue, 'recording').filter((e) => !e.late)).toHaveLength(3);
+    expect(at(queue, 'interpretation').filter((e) => !e.late)).toHaveLength(3);
+    for (const rung of ['dictation', 'recording', 'interpretation']) {
+      expect(at(queue, rung).length).toBeLessThanOrEqual(3 + 2);
+    }
+  });
+});
+
+/**
+ * A rung the device could not perform is crossed, not owed (capability
+ * degradation, above). 2026-12-16: the Portal's mic was off for a day, so
+ * dictation graduates went straight to interpretation — and the moment the
+ * mic came back every one of them was owed `recording` again, 23 of them.
+ */
+describe('a sentence that climbed past a rung does not owe it later', () => {
+  it('does not send an interpreted sentence back to recording when the mic returns', () => {
+    const log = [
+      ev(1, 'repetition', 1), ev(1, 'dictation', 2), ev(1, 'interpretation', 3),
+      ev(2, 'repetition', 2), ev(2, 'dictation', 3),
+    ];
+    const queue = build({ log, day: 4, dailyLimit: 3, admission: [] });
+    expect(credited(queue).filter((e) => e.rung === 'recording').map((e) => e.seq)).toEqual([2]);
+  });
+});

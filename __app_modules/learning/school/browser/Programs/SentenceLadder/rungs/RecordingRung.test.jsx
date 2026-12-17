@@ -137,7 +137,7 @@ it('explains blocked microphone access and offers recording retry and device rec
   await act(async () => { heldModel.onended?.(); });
   expect(await screen.findByRole('alert')).toHaveTextContent('Microphone access is blocked');
   expect(screen.getByRole('button', { name: 'Try recording again' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Skip recording on this device' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip recording for now' }));
   expect(onDisableMicrophone).toHaveBeenCalledOnce();
 });
 

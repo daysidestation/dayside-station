@@ -1,4 +1,4 @@
-import { chainFor } from "./ladder.mjs";
+import { chainFor, RUNG_IDS } from "./ladder.mjs";
 
 /**
  * Day-queue construction (design §3). Pure: no I/O, no Date.
@@ -232,16 +232,27 @@ export function buildDayPlan({
   // rung, so finishing a step never pulls a new one in behind it.
   const todaysSet = [...enteredToday, ...admittedSeqs].sort((a, b) => a - b);
   const oldestFirst = (a, b) => a.clearedOn - b.clearedOn || a.seq - b.seq;
+  // The whole ladder in order, blocked rungs included: a sentence that cleared
+  // a rung ABOVE `to` has climbed past it, and must not be sent back down.
+  const fullOrder = Array.isArray(rungChain) ? rungChain : RUNG_IDS;
   for (let i = 1; i < chain.length; i += 1) {
     const to = chain[i];
     const fromCleared = cleared.get(chain[i - 1]) ?? new Map();
     const toCleared = cleared.get(to) ?? new Map();
+    const above = fullOrder.slice(fullOrder.indexOf(to) + 1)
+      .map((rung) => cleared.get(rung))
+      .filter(Boolean);
     const finished = [];
     const owed = [];
     for (const [seq, clearedOn] of fromCleared) {
       if (clearedOn >= day) continue;            // cleared today — not yet due
       if (!canDrill(seq)) continue;              // no audio: history, not work
       const graduatedOn = toCleared.get(seq);
+      // CROSSED, NOT OWED (2026-12-16). With a rung missing from the device's
+      // chain a sentence graduates across it; when the device gets the rung
+      // back, a sentence already cleared above it is past it. Re-owing it sent
+      // 23 interpreted sentences back to `recording` the day a mic returned.
+      if (graduatedOn === undefined && above.some((m) => m.has(seq))) continue;
       if (graduatedOn === undefined) owed.push({ seq, clearedOn });
       else if (graduatedOn === day) finished.push({ seq, clearedOn });
       // graduatedOn < day → already climbed past this rung; not today's work
@@ -252,7 +263,15 @@ export function buildDayPlan({
     let rung;
     if (Number.isInteger(catchUp)) {
       // SPACED: all on-time, then `catchUp` late (see buildDayPlan).
-      const onTime = (entry) => entry.clearedOn === day - 1;
+      //
+      // ON-TIME MEANS ON SCHEDULE: cleared every rung below on consecutive
+      // days, ending yesterday. "Cleared the rung below yesterday" alone let a
+      // late sentence drained there arrive here on time, so each rung carried
+      // every lower rung's catch-up as well as its own: 3, 3+2, 5+2, 7+2 on a
+      // three-a-day ladder (2026-12-16, a day sized 3 served 18).
+      const onSchedule = (seq) => chain.slice(0, i)
+        .every((rung, j) => cleared.get(rung)?.get(seq) === day - (i - j));
+      const onTime = (entry) => entry.clearedOn === day - 1 && onSchedule(entry.seq);
       const bySeq = (a, b) => a.seq - b.seq;
       const lateDone = finished.filter((entry) => !onTime(entry));
       const lateOwed = owed.filter((entry) => !onTime(entry));
