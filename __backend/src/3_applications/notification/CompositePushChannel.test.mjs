@@ -34,6 +34,21 @@ describe('CompositePushChannel', () => {
       registry: registry({ connectionId: 'c1', lastSeenMs: 99_000, freshMs: 75_000 }), clock });
     expect(await c.send(intent)).toMatchObject({ delivered: false, error: 'ha down' });
   });
+  it('the route log names why the transport did not take the push', async () => {
+    const logger = { info: vi.fn() };
+    const c = new CompositePushChannel({ android: channel({ delivered: true }), ha: channel({ delivered: false, error: 'no HA notify service for user "u"' }),
+      registry: registry(null), clock, logger });
+    await c.send(intent);
+    expect(logger.info).toHaveBeenCalledWith('notification.push.route', expect.objectContaining({
+      transport: 'ha', delivered: false, accepted: null, error: 'no HA notify service for user "u"',
+    }));
+  });
+  it('the route log says when HA accepted a push it cannot confirm', async () => {
+    const logger = { info: vi.fn() };
+    const c = new CompositePushChannel({ android: channel({ delivered: false }), ha: channel({ accepted: true, delivered: null }), registry: registry(null), clock, logger });
+    await c.send(intent);
+    expect(logger.info).toHaveBeenCalledWith('notification.push.route', expect.objectContaining({ transport: 'ha', accepted: true, delivered: null, error: null }));
+  });
   it('passes an accepted-but-unconfirmed HA result through', async () => {
     const c = new CompositePushChannel({ android: channel({ delivered: false }), ha: channel({ accepted: true, delivered: null }), registry: registry(null), clock });
     expect(await c.send(intent)).toMatchObject({ accepted: true, delivered: null, transport: 'ha' });

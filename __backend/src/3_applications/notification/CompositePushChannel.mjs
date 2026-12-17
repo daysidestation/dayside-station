@@ -46,7 +46,13 @@ export class CompositePushChannel extends INotificationChannel {
   }
 
   #done(intent, username, result, transport, fellBack) {
-    this.#logger?.info?.('notification.push.route', { id: intent.id ?? null, username, category: intent.category, transport, fellBack, delivered: result.delivered ?? null });
+    // `accepted` and `error` too: a transport that returns early (no notify
+    // service configured) logs nothing of its own, so this line is the only
+    // place its reason shows.
+    this.#logger?.info?.('notification.push.route', {
+      id: intent.id ?? null, username, category: intent.category, transport, fellBack,
+      delivered: result.delivered ?? null, accepted: result.accepted ?? null, error: result.error ?? null,
+    });
     return { ...result, transport, fellBack };
   }
 }
