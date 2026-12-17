@@ -41,6 +41,17 @@ export function songbookOf(shelf) {
   return from.length === 1 && /^singalong:[^/:]+$/.test(from[0]) ? from[0] : null;
 }
 
+/**
+ * What a shelf's tile opens in place of the shelf level: its one songbook (`singalong:hymn`), or its one text
+ * collection (`text:scripture`, a canon: volumes, then books, then chapters). A text collection's rows say
+ * whether each opens or plays only on the text route, so as a plain shelf it showed nothing. Else null.
+ */
+export function opensOf(shelf) {
+  const from = shelf?.from ?? [];
+  if (from.length === 1 && /^text:[^/:]+$/.test(from[0])) return from[0];
+  return songbookOf(shelf);
+}
+
 export class LibraryService {
   #catalog;
   #listBrowse;
@@ -195,7 +206,7 @@ export class LibraryService {
   async #tile(shelf) {
     const art = this.#artUrl(shelf.art);
     const { covers, count } = await this.#probe(shelf);
-    const opens = songbookOf(shelf);
+    const opens = opensOf(shelf);
     return {
       key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, art,
       covers: art ? [] : covers,

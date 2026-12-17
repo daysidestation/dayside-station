@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { LibraryService, songbookOf } from './LibraryService.mjs';
+import { LibraryService, songbookOf, opensOf } from './LibraryService.mjs';
 
 // A made-up household: two Plex sections on shelves, one hidden, one nobody named;
 // a sing-along source with two sets; an Immich-like gallery; a story server that is down.
@@ -84,6 +84,16 @@ describe('songbookOf', () => {
     expect(songbookOf({ from: ['singalong:hymn/5'] })).toBeNull();
     expect(songbookOf({ from: ['plex:3'] })).toBeNull();
     expect(songbookOf({})).toBeNull();
+  });
+});
+
+describe('opensOf', () => {
+  it('a shelf of one text collection opens it, as one songbook does; a text unit or several sources do not', () => {
+    expect(opensOf({ from: ['text:scripture'] })).toBe('text:scripture');
+    expect(opensOf({ from: ['singalong:hymn'] })).toBe('singalong:hymn');
+    expect(opensOf({ from: ['text:scripture/bom'] })).toBeNull();
+    expect(opensOf({ from: ['text:scripture', 'plex:3'] })).toBeNull();
+    expect(opensOf({})).toBeNull();
   });
 });
 

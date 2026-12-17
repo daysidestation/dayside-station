@@ -126,8 +126,11 @@ final class LibraryShelves {
         // A shelf that is one songbook (home's "opens": "singalong:hymn") opens that songbook as an album:
         // one cover over its numbered songs, the Hymn number field, its songs sung along to.
         String opens = Json.str(shelf, "opens");
-        boolean songbook = !opens.isEmpty() && ContentId.valid(opens);
-        JSONObject t = new JSONObject().put("key", key).put("id", MediaId.container(songbook ? opens : contentId(key))).put("title", title)
+        boolean opensOwn = !opens.isEmpty() && ContentId.valid(opens);
+        boolean songbook = opensOwn && opens.startsWith("singalong:");
+        // A shelf that is one text collection ("text:scripture") opens that collection's own level, whose rows the
+        // text route says open or play: as a shelf level its volumes were dropped and the page was empty.
+        JSONObject t = new JSONObject().put("key", key).put("id", MediaId.container(opensOwn ? opens : contentId(key))).put("title", title)
                 .put("word", Json.str(shelf, "word")).put("kind", kind).put("pageKind", songbook ? "album" : pageKind(kind.isEmpty() ? null : kind));
         String art = absolute(backend, Json.str(shelf, "art"));
         if (art != null) t.put("art", art);

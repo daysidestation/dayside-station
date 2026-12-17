@@ -42,6 +42,15 @@ public class LibraryShelvesTest {
         assertEquals("an id that is not a content id opens the shelf", "c:shelf:odd", tiles.getJSONObject(2).getString("id"));
     }
 
+    @Test public void aShelfThatIsOneTextCollectionOpensThatCollectionsOwnLevel() throws Exception {
+        JSONObject answer = new JSONObject("{\"groups\":[{\"title\":\"Gospel\",\"shelves\":["
+                + "{\"key\":\"scripture\",\"title\":\"Scripture\",\"kind\":\"scripture\",\"opens\":\"text:scripture\"}]}]}");
+        JSONObject tile = LibraryShelves.parse(answer, null).getJSONArray("groups").getJSONObject(0).getJSONArray("shelves").getJSONObject(0);
+        assertEquals("c:text:scripture", tile.getString("id"));
+        assertEquals("a text level, not an album", "library", tile.getString("pageKind"));
+        assertTrue(BrowseTree.isTextLevel("text:scripture"));
+    }
+
     @Test public void untrustworthyEntriesAreLeftOut() throws Exception {
         JSONObject answer = new JSONObject().put("groups", new JSONArray()
                 .put(new JSONObject().put("title", "Empty").put("shelves", new JSONArray()
