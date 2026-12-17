@@ -1474,18 +1474,23 @@ public class PhoneHomeActivity extends Activity {
             column.addView(label("Home's game library has no games for this device's systems yet.", Type.LABEL, t.inkMuted));
             return;
         }
-        AdaptiveGrid tiles = new AdaptiveGrid(this, 92, 8).gutter(Space.S).rowGap(Space.S);
+        // The library's own columns (shell-kit LibraryViews.Columns): four across, a short row spread
+        // space-around, so two categories sit as the library's two-tile groups do (owner, 2026-12-16).
+        dev.daysidestation.dayside.shellkit.LibraryViews.Columns tiles = new dev.daysidestation.dayside.shellkit.LibraryViews.Columns(
+                this, dev.daysidestation.dayside.shellkit.LibraryTiles.COLUMNS, dp(dev.daysidestation.dayside.shellkit.LibraryTiles.GAP_DP));
+        final float corner = t.radius(Radius.SMALL);
         for (java.util.Map.Entry<String, List<JSONObject>> e : groups.entrySet()) {
             String name = e.getKey().trim();
             List<JSONObject> games = e.getValue();
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setBackground(t.pressable(null));
-            android.widget.FrameLayout square = new android.widget.FrameLayout(this) {
-                @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }
-            };
+            dev.daysidestation.dayside.shellkit.LibraryViews.Square square = new dev.daysidestation.dayside.shellkit.LibraryViews.Square(this);
             square.setBackground(t.round(t.surfaceVariant, Radius.SMALL));
             square.setClipToOutline(true);
+            square.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
+            });
             ImageView cover = new ImageView(this);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             square.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -1495,14 +1500,16 @@ public class PhoneHomeActivity extends Activity {
             cell.addView(square, new LinearLayout.LayoutParams(-1, -2));
             TextView title = t.text(this, name, Type.LABEL, t.ink, true);
             title.setMaxLines(2);
-            title.setPadding(0, dp(Space.XS), 0, 0);
+            title.setGravity(Gravity.CENTER_HORIZONTAL);
+            title.setPadding(0, dp(dev.daysidestation.dayside.shellkit.LibraryTiles.TEXT_GAP_DP), 0, 0);
             cell.addView(title);
             TextView count = t.text(this, games.size() + (games.size() == 1 ? " game" : " games"), Type.CAPTION, t.inkMuted, false);
+            count.setGravity(Gravity.CENTER_HORIZONTAL);
             cell.addView(count);
             cell.setContentDescription(name + ", " + count.getText());
             cell.setOnClickListener(v -> startActivity(new Intent(this, PhoneHomeActivity.class).putExtra(EXTRA_GAMES_GROUP, name)));
             dev.daysidestation.dayside.shellkit.UiTelemetry.tag(cell, "play.games-category");
-            tiles.addItem(cell);
+            tiles.addView(cell);
         }
         column.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
     }
