@@ -44,6 +44,9 @@ export const CONFIG_SETTINGS = Object.freeze([
   // The player's own fullscreen (no sidebar or footer), on a screen whose app has one
   // (the garage fitness player). A boolean: true = fullscreen.
   'fullscreen',
+  // One channel of the screen's audio mix (Master, Video, Music, ...): a level,
+  // a step, a mute. Shape and refusals: shared/contracts/audio-mix/mixCommand.mjs.
+  'mix',
 ]);
 
 export const FIT_MODES = Object.freeze(['fit', 'zoom', 'fill']);

@@ -10,6 +10,7 @@ import {
   ARCADE_SESSION_TOPIC,
   ARCADE_SESSIONS_TOPIC,
   parseDeviceTopic,
+  DEVICE_MIX_TOPIC,
 } from './topics.mjs';
 
 describe('topic builders', () => {
@@ -33,5 +34,7 @@ describe('topic builders', () => {
     expect(parseDeviceTopic('homeline:tv-1')).toEqual({ kind: 'homeline', deviceId: 'tv-1' });
     expect(parseDeviceTopic('arcade-session:tv-1')).toEqual({ kind: 'arcade-session', deviceId: 'tv-1' });
     expect(parseDeviceTopic('unrelated')).toBeNull();
+    expect(parseDeviceTopic('device-mix:screen-a')).toEqual({ kind: 'device-mix', deviceId: 'screen-a' });
+    expect(DEVICE_MIX_TOPIC('screen-a')).toBe('device-mix:screen-a');
   });
 });

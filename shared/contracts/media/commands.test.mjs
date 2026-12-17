@@ -13,6 +13,7 @@ import {
   PLAYBACK_RATE_MIN,
   PLAYBACK_RATE_MAX,
 } from './commands.mjs';
+import { validateCommandEnvelope } from './envelopes.mjs';
 
 describe('command enums', () => {
   it('lists every command kind', () => {
@@ -29,7 +30,7 @@ describe('command enums', () => {
     );
   });
   it('lists every config setting', () => {
-    expect(CONFIG_SETTINGS).toEqual(['shuffle', 'repeat', 'shader', 'volume', 'playbackRate', 'addOnly', 'endOfQueue', 'stopAfterCurrent', 'fit', 'fullscreen']);
+    expect(CONFIG_SETTINGS).toEqual(['shuffle', 'repeat', 'shader', 'volume', 'playbackRate', 'addOnly', 'endOfQueue', 'stopAfterCurrent', 'fit', 'fullscreen', 'mix']);
   });
   it('lists every system action', () => {
     expect(SYSTEM_ACTIONS).toEqual(['reset', 'reload', 'sleep', 'wake']);
@@ -53,5 +54,22 @@ describe('isPlaybackRate', () => {
   });
   it('refuses off-step, out-of-range and non-numbers', () => {
     for (const r of [0.2, 4.05, 1.01, 1.333, 0, -1, NaN, Infinity, '1.5', null, undefined]) expect(isPlaybackRate(r)).toBe(false);
+  });
+});
+
+// A remote sets one channel of a screen's audio mix (spec: audio mix capability §6b).
+describe('config mix', () => {
+  it('is a config setting', () => {
+    expect(isConfigSetting('mix')).toBe(true);
+  });
+  const env = (value) => ({ commandId: 'c-mix', targetDevice: 'screen-a', command: 'config', params: { setting: 'mix', value } });
+  it('accepts a valid mix value', () => {
+    expect(validateCommandEnvelope(env({ channel: 'music', step: 1 })).valid).toBe(true);
+    expect(validateCommandEnvelope(env({ channel: 'master', muted: true })).valid).toBe(true);
+  });
+  it('rejects a mix value that does nothing, naming params.value', () => {
+    const r = validateCommandEnvelope(env({ channel: 'music' }));
+    expect(r.valid).toBe(false);
+    expect(r.errors.some((e) => e.startsWith('params.value'))).toBe(true);
   });
 });

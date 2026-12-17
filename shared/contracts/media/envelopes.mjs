@@ -17,6 +17,7 @@ import {
 import { validateSessionActionParams, isEndOfQueueMode, END_OF_QUEUE_MODES, ORIGIN_NAME_MAX_LENGTH } from './sessionControls.mjs';
 import { validateSessionSnapshot, validatePlayableItem } from './shapes.mjs';
 import { validateHandoffParams, validateHandoffResult } from './handoff.mjs';
+import { validateMixValue } from '../audio-mix/mixCommand.mjs';
 
 const DEVICE_STATE_REASONS = Object.freeze(['change', 'heartbeat', 'initial', 'offline']);
 const PLAYBACK_BROADCAST_STATES = Object.freeze([
@@ -199,6 +200,9 @@ function validateCommandParams(command, params, errors) {
         if (!isIntInRange(p.value, 0, 100)) {
           errors.push('params.value: volume requires integer 0..100');
         }
+        break;
+      case 'mix':
+        errors.push(...validateMixValue(p.value).map((e) => `params.value: ${e}`));
         break;
       case 'playbackRate':
         if (typeof p.value !== 'number' || !Number.isFinite(p.value)

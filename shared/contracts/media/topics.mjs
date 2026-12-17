@@ -15,6 +15,10 @@ export const ARCADE_SESSION_EVENTS = Object.freeze({
 });
 
 export const DEVICE_STATE_TOPIC   = (deviceId) => `device-state:${deviceId}`;
+// The server's Device Mix for a screen (audio mix capability). Kept apart from
+// `device-state`, which the screen itself publishes: a second writer there
+// would clobber its snapshot.
+export const DEVICE_MIX_TOPIC     = (deviceId) => `device-mix:${deviceId}`;
 export const ARCADE_SESSION_TOPIC = (deviceId) => `arcade-session:${deviceId}`;
 export const DEVICE_ACK_TOPIC     = (deviceId) => `device-ack:${deviceId}`;
 export const HOMELINE_TOPIC       = (deviceId) => `homeline:${deviceId}`;
@@ -29,7 +33,7 @@ export const CLIENT_ACK_TOPIC     = (clientId) => `client-ack:${clientId}`;
 export const COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX = 'command-handler-presence:';
 export const COMMAND_HANDLER_PRESENCE_TOPIC = (deviceId) => `${COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX}${deviceId}`;
 
-const DEVICE_TOPIC_KINDS = ['device-state', 'device-ack', 'homeline', 'screen', 'command-handler-presence', 'arcade-session', 'device-start'];
+const DEVICE_TOPIC_KINDS = ['device-state', 'device-ack', 'homeline', 'screen', 'command-handler-presence', 'arcade-session', 'device-start', 'device-mix'];
 
 export function parseDeviceTopic(topic) {
   if (typeof topic !== 'string') return null;
