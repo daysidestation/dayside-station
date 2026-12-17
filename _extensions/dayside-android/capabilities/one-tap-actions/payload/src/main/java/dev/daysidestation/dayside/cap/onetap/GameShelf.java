@@ -75,6 +75,10 @@ final class GameShelf {
         void play(String actionId) throws Exception;
         /** Whether the runner's config is written from home's setup (setting games.runnerConfig). */
         default boolean writesRunnerConfig() { return false; }
+        /** Where the home shows the games: tab, library or both (setting games.placement). */
+        default String placement() { return GamesPresentation.TAB; }
+        /** The headings games are grouped under (setting games.groups); "" for by system. */
+        default String groups() { return ""; }
         /** Whether the runner is held to its kiosk settings (setting games.kioskMode). */
         default boolean kioskRunner() { return false; }
         /** This device's CPU types, most preferred first (Build.SUPPORTED_ABIS). */
@@ -201,6 +205,8 @@ final class GameShelf {
         JSONObject out = new JSONObject();
         if (offline != null) out.put("offline", offline);
         out.put("runner", runnerJson());
+        out.put("placement", host.placement());
+        out.put("groups", host.groups());
         out.put("games", games(lib));
         out.put("configured", configured());
         out.put("jobs", jobsJson());

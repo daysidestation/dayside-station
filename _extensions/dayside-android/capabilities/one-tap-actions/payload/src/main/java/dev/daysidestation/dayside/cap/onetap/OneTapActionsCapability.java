@@ -113,6 +113,8 @@ public final class OneTapActionsCapability implements Capability, ActionList {
             @Override public void play(String actionId) throws Exception { run(actionId); }
             @Override public boolean writesRunnerConfig() { return Boolean.TRUE.equals(core.settings().get(RUNNER_CONFIG)); }
             @Override public boolean kioskRunner() { return Boolean.TRUE.equals(core.settings().get(KIOSK_RUNNER)); }
+            @Override public String placement() { return (String) core.settings().get(GamesPresentation.PLACEMENT); }
+            @Override public String groups() { return (String) core.settings().get(GamesPresentation.GROUPS); }
             @Override public List<String> abis() {
                 SurfaceSink s = sink;
                 return s == null ? new ArrayList<String>() : s.abis();
@@ -141,6 +143,10 @@ public final class OneTapActionsCapability implements Capability, ActionList {
         // Where downloaded games live: internal, or sdcard (this app's folder on the card, up
         // to Android 10). See GamesLocation.
         core.settings().declare(GamesLocation.SETTING, SettingsRegistry.Type.STRING, GamesLocation.INTERNAL, GamesLocation::problem);
+        // Where the home shows the games (their own tab, a Library section, or both) and the
+        // headings they are grouped under. See GamesPresentation.
+        core.settings().declare(GamesPresentation.PLACEMENT, SettingsRegistry.Type.STRING, GamesPresentation.TAB, GamesPresentation::placementProblem);
+        core.settings().declare(GamesPresentation.GROUPS, SettingsRegistry.Type.STRING, "", GamesPresentation::groupsProblem);
         core.settings().declare(SHORTCUTS, SettingsRegistry.Type.STRING, "", value -> SurfacePlan.listProblem((String) value, SLOTS));
         core.settings().declare(TILES, SettingsRegistry.Type.STRING, "",
                 value -> SurfacePlan.listProblem((String) value, SurfacePlan.TILE_SLOTS));

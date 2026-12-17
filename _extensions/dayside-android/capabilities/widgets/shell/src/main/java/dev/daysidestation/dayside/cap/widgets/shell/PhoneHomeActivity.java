@@ -111,6 +111,9 @@ public class PhoneHomeActivity extends Activity {
         t = DaysideTheme.of(this);
         launcherPicker = Intent.ACTION_CREATE_SHORTCUT.equals(getIntent().getAction());
         if (launcherPicker) setResult(RESULT_CANCELED);
+        // One category of games, opened from the Library's Games tiles: that category's games alone, no tabs.
+        gamesGroup = launcherPicker ? null : getIntent().getStringExtra(EXTRA_GAMES_GROUP);
+        if (gamesGroup != null) tab = HomeSections.GAMES;
         placements = new PlacementStore(this);
         swipe = makeSwipe();
         addedSeen = placements.addedSignature();
@@ -148,8 +151,16 @@ public class PhoneHomeActivity extends Activity {
             placements.prefs.registerOnSharedPreferenceChangeListener(placementChanged);
             drawPlacement();
             // Back from Home (an icon removed there) or from a game: each game's state is asked again.
-            if (tab == HomeSections.GAMES && pageHost != null) loadGames();
+            if ((tab == HomeSections.GAMES || gamesBox != null) && pageHost != null) loadGames();
+            // The kept list does not say where the games go (kept before games.placement): asked once,
+            // so the bar and the Play tab follow the device file without a visit to the Games tab.
+            else if (pageHost != null && gamesOnDevice() && !placementKnown()) loadGames();
         }
+    }
+
+    private boolean placementKnown() {
+        JSONObject known = gamesKnown();
+        return known != null && known.has("placement");
     }
 
     @Override protected void onStop() {
@@ -303,7 +314,7 @@ public class PhoneHomeActivity extends Activity {
                             if (vx < 0 ? at < devicesTabs.count() - 1 : at > 0) return false;
                         }
                         // The neighbour in the bar's order (Play, Capture, Devices, Services).
-                        selectTab(HomeSections.step(tab, vx < 0 ? 1 : -1, gamesOnDevice()), vx < 0 ? 1 : -1);
+                        selectTab(HomeSections.step(tab, vx < 0 ? 1 : -1, gamesTab()), vx < 0 ? 1 : -1);
                         return false;
                     }
                 });
@@ -325,8 +336,13 @@ public class PhoneHomeActivity extends Activity {
     }
 
     private boolean tabsShown() {
-        return !launcherPicker && playlistScreen == null;
+        return !launcherPicker && playlistScreen == null && gamesGroup == null;
     }
+
+    /** The extra naming one category of games (a games.groups heading, or a console's name) to show alone. */
+    static final String EXTRA_GAMES_GROUP = "dev.daysidestation.dayside.home.GAMES_GROUP";
+    /** This screen shows one category of games (EXTRA_GAMES_GROUP), or null for the home with its tabs. */
+    private String gamesGroup;
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         if (swipe != null) swipe.onTouchEvent(event);
@@ -340,7 +356,7 @@ public class PhoneHomeActivity extends Activity {
 
     @Override protected void onRestoreInstanceState(Bundle state) {
         super.onRestoreInstanceState(state);
-        tab = HomeSections.restored(state.getInt("tab", HomeSections.first()), gamesOnDevice());
+        tab = gamesGroup != null ? HomeSections.GAMES : HomeSections.restored(state.getInt("tab", HomeSections.first()), gamesTab());
         if (tabsShown()) draw();
     }
 
@@ -350,6 +366,7 @@ public class PhoneHomeActivity extends Activity {
     private View page;
 
     private void selectTab(int index, int direction) {
+        if (gamesGroup != null) return;
         int next = Math.max(0, Math.min(TABS.length - 1, index));
         if (next == tab || pageHost == null) return;
         tab = next;
@@ -390,7 +407,7 @@ public class PhoneHomeActivity extends Activity {
      */
     private void fillTabs() {
         if (nav == null) return;
-        final boolean games = gamesOnDevice();
+        final boolean games = gamesTab();
         List<AdaptiveNav.Destination> destinations = new ArrayList<>();
         for (int section : HomeSections.order(games)) {
             destinations.add(new AdaptiveNav.Destination(section, TABS[section], navIcon(section)));
@@ -416,6 +433,23 @@ public class PhoneHomeActivity extends Activity {
     private void fillTopBar() {
         if (topBar == null) return;
         topBar.removeAllViews();
+        if (gamesGroup != null) {
+            android.widget.ImageButton back = new android.widget.ImageButton(this);
+            android.content.res.TypedArray up = obtainStyledAttributes(new int[] { android.R.attr.homeAsUpIndicator });
+            back.setImageDrawable(up.getDrawable(0));
+            up.recycle();
+            back.setImageTintList(android.content.res.ColorStateList.valueOf(t.ink));
+            back.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(24))));
+            back.setContentDescription("Back");
+            back.setOnClickListener(v -> finish());
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            bp.setMarginEnd(dp(Space.XS));
+            topBar.addView(back, bp);
+            TextView title = t.text(this, gamesGroup, Type.TITLE, t.ink, true);
+            if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            return;
+        }
         TextView name = t.text(this, launcherPicker ? "Choose a shortcut" : TABS[tab], Type.TITLE, t.ink, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true); // API 28; the phone floor is 26
         if (!launcherPicker && (nav == null || !nav.rail())) {
@@ -766,6 +800,8 @@ public class PhoneHomeActivity extends Activity {
     private String gamesError;
     /** Games whose download was started here: when one finishes, Android is asked to place it. */
     private final java.util.Set<String> pinWhenDone = new java.util.HashSet<>();
+    /** Games downloading from a tap: each starts when its download is done (and this screen still shows). */
+    private final java.util.Set<String> playWhenDone = new java.util.HashSet<>();
     /** Each game's row (its tag is the cue), for the download's progress without a redraw. */
     private final java.util.Map<String, View> gameRows = new java.util.HashMap<>();
     private final java.util.Map<String, TextView> gameLines = new java.util.HashMap<>();
@@ -786,15 +822,19 @@ public class PhoneHomeActivity extends Activity {
         call(GAMES_PORT, request("list").toString(), answer -> {
             gamesLoading = false;
             gamesError = null;
+            String placedBefore = gamesPlacement();
             gamesAnswer = answer;
             getSharedPreferences("dayside.home", MODE_PRIVATE).edit().putString("games", answer.toString()).apply();
             takeJobs(answer.optJSONArray("jobs"));
-            if (tab == HomeSections.GAMES && playlistScreen == null) rebuildPage();
+            if (!placedBefore.equals(gamesPlacement())) placementMoved();
+            else if (tab == HomeSections.GAMES && playlistScreen == null) rebuildPage();
+            else refillGamesSection();
             schedulePoll();
         }, message -> {
             gamesLoading = false;
             gamesError = message;
             if (tab == HomeSections.GAMES && playlistScreen == null) rebuildPage();
+            else refillGamesSection();
             if (dev.daysidestation.dayside.shellkit.PayloadReady.STARTING.equals(message)) retryGamesWhenAttached();
         });
     }
@@ -846,19 +886,23 @@ public class PhoneHomeActivity extends Activity {
             row("Try again", "Try again", "open", "›", this::loadGames);
         }
         addRunnerCard(gamesAnswer.optJSONObject("runner"));
-        // System, in the payload's order, to its rows.
-        java.util.LinkedHashMap<String, List<JSONObject>> bySystem = new java.util.LinkedHashMap<>();
-        java.util.Map<String, String> systemNames = new java.util.HashMap<>();
+        // Under the device file's headings (games.groups: "Handheld=gb,gbc; Console=nes"), else by system,
+        // in the payload's order (GamesLayout).
+        List<JSONObject> all = new ArrayList<>();
         for (String key : new String[] { "games", "configured" }) {
             JSONArray list = gamesAnswer.optJSONArray(key);
             for (int i = 0; list != null && i < list.length(); i++) {
                 JSONObject g = list.optJSONObject(i);
-                if (g == null) continue;
-                String system = g.optString("system");
-                if (!bySystem.containsKey(system)) bySystem.put(system, new ArrayList<>());
-                bySystem.get(system).add(g);
-                systemNames.put(system, g.optString("systemLabel", system));
+                if (g != null) all.add(g);
             }
+        }
+        java.util.LinkedHashMap<String, List<JSONObject>> bySystem = GamesLayout.group(all, gamesAnswer.optString("groups", ""));
+        if (gamesGroup != null) {
+            // One category (a Library tile): its games alone, under no heading (the top bar names it).
+            List<JSONObject> mine = bySystem.get(gamesGroup);
+            if (mine == null) mine = bySystem.get(gamesGroup + " ");
+            bySystem = new java.util.LinkedHashMap<>();
+            if (mine != null) bySystem.put("", mine);
         }
         if (bySystem.isEmpty()) {
             column.addView(label("Home's game library has no games for this device's systems yet.", Type.BODY, t.ink));
@@ -874,7 +918,8 @@ public class PhoneHomeActivity extends Activity {
             List<View> tiles = new ArrayList<>();
             for (JSONObject g : rows) tiles.add(gameTile(g));
             double aspect = rows.isEmpty() ? 1.0 : rows.get(0).optDouble("coverAspect", 1.0);
-            shelf.addGroup(systemHeading(systemNames.get(group.getKey())), tiles, dev.daysidestation.dayside.shellkit.ShelfMath.shape(aspect));
+            View heading = group.getKey().isEmpty() ? new View(this) : systemHeading(group.getKey().trim());
+            shelf.addGroup(heading, tiles, dev.daysidestation.dayside.shellkit.ShelfMath.shape(aspect));
         }
         grid = null;
         column.addView(shelf, new LinearLayout.LayoutParams(-1, -2));
@@ -1011,6 +1056,7 @@ public class PhoneHomeActivity extends Activity {
 
     /** A console's heading in the games shelf: a section title that may take two lines over a shared row. */
     private TextView systemHeading(String name) {
+        // Under the Library's Games rail a step down (the rail is the title); on the Games tab, the title.
         TextView heading = label(name, Type.TITLE, t.ink);
         heading.setMaxLines(2);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1038,16 +1084,16 @@ public class PhoneHomeActivity extends Activity {
             text = "Didn't download: " + job.optString("error", "something went wrong") + ". Tap to try again.";
             glyph = "+";
         } else if ("home".equals(state)) {
-            text = "On your home screen";
+            text = "On your home screen · tap to play";
             glyph = "✓";
         } else if ("downloaded".equals(state)) {
-            text = "Downloaded · tap to put it on your home screen";
+            text = "Downloaded · tap to play, touch and hold to add it to your home screen";
             glyph = "›";
         } else if ("set-up".equals(state)) {
-            text = "Set up on this device · tap to put it on your home screen";
+            text = "Set up on this device · tap to play, touch and hold to add it to your home screen";
             glyph = "›";
         } else {
-            text = "Tap to download and put it on your home screen";
+            text = "Tap to download and play";
             glyph = "+";
         }
         String spoken = text;
@@ -1076,21 +1122,29 @@ public class PhoneHomeActivity extends Activity {
         return "waiting".equals(s) || "downloading".equals(s);
     }
 
+    /**
+     * A tap plays (owner, 2026-12-16: a game in the library opens and plays, like any title): a game
+     * on this device starts at once, one only in home's library downloads and then starts. Putting
+     * it on the home screen is the hold's (gameSheet).
+     */
     private void tapGame(JSONObject g) {
         String id = g.optString("id");
         String label = g.optString("label", g.optString("title"));
         if (downloading(id)) { toast("Still downloading " + label + "…"); return; }
         switch (g.optString("state")) {
-            case "home": gameSheet(g); return;
-            case "downloaded": case "set-up": confirmShortcut(id, label); return;
+            case "home": case "downloaded": case "set-up": playGame(id); return;
             default: downloadGame(g);
         }
+    }
+
+    private void playGame(String id) {
+        call(GAMES_PORT, request("play", "id", id).toString(), r -> { }, this::toast);
     }
 
     /** Starts the download; when it is done (and this screen still shows), Android is asked to place it. */
     private void downloadGame(JSONObject g) {
         String id = g.optString("id");
-        pinWhenDone.add(id);
+        playWhenDone.add(id);
         JSONObject job = new JSONObject();
         try { job.put("id", id).put("state", "waiting"); } catch (org.json.JSONException impossible) { return; }
         gameJobs.put(id, job);
@@ -1098,7 +1152,7 @@ public class PhoneHomeActivity extends Activity {
         call(GAMES_PORT, request("add", "system", g.optString("system"), "gameId", g.optString("gameId")).toString(),
                 started -> schedulePoll(),
                 message -> {
-                    pinWhenDone.remove(id);
+                    playWhenDone.remove(id);
                     gameJobs.remove(id);
                     redrawGameLine(id);
                     toast(message);
@@ -1110,14 +1164,24 @@ public class PhoneHomeActivity extends Activity {
         String id = g.optString("id");
         String label = g.optString("label", g.optString("title"));
         String state = g.optString("state");
-        if ("available".equals(state)) { tapGame(g); return; }
+        if ("available".equals(state)) {
+            new Sheet(this).heading(g.optString("title", label), "In home's library")
+                    .button("Play now", Sheet.Style.PRIMARY, () -> downloadGame(g))
+                    .button("Add to home screen", Sheet.Style.TONAL, () -> {
+                        pinWhenDone.add(id);
+                        downloadGame(g);
+                        playWhenDone.remove(id);
+                    })
+                    .show();
+            return;
+        }
         Sheet sheet = new Sheet(this).heading(g.optString("title", label),
                 "home".equals(state) ? "On your home screen" : "set-up".equals(state) ? "Set up on this device" : "Downloaded");
-        sheet.button("Play now", Sheet.Style.PRIMARY, () -> call(GAMES_PORT, request("play", "id", id).toString(), r -> { }));
+        sheet.button("Play now", Sheet.Style.PRIMARY, () -> playGame(id));
         if ("home".equals(state)) {
             sheet.note("To take it off Home, touch and hold its icon and choose Remove.");
         } else {
-            sheet.button("Put on home screen", Sheet.Style.TONAL, () -> confirmShortcut(id, label));
+            sheet.button("Add to home screen", Sheet.Style.TONAL, () -> confirmShortcut(id, label));
         }
         if (!"set-up".equals(state)) {
             sheet.button("Remove from this device", Sheet.Style.DANGER, () -> new Sheet(this)
@@ -1178,11 +1242,14 @@ public class PhoneHomeActivity extends Activity {
                 }
                 continue;
             }
-            if ("done".equals(now) && pinWhenDone.remove(id)) {
+            if ("done".equals(now) && playWhenDone.remove(id)) {
+                if (observingPlacement) playGame(id);
+            } else if ("done".equals(now) && pinWhenDone.remove(id)) {
                 // Android's own dialog asks; the row shows ✓ once it is placed.
                 if (observingPlacement) confirmShortcut(id, job.optString("label"));
             } else if ("failed".equals(now)) {
                 pinWhenDone.remove(id);
+                playWhenDone.remove(id);
                 toast(job.optString("label") + " didn't download: " + job.optString("error"));
             }
         }
@@ -1236,6 +1303,27 @@ public class PhoneHomeActivity extends Activity {
      * line is configured. Never only "a game: line", which hid the tab on a tablet whose games
      * all come from the library (the tab is where the first one is downloaded).
      */
+    /** The games list as last answered (this run's, else the one kept), or null. */
+    private JSONObject gamesKnown() {
+        if (gamesAnswer != null) return gamesAnswer;
+        try {
+            String kept = getSharedPreferences("dayside.home", MODE_PRIVATE).getString("games", null);
+            return kept == null ? null : new JSONObject(kept);
+        } catch (Exception unreadable) { return null; }
+    }
+
+    /** Where the device file puts the games (games.placement: tab, library or both), as the list carries it. */
+    private String gamesPlacement() {
+        JSONObject known = gamesKnown();
+        return known == null ? "" : known.optString("placement", "");
+    }
+
+    /** A Games tab: games play here and the device file puts them in a tab (GamesLayout). */
+    private boolean gamesTab() { return gamesOnDevice() && GamesLayout.tab(gamesPlacement()); }
+
+    /** A Games section in the Play tab's library: games play here and the device file puts them there. */
+    private boolean gamesInLibrary() { return gamesOnDevice() && GamesLayout.library(gamesPlacement()); }
+
     private boolean gamesOnDevice() {
         if (retroArchInstalled == null) {
             retroArchInstalled = false;
@@ -1322,14 +1410,108 @@ public class PhoneHomeActivity extends Activity {
             // The library itself, under them: the Play tab is the library (no "Browse library" row to tap into).
             addShelves();
         }
+        // Games as a section of the library, where the device file says so (games.placement library or both).
+        gamesBox = null;
+        if (gamesInLibrary()) {
+            grid = null;
+            column.addView(dev.daysidestation.dayside.shellkit.ShelfPage.rail(this, t, "Games", true));
+            gamesBox = new LinearLayout(this);
+            gamesBox.setOrientation(LinearLayout.VERTICAL);
+            column.addView(gamesBox, new LinearLayout.LayoutParams(-1, -2));
+            refillGamesSection();
+        }
         // Setting up, at the very bottom: what the car plays, Driving Radio's day rules, the home-screen widget.
-        section("Setup");
+        // A rail like the library's groups above it.
+        grid = null;
+        column.addView(dev.daysidestation.dayside.shellkit.ShelfPage.rail(this, t, "Setup", true));
         flatRow("Drive playlists", "The playlists on the car's Drive tab", "play", "›", this::showMediaChoices);
         flatRow("Driving Radio", "Set the default and day rules", "play", "›", this::showDrivingRadio);
         if (!canPinWidgets()) {
             flatRow("Widget on Home", "How to put a playlist on your home screen", "open", "›",
                     () -> showManualWidgetPlacement(null));
         }
+    }
+
+    /** The Play tab's Games section (games.placement library or both), null when it has none. */
+    private LinearLayout gamesBox;
+
+    /** Draws the games into the Play tab's section, if it is up: the Games tab's shelf, in place. */
+    private void refillGamesSection() {
+        if (gamesBox == null || tab != HomeSections.PLAY || playlistScreen != null) return;
+        LinearLayout keep = column;
+        grid = null;
+        column = gamesBox;
+        try {
+            gamesBox.removeAllViews();
+            addGameCategories();
+        } finally {
+            column = keep;
+            grid = null;
+        }
+    }
+
+    /**
+     * The Library's Games section (owner, 2026-12-16: not every game on the home page): one tile per
+     * category (games.groups, else per console), its cover the first game's and its count under its
+     * name; a tap opens that category's games (EXTRA_GAMES_GROUP).
+     */
+    private void addGameCategories() {
+        if (gamesAnswer == null) {
+            if (!gamesLoading && gamesError == null) loadGames();
+            column.addView(label(gamesError != null ? gamesError : "Loading games…", Type.LABEL, t.inkMuted));
+            return;
+        }
+        List<JSONObject> all = new ArrayList<>();
+        for (String key : new String[] { "games", "configured" }) {
+            JSONArray list = gamesAnswer.optJSONArray(key);
+            for (int i = 0; list != null && i < list.length(); i++) {
+                JSONObject g = list.optJSONObject(i);
+                if (g != null) all.add(g);
+            }
+        }
+        java.util.LinkedHashMap<String, List<JSONObject>> groups = GamesLayout.group(all, gamesAnswer.optString("groups", ""));
+        if (groups.isEmpty()) {
+            column.addView(label("Home's game library has no games for this device's systems yet.", Type.LABEL, t.inkMuted));
+            return;
+        }
+        AdaptiveGrid tiles = new AdaptiveGrid(this, 92, 8).gutter(Space.S).rowGap(Space.S);
+        for (java.util.Map.Entry<String, List<JSONObject>> e : groups.entrySet()) {
+            String name = e.getKey().trim();
+            List<JSONObject> games = e.getValue();
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setBackground(t.pressable(null));
+            android.widget.FrameLayout square = new android.widget.FrameLayout(this) {
+                @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }
+            };
+            square.setBackground(t.round(t.surfaceVariant, Radius.SMALL));
+            square.setClipToOutline(true);
+            ImageView cover = new ImageView(this);
+            cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            square.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            JSONObject first = games.get(0);
+            String artPath = first.optString("art", "");
+            if (!artPath.isEmpty()) loadLocalCover(cover, artPath); else loadCover(cover, first.optString("cover", ""));
+            cell.addView(square, new LinearLayout.LayoutParams(-1, -2));
+            TextView title = t.text(this, name, Type.LABEL, t.ink, true);
+            title.setMaxLines(2);
+            title.setPadding(0, dp(Space.XS), 0, 0);
+            cell.addView(title);
+            TextView count = t.text(this, games.size() + (games.size() == 1 ? " game" : " games"), Type.CAPTION, t.inkMuted, false);
+            cell.addView(count);
+            cell.setContentDescription(name + ", " + count.getText());
+            cell.setOnClickListener(v -> startActivity(new Intent(this, PhoneHomeActivity.class).putExtra(EXTRA_GAMES_GROUP, name)));
+            dev.daysidestation.dayside.shellkit.UiTelemetry.tag(cell, "play.games-category");
+            tiles.addItem(cell);
+        }
+        column.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** The device file moved the games (tab, library, both): the bar and the page follow. */
+    private void placementMoved() {
+        if (tab == HomeSections.GAMES && !gamesTab()) { selectTab(HomeSections.PLAY, 0); return; }
+        fillTabs();
+        if (playlistScreen == null && (tab == HomeSections.PLAY || tab == HomeSections.GAMES)) rebuildPage();
     }
 
     /** The Library's shelves on the Play tab: the last answer at once, then home's when it differs. */
@@ -3465,7 +3647,7 @@ public class PhoneHomeActivity extends Activity {
             addedSeen = now;
             rebuildPage();
             // A game just placed: the launcher now holds it, so its row shows ✓.
-            if (tab == HomeSections.GAMES) loadGames();
+            if (tab == HomeSections.GAMES || gamesBox != null) loadGames();
         }
         // Like any app that pins a shortcut: step aside so the new icon is seen landing on Home.
         if (newlyConfirmed && observingPlacement) {

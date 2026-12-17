@@ -77,17 +77,26 @@ public final class ShelfPage {
 
     /** A group's heading as a rail that partitions the page: its name, then a hairline to the page's edge. */
     private View heading(String title, boolean room) {
+        return rail(activity, t, title, room);
+    }
+
+    /**
+     * The Library's group heading (a rail: the name, then a hairline to the page's edge), for a section the
+     * caller draws below the shelves in the same voice (the Play tab's Games and Setup).
+     */
+    public static View rail(Activity activity, DaysideTheme t, String title, boolean room) {
+        java.util.function.IntUnaryOperator dp = v -> Math.round(v * activity.getResources().getDisplayMetrics().density);
         LinearLayout rail = new LinearLayout(activity);
         rail.setGravity(Gravity.CENTER_VERTICAL);
-        rail.setPadding(0, dp(room ? Space.XL : Space.S), 0, dp(Space.S));
+        rail.setPadding(0, dp.applyAsInt(room ? Space.XL : Space.S), 0, dp.applyAsInt(Space.S));
         TextView h = t.text(activity, title, Type.TITLE, t.ink, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
         rail.addView(h, new LinearLayout.LayoutParams(-2, -2));
         View rule = new View(activity);
         rule.setBackgroundColor(DaysideTheme.withAlpha(t.ink, 0x33));
         rule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1);
-        lp.setMarginStart(dp(Space.M));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.max(1, dp.applyAsInt(1)), 1);
+        lp.setMarginStart(dp.applyAsInt(Space.M));
         rail.addView(rule, lp);
         return rail;
     }
