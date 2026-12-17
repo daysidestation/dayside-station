@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { uuid } from '#system/utils/id.mjs';
+import { scheduleTimeout } from '#system/scheduling/timeout.mjs';
 
 const present = value => typeof value === 'string' && value.trim().length > 0;
 const denied = Object.freeze({ effect: 'deny', reason: 'gate_closed' });
@@ -7,10 +8,10 @@ const denied = Object.freeze({ effect: 'deny', reason: 'gate_closed' });
 // issuer authorizer are trusted server ports, never request parameters.
 export class GateExceptions {
   #active = new Map();
-  #expiryTimer;
+  #cancelExpiry;
 
-  constructor({ now = Date.now, logger = console, authorizeIssuer }) {
-    Object.assign(this, { now, logger, authorizeIssuer });
+  constructor({ now = Date.now, logger = console, schedule = scheduleTimeout, authorizeIssuer }) {
+    Object.assign(this, { now, logger, schedule, authorizeIssuer });
   }
 
   #record(event, grant) {
@@ -19,19 +20,18 @@ export class GateExceptions {
   }
 
   dispose() {
-    clearTimeout(this.#expiryTimer);
+    this.#cancelExpiry?.();
     this.#active.clear();
   }
 
   #scheduleExpiry() {
-    clearTimeout(this.#expiryTimer);
+    this.#cancelExpiry?.();
     if (!this.#active.size) return;
     const next = Math.min(...Array.from(this.#active.values(), grant => grant.expiresAt));
-    this.#expiryTimer = setTimeout(() => {
+    this.#cancelExpiry = this.schedule(() => {
       this.#expire();
       this.#scheduleExpiry();
     }, Math.min(2_147_000_000, Math.max(1, next - this.now())));
-    this.#expiryTimer.unref?.();
   }
 
   #expire() {
@@ -46,7 +46,7 @@ export class GateExceptions {
   async issueException({ dependentId, hostId, gateHouseholdId = hostId, gateId, action,
     issuer, reason, expiresAt, operationId = null, ctx }) {
     const grant = Object.freeze({ dependentId, hostId, gateHouseholdId, gateId, action,
-      issuer, reason, expiresAt, operationId, exceptionId: randomUUID() });
+      issuer, reason, expiresAt, operationId, exceptionId: uuid() });
     if (![dependentId, hostId, gateHouseholdId, gateId, action, issuer, reason].every(present)
       || issuer === dependentId || (operationId !== null && !present(operationId))
       || !Number.isFinite(expiresAt) || expiresAt <= this.now() || !this.authorizeIssuer) {

@@ -1,3 +1,4 @@
+import { CredentialScope } from '../../../__capabilities/iam/server/public.mjs';
 import {registerPianoJamCorderHarvester} from '../../../__app_modules/learning/piano/server/composition/jamcorder-harvester.mjs';
 import { DEFAULT_TIMEZONE } from "#domains/core/utils/timezone.mjs";
 import { registerPianoAudioHarvesters } from "../../../__app_modules/learning/piano/server/composition/audio-harvesters.mjs";
@@ -1782,7 +1783,7 @@ export function createHarvesterServices(config) {
 
   // Create Gmail client factory if not provided (for Shopping harvester)
   const effectiveGmailClientFactory = gmailClientFactory
-    || new GoogleGmailClientFactory({ configService }).create;
+    || new GoogleGmailClientFactory({ configService, CredentialScope }).create;
 
   // AI gateway (provided by composition root)
   // Only the shopping harvester spends from it.

@@ -1,15 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
-import { ensureDir } from '#system/utils/FileIO.mjs';
-import { ActivityReceipts, ActivitySeats, PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
+import { ActivitySeats, PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
+import { ActivityReceipts, openReceipts } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { ScreensQueryService } from '../../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
-
-function openReceipts(root) {
-  const directory = join(root, 'system', 'auth', 'activities');
-  ensureDir(directory, { mode: 0o700 });
-  return new DatabaseSync(join(directory, 'receipts.sqlite'));
-}
 
 export function createRoomActivities({ runtime, dataService, dataDir, db, clock = Date.now }) {
   const policy = id => dataService.household.readStrictEntry('auth/room-activities', id).value;

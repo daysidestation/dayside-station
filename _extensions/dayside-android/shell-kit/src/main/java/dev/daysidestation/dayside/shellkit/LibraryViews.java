@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -11,13 +11,13 @@ import android.widget.FrameLayout;
 
 /** The Library page's views (phone 395; the maths is LibraryTiles'): columns of tiles, a square, a mosaic; a level's
  * poster or cover frame (Ratio). */
-final class LibraryViews {
+public final class LibraryViews {
     private LibraryViews() { }
 
     /** Children in {@code columns} equal columns, {@code gap} px apart both ways; a row is as tall as its tallest. */
-    static final class Columns extends ViewGroup {
+    public static final class Columns extends ViewGroup {
         private final int columns, gap;
-        Columns(Context c, int columns, int gapPx) {
+        public Columns(Context c, int columns, int gapPx) {
             super(c);
             this.columns = Math.max(1, columns);
             this.gap = gapPx;
@@ -61,9 +61,9 @@ final class LibraryViews {
     }
 
     /** A frame as wide as it is given and {@code ratio} times as tall (a level's poster, 1.5; a cover, 1). */
-    static final class Ratio extends FrameLayout {
+    public static final class Ratio extends FrameLayout {
         private final float ratio;
-        Ratio(Context c, float ratio) { super(c); this.ratio = ratio; }
+        public Ratio(Context c, float ratio) { super(c); this.ratio = ratio; }
         @Override protected void onMeasure(int w, int h) {
             int width = MeasureSpec.getSize(w);
             super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(width * ratio), MeasureSpec.EXACTLY));
@@ -71,23 +71,23 @@ final class LibraryViews {
     }
 
     /** A square as wide as it is given. */
-    static final class Square extends FrameLayout {
-        Square(Context c) { super(c); }
+    public static final class Square extends FrameLayout {
+        public Square(Context c) { super(c); }
         @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }
     }
 
     /** Up to four covers in LibraryTiles.cells, each centre-cropped into its cell. */
-    static final class Mosaic extends View {
+    public static final class Mosaic extends View {
         private final Bitmap[] covers = new Bitmap[4];
         private int count;
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        Mosaic(Context c, int count) {
+        public Mosaic(Context c, int count) {
             super(c);
             this.count = Math.max(0, Math.min(4, count));
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
-        void set(int i, Bitmap b) {
+        public void set(int i, Bitmap b) {
             if (i >= 0 && i < count) { covers[i] = b; invalidate(); }
         }
 

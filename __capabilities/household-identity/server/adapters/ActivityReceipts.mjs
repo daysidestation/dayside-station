@@ -1,4 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { ensureDir } from '#system/utils/FileIO.mjs';
+
+export function openReceipts(root) {
+  const directory = join(root, 'system', 'auth', 'activities');
+  ensureDir(directory, { mode: 0o700 });
+  return new DatabaseSync(join(directory, 'receipts.sqlite'));
+}
 
 // Each insert commits independently. A retry can complete a missing personal record.
 export class ActivityReceipts {

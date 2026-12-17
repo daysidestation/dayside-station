@@ -1,3 +1,4 @@
+import { resolveGrants } from '../../../../../__capabilities/iam/server/public.mjs';
 import { describe, expect, it } from 'vitest';
 import { decideAccess } from './AccessPolicy.mjs';
 
@@ -34,7 +35,7 @@ const station = {
   availableProofs: ['biometric_user'],
 };
 const house = { householdId: 'a', type: 'view', id: 'home' };
-const decide = (ctx, name, resource = house, snapshot = policy) => decideAccess(ctx, descriptors[name], resource, snapshot);
+const decide = (ctx, name, resource = house, snapshot = policy) => decideAccess(ctx, descriptors[name], resource, snapshot, undefined, resolveGrants);
 
 describe('authorization intersects household, surface, proof, grant and subject', () => {
   it('requires a current adult membership with Admin authority and its own grant', () => {

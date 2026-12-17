@@ -1306,21 +1306,21 @@ public class PhoneHomeActivity extends Activity {
             continueReady = true;
             drawContinue();
             addKept();
-            java.util.List<DrivingRadioSettings.Staple> mine = new DrivingRadioSettings(this).staged();
+            // Your playlists, the household's starred few, with today's Driving Radio pick first as Play now (owner,
+            // 2026-12-16): open the phone, press it, music.
+            DrivingRadioSettings radio = new DrivingRadioSettings(this);
+            java.util.List<DrivingRadioSettings.Staple> mine = radio.staged();
+            java.util.List<String> today = radio.today();
+            String now = PlayNow.pick(mine, today);
             if (!mine.isEmpty()) {
                 section("Your playlists");
-                playlistTiles(mine);
+                playlistTiles(PlayNow.first(mine, now), now);
             }
-            flatRow("Browse library", "Audiobooks, music, playlists, talks", "play", "›", () -> openBrowse("library"));
-            // No "Player" heading (phone 392): over its one row it sat alone at the fold, right above the mini bar.
-            flatRow("Now playing", "Control this phone or a screen", "play", "›", () -> {
-                // What plays now, where: Now playing opens on it (and draws it at once) rather than the last target.
-                Intent open = new Intent(nowPlaying).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                NowPlayingNote.Entry e = NowPlayingNote.current();
-                if (e != null) open.putExtra("target", e.target).putExtra("targetName", e.targetName);
-                startActivity(open);
-            });
+            // The library itself, under them: the Play tab is the library (no "Browse library" row to tap into).
+            addShelves();
         }
+        // Setting up, at the very bottom: what the car plays, Driving Radio's day rules, the home-screen widget.
+        section("Setup");
         flatRow("Drive playlists", "The playlists on the car's Drive tab", "play", "›", this::showMediaChoices);
         flatRow("Driving Radio", "Set the default and day rules", "play", "›", this::showDrivingRadio);
         if (!canPinWidgets()) {
@@ -1328,6 +1328,42 @@ public class PhoneHomeActivity extends Activity {
                     () -> showManualWidgetPlacement(null));
         }
     }
+
+    /** The Library's shelves on the Play tab: the last answer at once, then home's when it differs. */
+    private void addShelves() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        column.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        grid = null;
+        dev.daysidestation.dayside.shellkit.ShelfPage page = new dev.daysidestation.dayside.shellkit.ShelfPage(this, t, (tile, openArt) -> {
+            try {
+                startActivity(new Intent().setClassName(this, BROWSE).putExtra("mode", "level").putExtra("parent", tile.optString("id"))
+                        .putExtra("kind", tile.optString("pageKind", "library")).putExtra("title", tile.optString("title"))
+                        .putExtra("subtitle", tile.optString("word")).putExtra("art", openArt));
+            } catch (RuntimeException absent) { toast("Not available in this build"); }
+        });
+        int contentPx = Math.max(dp(200), getResources().getDisplayMetrics().widthPixels - 2 * dp(wc.marginDp()));
+        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        String last = cache.getString(SHELVES_KEY, "");
+        if (!last.isEmpty()) {
+            try { page.draw(box, new JSONObject(last), contentPx, true); } catch (Exception unreadable) { /* drawn when home answers */ }
+        }
+        String body;
+        try { body = new JSONObject().put("op", "library").put("surface", "phone").put("shelves", true).toString(); }
+        catch (Exception impossible) { return; }
+        call("media", body, reply -> {
+            if (!reply.has("groups") || box.getParent() == null) return;
+            String now = reply.toString();
+            if (!reply.optBoolean("offline", false)) cache.edit().putString(SHELVES_KEY, now).apply();
+            if (now.equals(last) && box.getChildCount() > 0) return;
+            page.draw(box, reply, contentPx, true);
+            dev.daysidestation.dayside.shellkit.UiTelemetry.event("Home", "home.shelves",
+                    new JSONObject(java.util.Map.of("shelves", dev.daysidestation.dayside.shellkit.ShelfPage.shelves(reply))));
+        }, failure -> { /* the last shelves stay */ });
+    }
+
+    /** The Play tab's last library answer, drawn at once on the next open. */
+    private static final String SHELVES_KEY = "shelves";
 
     /**
      * "On this phone": the collections kept for listening without a network (media-service's
@@ -2397,9 +2433,10 @@ public class PhoneHomeActivity extends Activity {
     }
 
     /** The playlists already chosen, as cover tiles (three across a phone, more on a tablet); a tap plays one here. */
-    private void playlistTiles(java.util.List<DrivingRadioSettings.Staple> playlists) {
+    private void playlistTiles(java.util.List<DrivingRadioSettings.Staple> playlists, String now) {
         AdaptiveGrid covers = gridFor(GRID_COVERS);
         for (DrivingRadioSettings.Staple p : playlists) {
+            boolean pick = p.id.equals(now);
             LinearLayout tile = new LinearLayout(this);
             tile.setOrientation(LinearLayout.VERTICAL);
             // Just the cover and the name under it (design sweep D4): no box around the box.
@@ -2410,12 +2447,19 @@ public class PhoneHomeActivity extends Activity {
             dev.daysidestation.dayside.shellkit.CoverGlyph.behind(cover, t, dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.PLAYLIST, dp(108), t.radius(Radius.SMALL));
             tile.addView(cover, new LinearLayout.LayoutParams(-1, -2));
             loadCover(cover, p.art);
-            TextView name = t.text(this, p.title, Type.LABEL, t.ink, true);
-            name.setMaxLines(2);
+            // Today's pick says so first: "Play now", the playlist under it.
+            TextView name = t.text(this, pick ? "Play now" : p.title, Type.LABEL, pick ? t.primary : t.ink, true);
+            name.setMaxLines(pick ? 1 : 2);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setPadding(0, dp(6), 0, 0);
             tile.addView(name);
-            tile.setContentDescription("Play " + p.title);
+            if (pick) {
+                TextView which = t.text(this, p.title, Type.CAPTION, t.inkMuted, false);
+                which.setMaxLines(1);
+                which.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                tile.addView(which);
+            }
+            tile.setContentDescription(pick ? "Play now: " + p.title : "Play " + p.title);
             dev.daysidestation.dayside.shellkit.UiTelemetry.tag(tile, "play.playlist");
             String id = p.id;
             tile.setOnClickListener(v -> playHere("c:" + id, p.title, "", p.art, false));

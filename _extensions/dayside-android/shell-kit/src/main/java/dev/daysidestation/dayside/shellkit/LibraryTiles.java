@@ -1,20 +1,20 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 /**
  * The phone's Library page as tiles (phone 395; the payload's LibraryShelves reads home's answer): four columns of
  * square tiles, each the shelf's art (a clay emblem on the page's own colour) or, without art, a mosaic of its
  * newest covers, its title (up to two lines) under it; a small heading over each group. The maths and words. Pure.
  */
-final class LibraryTiles {
+public final class LibraryTiles {
     private LibraryTiles() { }
 
     /** Four columns, 8 dp apart, in the page's 16 dp margins; the same 8 dp between rows of tiles. */
-    static final int COLUMNS = 4, GAP_DP = 8;
+    public static final int COLUMNS = 4, GAP_DP = 8;
     /** Under the square: the title's and the word's lines start this far below it. */
-    static final int TEXT_GAP_DP = 6;
+    public static final int TEXT_GAP_DP = 6;
 
     /** A tile's width (and its square's side), px: {@code COLUMNS} across {@code contentPx} with a gap between each. */
-    static int tileWidth(int contentPx, int gapPx) {
+    public static int tileWidth(int contentPx, int gapPx) {
         return Math.max(1, (contentPx - (COLUMNS - 1) * gapPx) / COLUMNS);
     }
 
@@ -22,7 +22,7 @@ final class LibraryTiles {
      * How many tiles each row of a group holds: the fewest rows {@code columns} across allows, with the
      * tiles shared evenly between them, the fuller rows first (6 in 4 columns: 3 and 3; 7: 4 and 3).
      */
-    static int[] rowCounts(int n, int columns) {
+    public static int[] rowCounts(int n, int columns) {
         if (n <= 0) return new int[0];
         int c = Math.max(1, columns), rows = (n + c - 1) / c;
         int[] out = new int[rows];
@@ -34,7 +34,7 @@ final class LibraryTiles {
      * Where each of a row's {@code count} tiles starts, px: tiles {@code cellPx} wide spread across
      * {@code widthPx} with equal room around each (space-around), so a short row sits centred.
      */
-    static int[] rowStarts(int count, int cellPx, int widthPx) {
+    public static int[] rowStarts(int count, int cellPx, int widthPx) {
         if (count <= 0) return new int[0];
         float room = Math.max(0, widthPx - count * cellPx) / (float) count;
         int[] out = new int[count];
@@ -43,7 +43,7 @@ final class LibraryTiles {
     }
 
     /** The art at the tile's own pixel size: {@code ?w=} (or {@code &w=}) on the art's URL. */
-    static String sized(String url, int px) {
+    public static String sized(String url, int px) {
         if (url == null || url.isEmpty() || px <= 0) return url == null ? "" : url;
         return url + (url.indexOf('?') >= 0 ? "&" : "?") + "w=" + px;
     }
@@ -52,7 +52,7 @@ final class LibraryTiles {
      * The mosaic's cells for {@code n} covers, each {l, t, r, b} in a unit square: 4 a 2 x 2 grid; 3 a full-height
      * left half and two quarters on the right; 2 two halves side by side; 1 the whole square; 0 none (the glyph).
      */
-    static float[][] cells(int n) {
+    public static float[][] cells(int n) {
         switch (Math.max(0, Math.min(4, n))) {
             case 1: return new float[][] { { 0, 0, 1, 1 } };
             case 2: return new float[][] { { 0, 0, .5f, 1 }, { .5f, 0, 1, 1 } };
@@ -63,7 +63,7 @@ final class LibraryTiles {
     }
 
     /** The part of a {@code picW} x {@code picH} picture that fills a {@code cellW} x {@code cellH} cell: its centre, never stretched. */
-    static int[] crop(int picW, int picH, int cellW, int cellH) {
+    public static int[] crop(int picW, int picH, int cellW, int cellH) {
         if (picW <= 0 || picH <= 0 || cellW <= 0 || cellH <= 0) return new int[] { 0, 0, Math.max(0, picW), Math.max(0, picH) };
         float want = cellW / (float) cellH;
         if (picW / (float) picH > want) {
@@ -75,9 +75,9 @@ final class LibraryTiles {
     }
 
     /** How far a background pixel's channel may stray from the corner's colour. */
-    static final int EMBLEM_TOLERANCE = 24;
+    public static final int EMBLEM_TOLERANCE = 24;
     /** The room kept around an emblem when its art is cropped to it, as a share of the emblem's side. */
-    static final float EMBLEM_PAD = 0.06f;
+    public static final float EMBLEM_PAD = 0.06f;
 
     /**
      * The square of shelf art to draw: the emblem (every pixel unlike the corner's colour) with
@@ -85,7 +85,7 @@ final class LibraryTiles {
      * bottom} in {@code argb}'s pixels (right and bottom exclusive). Null when there is no emblem or it
      * already fills the art (nothing to crop).
      */
-    static int[] emblemBox(int[] argb, int w, int h) {
+    public static int[] emblemBox(int[] argb, int w, int h) {
         if (argb == null || w < 4 || h < 4 || argb.length < w * h) return null;
         int ref = argb[0], l = w, t = h, r = -1, b = -1;
         for (int y = 0; y < h; y++) {
@@ -116,7 +116,7 @@ final class LibraryTiles {
     }
 
     /** The glyph a tile with no picture shows, by the shelf's kind (CoverGlyph.Kind's name). */
-    static String glyph(String kind) {
+    public static String glyph(String kind) {
         if (kind == null) return "ALBUM";
         switch (kind) {
             case "film": case "show": case "clip": return "VIDEO";
@@ -125,7 +125,7 @@ final class LibraryTiles {
             case "collection": return "PLAYLIST";
             default:
                 // A course is a book of lessons (its word is the Lexicon's to say).
-                return dev.daysidestation.dayside.shellkit.Lexicon.classify(kind, "", "") == dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE ? "BOOK" : "ALBUM";
+                return Lexicon.classify(kind, "", "") == Lexicon.Kind.COURSE ? "BOOK" : "ALBUM";
         }
     }
 }

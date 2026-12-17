@@ -102,9 +102,6 @@ it('drops foreign and retained packets across two disposable broker namespaces',
       if (packet.cmd === 'connect') send({cmd:'connack', returnCode:0});
       if (packet.cmd !== 'subscribe') return;
       send({cmd:'suback', messageId:packet.messageId, granted:[0]});
-      for (const candidate of ['households/a/input','households/b/input']) {
-        for (const retain of [true,false]) send({cmd:'publish', topic:candidate, retain, payload:candidate+retain});
-      }
     });
   });
   const clients = [];
@@ -123,7 +120,18 @@ it('drops foreign and retained packets across two disposable broker namespaces',
     clients.push(client);
     client.on('message', (_,bytes) => received.push(id+':'+bytes));
     await once(client,'connect');
-    client.subscribe('input', error => expect(error).toBeNull());
+    await new Promise((resolve, reject) => {
+      client.subscribe('input', error => error ? reject(error) : resolve());
+    });
+  }
+  // Only acknowledged subscriptions are eligible for delivery. Exercise both
+  // namespaces on both sockets, with retained packets before live traffic.
+  for (const socket of sockets) {
+    for (const retain of [true, false]) {
+      for (const topic of ['households/a/input', 'households/b/input']) {
+        socket.write(mqttPacket.generate({ cmd: 'publish', topic, retain, payload: topic + retain }));
+      }
+    }
   }
   await vi.waitFor(() => expect(received.sort()).toEqual(['a:households/a/inputfalse','b:households/b/inputfalse']));
 });

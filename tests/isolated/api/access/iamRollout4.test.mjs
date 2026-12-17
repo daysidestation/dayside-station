@@ -3,7 +3,7 @@ import { HarvesterJobExecutor } from "#apps/harvester/HarvesterJobExecutor.mjs";
 import { expect, it, vi } from 'vitest';
 import { createJobDispatch } from '#composition/access/workloadSurfaceInventory.mjs';
 import { Scheduler } from '#adapters/scheduling/AgentAssignmentScheduler.mjs';
-import { delegatedMemory } from '../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs';
+import { delegatedMemory } from '../../../../__capabilities/agent-runtime/server/shared/jobMemory.mjs';
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';

@@ -1,15 +1,14 @@
-import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
 const closed = res => res.status(503).json({ code: 'access_surface_unavailable' });
 
-export function bindAuthorizedSurface({ catalog, accessService, authorization }, operation, resolveContext, resolveResource) {
+export function bindAuthorizedSurface({ catalog, authorization }, operation, resolveContext, resolveResource) {
   const descriptor = catalog.action(operation.action);
   const ports = {
     authenticate: req => resolveContext(req, descriptor, operation),
     loaders: { [operation.projectionId ?? operation.effectTarget]: resolveResource },
   };
-  const coordinator = authorization?.(ports) ?? createAuthorization({ catalog, accessService, ...ports });
+  const coordinator = authorization(ports);
   return async (req, res, effect) => {
     const decision = await coordinator.runAuthorized({ actor: req, operation, resourceId: req }, effect);
     if (decision.effect === 'allow') return decision.result;
@@ -20,12 +19,12 @@ export function bindAuthorizedSurface({ catalog, accessService, authorization },
   };
 }
 
-export function createAccessGuard({ catalog, accessService, resolveContext, modeFor, logger }) {
+export function createAccessGuard({ catalog, accessService, authorization, resolveContext, modeFor, logger }) {
   function forSurface(selector, resolveResource, effect = null) {
     const operation = catalog.surface(selector);
     if (!operation || typeof resolveResource !== 'function') return (_req, res) => closed(res);
     const descriptor = catalog.action(operation.action);
-    const execute = bindAuthorizedSurface({ catalog, accessService }, operation, resolveContext, resolveResource);
+    const execute = bindAuthorizedSurface({ catalog, authorization }, operation, resolveContext, resolveResource);
     return async (req, res, next) => {
       const mode = modeFor({ req, operation });
       if (mode !== 'enforce' && mode !== 'observe') return closed(res);

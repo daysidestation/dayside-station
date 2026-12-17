@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { expect, it, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
@@ -32,7 +33,7 @@ it('Protect browser entry and APIs', async () => {
     next();
   }, sensitiveBrowserAccess({
     installationHousehold: 'primary',
-    scopedAuth: { catalog, accessService, routes: { enabledFor: () => true, isCurrent: () => true } },
+    scopedAuth: { catalog, accessService, authorization: ports => createAuthorization({ catalog, accessService, ...ports }), routes: { enabledFor: () => true, isCurrent: () => true } },
     browserCutover: { surface: () => ({ enabledFor: () => true, captureAvailability: () => () => {} }) },
   }));
   app.use('/finance', createFinanceRouter({ financeService: { householdId: id => id || 'primary', overview, saveMemo, updateTransaction } }));

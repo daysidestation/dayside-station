@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { CredentialScope } from '../../../../__capabilities/iam/server/public.mjs';
 import { resolveScope } from '#domains/access/services/HouseholdResolution.mjs';
 import { vi } from 'vitest';
 import { ConfigService } from '#system/config/ConfigService.mjs';
@@ -17,7 +18,7 @@ it('Select credentials explicitly', async () => {
   });
   const head = vi.spyOn(configService, 'getHeadOfHousehold').mockReturnValue('primary');
   const identity = new TelegramNutribotIdentity({ configService, userIdentityService: { resolvePlatformId: vi.fn() } });
-  const gmail = new GoogleGmailClientFactory({ configService, sdk: google });
+  const gmail = new GoogleGmailClientFactory({ CredentialScope, configService, sdk: google });
   const missing = await gmail.create('secondary').catch(error => error);
   expect(identity.defaultUserId()).toBeNull();
   expect([missing.code, google.gmail.mock.calls.length, head.mock.calls.length]).toEqual(['credential_unavailable', 0, 0]);
@@ -34,9 +35,8 @@ it('Select credentials explicitly', async () => {
 });
 
 it('allows sponsored AI for an entitled secondary household only', async () => {
-  const { CredentialScope } = await import('../../../../__capabilities/iam/server/public.mjs');
-  const configService = { getSystemAuth: vi.fn(() => 'available') };
-  const credentials = new CredentialScope({ configService,
+  const readSystem = vi.fn(() => 'available');
+  const credentials = new CredentialScope({ readSystem,
     resolvedScope: resolveScope({ origin: 'second', actorId: 'sam' }, id => id === 'sam' ? 'second' : null),
     entitled: ({ ownerId, service, key }) => ownerId === 'second' && service === 'ai' && key === 'api_key',
   });
@@ -45,7 +45,7 @@ it('allows sponsored AI for an entitled secondary household only', async () => {
   for (const override of [{ ownerId: 'primary' }, { service: 'other' }, { key: 'refresh_token' }]) {
     expect(credentials.credentialFor({ ...request, ...override }).code).toBe('credential_unavailable');
   }
-  expect(configService.getSystemAuth).toHaveBeenCalledTimes(1);
+  expect(readSystem).toHaveBeenCalledTimes(1);
 });
 
 it('requires an explicit shopping owner before looking up defaults or calling Gmail', async () => {

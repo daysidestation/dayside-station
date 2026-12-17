@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { uuid } from '#system/utils/id.mjs';
 
 const MAX_INTENTS = 64;
 
@@ -31,7 +31,7 @@ export class RewardScanIntents {
     const key = `${householdId}:${childId}`;
     this.#intents.delete(key); // re-insert so Map order stays oldest-first
     const expiresAt = this.#clock.now() + this.#ttlMs;
-    const intentId = randomUUID();
+    const intentId = uuid();
     this.#intents.set(key, { intentId, childId, expiresAt, verifiedAt: null });
     while (this.#intents.size > MAX_INTENTS) this.#intents.delete(this.#intents.keys().next().value);
     return { intentId, expiresAt };

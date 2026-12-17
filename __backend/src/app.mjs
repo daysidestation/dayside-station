@@ -90,7 +90,7 @@ import { personDisplayName } from "#domains/notification/push/pushText.mjs";
 
 import express from 'express';
 import { createPolicyAdministration } from './5_composition/access/policyAdministration.mjs';
-import { mountAdministration } from '../../__capabilities/iam/server/public.mjs';
+import { CredentialScope, mountAdministration, workloadScope } from '../../__capabilities/iam/server/public.mjs';
 import cors from 'cors';
 import axios from 'axios';
 import crypto from 'node:crypto';
@@ -852,7 +852,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
     app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads));
-    app.use('/api/v1', workloadResolver(workloads), installedDispatch({
+    app.use('/api/v1', workloadResolver(workloads, workloadScope), installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     }));
   }
@@ -4576,7 +4576,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       .map((u) => (typeof u === 'string' ? u : (u?.username || u?.userId || u?.name)))
       .includes(username),
     dataService, work: workRuntime,
-    createMailClient: new GoogleGmailClientFactory({ configService }).create,
+    createMailClient: new GoogleGmailClientFactory({ configService, CredentialScope }).create,
     decisionGateway: scopedGateway(decisionGateway, { app: 'life', feature: 'triage' }),
     aiGateway: scopedGateway(sharedAiGateway, { app: 'life', feature: 'triage' }),
     ownerName: (username) => { const p = configService.getUserProfile(username); return p?.display_name || p?.name || username; },

@@ -1,16 +1,19 @@
 import { google } from 'googleapis';
-import { CredentialScope } from '../../../../__capabilities/iam/server/public.mjs';
 
 /** Resolves OAuth credentials and constructs an authenticated Gmail SDK client. */
 export class GoogleGmailClientFactory {
-  constructor({ configService, sdk = google } = {}) {
-    if (!configService) throw new Error('GoogleGmailClientFactory requires configService');
+  constructor({ configService, CredentialScope, sdk = google } = {}) {
+    if (!configService || !CredentialScope) throw new Error('GoogleGmailClientFactory requires configService and CredentialScope');
     this.configService = configService;
+    this.CredentialScope = CredentialScope;
     this.sdk = sdk;
   }
 
   create = async (username) => {
-    const credentials = new CredentialScope({ configService: this.configService, resolvedScope: { personId: username } });
+    const credentials = new this.CredentialScope({
+      readUser: (service, ownerId, key) => this.configService.getUserAuth(service, ownerId)?.[key],
+      resolvedScope: { personId: username },
+    });
     const refreshToken = credentials.credentialFor({ scope: 'user', ownerId: username, service: 'google', key: 'refresh_token' });
     if (refreshToken.code) throw Object.assign(new Error('Google OAuth credentials not configured'), refreshToken);
     const clientId = this.configService.getSystemAuth('google', 'client_id');

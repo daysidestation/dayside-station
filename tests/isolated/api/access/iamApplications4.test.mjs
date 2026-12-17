@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
@@ -123,6 +124,7 @@ it('limits Piano to its own screen state and same-origin power operations', asyn
     { action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'piano' } },
   ] };
   const appRoutes = { admin: ['device/*'] };
+  const catalog = createFoundationActionCatalog();
   const screenService = { setScreen: vi.fn(() => ({ result: { ok: true } })),
     override: vi.fn(() => ({ override: { state: 'off' } })), clearOverride: vi.fn(() => ({ ok: true })) };
   const fleetService = { state: vi.fn(() => ({ state: { content: { screenOn: true, private: true } } })) };
@@ -130,7 +132,7 @@ it('limits Piano to its own screen state and same-origin power operations', asyn
     roomAccess({ registry: { verifyStation: () => station }, stationOrigin: origin, installationHousehold: 'one',
       appRoutes, scopedAuth: { routes: { enabledFor: () => true } } }),
     sensitiveBrowserAccess({ appRoutes, installationHousehold: 'one',
-      scopedAuth: { catalog: createFoundationActionCatalog(), routes: { enabledFor: () => true } },
+      scopedAuth: { catalog, authorization: ports => createAuthorization({ catalog, ...ports }), routes: { enabledFor: () => true } },
       browserCutover: { surface: () => ({ enabledFor: () => true }) } }),
     screenIdentityResolver({ isDeclaredScreen: () => true, scoped: () => true }),
     permissionGate({ roles: {}, appRoutes }));

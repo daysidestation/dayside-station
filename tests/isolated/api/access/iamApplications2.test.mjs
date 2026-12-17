@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { createHealthDashboardRouter } from '../../../../__app_modules/wellness/health/server/api/routers/health-dashboard.mjs';
 import { createLifelogRouter } from '../../../../__capabilities/lifelog/server/api/lifelog.mjs';
 import { expect, it, vi } from 'vitest';
@@ -49,7 +50,7 @@ it('Partition personal applications', async () => {
       actor: { kind: 'account', id: accountId }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 10 }] };
     next();
   }, sensitiveBrowserAccess({
-    scopedAuth: { catalog, accessService, directory, personData, resolveScope: input => resolveScope(input,
+    scopedAuth: { catalog, accessService, authorization: ports => createAuthorization({ catalog, accessService, ...ports }), directory, personData, resolveScope: input => resolveScope(input,
       id => members.find(m => m.personId === id)?.householdId), routes: { now: () => 1, enabledFor: () => true, isCurrent: () => true } },
     browserCutover: { surface: () => ({ enabledFor: () => false }) },
   }));
