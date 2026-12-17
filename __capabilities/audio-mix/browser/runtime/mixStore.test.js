@@ -40,29 +40,98 @@ describe('mixStore', () => {
     expect(store.getView().channels.video).toBeUndefined();
   });
 
-  it('an authoritative view replaces a newer cached one', () => {
+  it('a cached view is not a revision baseline: the server view replaces it whatever its revision', () => {
     const store = getMixStore();
-    store.setView(view(41, base()));
-    store.setView(view(2, { master: { level: 30, muted: false } }), { authoritative: true });
+    store.mount({ identity: 'screen-a', view: view(41, base()), fromCache: true });
+    expect(store.getServerRevision()).toBe(null);
+    store.setView(view(2, { ...base(), master: { level: 30, muted: false } }));
     expect(store.getView().revision).toBe(2);
     expect(store.getView().channels.master.level).toBe(30);
+    store.setView(view(1, base()));
+    expect(store.getView().revision).toBe(2);
   });
 
-  it('applyLocal changes the view optimistically and records the origin', () => {
+  it('applyLocal overlays a pending value without moving the server revision', () => {
     const store = getMixStore();
     store.setView(view(5, base()));
     const res = store.applyLocal({ channel: 'master', step: 1 }, 'local-key');
-    expect(res).toEqual({ ok: true, appliedAs: { channel: 'master', level: 85, muted: false, revision: 6 } });
+    expect(res).toMatchObject({ ok: true, appliedAs: { channel: 'master', level: 85, muted: false, revision: 5 } });
     expect(store.getView().channels.master.level).toBe(85);
+    expect(store.getView().revision).toBe(5);
+    expect(store.getServerRevision()).toBe(5);
+    expect(store.lastChange()).toMatchObject({ channel: 'master', level: 85, muted: false, origin: 'local-key' });
+    expect(store.getPending()).toEqual({ master: expect.objectContaining({ level: 85, muted: false, origin: 'local-key' }) });
+  });
+
+  it('a same-revision frame does not clobber a pending local level', () => {
+    const store = getMixStore();
+    store.setView(view(5, base()));
+    store.applyLocal({ channel: 'music', level: 40 }, 'local-touch');
+    store.setView(view(5, { ...base(), video: { level: 55, muted: false } }));
+    expect(store.getView().channels.music.level).toBe(40);
+    expect(store.getView().channels.video.level).toBe(55);
+  });
+
+  it('a newer server frame for another channel lands while a local value is pending', () => {
+    const store = getMixStore();
+    store.setView(view(5, base()));
+    store.applyLocal({ channel: 'master', level: 40 }, 'local-key');
+    store.setView(view(6, { ...base(), music: { level: 25, muted: false } }), { change: { channel: 'music', origin: 'remote', revision: 6 } });
+    expect(store.getView().channels).toMatchObject({ master: { level: 40 }, music: { level: 25 } });
     expect(store.getView().revision).toBe(6);
-    expect(store.lastChange()).toMatchObject({ channel: 'master', level: 85, muted: false, origin: 'local-key', revision: 6 });
-    expect(store.getPending()).toEqual({ master: { level: 85, muted: false, origin: 'local-key' } });
+  });
+
+  it('confirm merges an acked channel; an older frame cannot roll that channel back', () => {
+    const store = getMixStore();
+    store.setView(view(5, base()));
+    const res = store.applyLocal({ channel: 'music', level: 40 }, 'remote');
+    store.confirm({ channel: 'music', level: 40, muted: false, revision: 7 });
+    store.clearPending('music', res.entry);
+    expect(store.getView().channels.music.level).toBe(40);
+    expect(store.getServerRevision()).toBe(5); // frames 6 and 7 must still be taken
+    store.setView(view(6, { ...base(), video: { level: 10, muted: false } })); // a phone change made before ours, music still old
+    expect(store.getView().channels.music.level).toBe(40);
+    expect(store.getView().channels.video.level).toBe(10);
+    store.setView(view(8, { ...base(), music: { level: 45, muted: false } }));
+    expect(store.getView().channels.music.level).toBe(45);
+  });
+
+  it('a declared channel the frame does not report keeps its level (no unity gap before the surface is declared)', () => {
+    const store = getMixStore();
+    store.setDeclaration({ channels: ['video', 'music', 'games'], defaultChannel: 'games', assets: {}, safety: {} });
+    store.mount({ identity: 'screen-a', view: view(0, { ...base(), games: { level: 70, muted: false } }), fromCache: true });
+    store.setView(view(3, base()));
+    expect(store.getView().channels.games.level).toBe(70);
+    store.setView(view(4, { master: { level: 80, muted: false } }));
+    expect(store.getView().channels.effects).toBeUndefined();
+  });
+
+  it('commitLocal makes a local-only change the base view', () => {
+    const store = getMixStore();
+    store.mount({ identity: 'local:app-a', view: view(0, base()), fromCache: true });
+    const res = store.applyLocal({ channel: 'music', level: 40 }, 'local-touch');
+    store.commitLocal('music', res.entry);
+    expect(store.getPending()).toEqual({});
+    expect(store.getView().channels.music.level).toBe(40);
+    expect(store.getView().revision).toBe(1);
+  });
+
+  it('mount resets pending values and the last change for a new identity', () => {
+    const store = getMixStore();
+    store.setView(view(5, base()));
+    store.applyLocal({ channel: 'music', level: 40 }, 'remote');
+    store.mount({ identity: 'screen-b', view: view(0, base()), fromCache: true });
+    expect(store.getIdentity()).toBe('screen-b');
+    expect(store.getPending()).toEqual({});
+    expect(store.lastChange()).toBe(null);
+    expect(store.getView().channels.music.level).toBe(60);
   });
 
   it('applyLocal on a locked master refuses', () => {
     const store = getMixStore();
     store.setView(view(5, base(), { locks: ['master'] }));
     expect(store.applyLocal({ channel: 'master', step: 1 }, 'local-key')).toEqual({ ok: false, code: 'MIX_LOCKED' });
+    expect(store.getPending()).toEqual({});
     expect(store.getView().revision).toBe(5);
   });
 

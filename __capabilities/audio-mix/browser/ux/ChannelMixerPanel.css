@@ -156,7 +156,11 @@
   color: #5d6470;
 }
 
-.mix-row.is-locked .mix-row__level { background: #22262d; }
+/* A locked row still shows its level: the same bar, dimmed (opaque colours, no opacity). */
+.mix-row.is-locked .mix-row__level { background: #262b33; }
+.mix-row.is-locked .mix-row__level.is-on { background: #2f5068; }
+.mix-row.is-locked .mix-row__level.is-current { background: #3f6c86; }
+.mix-row.is-locked.is-muted .mix-row__level.is-current { background: #4a4f58; }
 
 @media (max-height: 820px) {
   .mix-panel { padding: 14px 18px 18px; }

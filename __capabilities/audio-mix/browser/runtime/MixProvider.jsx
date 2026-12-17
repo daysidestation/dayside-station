@@ -2,31 +2,35 @@
  * MixProvider: mounts a screen's Device Mix in the browser.
  *
  * Boot (spec §5f, plan Task 7):
- *   1. synchronously, before any child binds a source: the offline cache
+ *   1. in a layout effect, before any child renders (children render once it
+ *      has run, so no source binds against an empty mix): the store is reset
+ *      for this device/app and loaded from the offline cache
  *      (`audio-mix:<deviceId>`), else a seed at the code defaults;
- *   2. GET /api/v1/device/<id>/mix (authoritative: replaces the cache);
+ *   2. GET /api/v1/device/<id>/mix (taken unless a newer frame already was);
  *   3. PUT …/mix/surface { app, channels } (the screen advertises its channels);
  *   4. when the mix is not yet migrated and the app has a legacy import:
  *      POST …/mix/import once;
  *   5. any change made while offline is sent as an absolute value.
- * The `device-mix:<id>` subscription is opened at mount, before the GET, so
- * nothing published during boot is missed; the store's revision gate makes
- * the order safe.
+ * A failed boot is retried on a backoff timer (1, 2, 5, 10, then every 30 s)
+ * and at once on a socket reconnect. The `device-mix:<id>` subscription is
+ * opened at mount, before the GET, so nothing published during boot is
+ * missed; the store's revision gate makes the order safe.
  *
- * Local changes apply optimistically, then PUT …/mix with their origin. A
- * transient failure keeps the local value and retries it (origin
- * `local-touch`, so nobody is shown a toast for it; the server takes only
- * remote|local-touch|local-key over HTTP) on the next socket reconnect. A refusal
- * answers its code and re-reads the server's mix.
+ * Local changes are laid over the server's view as pending values (the
+ * server revision never runs ahead), then PUT …/mix with their origin; the
+ * ack confirms the channel. A transient failure keeps the pending value and
+ * resends it as an absolute level on the same backoff timer and on reconnect
+ * (origin `local-touch`, so nobody is shown a toast for it; the server takes
+ * only remote|local-touch|local-key over HTTP), then re-reads the mix. A
+ * remote command's `commandId` rides the write and every resend, so the
+ * server's dedupe recognises a phone retry of a command already taken. A
+ * refusal answers its code, drops the pending value and re-reads the mix.
  *
  * No `deviceId` (or an id the server does not know): local-only. Levels
  * still apply and are cached under `audio-mix:local:<app>`.
  */
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
-
-// Origins the server takes over HTTP; anything else is sent as local-touch.
-const HTTP_ORIGINS = ['remote', 'local-touch', 'local-key'];
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { DEVICE_MIX_TOPIC } from '../../../../shared/contracts/media/topics.mjs';
 import { DEFAULT_CHANNEL_LEVELS, isMixChannel } from '../../../../shared/contracts/audio-mix/channels.mjs';
@@ -39,6 +43,13 @@ import { getMixLogger } from './mixLog.js';
 import { VolumeChangeToast } from '../ux/VolumeChangeToast.jsx';
 
 const MixContext = createContext(null);
+
+// Origins the server takes over HTTP; anything else is sent as local-touch.
+const HTTP_ORIGINS = ['remote', 'local-touch', 'local-key'];
+const wireOrigin = (origin) => (HTTP_ORIGINS.includes(origin) ? origin : 'local-touch');
+
+/** Backoff for a failed boot or write while the socket stays up. */
+export const MIX_RETRY_MS = Object.freeze([1000, 2000, 5000, 10000, 30000]);
 
 const declaredOf = (declaration) => (declaration?.channels ?? []).filter((c) => c !== 'master' && isMixChannel(c));
 
@@ -71,15 +82,22 @@ const isRefusal = (err) => {
   return Number.isFinite(s) && s >= 400 && s < 500 && s !== 408 && s !== 429 && !err?.transient;
 };
 
-function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCache }) {
+function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImport, fromCache }) {
   const store = getMixStore();
   const log = getMixLogger;
   const base = deviceId ? `api/v1/device/${encodeURIComponent(deviceId)}/mix` : null;
   let mode = deviceId ? 'server' : 'local';
   let booted = false;
   let booting = null;
+  let flushing = null;
   let disposed = false;
   let bootLogged = false;
+  let retryTimer = null;
+  let attempt = 0;
+
+  // Store writes only while this provider still owns the store.
+  const owns = () => !disposed && store.getIdentity() === identity;
+  const take = (view, opts) => (owns() && view?.channels ? store.setView(view, opts) : false);
 
   const logBoot = (migrated) => {
     if (bootLogged) return;
@@ -87,40 +105,91 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
     log().info('audio-mix.boot', { deviceId: deviceId ?? null, app, channels: declaredOf(getDeclaration()), migrated, fromCache, mode });
   };
 
-  async function resync({ authoritative = false } = {}) {
+  function scheduleRetry() {
+    if (disposed || mode !== 'server' || retryTimer != null) return;
+    const ms = MIX_RETRY_MS[Math.min(attempt, MIX_RETRY_MS.length - 1)];
+    attempt += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void recover();
+    }, ms);
+  }
+
+  function cancelRetry() {
+    if (retryTimer != null) clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  async function recover() {
+    if (disposed || mode !== 'server') return;
+    if (!booted) await boot();
+    else await flushPending();
+  }
+
+  async function resync() {
     if (mode !== 'server' || disposed) return;
     try {
-      const view = await DaysideAPI(base);
-      if (!disposed && view?.channels) store.setView(view, { authoritative });
+      take(await DaysideAPI(base));
     } catch (err) {
       log().warn('audio-mix.resync-failed', { deviceId, status: err?.status ?? null, error: err?.message });
     }
   }
 
-  async function flushPending() {
-    if (mode !== 'server') return;
-    for (const [channel, entry] of Object.entries(store.getPending())) {
-      try {
-        await DaysideAPI(base, { channel, level: entry.level, muted: entry.muted, origin: 'local-touch' }, 'PUT');
+  /** One write. Resolves the outcome; a transient failure keeps the value pending and arms a retry. */
+  async function send(channel, entry, body) {
+    entry.state = 'sending';
+    try {
+      const ack = await DaysideAPI(base, body, 'PUT');
+      if (owns()) {
+        if (ack?.appliedAs) store.confirm({ ...ack.appliedAs, channel: ack.appliedAs.channel ?? channel });
         store.clearPending(channel, entry);
-      } catch (err) {
-        if (!isRefusal(err)) return; // still offline: keep it for the next reconnect
-        store.clearPending(channel, entry);
-        log().warn('audio-mix.retry-refused', { deviceId, channel, code: err?.body?.code ?? null });
       }
+      attempt = 0;
+      return { ok: true, appliedAs: ack?.appliedAs ?? null };
+    } catch (err) {
+      if (isRefusal(err)) {
+        if (owns()) store.clearPending(channel, entry);
+        const code = err?.body?.code ?? 'INVALID_VALUE';
+        log().info('audio-mix.refused', { deviceId, channel, code, origin: body.origin, local: false });
+        void resync();
+        return { ok: false, code };
+      }
+      entry.state = 'failed';
+      log().warn('audio-mix.write-failed', { deviceId, channel, status: err?.status ?? null, error: err?.message });
+      scheduleRetry();
+      return { ok: true, pending: true };
     }
+  }
+
+  /** Resend every pending value not already in flight, as an absolute level; then re-read the mix. */
+  function flushPending() {
+    if (mode !== 'server' || disposed) return Promise.resolve();
+    if (flushing) return flushing;
+    flushing = (async () => {
+      for (const [channel, entry] of Object.entries(store.getPending())) {
+        if (entry.state === 'sending') continue;
+        const res = await send(channel, entry, {
+          channel, level: entry.level, muted: entry.muted, origin: 'local-touch',
+          ...(entry.commandId ? { commandId: entry.commandId } : {}),
+        });
+        if (res.pending) return; // still offline: the timer or the next reconnect tries again
+        if (!res.ok) log().warn('audio-mix.retry-refused', { deviceId, channel, code: res.code });
+      }
+      await resync();
+    })().finally(() => { flushing = null; });
+    return flushing;
   }
 
   async function runBoot() {
     try {
       const view = await DaysideAPI(base);
-      if (disposed) return;
-      store.setView(view, { authoritative: true });
+      if (!owns()) return;
+      take(view);
       let current = view;
       const declared = await DaysideAPI(`${base}/surface`, { app, channels: declaredOf(getDeclaration()) }, 'PUT');
-      if (disposed) return;
+      if (!owns()) return;
       if (declared?.channels) {
-        store.setView(declared);
+        take(declared);
         current = declared;
       }
       const legacyImport = getLegacyImport();
@@ -131,9 +200,9 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
         }
         const body = { channels: data?.channels ?? {}, contentTrims: data?.contentTrims ?? {} };
         const res = await DaysideAPI(`${base}/import`, body, 'POST');
-        if (disposed) return;
+        if (!owns()) return;
         if (res?.view?.channels) {
-          store.setView(res.view);
+          take(res.view);
           current = res.view;
         }
         log().info('audio-mix.legacy-imported', {
@@ -142,17 +211,20 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
         });
       }
       booted = true;
+      attempt = 0;
       logBoot(Boolean(current.migrated));
-      await flushPending();
+      if (Object.keys(store.getPending()).length) await flushPending();
     } catch (err) {
+      if (disposed) return;
       if (Number(err?.status) === 404) {
         mode = 'local';
         log().warn('audio-mix.device-unknown', { deviceId, app });
         logBoot(false);
         return;
       }
-      log().warn('audio-mix.boot-failed', { deviceId, status: err?.status ?? null, error: err?.message });
+      log().warn('audio-mix.boot-failed', { deviceId, status: err?.status ?? null, error: err?.message, attempt });
       logBoot(null);
+      scheduleRetry();
     }
   }
 
@@ -162,48 +234,44 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
     return booting;
   }
 
-  async function apply(value, origin = 'local-touch') {
+  /** `commandId` (a remote command's) rides the write and any resend, for the server's dedupe. */
+  async function apply(value, origin = 'local-touch', { commandId } = {}) {
+    if (disposed) return { ok: false, code: 'UNSUPPORTED' };
     const res = store.applyLocal(pickMixValue(value), origin);
     if (!res.ok) {
       log().info('audio-mix.refused', { deviceId: deviceId ?? null, channel: value?.channel ?? null, code: res.code, origin, local: true });
       return res;
     }
     const { channel } = res.appliedAs;
-    const entry = store.getPending()[channel];
+    if (commandId) res.entry.commandId = commandId;
     if (mode !== 'server') {
-      store.clearPending(channel, entry);
-      return res;
+      store.commitLocal(channel, res.entry);
+      return { ok: true, appliedAs: { ...res.appliedAs, revision: store.getView()?.revision ?? res.appliedAs.revision } };
     }
-    try {
-      const wireOrigin = HTTP_ORIGINS.includes(origin) ? origin : 'local-touch';
-      const ack = await DaysideAPI(base, { ...pickMixValue(value), origin: wireOrigin, revision: res.appliedAs.revision - 1 }, 'PUT');
-      store.clearPending(channel, entry);
-      return { ok: true, appliedAs: ack?.appliedAs ?? res.appliedAs };
-    } catch (err) {
-      if (isRefusal(err)) {
-        store.clearPending(channel, entry);
-        const code = err?.body?.code ?? 'INVALID_VALUE';
-        log().info('audio-mix.refused', { deviceId, channel, code, origin, local: false });
-        void resync({ authoritative: true });
-        return { ok: false, code };
-      }
-      log().warn('audio-mix.write-failed', { deviceId, channel, status: err?.status ?? null, error: err?.message });
-      return { ok: true, appliedAs: res.appliedAs, pending: true };
-    }
+    const revision = store.getServerRevision();
+    const out = await send(channel, res.entry, {
+      ...pickMixValue(value),
+      origin: wireOrigin(origin),
+      ...(revision != null ? { revision } : {}),
+      ...(commandId ? { commandId } : {}),
+    });
+    if (!out.ok) return { ok: false, code: out.code };
+    if (out.pending) return { ok: true, appliedAs: res.appliedAs, pending: true };
+    return { ok: true, appliedAs: out.appliedAs ?? res.appliedAs };
   }
 
   async function onReconnect() {
     if (mode !== 'server' || disposed) return;
+    cancelRetry();
+    attempt = 0;
     if (!booted) { await boot(); return; }
     await flushPending();
-    await resync();
   }
 
   async function redeclare() {
     if (mode !== 'server' || !booted || disposed) return;
     try {
-      const view = await DaysideAPI(`${base}/surface`, { app, channels: declaredOf(getDeclaration()) }, 'PUT');
-      if (!disposed && view?.channels) store.setView(view);
+      take(await DaysideAPI(`${base}/surface`, { app, channels: declaredOf(getDeclaration()) }, 'PUT'));
     } catch (err) {
       log().warn('audio-mix.declare-failed', { deviceId, status: err?.status ?? null, error: err?.message });
     }
@@ -212,7 +280,7 @@ function createMixSync({ deviceId, app, getDeclaration, getLegacyImport, fromCac
   return {
     boot, apply, onReconnect, redeclare,
     isServer: () => mode === 'server',
-    dispose() { disposed = true; },
+    dispose() { disposed = true; cancelRetry(); },
   };
 }
 
@@ -222,34 +290,35 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, chi
   declRef.current = declaration;
   const importRef = useRef(legacyImport);
   importRef.current = legacyImport;
+  const syncRef = useRef(null);
+  const [ready, setReady] = useState(false);
 
-  // Synchronous first step: children bind sources in their own effects,
-  // which run before this provider's effects, so the mix must already hold
-  // the screen's levels when they render.
-  const [boot] = useState(() => {
+  // Children render only after this has run: they bind sources in their own
+  // effects, which must find this device's levels in the store.
+  useLayoutEffect(() => {
+    const identity = { deviceId: deviceId ?? null, app };
     const cacheKey = mixCacheKey({ deviceId, app });
     const cached = readMixCache(cacheKey);
-    store.setDeclaration(declaration ?? null);
-    store.setView(withDeclaredChannels(cached ?? seedView({ deviceId, declaration }), declaration), { authoritative: true });
+    const decl = declRef.current ?? null;
+    store.mount({ identity, view: withDeclaredChannels(cached ?? seedView({ deviceId, declaration: decl }), decl), declaration: decl });
     const sync = createMixSync({
-      deviceId, app,
+      deviceId, app, identity,
       getDeclaration: () => declRef.current,
       getLegacyImport: () => importRef.current,
       fromCache: Boolean(cached),
     });
-    return { cacheKey, sync };
-  });
-  const { sync, cacheKey } = boot;
+    syncRef.current = sync;
 
-  useEffect(() => {
-    const offCache = store.subscribe(() => writeMixCache(cacheKey, store.getView()));
+    const offCache = store.subscribe(() => {
+      if (store.getIdentity() === identity) writeMixCache(cacheKey, store.getView());
+    });
     const release = registerMixController({ apply: sync.apply });
     let offWs = () => {};
     let offStatus = () => {};
     if (deviceId) {
       const topic = DEVICE_MIX_TOPIC(deviceId);
       offWs = wsService.subscribe([topic], (msg) => {
-        if (msg?.topic !== topic || !msg.mix?.channels) return;
+        if (msg?.topic !== topic || !msg.mix?.channels || store.getIdentity() !== identity) return;
         store.setView(msg.mix, { change: msg.change ?? null });
       });
       let wasConnected = null;
@@ -260,8 +329,10 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, chi
       }) ?? (() => {});
       void sync.boot();
     }
+    setReady(true);
     return () => {
       sync.dispose();
+      if (syncRef.current === sync) syncRef.current = null;
       offCache();
       release();
       offWs();
@@ -274,12 +345,14 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, chi
   useEffect(() => {
     if (firstDecl.current) { firstDecl.current = false; return; }
     store.setDeclaration(declaration ?? null);
-    void sync.redeclare();
+    void syncRef.current?.redeclare();
   }, [declaration, channelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const apply = useCallback((value, origin, opts) => (syncRef.current ? syncRef.current.apply(value, origin, opts) : unsupported()), []);
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
-  const value = useMemo(() => ({ view, declaration, apply: sync.apply, deviceId: deviceId ?? null, app }), [view, declaration, sync, deviceId, app]);
+  const value = useMemo(() => ({ view, declaration, apply, deviceId: deviceId ?? null, app }), [view, declaration, apply, deviceId, app]);
 
+  if (!ready) return null;
   return (
     <MixContext.Provider value={value}>
       {children}
@@ -301,7 +374,9 @@ export function MixProvider({ deviceId = null, app, declaration, legacyImport = 
   );
 }
 
-const unsupported = async () => ({ ok: false, code: 'UNSUPPORTED' });
+async function unsupported() {
+  return { ok: false, code: 'UNSUPPORTED' };
+}
 
 /** The mounted mix: `{ view, declaration, apply(value, origin) }`. */
 export function useMix() {

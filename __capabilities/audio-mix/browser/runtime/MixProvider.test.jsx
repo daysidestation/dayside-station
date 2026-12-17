@@ -287,6 +287,29 @@ describe('MixProvider', () => {
       expect(getMixStore().getView().revision).toBe(7);
     });
 
+    it('a remote command forwards its commandId on the write and on the resend after a failure', async () => {
+      let fail = true;
+      const put = vi.fn(async (body) => {
+        if (fail) throw offline();
+        return { ok: true, appliedAs: { channel: body.channel, level: 65, muted: false, revision: 6 } };
+      });
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => serverView(5),
+        'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5),
+        'PUT api/v1/device/screen-a/mix': put,
+      });
+      render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+      await flush();
+      await act(async () => { await handleMixConfig({ setting: 'mix', value: { channel: 'music', step: 1 }, commandId: 'cmd-7' }); });
+      expect(put).toHaveBeenLastCalledWith({ channel: 'music', step: 1, origin: 'remote', revision: 5, commandId: 'cmd-7' });
+      fail = false;
+      await act(async () => { ws.state.statusListeners.forEach((fn) => fn({ connected: false })); });
+      await act(async () => { ws.state.statusListeners.forEach((fn) => fn({ connected: true })); });
+      await flush();
+      expect(put).toHaveBeenLastCalledWith({ channel: 'music', level: 65, muted: false, origin: 'local-touch', commandId: 'cmd-7' });
+      expect(getMixStore().getPending()).toEqual({});
+    });
+
     it('a failed write is retried on a backoff timer with the socket up', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       let fail = true;

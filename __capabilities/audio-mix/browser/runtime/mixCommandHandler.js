@@ -21,7 +21,7 @@ export const MIX_REFUSAL_WORDS = Object.freeze({
 let active = null;
 
 /**
- * Register the mounted provider's controller (`{ apply(value, origin) }`).
+ * Register the mounted provider's controller (`{ apply(value, origin, { commandId }) }`).
  * @returns {() => void} release (a no-op once a newer controller registered)
  */
 export function registerMixController(controller) {
@@ -34,10 +34,12 @@ export function registerMixController(controller) {
 const refuse = (code, error) => ({ ok: false, code, error: error ?? MIX_REFUSAL_WORDS[code] ?? 'Sound change refused' });
 
 /**
- * @param {{setting: string, value: any}} command
+ * @param {{setting: string, value: any, commandId?: string}} command  the
+ *   command's `commandId` is forwarded to the server write, so its dedupe
+ *   recognises a phone retry of a command this screen already took.
  * @returns {Promise<{ok: true, appliedAs: object} | {ok: false, code: string, error: string}>}
  */
-export async function handleMixConfig({ setting, value } = {}) {
+export async function handleMixConfig({ setting, value, commandId } = {}) {
   if (!active) return refuse(MIX_REFUSAL_CODES.UNSUPPORTED);
   let mixValue;
   if (setting === 'volume') {
@@ -54,7 +56,8 @@ export async function handleMixConfig({ setting, value } = {}) {
     return refuse(MIX_REFUSAL_CODES.UNSUPPORTED);
   }
   try {
-    const ack = await active.apply(mixValue, 'remote');
+    const opts = typeof commandId === 'string' && commandId && commandId.length <= 128 ? { commandId } : {};
+    const ack = await active.apply(mixValue, 'remote', opts);
     if (ack?.ok) return { ok: true, appliedAs: ack.appliedAs };
     return refuse(ack?.code ?? MIX_REFUSAL_CODES.INVALID_VALUE);
   } catch (err) {

@@ -1,45 +1,79 @@
 /**
  * The browser's copy of this screen's Device Mix: one store per page.
  *
- * It holds the server view (master + declared channels, revision, locks,
- * content trims), the app's normalized declaration, the transient fade
- * (sleep timer) and the last change (what the toast shows).
+ * Two layers, kept apart so the screen never runs ahead of the server:
  *
- * Ordering: a view with a lower revision than the one held is ignored, so
- * an echo or a reordered broadcast can never move a level back (Review
- * Focus 3). An equal revision is accepted (a declaration frame). A boot read
- * is `authoritative` and replaces whatever the cache held.
+ *   base     the server's view (master + declared channels, revision, locks,
+ *            content trims) with a revision per channel;
+ *   pending  local changes not yet confirmed, one absolute value per channel.
  *
- * Local changes apply optimistically at revision + 1 and are remembered per
- * channel as an absolute value (`pending`) until the server has them.
+ * `getView()` is base with pending laid on top. A local change never moves
+ * the server revision, so every server frame newer than the last one taken
+ * still lands (a phone change made while this screen was offline is not
+ * lost), and no frame can clobber a pending value (it is on top).
+ *
+ * Ordering of server views:
+ *   - a view older than the last server view taken is ignored (Review
+ *     Focus 3); an equal one is taken (a declaration frame);
+ *   - per channel, a value is taken only if the view is at least as new as
+ *     the revision that channel was last confirmed at (an acked PUT);
+ *   - a cache or seed view (`mount`) is no baseline: the first server view
+ *     replaces it whatever its revision;
+ *   - a channel the app declares but the view does not report (yet) keeps
+ *     its level, so a source never plays at unity while the surface
+ *     declaration is in flight.
  */
 import { channelGain } from '../../../../shared/contracts/audio-mix/gainResolver.mjs';
 import { applyMixValue } from '../../../../shared/contracts/audio-mix/mixCommand.mjs';
 import { DEFAULT_STEP } from '../../../../shared/contracts/audio-mix/levels.mjs';
 
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
 function createMixStore() {
-  let view = null;
+  let identity = null;
+  let base = null;
+  let channelRev = {};
+  let serverRevision = null;
   let declaration = null;
   let fade = 1;
   let last = null;
   let pending = {};
+  let seq = 0;
+  let effective = null;
   const listeners = new Set();
 
+  const recompute = () => {
+    if (!base) { effective = null; return; }
+    const keys = Object.keys(pending);
+    if (!keys.length) { effective = base; return; }
+    const channels = { ...base.channels };
+    for (const c of keys) channels[c] = { level: pending[c].level, muted: pending[c].muted };
+    effective = { ...base, channels };
+  };
+
   const emit = () => {
+    recompute();
     for (const fn of [...listeners]) {
       try { fn(); } catch { /* a listener never breaks the store */ }
     }
   };
 
   const declaredChannels = () => {
-    const fromView = Object.keys(view?.channels ?? {}).filter((c) => c !== 'master');
+    const fromView = Object.keys(base?.channels ?? {}).filter((c) => c !== 'master');
     const fromDecl = declaration?.channels ?? [];
     return [...new Set([...fromView, ...fromDecl])];
   };
 
+  const markChange = (channel, setting, origin, revision, previous = null) => {
+    seq += 1;
+    last = { channel, level: setting.level, muted: Boolean(setting.muted), origin, revision, previous, seq };
+  };
+
   return {
-    getView: () => view,
+    getView: () => effective,
     getDeclaration: () => declaration,
+    getIdentity: () => identity,
+    getServerRevision: () => serverRevision,
 
     setDeclaration(decl) {
       declaration = decl ?? null;
@@ -47,46 +81,93 @@ function createMixStore() {
     },
 
     /**
-     * @param {object} next a Device Mix view
+     * Start a fresh mix for one device/app (a provider mounting). Drops the
+     * previous identity's pending values and last change. The view (cache or
+     * seed) is no revision baseline.
+     */
+    mount({ identity: id, view, declaration: decl }) {
+      identity = id ?? null;
+      if (decl !== undefined) declaration = decl ?? null;
+      base = view ?? null;
+      channelRev = {};
+      serverRevision = null;
+      pending = {};
+      last = null;
+      emit();
+    },
+
+    /**
+     * Take a server view (GET, declaration, import, broadcast).
      * @param {{authoritative?: boolean, change?: {channel: string|null, origin: string, revision: number}}} [opts]
-     * @returns {boolean} whether the view was taken
+     * @returns {boolean} whether it was taken
      */
     setView(next, { authoritative = false, change = null } = {}) {
-      if (!next || typeof next !== 'object') return false;
-      const rev = Number(next.revision) || 0;
-      if (!authoritative && view && rev < (Number(view.revision) || 0)) return false;
-      view = next;
-      if (change?.channel && next.channels?.[change.channel]) {
-        const setting = next.channels[change.channel];
-        last = { channel: change.channel, level: setting.level, muted: Boolean(setting.muted), origin: change.origin, revision: rev };
+      if (!next || typeof next !== 'object' || !next.channels) return false;
+      const rev = num(next.revision);
+      if (!authoritative && serverRevision != null && rev < serverRevision) return false;
+      const channels = {};
+      for (const [c, setting] of Object.entries(next.channels)) {
+        const confirmedAt = authoritative ? -Infinity : (channelRev[c] ?? -Infinity);
+        channels[c] = rev >= confirmedAt || !base?.channels?.[c] ? { ...setting } : base.channels[c];
+        if (rev >= confirmedAt) channelRev[c] = rev;
       }
+      for (const c of declaration?.channels ?? []) {
+        if (!channels[c] && base?.channels?.[c]) channels[c] = base.channels[c];
+      }
+      if (authoritative) channelRev = Object.fromEntries(Object.keys(next.channels).map((c) => [c, rev]));
+      base = { ...next, channels };
+      serverRevision = rev;
+      if (change?.channel && channels[change.channel]) markChange(change.channel, channels[change.channel], change.origin, rev);
       emit();
       return true;
     },
 
+    /** Apply a local change on top of the server view; the server revision does not move. */
     applyLocal(value, origin) {
-      const current = view ?? { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
-      const res = applyMixValue(current.channels ?? {}, value, {
-        locks: current.locks ?? [],
+      const view = effective ?? { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
+      const res = applyMixValue(view.channels ?? {}, value, {
+        locks: base?.locks ?? [],
         declared: declaredChannels(),
-        step: current.step ?? DEFAULT_STEP,
+        step: base?.step ?? DEFAULT_STEP,
       });
       if (!res.ok) return { ok: false, code: res.code };
-      const revision = (Number(current.revision) || 0) + 1;
-      view = { ...current, revision, channels: { ...(current.channels ?? {}), [res.channel]: res.next } };
-      last = { channel: res.channel, ...res.next, previous: res.previous, origin, revision };
-      pending = { ...pending, [res.channel]: { ...res.next, origin } };
+      if (!base) base = { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
+      const entry = { ...res.next, origin, state: 'new' };
+      pending = { ...pending, [res.channel]: entry };
+      const revision = num(base.revision);
+      markChange(res.channel, res.next, origin, revision, res.previous);
       emit();
-      return { ok: true, appliedAs: { channel: res.channel, ...res.next, revision } };
+      return { ok: true, appliedAs: { channel: res.channel, ...res.next, revision }, entry };
+    },
+
+    /** The server acked a change: make it the channel's confirmed value at that revision. */
+    confirm(appliedAs) {
+      const c = appliedAs?.channel;
+      if (!c || !base) return;
+      const rev = num(appliedAs.revision);
+      if (rev < (channelRev[c] ?? -Infinity)) return;
+      channelRev[c] = rev;
+      base = { ...base, channels: { ...base.channels, [c]: { level: appliedAs.level, muted: Boolean(appliedAs.muted) } } };
+      emit();
+    },
+
+    /** Local-only mode: the pending value is the mix (no server to confirm it). */
+    commitLocal(channel, entry) {
+      if (!base || !pending[channel] || (entry && pending[channel] !== entry)) return;
+      const { [channel]: e, ...rest } = pending;
+      pending = rest;
+      base = { ...base, revision: num(base.revision) + 1, channels: { ...base.channels, [channel]: { level: e.level, muted: e.muted } } };
+      emit();
     },
 
     getPending: () => pending,
 
-    /** Drop a channel's pending value once the server has it, unless a newer one replaced it. */
+    /** Drop a channel's pending value once settled, unless a newer one replaced it. */
     clearPending(channel, entry) {
       if (!pending[channel] || (entry && pending[channel] !== entry)) return;
       const { [channel]: _, ...rest } = pending;
       pending = rest;
+      emit();
     },
 
     setFade(f) {

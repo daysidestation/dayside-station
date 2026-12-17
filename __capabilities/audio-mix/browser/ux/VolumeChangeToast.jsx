@@ -3,9 +3,10 @@
  *
  * Shown only for changes from the phone (`remote`) or a physical key
  * (`local-key`); never for the on-screen mixer, `system` or `migration`, and
- * never for a frame without a channel. Keyed by revision, so the server's
- * echo of a change already shown does not show (or extend) it again. Rapid
- * changes on one channel update the toast and reset its 1.5 s timer; another
+ * never for a frame without a channel. A change equal to the one on show
+ * (same channel, level and mute) within the 1.5 s window is the server's echo
+ * of it, whatever revision it carries: it neither shows nor extends the toast.
+ * Rapid changes on one channel update the toast and reset its timer; another
  * channel replaces it.
  *
  * A fixed overlay in a corner: it takes no page space, is opaque, does not
@@ -25,13 +26,18 @@ export function VolumeChangeToast({ corner = 'top-right' }) {
   const store = getMixStore();
   const last = useSyncExternalStore(store.subscribe, store.lastChange, store.lastChange);
   const [shown, setShown] = useState(null);
-  const shownRevision = useRef(last?.revision ?? null); // nothing from before mount
+  const seen = useRef(last); // nothing from before mount
+  const onShow = useRef(null); // { key, at } of the change on show
   const timer = useRef(null);
 
   useEffect(() => {
-    if (!last?.channel || !TOAST_ORIGINS.includes(last.origin)) return;
-    if (last.revision === shownRevision.current) return;
-    shownRevision.current = last.revision;
+    if (!last || last === seen.current) return;
+    seen.current = last;
+    if (!last.channel || !TOAST_ORIGINS.includes(last.origin)) return;
+    const key = `${last.channel}|${last.level}|${Boolean(last.muted)}`;
+    const now = Date.now();
+    if (onShow.current && onShow.current.key === key && now - onShow.current.at < TOAST_MS) return; // an echo
+    onShow.current = { key, at: now };
     setShown({ channel: last.channel, level: last.level, muted: last.muted });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setShown(null), TOAST_MS);

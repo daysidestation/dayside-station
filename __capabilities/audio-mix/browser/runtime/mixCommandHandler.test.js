@@ -11,7 +11,7 @@ describe('handleMixConfig', () => {
 
   it('legacy volume maps to master with origin remote', async () => {
     const ack = await handleMixConfig({ setting: 'volume', value: 42 });
-    expect(apply).toHaveBeenCalledWith({ channel: 'master', level: 40 }, 'remote');
+    expect(apply).toHaveBeenCalledWith({ channel: 'master', level: 40 }, 'remote', {});
     expect(ack).toEqual({ ok: true, appliedAs: { channel: 'master', level: 40, muted: false, revision: 1 } });
   });
 
@@ -32,14 +32,19 @@ describe('handleMixConfig', () => {
   it('passes the provider refusal through, with plain words', async () => {
     apply.mockResolvedValueOnce({ ok: false, code: 'UNKNOWN_CHANNEL' });
     const ack = await handleMixConfig({ setting: 'mix', value: { channel: 'speaker', level: 10 } });
-    expect(apply).toHaveBeenCalledWith({ channel: 'speaker', level: 10 }, 'remote');
+    expect(apply).toHaveBeenCalledWith({ channel: 'speaker', level: 10 }, 'remote', {});
     expect(ack).toMatchObject({ ok: false, code: 'UNKNOWN_CHANNEL' });
     expect(ack.error).toMatch(/channel/i);
   });
 
   it('only mix fields reach the provider', async () => {
     await handleMixConfig({ setting: 'mix', value: { channel: 'music', step: 1, commandId: 'c1' } });
-    expect(apply).toHaveBeenCalledWith({ channel: 'music', step: 1 }, 'remote');
+    expect(apply).toHaveBeenCalledWith({ channel: 'music', step: 1 }, 'remote', {});
+  });
+
+  it("the envelope's commandId is forwarded so the server can dedupe a phone retry", async () => {
+    await handleMixConfig({ setting: 'mix', value: { channel: 'music', step: 1 }, commandId: 'cmd-7' });
+    expect(apply).toHaveBeenCalledWith({ channel: 'music', step: 1 }, 'remote', { commandId: 'cmd-7' });
   });
 
   it('another setting is UNSUPPORTED', async () => {

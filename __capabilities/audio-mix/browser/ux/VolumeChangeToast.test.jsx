@@ -53,6 +53,26 @@ describe('VolumeChangeToast', () => {
     expect(toastEl()).toHaveLength(0); // the echo did not reset the timer
   });
 
+  it('an echo with another revision than the optimistic change does not toast twice (Review Focus 3)', () => {
+    render(<VolumeChangeToast />);
+    act(() => { getMixStore().applyLocal({ channel: 'music', level: 60 }, 'remote'); });
+    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      getMixStore().setView(view(9, { master: 70, music: 60, video: 80 }), { change: { channel: 'music', origin: 'remote', revision: 9 } });
+    });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(toastEl()).toHaveLength(0); // neither shown again nor extended
+  });
+
+  it('a different level on the same channel still updates the toast', () => {
+    render(<VolumeChangeToast />);
+    act(() => { getMixStore().applyLocal({ channel: 'music', level: 60 }, 'remote'); });
+    act(() => {
+      getMixStore().setView(view(9, { master: 70, music: 65, video: 80 }), { change: { channel: 'music', origin: 'remote', revision: 9 } });
+    });
+    expect(toastEl()[0].textContent).toContain('· 65');
+  });
+
   it('local-touch, system and migration changes never toast', () => {
     render(<VolumeChangeToast />);
     act(() => { getMixStore().applyLocal({ channel: 'music', level: 60 }, 'local-touch'); });
