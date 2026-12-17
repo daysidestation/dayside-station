@@ -9,10 +9,12 @@
  *   control has focus;
  * - gamepad: A held HOLD_MS while the control has focus.
  *
- * Nothing happens on release. The control acted on the press (an old
- * inline strip sets its level on pointerdown), so a hold puts the channel
- * back to what it was just before the press: a hold opens the mixer, it
- * does not also move the level. There is no visible button for any of it.
+ * A press applies its level on release (the strip does that), so a hold
+ * that opens the mixer applies nothing and has nothing to put back. Enter
+ * is held back from the control until it is released: a short Enter then
+ * activates the control on keyup, a held Enter opens the mixer instead.
+ * Only a gamepad press, which a host loop may already have applied, is put
+ * back. There is no visible button for any of it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -83,7 +85,7 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
     if (!press || press.fired) return;
     press.fired = true;
     clearTimeout(timerRef.current);
-    restoreBefore(press.t);
+    if (source === 'gamepad') restoreBefore(press.t);
     setSide(sideOf(rootRef.current));
     mixLog().info?.('audio-mix.mixer.opened', { channel, via: source });
     setOpenAndTell(true);
@@ -120,17 +122,24 @@ export function MixerHold({ channel, children, holdMs = HOLD_MS, gamepad = true,
   // Keyboard / remote: Enter held repeats.
   const onKeyDownCapture = (event) => {
     if (event.key !== 'Enter' || open) return;
-    if (!event.repeat) {
-      pressRef.current = { t: now(), source: 'key' };
-      return;
-    }
+    // Held back from the control: it is activated on keyup, if not held long.
     event.preventDefault();
     event.stopPropagation();
+    if (!event.repeat) {
+      pressRef.current = { t: now(), source: 'key', target: event.target };
+      return;
+    }
     const press = pressRef.current;
     if (press && !press.fired && now() - press.t >= holdMs) fire('key');
   };
   const onKeyUpCapture = (event) => {
-    if (event.key === 'Enter' && pressRef.current?.source === 'key') pressRef.current = null;
+    const press = pressRef.current;
+    if (event.key !== 'Enter' || press?.source !== 'key') return;
+    pressRef.current = null;
+    event.preventDefault();
+    event.stopPropagation();
+    clearTimeout(timerRef.current);
+    if (!press.fired) press.target?.click?.(); // detail 0: the control's keyboard path
   };
 
   // Gamepad A held while the control has focus.

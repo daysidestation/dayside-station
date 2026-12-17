@@ -3,7 +3,10 @@ import { TOUCH_VOLUME_LEVELS, snapToTouchLevel } from "./touchVolumeModel.js";
 
 export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect }) => {
   const mountTimeRef = useRef(performance.now());
-  
+  // The segment under the finger is chosen on press but applied on release, so
+  // a long press (which a wrapper may turn into something else) changes nothing.
+  const pendingRef = useRef(null);
+
   const handlePointerDown = (e) => {
     if (disabled) return;
     
@@ -26,12 +29,20 @@ export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect
     const xPos = clientX - rect.left;
     const percent = (xPos / rectWidth) * 100;
     
-    if (percent <= 7.5) {
-      onSelect(0);
-    } else {
-      onSelect(snapToTouchLevel(percent));
-    }
+    pendingRef.current = {
+      pointerId: e.pointerId,
+      level: percent <= 7.5 ? 0 : snapToTouchLevel(percent),
+    };
   };
+
+  const handlePointerUp = (e) => {
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    if (disabled || !pending || pending.pointerId !== e.pointerId) return;
+    onSelect(pending.level);
+  };
+
+  const dropPending = () => { pendingRef.current = null; };
 
   return (
     <div
@@ -40,6 +51,9 @@ export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect
       aria-disabled={disabled}
       aria-labelledby={`${controlId}-label`}
       onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={dropPending}
+      onPointerLeave={dropPending}
     >
       {TOUCH_VOLUME_LEVELS.map((level) => {
         const isActive = level === currentLevel;
@@ -58,7 +72,7 @@ export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect
             aria-pressed={isActive}
             aria-label={level === 0 ? 'Mute / Off' : `${level}% volume`}
             onClick={(event) => {
-              // Pointer input is handled by the continuous track above. Keyboard
+              // Pointer input is handled by the continuous track above (applied on release). Keyboard
               // and assistive activation dispatch a click with zero detail.
               if (event.detail === 0 && !disabled) onSelect(level);
             }}
