@@ -2392,13 +2392,15 @@ and the screen remote.
   `PushLinkService` with `isForeground=false`, and `dumpsys notification` shows nothing on
   `dayside_push_link_2`. **Privacy & permissions:** the statement, then the permission,
   location and key cards as before. A switched-off feature says "Turned off on the This device page".
-- **The Devices tab.** A fixed strip of three panes, **Screens · Speakers · Other**
-  (Other always last) (shell-kit `SwipeTabs`: equal-width names, an underline as wide as the name that
+- **The Devices tab.** A fixed strip of four panes, **Playing · Screens · Speakers · Other**
+  (Other always last). **Playing** holds the players the badge counts, as the Screens and Speakers tiles
+  draw them (what each plays, a tap to control it), or "Nothing is playing on a screen or speaker";
+  Devices opens on it while anything plays, else on the pane last chosen (shell-kit `SwipeTabs`: equal-width names, an underline as wide as the name that
   follows the finger; a sideways drag moves the panes with the finger and snaps to the nearer
   one, or the next on a fling; a tap on a name slides there; past the first or last pane the
   flick moves the bottom tabs). Each pane scrolls on its own, so the strip never scrolls away.
-  The pane shown is remembered (prefs `dayside.home` `devicesPaneOf3`); a first open lands on
-  Screens. The tab's icon carries a badge with how many of its players are playing now (paused
+  The pane chosen is remembered (prefs `dayside.home` `devicesPaneOf4`, never Playing); a first open
+  with nothing playing lands on Screens. The tab's icon carries a badge with how many of its players are playing now (paused
   not counted): home answers `GET /api/v1/device/playing` (`{count, devices}`, from its cache of
   each player's last state: online, and playing or buffering) in one call, the payload's
   `playing` op; the home asks on start and every 30 s while it is in front, counts the ids on

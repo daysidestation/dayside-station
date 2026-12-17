@@ -2686,9 +2686,20 @@ public class PhoneHomeActivity extends Activity {
 
     /** The Devices tab's strip and panes; null on any other tab. */
     private dev.daysidestation.dayside.shellkit.SwipeTabs devicesTabs;
-    private static final String[] DEVICE_PANES = { "Screens", "Speakers", "Other" };
-    private static final int PANE_SPEAKERS = 1;
-    private static final int PANE_OTHER = 2;
+    /**
+     * Playing first (owner, 2026-12-16: the badge says two are playing; a tap on Devices shows which, what
+     * each plays, and a tap controls it), then every screen, every speaker, and Other.
+     */
+    private static final String[] DEVICE_PANES = { "Playing", "Screens", "Speakers", "Other" };
+    private static final int PANE_PLAYING = 0, PANE_SCREENS = 1;
+    private static final int PANE_SPEAKERS = 2;
+    private static final int PANE_OTHER = 3;
+    /** The Playing pane's column and its tiles by player id (filled from playingIds and the kept list). */
+    private LinearLayout playingBox;
+    private final java.util.Map<String, PlayerCard> playingTiles = new java.util.HashMap<>();
+    /** The players playing now, as the last answer gave them (PlayingCount.ids). */
+    private java.util.List<String> playingIds = new java.util.ArrayList<>();
+    private Intent devicesRemote;
 
     /**
      * Devices: three panes under a fixed strip (SwipeTabs), each scrolling on its own. Screens and Speakers
@@ -2703,12 +2714,20 @@ public class PhoneHomeActivity extends Activity {
         devicesTabs = tabs;
         Intent remote = new Intent().setClassName(this, NOW_PLAYING);
         boolean players = getPackageManager().resolveActivity(remote, 0) != null;
+        devicesRemote = players ? remote : null;
+        tabs.add(DEVICE_PANES[PANE_PLAYING], pane(() -> {
+            playingBox = new LinearLayout(this);
+            playingBox.setOrientation(LinearLayout.VERTICAL);
+            playingBox.setClipChildren(false);
+            column.addView(playingBox);
+            fillPlaying();
+        }));
         LinearLayout[] boxes = new LinearLayout[2];
         for (int i = 0; i < 2; i++) {
             final int k = i;
-            tabs.add(DEVICE_PANES[i], pane(() -> {
+            tabs.add(DEVICE_PANES[PANE_SCREENS + i], pane(() -> {
                 // Speakers opens with the phones playing to home (the hub is their speaker); none, nothing.
-                if (k == PANE_SPEAKERS) addIntake(players ? remote : null);
+                if (PANE_SCREENS + k == PANE_SPEAKERS) addIntake(players ? remote : null);
                 boxes[k] = new LinearLayout(this);
                 boxes[k].setOrientation(LinearLayout.VERTICAL);
                 boxes[k].setClipChildren(false);
@@ -2720,9 +2739,11 @@ public class PhoneHomeActivity extends Activity {
         devicesView = tabs;
         if (players) loadRemotes(boxes[0], boxes[1], remote);
         android.content.SharedPreferences prefs = getSharedPreferences("dayside.home", MODE_PRIVATE);
-        tabs.select(Math.max(0, Math.min(PANE_OTHER, prefs.getInt("devicesPaneOf3", 0))), false);
+        // Something playing: Devices opens on it. Else the pane last chosen (Screens the first time).
+        int remembered = Math.max(PANE_SCREENS, Math.min(PANE_OTHER, prefs.getInt("devicesPaneOf4", PANE_SCREENS)));
+        tabs.select(playingIds.isEmpty() ? remembered : PANE_PLAYING, false);
         tabs.listener(index -> {
-            prefs.edit().putInt("devicesPaneOf3", index).apply();
+            if (index != PANE_PLAYING) prefs.edit().putInt("devicesPaneOf4", index).apply();
             try { UiTelemetry.event(this, "home", "devices.pane", new JSONObject().put("pane", DEVICE_PANES[index])); }
             catch (org.json.JSONException ignored) { }
             if (index == PANE_OTHER) refreshOther();
@@ -2947,7 +2968,7 @@ public class PhoneHomeActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == FLEET_MEMBER && result == RESULT_OK && data != null
                 && "speakers".equals(data.getStringExtra(FleetMemberActivity.EXTRA_OPEN)) && devicesTabs != null) {
-            devicesTabs.select(1, true);
+            devicesTabs.select(PANE_SPEAKERS, true);
         }
     }
 
@@ -3013,8 +3034,10 @@ public class PhoneHomeActivity extends Activity {
             if (nav != null && !launcherPicker) {
                 call("media", "{\"op\":\"playing\"}", reply -> {
                     String listed = getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "");
-                    playingCount = PlayingCount.of(reply.optJSONArray("devices"), listed);
+                    java.util.List<String> ids = PlayingCount.ids(reply.optJSONArray("devices"), listed);
+                    playingCount = ids.size();
                     if (nav != null) nav.badge(HomeSections.DEVICES, playingCount, "playing");
+                    if (!ids.equals(playingIds)) { playingIds = ids; fillPlaying(); }
                 }, failure -> { /* the badge keeps its last count */ });
             }
             timer.postDelayed(this, PLAYING_POLL_MS);
@@ -3026,7 +3049,9 @@ public class PhoneHomeActivity extends Activity {
         @Override public void run() {
             timer.removeCallbacks(this);
             if (devicesView != null && devicesView.isShown()) {
-                for (String id : new java.util.ArrayList<>(deviceTiles.keySet())) askLive(id);
+                java.util.Set<String> asked = new java.util.LinkedHashSet<>(deviceTiles.keySet());
+                asked.addAll(playingTiles.keySet());
+                for (String id : asked) askLive(id);
                 if (devicesTabs != null && devicesTabs.current() == PANE_OTHER) refreshOther();
                 if (devicesTabs != null && devicesTabs.current() == PANE_SPEAKERS) refreshIntake();
             }
@@ -3042,6 +3067,8 @@ public class PhoneHomeActivity extends Activity {
             liveStates.put(id, reply);
             PlayerCard tile = deviceTiles.get(id);
             if (tile != null) tile.show(reply);
+            PlayerCard playingTile = playingTiles.get(id);
+            if (playingTile != null) playingTile.show(reply);
         }, failure -> { /* the tile keeps its last line */ });
     }
 
@@ -3056,14 +3083,43 @@ public class PhoneHomeActivity extends Activity {
             ("speaker".equals(sc.optString("type")) ? speakers : screens).add(sc);
         }
         deviceTiles.clear();
-        drawPlayers(screensBox, screens, remote, "No screens");
-        drawPlayers(speakersBox, speakers, remote, "No speakers");
+        drawPlayers(screensBox, screens, remote, "No screens", deviceTiles);
+        drawPlayers(speakersBox, speakers, remote, "No speakers", deviceTiles);
+        fillPlaying();
         for (String id : deviceTiles.keySet()) if (!liveStates.containsKey(id)) askLive(id);
         timer.removeCallbacks(livePoll);
         timer.postDelayed(livePoll, LIVE_POLL_MS);
     }
 
-    private void drawPlayers(LinearLayout into, java.util.List<JSONObject> players, Intent remote, String none) {
+    /**
+     * The Playing pane: the players playing now (playingIds) as the Screens and Speakers tiles draw them, what
+     * each plays on its tile and a tap to control it; "Nothing is playing" when none.
+     */
+    private void fillPlaying() {
+        if (playingBox == null) return;
+        playingTiles.clear();
+        playingBox.removeAllViews();
+        if (devicesRemote == null) return;
+        java.util.Map<String, JSONObject> byId = new java.util.HashMap<>();
+        try {
+            org.json.JSONArray items = new org.json.JSONArray(getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "[]"));
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject sc = items.optJSONObject(i);
+                if (sc != null && !sc.optString("id").isEmpty()) byId.put(sc.optString("id"), sc);
+            }
+        } catch (Exception unreadable) { /* drawn by id alone */ }
+        java.util.List<JSONObject> now = new java.util.ArrayList<>();
+        for (String id : playingIds) {
+            JSONObject sc = byId.get(id);
+            if (sc == null) { try { sc = new JSONObject().put("id", id).put("name", id); } catch (org.json.JSONException e) { continue; } }
+            now.add(sc);
+        }
+        drawPlayers(playingBox, now, devicesRemote, "Nothing is playing on a screen or speaker.", playingTiles);
+        for (String id : playingTiles.keySet()) askLive(id);
+    }
+
+    private void drawPlayers(LinearLayout into, java.util.List<JSONObject> players, Intent remote, String none,
+                             java.util.Map<String, PlayerCard> tilesById) {
         into.removeAllViews();
         if (players.isEmpty()) { into.addView(label(none, Type.LABEL, t.inkMuted)); return; }
         AdaptiveGrid tiles = new AdaptiveGrid(this, 148, 4).gutter(Space.S).rowGap(Space.S);
@@ -3073,7 +3129,7 @@ public class PhoneHomeActivity extends Activity {
         for (JSONObject sc : players) {
             String id = sc.optString("id"), name = sc.optString("name", id);
             PlayerCard tile = new PlayerCard(id, name, sc.optString("type"), remote, wakeableOf(sc));
-            deviceTiles.put(id, tile);
+            tilesById.put(id, tile);
             JSONObject known = liveStates.get(id);
             if (known != null) tile.show(known);
             tiles.addItem(tile.root);
