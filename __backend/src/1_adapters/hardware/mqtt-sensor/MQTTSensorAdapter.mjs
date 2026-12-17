@@ -422,12 +422,8 @@ export class MQTTSensorAdapter {
       let data;
       try {
         data = JSON.parse(message.toString());
-      } catch (parseErr) {
-        this.#logger.warn?.('mqtt.message.parseFailed', {
-          topic,
-          error: parseErr.message,
-          rawMessage: message.toString().substring(0, 100)
-        });
+      } catch {
+        this.#logger.warn?.('mqtt.message.parseFailed', { topic });
         return;
       }
 

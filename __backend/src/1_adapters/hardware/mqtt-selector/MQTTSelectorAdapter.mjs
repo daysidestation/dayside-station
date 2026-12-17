@@ -216,8 +216,8 @@ export class MQTTSelectorAdapter {
       let data;
       try {
         data = JSON.parse(message.toString());
-      } catch (parseErr) {
-        this.#logger.warn?.('selector.mqtt.parseFailed', { topic, error: parseErr.message });
+      } catch {
+        this.#logger.warn?.('selector.mqtt.parseFailed', { topic });
         return;
       }
       const selection = this.resolveInput(topic, data);

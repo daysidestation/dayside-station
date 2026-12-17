@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MQTTSelectorAdapter } from '#adapters/hardware/mqtt-selector/MQTTSelectorAdapter.mjs';
 
@@ -21,6 +22,20 @@ function makeAdapter() {
 
 describe('MQTTSelectorAdapter', () => {
   beforeEach(() => { vi.clearAllMocks(); });
+
+  it('warns without disclosing malformed selector data or parser text', () => {
+    const client = new EventEmitter();
+    client.end = vi.fn();
+    const adapter = new MQTTSelectorAdapter({ host: 'mqtt' }, {
+      selectors: SELECTORS, logger, connect: () => client,
+    });
+    try {
+      adapter.init();
+      const topic = SELECTORS[0].mqtt_topic;
+      client.emit('message', topic, Buffer.from('PRIVATE-payload'));
+      expect(logger.warn).toHaveBeenLastCalledWith('selector.mqtt.parseFailed', { topic });
+    } finally { adapter.close(); }
+  });
 
   describe('constructor', () => {
     it('does not replay a retained button press on reconnect', () => {

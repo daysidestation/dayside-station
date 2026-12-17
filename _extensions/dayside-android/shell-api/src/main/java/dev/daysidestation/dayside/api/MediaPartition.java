@@ -21,6 +21,12 @@ public final class MediaPartition {
         return true;
     }
 
+    /** Apply the phone's local store policy. Returns true when the partition changes. */
+    public static boolean applyPhoneBinding(boolean required, boolean hasCredential, String owner, long until) {
+        if (hasCredential) return pinPhone(owner, until);
+        return required ? pinPhone("", 0) : unenrolled();
+    }
+
     public static boolean pinPhone(String owner, long until) {
         boolean valid = owner != null && owner.matches("[a-f0-9]{64}") && until > System.currentTimeMillis();
         synchronized (MediaPartition.class) {

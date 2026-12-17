@@ -27,8 +27,16 @@ public final class DrivingRadioSettings {
     private static final String RADIO = "driving_radio.";
     public static final int DEFAULT = 0;
     private final SharedPreferences prefs;
+    private final MediaHistory history;
+    private final SharedPreferences resume;
 
     public DrivingRadioSettings(Context context) {
+        this(context, new MediaHistory());
+    }
+
+    public DrivingRadioSettings(Context context, MediaHistory history) {
+        this.history = history;
+        resume = history.resume(context);
         prefs = context.getSharedPreferences(PLAYLIST_PREFS, Context.MODE_PRIVATE);
     }
 
@@ -97,24 +105,25 @@ public final class DrivingRadioSettings {
     public void rememberLast(String id, String title, String subtitle, String art, boolean longForm, boolean video) {
         if (id == null || id.isEmpty()) return;
         // A shared video is ephemeral: it is never what "played last" offers to resume.
-        if (EphemeralIds.isShare(id)) return;
-        prefs.edit().putString(LAST_ID, id).putString(LAST_TITLE, title == null ? "" : title)
+        if (!history.current() || EphemeralIds.isShare(id)) return;
+        resume.edit().putString(LAST_ID, id).putString(LAST_TITLE, title == null ? "" : title)
                 .putString(LAST_SUBTITLE, subtitle == null ? "" : subtitle)
                 .putString(LAST_ART, art == null ? "" : art).putBoolean(LAST_LONG, longForm).putBoolean(LAST_VIDEO, video).apply();
     }
 
-    /** Whether the last item played was long (a book, a talk). */
     /** Whether the last item played was a video (its resume tile shows a video glyph, not a blank). */
-    public boolean lastWasVideo() { return prefs.getBoolean(LAST_VIDEO, false); }
+    public boolean lastWasVideo() { return history.current() && resume.getBoolean(LAST_VIDEO, false); }
 
-    public boolean lastWasLong() { return prefs.getBoolean(LAST_LONG, false); }
+    /** Whether the last item played was long (a book, a talk). */
+    public boolean lastWasLong() { return history.current() && resume.getBoolean(LAST_LONG, false); }
 
     /** {id, title, subtitle, art}, or null when nothing has played. */
     public String[] last() {
-        String id = prefs.getString(LAST_ID, "");
+        if (!history.current()) return null;
+        String id = resume.getString(LAST_ID, "");
         if (id.isEmpty()) return null;
-        return new String[]{id, prefs.getString(LAST_TITLE, ""), prefs.getString(LAST_SUBTITLE, ""),
-                prefs.getString(LAST_ART, "")};
+        return new String[]{id, resume.getString(LAST_TITLE, ""), resume.getString(LAST_SUBTITLE, ""),
+                resume.getString(LAST_ART, "")};
     }
 
     /**

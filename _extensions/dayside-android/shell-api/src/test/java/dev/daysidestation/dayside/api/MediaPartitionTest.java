@@ -1,5 +1,12 @@
 package dev.daysidestation.dayside.api;
 
+import static dev.daysidestation.dayside.api.MediaPartition.active;
+import static dev.daysidestation.dayside.api.MediaPartition.applyPhoneBinding;
+import static dev.daysidestation.dayside.api.MediaPartition.dispatch;
+import static dev.daysidestation.dayside.api.MediaPartition.generation;
+import static dev.daysidestation.dayside.api.MediaPartition.matches;
+import static dev.daysidestation.dayside.api.MediaPartition.suffix;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -7,7 +14,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import org.junit.Test;
 
-/** An unpaired phone keeps the one shared store and stays able to send; a paired one is its owner's, by lease. */
+/** An unpaired legacy phone keeps the one shared store and stays able to send; a paired one is its owner's, by lease. */
 public class MediaPartitionTest {
     private static final String OWNER = "ab".repeat(32);
 
@@ -30,5 +37,40 @@ public class MediaPartitionTest {
         assertTrue("a credential forgotten: back to the shared store", MediaPartition.unenrolled());
         assertTrue(MediaPartition.active());
         assertFalse(MediaPartition.matches(OWNER));
+    }
+
+    @Test public void missingCredentialUsesSharedOnlyForLegacy() {
+        applyPhoneBinding(false, false, "", 0);
+        assertTrue(active());
+        assertEquals("", suffix());
+        long previous = generation();
+        applyPhoneBinding(true, false, OWNER, Long.MAX_VALUE);
+        assertFalse(active());
+        assertFalse(dispatch(previous, () -> { throw new AssertionError(); }));
+        applyPhoneBinding(true, false, "", 0);
+        assertFalse(active());
+    }
+    @Test public void brokenLeaseNeverFallsThroughToLegacy() {
+        for (boolean required : new boolean[]{false, true}) {
+            applyPhoneBinding(required, true, OWNER, 0);
+            assertFalse(active());
+            applyPhoneBinding(required, true, "bad", Long.MAX_VALUE);
+            assertFalse(active());
+        }
+    }
+    @Test public void rotationKeepsWorkersButRebindAndForgetStopThem() {
+        applyPhoneBinding(true, true, OWNER, Long.MAX_VALUE - 1);
+        long first = generation();
+        assertFalse(applyPhoneBinding(true, true, OWNER, Long.MAX_VALUE));
+        assertEquals(first, generation());
+        assertEquals("_" + OWNER, suffix());
+        String other = "cd".repeat(32);
+        applyPhoneBinding(true, true, other, Long.MAX_VALUE);
+        assertTrue(matches(other));
+        assertFalse(dispatch(first, () -> { throw new AssertionError(); }));
+        long second = generation();
+        applyPhoneBinding(true, false, "", 0);
+        assertFalse(active());
+        assertFalse(dispatch(second, () -> { throw new AssertionError(); }));
     }
 }
