@@ -1,0 +1,55 @@
+/* Standard sound-change toast. Opaque, fixed in a corner, no animation. */
+.mix-toast {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-width: 420px;
+  padding: 22px 30px;
+  border-radius: 14px;
+  background: #14171c;
+  border: 2px solid #2e3440;
+  color: #f3f5f8;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  pointer-events: none;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.mix-toast--top-right { top: 32px; right: 32px; }
+.mix-toast--top-left { top: 32px; left: 32px; }
+.mix-toast--bottom-right { bottom: 32px; right: 32px; }
+.mix-toast--bottom-left { bottom: 32px; left: 32px; }
+
+.mix-toast__icon { flex: none; color: #5cc8ff; }
+.mix-toast.is-muted .mix-toast__icon { color: #ff6b6b; }
+
+.mix-toast__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mix-toast__text {
+  font-size: 36px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mix-toast__bar {
+  display: flex;
+  gap: 4px;
+}
+
+.mix-toast__segment {
+  width: 14px;
+  height: 20px;
+  border-radius: 2px;
+  background: #343b47;
+}
+
+.mix-toast__segment.is-on { background: #5cc8ff; }

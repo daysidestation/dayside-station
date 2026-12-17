@@ -9,3 +9,8 @@ export { playCue } from './runtime/playCue.js';
 export { getChannelGain, getMixStore } from './runtime/mixStore.js';
 export { handleMixConfig } from './runtime/mixCommandHandler.js';
 export { mediaElementSink, webAudioSink, midiCc7Sink } from './runtime/sinks.js';
+export { VolumeChangeToast } from './ux/VolumeChangeToast.jsx';
+export { ChannelMixerPanel } from './ux/ChannelMixerPanel.jsx';
+export { ChannelRow } from './ux/ChannelRow.jsx';
+export { ChannelIcon } from './ux/channelIcons.jsx';
+export { mixPanelKeyAction } from './ux/mixKeymap.js';

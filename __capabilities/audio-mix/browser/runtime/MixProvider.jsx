@@ -32,6 +32,7 @@ import { getMixStore } from './mixStore.js';
 import { mixCacheKey, readMixCache, writeMixCache } from './mixCache.js';
 import { registerMixController } from './mixCommandHandler.js';
 import { getMixLogger } from './mixLog.js';
+import { VolumeChangeToast } from '../ux/VolumeChangeToast.jsx';
 
 const MixContext = createContext(null);
 
@@ -274,8 +275,12 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, chi
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
   const value = useMemo(() => ({ view, declaration, apply: sync.apply, deviceId: deviceId ?? null, app }), [view, declaration, sync, deviceId, app]);
 
-  void toast; // the standard toast is rendered here from Task 8
-  return <MixContext.Provider value={value}>{children}</MixContext.Provider>;
+  return (
+    <MixContext.Provider value={value}>
+      {children}
+      {toast === false ? null : <VolumeChangeToast corner={toast?.corner ?? 'top-right'} />}
+    </MixContext.Provider>
+  );
 }
 
 /**
