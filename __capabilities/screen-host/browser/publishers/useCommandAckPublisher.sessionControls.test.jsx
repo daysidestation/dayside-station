@@ -64,4 +64,14 @@ describe('useCommandAckPublisher — session controls', () => {
     expect(acks()).toHaveLength(1);
     expect(acks()[0]).toMatchObject({ ok: false, commandId: 'm2:adopt', code: 'PLAYBACK_OWNER_UNAVAILABLE' });
   });
+  it('acks a mix change by its outcome, carrying what was applied (a valid ack)', () => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'screen-a', actionBus: bus }));
+    act(() => bus.emit('media:config-set', { setting: 'mix', value: { channel: 'music', step: 1 }, commandId: 'mx1' }));
+    expect(acks()).toHaveLength(0);
+    const appliedAs = { channel: 'music', level: 65, muted: false, revision: 4 };
+    act(() => bus.emit('media:session-control-applied', { commandId: 'mx1', appliedAs }));
+    expect(acks()).toHaveLength(1);
+    expect(acks()[0]).toMatchObject({ ok: true, commandId: 'mx1', appliedAs });
+    expect(validateCommandAck(acks()[0]).valid).toBe(true);
+  });
 });

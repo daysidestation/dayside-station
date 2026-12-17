@@ -18,6 +18,7 @@ import AppContainer from '../../../modules/AppContainer/AppContainer.jsx';
 import { getApp } from '../../../lib/appRegistry.js';
 import { getWidgetRegistry } from "../../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenVolume } from '../../../lib/volume/ScreenVolumeContext.js';
+import { handleMixConfig } from "../../../../../__capabilities/audio-mix/browser/public.js";
 import getLogger from '../../../lib/logging/Logger.js';
 import { dispatchCyclePlaybackRate } from "../../../../../__capabilities/screen-host/browser/actions.mjs";
 import { getActionBus, deliverPress, unwindToRoot, pollForChange } from "../../../../../__capabilities/screen-host/browser/input.mjs";
@@ -58,7 +59,7 @@ function logger() {
  *   media:play      - Opens Player with a single content item
  *   media:queue     - Opens Player with a queued content item
  *   media:queue-op  - Queue ops (play-now mounts Player; reorder/clear/remove via item actions; others refused QUEUE_OP_UNSUPPORTED)
- *   media:config-set - Remote shuffle/repeat/volume applied by the playback owner
+ *   media:config-set - Remote shuffle/repeat (playback owner); volume/mix (the audio mix)
  *   media:playback  - Play/pause, prev, next, fwd, rew on active media
  *   media:rate      - Cycle playback speed (1x → 1.5x → 2x)
  *   display:volume  - Volume up/down/mute via API
@@ -494,7 +495,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     const fail = (code, error) => getActionBus().emit('command-handler-error', { commandId, code, error });
     // A player's own fullscreen is an app's (the garage player's); a screen has none, so it says so at once.
     if (setting === 'fullscreen') return fail('UNSUPPORTED', 'This screen has no fullscreen of its own');
-    if (!['shuffle', 'repeat', 'volume', 'playbackRate', 'fit', 'shader'].includes(setting)) return;
+    if (!['shuffle', 'repeat', 'volume', 'mix', 'playbackRate', 'fit', 'shader'].includes(setting)) return;
     if (setting === 'shader') {
       // The foreground Player's shader: it validates the name and acks by its outcome.
       // Before 2026-12-17 this reached only the dimming overlay below, so a remote
@@ -519,13 +520,27 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     if (setting === 'repeat' && !['off', 'one', 'all'].includes(value)) return fail('INVALID_VALUE', 'repeat requires off|one|all');
     if (setting === 'volume' && !Number.isFinite(Number(value))) return fail('INVALID_VALUE', 'volume requires a number');
     if (setting === 'playbackRate' && !(Number.isFinite(value) && value > 0)) return fail('INVALID_VALUE', 'playbackRate requires a positive number');
-    if (setting === 'volume') {
-      // A remote's volume is the screen's master, the same dial as the keypad and the toast.
-      // It works with nothing playing and never touches the player's own level or the OS mixer.
-      const master = Math.max(0, Math.min(100, Number(value))) / 100;
-      setMasterVolume(master);
-      logger().info('media.config-set.master-volume', { value, master });
-      getActionBus().emit('media:session-control-applied', { commandId });
+    if (setting === 'volume' || setting === 'mix') {
+      // The screen's sound mix (spec §6b): a `mix` moves one channel, a legacy `volume`
+      // is Master. It works with nothing playing and never touches the player's own
+      // level or the OS mixer. Acked by its outcome; a refusal carries its code. With
+      // no mix mounted the answer is UNSUPPORTED and a legacy volume keeps the old dial.
+      void handleMixConfig({ setting, value, commandId }).then((res) => {
+        if (res.ok) {
+          logger().info('media.config-set.mix', { setting, value, appliedAs: res.appliedAs });
+          getActionBus().emit('media:session-control-applied', { commandId, appliedAs: res.appliedAs });
+          return;
+        }
+        if (setting === 'volume' && res.code === 'UNSUPPORTED') {
+          const master = Math.max(0, Math.min(100, Number(value))) / 100;
+          setMasterVolume(master);
+          logger().info('media.config-set.master-volume', { value, master });
+          getActionBus().emit('media:session-control-applied', { commandId });
+          return;
+        }
+        logger().info('media.config-set.mix-refused', { setting, value, code: res.code });
+        fail(res.code, res.error);
+      }).catch((error) => fail('INVALID_VALUE', error?.message));
       return;
     }
     const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });

@@ -366,7 +366,11 @@ export function validateCommandAck(ack) {
     errors.push('appliedAt: must be ISO string when present');
   }
   // `brief`: a play shown briefly over the programme (RQ-PLAY-11, playerFeatures.mjs).
-  if (ack.appliedAs !== undefined && !isQueueOp(ack.appliedAs) && ack.appliedAs !== 'brief') errors.push('appliedAs: must be a queue op or "brief" when present');
+  // A mix change answers the channel it moved: `{ channel, level, muted, revision }` (audio mix, spec §6b).
+  const isMixApplied = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && isStr(v.channel);
+  if (ack.appliedAs !== undefined && !isQueueOp(ack.appliedAs) && ack.appliedAs !== 'brief' && !isMixApplied(ack.appliedAs)) {
+    errors.push('appliedAs: must be a queue op, "brief" or a mix change when present');
+  }
   if (ack.requestedOp !== undefined && !isQueueOp(ack.requestedOp)) errors.push('requestedOp: must be a queue op when present');
   if (ack.handoff !== undefined) {
     const checked = validateHandoffResult(ack.handoff);

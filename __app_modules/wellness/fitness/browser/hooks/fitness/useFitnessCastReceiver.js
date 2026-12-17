@@ -9,6 +9,7 @@ import { getActionBus } from '../../../../../../__capabilities/screen-host/brows
 import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
+import { handleMixConfig } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 
 let _logger;
 function logger() {
@@ -71,7 +72,7 @@ export function interpretCastCommand(msg, deviceId) {
     return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take "${params.action}"` } };
   }
   if (command === 'config') {
-    if (params.setting === 'volume' || params.setting === 'fit' || params.setting === 'fullscreen') {
+    if (['volume', 'mix', 'fit', 'fullscreen'].includes(params.setting)) {
       return { config: { setting: params.setting, value: params.value } };
     }
     return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take the "${params.setting}" setting` } };
@@ -128,7 +129,8 @@ export function interpretCastCommand(msg, deviceId) {
  *   - takes the D-pad on the open video through FitnessPlayer's own controls
  *     (registerPlaybackTarget, the ones a Bluetooth remote's buttons use), and
  *     refuses it at once when no video is up,
- *   - takes the screen's volume and fit,
+ *   - takes the screen's sound (`mix`, and the legacy single `volume` as
+ *     Master) through the audio mix, with or without a video, and its fit,
  *   - shows the move card while an item arrives or leaves (see moveProgress.js).
  * "Now playing" is confirmed by the existing DeviceStatePublisher +
  * FitnessPlayer's usePlayerSessionBinding.
@@ -266,8 +268,25 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
           else ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `The garage player did not change its layout (${String(result)})` });
           return;
         }
-        const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });
-        ack(commandId, dispatched ? { ok: true } : NOTHING_PLAYING);
+        if (setting === 'mix' || setting === 'volume') {
+          // The screen's sound mix answers (spec §6b): screen-scoped, so it needs no video.
+          // Until the app mounts the mix it answers UNSUPPORTED, and a legacy volume
+          // keeps its old path to the Player.
+          void handleMixConfig({ setting, value, commandId }).then((res) => {
+            if (res.ok) { ack(commandId, { ok: true, appliedAs: res.appliedAs }); return; }
+            if (setting === 'volume' && res.code === 'UNSUPPORTED') {
+              const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });
+              ack(commandId, dispatched ? { ok: true } : NOTHING_PLAYING);
+              return;
+            }
+            logger().info('fitness.cast.mix_refused', { commandId, setting, code: res.code });
+            ack(commandId, { ok: false, code: res.code, error: res.error });
+          }).catch((err) => {
+            ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
+          });
+          return;
+        }
+        ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `This screen does not take the "${setting}" setting` });
       }
     };
 

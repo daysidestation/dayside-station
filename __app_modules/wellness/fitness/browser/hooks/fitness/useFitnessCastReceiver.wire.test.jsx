@@ -7,7 +7,8 @@
  * on homeline only passed them while every seek, play and volume from the
  * phone timed out (5 s, 502).
  */
-import { renderHook } from '@testing-library/react';
+import React from 'react';
+import { renderHook, render, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../../../../../frontend/src/lib/logging/Logger.js', () => {
@@ -22,6 +23,9 @@ import { getPlayerQueueOpRegistry, __resetPlayerQueueOpRegistryForTests } from '
 import { registerPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { offerPlaybackFullscreen, resetPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/player/lib/playbackFullscreen.js';
 import { useFitnessCastReceiver } from './useFitnessCastReceiver.js';
+import { MixProvider } from '../../../../../../__capabilities/audio-mix/browser/public.js';
+import { __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { normalizeMixDeclaration } from '@shared-contracts/audio-mix/assetMap.mjs';
 
 const DEVICE = 'garage-tv';
 
@@ -55,12 +59,61 @@ describe('useFitnessCastReceiver on the wire', () => {
     unmount();
   });
 
-  it('runs a volume command published on screen:<id> and acks it', () => {
+  it('runs a volume command published on screen:<id> and acks it (no mix mounted: the Player takes it)', async () => {
     const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
     wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'config', commandId: 'c-vol', params: { setting: 'volume', value: 40 } }));
+    await waitFor(() => expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'c-vol', ok: true })]));
     expect(ops).toEqual([expect.objectContaining({ op: 'set-config', setting: 'volume', value: 40 })]);
-    expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'c-vol', ok: true })]);
     unmount();
+  });
+
+  describe('the audio mix (config mix)', () => {
+    const MIX_DEVICE = 'screen-a';
+    const DECL = normalizeMixDeclaration({ channels: ['video', 'music', 'effects'], defaultChannel: 'effects' });
+    const mixWire = (commandId, setting, value) => ({
+      timestamp: Date.now(),
+      ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'config', commandId, params: { setting, value } }),
+      topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
+    });
+    beforeEach(() => { __resetMixStoreForTests(); window.localStorage.clear(); });
+
+    it('steps a channel with no video playing and acks what it applied', async () => {
+      unregister(); unregister = null; // no Player at all
+      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay: vi.fn() }));
+      await act(async () => { wsService._dispatch(mixWire('m-1', 'mix', { channel: 'music', step: 1 })); });
+      await waitFor(() => expect(acks(send)).toHaveLength(1));
+      const [out] = acks(send);
+      expect(out).toMatchObject({ commandId: 'm-1', ok: true, appliedAs: { channel: 'music', level: 65, muted: false } });
+      expect(out.code).toBeUndefined();
+      unmount(); mix.unmount();
+    });
+
+    it('answers UNSUPPORTED for mix when no mix is mounted, never PLAYBACK_OWNER_UNAVAILABLE', async () => {
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(mixWire('m-2', 'mix', { channel: 'music', step: 1 }));
+      await waitFor(() => expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'm-2', ok: false, code: 'UNSUPPORTED' })]));
+      expect(ops).toEqual([]);
+      unmount();
+    });
+
+    it('a legacy volume goes to the mix as Master when one is mounted, not to the Player', async () => {
+      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay: vi.fn() }));
+      await act(async () => { wsService._dispatch(mixWire('m-3', 'volume', 42)); });
+      await waitFor(() => expect(acks(send)).toHaveLength(1));
+      expect(acks(send)[0]).toMatchObject({ commandId: 'm-3', ok: true, appliedAs: { channel: 'master', level: 40 } });
+      expect(ops).toEqual([]);
+      unmount(); mix.unmount();
+    });
+
+    it('passes a refusal through with its code', async () => {
+      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay: vi.fn() }));
+      await act(async () => { wsService._dispatch(mixWire('m-4', 'mix', { channel: 'voice', step: 1 })); });
+      await waitFor(() => expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'm-4', ok: false, code: 'CHANNEL_NOT_DECLARED' })]));
+      unmount(); mix.unmount();
+    });
   });
 
   it('refuses an unsupported command from screen:<id> at once instead of letting it time out', () => {

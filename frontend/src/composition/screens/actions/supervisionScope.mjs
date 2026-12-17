@@ -1,8 +1,8 @@
 /** Scope integrity only; authoritative eligibility remains on the server. */
 export function screenActionActivity(action,payload={},ownerSnapshot=null){
   if(['escape','home','display:volume','display:shader','display:sleep','media:seek-abs','media:seek-rel','media:go-live','media:rate'].includes(action))return null;
-  // A remote shader / volume is the same display setting as display:shader / display:volume.
-  if(action==='media:config-set' && ['shader','volume'].includes(payload.setting))return null;
+  // A remote shader / volume / mix is the same display setting as display:shader / display:volume.
+  if(action==='media:config-set' && ['shader','volume','mix'].includes(payload.setting))return null;
   if(action==='media:playback' && payload.command?.toLowerCase()==='stop')return null;
   // Transport retains the current visit. Derive its scope from the canonical
   // owner snapshot at dispatch, never from a caller-supplied selected item.
