@@ -117,8 +117,6 @@ public final class BrowseActivity extends Activity {
     private static final int ROW_COVER_DP = 56;
     /** A list of covered rows: as many columns as fit at 320 dp (one on a phone), at most three (the home's list grid). */
     private static final int ROW_MIN_DP = 320, ROW_MAX_COLUMNS = 3;
-    /** A text shelf's row (a volume or a book: a short name and "15 books"): two fit across a phone. */
-    private static final int TEXT_ROW_MIN_DP = 160;
     private static final long WAIT_MS = 12_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -956,7 +954,11 @@ public final class BrowseActivity extends Activity {
     /** A scripture book of the text library: its chapters are a number grid (ChapterGrid), not rows. */
     private boolean textBook() { return "level".equals(mode) && ChapterGrid.isTextBook(parent, kind); }
 
-    /** A text library level above the chapters (a canon's volumes, a volume's books): rows in two columns on a phone. */
+    /**
+     * A text library level above the chapters (a canon's volumes, a volume's books): it takes a browse level's shape
+     * (LevelShape), so volumes with their own covers are a cover grid and books are two columns of names (owner,
+     * 2026-12-16), not one long column of rows.
+     */
     private boolean textShelfOfBooks() {
         return "level".equals(mode) && ChapterGrid.isTextShelf(parent, kind) && !(detail() && isPartPage(kind));
     }
@@ -1138,12 +1140,6 @@ public final class BrowseActivity extends Activity {
             // A scripture book's chapters: as many 56 dp cells as fit across, numbers only (readalong spec 8.2).
             results = new AdaptiveGrid(this, ChapterGrid.CELL_DP, 64).gutter(Space.S).rowGap(Space.S);
             resultsLp.topMargin = dp(Space.S);
-        } else if (textShelfOfBooks()) {
-            // A text collection's volumes or a volume's books (Scripture → Book of Mormon): short names, so two
-            // across on a phone (owner, 2026-12-16), three or four on a wide screen.
-            results = new AdaptiveGrid(this, TEXT_ROW_MIN_DP, ROW_MAX_COLUMNS + 1).rowGap(0);
-            resultsLp.setMarginStart(-dp(ListItem.FLAT_INSET_DP));
-            resultsLp.setMarginEnd(-dp(ListItem.FLAT_INSET_DP));
         } else {
             results = new AdaptiveGrid(this, ROW_MIN_DP, detail() && isPartPage(kind) ? 1 : ROW_MAX_COLUMNS).rowGap(0);
             resultsLp.setMarginStart(-dp(ListItem.FLAT_INSET_DP));
@@ -2148,7 +2144,7 @@ public final class BrowseActivity extends Activity {
      * of text, in the page's margins; plain rows (into the margins) otherwise. A change of shape draws every row again.
      */
     private void applyShape() {
-        if (!browseLevel() || textBook()) return;
+        if (!(browseLevel() || textShelfOfBooks()) || textBook()) return;
         String albumArt = LevelShape.albumArt(rows);
         if (albumArt != null && !video()) {
             // Playable rows that all share one picture are an album: its cover once in the header, its list under it.
