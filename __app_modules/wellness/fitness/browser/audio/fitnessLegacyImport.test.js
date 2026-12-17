@@ -63,12 +63,39 @@ describe('fitnessLegacyImport', () => {
     });
   });
 
-  it('the global video level and non-content keys import nothing (the channel default stands)', () => {
+  it('the global video level becomes the Video channel level, heard as level squared (the old amplifier) through the plex:* trim', () => {
+    // 0.6 was the old default: 0.36 heard, which Video 90 with the -4.9 dB plex:* trim reproduces.
+    expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.6) })).channels)
+      .toEqual({ video: { level: 90 } });
+    // 0.1 → 0.01 heard → -35.1 dB on the channel → level 10 (snapped to the step).
+    expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.1) })).channels)
+      .toEqual({ video: { level: 10 } });
+    // A muted global level carries its mute.
+    expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.6, 1, { muted: true }) })).channels)
+      .toEqual({ video: { level: 90, muted: true } });
+  });
+
+  it('dance music imports as a playlist trim and ambience video sound as an ambience_video trim, both against 0.6', () => {
     const out = fitnessLegacyImport(fakeStorage({
-      'volume:fitness:fitness:global:video': entry(0.1),
-      'volume:global': entry(0.4),
-      'volume:fitness:fitness-dance:pl-2:playlist': entry(0.2),
+      'volume:fitness:fitness-dance:pl-2:playlist': entry(0.3),
+      'volume:fitness:fitness-ambience-video:video-55:video': entry(0.6),
       'volume:fitness:fitness-ambience-video:video:video': entry(0.2),
+      'volume:fitness:fitness-dance:global:playlist': entry(0.2),
+    }));
+    expect(out).toEqual({ channels: {}, contentTrims: { 'playlist:pl-2': -6, 'ambience_video:55': 0 } });
+  });
+
+  it('a playlist level from the music player wins over the same playlist from the dance player', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:fitness-dance:pl-4:playlist': entry(0.3),
+      'volume:fitness:fitness-music:pl-4:playlist': entry(0.6),
+    }));
+    expect(out.contentTrims['playlist:pl-4']).toBe(0);
+  });
+
+  it('non-content keys import nothing', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:global': entry(0.4),
       'screen-volume-x': { master: 0.4 },
       'volume:fitness:fitness-music:pl-3:playlist': 'not json',
     }));

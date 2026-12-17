@@ -8,6 +8,8 @@
 import React from 'react';
 import { CHANNEL_LABELS } from '../../../../shared/contracts/audio-mix/channels.mjs';
 import { ChannelIcon, MinusIcon, PlusIcon, LockIcon } from './channelIcons.jsx';
+// The row carries its own styles: a game's sound sheet draws it outside the panel.
+import './ChannelMixerPanel.css';
 
 export const LEVEL_BUTTONS = Object.freeze(Array.from({ length: 20 }, (_, i) => (i + 1) * 5));
 

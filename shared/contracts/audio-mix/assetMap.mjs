@@ -95,16 +95,32 @@ export function normalizeMixDeclaration(raw, appDefault = { channels: [], assets
     }
   }
 
-  // Merge key by key. A config entry for an id replaces the app's entry for
-  // that id in either list, so config can move an asset onto or off the
-  // safety list without tripping the "both lists" check.
+  // Merge key by key. A config entry for an id in the other list replaces
+  // the app's entry (config can move an asset onto or off the safety list
+  // without tripping the "both lists" check); within one list it merges field
+  // by field over the app's entry, so config naming only a channel keeps the
+  // app's trim and duck.
   const cfgAssets = isObj(cfg.assets) ? cfg.assets : {};
   const cfgSafety = isObj(cfg.safety) ? cfg.safety : {};
   const appAssets = isObj(app.assets) ? app.assets : {};
   const appSafety = isObj(app.safety) ? app.safety : {};
   const without = (obj, drop) => Object.fromEntries(Object.entries(obj).filter(([k]) => !(k in drop)));
-  const mergedAssets = { ...without(appAssets, cfgSafety), ...cfgAssets };
-  const mergedSafety = { ...without(appSafety, cfgAssets), ...cfgSafety };
+  const TRIM_KEYS = ['trim', 'trimDb'];
+  const fieldMerge = (base, over) => {
+    const out = {};
+    for (const [id, entry] of Object.entries(over)) {
+      const under = base[id];
+      if (!isObj(entry) || !isObj(under)) { out[id] = entry; continue; }
+      // Either spelling of a trim in config replaces both spellings below it.
+      const kept = TRIM_KEYS.some((k) => k in entry)
+        ? Object.fromEntries(Object.entries(under).filter(([k]) => !TRIM_KEYS.includes(k)))
+        : under;
+      out[id] = { ...kept, ...entry };
+    }
+    return out;
+  };
+  const mergedAssets = { ...without(appAssets, cfgSafety), ...fieldMerge(appAssets, cfgAssets) };
+  const mergedSafety = { ...without(appSafety, cfgAssets), ...fieldMerge(appSafety, cfgSafety) };
 
   const safety = {};
   for (const [id, entry] of Object.entries(mergedSafety)) {

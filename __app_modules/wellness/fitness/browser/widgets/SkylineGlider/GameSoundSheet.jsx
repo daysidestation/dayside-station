@@ -1,21 +1,24 @@
 import React from 'react';
 import { PixelIcon } from './SkylinePixelIcons.jsx';
-import { TouchVolumeButtons } from '../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx';
+import { ChannelRow } from '../../../../../../__capabilities/audio-mix/browser/public.js';
+
+const STEP = 5;
+const clampLevel = (v) => Math.max(0, Math.min(100, v));
 
 /**
- * The body of a fitness game's Sound sheet: a readout, the house touch volume
- * strip (11 keys, 0 = off -- never a slider on the garage touch screen) and a
- * mute key. Shared by Skyline Glider and Skyline Invaders; each game frames it
- * in its own window and styles it under its own `classPrefix`
- * (`<prefix>__readout`, `<prefix>__volume`, `<prefix>__mute`).
+ * The body of a fitness game's Sound sheet: a readout and the screen mixer's
+ * own Games row (the same level buttons, steps and mute as the Sound panel:
+ * one sound UI, never a slider). Shared by Skyline Glider and Skyline
+ * Invaders; each game frames it in its own window and styles the readout
+ * under its own `classPrefix` (`<prefix>__readout`, `<prefix>__volume`).
  *
- * The level is the useGameVolume() button level (0..100); `onLevel` gets the
- * level a key was tapped for. `showMute={false}` leaves the mute key to a game
- * that draws it among its own actions.
+ * The level is the useGameVolume() level (the Games channel, 0..100);
+ * `onLevel` gets the level a button or step asked for, `onToggleMute` the
+ * row's mute.
  */
 export default function GameSoundSheet({
   level, muted, onLevel, onToggleMute,
-  classPrefix = 'skyline-menus', testIdPrefix = 'skyline-sound', controlId = 'game-volume', showMute = true,
+  classPrefix = 'skyline-menus', testIdPrefix = 'skyline-sound',
 }) {
   const shown = Number.isFinite(level) ? level : 0;
   return <>
@@ -23,8 +26,14 @@ export default function GameSoundSheet({
       <PixelIcon name="sound"/>{muted ? 'Muted' : `Volume ${shown}`}
     </strong>
     <div className={`${classPrefix}__volume`}>
-      <TouchVolumeButtons controlId={controlId} currentLevel={muted ? 0 : shown} onSelect={(next) => onLevel?.(next)}/>
+      <ChannelRow
+        channel="games"
+        level={shown}
+        muted={!!muted}
+        onSet={(next) => onLevel?.(next)}
+        onStep={(dir) => onLevel?.(clampLevel(shown + (dir > 0 ? STEP : -STEP)))}
+        onToggleMute={() => onToggleMute?.()}
+      />
     </div>
-    {showMute && <button type="button" className={`${classPrefix}__mute`} aria-pressed={!!muted} onClick={() => onToggleMute?.()}>{muted ? 'Unmute' : 'Mute'}</button>}
   </>;
 }

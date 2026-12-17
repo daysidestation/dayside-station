@@ -113,6 +113,12 @@ describe('playCue', () => {
     expect(FakeAudio.last.muted).toBe(false);
   });
 
+  it('content selectors carry a content trim onto the cue', () => {
+    getMixStore().setView({ ...getMixStore().getView(), revision: 2, contentTrims: { 'show:1': -6 } });
+    playCue('cue.plain', { src: '/d.mp3', contentSelectors: ['show:1'] });
+    expect(FakeAudio.last.volume).toBeCloseTo(10 ** (-6 / 20), 4);
+  });
+
   it('an abort signal stops the cue and lifts its duck', async () => {
     const ctrl = new AbortController();
     const done = playCue('cue.duck', { src: '/a.mp3', signal: ctrl.signal });

@@ -134,20 +134,37 @@ describe('useFitnessCastReceiver on the wire', () => {
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay }));
       const load = {
         timestamp: Date.now(),
-        // The sender's effective gain, as a percentage: 50 = half (−6 dB).
-        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 50 } }),
+        // The source screen's Master level (the dial `config volume` sets; the
+        // phone reads it off the screen's report): a level, not a gain.
+        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 55 } }),
         topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
       };
       await act(async () => { wsService._dispatch(load); });
       expect(onPlay).toHaveBeenCalledTimes(1);
-      // −6.02 dB on a 40 dB range is level 84.9, snapped to 85.
-      await waitFor(() => expect(getMixStore().getView().channels.video.level).toBe(85));
+      await waitFor(() => expect(getMixStore().getView().channels.video.level).toBe(55));
       const { channels } = getMixStore().getView();
       expect(channels.master.level).toBe(100);
       expect(channels.music.level).toBe(90);
       expect(channels.effects.level).toBe(100);
       expect(getMixStore().lastChange()).toMatchObject({ channel: 'video', origin: 'remote' });
       expect(ops).toEqual([]);
+      unmount(); mix.unmount();
+    });
+
+    it('a move with masterVolume 0 leaves Video as it is', async () => {
+      const mix = render(<MixProvider app="fitness" declaration={DECL} defaults={{ master: 100, video: 90, music: 90, effects: 100 }} toast={false} />);
+      const onPlay = vi.fn();
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay }));
+      const load = {
+        timestamp: Date.now(),
+        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-0', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 0 } }),
+        topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
+      };
+      await act(async () => { wsService._dispatch(load); });
+      expect(onPlay).toHaveBeenCalledTimes(1);
+      await act(async () => {});
+      expect(getMixStore().getView().channels.video.level).toBe(90);
+      expect(getMixStore().lastChange()).toBeNull();
       unmount(); mix.unmount();
     });
 

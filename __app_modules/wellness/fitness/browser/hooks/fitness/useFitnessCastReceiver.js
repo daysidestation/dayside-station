@@ -10,7 +10,7 @@ import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
 import { handleMixConfig } from '../../../../../../__capabilities/audio-mix/browser/public.js';
-import { levelFromGain } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
+import { snapLevel } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
 
 let _logger;
 function logger() {
@@ -99,7 +99,8 @@ export function interpretCastCommand(msg, deviceId) {
     ...(startSeconds != null && startSeconds >= 0 ? { startSeconds } : {}),
     ...(playbackRate != null && playbackRate >= 0.25 && playbackRate <= 4 ? { playbackRate } : {}),
     ...(params.paused === true || params.paused === 'true' || params.paused === '1' ? { paused: true } : {}),
-    ...(masterVolume != null ? { masterVolume: Math.max(0, Math.min(100, masterVolume)) } : {}),
+    // 0 or none carries no level (the screen keeps its own).
+    ...(masterVolume != null && masterVolume > 0 ? { masterVolume: Math.min(100, masterVolume) } : {}),
     ...(isFitMode(params.fit) ? { fit: params.fit } : {}),
   };
   const move = pickMoveParams(params);
@@ -194,10 +195,13 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
           logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
         }
         // The level it was heard at comes over as Video, never as this screen's
-        // Master (server-held, the household's): the sender's effective gain
-        // becomes the Video level, snapped. Cues, music and games are untouched.
-        if (start?.masterVolume != null) {
-          const level = levelFromGain(start.masterVolume / 100);
+        // Master (server-held, the household's). It is the source screen's
+        // Master LEVEL (the dial `config volume` sets, which the phone reads off
+        // the screen's report; ScreenRemote/ScreenCommands.carried), not a
+        // linear gain: it becomes the Video level, snapped. Cues, music and
+        // games are untouched.
+        if (start?.masterVolume != null && start.masterVolume > 0) {
+          const level = snapLevel(start.masterVolume);
           void applyMix(commandId, 'mix', { channel: 'video', level }, { silent: true });
         }
         return;

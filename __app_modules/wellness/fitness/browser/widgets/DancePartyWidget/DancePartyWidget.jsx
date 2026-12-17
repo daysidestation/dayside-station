@@ -181,12 +181,17 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
   }, []);
 
   // The party's sound is the audio mix's: its music on the Music channel
-  // (playlist:<id>), an ambience video's soundtrack on Video (plex:<id>).
+  // (playlist:<id>), an ambience video's soundtrack on Video under its own
+  // id (ambience_video:<id>), so it never takes an episode's plex:* trim.
   // The bindings follow each track's element and are its one volume writer.
   const musicAsset = audioPlaylistId != null ? `playlist:${audioPlaylistId}` : null;
-  usePlayerElementBinding(audioRef, musicAsset, { contentSelectors: musicAsset ? [musicAsset] : [] });
-  const videoAsset = videoAudio && videoPlaylistId != null ? `plex:${videoPlaylistId}` : null;
-  usePlayerElementBinding(videoRef, videoAsset, { contentSelectors: videoAsset ? [videoAsset] : [] });
+  const musicBinding = usePlayerElementBinding(audioRef, musicAsset, { contentSelectors: musicAsset ? [musicAsset] : [] });
+  // Each new element is bound as it mounts and the Player starts at the mixed
+  // gain, so no frame plays above the mix.
+  const audioPlay = useMemo(() => ({ volume: musicBinding.startVolume }), [musicBinding.startVolume]);
+  const videoAsset = videoAudio && videoPlaylistId != null ? `ambience_video:${videoPlaylistId}` : null;
+  const videoBinding = usePlayerElementBinding(videoRef, videoAsset, { contentSelectors: videoAsset ? [videoAsset] : [] });
+  const videoPlay = useMemo(() => (videoAsset ? { volume: videoBinding.startVolume } : undefined), [videoAsset, videoBinding.startVolume]);
 
   // Press the video → fullscreen party: the widget root escapes the app frame
   // (fixed overlay over the fitness sidebar/chrome); press again to restore.
@@ -230,7 +235,7 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
           // Auxiliary: the looping backdrop is decoration, the songs are what was
           // played. A second reporting Player on this screen would make the play
           // ledger open a row on every heartbeat, alternating song and backdrop.
-          <Player auxiliary ref={videoRef} queue={videoQueue} playerType="video" onProgress={handleVideoProgress} onError={handleVideoError} />
+          <Player auxiliary ref={videoRef} queue={videoQueue} play={videoPlay} onMediaRef={videoAsset ? videoBinding.onMediaRef : undefined} playerType="video" onProgress={handleVideoProgress} onError={handleVideoError} />
         ) : (
           <div className="dance-backdrop" aria-hidden="true" />
         )}
@@ -251,6 +256,8 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
           <Player
             ref={audioRef}
             queue={audioQueue}
+            play={audioPlay}
+            onMediaRef={musicBinding.onMediaRef}
             onProgress={handleAudioProgress}
             onError={handleAudioError}
             playerType="audio"

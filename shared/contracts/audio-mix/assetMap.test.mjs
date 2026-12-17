@@ -115,6 +115,16 @@ describe('normalizeMixDeclaration', () => {
     expect(moved.errors).toEqual([]);
   });
 
+  it('a config entry merges field by field over the app entry: a missing trim keeps the code trim, a given one wins', () => {
+    const appDefault = { channels: ['video', 'games'], assets: { 'plex:*': { channel: 'video', trim: -4.9 }, 'game:*': { channel: 'games', trim: 2 } } };
+    const kept = normalizeMixDeclaration({ assets: { 'plex:*': { channel: 'video' } } }, appDefault);
+    expect(kept.assets['plex:*']).toMatchObject({ channel: 'video', trimDb: -4.9 });
+    expect(kept.errors).toEqual([]);
+    const won = normalizeMixDeclaration({ assets: { 'plex:*': { trim: -2 }, 'game:*': { trim: 0 } } }, appDefault);
+    expect(won.assets['plex:*']).toMatchObject({ channel: 'video', trimDb: -2 });
+    expect(won.assets['game:*']).toMatchObject({ channel: 'games', trimDb: 0 });
+  });
+
   it('an empty or missing config is the app default', () => {
     const d = normalizeMixDeclaration(null);
     expect(d).toEqual({ channels: [], defaultChannel: 'master', assets: {}, safety: {}, errors: [], warnings: [] });

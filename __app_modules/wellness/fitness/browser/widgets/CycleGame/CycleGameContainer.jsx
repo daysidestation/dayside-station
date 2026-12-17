@@ -6,7 +6,7 @@ import { CycleRaceController } from "../../lib/cycleGame/CycleRaceController.js"
 import { buildRaceConfigFromCourse, formatClock as fmtClock } from "../../lib/cycleGame/cycleGameLobby.js";
 import { buildRaceRecord, raceOutcomeMeta } from "../../lib/cycleGame/raceRecord.js";
 import { zoneMultiplierFor, zoneColorFor, computeDistanceDelta, resolveWheelCircumferenceM } from "../../lib/cycleGame/distanceModel.js";
-import { playSound } from "../../lib/cycleGame/playSound.js";
+import { playSound, CYCLE_CONTENT_SELECTORS } from "../../lib/cycleGame/playSound.js";
 import { saveRaceRecord } from "../../lib/cycleGame/saveRaceRecord.js";
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { buildHighScores } from "../../lib/cycleGame/highScores.js";
@@ -339,7 +339,7 @@ export default function CycleGameContainer({ onMount } = {}) {
       const base = mediaElementSink(a);
       let last = { gain: 0, opts: {} };
       const sink = { kind: 'cycle-music', apply(gain, opts) { last = { gain, opts }; base.apply(gain * musicLiftRef.current, opts); } };
-      const unbind = bindSource(a, 'game:cycle', { sink });
+      const unbind = bindSource(a, 'game:cycle', { sink, contentSelectors: CYCLE_CONTENT_SELECTORS });
       musicBindingRef.current = { unbind, relift: () => base.apply(last.gain * musicLiftRef.current, last.opts) };
       // Autoplay can defer until a user gesture — benign, logged at debug so a
       // "no music" report can be told apart from a genuine load failure.

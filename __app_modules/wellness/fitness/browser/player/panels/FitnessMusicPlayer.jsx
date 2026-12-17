@@ -205,9 +205,10 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef: _vi
 
   // The music is the audio mix's (Music channel, playlist:<id> with the
   // playlist's content trim). The binding follows each track's element and is
-  // its one volume writer; the Player is handed volume 1.
+  // its one volume writer, binding each new element as the Player mounts it;
+  // the Player starts at the mixed gain so no frame plays above the mix.
   const musicAsset = selectedPlaylistId ? `playlist:${selectedPlaylistId}` : 'playlist:none';
-  usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset] });
+  const musicBinding = usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset] });
   const musicChannel = useAudioChannel('music');
 
   const handlePlayerError = useCallback((err) => {
@@ -235,7 +236,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef: _vi
     shuffle: true
   }), [selectedPlaylistId]);
 
-  const playerPlayProp = useMemo(() => ({ volume: 1 }), []);
+  const playerPlayProp = useMemo(() => ({ volume: musicBinding.startVolume }), [musicBinding.startVolume]);
 
 
   // Clear current track when playlist changes (including switching between playlists)
@@ -671,6 +672,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef: _vi
           key={`${selectedPlaylistId}-${recovery.attempt}`}
           queue={playerQueueProp}
           play={playerPlayProp}
+          onMediaRef={musicBinding.onMediaRef}
           onProgress={handleProgress}
           onError={handlePlayerError}
           mediaLoadTimeoutMs={15_000}

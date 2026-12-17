@@ -27,8 +27,8 @@ import { gainFromLevel, gainFromTrimDb } from '../../../../../../shared/contract
 // The race music plays on the screen's audio mix: Games 60 × the game:cycle
 // trim (−5.2 dB, the old music_volume 0.55), the finale ×(0.70/0.55).
 const RACE_MUSIC = gainFromLevel(60) * gainFromTrimDb(-5.2);
-const setMix = ({ video = 90 } = {}) => getMixStore().setView({
-  deviceId: 's', revision: 1, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: {},
+const setMix = ({ video = 90, contentTrims = {} } = {}) => getMixStore().setView({
+  deviceId: 's', revision: 1, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims,
   channels: { master: { level: 100, muted: false }, video: { level: video, muted: false }, games: { level: 60, muted: false } },
 }, { authoritative: true });
 
@@ -236,6 +236,17 @@ describe('CycleGameContainer — race beats', () => {
     ticksUntil(view, 10);
     expect(racingTrack().volume).toBeCloseTo(RACE_MUSIC, 4);
     expect(logsOf('info', 'cycle_game.audio.volume').at(-1)).toMatchObject({ level: 60 });
+  });
+
+  // The race's imported per-game level lands on game:cycle-game: the music
+  // and the one-shots both take it.
+  it("the race music takes the race's own content trim (game:cycle-game)", async () => {
+    setMix({ contentTrims: { 'game:cycle-game': -6 } });
+    mockCtx = makeCtx({ bike_b: 'user_1' });
+    const view = render(<CycleGameContainer />);
+    await start(view, 'time', 'short');
+    ticksUntil(view, 10);
+    expect(racingTrack().volume).toBeCloseTo(RACE_MUSIC * 10 ** (-6 / 20), 4);
   });
 
   it('a group race has no rival: halfway without a gap, no split toasts, the last minute', () => {

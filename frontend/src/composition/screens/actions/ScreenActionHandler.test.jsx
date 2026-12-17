@@ -432,6 +432,19 @@ describe('ScreenActionHandler', () => {
       unmount(); release();
     });
 
+    it('a move with masterVolume 0 carries no level: Master is left as it is', async () => {
+      const apply = vi.fn(async () => ({ ok: true, ack: {} }));
+      const release = registerMixController({ apply });
+      const owner = vi.fn();
+      getPlayerQueueOpRegistry().register(owner);
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:queue-op', { op: 'play-now', contentId: 'plex:1', masterVolume: 0, commandId: 'mv-0' }));
+      await waitFor(() => expect(owner).toHaveBeenCalled());
+      await act(async () => {});
+      expect(apply).not.toHaveBeenCalled();
+      unmount(); release();
+    });
+
     it('a mix command whose apply throws acks COMMAND_FAILED, not INVALID_VALUE', async () => {
       const release = registerMixController({ apply: () => { throw new Error('store gone'); } });
       const errors = [];

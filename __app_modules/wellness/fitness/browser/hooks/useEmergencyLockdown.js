@@ -44,10 +44,11 @@ function readUrlSeam() {
  *
  * Phases:
  *  - normal:     nothing shown.
- *  - triggering: full-screen DEFCON ceremony; powerdown audio + cancel window.
+ *  - triggering: full-screen DEFCON ceremony and its hold-to-confirm window
+ *                (silent: the powerdown sound went with the 2026-07-11 hold-to-confirm
+ *                rework; config `emergency.audio` is read by nothing).
  *  - locked:     lockdown screen until lockedUntil passes or an admin releases.
  *
- * @param {{ audioPath?: string }} [opts]
  * @returns {{
  *   phase: 'normal'|'triggering'|'locked',
  *   lockedUntil: number|null,

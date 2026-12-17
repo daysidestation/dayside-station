@@ -18,6 +18,14 @@ vi.mock('./useAmbienceLighting.js', () => ({ useAmbienceLighting: () => ({ light
 vi.mock('./useDanceStrobe.js', () => ({ useDanceStrobe: () => ({ strobeStyle: null }) }));
 vi.mock('./useDanceBpm.js', () => ({ useDanceBpm: () => ({ detectedBpm: null }) }));
 vi.mock('./useBpmPublisher.js', () => ({ useBpmPublisher: () => {} }));
+const bindings = vi.hoisted(() => []);
+vi.mock('../../audio/usePlayerElementBinding.js', () => ({
+  usePlayerElementBinding: (ref, assetId, opts) => {
+    const onMediaRef = () => {};
+    bindings.push({ assetId, selectors: opts?.contentSelectors ?? [], onMediaRef });
+    return { onMediaRef, startVolume: 0.25 };
+  },
+}));
 vi.mock('lottie-web', () => ({ default: { loadAnimation: () => ({ destroy() {} }) } }));
 import DancePartyWidget from './DancePartyWidget.jsx';
 
@@ -37,6 +45,20 @@ describe('Dance Party Players', () => {
     const view = render(<DancePartyWidget config={{ ambience: { id: 'test-scene', video: 'plex:21', playlist: 'plex:22', video_audio: true } }} />);
     expect(byType('video')).toMatchObject({ auxiliary: true });
     expect(byType('audio')?.auxiliary).not.toBe(true);
+    view.unmount();
+  });
+
+  it('an ambience video with its own sound binds its own asset (never an episode plex:* trim); the music binds its playlist', () => {
+    bindings.length = 0;
+    const view = render(<DancePartyWidget config={{ ambience: { id: 'test-scene', video: 'plex:21', playlist: 'plex:22', video_audio: true } }} />);
+    const ids = bindings.map((b) => b.assetId).filter(Boolean);
+    expect(ids).toContain('ambience_video:21');
+    expect(ids).toContain('playlist:22');
+    expect(ids.some((id) => id.startsWith('plex:'))).toBe(false);
+    expect(bindings.find((b) => b.assetId === 'ambience_video:21').selectors).toEqual(['ambience_video:21']);
+    // Both Players start at the mixed gain and hand their elements to the binding.
+    expect(byType('video')).toMatchObject({ play: { volume: 0.25 }, onMediaRef: expect.any(Function) });
+    expect(byType('audio')).toMatchObject({ play: { volume: 0.25 }, onMediaRef: expect.any(Function) });
     view.unmount();
   });
 });

@@ -59,6 +59,31 @@ describe('sinks', () => {
     expect(el.volume).toBe(0.9);
   });
 
+  it("guarded element sink: someone else's mute is a hold the binding never lifts; the mix's own mute is kept", () => {
+    const el = new EventTarget();
+    el.volume = 1; el.muted = false;
+    const sink = guardedElementSink(el);
+    sink.apply(0.5, {});
+    // A lock mutes the element: the guard leaves it muted...
+    el.muted = true; el.dispatchEvent(new Event('volumechange'));
+    expect(el.muted).toBe(true);
+    // ...and so does the next mix change (volume still follows).
+    sink.apply(0.4, {});
+    expect(el.muted).toBe(true);
+    expect(el.volume).toBe(0.4);
+    // The lock lifts its mute: the element is audible again.
+    el.muted = false; el.dispatchEvent(new Event('volumechange'));
+    expect(el.muted).toBe(false);
+    // The mix's own mute (gain 0) is guarded: a foreign unmute is put back.
+    sink.apply(0, {});
+    expect(el.muted).toBe(true);
+    el.muted = false; el.dispatchEvent(new Event('volumechange'));
+    expect(el.muted).toBe(true);
+    // And lifting it unmutes.
+    sink.apply(0.5, {});
+    expect(el.muted).toBe(false);
+  });
+
   it('element sink mutes at 0 and unmutes when audible', () => {
     const el = { volume: 0.5, muted: false };
     const sink = mediaElementSink(el);

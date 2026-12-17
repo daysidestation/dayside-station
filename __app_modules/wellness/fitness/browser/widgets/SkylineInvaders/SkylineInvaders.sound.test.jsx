@@ -92,8 +92,8 @@ describe('Skyline Invaders — game volume', () => {
   it('the level set in one visit is the level of the next: the screen mix outlives the game (2026-11-13 check)', async () => {
     await mount();
     await press('Sound and settings');
-    const keys = sheet().querySelectorAll('.touch-volume-button');
-    await act(async () => { fireEvent.click(keys[2], { detail: 0 }); });
+    const keys = sheet().querySelectorAll('.mix-row__level');
+    await act(async () => { fireEvent.click(keys[3], { detail: 0 }); });
     expect(readout()).toBe('Volume 20');
     cleanup();
     // Leave the game and come back on the same screen (its cached mix).
@@ -113,15 +113,15 @@ describe('Skyline Invaders — the Sound sheet by touch', () => {
     expect(phase()).toBe('lobby');
     expect(readout()).toBe('Volume 60');
     expect(sheet().querySelector('input[type="range"]')).toBeNull();
-    const keys = sheet().querySelectorAll('.touch-volume-button');
-    expect(keys).toHaveLength(11);
-    await act(async () => { fireEvent.click(keys[8], { detail: 0 }); });
+    const keys = sheet().querySelectorAll('.mix-row__level');
+    expect(keys).toHaveLength(20);
+    await act(async () => { fireEvent.click(keys[15], { detail: 0 }); });
     expect(readout()).toBe('Volume 80');
     expect(lastOutput()).toBeCloseTo(0.398, 2);
-    await press('Mute');
+    await press('Mute Games');
     expect(readout()).toBe('Muted');
     expect(lastOutput()).toBe(0);
-    await press('Unmute');   // the sheet's own key: the Sound screen's only touch key is Back
+    await press('Unmute Games');   // the row's own key: the Sound screen's only touch key is Back
     expect(lastOutput()).toBeCloseTo(0.398, 2);
     await pad(3);
     expect(sheet()).toBeNull();

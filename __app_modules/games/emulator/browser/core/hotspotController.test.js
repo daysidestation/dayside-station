@@ -37,6 +37,20 @@ describe('createHotspotController', () => {
     expect(deps.onChange).toHaveBeenCalled();
   });
 
+  it('under a mixed host the volume and mute verbs go to the host (its Games channel), never the game bus', () => {
+    const onVolumeStep = vi.fn();
+    const onMuteToggle = vi.fn();
+    const deps = makeDeps({ onVolumeStep, onMuteToggle });
+    const c = createHotspotController(deps);
+    c.activate({ action: 'volume' });
+    c.activate({ action: 'mute' });
+    expect(onVolumeStep).toHaveBeenCalledTimes(1);
+    expect(onMuteToggle).toHaveBeenCalledTimes(1);
+    expect(deps.mixer.setBusVolume).not.toHaveBeenCalled();
+    expect(deps.mixer.muteBus).not.toHaveBeenCalled();
+    expect(deps.onChange).toHaveBeenCalledTimes(2);
+  });
+
   it('mute action toggles the game bus mute', () => {
     const deps = makeDeps();
     const c = createHotspotController(deps);

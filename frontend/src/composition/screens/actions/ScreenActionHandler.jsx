@@ -436,9 +436,11 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       // the picture fits the screen, so the item sounds and looks the same here.
       if (op === 'play-now') {
         const volume = Number(payload.masterVolume);
-        if (payload.masterVolume != null && payload.masterVolume !== '' && Number.isFinite(volume)) {
+        // The source screen's Master level (0 to 100, the `config volume` dial);
+        // 0 or none carries no level, so this screen keeps its own.
+        if (payload.masterVolume != null && payload.masterVolume !== '' && Number.isFinite(volume) && volume > 0) {
           // A remote change (it toasts here); a refusal (MIX_LOCKED) is logged, not dropped.
-          const value = Math.max(0, Math.min(100, volume));
+          const value = Math.min(100, volume);
           const moveId = payload.moveId ?? null;
           void handleMixConfig({ setting: 'volume', value, commandId: payload.commandId }).then((res) => {
             if (res.ok) logger().info('media.queue-op.master-volume', { value, appliedAs: res.appliedAs, moveId });

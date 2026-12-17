@@ -29,6 +29,12 @@ describe('interpretCastCommand', () => {
     expect(decision.move).toMatchObject({ moveId: '7ce1afa9-3aa1-4e8f-8cc9-2e4c3493adcc', moveFrom: 'tablet', moveFromName: 'Tablet', startSeconds: 136.2, contentId: 'plex:775444' });
   });
 
+  it('a masterVolume of 0 or none carries no level', () => {
+    const to = { targetDevice: 'screen-a' };
+    expect(interpretCastCommand(cmd({ op: 'play-now', contentId: 'plex:1', masterVolume: 0 }, to), 'screen-a')).toEqual({ play: '1' });
+    expect(interpretCastCommand(cmd({ op: 'play-now', contentId: 'plex:1', masterVolume: '' }, to), 'screen-a')).toEqual({ play: '1' });
+  });
+
   it('drops a start that is out of range instead of failing the play', () => {
     const decision = interpretCastCommand(cmd({ op: 'play-now', contentId: 'plex:1', startSeconds: -5, playbackRate: 99, fit: 'stretch' }), 'garage-tv');
     expect(decision).toEqual({ play: '1' });

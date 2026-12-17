@@ -73,26 +73,35 @@ export function fadingElementSink(el, { fade: initialFade = 1 } = {}) {
 
 /**
  * An HTMLMediaElement a shared renderer (the Player) also writes on every
- * track. The binding stays the one writer: a foreign volume write is put
- * back on the next `volumechange`. `dispose()` (called by unbind) stops
- * guarding.
+ * track. The binding stays the one writer of volume: a foreign volume write
+ * is put back on the next `volumechange`. Mute is shared: the mix's own mute
+ * (gain 0) is guarded the same way, but a mute someone else set (a lock
+ * holding the screen silent) is a hold the binding never lifts — not on the
+ * guard, not on the next mix change — until its owner unmutes. `dispose()`
+ * (called by unbind) stops guarding.
  */
 export function guardedElementSink(el) {
   const inner = mediaElementSink(el);
   let want = null;
+  let held = false;
   const restore = () => {
     if (!want) return;
-    if (el.volume !== want.volume || el.muted !== want.muted) {
-      el.volume = want.volume;
-      el.muted = want.muted;
+    if (el.volume !== want.volume) el.volume = want.volume;
+    if (want.muted) {
+      held = false;
+      if (!el.muted) el.muted = true;
+    } else {
+      held = Boolean(el.muted);
     }
   };
   el.addEventListener?.('volumechange', restore);
   return {
     kind: 'media-element-guarded',
     apply(gain, opts) {
+      const hold = held || Boolean(el.muted && !(want?.muted));
       inner.apply(gain, opts);
       want = { volume: el.volume, muted: el.muted };
+      if (hold && !want.muted) { held = true; el.muted = true; }
     },
     dispose() {
       want = null;

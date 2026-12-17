@@ -21,6 +21,22 @@ describe('playSound', () => {
     expect(playSound('beep.mp3')).toBe(true);
   });
 
+  it("a one-shot takes the race's own imported trim (game:cycle-game), as the race music does", () => {
+    __resetMixStoreForTests(); __resetDuckManagerForTests(); __resetBindingsForTests();
+    getMixStore().setDeclaration(fitnessMixDeclaration(null));
+    getMixStore().setView({ deviceId: 's', revision: 1, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: { 'game:cycle-game': -6 },
+      channels: { master: { level: 100, muted: false }, games: { level: 60, muted: false } } });
+    const made = [];
+    class FakeAudio extends EventTarget {
+      constructor(src) { super(); this.src = src; this.volume = 1; this.muted = false; made.push(this); }
+      play() { return Promise.resolve(); }
+      pause() {}
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    playSound('go.mp3');
+    expect(made[0].volume).toBeCloseTo(gainFromLevel(60) * 10 ** (-6 / 20), 4);
+  });
+
   it('a one-shot plays through the mix on the Games channel at the game output (game:* trim 0, not the music trim)', () => {
     __resetMixStoreForTests(); __resetDuckManagerForTests(); __resetBindingsForTests();
     getMixStore().setDeclaration(fitnessMixDeclaration(null));

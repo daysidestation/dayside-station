@@ -177,7 +177,7 @@ export default function InvadersMenus(props) {
         <h1>Sound</h1>
         <GameSoundSheet
           level={props.sound.level} muted={props.sound.muted} onLevel={props.sound.onLevel} onToggleMute={props.sound.onToggleMute}
-          testIdPrefix="skyline-invaders-sound" controlId="skyline-invaders-volume"
+          testIdPrefix="skyline-invaders-sound"
         />
       </Window>
     );

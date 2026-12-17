@@ -11,7 +11,8 @@ export default function SkylineSoundOverlay({ sound, onClose }) {
   return <div className="skyline-sound" role="dialog" aria-label="Sound" data-testid="skyline-sound-overlay">
     <h2 className="skyline-sound__title">Sound</h2>
     <GameSoundSheet level={sound.level} muted={sound.muted} onLevel={sound.onLevel} onToggleMute={sound.onToggleMute}
-      classPrefix="skyline-sound" testIdPrefix="skyline-sound" controlId="skyline-volume"/>
+     
+      classPrefix="skyline-sound" testIdPrefix="skyline-sound"/>
     <button type="button" className="skyline-sound__done" onClick={onClose} data-testid="skyline-sound-done">Done</button>
   </div>;
 }

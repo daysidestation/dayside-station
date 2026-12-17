@@ -27,7 +27,7 @@ import { createSessionSupervisor } from "./core/sessionSupervisor.js";
 import { isActive, readPadActivity, activitySignature } from "./input/inputActivity.js";
 import { TouchVolumeButtons } from "../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { logVolumeFromLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAssetGain } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { useAssetGain, useAudioChannel } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
@@ -57,6 +57,10 @@ const LCD_SHADES = [
 ];
 const SHADE_STORAGE_KEY = 'emulator:lcd-shade';
 const VOLUME_STORAGE_KEY = 'emulator:volume-level';
+// Mixed host: one bezel volume press drops the Games channel this many levels
+// (≈ 8 dB, about the old bus's quarter steps); with nothing to wrap to, 60.
+const HOTSPOT_VOLUME_DROP = 20;
+const HOTSPOT_WRAP_FALLBACK = 60;
 const ANIM_DURATION_MS = 1000;
 
 // Session badge field → format + overlayData source. `player` reuses the
@@ -395,6 +399,28 @@ export function EmulatorConsole({
     if (!soundAsset) return;
     runtimeRef.current?.mixer?.setBusVolume?.('game', mixGain);
   }, [soundAsset, mixGain]);
+
+  // Under a mixed host the bezel's speaker grille and mute engraving move the
+  // Games channel (the game bus only ever follows the mix's gain). A press
+  // drops Games by HOTSPOT_VOLUME_DROP; from silence it wraps back to the level
+  // the first press started from, as the old bus stepped down then wrapped to full.
+  const gamesChannel = useAudioChannel('games');
+  const gamesChannelRef = useRef(gamesChannel);
+  gamesChannelRef.current = gamesChannel;
+  const hotspotWrapLevelRef = useRef(null);
+  const hotspotMixVerbs = useMemo(() => ({
+    onVolumeStep: () => {
+      const ch = gamesChannelRef.current;
+      const level = Number(ch?.level);
+      if (!Number.isFinite(level)) return;
+      if (hotspotWrapLevelRef.current == null && level > 0) hotspotWrapLevelRef.current = level;
+      const next = level <= 0 ? (hotspotWrapLevelRef.current ?? HOTSPOT_WRAP_FALLBACK) : Math.max(0, level - HOTSPOT_VOLUME_DROP);
+      Promise.resolve(ch.set(next, 'local-key')).catch((err) => logger.warn?.('emulator.hotspot.mix-refused', { verb: 'volume', error: err?.message }));
+    },
+    onMuteToggle: () => {
+      Promise.resolve(gamesChannelRef.current?.toggleMute?.('local-key')).catch((err) => logger.warn?.('emulator.hotspot.mix-refused', { verb: 'mute', error: err?.message }));
+    },
+  }), [logger]);
 
   const [volumeLevel, setVolumeLevel] = useState(() => {
     try {
@@ -991,6 +1017,7 @@ export function EmulatorConsole({
       runActions: (doMap, ctx) => session.runActions?.(doMap, ctx),
       saveState: actionHandlers.saveState,
       onChange: (s) => setHotspotState(s),
+      ...(soundAssetRef.current ? hotspotMixVerbs : {}),
       logger,
     });
     setHotspotState(controllerRef.current.getState());

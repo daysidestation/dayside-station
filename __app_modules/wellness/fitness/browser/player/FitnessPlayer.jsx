@@ -280,7 +280,9 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     let cancelled = false;
     const updateElement = () => {
       const next = playerRef?.current?.getMediaElement?.() || null;
-      setMediaElement((prev) => (prev === next ? prev : next));
+      // An element handed over by onMediaRef stays until it leaves the page,
+      // even if the Player's accessor has not caught up yet.
+      setMediaElement((prev) => (prev === next ? prev : (!next && prev && prev.isConnected !== false ? prev : next)));
     };
     updateElement();
     const intervalId = window.setInterval(() => {
@@ -291,6 +293,12 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       window.clearInterval(intervalId);
     };
   }, []);  
+
+  // The Player hands over each element it mounts: the mix binds it now, before
+  // it plays a frame (the poll above is the backstop for any other swap).
+  const handleMediaRef = useCallback((el) => {
+    if (el) setMediaElement((prev) => (prev === el ? prev : el));
+  }, []);
 
   // Sync media element ref for context
   useEffect(() => {
@@ -2328,7 +2336,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
             playerType="fitness-video"
             onProgress={handlePlayerProgress}
             onController={handlePlayerControllerUpdate}
-            onMediaRef={() => {/* media element captured internally by Player; use playerRef API */}}
+            onMediaRef={handleMediaRef}
             suppressPauseOverlay={contentMode.studyUx}
             ref={playerRef}
           />

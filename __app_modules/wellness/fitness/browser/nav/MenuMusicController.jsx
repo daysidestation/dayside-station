@@ -31,7 +31,7 @@ const MenuMusicController = ({ isActive, trackChangeKey, trackUrls }) => {
 
   // Emergency phase: 'normal' | 'triggering' | 'locked'. Anything other than
   // 'normal' means a shutdown ceremony / lockdown is on screen — the ambient
-  // bed must get out of the way of the powerdown audio and the lockdown screen.
+  // bed must get out of the way of the ceremony and the lockdown screen.
   const { phase: emergencyPhase } = useIdentity();
   const emergencyActive = emergencyPhase && emergencyPhase !== 'normal';
 

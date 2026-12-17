@@ -18,6 +18,9 @@
  * @param {Function} [deps.runActions] (doMap, ctx) => void
  * @param {Function} [deps.saveState]
  * @param {Function} [deps.onChange] (state) => void
+ * @param {Function} [deps.onVolumeStep] a mixed host's volume verb: when given,
+ *   the volume hotspot steps the host's channel instead of the game bus
+ * @param {Function} [deps.onMuteToggle] a mixed host's mute verb (same rule)
  * @param {number} [deps.initialVolume=1]
  * @param {number} [deps.volumeStep=0.25]
  * @param {{warn?:Function, debug?:Function}} [deps.logger]
@@ -30,6 +33,8 @@ export function createHotspotController({
   runActions,
   saveState,
   onChange,
+  onVolumeStep,
+  onMuteToggle,
   initialVolume = 1,
   volumeStep = 0.25,
   logger,
@@ -50,6 +55,12 @@ export function createHotspotController({
   }
 
   function stepVolume() {
+    if (typeof onVolumeStep === 'function') {
+      onVolumeStep();
+      dbg('emulator.hotspot.volume', { mixed: true });
+      emit();
+      return;
+    }
     let next = round2(volume - volumeStep);
     if (next < 0) next = 1; // wrap from silence back to full
     volume = next;
@@ -59,6 +70,12 @@ export function createHotspotController({
   }
 
   function toggleMute() {
+    if (typeof onMuteToggle === 'function') {
+      onMuteToggle();
+      dbg('emulator.hotspot.mute', { mixed: true });
+      emit();
+      return;
+    }
     muted = !muted;
     mixer.muteBus?.('game', muted);
     dbg('emulator.hotspot.mute', { muted });

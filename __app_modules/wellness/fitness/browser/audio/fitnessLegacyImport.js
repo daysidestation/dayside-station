@@ -8,7 +8,14 @@
  *
  *   fitness-music:<playlistId>:playlist  → playlist:<playlistId>  against 0.6
  *   fitness-game-<id>:global:game        → game:<id>              against the old game default (level 60, log curve)
- *   fitness:global:video                 → nothing (the Video channel default)
+ *   fitness:global:video                 → the Video channel level: heard at level² × boost,
+ *                                          through the plex:* trim, so a show with no level of
+ *                                          its own keeps today's loudness (0.6 → Video 90)
+ *   fitness-dance:<playlistId>:playlist  → playlist:<playlistId>  against 0.6 (a fitness-music
+ *                                          level for the same playlist wins)
+ *   fitness-ambience-video:video-<id>:video → ambience_video:<id> against 0.6 (it played on the
+ *                                          element alone; the ambience_video:* trim puts Video 90
+ *                                          at 0.6)
  *   <show>:<season>:<episode> (Plex ids) → plex:<episode>         heard at level² × boost (the old
  *                                          amplifier carried the level on the element AND on its
  *                                          gain node) against 0.36 (0.6²), and plex:show:<show>
@@ -16,12 +23,14 @@
  *                                          (−4.9 dB) puts Video 90 at that old 0.36.
  *
  * Trims are rounded to 0.1 dB and clamped to the trim range; a stored 0 is
- * the quietest trim (−60 dB), never silence. Channel levels are left to the
- * device's config defaults (the importer proposal), so `channels` is empty.
- * Other keys (dance and ambience players, the global default) are not content
- * and import nothing.
+ * the quietest trim (−60 dB), never silence. The only channel level imported
+ * is Video (from the global video level); the rest are the device's config
+ * defaults (the importer proposal). The emulator's own `emulator:volume-level`
+ * key has no exact asset to trim (emulator games share the game:emulator:*
+ * prefix and content trims match exactly) and is not imported.
  */
-import { dbFromGain, clampTrimDb, TRIM_MIN_DB } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+import { dbFromGain, clampTrimDb, TRIM_MIN_DB, levelFromGain, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+import { FITNESS_MIX_DECLARATION } from './fitnessMixDeclaration.js';
 import { logVolumeFromLevel } from '../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
 
 const KEY = /^volume:fitness:([^:]+):([^:]+):(.+)$/;
@@ -29,6 +38,7 @@ const OLD_DEFAULT_GAIN = 0.6;
 const OLD_VIDEO_DEFAULT_GAIN = OLD_DEFAULT_GAIN ** 2;
 const OLD_GAME_DEFAULT_LEVEL = 60;
 const PLEX_ID = /^\d+$/;
+const PLEX_ASSET_TRIM_DB = FITNESS_MIX_DECLARATION.assets['plex:*'].trim;
 
 const defaultStorage = () => {
   try { return globalThis.localStorage ?? null; } catch { return null; }
@@ -55,7 +65,7 @@ function readEntries(storage) {
       const level = Number(parsed?.level);
       if (!Number.isFinite(level)) continue;
       const boost = Number(parsed?.boost);
-      out.push({ grandparent: m[1], parent: m[2], track: m[3], level, boost: Number.isFinite(boost) && boost > 0 ? boost : 1, updatedAt: Number(parsed?.updatedAt) || 0 });
+      out.push({ grandparent: m[1], parent: m[2], track: m[3], level, muted: parsed?.muted === true, boost: Number.isFinite(boost) && boost > 0 ? boost : 1, updatedAt: Number(parsed?.updatedAt) || 0 });
     } catch { /* not ours */ }
   }
   return out;
@@ -63,15 +73,32 @@ function readEntries(storage) {
 
 /**
  * @param {Storage|null} [storage] defaults to localStorage
- * @returns {{channels: {}, contentTrims: Record<string, number>}}
+ * @returns {{channels: Record<string, {level: number, muted?: boolean}>, contentTrims: Record<string, number>}}
  */
 export function fitnessLegacyImport(storage = defaultStorage()) {
+  const channels = {};
   const contentTrims = {};
+  const dancePlaylists = {};
   const newestPerShow = new Map();
   const gameDefault = logVolumeFromLevel(OLD_GAME_DEFAULT_LEVEL);
   for (const e of readEntries(storage)) {
+    if (e.grandparent === 'fitness' && e.parent === 'global' && e.track === 'video') {
+      const heard = e.level * e.level * e.boost;
+      const level = heard > 0 ? levelFromGain(heard / gainFromTrimDb(PLEX_ASSET_TRIM_DB)) : 0;
+      channels.video = e.muted ? { level, muted: true } : { level };
+      continue;
+    }
     if (e.grandparent === 'fitness-music' && e.track === 'playlist') {
       if (e.parent !== 'global') contentTrims[`playlist:${e.parent}`] = trimFor(e.level, OLD_DEFAULT_GAIN);
+      continue;
+    }
+    if (e.grandparent === 'fitness-dance' && e.track === 'playlist') {
+      if (e.parent !== 'global') dancePlaylists[`playlist:${e.parent}`] = trimFor(e.level, OLD_DEFAULT_GAIN);
+      continue;
+    }
+    const ambience = e.grandparent === 'fitness-ambience-video' && e.track === 'video' ? e.parent.match(/^video-(.+)$/) : null;
+    if (ambience) {
+      contentTrims[`ambience_video:${ambience[1]}`] = trimFor(e.level, OLD_DEFAULT_GAIN);
       continue;
     }
     const game = e.grandparent.match(/^fitness-game-(.+)$/);
@@ -89,7 +116,8 @@ export function fitnessLegacyImport(storage = defaultStorage()) {
     if (!newest || e.updatedAt > newest.updatedAt) newestPerShow.set(e.grandparent, { updatedAt: e.updatedAt, trim });
   }
   for (const [show, { trim }] of newestPerShow) contentTrims[`plex:show:${show}`] = trim;
-  return { channels: {}, contentTrims };
+  for (const [id, trim] of Object.entries(dancePlaylists)) if (!(id in contentTrims)) contentTrims[id] = trim;
+  return { channels, contentTrims };
 }
 
 export default fitnessLegacyImport;

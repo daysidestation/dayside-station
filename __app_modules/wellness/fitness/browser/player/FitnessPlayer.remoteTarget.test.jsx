@@ -20,7 +20,8 @@ vi.mock('@/lib/logging/Logger.js', () => {
 // Playback is the external boundary: expose the actual player's autoplay decision
 // without loading streaming media, and use its advance callback for item changes.
 vi.mock('../../../../media/media/browser/playback.mjs', () => ({
-  Player: React.forwardRef(({ play, advance, onProgress }, ref) => {
+  Player: React.forwardRef(({ play, advance, onProgress, onMediaRef }, ref) => {
+    fixture.onMediaRef = onMediaRef;
     React.useImperativeHandle(ref, () => fixture.playerHandle, [fixture.playerHandle]);
     return (
     <div data-testid="playback" data-autoplay={String(play.autoplay)} data-content-id={play.contentId}>
@@ -50,7 +51,7 @@ vi.mock('./SessionCameraCapture.jsx', () => ({ default: () => null }));
 vi.mock('../hooks/fitness/usePlayerFrameCapture.js', () => ({ default: () => {} }));
 vi.mock('../hooks/fitness/useRenderProfiler.js', () => ({ useRenderProfiler: () => {} }));
 vi.mock('../hooks/fitness/useContentMode.js', () => ({ default: () => ({ resolved: true, captureDisabled: false, studyUx: false }) }));
-vi.mock('../components/useMediaAmplifier.js', () => ({ useMediaAmplifier: () => {} }));
+vi.mock('../components/useMediaAmplifier.js', () => ({ useMediaAmplifier: (el) => { fixture.amplified = el; } }));
 // The screen's mix: the remote's volume buttons step the same channel the phone's do (Master).
 vi.mock('../../../../../__capabilities/audio-mix/browser/public.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -162,6 +163,20 @@ describe('FitnessPlayer as a remote playback target', () => {
     render(node());
     expect(getPlaybackTarget().playPause()).toBe('toggle');
     expect(fixture.playerHandle.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('a video element the Player mounts reaches the mix binding at once, not on the next element poll', () => {
+    vi.useFakeTimers();
+    try {
+      fixture.playerHandle = { toggle: vi.fn(), getMediaElement: () => null };
+      fixture.amplified = null;
+      render(node());
+      const el = document.createElement('video');
+      act(() => { fixture.onMediaRef?.(el); });
+      expect(fixture.amplified).toBe(el);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers its own Back (close)', () => {

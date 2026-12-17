@@ -31,6 +31,10 @@ export const FITNESS_MIX_DECLARATION = Object.freeze({
     // both carried the level): the old default 0.6 → 0.36 (−8.9 dB). Video
     // 90 is −4 dB, so the asset trims −4.9 to land there.
     'plex:*': { channel: 'video', trim: -4.9 },
+    // An ambience video's own soundtrack played on the element at its level
+    // alone (default 0.6, no amplifier): Video 90 (−4 dB) less 0.4 dB is 0.6.
+    // Its own id, so it never takes an episode's plex:* trim.
+    'ambience_video:*': { channel: 'video', trim: -0.4 },
     'playlist:*': { channel: 'music' },
     'game:*': { channel: 'games' },
     menu_music: { channel: 'background' },
