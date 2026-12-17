@@ -3,6 +3,7 @@
  * frontend/src/modules/Feed/Scroll/feedLog.js). Spec §9 event names.
  */
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
+import { tapSchoolEvent } from "./schoolEventTap.js";
 
 function logger() {
   return getLogger().child({ component: 'school' });
@@ -11,7 +12,9 @@ function logger() {
 function emit(category, detail, data, level = 'info') {
   const payload = typeof data === 'object' && data !== null ? { ...data } : {};
   payload.detail = detail;
-  logger()[level](`school.${category}.${detail}`, payload);
+  const name = `school.${category}.${detail}`;
+  logger()[level](name, payload);
+  tapSchoolEvent(name);
 }
 
 export const schoolLog = {

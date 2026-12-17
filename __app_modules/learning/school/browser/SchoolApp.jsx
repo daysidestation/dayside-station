@@ -65,6 +65,8 @@ import HangulTypingProvider from "./ime/HangulTypingProvider.jsx";
 import RewardsModal from './rewards/RewardsModal.jsx';
 import useRewardsCache from './rewards/useRewardsCache.js';
 import { pressDown } from './shared/pressDown.js';
+import { createFrictionSentinel } from "./kiosk/frictionSentinel.js";
+import { onSchoolEvent } from "./schoolEventTap.js";
 import "./School.scss";
 
 /**
@@ -839,6 +841,15 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
     // put every developer's tab in one shared throttle bucket.
     deviceId: deviceIdFor(screenId),
   });
+
+  // A panel surface reports button-mashing bursts so the server can start a cooldown.
+  const frictionDeviceId = deviceIdFor(screenId);
+  useEffect(() => {
+    if (!frictionDeviceId) return undefined;
+    const sentinel = createFrictionSentinel({ report: (kind) => { schoolApi.frictionPing(frictionDeviceId, kind); } });
+    const off = onSchoolEvent((name) => sentinel.observe(name));
+    return () => { off(); sentinel.dispose(); };
+  }, [frictionDeviceId]);
 
   // The panel's bank door: the personal rewards modal's details button opens
   // that kid's bank through `POST /school/bank/open`. Like the shelf

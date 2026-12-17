@@ -1,5 +1,6 @@
 /** Status-aware School endpoint facade. New surfaces own a client; the default keeps browser compatibility. */
 import { schoolDeviceHeaders, getSchoolDeviceId } from './schoolDevice.js';
+import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { createSchoolTransport } from './runtime/schoolTransport.js';
 
 const BASE = '/api/v1/school';
@@ -349,6 +350,13 @@ function buildSchoolApi(transport, legacy = false) {
     { programId, ...(instance ? { instance } : {}) },
   ),
 
+  // Fire-and-forget: a kiosk reporting a burst of button-mashing. The device's
+  // own headers ride along like any other School call; a failure is debug only.
+  frictionPing: (deviceId, kind) => {
+    if (!deviceId || !kind) return Promise.resolve();
+    return reqAbsolute(`/api/v1/device/${encodeURIComponent(deviceId)}/friction-ping`, { method: 'POST', body: { kind } })
+      .catch((error) => { getLogger().child({ component: 'school' }).debug('school.friction-ping.failed', { kind, error: error?.message ?? String(error) }); });
+  },
   selfServiceResolve: (code, deviceId = null) => req('/self-service/resolve', { code, ...(deviceId ? { deviceId } : {}) }),
   // The same card, opened from a link a grown-up was handed instead of six
   // digits a child typed. Same never-errors-for-a-bad-input contract as
