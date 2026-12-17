@@ -5,6 +5,9 @@
  * `duck`, every duckable channel dips for the cue's duration (decision 4) and
  * lifts on `ended`, on `error`, on a rejected `play()`, on abort, or at the
  * TTL (duration + 2 s, at most 60 s) when nothing arrives (Review Focus 2).
+ * At the TTL an element still playing keeps following the mix (stays bound)
+ * until it ends, errors, pauses, is aborted or superseded; only then is it
+ * released, so no element ever plays unbound.
  * A duration from the file's metadata re-arms the TTL when none was given.
  *
  * Resolves `{ ended: true }` when the cue played to its end, else
@@ -39,7 +42,7 @@ export function playCue(assetId, { src, durationMs, signal, element = null, cont
   return new Promise((resolve) => {
     const ducks = getDuckManager();
     const audio = element ?? new Audio(src);
-    const owner = { supersede: () => finish(false, 'superseded') };
+    const owner = { supersede: () => { finish(false, 'superseded'); release(); } };
     if (element) {
       const previous = owners.get(element);
       owners.set(element, owner);
@@ -52,19 +55,23 @@ export function playCue(assetId, { src, durationMs, signal, element = null, cont
     const asset = resolveBoundAsset(assetId);
     const duckId = asset.duck ? ducks.start({ factor: asset.duck, durationMs }) : null;
     let done = false;
+    let released = false;
     let guard = null;
 
     const arm = (ms) => {
       if (guard != null) clearTimeout(guard);
-      guard = setTimeout(() => finish(false, 'timeout'), duckTtlMs(ms));
+      guard = setTimeout(timeUp, duckTtlMs(ms));
     };
 
-    const onEnded = () => finish(true);
+    const onEnded = () => { finish(true); release(); };
     const onError = () => {
       // A superseded load is not this cue failing; the TTL still guards it.
       if (element && audio.error?.code === MEDIA_ERR_ABORTED) return;
       finish(false, 'error');
+      release();
     };
+    // After the time limit a cue still playing stays bound until it stops.
+    const onPause = () => { if (done) release(); };
     const onMeta = () => {
       const d = Number(audio.duration);
       if (durationMs != null || !Number.isFinite(d) || d <= 0) return;
@@ -76,25 +83,41 @@ export function playCue(assetId, { src, durationMs, signal, element = null, cont
         try { audio.pause(); } catch { /* already gone */ }
       }
       finish(false, 'aborted');
+      release();
     };
 
+    // The cue is over for its caller: the duck lifts and the promise resolves.
     function finish(ended, reason) {
       if (done) return;
       done = true;
       if (guard != null) clearTimeout(guard);
       if (duckId != null) ducks.end(duckId);
-      audio.removeEventListener('ended', onEnded);
-      audio.removeEventListener('error', onError);
-      audio.removeEventListener('loadedmetadata', onMeta);
-      signal?.removeEventListener?.('abort', onAbort);
-      unbind();
-      if (element && owners.get(element) === owner) owners.delete(element);
       if (!ended && reason !== 'aborted' && reason !== 'superseded') getMixLogger().warn('audio-mix.cue-failed', { assetId, reason });
       resolve({ ended });
     }
 
+    // The element stops following the mix: only once nothing can be heard
+    // from it (never an element playing unbound).
+    function release() {
+      if (released) return;
+      released = true;
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
+      audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('loadedmetadata', onMeta);
+      signal?.removeEventListener?.('abort', onAbort);
+      unbind();
+      if (element && owners.get(element) === owner) owners.delete(element);
+    }
+
+    function timeUp() {
+      finish(false, 'timeout');
+      if (audio.paused || audio.ended) release();
+    }
+
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
+    audio.addEventListener('pause', onPause);
     audio.addEventListener('loadedmetadata', onMeta);
     if (signal) {
       if (signal.aborted) { onAbort(); return; }
@@ -107,8 +130,9 @@ export function playCue(assetId, { src, durationMs, signal, element = null, cont
       played = audio.play();
     } catch {
       finish(false, 'play-rejected');
+      release();
       return;
     }
-    if (played && typeof played.catch === 'function') played.catch(() => finish(false, 'play-rejected'));
+    if (played && typeof played.catch === 'function') played.catch(() => { finish(false, 'play-rejected'); release(); });
   });
 }

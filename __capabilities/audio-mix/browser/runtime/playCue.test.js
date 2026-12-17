@@ -93,6 +93,31 @@ describe('playCue', () => {
     await expect(done).resolves.toEqual({ ended: false });
   });
 
+  it('at the time limit the duck lifts but the still-playing element keeps following the mix until it ends', async () => {
+    const done = playCue('cue.duck', { src: '/a.mp3', durationMs: 1000 });
+    const el = FakeAudio.last;
+    vi.advanceTimersByTime(3000);
+    await expect(done).resolves.toEqual({ ended: false });
+    expect(getDuckManager().factorFor('video')).toBe(1);
+    getMixStore().applyLocal({ channel: 'master', level: 0 }, 'local-touch');
+    expect(el.volume).toBe(0); // still bound: never playing unbound
+    getMixStore().applyLocal({ channel: 'master', level: 100 }, 'local-touch');
+    el.fire('ended');
+    const before = el.volume;
+    getMixStore().applyLocal({ channel: 'master', level: 0 }, 'local-touch');
+    expect(el.volume).toBe(before); // released once it actually ended
+  });
+
+  it('at the time limit an element that is not playing is released at once', async () => {
+    const done = playCue('cue.plain', { src: '/a.mp3', durationMs: 1000 });
+    const el = FakeAudio.last;
+    el.paused = true;
+    vi.advanceTimersByTime(3000);
+    await done;
+    getMixStore().applyLocal({ channel: 'master', level: 0 }, 'local-touch');
+    expect(el.volume).toBe(1);
+  });
+
   it('metadata duration re-arms the TTL when none was given', () => {
     playCue('cue.duck', { src: '/a.mp3' });
     FakeAudio.last.duration = 1.5;
