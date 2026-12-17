@@ -112,6 +112,15 @@ describe('FitnessPlayer as a remote playback target', () => {
     expect(root(container).className).toContain('mode-normal');
   });
 
+  // Off while already in the normal layout is no change to refuse: it is where it was asked to be.
+  it('fullscreen off while already normal is applied, even on a screen too short for the sidebar layout', () => {
+    const { container } = render(node(viewport(1920, 960)));
+    expect(root(container).className).toContain('mode-normal');
+    let result;
+    act(() => { result = requestPlaybackFullscreen(false); });
+    expect(result).toBe('applied');
+  });
+
   it('does not claim to leave fullscreen on a screen too short for the sidebar layout (it would snap back)', () => {
     // 1920 x 960 with the 250 px sidebar: a 939 px video leaves a 2 % footer.
     const { container } = render(node(viewport(1920, 960)));

@@ -147,7 +147,9 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
     if (!deviceId) return undefined;
     const seen = new Set();
 
+    const acked = new Set();
     const ack = (commandId, fields) => {
+      acked.add(commandId);
       try {
         wsService.send(buildCommandAck({ deviceId, commandId, appliedAt: new Date().toISOString(), ...fields }));
       } catch (err) {
@@ -252,7 +254,8 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
           if (result === false) ack(commandId, NOTHING_PLAYING);
           else if (result === 'layout') ack(commandId, { ok: false, code: 'LAYOUT_FULLSCREEN', error: 'The garage screen is too short for the sidebar layout, so it stays fullscreen' });
           else if (result === 'study') ack(commandId, { ok: false, code: 'UNSUPPORTED', error: 'The garage player keeps its layout for this video' });
-          else ack(commandId, { ok: true });
+          else if (result === 'applied' || result === true) ack(commandId, { ok: true });
+          else ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `The garage player did not change its layout (${String(result)})` });
           return;
         }
         const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });
@@ -275,7 +278,14 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         ack(commandId, { ok: false, ...decision.reject });
         return;
       }
-      run(decision, msg);
+      // A command that throws still answers, so the phone never waits out its timeout.
+      try {
+        run(decision, msg);
+      } catch (err) {
+        const error = String(err?.message ?? err);
+        logger().error('fitness.cast.command_failed', { commandId, command: msg.command, error });
+        if (!acked.has(commandId)) ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The garage screen could not run the command: ${error}` });
+      }
     });
 
     // The move card says Home once the target has started: the same Home as a press.

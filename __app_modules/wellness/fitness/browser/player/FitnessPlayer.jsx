@@ -1980,12 +1980,15 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const playerModeRef = useRef(playerMode);
   playerModeRef.current = playerMode;
   // The request answers what it did, so the remote is never told a change happened that
-  // did not: 'study' (study mode keeps its footer), 'layout' (off on a screen too short
-  // for the normal layout, which the layout pass would snap straight back), 'applied'.
+  // did not: 'study' (study mode keeps its footer), 'layout' (off from fullscreen on a
+  // screen too short for the normal layout, which the layout pass would snap straight
+  // back), 'applied'.
   const layoutInputsRef = useRef(null);
   layoutInputsRef.current = { viewportRef, sidebarSizeMode };
   useEffect(() => offerPlaybackFullscreen(playerModeRef.current === 'fullscreen', (on) => {
     if (on && studyUxRef.current) return 'study';
+    // Off while already out of fullscreen is where it was asked to be: nothing to refuse.
+    if (!on && playerModeRef.current !== 'fullscreen') return 'applied';
     if (!on && !studyUxRef.current) {
       const { viewportRef: vp, sidebarSizeMode: sizeMode } = layoutInputsRef.current;
       const rect = vp?.current?.getBoundingClientRect?.();

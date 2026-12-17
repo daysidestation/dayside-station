@@ -223,5 +223,32 @@ describe('useFitnessCastReceiver on the wire', () => {
       ]);
       unmount(); withdraw();
     });
+
+    // Only 'applied' (or a handler that answers nothing, true) is a change that happened;
+    // an answer the receiver does not know is a refusal with the player's reason.
+    it('acks ok only for applied; any other answer is refused with the reason', () => {
+      const request = vi.fn(() => 'applied');
+      const withdraw = offerPlaybackFullscreen(false, request);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(fullscreen('f-applied', true));
+      request.mockReturnValue('busy');
+      wsService._dispatch(fullscreen('f-busy', true));
+      const out = acks(send);
+      expect(out.map((a) => [a.commandId, a.ok, a.code ?? null])).toEqual([
+        ['f-applied', true, null],
+        ['f-busy', false, 'UNSUPPORTED'],
+      ]);
+      expect(out[1].error).toContain('busy');
+      unmount(); withdraw();
+    });
+
+    // A command that throws must still answer, or the phone waits out its timeout.
+    it('acks COMMAND_FAILED when running the command throws', () => {
+      const withdraw = offerPlaybackFullscreen(false, () => { throw new Error('layout exploded'); });
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      expect(() => wsService._dispatch(fullscreen('f-throw', true))).not.toThrow();
+      expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([['f-throw', false, 'COMMAND_FAILED']]);
+      unmount(); withdraw();
+    });
   });
 });
