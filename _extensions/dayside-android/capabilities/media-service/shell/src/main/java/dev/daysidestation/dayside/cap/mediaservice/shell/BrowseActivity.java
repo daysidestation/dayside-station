@@ -961,6 +961,9 @@ public final class BrowseActivity extends Activity {
     /** A songbook's page is the whole book (a thousand songs at most): its number rail covers it, and a number typed is there. */
     private static final int SONGBOOK_PAGE = 1000;
 
+    /** A songbook's description beside its cover: as many lines as the cover is tall, its last for More. */
+    private static final int SONGBOOK_SUMMARY_LINES = 5;
+
     private boolean songbook() { return "level".equals(mode) && HymnNumber.isSongbook(parent); }
 
     /**
@@ -2337,23 +2340,30 @@ public final class BrowseActivity extends Activity {
     }
 
     /** The page's summary under the cover and buttons: three lines, More for the rest. Nothing (no reserved gap) until home gives one. */
-    private View videoSummary() {
+    private View videoSummary() { return summaryBox(3, true); }
+
+    /**
+     * The summary in {@code lines} lines, More for the rest; {@code under}: under the buttons (a gap over it), else
+     * beside the cover, at its top.
+     */
+    private View summaryBox(final int lines, boolean under) {
         String summary = about == null ? "" : about.optString("summary", "");
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         if (summary.isEmpty()) return box;
-        box.setPadding(0, dp(10), 0, dp(2));
-        TextView text = t.text(this, summary, Type.BODY, t.ink, false);
-        text.setMaxLines(3);
+        box.setPadding(0, under ? dp(10) : 0, 0, under ? dp(2) : 0);
+        TextView text = t.text(this, summary, Type.BODY, under ? t.ink : t.inkMuted, false);
+        text.setMaxLines(lines);
         text.setEllipsize(TextUtils.TruncateAt.END);
         box.addView(text);
-        if (summary.length() > 140) {
+        // About 46 characters to a line across the page, 26 in the column beside the cover.
+        if (summary.length() > lines * (under ? 46 : 26)) {
             TextView more = link("More", "browse.summary_more", null);
             more.setTextColor(t.inkMuted);
             more.setOnClickListener(v -> {
-                boolean open = text.getMaxLines() <= 3;
+                boolean open = text.getMaxLines() <= lines;
                 action(open ? "summary_more" : "summary_less");
-                text.setMaxLines(open ? Integer.MAX_VALUE : 3);
+                text.setMaxLines(open ? Integer.MAX_VALUE : lines);
                 text.setEllipsize(open ? null : TextUtils.TruncateAt.END);
                 more.setText(open ? "Less" : "More");
             });
@@ -2887,8 +2897,10 @@ public final class BrowseActivity extends Activity {
             headerBox.addView(actionsUnder, under);
         }
         if (armActive() && !person) headerBox.addView(armedRow());
-        // A songbook has its manifest's description under the cover too (owner, 2026-12-16).
-        if (video() || songbook()) headerBox.addView(videoSummary());
+        // A songbook's description sits beside its cover, in the column its buttons left when they went under it
+        // (owner, 2026-12-16): five lines and More, so the hymns start a cover's height sooner.
+        if (songbook() && actionsUnder != null) side.addView(summaryBox(SONGBOOK_SUMMARY_LINES, false));
+        else if (video() || songbook()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
         if (person) {
             // With no summary beside the portrait, its actions take that empty column: the list starts

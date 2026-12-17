@@ -4314,7 +4314,9 @@ public class NowPlayingActivity extends Activity {
             if (lp != null && lp.topMargin != top) { lp.topMargin = top; t.setLayoutParams(lp); }
         }
         // Audio's title keeps its two lines, the words at their top: one line or two, nothing under or over it moves.
-        int titleLines = NowPlayingFrame.titleBoxLines(audio);
+        // With no line over the title (a songbook's song: its book is in the line under it), the box's empty second
+        // line only parted the title from that line (owner, 2026-12-16); the block's foot holds the rows still.
+        int titleLines = audio && albumLine != null && albumLine.getVisibility() == View.GONE ? 1 : NowPlayingFrame.titleBoxLines(audio);
         if (title.getMinLines() != titleLines) title.setMinLines(titleLines);
         if (audio && title.getGravity() != (Gravity.CENTER_HORIZONTAL | Gravity.TOP)) title.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
     }
