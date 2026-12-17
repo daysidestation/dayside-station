@@ -89,3 +89,17 @@ it('acknowledges both callers waiting for the same topic', () => {
   expect(ack.mock.calls).toEqual([[null, [{topic:'input', qos:0}]]]);
   expect(second.mock.calls).toEqual(ack.mock.calls);
 });
+
+it.each([false, true])('invalidates pending requests on error with prior SUBACK %s', async grantedBeforeError => {
+  if (grantedBeforeError) suback(7, [0]);
+  local.once('error', () => {
+    suback(7, [0]);
+    send(full);
+    finish(null, [{topic:full, qos:0}]);
+    send(full);
+  });
+  wire.emit('error', new Error('socket failure'));
+  await Promise.resolve();
+  expect(deliver).not.toHaveBeenCalled();
+  expect(ack).not.toHaveBeenCalled();
+});

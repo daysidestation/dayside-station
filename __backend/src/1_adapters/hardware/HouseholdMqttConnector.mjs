@@ -80,7 +80,12 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
         if (request.granted) subscriptions.set(request.full, request.topic);
         else subscriptions.delete(request.full);
       });
-      client.on('error', () => { if (!stopped) local.emit('error', new Error('Broker connection failed')); });
+      client.on('error', () => {
+        for (const request of pending.values()) subscriptions.delete(request.full);
+        pending.clear();
+        packets.clear();
+        if (!stopped) local.emit('error', new Error('Broker connection failed'));
+      });
       client.on('close', () => {
         generation++;
         clearSubscriptions();
