@@ -5,6 +5,7 @@ import {DaysideAndroidInputLockAdapter} from '#adapters/devices/DaysideAndroidIn
 import {createArcadeSupervisionConsumers} from '../../../../__app_modules/games/arcade/server/supervision-runtime.mjs';
 import {createTrustedParentalScanner} from '../../../../__app_modules/wellness/fitness/server/supervision-runtime.mjs';
 import {randomUUID} from 'node:crypto';
+import {formatClockTime} from '#domains/notification/push/pushText.mjs';
 import {createLedgerWriterGate,createRefusedSupervisionRuntime,EnforcementIncidentReporter,createSupervisionModule,createDisabledSupervisionRouter,JsonSupervisionRepository,StateGatesSupervisionPort,HaStopActuator,KioskSessionAuthority,BrowserStopConsumer,validateConsumerManifest,readLegacyStops,AccessDenied,ApprovalWorkflow,createApprovalTokenPrimitives,HaApprovalNotifier,ApprovalCallbackAuthority,ApprovalModeProducer,validateApprovalModeConfig,EffectiveEnforcement,ActivityCatalog,NativeLeaseConsumer,NativeLeaseAuthority,NativeLeaseCredentials,EligibilitySnapshot} from '../../../../__app_modules/household/supervision/server/index.mjs';
 /** The device's input lock, from the same device entry as kiosk control (Dayside Station Android only). */
 export function createPortalInputLock({configService, householdId, deviceId, httpClient, logger}) {
@@ -167,6 +168,28 @@ export function createEnforcementIncidentNotifier({notificationService,recipient
       body:event.type==='enforcement-restored'?`${event.deviceId} is locked now.`:`${event.deviceId} is off or unreachable. It will lock as soon as it's back.`,
       dedupeKey:`${event.incidentId}:${event.type}`,createdAt:event.at,
       metadata:{username:recipient,deliveryRequired:'push',incidentId:event.incidentId,type:event.type,deviceId:event.deviceId,capability:event.capability,commandRevision:event.commandRevision,pushData:{tag:`${event.incidentId}:${event.type}`,alert_once:true}},
+    });
+    const push=results?.find(result=>result.channel==='push' && !result.suppressed);
+    return {accepted:push?.accepted===true || push?.delivered===true,delivered:push?.delivered===true?true:push?.accepted===true?null:false,error:push?.error??(push?.accepted || push?.delivered?null:'PARENT_NOTIFICATION_UNDELIVERED')};
+  };
+}
+
+/**
+ * The parent note when a friction cooldown locks a kiosk. Same notification
+ * service and recipient resolution as the enforcement alerts above; one card
+ * per lockout (dedupeKey on its locked_at), times in the household timezone.
+ */
+export function createKioskCooldownNotifier({notificationService,recipientId,resolveRecipient,timezone}={}){
+  return async event=>{
+    const recipient=recipientId??resolveRecipient?.();
+    if(!recipient || !notificationService?.send)return {accepted:false,delivered:false,error:'PARENT_NOTIFICATION_UNCONFIGURED'};
+    const until=event.hold?'Locked for the rest of the day.':`Locked until ${formatClockTime(event.lockedUntil,timezone)??'later'}.`;
+    const dedupeKey=`kiosk-cooldown:${event.deviceId}:${event.lockedAt}`;
+    const results=await notificationService.send({
+      category:'system',urgency:'normal',title:'Screen taking a break',
+      body:`${event.deviceId}: too much button-mashing (${event.kind}). ${until}`,
+      dedupeKey,createdAt:event.lockedAt,
+      metadata:{username:recipient,deliveryRequired:'push',deviceId:event.deviceId,kind:event.kind,lockedUntil:event.lockedUntil,hold:!!event.hold,pushData:{tag:dedupeKey,alert_once:true}},
     });
     const push=results?.find(result=>result.channel==='push' && !result.suppressed);
     return {accepted:push?.accepted===true || push?.delivered===true,delivered:push?.delivered===true?true:push?.accepted===true?null:false,error:push?.error??(push?.accepted || push?.delivered?null:'PARENT_NOTIFICATION_UNDELIVERED')};

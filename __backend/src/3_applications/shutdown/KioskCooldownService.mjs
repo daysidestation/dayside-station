@@ -35,7 +35,7 @@ export class KioskCooldownService {
       };
       await this.#repo.save({ ...doc, devices: { ...doc.devices, [deviceId]: record } });
       this.#logger.info?.('kiosk.cooldown.started', { deviceId, kind, score, lockedUntil: record.locked_until, hold, countToday: record.count_today });
-      try { await this.#notify({ deviceId, kind, lockedUntil: record.locked_until, hold }); }
+      try { await this.#notify({ deviceId, kind, lockedAt: record.locked_at, lockedUntil: record.locked_until, hold }); }
       catch (error) { this.#logger.warn?.('kiosk.cooldown.notify_failed', { deviceId, error: error.message }); }
       await this.#changed();
       return record;

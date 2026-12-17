@@ -66,7 +66,7 @@ function utcDayWindow(at) {
  * count, not a stale snapshot from when the timer was set.
  */
 export class KioskFrictionTracker {
-  #ingress; #householdId; #principal; #windowMs; #clock; #logger; #debounceMs; #denialThreshold; #scheduler;
+  #ingress; #householdId; #principal; #windowMs; #clock; #logger; #debounceMs; #denialThreshold; #scheduler; #onDenied;
   // These Maps are never pruned, but growth is bounded by device count ×
   // ~1 entry/day (#revisions keys on the per-device-per-day assertionId) —
   // negligible in absolute terms for a household's kiosk fleet, not truly
@@ -90,11 +90,15 @@ export class KioskFrictionTracker {
     // meaningfully delayed by it.
     debounceMs = 3_000,
     // Mirrors the installed policy's `kiosk.friction-ok` gate comparison
-    // value (installedStateGatesPolicy.mjs, currently PROVISIONAL) — keep
-    // the two in sync if either changes. Only used to decide whether a ping
-    // crosses the denial boundary and therefore must publish immediately;
-    // it does not otherwise affect the published value.
-    denialThreshold = 5,
+    // value (installedStateGatesPolicy.mjs, `lt 6`) — keep the two in sync
+    // if either changes. Decides whether a ping crosses the denial boundary
+    // (and so publishes immediately) and when `onDenied` fires; it does not
+    // otherwise affect the published value.
+    denialThreshold = 6,
+    // Called once on each upward crossing of `denialThreshold` with
+    // `{deviceId, kind, score, at}` — composition starts a kiosk cooldown
+    // here. A failure is warned and swallowed, like a failed publish.
+    onDenied = null,
   } = {}) {
     if (!ingress?.observe) throw new Error('KioskFrictionTracker requires ingress.observe');
     if (!householdId) throw new Error('KioskFrictionTracker requires householdId');
@@ -109,6 +113,7 @@ export class KioskFrictionTracker {
     this.#scheduler = scheduler;
     this.#debounceMs = debounceMs;
     this.#denialThreshold = denialThreshold;
+    this.#onDenied = typeof onDenied === 'function' ? onDenied : null;
   }
 
   #nextRevision(assertionId, observedAt) {
@@ -152,6 +157,25 @@ export class KioskFrictionTracker {
 
     this.#clearTrailingTimer(deviceId);
     await this.#publish(deviceId, kind, at, value);
+    // After the publish, so a reset() the hook triggers is the last word.
+    const crossedUp = (previousScore ?? 0) < this.#denialThreshold && value >= this.#denialThreshold;
+    if (crossedUp && this.#onDenied) {
+      try {
+        await this.#onDenied({ deviceId, kind, score: value, at });
+      } catch (error) {
+        this.#logger.warn?.('devices.kiosk-friction.on-denied-failed', { deviceId, kind, error: error?.message ?? String(error) });
+      }
+    }
+  }
+
+  /** Empty a device's window and publish 0 (a cooldown has taken over from the count). */
+  async reset(deviceId) {
+    if (typeof deviceId !== 'string' || !deviceId.trim()) return;
+    const at = this.#clock();
+    this.#clearTrailingTimer(deviceId);
+    this.#eventsByDevice.set(deviceId, []);
+    this.#lastScoreByDevice.set(deviceId, 0);
+    await this.#publish(deviceId, 'reset', at, 0);
   }
 
   #scheduleTrailingFlush(deviceId) {

@@ -390,3 +390,62 @@ test('without a cooldowns port the status shape still carries source, hold and k
   const s = await service.status('school:portal', 2000);
   assert.equal(s.locked, true); assert.equal(s.source, 'nfc'); assert.equal(s.hold, false); assert.equal(s.kind, null);
 });
+
+test('an overlapping refresh cannot be overtaken by a slower reconcile carrying stale cooldown state', async () => {
+  const f = fakes(), calls = [], byDevice = {};
+  let release; const gate = new Promise((resolve) => { release = resolve; });
+  let reads = 0;
+  const cooldowns = {
+    async active(deviceId, now) {
+      reads += 1;
+      // The first (scheduled) reconcile read the store before the trip and answers late.
+      if (reads === 1) { await gate; return null; }
+      const c = byDevice[deviceId];
+      return c && Date.parse(c.lockedUntil) > now ? { ...c } : null;
+    },
+  };
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns, clock: { now: () => 2000 } });
+  const scheduled = service.reconcile();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  byDevice.portal = { lockedAt: new Date(2000).toISOString(), lockedUntil: new Date(602000).toISOString(), kind: 'mash', hold: false, source: 'friction' };
+  const refreshed = service.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  release();
+  await Promise.all([scheduled, refreshed]);
+  assert.deepEqual(calls.at(-1), { locked: true, lockedUntil: new Date(602000).toISOString() });
+  assert.deepEqual(f.events.at(-1).payload, { type: 'updated', locked: true, lockedUntil: new Date(602000).toISOString(), targets: ['school:portal'] });
+});
+
+test('a Portal unreachable for the whole lockout is unlocked on its first success after expiry', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  let reachable = false;
+  const portal = { async setLockdown(value) { calls.push(value); if (!reachable) throw Object.assign(new Error('down'), { code: 'CONSUMER_UNREACHABLE' }); return { ok: true, blocked: value.locked }; } };
+  cooldowns.set('portal', { lockedAt: 1000, lockedUntil: 601000 });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal, cooldowns, logger: { warn() {}, info() {} } });
+  await service.reconcile(2000);
+  await service.reconcile(300000);
+  await service.reconcile(600999);
+  assert.ok(calls.every((c) => c.locked === true), 'every attempt during the lockout asked for the lock');
+  await service.reconcile(601001);
+  reachable = true;
+  await service.reconcile(606001);
+  assert.deepEqual(calls.at(-1), { locked: false, lockedUntil: null });
+  const s = await service.status('school:portal', 606002);
+  assert.equal(s.locked, false);
+});
+
+test('a reconcile that read the file before an NFC activation cannot release the lock after it', async () => {
+  const f = fakes(), calls = [];
+  let release; const gate = new Promise((resolve) => { release = resolve; });
+  let reads = 0;
+  const repo = { ...f.repo, async read() { reads += 1; const r = await f.repo.read(); if (reads === 1) await gate; return r; } };
+  const service = new ShutdownService({ repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), clock: { now: () => 1000 } });
+  const scheduled = service.reconcile(1000);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const activated = service.activate({ readerId: 'r', tagUid: 'ABCD', now: 1000 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  release();
+  await Promise.all([scheduled, activated]);
+  assert.equal(calls.at(-1).locked, true);
+  assert.equal(f.events.at(-1).payload.locked, true);
+});

@@ -42,7 +42,7 @@ function kioskFrictionPolicy() {
             claimTypeId: 'kiosk.friction-score', publisherId: 'kiosk-friction-tracker',
             subject: '$subject', period: '$period',
           },
-          op: 'lt', value: 5,
+          op: 'lt', value: 6,
         },
         reasonLabels: { THRESHOLD_NOT_MET: 'This device is in a cooldown.' },
       },
@@ -214,7 +214,7 @@ describe('State Gates domain', () => {
     // Below the threshold — granted, and not degraded (real evidence, not a fallback).
     const low = Assertion.observe({
       id: 'kiosk:a:low', claimTypeId: 'kiosk.friction-score', subject: device, period: interval,
-      publisherId: 'kiosk-friction-tracker', value: 4, sourceRevision: 1, observedAt: now, validFrom: now,
+      publisherId: 'kiosk-friction-tracker', value: 5, sourceRevision: 1, observedAt: now, validFrom: now,
     }, claim, { now }).assertion;
     const belowThreshold = evaluateGate({ graph: policy, assertions: [low], gateId: 'kiosk.friction-ok', subject: device, period: interval, now, timezone });
     expect(belowThreshold.state).toBe('satisfied');

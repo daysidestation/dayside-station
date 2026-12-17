@@ -182,3 +182,58 @@ describe('KioskFrictionTracker publish debounce', () => {
     expect(flushed).toEqual(expect.arrayContaining(['portal:2', 'yellow-room-tablet:2']));
   });
 });
+
+describe('KioskFrictionTracker denial hook', () => {
+  function denialSetup(overrides = {}) {
+    const ingress = { observe: vi.fn(async () => ({ accepted: true })) };
+    let clockValue = Date.UTC(2026, 11, 17, 16, 50, 0);
+    const logger = { warn: vi.fn() };
+    const onDenied = vi.fn(async () => {});
+    const tracker = new KioskFrictionTracker({
+      ingress, householdId: 'test-household', principal: { service: 'kiosk-friction-tracker' },
+      windowMs: 300_000, denialThreshold: 6, clock: () => clockValue, logger,
+      scheduler: inertScheduler(), onDenied, ...overrides,
+    });
+    return { tracker, ingress, logger, onDenied, advance: (ms) => { clockValue += ms; }, now: () => clockValue };
+  }
+
+  it('onDenied fires once on crossing 6: 7 pings give one call, at the 6th', async () => {
+    const { tracker, onDenied, advance, now } = denialSetup();
+    for (let i = 1; i <= 7; i += 1) {
+      await tracker.recordFriction({ deviceId: 'portal', kind: 'stray-press' });
+      if (i === 5) expect(onDenied).not.toHaveBeenCalled();
+      if (i === 6) {
+        expect(onDenied).toHaveBeenCalledTimes(1);
+        expect(onDenied).toHaveBeenCalledWith({ deviceId: 'portal', kind: 'stray-press', score: 6, at: now() });
+      }
+      advance(1_000);
+    }
+    expect(onDenied).toHaveBeenCalledTimes(1);
+  });
+
+  it('reset empties the window and publishes 0', async () => {
+    const { tracker, ingress, onDenied, advance } = denialSetup();
+    for (let i = 0; i < 4; i += 1) { await tracker.recordFriction({ deviceId: 'portal', kind: 'stray-press' }); advance(4_000); }
+    await tracker.reset('portal');
+    const last = ingress.observe.mock.calls.at(-1)[2];
+    expect(last.value).toBe(0);
+    expect(last.subject).toEqual({ kind: 'device', id: 'portal' });
+    // The next ping counts from an empty window; a fresh climb to 6 denies again.
+    advance(4_000);
+    await tracker.recordFriction({ deviceId: 'portal', kind: 'stray-press' });
+    expect(ingress.observe.mock.calls.at(-1)[2].value).toBe(1);
+    for (let i = 0; i < 5; i += 1) { advance(4_000); await tracker.recordFriction({ deviceId: 'portal', kind: 'stray-press' }); }
+    expect(onDenied).toHaveBeenCalledTimes(1);
+  });
+
+  it('onDenied failure is swallowed', async () => {
+    const onDenied = vi.fn(async () => { throw new Error('cooldown store down'); });
+    const { tracker, logger, advance } = denialSetup({ onDenied });
+    for (let i = 0; i < 6; i += 1) {
+      await expect(tracker.recordFriction({ deviceId: 'portal', kind: 'code-rejected' })).resolves.not.toThrow();
+      advance(1_000);
+    }
+    expect(onDenied).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith('devices.kiosk-friction.on-denied-failed', expect.objectContaining({ deviceId: 'portal', error: 'cooldown store down' }));
+  });
+});

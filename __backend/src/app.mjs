@@ -193,7 +193,7 @@ import { createPianoPowerDrill } from "../../__app_modules/learning/piano/server
 import { createStateGatesModule } from '#composition/modules/stateGates.mjs';
 import { createHomeAssistantBridgeModule } from '#composition/modules/homeAssistantBridge.mjs';
 import {randomUUID as supervisionCommandId} from 'node:crypto';
-import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
+import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createKioskCooldownNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
 import {AccessDenied} from '../../__app_modules/household/supervision/server/index.mjs';
 import { KioskFrictionTracker } from '#apps/devices/services/KioskFrictionTracker.mjs';
 
@@ -3380,18 +3380,22 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // installed `kiosk.friction-ok` gate/`kiosk.access` entitlement (fail_open)
   // read. `stateGatesModule`/`kioskFrictionStateGatesPrincipal` are wired
   // above alongside `producerPrincipals`. windowMs AND denialThreshold both
-  // mirror the installed policy's `kiosk.friction-ok` gate — see the
-  // "PROVISIONAL threshold" comment on that gate in
-  // installedStateGatesPolicy.mjs (currently `lt 5`); keep all three in
-  // sync if any changes. denialThreshold only affects the tracker's publish
-  // debounce (a ping that crosses it always publishes immediately, so a
-  // cooldown starts/ends promptly) — left at the class default otherwise.
+  // mirror the installed policy's `kiosk.friction-ok` gate (`lt 6`, in
+  // installedStateGatesPolicy.mjs): 6 pings within 5 minutes. Keep all three
+  // in step. Crossing the threshold starts a kiosk cooldown (built with the
+  // shutdown service below, hence the late-bound variable); once a cooldown
+  // holds the device, its window is emptied so the count starts over.
+  let kioskCooldownService = null;
   const kioskFrictionTracker = new KioskFrictionTracker({
     ingress: stateGatesModule.ingress,
     householdId,
     principal: kioskFrictionStateGatesPrincipal,
     windowMs: 5 * 60 * 1000,
-    denialThreshold: 5,
+    denialThreshold: 6,
+    onDenied: async ({ deviceId, kind, score }) => {
+      const record = await kioskCooldownService?.trip({ deviceId, kind, score });
+      if (record) await kioskFrictionTracker.reset(deviceId);
+    },
     scheduler: new NodeApplicationScheduler(),
     logger: rootLogger.child({ module: 'kiosk-friction-tracker' }),
   });
@@ -4049,6 +4053,25 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const shutdownIncidents=createShutdownIncidentReporting({reconcileMs:(Number.isFinite(reconcileSeconds)&&reconcileSeconds>=1&&reconcileSeconds<=60?reconcileSeconds:5)*1000,datastore:shutdownDatastore,shutdownConfig,supervisionEnabled:parentalSupervision.enabled,gateOptions:ledgerWriterRuntime,logger:rootLogger.child({module:'shutdown-incidents'}),notifyIncident:createEnforcementIncidentNotifier({notificationService:notificationStack.notificationService,recipientId:shutdownConfig.enforcement_alerts?.recipient_id,resolveRecipient:()=>configService.getHeadOfHousehold?.(householdId)})});
   const shutdownIncidentRepository=shutdownIncidents.repository;
   const shutdownIncidentReporter=shutdownIncidents.reporter;
+  // Friction lockouts (the tracker's onDenied above trips this). Needs the
+  // household timezone for its day count and its unlock times; without one,
+  // cooldowns stay off rather than failing boot.
+  const householdTimezone = configService.getTimezone?.() || null;
+  try {
+    const { KioskCooldownService } = await import('#apps/shutdown/KioskCooldownService.mjs');
+    const { YamlKioskCooldownDatastore } = await import('#adapters/persistence/yaml/YamlKioskCooldownDatastore.mjs');
+    const cooldownLogger = rootLogger.child({ module: 'kiosk-cooldown' });
+    kioskCooldownService = new KioskCooldownService({
+      repo: new YamlKioskCooldownDatastore({ configService, logger: cooldownLogger }),
+      notify: createKioskCooldownNotifier({ notificationService: notificationStack.notificationService, recipientId: shutdownConfig.enforcement_alerts?.recipient_id, resolveRecipient: () => configService.getHeadOfHousehold?.(householdId), timezone: householdTimezone }),
+      timezone: householdTimezone,
+      onChanged: () => shutdownService.refresh(),
+      logger: cooldownLogger,
+    });
+  } catch (error) {
+    kioskCooldownService = null;
+    rootLogger.warn('kiosk.cooldown.unavailable', { error: error.message, timezone: householdTimezone });
+  }
   const shutdownService = new ShutdownService({
     incidentReporter:shutdownIncidentReporter,incidentReporting:shutdownIncidents.status,portalDeviceId:'portal',
     supervision:parentalSupervision.enabled?{
@@ -4062,7 +4085,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     getPolicy: getShutdownPolicy,
     cue: shutdownCue,
     portal,
-    timezone: configService.getTimezone?.() || null,
+    cooldowns: kioskCooldownService,
+    timezone: householdTimezone,
     scheduleEvery: (intervalMs, task) => {
       const timer = setInterval(task, intervalMs);
       timer.unref?.();

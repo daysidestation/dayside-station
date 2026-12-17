@@ -21,7 +21,7 @@ test('trip stores a 10-minute record and notifies once', async () => {
   const rec = await r.svc.trip({ deviceId: 'portal', kind: 'mash', score: 9 });
   assert.equal(rec.locked_until, new Date(r.t + 600000).toISOString());
   assert.equal(rec.count_today, 1);
-  assert.deepEqual(r.events, [{ deviceId: 'portal', kind: 'mash', lockedUntil: rec.locked_until, hold: false }]);
+  assert.deepEqual(r.events, [{ deviceId: 'portal', kind: 'mash', lockedAt: rec.locked_at, lockedUntil: rec.locked_until, hold: false }]);
   assert.equal(r.logs.find((l) => l[1] === 'kiosk.cooldown.started')[2].countToday, 1);
   assert.equal(r.changed.length, 1);
   const a = await r.svc.active('portal', r.t);

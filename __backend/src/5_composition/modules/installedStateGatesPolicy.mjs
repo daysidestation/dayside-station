@@ -202,7 +202,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
       // GateEvaluator's `not` node only inverts `state` and passes the
       // child's `reasons` through unchanged. `comparison` only ever emits a
       // reason when ITS OWN raw comparison is unsatisfied, so under
-      // not(comparison(gte 5)) the denial case (friction >= 5) has the raw
+      // not(comparison(gte 6)) the denial case (friction >= 6) has the raw
       // comparison SATISFIED (reasons: []) and `not` forwards that empty
       // array — no reason code, ever, regardless of which key reason_labels
       // uses below. Expressing the gate directly as `friction < threshold`
@@ -215,9 +215,10 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
             subject: '$subject', period: '$period',
           },
           op: 'lt',
-          // PROVISIONAL threshold — spec §10 open question 1. Retune
-          // against real friction-score history; do not treat as final.
-          value: 5,
+          // 6 friction pings within the tracker's 5-minute window. Tuned
+          // against a real burst (2026-12-17); keep in step with the
+          // tracker's `denialThreshold` and `windowMs` in app.mjs.
+          value: 6,
         },
       },
       reason_labels: {
