@@ -49,9 +49,20 @@ describe('reward-episode gate port', () => {
     expect(await ask(createRewardEpisodeGate({ stateGates }))).toMatchObject({ granted: false });
   });
 
-  it('leaves schoolDay null for a period that is not a school day', async () => {
-    const stateGates = { getCurrentEntitlements: async () => ({ items: [item({ period: { id: 'week:2026-51', startsAt: NOW - HOUR, endsAt: NOW + HOUR } })] }) };
-    expect(await ask(createRewardEpisodeGate({ stateGates }))).toMatchObject({ schoolDay: null });
+  it('is null when the only current item is not a school-day interval', async () => {
+    const stateGates = { getCurrentEntitlements: async () => ({ items: [item({ period: { kind: 'interval', id: 'week:2026-51', startsAt: NOW - HOUR, endsAt: NOW + HOUR } })] }) };
+    expect(await ask(createRewardEpisodeGate({ stateGates }))).toBeNull();
+  });
+
+  it('decides on the school-day item only, ignoring approvals and fitness-week periods (live shape)', async () => {
+    const notSchoolDay = { decision: 'denied', degraded: true, basisState: 'indeterminate', reasons: ['CLAIM_MISSING'] };
+    const items = [
+      item({ ...notSchoolDay, period: { kind: 'current', id: 'approvals-current', startsAt: NOW - 24 * HOUR }, validUntil: null }),
+      item({ ...notSchoolDay, period: { kind: 'interval', id: 'fitness-week:2026-12-14:2026-12-20', startsAt: NOW - 48 * HOUR, endsAt: NOW + 96 * HOUR } }),
+      item(),
+    ];
+    const gate = createRewardEpisodeGate({ stateGates: { getCurrentEntitlements: async () => ({ items }) } });
+    expect(await ask(gate)).toEqual({ granted: true, degraded: false, basisState: 'satisfied', schoolDay: '2026-12-16', periodEndsAt: NOW + HOUR, reasons: [] });
   });
 
   it('warns and re-throws when State Gates throws (an outage, not not-earned); null when State Gates is absent', async () => {
@@ -135,7 +146,7 @@ describe('composeRewardEpisodes', () => {
   it('is available when State Gates grants the current school day', async () => {
     const now = Date.now();
     const stateGates = { getCurrentEntitlements: async () => ({ items: [item({
-      period: { id: 'school-day:2026-12-16', startsAt: now - HOUR, endsAt: now + HOUR }, validUntil: now + HOUR,
+      period: { kind: 'interval', id: 'school-day:2026-12-16', startsAt: now - HOUR, endsAt: now + HOUR }, validUntil: now + HOUR,
     })] }) };
     const c = compose({ stateGates });
     try {

@@ -8,6 +8,13 @@ import { YamlRewardEpisodeStore } from '../adapters/persistence/YamlRewardEpisod
 import { createFitnessRewardEpisodesRouter } from '../api/fitnessRewardEpisodes.mjs';
 
 const SCHOOL_DAY_PREFIX = 'school-day:';
+const SCHOOL_DAY_PERIOD = /^school-day:\d{4}-\d{2}-\d{2}$/;
+
+// State Gates returns one item per period it knows for the subject (approvals-current,
+// fitness-week:..., school-day:...). The reward is earned per school day, so only a
+// school-day interval decides; the same filter useSkylineAccess applies.
+const isSchoolDay = (item) => item?.period?.kind === 'interval'
+  && typeof item.period.id === 'string' && SCHOOL_DAY_PERIOD.test(item.period.id);
 
 const isCurrent = (item, nowMs) => {
   const period = item?.period;
@@ -36,17 +43,16 @@ export function createRewardEpisodeGate({ stateGates, logger = null }) {
       logger?.warn?.('fitness.reward_episode.gate_read_failed', { childId, capabilityId, error: error?.message });
       throw error;
     }
-    const current = (Array.isArray(result?.items) ? result.items : []).filter((item) => isCurrent(item, nowMs));
+    const current = (Array.isArray(result?.items) ? result.items : []).filter((item) => isSchoolDay(item) && isCurrent(item, nowMs));
     if (current.length === 0) return null;
-    // Several current items for one capability and learner should not happen; if
-    // they do, the least favourable one decides.
+    // Several current school-day items for one capability and learner should not
+    // happen; if they do, the least favourable one decides.
     const item = current.find((i) => !cleanlyGranted(i)) ?? current[0];
-    const periodId = typeof item.period.id === 'string' ? item.period.id : '';
     return {
       granted: item.decision === 'granted',
       degraded: item.degraded === true,
       basisState: item.basisState ?? null,
-      schoolDay: periodId.startsWith(SCHOOL_DAY_PREFIX) ? periodId.slice(SCHOOL_DAY_PREFIX.length) || null : null,
+      schoolDay: item.period.id.slice(SCHOOL_DAY_PREFIX.length),
       periodEndsAt: item.period.endsAt ?? null,
       reasons: Array.isArray(item.reasons) ? [...item.reasons] : [],
     };
