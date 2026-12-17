@@ -491,8 +491,10 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   // (addOnly, endOfQueue, stopAfterCurrent) have their own paths and are ignored.
   const handleMediaConfigSet = useCallback((payload = {}) => {
     const { setting, value, commandId } = payload;
-    if (!['shuffle', 'repeat', 'volume', 'playbackRate', 'fit'].includes(setting)) return;
     const fail = (code, error) => getActionBus().emit('command-handler-error', { commandId, code, error });
+    // A player's own fullscreen is an app's (the garage player's); a screen has none, so it says so at once.
+    if (setting === 'fullscreen') return fail('UNSUPPORTED', 'This screen has no fullscreen of its own');
+    if (!['shuffle', 'repeat', 'volume', 'playbackRate', 'fit'].includes(setting)) return;
     if (setting === 'fit') {
       // How the picture meets the screen: a screen-wide style, so it needs no player.
       if (!setPlaybackFit(value)) return fail('INVALID_VALUE', 'fit requires fit|zoom|fill');

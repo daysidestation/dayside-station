@@ -385,6 +385,15 @@ describe('ScreenActionHandler', () => {
       unmount();
     });
 
+    it('refuses fullscreen at once: a screen has none of its own', () => {
+      const errors = [];
+      getActionBus().subscribe('command-handler-error', (e) => errors.push(e));
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:config-set', { setting: 'fullscreen', value: true, commandId: 'fs1' }));
+      expect(errors.map((e) => [e.commandId, e.code])).toEqual([['fs1', 'UNSUPPORTED']]);
+      unmount();
+    });
+
     it('a play-now that carries fit sets it, so a moved picture looks the same', () => {
       const owner = vi.fn();
       getPlayerQueueOpRegistry().register(owner);
