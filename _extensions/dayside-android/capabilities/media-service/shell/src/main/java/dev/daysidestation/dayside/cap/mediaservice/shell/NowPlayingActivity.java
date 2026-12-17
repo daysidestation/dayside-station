@@ -3946,6 +3946,12 @@ public class NowPlayingActivity extends Activity {
         if (textNone) textButton.setAlpha(0.38f);
         else if (stage != Stage.TEXT && textHere && textStage.hasText()) textButton.setImageTintList(ColorStateList.valueOf(theme.ink));
         textButton.setVisibility(textItem ? View.VISIBLE : View.GONE);
+        // A song's words are lyrics: on a hymnbook's song the open book read as "the hymnbook" (owner, 2026-12-16).
+        boolean sung = "hymn".equals(NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()));
+        if (sung != textButtonSung) {
+            textButtonSung = sung;
+            textButton.setImageResource(sung ? R.drawable.dayside_np_lyrics : R.drawable.dayside_np_text);
+        }
         rowTextItem = textItem;
         paintIconRow(hasItem, textItem);
         if (textItem != badgeIsText) {
@@ -4112,11 +4118,22 @@ public class NowPlayingActivity extends Activity {
             workLine.setText(tp.section);
             workLine.setVisibility(tp.split() ? View.VISIBLE : View.GONE);
             String byLine = TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
-            // A songbook song from its book's preferred recording: "Hymn 1027  CONFERENCE".
             MediaItem playingNow = controller == null ? null : controller.getCurrentMediaItem();
             String recording = NodeItems.recording(playingNow);
-            show(artistLine, RecordingMark.underline(byLine, recording, theme.primary, getResources().getDisplayMetrics().density));
-            artistLine.setContentDescription(recording.isEmpty() ? null : byLine + RecordingMark.spoken(recording));
+            if (!NodeItems.textKind(playingNow).isEmpty() && !byLine.isEmpty()) {
+                // A songbook song: one line under the title says the book and the number and opens the book
+                // ("Hymn 1027 · Conference"); "Hymns" over the title said the same and went to the same place.
+                // The recording is said in words: an underline here reads as a link (owner, 2026-12-16).
+                albumLine.setText("");
+                albumLine.setVisibility(View.GONE);
+                show(artistLine, recording.isEmpty() ? byLine : byLine + " · " + recording);
+                artistLine.setContentDescription(recording.isEmpty() ? null : byLine + RecordingMark.spoken(recording));
+                setLinks(null);
+                reserveBlock(face);
+                return;
+            }
+            show(artistLine, byLine);
+            artistLine.setContentDescription(null);
             setLinks(null);
             reserveBlock(face);
             return;
@@ -5342,6 +5359,9 @@ public class NowPlayingActivity extends Activity {
             });
         });
     }
+
+    /** Whether the Text button shows the lyrics glyph (a song's words) rather than the open book. */
+    private boolean textButtonSung;
 
     /** The line a press in the block's gaps is meant for, while it is pressed; null for none. */
     private TextView pressedLine;

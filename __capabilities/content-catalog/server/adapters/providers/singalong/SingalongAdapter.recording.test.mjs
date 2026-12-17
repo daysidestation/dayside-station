@@ -9,7 +9,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'singalong-recording-'));
 const data = path.join(root, 'singalong');
 const media = path.join(root, 'media');
 function write(file, body = '') { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); }
-write(path.join(data, 'hymn/manifest.yml'), 'kind: hymns\nmediaPreference:\n  subdirs: [_conf, ""]\n  labels: { _conf: Conference }\n');
+write(path.join(data, 'hymn/manifest.yml'), 'kind: hymns\ndescription: The book of hymns.\nmediaPreference:\n  subdirs: [_conf, ""]\n  labels: { _conf: Conference }\n');
 write(path.join(data, 'hymn/0001-morning.yml'), 'title: The Morning Breaks\nduration: 200\nverses: [[a]]\n');
 write(path.join(data, 'hymn/1027-welcome.yml'), 'title: Welcome Home\nduration: 260\nverses: [[b]]\n');
 write(path.join(media, 'hymn/0001-morning.mp3'), 'x');
@@ -42,5 +42,14 @@ describe('SingalongAdapter recording', () => {
     expect(item.metadata.artist).toBe('Hymn 1027');
     expect(item.metadata.album).toBe('Hymns');
     expect(item.metadata.albumId).toBe('hymn');
+  });
+
+  it('the book itself is an item: its title, song count and its manifest description as the summary', async () => {
+    const book = await adapter().getItem('hymn');
+    expect(book).toMatchObject({ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' });
+    expect(book.metadata).toMatchObject({ summary: 'The book of hymns.', childCount: 2 });
+    expect((await adapter().getItem('plain')).metadata.summary).toBeUndefined();
+    expect(await adapter().getItem('nobook')).toBeNull();
+    expect(await adapter().getItem('..')).toBeNull();
   });
 });

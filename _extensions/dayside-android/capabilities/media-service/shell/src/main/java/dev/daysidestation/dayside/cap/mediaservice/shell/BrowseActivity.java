@@ -2882,7 +2882,8 @@ public final class BrowseActivity extends Activity {
             headerBox.addView(actionsUnder, under);
         }
         if (armActive() && !person) headerBox.addView(armedRow());
-        if (video()) headerBox.addView(videoSummary());
+        // A songbook has its manifest's description under the cover too (owner, 2026-12-16).
+        if (video() || songbook()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
         if (person) {
             // With no summary beside the portrait, its actions take that empty column: the list starts

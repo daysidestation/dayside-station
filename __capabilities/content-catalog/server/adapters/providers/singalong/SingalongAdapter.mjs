@@ -197,6 +197,9 @@ export class SingalongAdapter {
     const itemId = rest.join('/');
     const collectionPath = path.join(this.dataPath, collection);
 
+    // A songbook itself (singalong:hymn): its page's name, cover and description.
+    if (!itemId) return this._collectionItem(collection);
+
     // Load collection manifest if exists
     const manifest = this._loadManifest(collection);
 
@@ -334,6 +337,26 @@ export class SingalongAdapter {
     const count = listYamlFiles(path.join(this.dataPath, collection)).filter((f) => /^0*\d+/.test(f)).length;
     this._collectionSizes.set(collection, { at: Date.now(), count });
     return count;
+  }
+
+  /**
+   * A songbook as an item: its title, cover, song count and its manifest's `description` as the
+   * summary its page shows under the cover. Null for a name that is not a book here.
+   */
+  _collectionItem(collection) {
+    if (!/^[\w-]+$/.test(collection || '') || !dirExists(path.join(this.dataPath, collection))) return null;
+    const manifest = this._loadManifest(collection);
+    const summary = typeof manifest?.description === 'string' ? manifest.description.trim() : '';
+    const childCount = this._collectionSize(collection);
+    return {
+      id: `singalong:${collection}`,
+      source: 'singalong',
+      category: 'singalong',
+      title: this._collectionTitle(collection),
+      thumbnail: this._collectionThumbnail(collection),
+      itemType: 'container',
+      metadata: { ...this.collectionMedia(collection), ...(summary ? { summary } : {}), childCount },
+    };
   }
 
   /** The media facts of a collection container: its manifest's kind and terms. */
