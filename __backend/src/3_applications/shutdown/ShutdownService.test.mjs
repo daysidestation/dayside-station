@@ -247,6 +247,15 @@ test('status merges an active cooldown', async () => {
   assert.equal(other.kind, null);
 });
 
+test('status carries the household timezone so a kiosk can show the unlock time', async () => {
+  const f = fakes(), cooldowns = cooldownFake();
+  cooldowns.set('portal', { lockedAt: 1000, lockedUntil: 601000, kind: 'mash' });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, cooldowns, timezone: 'America/Los_Angeles', logger: { warn() {} } });
+  assert.equal((await service.status('school:portal', 2000)).timezone, 'America/Los_Angeles');
+  const bare = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, cooldowns });
+  assert.equal((await bare.status('school:portal', 2000)).timezone, null);
+});
+
 test('status with no lock at all reports a null source', async () => {
   const f = fakes();
   const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, cooldowns: cooldownFake() });

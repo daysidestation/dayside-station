@@ -60,7 +60,8 @@ import ScanCeremony from "./selfService/ScanCeremony.jsx";
 import { useSelfService, DEFAULT_IDLE_TIMEOUT_SECONDS } from "./selfService/useSelfService.js";
 import { useScanCeremony } from "./selfService/useScanCeremony.js";
 
-import { ShutdownBlackout, useShutdownLock } from "../../../../frontend/src/hooks/useShutdownLock.js";
+import { useShutdownLock } from "../../../../frontend/src/hooks/useShutdownLock.js";
+import { ShutdownScreen } from "./kiosk/CooldownNotice.jsx";
 import HangulTypingProvider from "./ime/HangulTypingProvider.jsx";
 import RewardsModal from './rewards/RewardsModal.jsx';
 import useRewardsCache from './rewards/useRewardsCache.js';
@@ -843,13 +844,15 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   });
 
   // A panel surface reports button-mashing bursts so the server can start a cooldown.
-  const frictionDeviceId = deviceIdFor(screenId);
+  // The surface's own device id is the one its transport sends as X-Dayside-Device,
+  // so the ping's route and its header always name the same device.
+  const frictionDeviceId = host.deviceId;
   useEffect(() => {
     if (!frictionDeviceId) return undefined;
     const sentinel = createFrictionSentinel({ report: (kind) => { schoolApi.frictionPing(frictionDeviceId, kind); } });
     const off = onSchoolEvent((name) => sentinel.observe(name));
     return () => { off(); sentinel.dispose(); };
-  }, [frictionDeviceId]);
+  }, [frictionDeviceId, schoolApi]);
 
   // The panel's bank door: the personal rewards modal's details button opens
   // that kid's bank through `POST /school/bank/open`. Like the shelf
@@ -1804,8 +1807,10 @@ function SchoolShutdownGate(props) {
   useActivityStop(()=>{stopCardLadderAudio();return suspendScanCeremonySound();});
   const urlBase = useMemo(schoolUrlBase, []);
   const screenId = props.surfaceId ?? screenIdFromUrlBase(urlBase);
-  const shutdown = useShutdownLock(`school:${screenId}`);
-  if (shutdown.locked) return <ShutdownBlackout />;
+  const shutdownTarget = `school:${screenId}`;
+  const shutdown = useShutdownLock(shutdownTarget);
+  // A friction cooldown says why for 3 s first; an NFC lock goes dark at once.
+  if (shutdown.locked) return <ShutdownScreen target={shutdownTarget} status={shutdown} />;
   return <SchoolAppInner {...props} />;
 }
 

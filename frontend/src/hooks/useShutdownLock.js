@@ -16,7 +16,16 @@ export function useShutdownLock(target, { onLock = null } = {}) {
     const apply = (next) => {
       if (!alive) return;
       const locked = !!next?.locked;
-      const value = { locked, lockedUntil: next?.lockedUntil ?? null };
+      // source/hold/kind/timezone ride in the cache so a reload mid-cooldown
+      // still knows a friction lock from an NFC one before the server answers.
+      const value = {
+        locked,
+        lockedUntil: next?.lockedUntil ?? null,
+        source: next?.source ?? null,
+        hold: !!next?.hold,
+        kind: next?.kind ?? null,
+        timezone: typeof next?.timezone === 'string' ? next.timezone : null,
+      };
       setState({...value,enforcement:next?.enforcement??null});
       try { locked ? localStorage.setItem(cacheKey(target), JSON.stringify(value)) : localStorage.removeItem(cacheKey(target)); } catch { /* noop */ }
     };

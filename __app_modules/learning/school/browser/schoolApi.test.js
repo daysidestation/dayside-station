@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { schoolApi } from "./schoolApi.js";
+import { schoolApi, createSchoolApi } from "./schoolApi.js";
 import { setSchoolDeviceId } from "./schoolDevice.js";
 
 beforeEach(() => vi.unstubAllGlobals());
@@ -411,6 +411,17 @@ describe('schoolApi device header', () => {
     await schoolApi.selfServiceResolve('1', 'portal');
     expect(global.fetch.mock.calls).toHaveLength(2);
     for (const c of global.fetch.mock.calls) expect(headersOf(c)['X-Dayside-Device']).toBe('portal');
+  });
+
+  it('frictionPing posts {kind} to the device route with the device header', async () => {
+    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+    await createSchoolApi({ deviceId: 'portal' }).frictionPing('portal', 'ime-toggle-burst');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, opts] = global.fetch.mock.calls[0];
+    expect(url).toBe('/api/v1/device/portal/friction-ping');
+    expect(opts.method).toBe('POST');
+    expect(headersOf(global.fetch.mock.calls[0])['X-Dayside-Device']).toBe('portal');
+    expect(JSON.parse(opts.body)).toEqual({ kind: 'ime-toggle-burst' });
   });
 
   it('sends no header without a device', async () => {

@@ -56,7 +56,7 @@ export class ShutdownService {
     let lockedUntil=state?.lockedUntil??null;
     if(!invalid && cooldown)lockedUntil=nfc?laterIso(state.lockedUntil,cooldown.lockedUntil):cooldown.lockedUntil;
     return {locked:invalid || nfc || !!cooldown,lockedUntil,invalid,
-      source:invalid||nfc?'nfc':cooldown?'friction':null,hold:!!cooldown?.hold,kind:cooldown?.kind??null,
+      source:invalid||nfc?'nfc':cooldown?'friction':null,hold:!!cooldown?.hold,kind:cooldown?.kind??null,timezone:this.#timezone??null,
       enforcement:{incidentReporting:this.#incidentReporting,incidentReportingError:this.#incidentReportingError,consumers:[structuredClone(this.#health??{deviceId:this.#portalDeviceId,capability:'input-lock',acknowledged:false,error:'ACKNOWLEDGEMENT_UNAVAILABLE'})],incidents}};
   }
   async diagnostics(now=this.#clock.now()){
