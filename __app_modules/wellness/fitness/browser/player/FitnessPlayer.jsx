@@ -53,6 +53,7 @@ import { useScreenDataRefetch } from "../../../../../__capabilities/screen-host/
 import useLoopWindow from "./hooks/useLoopWindow.js";
 import { originTileImage, browseContainerIdOf } from "./episodeQueueItem.js";
 import { fitnessPlayContext, riderIdsOf } from "./fitnessPlayContext.js";
+import { useRewardEpisodeCompletion } from "./useRewardEpisodeCompletion.js";
 import StudyControls from "./footer/StudyControls.jsx";
 
 // Helper function to generate Plex thumbnail URLs for specific timestamps
@@ -352,7 +353,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const governanceBypassed = shouldBypassGovernance({
     nogovernProp: nogovern,
     bypassActive,
-    itemNogovern: Boolean(currentItem?.nogovern)
+    itemNogovern: currentItem?.reward ? false : Boolean(currentItem?.nogovern)
   });
   // Publish the bypass to FitnessContext, which applies it to the `governanceState`
   // every other consumer reads — above all the playback-budget meter, which holds
@@ -628,7 +629,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     setGovernanceMedia({
       id: contentId || `unknown-${currentItem.title || 'fitness'}`,
       labels: Array.isArray(currentItem.labels) ? currentItem.labels : [],
-      type: currentItem.type || currentItem.mediaType || null
+      type: currentItem.type || currentItem.mediaType || null,
+      reward: currentItem.reward ?? null
     });
   }, [currentItem, setGovernanceMedia]);
 
@@ -1253,6 +1255,26 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       e.target.nextSibling.style.display = 'flex';
     }
   };
+
+  // Reward episode: report completion (>= 90%) to the server. Same percent
+  // source as the play log (position over duration), read through refs so the
+  // 5 s poll always sees the latest values.
+  // Item-bound: written only by the progress callback for the item playing NOW,
+  // so a tick before the new media reports progress sees null, never the
+  // previous item's position.
+  const rewardProgressRef = useRef({ itemId: null, pos: 0, dur: 0 });
+  const rewardItemIdRef = useRef(null);
+  rewardItemIdRef.current = currentItemId;
+  const itemDurationRef = useRef(0);
+  itemDurationRef.current = currentItem?.duration || 0;
+  const getRewardPercent = useCallback(() => {
+    const prog = rewardProgressRef.current;
+    if (prog.itemId == null || prog.itemId !== rewardItemIdRef.current) return null;
+    const dur = prog.dur > 0 ? prog.dur : itemDurationRef.current;
+    if (!(dur > 0)) return null;
+    return Math.min(100, (Math.max(0, prog.pos) / dur) * 100);
+  }, []);
+  useRewardEpisodeCompletion({ item: currentItem, getPercent: getRewardPercent });
 
   const computeEpisodeStatusPayload = useCallback(({ naturalEnd = false } = {}) => {
     if (!currentItem) return null;
@@ -1910,6 +1932,15 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       setCurrentTime(ct);
     }
     lastKnownTimeRef.current = ct;
+    {
+      const prev = rewardProgressRef.current;
+      const sameItem = prev.itemId === rewardItemIdRef.current;
+      rewardProgressRef.current = {
+        itemId: rewardItemIdRef.current,
+        pos: Number.isFinite(ct) ? ct : 0,
+        dur: Number.isFinite(d) && d > 0 ? d : (sameItem ? prev.dur : 0)
+      };
+    }
     if (d && d !== progressMetaRef.current.lastDuration) {
       progressMetaRef.current.lastDuration = d;
       setDuration(d);

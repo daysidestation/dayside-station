@@ -31,3 +31,26 @@ describe('UnlockPrompt avatars', () => {
     expect(document.querySelector('.unlock-prompt__expected')).toBeNull();
   });
 });
+
+describe('UnlockPrompt for a named person', () => {
+  it('says "That\'s not <name>" when the wrong finger is recognised', () => {
+    render(
+      <IdentityContext.Provider value={{ expectedPeople: [people[0]], unlockReason: 'not-expected' }}>
+        <UnlockPrompt open state="unauthorized" unlockedUser={people[1]} onCancel={() => {}} />
+      </IdentityContext.Provider>,
+    );
+    expect(screen.getByText("That's not Parent A")).toBeInTheDocument();
+  });
+  it('keeps "Not allowed" for an expected person refused for another reason', () => {
+    render(
+      <IdentityContext.Provider value={{ expectedPeople: [people[0]], expectEnforced: true, unlockReason: null }}>
+        <UnlockPrompt open state="unauthorized" unlockedUser={people[0]} onCancel={() => {}} />
+      </IdentityContext.Provider>,
+    );
+    expect(screen.getByText('Not allowed')).toBeInTheDocument();
+  });
+  it('keeps "Not allowed" when the prompt has no enforced expect', () => {
+    draw('unauthorized', { unlockedUser: people[1] });
+    expect(screen.getByText('Not allowed')).toBeInTheDocument();
+  });
+});

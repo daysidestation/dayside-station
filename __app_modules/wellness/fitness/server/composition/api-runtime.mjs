@@ -267,6 +267,7 @@ let providerWebhookAdapters = {};
     releaseEmergencyLockdown,
     getLockdownState,
     identityRelay,
+    stateGatesModule: dependencies.stateGatesModule ?? null,
     parentalSupervision: parentalIntervention?.legacy,
     garageHumanActivityGateway: emergencyHaGateway,
     eventBus,

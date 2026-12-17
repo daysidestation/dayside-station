@@ -1444,7 +1444,12 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     const media = input ? {
       id: input.id,
       labels: normalizeLabelList(input.labels),
-      type: typeof input.type === 'string' ? input.type.trim().toLowerCase() : null
+      type: typeof input.type === 'string' ? input.type.trim().toLowerCase() : null,
+      // A claimed reward episode: governed regardless of labels, by the
+      // claiming child's heart rate alone (GovernanceEngine._rewardClaimerId).
+      reward: typeof input.reward?.childId === 'string' && input.reward.childId
+        ? { childId: input.reward.childId }
+        : null,
     } : null;
     session.governanceEngine.setMedia(media);
     forceUpdate();

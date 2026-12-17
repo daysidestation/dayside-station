@@ -36,6 +36,14 @@ vi.mock("../../useFitnessScreen.js", () => ({
   }),
 }));
 
+let rewardByChild = {};
+vi.mock("./reward/useRewardEpisodes.js", () => ({
+  useRewardEpisodes: () => ({ byChild: rewardByChild, refresh: () => {} }),
+}));
+vi.mock("./reward/RewardEpisodeFlow.jsx", () => ({
+  default: ({ child, onClose }) => <div role="dialog" aria-label={`Reward for ${child.name}`}><button type="button" onClick={onClose}>Shut</button></div>,
+}));
+
 import FitnessMomentum, { dayLabel } from "./FitnessMomentum.jsx";
 
 describe('FitnessMomentum', () => {
@@ -174,6 +182,45 @@ describe('FitnessMomentum', () => {
     expect(container.querySelector('.fitness-momentum__house-rings .ring-icon')).toBeTruthy();
     expect(container.querySelector('.fitness-momentum__weekbar[title="300 rings"]')).toBeTruthy();
     expect(container.textContent).not.toMatch(/min this week|last 7 days/);
+  });
+});
+
+describe('FitnessMomentum — reward episode badge', () => {
+  beforeEach(() => { standings = STANDINGS; sessionsPayload = { sessions, total: 1 }; localStorage.clear(); rewardByChild = {}; });
+
+  const badges = (container) => [...container.querySelectorAll('.fitness-momentum__card')]
+    .map((card) => card.querySelector('.fitness-momentum__who button.reward-badge'));
+
+  it('shows the TV badge only for an available or claimed reward', () => {
+    for (const [state, shown] of [['available', true], ['claimed', true], ['completed', false], ['locked', false], ['unavailable', false]]) {
+      rewardByChild = { user_2: { childId: 'user_2', state } };
+      const { container, unmount } = render(<FitnessMomentum />);
+      const [first, second] = badges(container);
+      expect(first).toBeNull();
+      expect(Boolean(second)).toBe(shown);
+      if (shown) expect(second.querySelector('svg')).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('the badge sits on the avatar and leaves the card\'s rows alone', () => {
+    rewardByChild = { user_1: { childId: 'user_1', state: 'available' } };
+    const card = render(<FitnessMomentum />).container.querySelector('.fitness-momentum__card');
+    expect([...card.children].map((el) => el.className.split(' ')[0])).toEqual(['fitness-momentum__who', 'fitness-momentum__hero', 'fitness-momentum__weeks', 'fitness-momentum__rail']);
+    expect(card.querySelector('.fitness-momentum__face .reward-badge')).toBeTruthy();
+    expect(card.querySelector('.fitness-momentum__name').textContent).toBe('Dad');
+  });
+
+  it('tapping the badge opens the flow for that child, once at the widget root', () => {
+    rewardByChild = { user_1: { childId: 'user_1', state: 'claimed' }, user_2: { childId: 'user_2', state: 'available' } };
+    const { container } = render(<FitnessMomentum />);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    fireEvent.click(badges(container)[1]);
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0].getAttribute('aria-label')).toBe('Reward for User_2');
+    fireEvent.click(document.querySelector('[role="dialog"] button'));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
 

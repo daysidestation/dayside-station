@@ -18,7 +18,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
   // types/gates/entitlements never exist at runtime. See
   // tests/isolated/composition/installedStateGatesPolicy.test.mjs for the
   // regression test covering this exact failure mode.
-  policy_revision: 11,
+  policy_revision: 12,
   publishers: {
     'household-presence': {description:'Trusted household approval-mode evidence'},
     supervision: { description: 'Durable parent intervention authority' },
@@ -37,6 +37,17 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
       period_kinds: ['interval'], accepted_publishers: ['supervision'], visibility: 'subscriber',
     },
     'school.day.complete': {
+      schema_version: 1,
+      value: { type: 'boolean' },
+      subject_kinds: ['learner'],
+      period_kinds: ['interval'],
+      accepted_publishers: ['school'],
+      visibility: 'subscriber',
+      validity: { must_fit_period: true },
+    },
+    // Same shape as school.day.complete, but true only when the day's work was
+    // actually done (a no-work day is false here, true there).
+    'school.work.complete': {
       schema_version: 1,
       value: { type: 'boolean' },
       subject_kinds: ['learner'],
@@ -112,6 +123,21 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
       },
       reason_labels: {
         CLAIM_FALSE: 'School work remains for this study day.',
+        CLAIM_MISSING: 'School has not reported this study day yet.',
+      },
+    },
+    'school.work-complete': {
+      schema_version: 1,
+      subject_kinds: ['learner'],
+      period_kinds: ['interval'],
+      expression: {
+        claim: {
+          type: 'school.work.complete', publisher: 'school',
+          subject: '$subject', period: '$period',
+        },
+      },
+      reason_labels: {
+        CLAIM_FALSE: 'Schoolwork was not finished for this study day.',
         CLAIM_MISSING: 'School has not reported this study day yet.',
       },
     },
@@ -208,6 +234,8 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     'piano.games': { gate: 'school.day-complete', failure_posture: 'fail_closed' },
     'fitness.skyline-glider': { gate: 'school.day-complete', failure_posture: 'fail_closed' },
     'fitness.skyline-invaders': { gate: 'school.day-complete', failure_posture: 'fail_closed' },
+    'fitness.reward-episode': { gate: 'school.work-complete', failure_posture: 'fail_closed' },
+    'fitness.reward-episode.any-day': { gate: 'school.day-complete', failure_posture: 'fail_closed' },
     'kiosk.access': { gate: 'kiosk.friction-ok', failure_posture: 'fail_open' },
     // Parent-locked areas of the shared piano kiosk. A parent profile's Games,
     // and the evening curfew lifted for whoever is selected. Neither touches a

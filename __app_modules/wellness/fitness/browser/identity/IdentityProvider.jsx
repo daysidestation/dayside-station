@@ -92,6 +92,11 @@ export function IdentityProvider({ children }) {
   // adminOnly: resolve ONLY on authz.admin === true (e.g. the emulator arcade
   // unlock gate that requires a parent's finger regardless of per-lock perms).
   const adminOnlyRef = useRef(false);
+  // Ids the open prompt will accept (null/empty = no restriction).
+  const expectIdsRef = useRef(null);
+  const [expectEnforced, setExpectEnforced] = useState(false);
+  // Why the last recognised finger was refused ('not-expected' | null).
+  const [unlockReason, setUnlockReason] = useState(null);
   const verdictResolverRef = useRef(null);
   // A decided-but-not-yet-resolved grant (during the "Access Granted" chime
   // hold). If a cancel/tap lands in that window, clearUnlock must honor THIS
@@ -161,7 +166,13 @@ export function IdentityProvider({ children }) {
     // (1) A modal is open: only the active lock's authorization matters.
     if (lock) {
       lastUnlockActivityRef.current = Date.now();
-      if (msg.confirmRequired) {
+      // An expect prompt takes only its named people: anyone else (an admin
+      // included) is refused at once, with no first-touch confirm step.
+      const expectIds = expectIdsRef.current;
+      const notExpected = (msg.matched === true || msg.confirmRequired === true)
+        && !!expectIds?.length
+        && !expectIds.includes(String(msg.userId ?? '').toLowerCase());
+      if (msg.confirmRequired && !notExpected) {
         // An admin's first touch: nothing is granted (not even identity) until
         // the server sees the same person again.
         setUnlockedUser(resolvePerson(msg.userId));
@@ -170,7 +181,7 @@ export function IdentityProvider({ children }) {
         return;
       }
       const recognized = msg.matched === true;
-      const authorized = recognized
+      const authorized = recognized && !notExpected
         && (identifyOnlyRef.current
           || (adminOnlyRef.current
             ? msg.authz?.admin === true
@@ -182,8 +193,9 @@ export function IdentityProvider({ children }) {
           // known non-admin at an admin-only surface). Show who it was so the
           // prompt can say "recognized, but not allowed" rather than "unknown".
           setUnlockedUser(resolvePerson(msg.userId));
+          setUnlockReason(notExpected ? 'not-expected' : null);
           setUnlockState('unauthorized');
-          logger().info('unlock-unauthorized', { lock, userId: msg.userId ?? null });
+          logger().info('unlock-unauthorized', { lock, userId: msg.userId ?? null, ...(notExpected ? { reason: 'not-expected' } : {}) });
         } else {
           setUnlockState('denied');
           logger().info('unlock-denied', { lock });
@@ -300,6 +312,10 @@ export function IdentityProvider({ children }) {
       emergencyRef.current?.dismissCeremony?.();
     }
     identifyOnlyRef.current = !!identifyOnly;
+    const enforced = Array.isArray(expect) && expect.length > 0;
+    expectIdsRef.current = enforced ? expect.map((id) => String(id).toLowerCase()) : null;
+    setUnlockReason(null);
+    setExpectEnforced(enforced);
     adminOnlyRef.current = !!adminOnly;
     pendingGrantRef.current = null; // fresh attempt — no decided grant yet
     setActiveLock(lock);
@@ -313,7 +329,7 @@ export function IdentityProvider({ children }) {
       });
     }
     setUnlockedUser(null);
-    logger().info('unlock-registered', { lock, identifyOnly: !!identifyOnly, adminOnly: !!adminOnly });
+    logger().info('unlock-registered', { lock, identifyOnly: !!identifyOnly, adminOnly: !!adminOnly, expectSet: enforced, expectCount: enforced ? expect.length : 0 });
     return new Promise((resolve) => { verdictResolverRef.current = resolve; });
   }, [resolvePerson]);
 
@@ -337,6 +353,9 @@ export function IdentityProvider({ children }) {
     activeLockRef.current = null;
     identifyOnlyRef.current = false;
     adminOnlyRef.current = false;
+    expectIdsRef.current = null;
+    setExpectEnforced(false);
+    setUnlockReason(null);
     setActiveLock(null);
     setUnlockedUser(null);
     setExpectedPeople([]);
@@ -366,10 +385,12 @@ export function IdentityProvider({ children }) {
     unlockState,
     unlockedUser,
     expectedPeople,
+    expectEnforced,
+    unlockReason,
   }), [
     emergency.phase, emergency.lockedUntil, emergency.lockedBy,
     emergency.commit, emergency.abort, emergency.release, emergency.dismissCeremony,
-    registerUnlock, registerIdentify, registerAdmin, clearUnlock, activeLock, unlockState, unlockedUser, expectedPeople,
+    registerUnlock, registerIdentify, registerAdmin, clearUnlock, activeLock, unlockState, unlockedUser, expectedPeople, expectEnforced, unlockReason,
   ]);
 
   return (

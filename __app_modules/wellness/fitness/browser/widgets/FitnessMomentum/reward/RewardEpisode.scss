@@ -1,0 +1,218 @@
+// RewardEpisode.scss — the TV badge on a Momentum card and the reward sheet.
+// Kiosk standard: everything solid (no opacity, no see-through fills), fit by
+// layout (the episode grid sizes its columns to the count, so eight fit with
+// room), small play discs on the pictures instead of big buttons.
+
+// The badge rides the avatar's top-right corner, clear of the name tag below it.
+.reward-badge {
+  --size: clamp(44px, calc(var(--col, 300px) * 0.16), 54px);
+  position: absolute;
+  top: -6px;
+  right: calc(var(--size) * -0.55);
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #171a24;
+  border-radius: 50%;
+  background: #f2c94c;
+  color: #1a1405;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &__tv { width: 66%; height: 66%; }
+  &:focus-visible { outline: 3px solid #e8eef3; outline-offset: 2px; }
+}
+
+.reward-flow {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  padding: 24px;
+  box-sizing: border-box;
+  background: #0d0f16;
+  color: #e8eef3;
+  font-family: "Roboto Condensed", sans-serif;
+
+  &__panel {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 20px 28px 28px;
+    border-radius: 16px;
+    background: #171a24;
+  }
+
+  &__head {
+    flex: none;
+    min-height: 64px; // the close button's height, so no step moves the heading
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  &__who {
+    padding: 0.1em 0.6em;
+    border-radius: 999px;
+    background: #23252d;
+    box-shadow: 0 0 0 1px #3a3e4a;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  &__heading { font-size: 36px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  &__back, &__close {
+    flex: none;
+    border: 0;
+    color: #e8eef3;
+    background: #262a36;
+    cursor: pointer;
+    font: inherit;
+    &:focus { outline: 3px solid #67e8f9; outline-offset: 2px; }
+  }
+  &__back {
+    margin-left: auto;
+    padding: 0.25em 0.9em;
+    border-radius: 999px;
+    font-size: 26px;
+    font-weight: 700;
+  }
+  &__close {
+    margin-left: auto;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    svg { width: 36px; height: 36px; }
+  }
+  &__back + &__close { margin-left: 0; }
+
+  &__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto; // only past 18 episodes; up to 18 fit
+  }
+
+  // One step's words: a picture, one line a child acts on, at most one button.
+  &__message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    text-align: center;
+  }
+  &__icon {
+    width: 180px;
+    height: 180px;
+    display: inline-flex;
+    color: #67e8f9;
+    svg { width: 100%; height: 100%; }
+  }
+  [data-step="strap"] &__icon { color: #ff5a5f; }
+  [data-step="locked"] &__icon, [data-step="error"] &__icon { color: #a9a9ae; }
+  &__words { margin: 0; max-width: 36ch; font-size: 48px; font-weight: 700; line-height: 1.2; }
+  &__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.35em 1.1em;
+    border: 0;
+    border-radius: 999px;
+    background: #3ddc84;
+    color: #07210f;
+    font: inherit;
+    font-size: 34px;
+    font-weight: 800;
+    cursor: pointer;
+    &:focus { outline: 4px solid #e8eef3; outline-offset: 3px; }
+  }
+
+  // Columns from the count (gridColumns): never narrower than a quarter of the
+  // sheet, so a single in-order episode is a card, not a wall.
+  &__grid {
+    --gap: 24px;
+    --tile-w: calc((100% - (var(--tile-cols, 4) - 1) * var(--gap)) / var(--tile-cols, 4));
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 4), var(--tile-w));
+    justify-content: center;
+    align-content: center;
+    gap: var(--gap);
+  }
+
+  &__tile {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+    border: 3px solid #1f2330;
+    border-radius: 14px;
+    background: #1f2330;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    &:focus { outline: none; border-color: #67e8f9; }
+  }
+  &__thumb {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #2a2f38;
+    img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  }
+  &__thumb-icon { width: 40%; height: 40%; color: #5b6273; }
+  &__duration {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #0d0f16;
+    color: #e8eef3;
+    font-size: 20px;
+    font-weight: 700;
+  }
+  &__disc {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 52px;
+    height: 52px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #3ddc84;
+    color: #07210f;
+    svg { width: 28px; height: 28px; }
+  }
+  &__title, &__set-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  &__title { min-height: 2.4em; font-size: 26px; }
+  &__set-label { font-size: 30px; }
+}

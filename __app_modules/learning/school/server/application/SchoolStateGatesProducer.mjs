@@ -110,7 +110,26 @@ export class SchoolStateGatesProducer {
     // A delayed event from yesterday must not create a newly-valid old fact.
     if (!period || now < period.startAtMs || now >= period.endAtMs) return;
 
-    const assertionId = `school:day-complete:${learnerId}:${day}`;
+    const claim = (kind, claimTypeId, value) => this.#syncClaim({
+      assertionId: `school:${kind}:${learnerId}:${day}`,
+      claimTypeId, learnerId, day, period, state, now, value,
+    });
+    await claim('day-complete', 'school.day.complete', COMPLETE_STATES.has(state));
+    // `school.work.complete`: true only when the day's work was actually done
+    // (not a no-work day). It has its own dedupe, so a failed publish (e.g. a
+    // household policy without the claim type yet) is retried on the next
+    // observation, and a failure here never disturbs the day claim.
+    try {
+      await claim('work-complete', 'school.work.complete', state === 'complete');
+    } catch (error) {
+      this.#logger.warn?.('school.state_gates.work_complete_failed', {
+        learnerId, error: error?.message ?? String(error),
+      });
+    }
+  }
+
+  /** Publish (or retract, when indeterminate) one claim, deduped by `#last`. */
+  async #syncClaim({ assertionId, claimTypeId, learnerId, day, period, state, now, value }) {
     if (state === 'indeterminate') {
       if (this.#last.get(assertionId) === state) return;
       try {
@@ -128,13 +147,11 @@ export class SchoolStateGatesProducer {
       this.#last.set(assertionId, state);
       return;
     }
-    const value = COMPLETE_STATES.has(state);
     const signature = `${state}:${value}`;
     if (this.#last.get(assertionId) === signature) return;
-
     await this.#publish({
       assertionId,
-      claimTypeId: 'school.day.complete',
+      claimTypeId,
       subject: { kind: 'learner', id: learnerId },
       period: {
         kind: 'interval', id: `school-day:${day}`,
