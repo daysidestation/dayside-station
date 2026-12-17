@@ -3386,18 +3386,25 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // shutdown service below, hence the late-bound variable); once a cooldown
   // holds the device, its window is emptied so the count starts over.
   let kioskCooldownService = null;
+  const kioskFrictionLogger = rootLogger.child({ module: 'kiosk-friction-tracker' });
   const kioskFrictionTracker = new KioskFrictionTracker({
     ingress: stateGatesModule.ingress,
     householdId,
     principal: kioskFrictionStateGatesPrincipal,
     windowMs: 5 * 60 * 1000,
     denialThreshold: 6,
-    onDenied: async ({ deviceId, kind, score }) => {
-      const record = await kioskCooldownService?.trip({ deviceId, kind, score });
-      if (record) await kioskFrictionTracker.reset(deviceId);
+    // Detached: the friction-ping response does not wait for the lockout (its
+    // Portal push can take the client timeout). A failed trip is not retried
+    // until the score falls below the threshold and climbs back (deliberate:
+    // no false alarms).
+    onDenied: ({ deviceId, kind, score }) => {
+      void (async () => {
+        const record = await kioskCooldownService?.trip({ deviceId, kind, score });
+        if (record) await kioskFrictionTracker.reset(deviceId);
+      })().catch((error) => kioskFrictionLogger.warn('devices.kiosk-friction.on-denied-failed', { deviceId, kind, error: error.message }));
     },
     scheduler: new NodeApplicationScheduler(),
-    logger: rootLogger.child({ module: 'kiosk-friction-tracker' }),
+    logger: kioskFrictionLogger,
   });
 
   // Per-device "is a video playing" registry (excludes ArtMode scenes), fed by

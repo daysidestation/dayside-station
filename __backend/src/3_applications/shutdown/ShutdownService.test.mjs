@@ -449,3 +449,40 @@ test('a reconcile that read the file before an NFC activation cannot release the
   assert.equal(calls.at(-1).locked, true);
   assert.equal(f.events.at(-1).payload.locked, true);
 });
+
+// ---- A hung Portal --------------------------------------------------------
+function hungRig() {
+  const f = fakes(), calls = [];
+  let reads = 0;
+  const repo = { ...f.repo, async read() { reads += 1; return f.repo.read(); } };
+  const portal = { setLockdown(value) { calls.push(value); return new Promise(() => {}); } };
+  let tick = null;
+  const service = new ShutdownService({
+    repo, notifier: f.notifier, getPolicy: policy, cue: f.cue, portal, clock: { now: () => 1000 },
+    scheduleEvery: (ms, task) => { tick = task; return () => {}; }, logger: { warn() {}, info() {} },
+  });
+  return { f, calls, service, tick: () => tick(), reads: () => reads };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('scheduled ticks against a hung Portal coalesce: at most one running and one pending reconcile', async () => {
+  const r = hungRig();
+  const returned = [r.service.reconcile()];
+  await settle();
+  for (let i = 0; i < 20; i += 1) { returned.push(r.service.reconcile()); returned.push(r.service.refresh()); await settle(); }
+  assert.ok(new Set(returned).size <= 2, `in-flight + pending reconciles: ${new Set(returned).size}`);
+  assert.equal(r.reads(), 1, 'the pending run has not started while the first is hung');
+});
+
+test('activate saves, broadcasts and sounds the cue at once while reconciles hang on the Portal', async () => {
+  const r = hungRig();
+  r.service.start();
+  await settle();
+  for (let i = 0; i < 5; i += 1) { void r.tick(); await settle(); }
+  void r.service.activate({ readerId: 'r', tagUid: 'ABCD', now: 1000 });
+  await settle();
+  assert.equal(r.f.saved.length, 1, 'saved');
+  assert.deepEqual(r.f.events.at(-1).payload, { type: 'locked', locked: true, lockedUntil: new Date(1000 + 1800 * 1000).toISOString(), targets: ['school:portal', 'piano:yellow-room-tablet'] });
+  assert.equal(r.f.haCalls.length, 1, 'cue sounded');
+  assert.deepEqual(r.calls.at(-1), { locked: true, lockedUntil: new Date(1000 + 1800 * 1000).toISOString() }, 'the lock push was sent, not queued');
+});

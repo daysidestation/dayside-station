@@ -5,7 +5,7 @@ const laterIso = (a, b) => (Date.parse(a) >= Date.parse(b) ? a : b);
 
 /** Owns activation plus periodic disk→websocket→Portal reconciliation. */
 export class ShutdownService {
-  #supervision; #repo; #notifier; #policy; #cue; #portal; #timezone; #logger; #scheduleEvery; #cancelSchedule = null; #signature = null; #portalSignature = null; #incidentReporter; #portalDeviceId; #health=null; #incidentReportingError=null; #incidentReporting; #portalJob=null; #clock; #ackSignature=null; #cooldowns; #cooldownSignature='clear'; #reconcileChain=Promise.resolve();
+  #supervision; #repo; #notifier; #policy; #cue; #portal; #timezone; #logger; #scheduleEvery; #cancelSchedule = null; #signature = null; #portalSignature = null; #incidentReporter; #portalDeviceId; #health=null; #incidentReportingError=null; #incidentReporting; #portalJob=null; #clock; #ackSignature=null; #cooldowns; #cooldownSignature='clear'; #running=null; #pending=null; #generation=0;
   constructor({ repo, notifier, getPolicy, cue = null, portal = null, timezone = null, scheduleEvery = null, supervision = null, incidentReporter = null, incidentReporting = null, portalDeviceId = 'portal', cooldowns = null, clock = {now:()=>Date.now()}, logger = console } = {}) {
     if (!repo || !notifier?.publishState || !getPolicy) throw new Error('ShutdownService: repo, notifier, getPolicy required');
     this.#clock=clock;this.#cooldowns=cooldowns;this.#supervision = supervision; this.#incidentReporter=incidentReporter;this.#portalDeviceId=portalDeviceId;
@@ -24,8 +24,12 @@ export class ShutdownService {
       targets: policy.targets || [],
       source: { reader_id: readerId ?? null, tag_uid: tagUid },
     });
-    // In the reconcile chain, so a reconcile that read the file before this save cannot push 'released' after it.
-    await this.#serial(async () => { await this.#repo.save(state); await this.#publish(state, 'locked', false, now, await this.#cooldown(this.#portalDeviceId, now)); });
+    // Not queued behind reconciles (a hung Portal can hold one for its full
+    // timeout): save, broadcast and cue now. Bumping the generation makes any
+    // reconcile that read the file before this save re-read before it acts.
+    await this.#repo.save(state);
+    this.#generation += 1;
+    this.#notifier.publishState(this.#nfcPayload(state, 'locked', false));
     if (this.#cue?.announce) {
       // The push is a courtesy; the cue (the siren) is not. A compose failure
       // sends the cue without a notification rather than rejecting activate().
@@ -39,6 +43,8 @@ export class ShutdownService {
         .then(() => this.#cue.announce({ lockedUntil: state.lockedUntil, source: 'nfc-shutdown', notification }))
         .catch((error) => this.#logger.warn?.('shutdown.cue_failed', { error: error.message }));
     }
+    // The native push may be slow; it no longer holds up the save, broadcast or cue.
+    await this.#syncPortal(this.#portalCommand(state, false, await this.#cooldown(this.#portalDeviceId, now)), now);
     return state;
   }
   async status(target, now = this.#clock.now()) {
@@ -132,22 +138,37 @@ export class ShutdownService {
   async #observe(nowMs){try{await this.#incidentReporter?.observe({health:[structuredClone(this.#health)],nowMs});this.#incidentReportingError=null;}catch(error){this.#incidentReportingError='INCIDENT_REPORTING_UNAVAILABLE';this.#logger.warn?.('shutdown.incident.reporting_failed',{error:this.#incidentReportingError,code:error?.code??null,message:error?.message??String(error)});}}
   async #incidents(){try{return await this.#incidentReporter?.incidents?.()??[];}catch{this.#incidentReportingError='INCIDENT_REPORTING_UNAVAILABLE';return [];}}
   /**
-   * One reconcile at a time: a scheduled tick and a refresh() can overlap, and
-   * the slower one would otherwise push and broadcast state it read earlier.
-   * `now` defaults to the clock when this run starts, not when it was queued.
+   * One reconcile runs at a time and at most one more waits: a call while one
+   * is waiting joins it (it has not read anything yet, so it will see the
+   * latest state). Without this a Portal that hangs for its full timeout
+   * piles up a run per scheduled tick. `now` defaults to the clock when the
+   * run starts, not when it was queued.
    */
   reconcile(now) {
     if (this.#supervision) return this.#supervision.reconcile();
-    return this.#serial(() => this.#reconcileOnce(now ?? this.#clock.now()));
-  }
-  #serial(fn) {
-    const run = this.#reconcileChain.then(fn);
-    this.#reconcileChain = run.catch(() => {});
+    if (this.#pending) return this.#pending;
+    const previous = this.#running ?? Promise.resolve();
+    let run;
+    const started = previous.then(() => {}, () => {}).then(() => {
+      if (this.#pending === run) this.#pending = null;
+      this.#running = run;
+      return this.#reconcileOnce(now ?? this.#clock.now());
+    });
+    run = started.finally(() => { if (this.#running === run) this.#running = null; });
+    this.#pending = run;
     return run;
   }
   async #reconcileOnce(now) {
-    const { state, invalid } = await this.#repo.read(); const active = state?.isActive(now) ? state : null;
-    const cooldown = await this.#cooldown(this.#portalDeviceId, now);
+    let state, invalid, cooldown;
+    // An activation during the reads makes them stale: read again before acting.
+    for (let attempt = 0; ; attempt += 1) {
+      const generation = this.#generation;
+      ({ state, invalid } = await this.#repo.read());
+      cooldown = await this.#cooldown(this.#portalDeviceId, now);
+      if (generation === this.#generation) break;
+      if (attempt >= 2) return; // activations keep landing; the next tick reconciles
+    }
+    const active = state?.isActive(now) ? state : null;
     const signature = invalid ? 'invalid' : active ? `${active.lockedUntil}:${active.targets.join(',')}` : 'clear';
     const cooldownSignature = cooldown ? `${cooldown.lockedAt}:${cooldown.lockedUntil}` : 'clear';
     const nfcChanged = signature !== this.#signature;
