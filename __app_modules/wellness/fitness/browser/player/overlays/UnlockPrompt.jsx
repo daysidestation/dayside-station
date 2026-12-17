@@ -59,7 +59,7 @@ export default function UnlockPrompt({ open, state, lockLabel, onCancel, timeout
   const logger = useMemo(() => getLogger().child({ component: 'unlock-prompt' }), []);
   const identityCtx = useContext(IdentityContext);
   const expected = identityCtx?.expectedPeople ?? [];
-  const expectEnforced = !!identityCtx?.expectEnforced;
+  const notExpected = identityCtx?.unlockReason === 'not-expected';
 
   // Keep the latest onCancel without re-arming the timeout / re-binding listeners.
   const onCancelRef = useRef(onCancel);
@@ -152,7 +152,7 @@ export default function UnlockPrompt({ open, state, lockLabel, onCancel, timeout
         )}
 
         <div className="unlock-prompt__title">
-          {state === 'unauthorized' && expectEnforced && expected.length
+          {state === 'unauthorized' && notExpected && expected.length
             ? `That's not ${expected.map((person) => person.name).join(' or ')}`
             : copy.title}
         </div>

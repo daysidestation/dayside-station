@@ -2,6 +2,11 @@ import React from 'react';
 import { render, act, waitFor } from '@testing-library/react';
 import { vi, test, expect, beforeEach } from 'vitest';
 import { IdentityProvider, UNLOCK_COOLDOWN_MS, CEREMONY_DEBOUNCE_MS } from "./IdentityProvider.jsx";
+const logSpy = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock('@/lib/logging/Logger.js', () => {
+  const l = { info: logSpy.info, warn: () => {}, debug: () => {}, error: () => {}, child: () => l };
+  return { __esModule: true, default: () => l, getLogger: () => l };
+});
 import { useIdentity } from "./useIdentity.js";
 
 const emergency = {
@@ -335,6 +340,8 @@ test('identify with expect: another recognised finger is unauthorized and the pr
   emit({ matched: true, userId: 'child-b', authz: noLocks });
   await waitFor(() => expect(api.unlockState).toBe('unauthorized'));
   expect(api.unlockedUser).toMatchObject({ userId: 'child-b' });
+  expect(logSpy.info).toHaveBeenCalledWith('unlock-unauthorized', expect.objectContaining({ userId: 'child-b', reason: 'not-expected' }));
+  expect(logSpy.info).toHaveBeenCalledWith('unlock-registered', expect.objectContaining({ expectSet: true, expectCount: 1 }));
   expect(await settled(p)).toBe(false);
   emit({ matched: true, userId: 'child-a', authz: noLocks });
   await expect(p).resolves.toEqual({ matched: true, userId: 'child-a' });
@@ -366,6 +373,22 @@ test('lock prompt with expect refuses an authorized-for-lock finger outside expe
   emit({ matched: true, userId: 'kc', authz: { admin: false, locks: ['dance_party'] } });
   await waitFor(() => expect(api.unlockState).toBe('unauthorized'));
   expect(await settled(p)).toBe(false);
+  emit({ matched: true, userId: 'child-a', authz: { admin: false, locks: ['dance_party'] } });
+  await expect(p).resolves.toEqual({ matched: true, userId: 'child-a' });
+});
+test('an admin finger outside expect goes straight to unauthorized, no confirm step', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerIdentify('reward-episode', { expect: ['child-a'] }); });
+  emit({ matched: true, userId: 'parent-a', confirmRequired: true, authz: { admin: true, locks: [] } });
+  await waitFor(() => expect(api.unlockState).toBe('unauthorized'));
+  expect(api.unlockReason).toBe('not-expected');
+  expect(await settled(p)).toBe(false);
+});
+test('expect ids match case-insensitively', async () => {
+  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+  let p; act(() => { p = api.registerIdentify('r', { expect: ['Child-A'] }); });
+  emit({ matched: true, userId: 'child-a', authz: noLocks });
+  await expect(p).resolves.toEqual({ matched: true, userId: 'child-a' });
 });
 test('expectEnforced is exposed only while an expect prompt is open', async () => {
   let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
