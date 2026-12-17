@@ -28,6 +28,7 @@ final class OfflineContinue {
     /** {@code position}: the last report for a track id ({seconds, observedAt}), or null. */
     static JSONArray rows(List<JSONObject> kept, Function<String, JSONObject> position,
                           java.util.function.Predicate<String> ready, int limit) throws JSONException {
+        if (!Offline.bound()) return new JSONArray();
         List<JSONObject> rows = new ArrayList<>();
         List<Long> at = new ArrayList<>();
         for (JSONObject k : kept) {

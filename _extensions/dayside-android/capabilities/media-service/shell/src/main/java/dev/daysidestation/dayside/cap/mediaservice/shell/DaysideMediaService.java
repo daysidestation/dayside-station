@@ -57,6 +57,17 @@ public class DaysideMediaService extends MediaLibraryService {
 
     // The non-exported start service and this Media3 service share the app process and main looper.
     private static DaysideMediaService current;
+    static {
+        dev.daysidestation.dayside.api.MediaPartition.onChange(() -> {
+            DaysideMediaService service = current;
+            if (service == null) return;
+            if (service.player != null) {
+                service.player.stop();
+                service.player.clearMediaItems();
+            }
+            service.stopSelf();
+        });
+    }
 
     private ExoPlayer player;
     private PayloadMedia media;

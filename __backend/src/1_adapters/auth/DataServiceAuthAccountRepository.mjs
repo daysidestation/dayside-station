@@ -45,10 +45,11 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
       .map(([username, profile]) => this.#toAccount(username, profile, this.#login(username)));
   }
 
-  readLegacyIdentity(username) {
+  readLegacyIdentity(username, { v1 = false } = {}) {
     try {
       const profile = this.#dataService.user.readStrictEntry('profile', username);
-      const login = this.#dataService.user.readStrictEntry('auth/login', username);
+      const current = !v1 && this.#dataService.user.readStrictEntry('account/login', username);
+      const login = current.found ? current : this.#dataService.user.readStrictEntry('auth/login', username);
       if ((profile.found && (!profile.value || typeof profile.value !== 'object' || Array.isArray(profile.value)))
           || (login.found && (!login.value || typeof login.value !== 'object' || Array.isArray(login.value)))) {
         throw new Error('Invalid legacy account document');

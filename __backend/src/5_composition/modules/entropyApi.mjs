@@ -21,6 +21,7 @@ export function createEntropyApiRouter(config) {
   } = config;
 
   return createEntropyRouter({
+    personalStorage: config.personalStorage,
     entropyService: entropyServices.entropyService,
     principalResolver: new DefaultPrincipalResolver({
       headOfHousehold: () => configService?.getHeadOfHousehold?.(),

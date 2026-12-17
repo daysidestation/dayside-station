@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
+
 import android.content.Context;
 
 import dev.daysidestation.dayside.shellkit.KeptIndex;
@@ -23,11 +25,12 @@ final class KeepLabels {
 
     private static List<JSONObject> index = Collections.emptyList();
     private static long indexStamp = -1;
+    private static long generation = -1;
 
     private static synchronized List<JSONObject> index(Context c) {
-        File f = new File(c.getFilesDir(), KeptIndex.FILE);
+        File f = new File(MediaPartition.files(c.getFilesDir()), KeptIndex.FILE);
         long stamp = f.isFile() ? f.lastModified() ^ f.length() : 0;
-        if (stamp != indexStamp) { index = KeptIndex.read(c.getFilesDir()); indexStamp = stamp; }
+        if (stamp != indexStamp || generation != MediaPartition.generation()) { generation = MediaPartition.generation(); index = KeptIndex.read(MediaPartition.files(c.getFilesDir())); indexStamp = stamp; }
         return index;
     }
 

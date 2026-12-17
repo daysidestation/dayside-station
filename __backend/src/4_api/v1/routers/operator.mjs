@@ -12,6 +12,9 @@ export function createOperatorRouter({ authority, extractProof }) {
   router.get('/preflight', async (req, res) => {
     res.json(await authority.preflight(extractProof(req)));
   });
+  router.get('/stale-grants', async (req, res) => {
+    res.json(await authority.staleGrants(extractProof(req)));
+  });
   router.get('/surface-inventory', async (req, res) => {
     res.json(await authority.surfaceInventory(extractProof(req)));
   });
@@ -21,17 +24,21 @@ export function createOperatorRouter({ authority, extractProof }) {
   router.post('/confirm-adult', async (req, res) => {
     res.json(await authority.confirmAdult(req.body ?? {}, extractProof(req)));
   });
+  router.post('/bootstrap-installation-owner', async (req, res) => {
+    const { householdId, personId } = req.body ?? {};
+    res.json(await authority.bootstrapInstallationOwner({ householdId, personId }, extractProof(req)));
+  });
   router.post('/bootstrap-owner', async (req, res) => {
     res.json(await authority.bootstrapOwner(req.body ?? {}, extractProof(req)));
   });
   router.post('/recover-owner', async (req, res) => {
-    res.json(await authority.recoverOwner(req.body ?? {}, extractProof(req)));
+    res.json(await authority.recoverOwner(req.body ?? {}, extractProof(req), req.get('X-Dayside-Recovery-Key')));
   });
   router.post('/factor-enrollment', async (req, res) => {
     res.json(await authority.factorEnrollment(req.body ?? {}, extractProof(req)));
   });
   router.post('/recover-factor', async (req, res) => {
-    res.json(await authority.recoverFactor(req.body ?? {}, extractProof(req)));
+    res.json(await authority.recoverFactor(req.body ?? {}, extractProof(req), req.get('X-Dayside-Recovery-Key')));
   });
   for (const operation of ['preview', 'activate', 'rollback']) {
     router.post('/' + operation, async (req, res) => {

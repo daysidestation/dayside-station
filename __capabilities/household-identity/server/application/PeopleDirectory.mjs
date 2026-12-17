@@ -19,7 +19,16 @@ export function validateNamedGuest(guest) {
   }
 }
 export class PeopleDirectory {
-  constructor({ householdDirectory, guestStore }) { this.householdDirectory = householdDirectory; this.guestStore = guestStore; }
+  constructor({ householdDirectory, guestStore, delegation }) { this.delegation = delegation; this.householdDirectory = householdDirectory; this.guestStore = guestStore; }
+  activityParticipant(personId, hostId, activityId, now) {
+    const state = this.delegation.snapshot();
+    if (!Number.isSafeInteger(state?.revision) || !state.homes.some(home => home.householdId === hostId)) return null;
+    if (personId === null) return { revision: state.revision };
+    const member = this.delegation.member(state, personId);
+    if (!member || (member.householdId !== hostId
+        && !this.delegation.participationFor(personId, hostId, 'use', now, activityId))) return null;
+    return { revision: state.revision, homeId: member.householdId, memberRevision: member.revision };
+  }
   revision({householdId}) { return this.guestStore.read(householdId).revision; }
   list({ householdId, query = '', includeArchived = false }) {
     const users = (this.householdDirectory.userIds?.(householdId) || []).map(id => {

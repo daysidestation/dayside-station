@@ -16,7 +16,15 @@ export function journalistJournalHandler(journalistApi) {
     const chatId = req.query.chatId || req.body?.chatId;
     const startDate = req.query.startDate || req.body?.startDate;
 
-    if (!chatId) {
+    if (req.personal) {
+      if (req.authIdentity.membership.personId !== req.personal.personId) return res.sendStatus(403);
+      // A supplied chat is only a consistency check. It never selects the file.
+      const supplied = [req.query.chatId, req.body?.chatId].filter(id => id !== undefined);
+      if (supplied.length) {
+        const owned = journalistApi.memoConversationFor(req.personal.storageKey);
+        if (!owned || supplied.some(id => id !== owned)) return res.sendStatus(403);
+      }
+    } else if (!chatId) {
       return res.status(400).json({
         ok: false,
         error: 'chatId is required',
@@ -32,11 +40,12 @@ export function journalistJournalHandler(journalistApi) {
     }
 
     // Execute
-    const markdown = await journalistApi.export({ chatId, startDate });
+    const markdown = await journalistApi.export(req.personal
+      ? { personal: req.personal, startDate } : { chatId, startDate });
 
     // Set content type and send
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="journal-${chatId}.md"`);
+    res.setHeader('Content-Disposition', req.personal ? 'attachment; filename="journal.md"' : `attachment; filename="journal-${chatId}.md"`);
     res.send(markdown);
   };
 }

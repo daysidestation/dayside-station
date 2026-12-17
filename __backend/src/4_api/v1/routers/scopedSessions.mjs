@@ -31,6 +31,16 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     return next();
   });
 
+  for (const name of ['request', 'approve', 'count']) {
+    router.post('/support/' + name, async (req, res) => {
+      const identity = verified(req);
+      if (!identity) return unauthorized(res);
+      if (!scopedAuth.support) return unavailable(res);
+      const result = await scopedAuth.support[name](identity, req.body ?? {});
+      return result.ok ? res.json(result) : res.status(403).json({ code: 'forbidden' });
+    });
+  }
+
   function issueFor(req, res, user, session, bearer = false) {
     const config = scopedAuth.signingConfig();
     if (!config?.secret) return unavailable(res);
@@ -88,9 +98,13 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
       return res.status(400).json({ code: 'invalid_bootstrap' });
     }
     const user = await scopedAuth.enrollment.claim({ householdId: req.householdId, loginName: username, password, secret });
+    if (user.repairOnly) return res.sendStatus(204);
     return newSession(req, res, user, false);
   };
-  router.post('/setup', completeOwner);
+  router.post('/setup', (req, res) => {
+    if (!scopedAuth.publicContext(req.householdId).needsSetup) return res.status(403).json({ code: 'forbidden' });
+    return completeOwner(req, res);
+  });
   router.post('/claim', completeOwner);
 
   function resolveSession(identity, activity = false) {
@@ -147,13 +161,13 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   };
 
   router.get('/sessions', (req, res) => sessionScope(req, res, (identity, scope) => {
-    res.json({ sessions: sessionStore.list(scope).map(row => ({ ...row, current: row.id === identity.session.id })), revocable: true });
+    res.json({ sessions: (scopedAuth.accountSessions ?? sessionStore).list(scope).map(row => ({ ...row, current: row.id === identity.session.id })), revocable: true });
   }));
   router.delete('/sessions/:id', (req, res) => sessionScope(req, res, (identity, scope) => {
     if (req.params.id === 'others') {
       return res.json(sessionStore.revokeAllExcept({ ...scope, accountId: identity.actor.id, sid: identity.session.id }));
     }
-    const revoked = sessionStore.revoke({ ...scope, sid: req.params.id });
+    const revoked = scopedAuth.accountSessions?.revoke(scope, req.params.id) ?? sessionStore.revoke({ ...scope, sid: req.params.id });
     if (!revoked) return res.status(404).json({ code: 'unknown_session' });
     return res.json({ revoked: true, id: req.params.id });
   }));
@@ -168,7 +182,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
       action: 'access.invite.manage', ctx: { ...identity, surface: 'browser' },
       resource: { type: 'enrollment', id: householdId, householdId },
     }, () => scopedAuth.enrollment.issueInvite({ householdId, loginName: username, invitedBy: identity.actor.id }));
-    res.json({ inviteUrl: `/invite/${result.secret}` });
+    res.json({ inviteUrl: `/invite/${result.secret}`, recipientCode: result.recipientCode });
   });
   router.get('/invite/:token', async (req, res) => {
     if (!scopedAuth.enrollment) return unavailable(res);
@@ -178,12 +192,12 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   });
   router.post('/invite/:token/accept', async (req, res) => {
     if (!scopedAuth.enrollment) return unavailable(res);
-    const { password, existingPassword } = req.body ?? {};
+    const { password, existingPassword, recipientCode } = req.body ?? {};
     if (typeof password !== 'string' || !password.length || password.length > 1024) {
       return res.status(400).json({ code: 'invalid_credentials' });
     }
     const user = await scopedAuth.enrollment.acceptInvite({
-      householdId: req.householdId, secret: req.params.token, password, existingPassword,
+      householdId: req.householdId, secret: req.params.token, password, existingPassword, recipientCode,
     });
     return newSession(req, res, user, false);
   });

@@ -1,3 +1,7 @@
+export { currentJobPersonId } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
+import { createHash } from 'node:crypto';
+import { delegatedRunner } from "#system/scheduling/Scheduler.mjs";
+import { withJobMemory } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
 function inventory(channel, catalog) {
   const registered = new Map((catalog?.surfaces() ?? []).filter(row => row.channel === channel)
     .map(row => [row.operation, row.surfaceId]));
@@ -51,4 +55,27 @@ export function inspectRuntimeJobs({ catalog, store, agents, ambient }) {
   collect(agents?.list?.(), 'agent_scheduler');
   if (ambient) result.add('ambient-tv');
   return result.report;
+}
+
+// Job executors are installed for a single household. Never retarget a queued
+// attempt when a credential rotates or a configuration object is mutated.
+export function createJobDispatch({ registry, householdId, bindings, resolveScope, legacyHousehold }) {
+  if (legacyHousehold && legacyHousehold === householdId && bindings == null) return undefined;
+  const pins = Array.isArray(bindings) ? bindings.map(row => Object.freeze({ ...row })) : [];
+  const runDelegated = delegatedRunner({
+    verifyWorkload: request => registry?.verifyWorkload(request), resolveScope,
+  });
+  const dispatch = async (operation, effect) => {
+    const matches = pins.filter(row => row.operation === operation);
+    if (matches.length !== 1 || matches[0].ownerId !== householdId) throw new Error('Job binding unavailable');
+    const { result } = await runDelegated(matches[0], receipt =>
+      withJobMemory(receipt, () => effect(receipt)));
+    return result;
+  };
+  dispatch.stateKey = operation => {
+    const pin = pins.find(row => row.operation === operation);
+    const key = [householdId, operation, pin?.principalId, pin?.personId, pin?.revision];
+    return 'dayside-' + createHash('sha256').update(JSON.stringify(key)).digest('hex');
+  };
+  return dispatch;
 }

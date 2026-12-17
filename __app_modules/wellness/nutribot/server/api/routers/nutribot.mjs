@@ -6,6 +6,7 @@
  * Provides Telegram webhook and direct API access.
  */
 
+import { fixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import express, { Router } from 'express';
 import { nutribotReportHandler } from "../handlers/report.mjs";
 import { nutribotReportImgHandler } from "../handlers/reportImg.mjs";
@@ -65,22 +66,19 @@ export function createNutribotRouter(nutribotApi, options = {}) {
   // route, which guards itself (origin, device binding, daily allowance) and
   // answers its own errors, and app.mjs keeps the app-wide CORS and body
   // parsers off these paths. Contract: the nutrition reference doc.
+  let quickText;
   for (const kind of ['voice', 'text', 'photo']) {
     if (!quickInput[kind]) continue;
     const route = { kind, logger, naming: { logContext: { bot: 'nutribot', kind } } };
     router.options(`/${kind}`, quickInputPreflight(route));
-    router.post(
-      `/${kind}`,
-      // /text was here first, in another shape (see below): a JSON or form
-      // body falls through to it. /voice and /photo have no earlier shape.
-      (req, res, next) => (kind !== 'text' || isQuickInputRequest(req, kind) ? next() : next('route')),
-      ...quickInputRoute(quickInput[kind], route),
-    );
+    const handlers = quickInputRoute(quickInput[kind], route);
+    if (kind === 'text') quickText = new express.Route('/text').post(...handlers);
+    else router.post(`/${kind}`, ...handlers);
   }
 
   // Direct input endpoints (programmatic API access): a barcode, an image
-  // address, or `text` in a JSON body, a form or the query string, by any
-  // method. They log food and can call paid models, so each sits behind the
+  // address, or `text` in a JSON body, a form or the query string, by GET
+  // or POST. They log food and can call paid models, so each sits behind the
   // direct-input guard: no request from another web origin or site, a caller
   // that is a bound device, a signed-in user of the app, or (only where the
   // household has opened the route) anyone, and the user's daily allowance.
@@ -95,15 +93,24 @@ export function createNutribotRouter(nutribotApi, options = {}) {
   };
   for (const [route, handler] of Object.entries(directHandlers)) {
     const guard = directInputGuard(directInput, { route, logger });
-    router.options(`/${route}`, guard.preflight);
-    router.all(
-      `/${route}`,
+    if (route !== 'text' || !quickInput.text) router.options(`/${route}`, guard.preflight);
+    const direct = [
       guard.before,
       express.json({ limit: DIRECT_INPUT_MAX_BYTES }),
       express.urlencoded({ limit: DIRECT_INPUT_MAX_BYTES, extended: true }),
       guard.after,
       asyncHandler(handler),
-    );
+    ];
+    const path = `/${route}`;
+    // Express otherwise runs the logging GET handler for HEAD requests.
+    const refuse = fixedHttpRefusal(405, 'Method not allowed');
+    router.head(path, refuse);
+    router.get(path, ...direct);
+    if (route === 'text' && quickText) {
+      router.post(path, (req, res, next) => isQuickInputRequest(req, 'text')
+        ? quickText.dispatch(req, res, next) : next(), ...direct);
+    } else router.post(path, ...direct);
+    router.all(path, refuse);
   }
 
   // Report endpoints

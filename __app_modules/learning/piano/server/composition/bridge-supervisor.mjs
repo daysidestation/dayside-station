@@ -117,7 +117,7 @@ export function createPianoBridgeSupervisor({
   const { httpBase, headers } = endpoint;
   // The bridge lives in the app's payload, and the shell's lifeline restarts the
   // payload even when the control port is down.
-  const lifeline = restartFactory({ lifelineBase: endpoint.lifelineBase, headers });
+  const lifeline = restartFactory({ lifelineBase: endpoint.lifelineBase, headers: endpoint.recoveryHeaders });
   const relaunch = () => lifeline.restart();
 
   const powerEntity = cfg.piano_power_entity || piano.screen_power_sync?.piano_power_entity || null;

@@ -36,7 +36,9 @@ export class ExportJournalMarkdown {
     try {
       // 1. Load entries from startDate
       let entries = [];
-      if (startDate) {
+      if (input.personal) {
+        entries = await this.#journalEntryRepository.findForOwner(input.personal, startDate);
+      } else if (startDate) {
         const endDate = nowDate();
         entries = await this.#journalEntryRepository.findByDateRange(chatId, startDate, endDate);
       } else if (this.#journalEntryRepository.findAll) {

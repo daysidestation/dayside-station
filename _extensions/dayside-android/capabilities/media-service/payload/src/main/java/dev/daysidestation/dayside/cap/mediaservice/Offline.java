@@ -15,9 +15,11 @@ import java.util.List;
 final class Offline {
     private Offline() { }
 
+    static boolean bound() { return dev.daysidestation.dayside.api.MediaPartition.active(); }
+
     /** Null when nothing kept answers {@code mediaId}. */
     static Resolver.Resolved resolve(String mediaId, KeptCollections kept, PendingProgress positions) {
-        if (mediaId == null) return null;
+        if (!bound() || mediaId == null) return null;
         MediaId id;
         try { id = MediaId.parse(mediaId); } catch (RuntimeException bad) { return null; }
         if (id.contentId == null) return null;

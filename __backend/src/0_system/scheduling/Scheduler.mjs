@@ -129,3 +129,17 @@ export class Scheduler {
 }
 
 export default Scheduler;
+
+// Each attempt, including a manual retry, must present the pinned grant again.
+export function delegatedRunner({ verifyWorkload, resolveScope }) {
+  return async function runDelegated({ principalId, ownerId, operation, revision, personId, credential }, effect) {
+    const principal = await verifyWorkload({ credential, operation: 'job.run',
+      target: { householdId: ownerId, type: 'job.' + personId, id: operation } });
+    if (principal?.kind !== 'service' || principal.principalId !== principalId ||
+        principal.householdId !== ownerId || principal.version !== revision) throw new Error('Job grant unavailable');
+    const scope = await resolveScope({ origin: ownerId, actorId: personId, resource: { ownerId, personId } });
+    if (scope?.ownerId !== ownerId || scope.personId !== personId) throw new Error('Job scope unavailable');
+    const receipt = Object.freeze({ principalId, ownerId, operation, revision, personId });
+    return { receipt, result: await effect(receipt) };
+  };
+}

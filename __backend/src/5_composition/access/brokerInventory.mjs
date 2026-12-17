@@ -12,3 +12,14 @@ export function inspectBrokerInputs(householdId, adapters) {
   }
   return { mounted: [], opaque };
 }
+
+export function inspectBoundBrokerInputs({ householdId, entries, sensor, selector, closed }) {
+  const mounted = [], opaque = [];
+  const statuses = new Map([...sensor.subscriptionStatus(), ...selector.subscriptionStatus()].map(row => [row.topic, row.status]));
+  for (const [local, entry] of entries) {
+    const status = closed ? 'offline' : statuses.get(local) ?? 'offline';
+    if (status === 'granted') mounted.push({ ...entry, status });
+    else opaque.push({ ...entry, householdId, status, reason: 'broker_input_unavailable' });
+  }
+  return { mounted, opaque };
+}

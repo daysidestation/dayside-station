@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { inspectableRouterMountPath } from '#system/http/inspectableRouterMount.mjs';
@@ -10,25 +12,32 @@ const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
 const literalPath = path => typeof path === 'string' && path.startsWith('/');
 
 export async function captureExpressAssembly({ Router, assemble, catalog, edgeOperations = [] }) {
-  const { prototype } = Router;
-  if (capturing.has(prototype)) throw new Error('Express route capture is already active');
+  // App modules resolve Express from the workspace, which can have its own Router.
+  const appRouter = createRequire(new URL('../../../../package.json', import.meta.url))('express').Router;
+  const prototypes = new Set([Router.prototype, appRouter.prototype]);
+  if ([...prototypes].some(proto => capturing.has(proto))) throw new Error('Express route capture is already active');
   const mounts = new WeakMap();
-  const originalUse = prototype.use;
-  const tracedUse = function (first, ...args) {
-    const start = this.stack.length;
-    const result = originalUse.call(this, first, ...args);
-    const values = pathsFor(first);
-    const paths = typeof values[0] === 'function' ? ['/'] : values;
-    for (const layer of this.stack.slice(start)) mounts.set(layer, paths);
-    return result;
-  };
-  capturing.add(prototype);
-  prototype.use = tracedUse;
+  const originals = new Map();
+  for (const prototype of prototypes) {
+    const originalUse = prototype.use;
+    originals.set(prototype, originalUse);
+    capturing.add(prototype);
+    prototype.use = function (first, ...args) {
+      const start = this.stack.length;
+      const result = originalUse.call(this, first, ...args);
+      const values = pathsFor(first);
+      const paths = typeof values[0] === 'function' ? ['/'] : values;
+      for (const layer of this.stack.slice(start)) mounts.set(layer, paths);
+      return result;
+    };
+  }
   let result;
   try { result = await assemble(); }
   finally {
-    prototype.use = originalUse;
-    capturing.delete(prototype);
+    for (const [prototype, originalUse] of originals) {
+      prototype.use = originalUse;
+      capturing.delete(prototype);
+    }
   }
 
   const root = result.router ?? result;
@@ -80,11 +89,13 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
       operation: row?.operation ?? `${method} ${path}`, ...(unavailable && fixedRefusal && { unavailable: true }) });
   }
 
+  const headPaths = new Set();
   function visit(router, parent = '/', pathRouters = []) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
     for (const layer of router.stack) {
       if (layer.route) {
         const { path, methods, stack } = layer.route;
+        if (stack.at(-1)?.handle === routerHandoff) continue;
         const hasFixedRefusal = handlers => handlers.length === 1 && isFixedHttpRefusal(handlers[0].handle);
         const fixedRefusalFor = method => hasFixedRefusal(stack.filter(handler => !handler.method || handler.method === method));
         for (const route of pathsFor(path)) {
@@ -92,12 +103,13 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack) && matching('*', full).length === 1) register('*', full, true);
+            if (hasFixedRefusal(stack)) register('*', full, true);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
           for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method));
-          if (methods.get && !methods.head) register('HEAD', full, fixedRefusalFor('get'));
+          if (methods.get && !methods.head && !headPaths.has(full)) register('HEAD', full, fixedRefusalFor('get'));
+          if (methods.head) headPaths.add(full);
         }
         continue;
       }

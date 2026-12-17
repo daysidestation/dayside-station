@@ -1,3 +1,4 @@
+import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 /**
  * The DaysideStation Android app's token for one device.
  *
@@ -13,14 +14,14 @@
  * @param {{auth_ref?: string, token?: string}} args.config - the block naming the auth file
  * @param {string} [args.block] - the devices.yml block, for the warning
  * @param {Object} [args.logger]
- * @returns {string} the token, or '' when there is none
+ * @returns {Function|string} live credential source, or '' when there is none
  */
 export function resolveDaysideAndroidToken({ configService, deviceId, config = {}, block = 'content_control', logger = console }) {
   if (config.token) logger.warn?.('deviceFactory.inlineTokenIgnored', { deviceId, block });
   if (!config.auth_ref || !configService) return '';
-  const token = configService.getHouseholdAuth?.(config.auth_ref)?.[deviceId]?.token;
-  if (!token) logger.warn?.('deviceFactory.noAuthToken', { auth_ref: config.auth_ref, deviceId });
-  return token || '';
+  const token = androidCredentialSource(configService, config.auth_ref, deviceId);
+  if (!token.read()) logger.warn?.('deviceFactory.noAuthToken', { auth_ref: config.auth_ref, deviceId });
+  return token;
 }
 
 export default resolveDaysideAndroidToken;

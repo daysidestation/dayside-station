@@ -75,8 +75,20 @@ export function createGamingRouter({ gamingApplication, gamingDiagnostics = null
   router.get('/catalog', handle((req, res) => { requireViewer(req); return res.json({ experiences: gamingApplication.listExperienceCatalog(req.query.surface || null) }); }));
   router.get('/experiences', handle((req, res) => { requireViewer(req); return res.json({ experiences: gamingApplication.listExperienceManifests() }); }));
   router.get('/experiences/:experienceId/manifest', handle((req, res) => { requireViewer(req); return res.json(gamingApplication.getExperienceManifest(req.params.experienceId)); }));
-  router.get('/environments/party-games/profile', handle((req, res) => { requireHost(req); return res.json(gamingApplication.getEnvironmentProfile()); }));
-  router.get('/environments/party-games/catalog', handle((req, res) => { requireHost(req); return res.json({ entries: gamingApplication.listPartyGamesCatalog() }); }));
+  // Display the shared catalog without hydrating household members or conferring host authority.
+  router.get('/environments/party-games/catalog', handle((req, res, next) => {
+    if (req.screen?.appId !== 'party-games') { requireHost(req); return res.json({ entries: gamingApplication.listPartyGamesCatalog() }); }
+    const entries = gamingApplication.listPartyGamesCatalog().filter(row => row.valid)
+      .map(({ id, title, definition_id, experience_id, content_id }) =>
+        ({ id, title, definition_id, experience_id, content_id, valid: true }));
+    return res.json({ entries });
+  }));
+  router.get('/environments/party-games/profile', handle((req, res) => {
+    if (req.screen?.appId === 'party-games') return res.json({ teams: [], members: [] });
+    requireHost(req);
+    return res.json(gamingApplication.getEnvironmentProfile());
+  }));
+
   router.get('/experiences/:experienceId/content', handle((req, res) => { requireHost(req); return res.json({ content: gamingApplication.listContent(req.params.experienceId) }); }));
   router.get('/experiences/:experienceId/content/:contentId', handle((req, res) => { requireHost(req); return res.json(gamingApplication.getContent(req.params.experienceId, req.params.contentId)); }));
 

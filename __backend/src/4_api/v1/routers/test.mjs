@@ -1,3 +1,4 @@
+import { fixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 // __backend/src/4_api/v1/routers/test.mjs
 /**
  * Test Infrastructure API
@@ -25,17 +26,13 @@ export function createTestRouter(config = {}) {
 
   if (!enabled) {
     // {*splat} braces make the wildcard optional so the router root matches too
-    router.all('/{*splat}', (req, res) => {
-      res.status(403).json({ error: 'Test endpoints disabled in production' });
-    });
+    router.all('/{*splat}', fixedHttpRefusal(403, 'Test endpoints disabled in production'));
     return router;
   }
 
   // Guard: If shutoff controls not provided, disable plex shutoff endpoints
   if (!plexShutoffControls) {
-    router.all('/plex/shutoff/*splat', (req, res) => {
-      res.status(503).json({ error: 'Plex shutoff controls not configured' });
-    });
+    router.all('/plex/shutoff/*splat', fixedHttpRefusal(503, 'Plex shutoff controls not configured'));
     return router;
   }
 

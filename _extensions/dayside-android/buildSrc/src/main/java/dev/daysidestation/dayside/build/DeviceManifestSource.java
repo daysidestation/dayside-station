@@ -107,7 +107,7 @@ public final class DeviceManifestSource {
         // webview-host shell half) is the app's front door, so the setup Activity
         // gives up its MAIN/LAUNCHER filter. It stays exported and startable by name.
         boolean kiosk = d.capabilities.contains(KIOSK_CAPABILITY);
-        if (!d.foregroundServiceTypes.isEmpty() || kiosk || !linkHost.isEmpty() || personal || hasHomeAlias(d)) {
+        if (!"none".equals(d.controlBind) || !d.foregroundServiceTypes.isEmpty() || kiosk || !linkHost.isEmpty() || personal || hasHomeAlias(d)) {
             if (personal) {
                 // Every address a personal device is built with is https (PersonalBuild.urlFailures),
                 // and it joins networks outside the house: no plain-http request leaves it.
@@ -210,6 +210,9 @@ public final class DeviceManifestSource {
                 s.append("                <data android:scheme=\"https\" android:host=\"").append(linkHost).append("\" />\n");
                 s.append("            </intent-filter>\n");
                 s.append("        </activity>\n");
+            }
+            if (!"none".equals(d.controlBind)) {
+                s.append("        <receiver android:name=\"dev.daysidestation.dayside.shell.PairControl\" android:exported=\"true\" android:permission=\"android.permission.DUMP\" />\n");
             }
             s.append("    </application>\n");
         }

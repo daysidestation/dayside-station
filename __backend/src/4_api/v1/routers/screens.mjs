@@ -26,6 +26,12 @@ export function createScreensRouter(config = {}) {
   }
   const router = express.Router();
 
+  router.get('/:stationId/apps/:appId', (req, res) => {
+    const view = screensQueryService.roomView({ ...req.params, householdId: req.householdId }, req.screen);
+    if (!view) return res.sendStatus(403);
+    return res.json(view);
+  });
+
   /**
    * GET /screens
    * List available screens
@@ -64,6 +70,10 @@ export function createScreensRouter(config = {}) {
           error: 'Invalid screen config',
           message: 'Missing required "screen" field'
         });
+      }
+      if (req.screen?.sharedLayout) {
+        const { layout, resolution, theme } = result.screen;
+        return res.json({ screen: screenId, layout, resolution, theme, room: { stationId: screenId, householdId: req.householdId } });
       }
       res.json(result.screen);
     })

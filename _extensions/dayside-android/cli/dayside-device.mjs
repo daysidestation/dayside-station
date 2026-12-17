@@ -17,6 +17,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { androidToken, needsRecovery } from '#adapters/devices/androidCredentials.mjs';
 import { fleetFromProvider } from './providerFleet.mjs';
 import { devicesDir } from '../tools/devices-dir.mjs';
 
@@ -134,9 +135,9 @@ export function noControlApi(name, control) {
 export function resolveDevice(fleet, name) {
   const entry = fleet?.[name];
   if (!entry) throw new Error(`unknown device '${name}'; known: ${Object.keys(fleet || {}).join(', ') || '(none)'}`);
-  if (!entry.token) throw new Error(`no token for '${name}' in the private tokens file`);
+  if (!androidToken(entry)) throw new Error(`no token for '${name}' in the private tokens file`);
   if (!entry.host) throw new Error(`no host for '${name}' in the private tokens file`);
-  return { host: String(entry.host), token: String(entry.token) };
+  return { host: String(entry.host), token: androidToken(entry), ...(entry.recoveryToken && { recoveryToken: entry.recoveryToken }) };
 }
 
 const post = (path, body, extra = {}) => ({ plane: 'control', method: 'POST', path, ...(body === undefined ? {} : { body }), ...extra });
@@ -455,7 +456,8 @@ export function parseArgs(args, env = {}) {
 
 export function buildRequest(device, ports, parsed) {
   const port = parsed.plane === 'lifeline' ? ports.lifelinePort : ports.port;
-  const headers = { 'X-Dayside-Token': device.token };
+  const privileged = parsed.plane === 'lifeline' || needsRecovery(parsed.method, parsed.path);
+  const headers = { 'X-Dayside-Token': privileged ? device.recoveryToken ?? device.token : device.token };
   let body;
   if (parsed.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -493,7 +495,7 @@ export async function send(request, fetchImpl = fetch, out = console, opts = {})
   let res;
   try {
     res = await fetchImpl(request.url, {
-      method: request.method, headers: request.headers, body: request.body, signal: AbortSignal.timeout(opts.timeoutMs || 15000),
+      redirect: 'error', method: request.method, headers: request.headers, body: request.body, signal: AbortSignal.timeout(opts.timeoutMs || 15000),
     });
   } catch (e) {
     if (opts.jank) { fail(`jank: no reading (${e.message || e})`); return 2; }
@@ -607,7 +609,7 @@ export async function main(argv) {
   }
   const device = resolveDevice(fleet, name);
   const ports = parse(readFileSync(deviceFile, 'utf8')).control;
-  const clean = redactor(device.token);
+  const clean = text => redactor(device.recoveryToken)(redactor(device.token)(text));
   try {
     return await run(device, ports, parseArgs(args));
   } catch (e) {

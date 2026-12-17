@@ -1,3 +1,4 @@
+import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 import {CallHomeAssistantService} from '../../../../__capabilities/home-control/server/application/CallHomeAssistantService.mjs';
 import {DaysideAndroidRestClient} from '#adapters/devices/DaysideAndroidRestClient.mjs';
 import {DaysideAndroidInputLockAdapter} from '#adapters/devices/DaysideAndroidInputLockAdapter.mjs';
@@ -9,8 +10,8 @@ import {createLedgerWriterGate,createRefusedSupervisionRuntime,EnforcementIncide
 export function createPortalInputLock({configService, householdId, deviceId, httpClient, logger}) {
   const control = configService.getDeviceConfig?.(deviceId, householdId)?.content_control;
   if (control?.provider !== 'dayside-android') return new DaysideAndroidInputLockAdapter(null);
-  const token = control.auth_ref && configService.getHouseholdAuth?.(control.auth_ref, householdId)?.[deviceId]?.token;
-  const client = token && control.host && httpClient
+  const token = androidCredentialSource(configService, control.auth_ref, deviceId, householdId);
+  const client = control.auth_ref && control.host && httpClient
     ? new DaysideAndroidRestClient({host:control.host, port:control.port, token}, {httpClient, logger})
     : null;
   return new DaysideAndroidInputLockAdapter(client);
@@ -86,7 +87,12 @@ export async function createSupervisionRuntime(options){
   for(const missing of coverage.missing)if(!consumers.some(consumer=>consumer.deviceId===missing.deviceId && consumer.capability===missing.capability))consumers.push({...missing});
   const incidentReporter=options.incidentReporter??new EnforcementIncidentReporter({repository,logger,monotonicNow:options.monotonicNow,notifyIncident:options.notifyIncident??createEnforcementIncidentNotifier({notificationService:options.notificationService,recipientId:configuration.enforcement_alerts?.recipient_id,resolveRecipient:()=>configService?.getHeadOfHousehold?.(householdId)})});
   let runtime;
-  const authenticateKiosk=async req=>{if(!kiosk)throw new AccessDenied('KIOSK_CONFIGURATION_REQUIRED');return kiosk.authenticate(req);};
+  const authenticateKiosk=async req=>{
+    if (req.screen?.stationCredential && req.screen.householdId === householdId) {
+      if (!devices.some(device => device.id === req.screen.id)) throw new AccessDenied('KIOSK_CONFIGURATION_REQUIRED');
+      return { deviceId: req.screen.id, sessionId: 'station:' + req.screen.stationCredential };
+    }
+    if(!kiosk)throw new AccessDenied('KIOSK_CONFIGURATION_REQUIRED');return kiosk.authenticate(req);};
   const cookie=(req,name,value,maxAge)=>`${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${req.secure?'; Secure':''}`;
   const attempts=new Map();
   const verifyParentCredentials=async(input,req)=>{
@@ -110,7 +116,8 @@ export async function createSupervisionRuntime(options){
     },
     getBootstrap:async req=>{
       let identity;
-      try{identity=await authenticateKiosk(req);}catch{
+      try{identity=await authenticateKiosk(req);}catch(error){
+        if (req.screen?.stationCredential) throw error;
         try{const renewed=await kiosk?.renew(req);if(renewed){req.res.append('Set-Cookie',cookie(req,'dayside_kiosk',renewed.token,600));identity={deviceId:renewed.deviceId,sessionId:renewed.sessionId};}}catch{}
       }
       if(!identity)return {enabled:true,pairingRequired:true,devices:devices.map(device=>device.id)};

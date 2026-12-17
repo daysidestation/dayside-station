@@ -1,0 +1,49 @@
+package dev.daysidestation.dayside.api;
+
+import java.io.File;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/** The shell changes the binding on the main thread. Workers pin a generation before starting. */
+public final class MediaPartition {
+    private MediaPartition() {}
+    private static volatile String partition = "";
+    private static volatile long expires = Long.MAX_VALUE;
+    private static volatile long generation;
+    private static final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+
+    public static void onChange(Runnable listener) { listeners.addIfAbsent(listener); }
+    public static long generation() { return generation; }
+
+    /** Execute on the manager looper, where binding changes are serialized too. */
+    public static synchronized boolean dispatch(long expectedGeneration, Runnable command) {
+        if (!active() || generation != expectedGeneration) return false;
+        command.run();
+        return true;
+    }
+
+    public static boolean pinPhone(String owner, long until) {
+        boolean valid = owner != null && owner.matches("[a-f0-9]{64}") && until > System.currentTimeMillis();
+        synchronized (MediaPartition.class) {
+            if (valid && matches(owner)) { expires = until; return false; }
+            if (!valid && partition.startsWith("unbound_")) return false;
+            expires = 0;
+            generation++;
+            partition = valid ? owner : "unbound_" + java.util.UUID.randomUUID().toString().replace("-", "");
+            if (valid) expires = until;
+        }
+        for (Runnable listener : listeners) listener.run();
+        return true;
+    }
+
+    public static boolean matches(String owner) {
+        return !partition.isEmpty() && partition.equals(owner) && active();
+    }
+    public static boolean active() { return System.currentTimeMillis() < expires; }
+    public static String suffix() { return partition.isEmpty() ? "" : "_" + partition; }
+    public static File files(File root) {
+        if (partition.isEmpty()) return root;
+        File dir = new File(root, "media-" + partition);
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IllegalStateException("Media storage unavailable");
+        return dir;
+    }
+}

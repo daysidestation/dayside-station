@@ -1,3 +1,4 @@
+import { checkPolicies } from '../../../../__capabilities/authorization/server/public.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { AccessDecision } from '#domains/access/value-objects/AccessDecision.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
@@ -11,6 +12,15 @@ const scopeFor = (action, ctx) => action.scope === 'system' ? null : ctx.househo
 const makeDecision = (effect, reason, policyRevision = null) => new AccessDecision({ effect, reason, policyRevision });
 
 function requireAllowed(decision) {
+  try {
+    enforceDecision(decision);
+  } catch (error) {
+    error.accessDecision = decision;
+    throw error;
+  }
+}
+
+function enforceDecision(decision) {
   if (decision.effect === 'allow') return;
   if (decision.reason === 'foreign_resource') throw new EntityNotFoundError('Resource', 'unresolved');
   if (decision.effect === 'unavailable') {
@@ -39,8 +49,14 @@ function audienceFor(projection, ctx) {
 }
 
 export class AccessService {
-  constructor({ catalog, policies, memberships, clock, logger, approvals = null, domains = {}, strongSignIn = null, installationAuthority = null }) {
-    Object.assign(this, { catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, installationAuthority });
+  constructor({ audit, catalog, policies, memberships, clock, logger, approvals = null, domains = {}, strongSignIn = null, selectPolicy = null, installationAuthority = null }) {
+    Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority });
+  }
+
+  #decide(ctx, action, resource, policy) {
+    const selected = this.selectPolicy?.({ operation: action.id });
+    if (this.selectPolicy && !selected) return makeDecision('unavailable', 'policy_adapter_unavailable');
+    return decideAccess(ctx, action, resource, policy, selected?.evaluator);
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null) {
@@ -66,9 +82,9 @@ export class AccessService {
         if (scope !== null) working.membership = this.memberships.forAccount(scope, context.actor.id);
         else working.installationRoles = this.installationAuthority?.rolesFor(context.actor.id) ?? [];
       }
-      policy = this.policies.read(scope);
+      policy = this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope);
       if (this.approvals?.inspect && this.approvals?.consume) working.availableProofs = this.approvals.kinds ?? [];
-      let decision = decideAccess(working, action, resource, policy);
+      let decision = this.#decide(working, action, resource, policy);
       if (decision.effect !== 'allow' && decision.effect !== 'challenge') return { ...result, decision };
       if (resource.ownerId) {
         const subject = this.memberships.member(scope, resource.ownerId);
@@ -84,22 +100,17 @@ export class AccessService {
           working.evidence = [...working.evidence, proof];
           result.approverId = proof.approverId;
           result.requiredApproval = true;
-          decision = decideAccess(working, action, resource, policy);
+          decision = this.#decide(working, action, resource, policy);
         }
       }
       if (decision.effect === 'allow' && this.strongSignIn) {
         const reason = await this.strongSignIn(working, action);
         if (reason) return { ...result, decision: makeDecision('deny', reason, policy.revision) };
       }
-      if (decision.effect !== 'allow' || !action.policyDomain) return { ...result, decision };
-
-      const evaluator = Object.hasOwn(this.domains, action.policyDomain) ? this.domains[action.policyDomain] : null;
-      if (!evaluator?.check) {
-        return { ...result, decision: makeDecision('unavailable', 'policy_adapter_unavailable', policy.revision) };
-      }
-      const verdict = await evaluator.check({ ...input, ctx: working, action, subject: result.subject ?? null, policy });
-      if (verdict?.allowed === true) return { ...result, decision, validUntil: verdict.validUntil ?? null };
-      return { ...result, decision: makeDecision('deny', 'domain_policy_denied', policy.revision) };
+      const verdict = await checkPolicies({
+        ...input, ctx: working, action, subject: result.subject ?? null, policy,
+      }, decision, this.domains);
+      return { ...result, decision: makeDecision(verdict.effect, verdict.reason, policy.revision), consumers: verdict.consumers, validUntil: verdict.validUntil };
     } catch (cause) {
       if (cause.name !== 'InfrastructureError') throw cause;
       return { ...result, decision: makeDecision('unavailable', 'store_unreadable', policy?.revision) };
@@ -114,6 +125,15 @@ export class AccessService {
       subjectPersonId: id(resource?.ownerId), approverId: id(approverId),
       effect: decision.effect, reason: decision.reason, policyRevision: decision.policyRevision,
     };
+    const descriptor = this.catalog.action(action);
+    if (this.audit && (descriptor?.authority || descriptor?.scope === 'system' || action.startsWith('admin.'))) {
+      try {
+        if (!this.audit({ ...data, realActor: data.actorId, effectiveActor: data.actorId,
+          membershipRevision: ctx.membership?.revision })) throw Error('Missing receipt');
+      } catch {
+        throw new ApplicationError('Audit unavailable', { code: 'policy_adapter_unavailable' });
+      }
+    }
     if (decision.effect === 'allow') {
       if (this.logger?.sampled) this.logger.sampled('access.decision', data, { level: 'debug', maxPerMinute: 120 });
       else this.logger?.debug?.('access.decision', data);
@@ -125,7 +145,7 @@ export class AccessService {
   #assertFresh(result) {
     const { ctx, action, resource, scope, decision, subject, validUntil } = result;
     const now = this.clock();
-    const policy = this.policies.read(scope);
+    const policy = this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope);
     if (policy.revision !== decision.policyRevision || (validUntil !== null && validUntil !== undefined && validUntil <= now)) {
       throw new ApplicationError('Access decision changed', { code: 'stale_revision' });
     }
@@ -139,7 +159,7 @@ export class AccessService {
     if (ctx.membership?.revision !== membership?.revision || (subject && subject.revision !== currentSubject?.revision)) {
       throw new ApplicationError('Access decision changed', { code: 'stale_revision' });
     }
-    requireAllowed(decideAccess({ ...ctx, now, membership, installationRoles }, action, resource, policy));
+    requireAllowed(this.#decide({ ...ctx, now, membership, installationRoles }, action, resource, policy));
   }
 
   async authorize(ctx, action, resource) {
@@ -148,7 +168,7 @@ export class AccessService {
     return evaluated.decision;
   }
 
-  async resolveDataContext(ctx, action, resource, projectionId) {
+  async resolveDataContext(ctx, action, resource, projectionId, revalidate = null) {
     const projection = this.catalog.projection(action, projectionId);
     if (!projection) {
       const decision = makeDecision('deny', 'unregistered_projection');
@@ -163,6 +183,7 @@ export class AccessService {
     }
     this.#audit(ctx, action, result);
     requireAllowed(result.decision);
+    if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
     this.#assertFresh(result);
     return Object.freeze({
       householdId: result.scope, actor: Object.freeze({ kind: ctx.actor.kind, id: ctx.actor.id }),
@@ -171,18 +192,24 @@ export class AccessService {
     });
   }
 
-  async runAuthorized({ ctx, action, resource, operationId = null }, effect) {
+  async runAuthorized({ ctx, action, resource, operationId = null, revalidate = null }, effect) {
     const result = await this.#evaluate(ctx, action, resource, operationId);
     this.#audit(ctx, action, result);
     requireAllowed(result.decision);
+    if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
     this.#assertFresh(result);
     if (result.requiredApproval) {
       const proof = await this.approvals.consume({
         ...result.input, ctx: result.ctx, action, policyRevision: result.decision.policyRevision,
       });
+      if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
       this.#assertFresh(result);
       if (proof?.status === 'replay') return proof.result;
       if (proof?.status !== 'consumed') requireAllowed(makeDecision('challenge', 'approval_required', result.decision.policyRevision));
+    }
+    // Consume one-shot policy grants synchronously at the effect boundary.
+    for (const consume of result.consumers ?? []) {
+      if (consume() !== true) requireAllowed(makeDecision('deny', 'stale_revision'));
     }
     return effect({ ctx: result.ctx, resource: result.resource, decision: result.decision });
   }

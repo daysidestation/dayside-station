@@ -139,6 +139,8 @@ export function createSchoolRouter({
   const router = express.Router();
   if (writeObserver) router.use(writeObserver);
   if (authorizeKioskAction) router.use(asyncHandler(async (req,_res,next)=>{await authorizeKioskAction(req);next();}));
+  router.post('/activity', (req, res) => req.recordRoomActivity
+    ? req.recordRoomActivity('school') : res.sendStatus(403));
   if(authorizeKioskAction)router.param('sessionId',(req,_res,next,sessionId)=>{
     Promise.resolve().then(async()=>{
       const perLearnerStore=/^\/(flashcards|card-ladder)\//.test(req.path);

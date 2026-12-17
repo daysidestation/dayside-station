@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -200,7 +202,7 @@ public final class DownloadsActivity extends Activity {
         if (isFinishing()) return;
         KeepStore store = KeepStore.get(this);
         JSONObject room = store.room();
-        List<JSONObject> items = KeptIndex.read(getFilesDir());
+        List<JSONObject> items = KeptIndex.read(MediaPartition.files(getFilesDir()));
         KeptIndex.largestFirst(items);
         // A kept artist or author is one group with its units under it (spec §3.11).
         List<JSONObject> shownRows = dev.daysidestation.dayside.shellkit.KeptGroups.rows(items);

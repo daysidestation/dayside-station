@@ -759,6 +759,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/money/economy/browser/admin.mjs': null,
   '__app_modules/personal/gratitude/browser/admin.mjs': null,
   '__app_modules/personal/gratitude/browser/assets.mjs': null,
+  '__capabilities/iam/server/public.mjs': 'application',
+  '__capabilities/authorization/server/public.mjs': 'application',
   '__capabilities/household-identity/server/public.mjs': 'application',
   '__capabilities/location/server/public.mjs': 'application',
   '__capabilities/location/server/composition.mjs': 'composition',

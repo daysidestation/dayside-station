@@ -356,6 +356,7 @@ export function createFitnessApiRouter(config) {
     equipmentFanController: fitnessServices.equipmentFanController,
   });
   const fitnessWebhookService = new FitnessWebhookService({
+    householdId,
     providerWebhookAdapters,
     enrichmentService,
     syncHealth: stravaSyncHealth,

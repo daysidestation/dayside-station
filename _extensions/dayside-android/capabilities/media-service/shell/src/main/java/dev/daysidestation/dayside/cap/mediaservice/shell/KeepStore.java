@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -30,7 +32,6 @@ import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadCursor;
 import androidx.media3.exoplayer.offline.DownloadManager;
 import androidx.media3.exoplayer.offline.DownloadRequest;
-import androidx.media3.exoplayer.offline.DownloadService;
 import androidx.media3.exoplayer.scheduler.Requirements;
 
 import dev.daysidestation.dayside.shellkit.DownloadProgress;
@@ -99,6 +100,22 @@ final class KeepStore {
 
     final DownloadManager manager;
     private final Context app;
+    private final File mediaFiles;
+    private final String binding = MediaPartition.suffix();
+    private final long generation = MediaPartition.generation();
+
+    private boolean current() {
+        return generation == MediaPartition.generation() && MediaPartition.active();
+    }
+
+    // Dispatch on the manager looper only after checking the originating store.
+    private void dispatch(Runnable command) {
+        main.post(() -> {
+            if (!MediaPartition.dispatch(generation, command)) return;
+            try { app.startForegroundService(KeepService.intent(app, binding)); }
+            catch (RuntimeException background) { new KeepScheduler(app).schedule(manager.getRequirements(), "", ""); }
+        });
+    }
     private final SimpleCache cache;
     private final File cacheDir;
     /** internal, sd, or sd-missing (the card holding the downloads is out). */
@@ -245,7 +262,7 @@ final class KeepStore {
                     .setContentIntent(open);
             if (keepAction != null) {
                 android.app.PendingIntent keep = android.app.PendingIntent.getService(app, id,
-                        new android.content.Intent(app, KeepService.class).setAction(ACTION_KEEP)
+                        KeepService.intent(app, binding).setAction(ACTION_KEEP)
                                 .putExtra("mediaId", mediaId).putExtra("title", title), flags);
                 b.addAction(new Notification.Action.Builder(null, keepAction, keep).build());
             }
@@ -271,6 +288,25 @@ final class KeepStore {
     private volatile boolean autoKeepOn = true;
     private volatile int autoKeepAfterMin = 10;
     private final AutoKeepLog autoLog;
+
+    static { MediaPartition.onChange(KeepStore::bindingChanged); }
+
+    private static synchronized void bindingChanged() {
+        KeepStore old = instance;
+        instance = null;
+        KEYS.clear();
+        if (old == null) return;
+        old.main.removeCallbacksAndMessages(null);
+        old.io.shutdownNow();
+        old.local.shutdownNow();
+        old.asks.shutdownNow();
+        old.sizer.shutdownNow();
+        old.app.stopService(new android.content.Intent(old.app, KeepService.class));
+        new KeepScheduler(old.app).cancel();
+        old.manager.pauseDownloads();
+        old.manager.release();
+        old.cache.release();
+    }
 
     static synchronized KeepStore get(Context context) {
         if (instance == null) instance = new KeepStore(context.getApplicationContext());
@@ -312,25 +348,31 @@ final class KeepStore {
 
     private KeepStore(Context app) {
         this.app = app;
-        this.prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        this.autoLog = new AutoKeepLog(app.getFilesDir());
+        mediaFiles = MediaPartition.files(app.getFilesDir());
+        this.prefs = app.getSharedPreferences(PREFS + MediaPartition.suffix(), Context.MODE_PRIVATE);
+        this.autoLog = new AutoKeepLog(mediaFiles);
         autoKeepOn = prefs.getBoolean("rule.autoKeep", true);
         autoKeepAfterMin = prefs.getInt("rule.autoKeepAfterMin", 10);
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             if (e.getKey().startsWith("key.") && e.getValue() instanceof String) KEYS.put(e.getKey().substring(4), (String) e.getValue());
         }
-        dev.daysidestation.dayside.shellkit.PlaylistArtwork.useKept(new File(app.getFilesDir(), "kept-art"));
+        dev.daysidestation.dayside.shellkit.PlaylistArtwork.useKept(new File(mediaFiles, "kept-art"));
         File sd = removableDir(app);
         String setting = prefs.getString("location.setting", KeepRules.INTERNAL);
         String before = prefs.getString("location.active", KeepRules.INTERNAL);
         location = KeepRules.location(setting, sd != null, before);
-        cacheDir = KeepRules.SD.equals(location) ? new File(sd, "media-cache")
-                : KeepRules.SD_MISSING.equals(location) ? new File(app.getFilesDir(), "media-cache-card-out")
-                : new File(app.getFilesDir(), "media-cache");
+        cacheDir = KeepRules.SD.equals(location) ? new File(MediaPartition.files(sd), "media-cache")
+                : KeepRules.SD_MISSING.equals(location) ? new File(mediaFiles, "media-cache-card-out")
+                : new File(mediaFiles, "media-cache");
         if (!KeepRules.SD_MISSING.equals(location)) prefs.edit().putString("location.active", location).apply();
         StandaloneDatabaseProvider db = new StandaloneDatabaseProvider(app);
         cache = new SimpleCache(cacheDir, new NoOpCacheEvictor(), db);
-        manager = new DownloadManager(app, db, cache, http(), Executors.newFixedThreadPool(2));
+        androidx.media3.exoplayer.offline.DefaultDownloadIndex index =
+                new androidx.media3.exoplayer.offline.DefaultDownloadIndex(db, MediaPartition.suffix());
+        androidx.media3.datasource.cache.CacheDataSource.Factory source =
+                new androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http());
+        manager = new DownloadManager(app, index, new androidx.media3.exoplayer.offline.DefaultDownloaderFactory(
+                source, Executors.newFixedThreadPool(2)));
         manager.setMaxParallelDownloads(2);
         manager.setRequirements(requirements(false));
         // The card holding the downloads is out: nothing runs, nothing is reconciled, nothing deleted.
@@ -364,6 +406,7 @@ final class KeepStore {
             @Override public void onDownloadsPausedChanged(DownloadManager m, boolean paused) { refreshSoon(); }
             @Override public void onRequirementsStateChanged(DownloadManager m, Requirements r, int notMet) { refreshSoon(); }
         });
+        if (current() && !KeepRules.SD_MISSING.equals(location)) manager.resumeDownloads();
         KeepJob.scheduleDaily(app);
         io.execute(() -> syncOnce(false));
     }
@@ -464,7 +507,7 @@ final class KeepStore {
     // ── room ─────────────────────────────────────────────────────────────────
 
     long freeBytes() {
-        try { return new StatFs((cacheDir.exists() ? cacheDir : app.getFilesDir()).getPath()).getAvailableBytes(); }
+        try { return new StatFs((cacheDir.exists() ? cacheDir : mediaFiles).getPath()).getAvailableBytes(); }
         catch (RuntimeException unknown) { return 0; }
     }
 
@@ -832,7 +875,7 @@ final class KeepStore {
     void cancelUnfinished(Consumer<String> done) {
         local.execute(() -> {
             int n = 0;
-            for (JSONObject e : KeptIndex.read(app.getFilesDir())) {
+            for (JSONObject e : KeptIndex.read(mediaFiles)) {
                 if (e.optInt("total") == 0) continue;
                 if (KeptIndex.ready(e) || KeptIndex.REMOVING.equals(e.optString("state"))) continue;
                 // Cancelled by the person: an automatic keep is not made again by itself.
@@ -1202,7 +1245,7 @@ final class KeepStore {
     void runDownloads(long maxMs, Consumer<Boolean> more) {
         // The foreground service, when Android allows it here (it shows the notification).
         main.post(() -> {
-            try { DownloadService.start(app, KeepService.class); }
+            try { if (current()) app.startForegroundService(KeepService.intent(app, binding)); }
             catch (RuntimeException notAllowedFromBackground) {
                 Log.i(TAG, "keep: running downloads from the job (no foreground start allowed now)");
             }
@@ -1558,7 +1601,7 @@ final class KeepStore {
         try {
             NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW));
-            Intent undo = new Intent(app, KeepService.class).setAction(ACTION_UNDO).putExtra("contentId", cid);
+            Intent undo = KeepService.intent(app, binding).setAction(ACTION_UNDO).putExtra("contentId", cid);
             PendingIntent pi = PendingIntent.getService(app, cid.hashCode(), undo, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n = new Notification.Builder(app, CHANNEL)
                     .setSmallIcon(dev.daysidestation.dayside.shellkit.R.drawable.ic_dayside_small)
@@ -1623,32 +1666,32 @@ final class KeepStore {
 
     private JSONArray readGroupsMirror() {
         try {
-            File f = new File(app.getFilesDir(), GROUPS_MIRROR);
+            File f = new File(mediaFiles, GROUPS_MIRROR);
             return f.isFile() ? new JSONArray(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : new JSONArray();
         } catch (Exception unreadable) { return new JSONArray(); }
     }
 
     private void writeFile(String name, String text) {
         try {
-            File tmp = new File(app.getFilesDir(), name + ".tmp");
+            File tmp = new File(mediaFiles, name + ".tmp");
             Files.write(tmp.toPath(), text.getBytes(StandardCharsets.UTF_8));
-            if (!tmp.renameTo(new File(app.getFilesDir(), name))) Files.write(new File(app.getFilesDir(), name).toPath(), text.getBytes(StandardCharsets.UTF_8));
+            if (!tmp.renameTo(new File(mediaFiles, name))) Files.write(new File(mediaFiles, name).toPath(), text.getBytes(StandardCharsets.UTF_8));
         } catch (Exception notWritten) { /* the next sync */ }
     }
 
     private JSONArray readMirror() {
         try {
-            File f = new File(app.getFilesDir(), MIRROR);
+            File f = new File(mediaFiles, MIRROR);
             return f.isFile() ? new JSONArray(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : new JSONArray();
         } catch (Exception unreadable) { return new JSONArray(); }
     }
 
     private void writeMirror(JSONArray items) {
         try {
-            File tmp = new File(app.getFilesDir(), MIRROR + ".tmp");
+            File tmp = new File(mediaFiles, MIRROR + ".tmp");
             Files.write(tmp.toPath(), items.toString().getBytes(StandardCharsets.UTF_8));
-            if (!tmp.renameTo(new File(app.getFilesDir(), MIRROR))) {
-                Files.write(new File(app.getFilesDir(), MIRROR).toPath(), items.toString().getBytes(StandardCharsets.UTF_8));
+            if (!tmp.renameTo(new File(mediaFiles, MIRROR))) {
+                Files.write(new File(mediaFiles, MIRROR).toPath(), items.toString().getBytes(StandardCharsets.UTF_8));
             }
         } catch (Exception notWritten) { /* the next sync */ }
     }
@@ -1931,7 +1974,7 @@ final class KeepStore {
         boolean debuggable = (app.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         if (!debuggable) return AutoKeepRules.Timing.DEFAULT;
         try {
-            File f = new File(app.getFilesDir(), "autokeep-debug.json");
+            File f = new File(mediaFiles, "autokeep-debug.json");
             return AutoKeepRules.Timing.from(f.isFile() ? new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : null, true);
         } catch (Exception unreadable) { return AutoKeepRules.Timing.DEFAULT; }
     }
@@ -1962,7 +2005,7 @@ final class KeepStore {
 
     /** Whether the kept item {@code contentId} (a collection) was kept automatically, by the index. */
     boolean autoInIndex(String contentId) {
-        for (JSONObject k : KeptIndex.read(app.getFilesDir())) if (contentId.equals(k.optString("contentId"))) return k.optBoolean("auto");
+        for (JSONObject k : KeptIndex.read(mediaFiles)) if (contentId.equals(k.optString("contentId"))) return k.optBoolean("auto");
         return false;
     }
 
@@ -2049,7 +2092,7 @@ final class KeepStore {
             if (scope.contains(t.optString("id")) && !keptNow.contains(t.optString("id"))) adding.put(t);
         }
         long need = missingBytes(adding), otherAuto = 0;
-        for (JSONObject e : KeptIndex.read(app.getFilesDir())) {
+        for (JSONObject e : KeptIndex.read(mediaFiles)) {
             if (e.optBoolean("auto") && !cid.equals(e.optString("contentId"))) otherAuto += Math.max(e.optLong("bytes"), e.optLong("expectedBytes"));
         }
         if (!AutoKeepRules.fits(otherAuto, need, keptBytes(), limitBytes())) {
@@ -2248,7 +2291,7 @@ final class KeepStore {
 
     boolean isKept(String contentId) { return keptHolding(contentId) != null; }
 
-    JSONObject keptHolding(String contentId) { return KeptIndex.holding(KeptIndex.read(app.getFilesDir()), contentId); }
+    JSONObject keptHolding(String contentId) { return KeptIndex.holding(KeptIndex.read(mediaFiles), contentId); }
 
     /** Whether this track plays from the phone (its file checked whole): Now playing says "Playing from this phone". */
     boolean playsFromPhone(String contentId) {
@@ -2451,7 +2494,7 @@ final class KeepStore {
                 index.put(e);
                 report.put(reportItem(e, free, limit));
             }
-            KeptIndex.write(app.getFilesDir(), index, capMb);
+            KeptIndex.write(mediaFiles, index, capMb);
             progressCache = progress();
             titleCache = notificationTitle();
             // Something unfinished: a persisted job keeps watch, so a reboot, an update or the
@@ -2506,7 +2549,7 @@ final class KeepStore {
     /** For the notification: {items, done, total} over what is not ready yet. */
     int[] progress() {
         int items = 0, done = 0, total = 0;
-        for (JSONObject e : KeptIndex.read(app.getFilesDir())) {
+        for (JSONObject e : KeptIndex.read(mediaFiles)) {
             if (KeptIndex.ready(e) || e.optInt("total") == 0) continue;
             items++;
             done += e.optInt("done");
@@ -2519,7 +2562,7 @@ final class KeepStore {
     String notificationTitle() {
         int items = 0, done = 0, total = 0;
         List<String> autoTitles = new ArrayList<>();
-        for (JSONObject e : KeptIndex.read(app.getFilesDir())) {
+        for (JSONObject e : KeptIndex.read(mediaFiles)) {
             if (KeptIndex.ready(e) || e.optInt("total") == 0) continue;
             items++;
             done += e.optInt("done");
@@ -2540,7 +2583,7 @@ final class KeepStore {
     }
 
     private boolean allReady() {
-        for (JSONObject e : KeptIndex.read(app.getFilesDir())) if (!KeptIndex.ready(e)) return false;
+        for (JSONObject e : KeptIndex.read(mediaFiles)) if (!KeptIndex.ready(e)) return false;
         return true;
     }
 
@@ -2587,7 +2630,7 @@ final class KeepStore {
 
     private List<String> keysOf(String cid) {
         List<String> out = new ArrayList<>();
-        for (JSONObject e : KeptIndex.read(app.getFilesDir())) {
+        for (JSONObject e : KeptIndex.read(mediaFiles)) {
             if (!cid.equals(e.optString("contentId"))) continue;
             JSONArray ids = e.optJSONArray("trackIds");
             for (int i = 0; ids != null && i < ids.length(); i++) out.add(keyFor(ids.optString(i)));
@@ -2607,7 +2650,7 @@ final class KeepStore {
     }
 
     private String titleOf(String cid) {
-        for (JSONObject e : KeptIndex.read(app.getFilesDir())) if (cid.equals(e.optString("contentId"))) return e.optString("title");
+        for (JSONObject e : KeptIndex.read(mediaFiles)) if (cid.equals(e.optString("contentId"))) return e.optString("title");
         return "";
     }
 
@@ -2617,18 +2660,15 @@ final class KeepStore {
      * background, Android 12+) straight to the manager, run by the job (KeepJob).
      */
     private void add(DownloadRequest r) {
-        try { DownloadService.sendAddDownload(app, KeepService.class, r, true); }
-        catch (RuntimeException notNow) { main.post(() -> manager.addDownload(r)); }
+        dispatch(() -> manager.addDownload(r));
     }
 
     private void stop(String key, int reason) {
-        try { DownloadService.sendSetStopReason(app, KeepService.class, key, reason, false); }
-        catch (RuntimeException notNow) { main.post(() -> manager.setStopReason(key, reason)); }
+        dispatch(() -> manager.setStopReason(key, reason));
     }
 
     private void delete(String key, String why) {
-        try { DownloadService.sendRemoveDownload(app, KeepService.class, key, false); }
-        catch (RuntimeException notNow) { main.post(() -> manager.removeDownload(key)); }
+        dispatch(() -> manager.removeDownload(key));
         if (!"refetch".equals(why)) {
             clearFailure(key);
             prefs.edit().remove("damaged." + key).remove("verified." + key).remove("reresolved." + key).remove("readd." + key).apply();

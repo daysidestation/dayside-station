@@ -24,6 +24,36 @@ public class BackendMediaApiTest {
     private String body = "{\"items\":[]}";
     private BackendMediaApi api;
 
+    @Test public void phoneProgressDispatchCarriesBindingAndCurrentCredential() throws Exception {
+        CoreRuntime core = TestCore.create(tmp.newFolder());
+        Backend backend = Backend.from(core);
+        core.settings().set(Backend.BASE_URL, "https://phone.example");
+        java.util.List<Map<String, String>> writes = new ArrayList<>();
+        Http http = new Http() {
+            @Override public Reply get(String url) { throw new AssertionError(); }
+            @Override public Reply postJson(String url, String json) { throw new AssertionError("unbound write"); }
+            @Override public Reply postJson(String url, String json, Map<String, String> headers) {
+                assertEquals("https://phone.example/api/v1/device/phone/offline-progress", url);
+                writes.add(headers);
+                return new Reply(200, "{}");
+            }
+            @Override public Reply postFile(String url, String type, File file, Map<String, String> headers) {
+                throw new AssertionError();
+            }
+        };
+        String owner = "a".repeat(64);
+        java.util.concurrent.atomic.AtomicReference<String> token = new java.util.concurrent.atomic.AtomicReference<>("fixture");
+        BackendMediaApi phone = new BackendMediaApi(backend, http, "phone", token::get, () -> 4L, owner);
+        phone.log(new org.json.JSONObject());
+        assertEquals("Bearer fixture", writes.get(0).get("Authorization"));
+        assertEquals(owner, writes.get(0).get("X-Dayside-Partition"));
+        assertEquals("4", writes.get(0).get("X-Dayside-Binding-Revision"));
+        token.set("");
+        try { phone.log(new org.json.JSONObject()); fail("missing credential"); }
+        catch (MediaApi.Refused expected) { assertEquals(403, expected.status); }
+        assertEquals(1, writes.size());
+    }
+
     @Before public void setUp() throws Exception {
         CoreRuntime core = TestCore.create(tmp.newFolder());
         Backend backend = Backend.from(core);

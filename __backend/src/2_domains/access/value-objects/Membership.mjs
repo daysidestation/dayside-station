@@ -12,10 +12,11 @@ export function normalizeLoginAlias(value) {
 }
 
 export class Membership {
-  constructor({ householdId, personId, accountId = null, storageKey, ageClass, roles, active, revision, alias = null }) {
+  constructor({ householdId, personId, accountId = null, storageKey, ageClass, roles, groups = [], active, revision, alias = null }) {
     if (![householdId, personId, storageKey].every(isAccessIdentifier)
       || (accountId !== null && !isAccessIdentifier(accountId))
       || !ageClasses.has(ageClass)
+      || !Array.isArray(groups) || !groups.every(isAccessIdentifier)
       || !Array.isArray(roles) || !roles.every(isAccessIdentifier)
       || typeof active !== 'boolean'
       || !Number.isSafeInteger(revision) || revision < 1) {
@@ -30,7 +31,7 @@ export class Membership {
     }
     Object.assign(this, {
       householdId, personId, accountId, storageKey, ageClass,
-      roles: Object.freeze([...new Set(roles)]), active, revision, alias: normalizedAlias,
+      groups: Object.freeze([...new Set(groups)]), roles: Object.freeze([...new Set(roles)]), active, revision, alias: normalizedAlias,
     });
     Object.freeze(this);
   }

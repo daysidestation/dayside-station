@@ -16,23 +16,43 @@ function safeRelativePath(value) {
 }
 
 export class ScopedPersonData extends IPersonDataLocator {
-  constructor({ userData, ownsStorageKey }) {
+  constructor({ userData, ownsStorageKey, directory }) {
     super();
+    this.directory = directory;
     this.userData = userData;
     this.ownsStorageKey = ownsStorageKey;
   }
 
+  personalStore({ homeId, personId }, operation) {
+    const storageKey = this.directory.member(homeId, personId)?.storageKey;
+    const store = this.forStorageKey(homeId, storageKey);
+    return Object.freeze({
+      read: store.read, readEntry: store.readEntry, list: store.list, storageKey, personId,
+      ...(operation.endsWith('.write') ? { write: store.write } : {}),
+      cacheKey: path => JSON.stringify([personId, operation, store.cacheKey(path)]),
+    });
+  }
+
   forStorageKey(householdId, storageKey) {
-    if (!isAccessIdentifier(householdId) || !isAccessIdentifier(storageKey) || !this.ownsStorageKey(householdId, storageKey)) {
-      throw new EntityNotFoundError('Person storage', 'unresolved');
-    }
+    const assertOwner = () => {
+      if (!isAccessIdentifier(householdId) || !isAccessIdentifier(storageKey) || !this.ownsStorageKey(householdId, storageKey)) {
+        throw new EntityNotFoundError('Person storage', 'unresolved');
+      }
+    };
+    assertOwner();
+    const path = relativePath => {
+      assertOwner();
+      return safeRelativePath(relativePath);
+    };
     const data = this.userData;
     return Object.freeze({
-      read: relativePath => data.readStrict(safeRelativePath(relativePath), storageKey),
-      readEntry: relativePath => data.readStrictEntry(safeRelativePath(relativePath), storageKey),
-      write: (relativePath, value) => data.writeAtomic(safeRelativePath(relativePath), value, storageKey),
-      resolvePath: relativePath => data.resolvePath(safeRelativePath(relativePath), storageKey),
+      cacheKey: relativePath => JSON.stringify([householdId, storageKey, path(relativePath)]),
+      read: relativePath => data.readStrict(path(relativePath), storageKey),
+      readEntry: relativePath => data.readStrictEntry(path(relativePath), storageKey),
+      write: (relativePath, value) => data.writeAtomic(path(relativePath), value, storageKey),
+      resolvePath: relativePath => data.resolvePath(path(relativePath), storageKey),
       list: (relativePath = '') => {
+        assertOwner();
         const dir = data.resolveDir(relativePath ? safeRelativePath(relativePath) : '', storageKey);
         try {
           return readDirectory(dir);

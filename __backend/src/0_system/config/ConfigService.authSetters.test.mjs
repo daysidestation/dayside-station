@@ -13,7 +13,7 @@ describe('ConfigService auth setters', () => {
     };
     const svc = new ConfigService({ system: { defaultHouseholdId: 'default' } }, handler);
     svc.setUserAuth('strava', { refresh: 'r' }, 'alice');
-    svc.setHouseholdAuth('plex', { token: 't' });
+    svc.setHouseholdAuth('plex', { token: 't' }, 'default');
     svc.setSystemAuth('openai', 'api_key', 'k');
     expect(handler.setUserAuth).toHaveBeenCalledWith('alice', 'strava', { refresh: 'r' });
     expect(handler.setHouseholdAuth).toHaveBeenCalledWith('default', 'plex', { token: 't' });

@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { once } from "node:events";
+import { createServer } from "node:http";
+import axios from "axios";
+import { androidCredentialSource } from "./androidCredentials.mjs";
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 
 const TOKEN = 'tok-super-secret';
@@ -293,4 +297,57 @@ describe('DaysideAndroidRestClient', () => {
       expect(result).toMatchObject({ ok: false, code: 'COMMAND_REJECTED', deviceError: 'capture_failed' });
     });
   });
+});
+
+it('refreshes split authority in a running client and redacts the in-flight credential', async () => {
+  let entry = { token: 'legacy' };
+  const config = {
+    getHouseholdAuth: () => ({ test: entry }),
+    refreshHouseholdAuth: vi.fn(async () => {}),
+  };
+  const get = vi.fn(async () => ({ status: 200, data: { ok: true } }));
+  const client = new DaysideAndroidRestClient({
+    host: 'device.invalid', token: androidCredentialSource(config, 'android', 'test'),
+  }, { httpClient: { get, post: vi.fn(), delete: vi.fn() }, logger: {} });
+  await client.get('/status');
+  entry = { controlToken: 'normal', recoveryToken: 'privileged', token: 'legacy' };
+  await client.get('/status');
+  get.mockImplementationOnce(async () => {
+    entry = {};
+    throw new Error('echo privileged');
+  });
+  const failure = await client.get('/debug/log');
+  expect(failure.error).not.toContain('privileged');
+  expect(get.mock.calls.map(([, options]) => options.headers['X-Dayside-Token']))
+    .toEqual(['legacy', 'normal', 'privileged']);
+  expect(config.refreshHouseholdAuth).toHaveBeenCalledTimes(3);
+});
+
+it('sends the current legacy token on both control and recovery requests', async () => {
+  let token = 'initial-fixture-token';
+  let expected = token;
+  const requests = [];
+  const device = createServer((req, res) => {
+    requests.push(req.url);
+    res.writeHead(req.headers['x-dayside-token'] === expected ? 200 : 401, {
+      'Content-Type': 'application/json',
+    }).end(JSON.stringify({ ok: req.headers['x-dayside-token'] === expected }));
+  }).listen(0, '127.0.0.1');
+  await once(device, 'listening');
+  try {
+    const config = { getHouseholdAuth: () => ({ tablet: { token } }) };
+    const client = new DaysideAndroidRestClient({
+      host: '127.0.0.1', port: device.address().port,
+      token: androidCredentialSource(config, 'dayside-android', 'tablet'),
+    }, { httpClient: axios, logger: {} });
+    expect(await client.get('/status')).toMatchObject({ ok: true });
+    expected = 'rotated-fixture-token';
+    expect(await client.get('/status')).toMatchObject({ code: 'AUTH_REJECTED' });
+    token = expected;
+    expect(await client.get('/status')).toMatchObject({ ok: true });
+    expect(await client.get('/debug/log')).toMatchObject({ ok: true });
+    expect(requests).toEqual(['/status', '/status', '/status', '/debug/log']);
+  } finally {
+    await new Promise(resolve => device.close(resolve));
+  }
 });

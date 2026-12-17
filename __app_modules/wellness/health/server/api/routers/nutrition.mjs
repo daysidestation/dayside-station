@@ -22,7 +22,7 @@ export function createNutritionRouter(deps) {
    * Get nutrition module overview
    */
   router.get('/', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     if (!hid) {
       return res.status(400).json({ error: 'Missing household ID (hid)' });
     }
@@ -33,7 +33,7 @@ export function createNutritionRouter(deps) {
 
     res.json({
       module: 'nutrition',
-      householdId: hid,
+      householdId: req.personal ? req.householdId : hid,
       datesWithLogs: dates.length,
       mostRecentDate: dates[0] || null,
       today: todaySummary
@@ -45,7 +45,7 @@ export function createNutritionRouter(deps) {
    * List all dates with food logs
    */
   router.get('/logs/dates', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     if (!hid) {
       return res.status(400).json({ error: 'Missing household ID (hid)' });
     }
@@ -59,7 +59,7 @@ export function createNutritionRouter(deps) {
    * Get food log for a specific date
    */
   router.get('/logs/:date', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     const { date } = req.params;
 
     if (!hid) {
@@ -79,7 +79,7 @@ export function createNutritionRouter(deps) {
    * Create or update food log for a date
    */
   router.post('/logs/:date', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     const { date } = req.params;
     const entry = req.body;
 
@@ -96,7 +96,7 @@ export function createNutritionRouter(deps) {
    * Remove an entry from a food log
    */
   router.delete('/logs/:date/entries/:index', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     const { date, index } = req.params;
 
     if (!hid) {
@@ -112,7 +112,7 @@ export function createNutritionRouter(deps) {
    * Get daily nutrition summary
    */
   router.get('/summary/:date', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     const { date } = req.params;
 
     if (!hid) {
@@ -128,7 +128,7 @@ export function createNutritionRouter(deps) {
    * Get weekly nutrition summary
    */
   router.get('/summary/weekly/:weekStart', asyncHandler(async (req, res) => {
-    const { hid } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
     const { weekStart } = req.params;
 
     if (!hid) {
@@ -144,7 +144,8 @@ export function createNutritionRouter(deps) {
    * Get food logs for a date range
    */
   router.get('/range', asyncHandler(async (req, res) => {
-    const { hid, startDate, endDate } = req.query;
+    const hid = req.personal?.storageKey ?? req.query.hid;
+    const { startDate, endDate } = req.query;
 
     if (!hid) {
       return res.status(400).json({ error: 'Missing household ID (hid)' });

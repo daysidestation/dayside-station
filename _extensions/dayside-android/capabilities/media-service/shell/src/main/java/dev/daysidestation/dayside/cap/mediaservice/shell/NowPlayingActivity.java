@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.TextIds;
@@ -582,7 +583,7 @@ public class NowPlayingActivity extends Activity {
         // The window is translucent from its first frame (Theme.Dayside.NowPlaying), so it can grow out of the bar
         // with the page below showing; it turns opaque once open (openSettled).
         dismissSeeThrough = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R;
-        dev.daysidestation.dayside.shellkit.PlaylistArtwork.useKept(new java.io.File(getFilesDir(), "kept-art"));
+        dev.daysidestation.dayside.shellkit.PlaylistArtwork.useKept(new java.io.File(MediaPartition.files(getFilesDir()), "kept-art"));
         UiTelemetry.install(this);
         io = executor("Dayside-nowplaying");
         anchorIo = executor("Dayside-nowplaying-anchor");
@@ -599,7 +600,7 @@ public class NowPlayingActivity extends Activity {
         base = DaysideTheme.of(this);
         theme = base;
         timeDisplay = TrackDetail.TimeDisplay.of(prefs().getString("time", ""));
-        ScreenShareHint.persistTo(new java.io.File(getFilesDir(), "share-hints.json"));
+        ScreenShareHint.persistTo(new java.io.File(MediaPartition.files(getFilesDir()), "share-hints.json"));
         buildViews();
         Object kept = getLastNonConfigurationInstance();
         if (kept instanceof RetainedText) retainedText = (RetainedText) kept;

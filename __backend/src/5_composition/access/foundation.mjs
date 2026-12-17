@@ -1,3 +1,4 @@
+import { createAccessAudit, createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
@@ -6,7 +7,7 @@ import { createMembershipRuntime } from './memberships.mjs';
 
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
-  catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, installationAuthority,
+  catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
 }) {
   const membershipRuntime = createMembershipRuntime({
     configService, dataService, clock, logger,
@@ -33,8 +34,11 @@ export function createAccessFoundation({
       };
     },
   });
+  const audit = createAccessAudit(record => dataService.system.writeAtomic(`auth/audit/${record.receipt}`, record), clock);
   const accessService = new AccessService({
-    memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, installationAuthority,
+    audit,
+    memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   });
-  return { ...membershipRuntime, catalog, policies, accessService, bindings };
+  const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
+  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization };
 }

@@ -59,7 +59,7 @@ export function createFeedRouter(config) {
   // the actual caller — not always the head of household. Falls back to the
   // head only for unauthenticated LAN requests (explicit household-trust policy).
   const getUsername = (req) => {
-    return feedPrincipalResolver.resolve(req?.user?.sub || null);
+    return req.personal?.storageKey ?? feedPrincipalResolver.resolve(req?.user?.sub || null);
   };
 
   // =========================================================================

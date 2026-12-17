@@ -40,9 +40,16 @@ public class WireFormatTest {
         assertNull(WireFormat.parse(big.append("\"}").toString()));
     }
 
+    @Test public void pushRefusesChangedDestinationBeforeOpeningSocket() throws Exception {
+        WebSocketTransport transport = new WebSocketTransport("https://home.example");
+        for (String url : new String[]{"ws://home.example/ws", "wss://other.example/ws", "wss://home.example:444/ws"}) {
+            try { transport.open(url, null); fail(); } catch (SecurityException expected) {}
+        }
+    }
+
     @Test public void busUrlFollowsTheBackendScheme() {
         assertEquals("wss://home.example/ws", WebSocketTransport.busUrl("https://home.example"));
-        assertEquals("ws://10.0.0.5:3111/ws", WebSocketTransport.busUrl("http://10.0.0.5:3111"));
+        assertNull(WebSocketTransport.busUrl("http://192.0.2.20:3111"));
         assertNull(WebSocketTransport.busUrl(""));
     }
 

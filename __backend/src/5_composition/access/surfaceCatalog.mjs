@@ -40,7 +40,10 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
       legacyHeld.push(row);
       continue;
     }
-    if (!entry || (entry.kind === 'unavailable' ? row.unavailable !== true : !catalog.action(entry.action))) {
+    const classified = entry?.kind === 'unavailable'
+      ? row.unavailable === true
+      : ['data', 'command'].includes(entry?.kind) && catalog.action(entry.action);
+    if (!classified) {
       unclassified.push(row);
       continue;
     }
@@ -51,4 +54,16 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
   const ok = ![legacyHeld, unclassified, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
     .some(list => list.length);
   return { ok, legacyHeld, unclassified, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
+}
+
+/** Read the operator's serialized ActionCatalog without loading executable handlers. */
+export function inventoryCatalog({ surfaces, actions = [], projections = [] }) {
+  const entries = new Map(surfaces.map(row => [key(row), row]));
+  const ids = new Set(actions.map(row => row.id));
+  return {
+    surfaces: () => surfaces,
+    surface: row => entries.get(key(row)),
+    action: id => ids.has(id),
+    projection: (action, id) => projections.find(row => row.action === action && row.id === id),
+  };
 }

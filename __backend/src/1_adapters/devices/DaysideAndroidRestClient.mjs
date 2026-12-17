@@ -1,3 +1,4 @@
+import { needsRecovery } from './androidCredentials.mjs';
 /**
  * Client for the DaysideStation Android kiosk app's control API.
  *
@@ -108,12 +109,18 @@ export class DaysideAndroidRestClient {
     }
     const queryString = search.toString();
     const url = `http://${this.#host}:${this.#port}${route}${queryString ? `?${queryString}` : ''}`;
+    const token = typeof this.#token === 'function' ? await this.#token(needsRecovery(method, route)) : this.#token;
+    if (!token && typeof this.#token === 'function') {
+      return { ok: false, code: 'AUTH_UNAVAILABLE', error: 'Android credentials unavailable', neverSent: true };
+    }
     const config = {
+      maxRedirects: 0,
+      proxy: false,
       timeout,
       httpAgent: NO_KEEP_ALIVE_AGENT,
       headers: {
         Connection: 'close',
-        [TOKEN_HEADER]: this.#token,
+        [TOKEN_HEADER]: token,
         ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
       },
       // Every status comes back as a response, so the device's own `error` and
@@ -140,7 +147,7 @@ export class DaysideAndroidRestClient {
     } catch (error) {
       // A client that ignores validateStatus throws with the response attached.
       if (error?.response?.status) return this.#interpret(error.response, binary, context);
-      const message = this.#redact(error?.message || 'Request failed');
+      const message = this.#redact(error?.message || 'Request failed', token);
       const timedOut = /abort|timeout|ETIMEDOUT|ECONNABORTED/i
         .test(`${error?.code || ''} ${error?.name || ''} ${message}`);
       // A connection that was never made means the device never saw the
@@ -234,8 +241,8 @@ export class DaysideAndroidRestClient {
   }
 
   /** Transport errors can echo request headers; the token must not ride along. */
-  #redact(text) {
-    return this.#token ? String(text).split(this.#token).join('[redacted]') : String(text);
+  #redact(text, token) {
+    return token ? String(text).split(token).join('[redacted]') : String(text);
   }
 }
 

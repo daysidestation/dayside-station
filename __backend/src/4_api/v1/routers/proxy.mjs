@@ -64,6 +64,18 @@ export function createProxyRouter(config = {}) {
     logger = console,
   } = config;
 
+  router.use(async (req, res, next) => {
+    if (!req.authorizePlayback) return next();
+    res.set('Cache-Control', 'private, no-store');
+    if (!['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403);
+    // Include the complete provider target, including dynamic src and stream selectors.
+    const operation = req.path.startsWith('/audio/') || req.query.stream === 'audio' ? 'audio'
+      : req.path.startsWith('/plex/subtitles/') ? 'subtitle' : req.headers.range ? 'range' : 'play';
+    const grant = await req.authorizePlayback(req.url, operation);
+    if (!grant.ok) return res.sendStatus(403);
+    return next();
+  });
+
   router.get('/libby/cover/:cardId/:titleId', asyncHandler(async (req, res) => {
     if (!libbyCoverService) return res.status(503).json({ error: 'Libby cover proxy not configured' });
     const controller = new AbortController();
@@ -223,14 +235,14 @@ export function createProxyRouter(config = {}) {
     if (result.kind === 'document') {
       res.set({
         'Content-Type': 'application/vnd.recordare.musicxml+xml; charset=utf-8',
-        'Cache-Control': LONG_CACHE,
+        'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,
         'X-Content-Type-Options': 'nosniff',
         'Access-Control-Allow-Origin': '*',
       });
       return res.send(result.body);
     }
     return streamMediaResourceWithRanges(req, res, result.resource, {
-      'Cache-Control': LONG_CACHE,
+      'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Access-Control-Allow-Origin': '*',
@@ -248,7 +260,7 @@ export function createProxyRouter(config = {}) {
     if (result.kind === 'found') {
       res.set({
         'Content-Type': 'text/vtt; charset=utf-8',
-        'Cache-Control': 'private, max-age=3600',
+        'Cache-Control': req.authorizePlayback ? 'private, no-store' : 'private, max-age=3600',
         'X-Content-Type-Options': 'nosniff',
         'Access-Control-Allow-Origin': '*',
       });
@@ -281,7 +293,7 @@ export function createProxyRouter(config = {}) {
       return res.status(404).json({ error: 'Media file not found on disk', path: result.path });
     }
     return streamMediaResourceWithRanges(req, res, result.resource, {
-      'Cache-Control': LONG_CACHE,
+      'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Access-Control-Allow-Origin': '*',
@@ -348,13 +360,13 @@ export function createProxyRouter(config = {}) {
     }
     if (result.kind === 'placeholder') return sendPlaceholderSvg(res);
     if (result.kind === 'hit') {
-      res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': LONG_CACHE, 'X-Cache': 'HIT' });
+      res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE, 'X-Cache': 'HIT' });
       return result.resource.open().pipe(res);
     }
     res.set({
       'Content-Type': 'image/jpeg',
       'Content-Length': result.artifact.length,
-      'Cache-Control': LONG_CACHE,
+      'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,
       'X-Cache': 'MISS',
     });
     return res.send(result.artifact);
@@ -384,14 +396,14 @@ export function createProxyRouter(config = {}) {
     if (result.kind === 'hit') {
       res.set({
         'Content-Type': result.resource.mimeType,
-        'Cache-Control': IMMUTABLE_CACHE,
+        'Cache-Control': req.authorizePlayback ? 'private, no-store' : IMMUTABLE_CACHE,
         'X-Cache': 'HIT',
       });
       return result.resource.open().pipe(res);
     }
     res.set({
       'Content-Type': result.contentType,
-      'Cache-Control': IMMUTABLE_CACHE,
+      'Cache-Control': req.authorizePlayback ? 'private, no-store' : IMMUTABLE_CACHE,
       'X-Cache': 'MISS',
     });
     return res.send(result.artifact);
@@ -412,7 +424,7 @@ export function createProxyRouter(config = {}) {
     }
     if (result.kind === 'not_file') return res.status(400).json({ error: 'Path is not a file' });
     streamMediaResourceWithRanges(req, res, result.resource, {
-      'Cache-Control': REVALIDATE_CACHE,
+      'Cache-Control': req.authorizePlayback ? 'private, no-store' : REVALIDATE_CACHE,
       'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',
     });

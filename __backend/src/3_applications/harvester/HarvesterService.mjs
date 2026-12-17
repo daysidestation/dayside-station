@@ -98,7 +98,7 @@ export class HarvesterService {
    * Execute a harvest operation
    *
    * @param {string} serviceId - The harvester service ID (e.g., 'strava', 'lastfm')
-   * @param {string} [username] - Target username (resolved from config if not provided)
+   * @param {string} [username] - Target username (required for shopping)
    * @param {Object} [options] - Harvest options passed to the harvester
    * @returns {Promise<HarvestResult>} Result from the harvester
    * @throws {Error} If harvester not found or harvest fails
@@ -111,7 +111,10 @@ export class HarvesterService {
       throw new ServiceNotFoundError('Harvester', serviceId);
     }
 
-    // Resolve username: use provided username, or head of household from config, or 'default'
+    // Shopping reads a personal mailbox. A scheduled job must name its owner.
+    if (serviceId === 'shopping' && (typeof username !== 'string' || !username.trim())) {
+      throw new ValidationError('Shopping requires an explicit username', { field: 'username' });
+    }
     const resolvedUsername = username || this.#resolveDefaultUserId() || 'default';
 
     this.#log('info', 'harvester.harvest.start', {

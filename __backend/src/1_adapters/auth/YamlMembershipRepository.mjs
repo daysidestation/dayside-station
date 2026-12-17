@@ -1,3 +1,4 @@
+import { requireOwnerContinuity } from '#domains/access/services/OwnerSuccession.mjs';
 import { IMembershipRepository } from '#apps/auth/ports/IMembershipRepository.mjs';
 import { Membership, isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
@@ -53,6 +54,7 @@ export class YamlMembershipRepository extends IMembershipRepository {
   write(householdId, value) {
     requireId(householdId);
     const roster = rosterFor(householdId, value);
+    requireOwnerContinuity(this.read(householdId)?.members ?? [], roster.members);
     this.validateMemberships?.(householdId, roster);
     const document = { ...roster, members: roster.members.map(member => ({ ...member, roles: [...member.roles] })) };
     if (!this.data.writeAtomic(path, document, householdId)) {

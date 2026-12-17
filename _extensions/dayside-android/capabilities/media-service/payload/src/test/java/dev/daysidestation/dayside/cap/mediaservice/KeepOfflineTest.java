@@ -23,6 +23,74 @@ public class KeepOfflineTest {
         return a;
     }
 
+    @Test public void rotationKeepsMediaAndReassignmentInvalidatesWorkersInPlace() throws Exception {
+        Class<?> api = dev.daysidestation.dayside.api.MediaPartition.class;
+        java.net.URL source = api.getProtectionDomain().getCodeSource().getLocation();
+        try (java.net.URLClassLoader process = new java.net.URLClassLoader(new java.net.URL[]{source}, null)) {
+            Class<?> partition = process.loadClass(api.getName());
+            java.lang.reflect.Method pin = partition.getMethod("pinPhone", String.class, long.class);
+            java.lang.reflect.Method files = partition.getMethod("files", java.io.File.class);
+            java.util.concurrent.atomic.AtomicInteger changes = new java.util.concurrent.atomic.AtomicInteger();
+            partition.getMethod("onChange", Runnable.class).invoke(null, (Runnable) changes::incrementAndGet);
+            assertEquals(true, pin.invoke(null, "a".repeat(64), Long.MAX_VALUE));
+            Object original = files.invoke(null, tmp.getRoot());
+            java.lang.reflect.Method dispatch = partition.getMethod("dispatch", long.class, Runnable.class);
+            java.lang.reflect.Method generation = partition.getMethod("generation");
+            Object previous = generation.invoke(null);
+            java.util.concurrent.atomic.AtomicInteger commands = new java.util.concurrent.atomic.AtomicInteger();
+            Runnable add = commands::incrementAndGet;
+            assertEquals(false, pin.invoke(null, "a".repeat(64), Long.MAX_VALUE));
+            assertEquals(1, changes.get());
+            assertEquals(true, dispatch.invoke(null, previous, add));
+            assertEquals(original, files.invoke(null, tmp.getRoot()));
+            assertEquals(true, pin.invoke(null, "b".repeat(64), Long.MAX_VALUE));
+            assertEquals(2, changes.get());
+            assertEquals(false, dispatch.invoke(null, previous, add));
+            assertEquals(true, dispatch.invoke(null, generation.invoke(null), add));
+            assertEquals(2, commands.get());
+            assertTrue(!original.equals(files.invoke(null, tmp.getRoot())));
+            assertEquals(false, partition.getMethod("matches", String.class).invoke(null, "a".repeat(64)));
+            assertEquals(true, pin.invoke(null, "", 0L));
+            assertEquals(false, partition.getMethod("active").invoke(null));
+            assertEquals(false, dispatch.invoke(null, generation.invoke(null), add));
+            assertTrue(partition.getMethod("suffix").invoke(null).toString().matches("_[a-zA-Z0-9_]+"));
+        }
+    }
+
+    // Isolate static shell state from unrelated JVM tests.
+    private java.io.File pairedFiles(String binding) throws Exception {
+        Class<?> api = dev.daysidestation.dayside.api.MediaPartition.class;
+        java.net.URL source = api.getProtectionDomain().getCodeSource().getLocation();
+        try (java.net.URLClassLoader process = new java.net.URLClassLoader(new java.net.URL[]{source}, null)) {
+            Class<?> partition = process.loadClass(api.getName());
+            partition.getMethod("pinPhone", String.class, long.class).invoke(null, binding, Long.MAX_VALUE);
+            assertEquals(binding != null, partition.getMethod("active").invoke(null));
+            return (java.io.File) partition.getMethod("files", java.io.File.class).invoke(null, tmp.getRoot());
+        }
+    }
+
+    @Test public void aSwitchIsolatesBooksResumeAndPendingSync() throws Exception {
+        String first = "a".repeat(64);
+        java.io.File home = pairedFiles(first);
+        KeptCollections books = new KeptCollections(new java.io.File(home, "kept"));
+        books.save("plex:10", "A book", null, tracks("plex:11"), 1, "book");
+        PendingProgress positions = new PendingProgress(new java.io.File(home, "positions.json"));
+        JSONObject report = new JSONObject().put("assetId", "plex:11").put("seconds", 404).put("observedAt", 1);
+        positions.keep(report);
+        new PendingProgress(new java.io.File(home, "pending-progress.json")).keep(report);
+        assertEquals(404000, Offline.resolve("c:plex:10", books, positions).startPositionMs);
+        for (java.io.File other : List.of(pairedFiles("b".repeat(64)), pairedFiles(null))) {
+            KeptCollections switched = new KeptCollections(new java.io.File(other, "kept"));
+            PendingProgress progress = new PendingProgress(new java.io.File(other, "positions.json"));
+            assertNull(Offline.resolve("c:plex:10", switched, progress));
+            switched.save("plex:10", "Another book", null, tracks("plex:11"), 1, "book");
+            assertEquals(0, Offline.resolve("c:plex:10", switched, progress).startPositionMs);
+            assertEquals(0, OfflineContinue.rows(switched.list(), progress::get, id -> true, 5).length());
+            assertTrue(new PendingProgress(new java.io.File(other, "pending-progress.json")).waiting().isEmpty());
+        }
+        assertEquals(home, pairedFiles(first));
+    }
+
     @Test public void keptCollectionsAnswerByCollectionOrByTrack() throws Exception {
         KeptCollections kept = new KeptCollections(tmp.newFolder("kept"));
         kept.save("plex:10", "A book", null, tracks("plex:11", "plex:12", "plex:13"), 1);

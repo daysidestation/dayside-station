@@ -84,13 +84,14 @@ public final class Router {
 
     /** The same check dispatch makes, for a transport that must refuse a caller before reading its body. */
     public boolean authorized(String token) { return auth.accepts(token); }
+    boolean authorized(String method, String path, String token) { return auth.allows(method, path, token); }
 
     public Response dispatch(String method, String path, String token, Map<String, String> query, String body) {
         return dispatch(method, path, token, query, body, null);
     }
 
     public Response dispatch(String method, String path, String token, Map<String, String> query, String body, String remote) {
-        if (!auth.accepts(token)) return Response.error(401, "unauthorized", "message", null);
+        if (!auth.allows(method, path, token)) return Response.error(401, "unauthorized", "message", null);
         Handler handler;
         boolean pathKnown = false;
         synchronized (this) {

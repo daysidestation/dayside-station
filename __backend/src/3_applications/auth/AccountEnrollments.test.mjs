@@ -12,7 +12,7 @@ function fixture({ sharedCredential = null } = {}) {
   const householdRows = new Map();
   const keys = new Map(sharedCredential ? [['new', sharedCredential]] : []);
   let seq = 0;
-  let now = 0;
+  let now = 0, entropy = 0;
   const clock = () => now;
   const read = id => structuredClone(householdRows.get(id) ?? []);
   const store = { read, write: vi.fn((id, value) => householdRows.set(id, structuredClone(value))) };
@@ -29,7 +29,7 @@ function fixture({ sharedCredential = null } = {}) {
     forAccount: (householdId, accountId) => people.find(p => p.householdId === householdId && p.accountId === accountId),
   };
   const auth = {
-    createInviteToken: () => `token${seq}`,
+    createInviteToken: () => `token${++entropy}`,
     hashSecret: async secret => 'verifier:' + secret,
     verifySecret: async (secret, verifier) => 'verifier:' + secret === verifier,
   };
@@ -48,10 +48,10 @@ describe('AccountEnrollments', () => {
     const proof = { kind: 'recovery', accountId: 'owner', credentialRevision: 1, membershipRevision: 1 };
     const operator = { consumeBootstrap: vi.fn(async (_input, accept) => accept('recovery-id', proof)) };
     const claim = { householdId: 'a', loginName: 'owner', password: 'replacement', secret: 'one-use-fixture' };
-    const enrollment = open({ operator, revokeAccountSessions });
+    const enrollment = open({ operator, revokeAccountSessions, isInstallationOwner: member => member.accountId === 'owner' });
     await expect(enrollment.claim(claim)).rejects.toThrow('interrupted revocation');
     await expect(enrollment.claim({ ...claim, password: 'wrong' })).rejects.toMatchObject({ code: 'forbidden' });
-    await expect(enrollment.claim(claim)).resolves.toMatchObject({ accountId: 'owner', credentialRevision: 2 });
+    await expect(enrollment.claim(claim)).resolves.toEqual({ repairOnly: true, accountId: 'owner', credentialRevision: 2 });
     expect(accounts.replaceCredential).toHaveBeenCalledTimes(2);
     expect(revokeAccountSessions.mock.calls).toEqual([['owner'], ['owner']]);
   });
@@ -66,13 +66,52 @@ describe('AccountEnrollments', () => {
     expect(JSON.stringify(read('a'))).not.toContain(invite.secret);
     const restarted = open();
     await expect(restarted.acceptInvite({ ...accept(invite.secret), householdId: 'b' })).rejects.toMatchObject({ code: 'invalid_invite' });
-    const outcomes = await Promise.allSettled([restarted.acceptInvite(accept(invite.secret)), restarted.acceptInvite(accept(invite.secret))]);
+    const input = { ...accept(invite.secret), recipientCode: invite.recipientCode };
+    const outcomes = await Promise.allSettled([restarted.acceptInvite(input), restarted.acceptInvite(input)]);
     expect(outcomes).toMatchObject([
       { status: 'fulfilled', value: { householdId: 'a', accountId: 'new', personId: 'new-a' } },
       { status: 'rejected', reason: { code: 'invite_consumed' } },
     ]);
     expect(accounts.replaceCredential).toHaveBeenCalledOnce();
-    await expect(open().acceptInvite(accept(invite.secret))).rejects.toMatchObject({ code: 'invite_consumed' });
+    await expect(open().acceptInvite({ ...accept(invite.secret), recipientCode: invite.recipientCode })).rejects.toMatchObject({ code: 'invite_consumed' });
+  });
+
+  it('rejects forwarded links, proof from another recipient, expired and exhausted codes', async () => {
+    const { open, accounts, advance } = fixture();
+    const setup = open();
+    const invite = await setup.issueInvite(inviteParams);
+    const other = await setup.issueInvite({ ...inviteParams, loginName: 'owner' });
+    await expect(setup.acceptInvite(accept(invite.secret))).rejects.toMatchObject({ code: 'forbidden' });
+    for (let i = 0; i < 5; i++) {
+      await expect(open().acceptInvite({ ...accept(invite.secret), recipientCode: other.recipientCode })).rejects.toThrow();
+    }
+    await expect(open().acceptInvite({ ...accept(invite.secret), recipientCode: invite.recipientCode })).rejects.toThrow();
+    advance(15 * 60_000);
+    await expect(setup.acceptInvite({ ...accept(other.secret), recipientCode: other.recipientCode })).rejects.toThrow();
+    expect(accounts.replaceCredential).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on older first-password invitations without a code verifier', async () => {
+    const { open, accounts, store, read } = fixture();
+    const invite = await open().issueInvite(inviteParams);
+    const [row] = read('a');
+    delete row.codeVerifier;
+    store.write('a', [row]);
+    await expect(open().acceptInvite({ ...accept(invite.secret), recipientCode: invite.recipientCode }))
+      .rejects.toMatchObject({ code: 'forbidden' });
+    expect(accounts.replaceCredential).not.toHaveBeenCalled();
+  });
+
+  it('requires verified linked identity before adding a password to a Telegram account', async () => {
+    const { open, accounts } = fixture({ sharedCredential: { passwordDigest: null, enrollmentId: 'linked', revision: 1 } });
+    const setup = open({ verifyRecipient: async subject => ({
+      provider: 'telegram', issuer: 'bot', subject, accountId: 'new', householdId: 'a', personId: subject,
+    }) });
+    const invite = await setup.issueInvite(inviteParams);
+    const input = { ...accept(invite.secret), recipientCode: invite.recipientCode };
+    await expect(setup.acceptInvite({ ...input, subject: 'wrong' })).rejects.toThrow();
+    expect(accounts.replaceCredential).not.toHaveBeenCalled();
+    await expect(setup.acceptInvite({ ...input, subject: 'new-a' })).resolves.toMatchObject({ accountId: 'new' });
   });
 
   it('requires proof for an existing shared account and never resets its credential', async () => {
@@ -92,8 +131,8 @@ describe('AccountEnrollments', () => {
     const setup = open();
     const invite = await setup.issueInvite(inviteParams);
     store.write.mockImplementationOnce(() => { throw new Error('interrupted'); });
-    await expect(setup.acceptInvite(accept(invite.secret))).rejects.toThrow('interrupted');
-    await expect(open().acceptInvite(accept(invite.secret))).resolves.toMatchObject({ accountId: 'new', credentialRevision: 1 });
+    await expect(setup.acceptInvite({ ...accept(invite.secret), recipientCode: invite.recipientCode })).rejects.toThrow('interrupted');
+    await expect(open().acceptInvite({ ...accept(invite.secret), recipientCode: invite.recipientCode })).resolves.toMatchObject({ accountId: 'new', credentialRevision: 1 });
     expect(accounts.replaceCredential).toHaveBeenCalledOnce();
     const renewed = await setup.issueInvite(inviteParams);
     advance(49 * 3_600_000);

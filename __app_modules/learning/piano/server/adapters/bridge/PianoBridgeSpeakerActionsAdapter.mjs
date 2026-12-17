@@ -16,7 +16,7 @@ export class PianoBridgeSpeakerActionsAdapter {
     this.#baseUrl = bridgeUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
     this.#fetchImpl = fetchImpl;
     this.#timeoutMs = timeoutMs;
-    this.#headers = { ...headers };
+    this.#headers = headers;
   }
 
   /** `lease` is the owner the call runs under (`lease=` on the guarded tablet routes). */
@@ -36,7 +36,7 @@ export class PianoBridgeSpeakerActionsAdapter {
   async probeEndpoints() {
     try {
       for (const path of ['/speaker/reconnect', '/speaker/bt-cycle']) {
-        const r = await this.#fetchImpl(`${this.#baseUrl}${path}`, { method: 'GET', headers: this.#headers, signal: AbortSignal.timeout(this.#timeoutMs) });
+        const r = await this.#fetchImpl(`${this.#baseUrl}${path}`, { redirect: 'error', method: 'GET', headers: { ...this.#headers }, signal: AbortSignal.timeout(this.#timeoutMs) });
         if (r?.status === 404) return { present: false };
         if (!r?.ok && r?.status !== 405) return { present: null };
       }
@@ -49,8 +49,8 @@ export class PianoBridgeSpeakerActionsAdapter {
   async #post(path) {
     try {
       const res = await this.#fetchImpl(`${this.#baseUrl}${path}`, {
-        method: 'POST',
-        headers: this.#headers,
+        redirect: 'error', method: 'POST',
+        headers: { ...this.#headers },
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
       if (res?.status === 404) return { ok: false, error: 'endpoint-missing' };

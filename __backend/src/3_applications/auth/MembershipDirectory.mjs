@@ -1,8 +1,9 @@
 import { isAccessIdentifier, normalizeLoginAlias } from '#domains/access/value-objects/Membership.mjs';
 
 export class MembershipDirectory {
-  constructor({ memberships, householdExists = () => true }) {
+  constructor({ memberships, householdExists = () => true, acceptsHome = () => true }) {
     this.memberships = memberships;
+    this.acceptsHome = acceptsHome;
     this.householdExists = householdExists;
   }
 
@@ -11,24 +12,36 @@ export class MembershipDirectory {
     return this.memberships.read(householdId);
   }
 
-  #active(householdId) {
-    return this.snapshot(householdId)?.members.filter(member => member.active) ?? [];
+  #find(householdId, predicate) {
+    const member = this.snapshot(householdId)?.members.find(row => row.active && predicate(row));
+    return member && this.acceptsHome(householdId, member.personId) ? member : null;
   }
 
   member(householdId, personId) {
-    return this.#active(householdId).find(member => member.personId === personId) ?? null;
+    return this.#find(householdId, member => member.personId === personId);
   }
 
   forAccount(householdId, accountId) {
-    return accountId ? this.#active(householdId).find(member => member.accountId === accountId) ?? null : null;
+    return accountId ? this.#find(householdId, member => member.accountId === accountId) : null;
   }
 
   forLogin(householdId, loginName) {
     const alias = normalizeLoginAlias(loginName);
-    return alias ? this.#active(householdId).find(member => member.alias === alias) ?? null : null;
+    return alias ? this.#find(householdId, member => member.alias === alias) : null;
+  }
+
+  isGuardian(householdId, personId, dependentId) {
+    const guardian = this.member(householdId, personId);
+    const dependent = this.member(householdId, dependentId);
+    return guardian?.ageClass === 'adult' && ['child', 'teen'].includes(dependent?.ageClass)
+      && guardian.roles.includes(`guardian.${dependentId}`);
+  }
+
+  storageOwner(householdId, storageKey) {
+    return this.#find(householdId, member => member.storageKey === storageKey);
   }
 
   ownsStorageKey(householdId, storageKey) {
-    return this.#active(householdId).some(member => member.storageKey === storageKey);
+    return Boolean(this.storageOwner(householdId, storageKey));
   }
 }

@@ -1,3 +1,4 @@
+import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 import { createPianoScreenHoldPolicy } from "../../../../__app_modules/learning/piano/server/application/screenHoldPolicy.mjs";
 // __backend/src/5_composition/modules/deviceApi.mjs
 // Composition wiring for Device API router(s). Extracted from bootstrap.mjs (Task P2.7-E).
@@ -53,7 +54,7 @@ export function createExcursionProbes({ configService, httpClient = null, kioskP
       // The token comes from the household auth file only; one written into
       // devices.yml is ignored.
       if (control.token) logger?.warn?.('device.excursion.inline_token_ignored', { deviceId });
-      const token = control.auth_ref ? configService?.getHouseholdAuth?.(control.auth_ref)?.[deviceId]?.token : null;
+      const token = androidCredentialSource(configService, control.auth_ref, deviceId);
       return new DaysideAndroidForegroundProbe({
         restClient: new DaysideAndroidRestClient(
           { host: control.host, port: control.port, token: token || '' },

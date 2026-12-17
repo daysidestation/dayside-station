@@ -1,3 +1,4 @@
+import { useRoomApp } from '../../composition/screens/RoomContext.js';
 import {SupervisedActivity} from '../../../../__app_modules/household/supervision/browser/index.js';
 import { useEffect, useMemo, lazy, Suspense } from "react";
 import "./AppContainer.scss";
@@ -60,11 +61,14 @@ export default function AppContainer({ open, clear, participantLaunch, preview =
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [clear]);
 
+  const allowed = useRoomApp(app);
   const entry = getApp(app);
 
   const Component = useMemo(() => entry ? lazy(entry.component) : null, [entry]);
   const launchProps = useMemo(() => itemLaunchPropsForApp(entry, participantLaunch, {onExit: clear}), [entry, participantLaunch, clear]);
 
+  if (allowed === null) return null;
+  if (!allowed) return <div role="alert">This app is unavailable on this screen.</div>;
   if (!entry) {
     return (
       <div>

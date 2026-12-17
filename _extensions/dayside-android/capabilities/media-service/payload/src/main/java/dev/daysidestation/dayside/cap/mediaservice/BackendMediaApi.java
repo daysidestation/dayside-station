@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice;
 
+import dev.daysidestation.dayside.api.MediaPartition;
 import dev.daysidestation.dayside.core.backend.Backend;
 import dev.daysidestation.dayside.core.backend.Http;
 
@@ -15,7 +16,22 @@ final class BackendMediaApi implements MediaApi {
     private final Backend backend;
     private final Http http;
 
+    private final String phoneId;
+    private final java.util.function.Supplier<String> credential;
+    private final java.util.function.LongSupplier revision;
+    private final String partition;
+    private final long generation = MediaPartition.generation();
+
     BackendMediaApi(Backend backend, Http http) {
+        this(backend, http, null, null, null, "");
+    }
+
+    BackendMediaApi(Backend backend, Http http, String phoneId, java.util.function.Supplier<String> credential,
+                    java.util.function.LongSupplier revision, String partition) {
+        this.phoneId = phoneId;
+        this.credential = credential;
+        this.revision = revision;
+        this.partition = partition;
         this.backend = backend;
         this.http = http;
     }
@@ -189,7 +205,21 @@ final class BackendMediaApi implements MediaApi {
     }
 
     @Override public JSONObject log(JSONObject body) throws Exception {
-        Http.Reply r = http.postJson(backend.url("/api/v1/play/log"), body.toString());
+        Http.Reply r;
+        if (phoneId == null) {
+            r = http.postJson(backend.url("/api/v1/play/log"), body.toString());
+        } else {
+            String token = credential.get();
+            long bindingRevision = revision.getAsLong();
+            if (generation != MediaPartition.generation() || !MediaPartition.active() || token.isEmpty()
+                    || bindingRevision < 1 || !partition.matches("[a-f0-9]{64}")) throw new Refused("offline-progress", 403);
+            java.util.Map<String, String> headers = new java.util.HashMap<>();
+            headers.put("Authorization", "Bearer " + token);
+            headers.put("X-Dayside-Binding-Revision", Long.toString(bindingRevision));
+            headers.put("X-Dayside-Partition", partition);
+            r = http.postJson(backend.url("/api/v1/device/" + ContentPath.encode(phoneId) + "/offline-progress"),
+                    body.toString(), headers);
+        }
         if (!r.ok()) throw new Refused("play/log", r.status);
         try { return r.body.isEmpty() ? new JSONObject() : new JSONObject(r.body); }
         catch (org.json.JSONException notJson) { return new JSONObject(); }

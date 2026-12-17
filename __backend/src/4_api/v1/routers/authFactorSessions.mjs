@@ -29,7 +29,7 @@ export function createFactorSessionRouter({ accountFactors, authService, newSess
     const purpose = req.body?.purpose;
     if (!req.householdId || req.get('origin') !== 'https://' + req.get('host')
         || !['step-up', 'sign-in'].includes(purpose) || req.get('authorization')) return denied(res);
-    if (purpose === 'step-up' && req.authIdentity?.actor?.kind !== 'account') return denied(res);
+    if (purpose === 'step-up' && (req.authIdentity?.actor?.kind !== 'account' || !req.authIdentity.session?.id)) return denied(res);
     if (!allow('ip:' + req.ip, 60)) return res.sendStatus(429);
     next();
   });

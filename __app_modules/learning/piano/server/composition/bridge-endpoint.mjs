@@ -1,3 +1,4 @@
+import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 /**
  * Where the piano backend reaches the tablet's MIDI bridge: the DaysideStation
  * Android app's control API.
@@ -35,18 +36,27 @@ export function resolvePianoBridgeEndpoint({ deviceId, configService = null, log
     return null;
   }
   if (control.token) logger.warn?.(`${event}.inline-token-ignored`, { deviceId });
-  const token = control.auth_ref ? configService?.getHouseholdAuth?.(control.auth_ref)?.[deviceId]?.token : null;
-  if (!token) {
+  const token = androidCredentialSource(configService, control.auth_ref, deviceId);
+  if (!token.read()) {
     logger.error?.(`${event}.no-token`, { deviceId, authRef: control.auth_ref ?? null });
-    return null;
+    if (!control.auth_ref) return null;
   }
   const port = Number(control.port) || DEFAULT_CONTROL_PORT;
   const lifelinePort = Number(control.lifeline_port) || port + 1;
+  const headers = recovery => ({
+    get [TOKEN_HEADER]() {
+      token.refresh().catch(() => {});
+      const value = token.read(recovery);
+      if (!value) throw Object.assign(new Error('Android enrollment pending'), { unauthorized: true });
+      return value;
+    },
+  });
   return {
     provider: DAYSIDE_ANDROID,
     httpBase: `http://${control.host}:${port}`,
     wsUrl: `ws://${control.host}:${port}/`,
-    headers: { [TOKEN_HEADER]: token },
+    headers: headers(false),
+    recoveryHeaders: headers(true),
     lifelineBase: `http://${control.host}:${lifelinePort}`,
   };
 }

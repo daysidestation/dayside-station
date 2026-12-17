@@ -134,7 +134,7 @@ public final class PushReceiverCapability implements Capability {
                     carProjection = new CarProjection(c, java.util.concurrent.Executors.newSingleThreadExecutor(),
                             line -> core.shell().note(NOTE, line));
                 }
-                transport = new WebSocketTransport();
+                transport = new WebSocketTransport(core.shell().phoneOrigin());
                 health = new AndroidUidHealth(c);
                 clock = new BatteryWatch.Clock() {
                     @Override public long elapsedMs() { return android.os.SystemClock.elapsedRealtime(); }
@@ -302,12 +302,7 @@ public final class PushReceiverCapability implements Capability {
     }
 
     private String inboxToken() {
-        try {
-            String t = core.shell().inboxToken();
-            return t == null ? "" : t;
-        } catch (LinkageError olderShell) {
-            return "";
-        }
+        return Backend.phoneCredential(core);
     }
 
     private String installKey() {

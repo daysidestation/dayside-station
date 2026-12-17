@@ -109,8 +109,8 @@ public class ControlServerTest {
         }
     }
 
-    @Test public void aWebSocketHandshakeNeedsTheTokenInTheHeaderOrTheQuery() throws Exception {
-        assertTrue(handshake("/?token=" + TOKEN, null).contains(" 101 "));
+    @Test public void aWebSocketHandshakeNeedsTheTokenInTheHeader() throws Exception {
+        assertTrue(handshake("/?token=" + TOKEN, null).contains(" 401 "));
         assertTrue(handshake("/", TOKEN).contains(" 101 "));
         assertTrue(handshake("/", null).contains(" 401 "));
         assertTrue(handshake("/?token=wrong", null).contains(" 401 "));
@@ -250,6 +250,37 @@ public class ControlServerTest {
         }
     }
 
+    @Test public void liveAuthorityRetiresAnOpenSocketAndChangesHttpAccess() throws Exception {
+        java.util.concurrent.CompletableFuture<Runnable> watcher = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicReference<String> active = new java.util.concurrent.atomic.AtomicReference<>(TOKEN);
+        Class<dev.daysidestation.dayside.api.ShellServices> type = dev.daysidestation.dayside.api.ShellServices.class;
+        Auth auth = Auth.live(type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),
+                new Class<?>[]{type}, (proxy, method, args) -> {
+                    if (method.getName().equals("acceptsControl"))
+                        return ((boolean) args[1] ? "recovery" : active.get()).equals(args[0]);
+                    if (method.getName().equals("watchControl")) watcher.complete((Runnable) args[1]);
+                    return null;
+                })));
+        assertFalse(auth.allows("POST", "/payload", TOKEN));
+        assertTrue(auth.allows("POST", "/payload", "recovery"));
+        assertFalse(auth.accepts("recovery"));
+        ControlServer live = new ControlServer(0, new Router(auth), auth, hub);
+        live.start(0, true);
+        try (java.net.Socket peer = new java.net.Socket("127.0.0.1", live.getListeningPort())) {
+            peer.setSoTimeout(3000);
+            String req = "GET / HTTP/1.1\r\nX-Dayside-Token: " + TOKEN + "\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                    + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+            peer.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
+            Runnable abort = watcher.get(3, java.util.concurrent.TimeUnit.SECONDS);
+            active.set("new");
+            abort.run();
+            while (peer.getInputStream().read() != -1) { /* drain handshake */ }
+            String url = "http://127.0.0.1:" + live.getListeningPort() + "/unknown";
+            assertEquals("401", http("GET", url, TOKEN, null)[0]);
+            assertEquals("404", http("GET", url, "new", null)[0]);
+        } finally { live.stop(); }
+    }
+
     /**
      * A real socket whose peer completes the WebSocket handshake and then never reads.
      * Its receive window fills, the server's write to it blocks, and the hub must go on
@@ -259,7 +290,7 @@ public class ControlServerTest {
         try (java.net.Socket peer = new java.net.Socket()) {
             peer.setReceiveBufferSize(4096);
             peer.connect(new java.net.InetSocketAddress("127.0.0.1", server.getListeningPort()));
-            String req = "GET /?token=" + TOKEN + " HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            String req = "GET / HTTP/1.1\r\nX-Dayside-Token: " + TOKEN + "\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
             peer.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
             long deadline = System.currentTimeMillis() + 5000;

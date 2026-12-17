@@ -1,3 +1,4 @@
+import { RoomContext } from './RoomContext.js';
 import {menuSourceHost,screenOwnership} from './menuSourceHosts.js';
 import {focusUidFromSearch} from '../../../../__capabilities/screen-host/browser/return-navigation.mjs';
 import {useActivityStop} from '../../../../__app_modules/household/supervision/browser/index.js';
@@ -551,6 +552,7 @@ export function ScreenRenderer({ screenId: propScreenId }) {
   }
 
   return (
+    <RoomContext.Provider value={config.room ?? null}>
     <ScreenDataProvider sources={config.data}>
       {viewport(
         <div ref={screenRootRef} tabIndex={-1} className={`screen-root screen-root--${screenId}${frame.rootClassExtra}`} style={{
@@ -612,6 +614,7 @@ export function ScreenRenderer({ screenId: propScreenId }) {
         </div>
       )}
     </ScreenDataProvider>
+    </RoomContext.Provider>
   );
 }
 

@@ -247,6 +247,14 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
     return messages.find(m => (m.id || m.messageId) === uuid) || null;
   }
 
+  async findForOwner(personal, startDate) {
+    const data = await personal.read('lifelog/journalist/messages');
+    return (data?.messages ?? []).slice().reverse()
+      .map(row => ({ date: (row.date ?? row.timestamp ?? row.createdAt)?.slice(0, 10),
+        text: row.text ?? row.content, period: row.period }))
+      .filter(row => row.date && typeof row.text === 'string' && (!startDate || row.date >= startDate));
+  }
+
   /**
    * Find all entries for a conversation
    * @param {string} conversationId - Conversation ID (chatId)

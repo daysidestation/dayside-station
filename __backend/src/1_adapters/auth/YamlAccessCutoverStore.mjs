@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -40,4 +41,16 @@ export class YamlAccessCutoverStore {
       throw new InfrastructureError('Access cutover could not be saved', { code: 'store_unreadable' });
     }
   }
+}
+
+export function releaseRevision({ schema, build, baseline, candidate }) {
+  return createHash('sha256').update(JSON.stringify([schema, build, baseline, candidate])).digest('hex');
+}
+
+export function readRelease(system, revision) {
+  const entry = system.readStrictEntry('auth/iam-release');
+  const snapshot = entry.value;
+  if (!entry.found || snapshot?.revision !== revision || releaseRevision(snapshot) !== revision
+      || Object.keys(snapshot).length !== 5) return null;
+  return snapshot;
 }

@@ -14,8 +14,60 @@ export async function createStateGatesModule({
   // Cursors older than compactedThrough get the 410 the design already handles.
   journalRetention = { maxEntries: 500, maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
   retryPolicy: retryPolicyInput = {},
-  parentCode = null,
+  parentCode = null, scopedAuth = null,
 }) {
-  return createStateGatesRuntime({configService,eventBus,householdId,clock,logger,roleIds,producerPrincipals,installedPolicy,journalRetention,retryPolicy:retryPolicyInput,parentCode});
+  const authorizeIssuer = scopedAuth && createGateIssuerAuthorizer(scopedAuth);
+  const runtime = await createStateGatesRuntime({authorizeIssuer,configService,eventBus,householdId,clock,logger,roleIds,producerPrincipals,installedPolicy,journalRetention,retryPolicy:retryPolicyInput,parentCode});
+  if (scopedAuth) {
+    scopedAuth.accessService.domains['state-gates'] = runtime.exceptions.evaluator(
+      input => resolveGates(runtime.container, input, clock.now()));
+  }
+  return runtime;
 }
 export default createStateGatesModule;
+
+export function createGateIssuerAuthorizer({ catalog, accessService, sessionStore, tokenOptions }) {
+  const action = 'state-gates.exception.issue';
+  if (!catalog.action(action)) catalog.registerAction({
+    id: action, scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'],
+  });
+  return ({ ctx, issuer, gateHouseholdId: householdId, gateId, dependentId }, issue) => {
+    if (!ctx || ctx.householdId !== householdId) return null;
+    const sid = ctx.evidence?.find(item => item.kind === 'session')?.ref;
+    return accessService.runAuthorized({
+      ctx, action, resource: { householdId, type: 'gate', id: gateId },
+      revalidate() {
+        const session = sid && sessionStore.resolve({ householdId, accountId: ctx.actor.id, sid });
+        return Boolean(session && session.credentialRevision === tokenOptions.credentialRevision(ctx.actor.id));
+      },
+    }, ({ ctx: { membership } }) => {
+      if (membership.personId !== issuer || membership.ageClass !== 'adult'
+        || !membership.roles.includes(`guardian.${dependentId}`)) return null;
+      return issue();
+    });
+  };
+}
+
+// The operation loader supplies the complete home and host requirements.
+// Missing, stale or indeterminate evaluations cannot be waived.
+async function resolveGates(container, { ctx, resource }, now) {
+  const { dependentId, hostId, requirements } = ctx.gateContext;
+  if (resource.householdId !== hostId || !Array.isArray(requirements) || !requirements.length) {
+    throw new Error('Missing gate requirements');
+  }
+  const closedGates = [];
+  let validUntil = null;
+  for (const { gateHouseholdId, gateId, subjectKind, subjectId, periodId, waivable } of requirements) {
+    if (!gateId || !gateHouseholdId || !subjectKind || !subjectId) throw new Error('Incomplete gate');
+    const { items } = await container.getCurrentGates(gateHouseholdId, { gateId, subjectKind, subjectId, periodId });
+    const gate = items.length === 1 && items[0].evaluation;
+    if (!gate || !['satisfied', 'unsatisfied'].includes(gate.state) || gate.validFrom > now
+      || (gate.validUntil != null && gate.validUntil <= now)) throw new Error('Gate unavailable');
+    if (gate.validUntil != null) validUntil = Math.min(validUntil ?? Infinity, gate.validUntil);
+    if (gate.state === 'unsatisfied') {
+      if (waivable !== true) return null;
+      closedGates.push({ gateHouseholdId, gateId });
+    }
+  }
+  return { dependentId, hostId, closedGates, validUntil };
+}

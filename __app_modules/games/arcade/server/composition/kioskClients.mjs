@@ -1,3 +1,4 @@
+import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 import { DaysideAndroidRestClient } from '#adapters/devices/DaysideAndroidRestClient.mjs';
 import { DaysideAndroidArcadeKioskClient } from '../adapters/devices/DaysideAndroidArcadeKioskClient.mjs';
 
@@ -16,7 +17,7 @@ export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
 export function createDaysideAndroidRestClient({ deviceId, control = {}, configService, httpClient, logger = console, clientOptions = {} }) {
   if (!control.host || !httpClient) return null;
   if (control.token) logger.warn?.('arcade.kiosk.inline_token_ignored', { deviceId });
-  const token = control.auth_ref ? configService?.getHouseholdAuth?.(control.auth_ref)?.[deviceId]?.token : null;
+  const token = androidCredentialSource(configService, control.auth_ref, deviceId);
   return new DaysideAndroidRestClient(
     { host: control.host, port: control.port, token: token || '', ...clientOptions },
     { httpClient, logger },

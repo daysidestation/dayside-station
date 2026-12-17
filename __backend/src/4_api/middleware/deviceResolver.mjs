@@ -1,3 +1,5 @@
+import { workloadScope } from '../../../../__capabilities/iam/server/public.mjs';
+
 // __backend/src/4_api/middleware/deviceResolver.mjs
 
 /**
@@ -67,3 +69,12 @@ export function deviceResolver() {
 }
 
 export default deviceResolver;
+
+/** Only server-selected targets can be authorized. Device discovery hints carry no authority. */
+export function workloadResolver(registry) {
+  return (req, _res, next) => {
+    const credential = /^Bearer (\S+)$/i.exec(req.headers.authorization)?.[1];
+    req.verifyWorkload = workloadScope(registry, req.householdId, credential);
+    next();
+  };
+}

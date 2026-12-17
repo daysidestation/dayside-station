@@ -28,9 +28,8 @@ public class ShellService extends Service implements ShellServer.Host {
     private static final int NOTIFICATION_ID = 2;
 
     private static volatile ShellService INSTANCE;
-    /** The compiled token where this device listens; a per-process random one where it does not. */
-    private static final String TOKEN = ControlToken.forBind(BuildConfig.CONTROL_BIND, BuildConfig.CONTROL_TOKEN,
-            new java.security.SecureRandom());
+    private ControlTrust trust;
+    private static final String LEGACY_DISABLED = java.util.UUID.randomUUID().toString();
 
     /** Lifeline socket read timeout: a client that connects and sends nothing gives its thread back. */
     private static final int LIFELINE_READ_TIMEOUT_MS = 5000;
@@ -46,6 +45,12 @@ public class ShellService extends Service implements ShellServer.Host {
     private ShellServer lifeline;
     private volatile String notificationText = "Starting…";
 
+    static void mediaBindingChanged() {
+        ShellService service = INSTANCE;
+        PayloadLoader active = service == null ? null : service.loader;
+        if (active != null) active.requestRestart();
+    }
+
     static boolean isRunning() { return INSTANCE != null; }
 
     /**
@@ -59,6 +64,8 @@ public class ShellService extends Service implements ShellServer.Host {
     @Override
     public void onCreate() {
         super.onCreate();
+        trust = PairControl.trust(this);
+        StationSession.start(this);
         INSTANCE = this;
         ShellComponents.setListener((name, instance) -> {
             PayloadLoader l = loader;
@@ -141,7 +148,7 @@ public class ShellService extends Service implements ShellServer.Host {
         if (lifeline == null && dev.daysidestation.dayside.api.ControlBind.listens(BuildConfig.CONTROL_BIND)) {
             ShellServer server = new ShellServer(this,
                     dev.daysidestation.dayside.api.ControlBind.host(BuildConfig.CONTROL_BIND),
-                    BuildConfig.LIFELINE_PORT, TOKEN);
+                    BuildConfig.LIFELINE_PORT, trust);
             try {
                 server.start(LIFELINE_READ_TIMEOUT_MS, true);
                 lifeline = server;
@@ -287,11 +294,28 @@ public class ShellService extends Service implements ShellServer.Host {
         @Override public Object context() { return ShellService.this; }
         @Override public String deviceId() { return BuildConfig.DEVICE_ID; }
         @Override public int shellVersionCode() { return versionCode(); }
-        @Override public String controlToken() { return TOKEN; }
-        // A device build running on an emulator sends no token: the emulator never presents the
-        // device's own (an emulator build, -PemulatorInbox, carries its own '<id>-emulator' one).
-        @Override public String inboxToken() {
-            return onEmulator() && !BuildConfig.INBOX_EMULATOR ? "" : BuildConfig.INBOX_TOKEN;
+        @Override public String controlToken() { return LEGACY_DISABLED; }
+        @Override public boolean acceptsControl(String token, boolean recovery) { return trust.accepts(token, recovery); }
+        @Override public void watchControl(String token, Runnable abort) { trust.watch(token, abort); }
+        @Override public void forgetControl(Runnable abort) { trust.forget(abort); }
+        @Override public String stationOrigin() { return BuildConfig.STATION_ORIGIN; }
+        @Override public boolean mediaReplayAllowed() {
+            if (!"none".equals(BuildConfig.CONTROL_BIND)) return true;
+            String credential = phoneCredential(phoneOrigin());
+            if (credential.isEmpty()) return false;
+            try {
+                org.json.JSONObject lease = StationSession.phoneBinding(credential);
+                return dev.daysidestation.dayside.api.MediaPartition.matches(lease.getString("partition"))
+                        && credential.equals(phoneCredential(phoneOrigin()));
+            } catch (Exception unavailable) { return false; }
+        }
+        @Override public long phoneBindingRevision() {
+            return getSharedPreferences("phone", MODE_PRIVATE).getLong("bindingRevision", 0);
+        }
+        @Override public String phoneOrigin() { return BuildConfig.PHONE_ORIGIN; }
+        @Override public String phoneCredential(String origin) {
+            if (origin == null || origin.isEmpty() || !origin.equals(phoneOrigin())) return "";
+            return onEmulator() && !BuildConfig.INBOX_EMULATOR ? "" : ProvisionActivity.phoneToken(ShellService.this);
         }
         @Override public File payloadDir() {
             PayloadLoader l = loader;

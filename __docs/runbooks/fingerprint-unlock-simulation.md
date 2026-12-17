@@ -96,3 +96,17 @@ Once the reader is connected and the on-box identify helper (Task 1.4) is in pla
   fingerprint entry and the config was reloaded since it was added.
 - Match resolves but nothing unlocks: confirm the matched `userId` is in the lock's
   authorized list (the backend resolves candidates only for authorized users).
+
+## Arcade exception approvals
+
+Simulated scans and legacy unlock replies cannot authorize a gate exception.
+For physical approvals, provision a unique Ed25519 key pair per reader.
+Keep the PEM private key on the fitness controller, readable only by its
+service account. Set `ARCADE_READER_KEY_FILE` to its path. Pin the matching
+PEM public key in the host household's `arcade-reader` auth configuration
+under `public_key`. Leave the private key out of household configuration.
+
+The server selects real enrolled fingerprints for the signed-in adult.
+Each physical match signs a fresh challenge and the exact candidate list.
+The browser session, named guardianship and IAM grant are checked separately.
+An unsigned response, an incorrect key or a replay leaves the gate closed.

@@ -1,0 +1,60 @@
+function matches(grant, ctx, action, resource) {
+  if (grant.action !== action.id) return false;
+  if (grant.resource && (grant.resource.type !== resource.type || grant.resource.id !== resource.id)) return false;
+  const { actor, membership } = ctx;
+  if (grant.scope === 'self' && (!resource.ownerId || resource.ownerId !== membership?.personId)) return false;
+  const { kind, id } = grant.grantee;
+  if (kind === actor.kind) return actor.id === id;
+  if (actor.kind !== 'account') return false;
+  switch (kind) {
+    case 'role': return (action.scope === 'system' ? ctx.installationRoles : membership?.roles)?.includes(id);
+    case 'group': return membership?.groups?.includes(id);
+    case 'age': return membership?.ageClass === id;
+    case 'person': return membership?.personId === id;
+    default: return false;
+  }
+}
+
+// The caller verifies proof, membership and action authority before consulting grants.
+export function resolveGrants(ctx, action, resource, policy, evaluator = 'candidate') {
+  const revision = policy?.revision;
+  const result = (effect, reason, rows = []) => ({
+    effect, reason, revision, sources: rows.map(row => row.id).sort(),
+  });
+  const system = action.scope === 'system';
+  if (!Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(policy.grants)
+      || (policy.householdId !== undefined && policy.householdId !== resource.householdId)
+      || resource.householdId !== (system ? null : ctx.householdId)) return result('deny', 'foreign_resource');
+
+  const applicable = row => matches(row, ctx, action, resource);
+  const mandatory = row => row.effect === 'deny' && row.mandatory !== false;
+  const limits = (policy.installationLimits ?? []).filter(row => mandatory(row) && applicable(row));
+  if (limits.length) return result('deny', 'explicit_denial', limits);
+  const rows = policy.grants.filter(row => (row.scope === 'system') === system && applicable(row));
+  const restrictions = rows.filter(mandatory);
+  if (restrictions.length) return result('deny', 'explicit_denial', restrictions);
+  // Both evaluators receive only current matching grants after mandatory limits.
+  // The baseline selects the highest priority rows in a single pass.
+  if (evaluator === 'baseline') {
+    const rank = { person: 3, account: 3, device: 3, service: 3, anonymous: 3, group: 2, role: 1 };
+    let priority = 0;
+    let winners = [];
+    for (const row of rows) {
+      const value = rank[row.grantee.kind];
+      if (!Number.isInteger(value) || value < priority) continue;
+      if (value > priority) winners = [];
+      priority = value;
+      winners.push(row);
+    }
+    if (!winners.length) return result('deny', 'forbidden');
+    return winners.some(row => row.effect !== 'allow')
+      ? result('deny', 'explicit_denial', winners) : result('allow', 'granted', winners);
+  }
+  for (const kinds of [['person', 'account', 'device', 'service', 'anonymous'], ['group'], ['role']]) {
+    const tier = rows.filter(row => kinds.includes(row.grantee.kind));
+    if (!tier.length) continue;
+    return tier.every(row => row.effect === 'allow')
+      ? result('allow', 'granted', tier) : result('deny', 'explicit_denial', tier);
+  }
+  return result('deny', 'forbidden');
+}

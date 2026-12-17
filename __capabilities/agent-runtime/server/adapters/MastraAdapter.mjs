@@ -1,3 +1,4 @@
+import { delegatedMemory } from '../application/framework/buildAgentRuntime.mjs';
 // __backend/src/2_adapters/agents/MastraAdapter.mjs
 
 /**
@@ -183,7 +184,7 @@ export class MastraAdapter extends IAgentRuntime {
     const name = agentId || agent?.constructor?.id || 'unknown';
     const turnId = context.turnId ?? crypto.randomUUID();
     const userId = context.userId ?? null;
-    const threadId = context.threadId ?? null;
+    const { resource, thread: threadId } = delegatedMemory(userId, context.threadId ?? null);
     const modelDescriptor = parseModelDescriptor(model);
 
     const transcript = this.#executionPolicy.createTranscript({
@@ -252,7 +253,7 @@ export class MastraAdapter extends IAgentRuntime {
       const callArg = (Array.isArray(messages) && messages.length > 0) ? messages : input;
 
       const memoryOpts = (options.memory !== false && this.#memory && userId && threadId)
-        ? { memory: { resource: userId, thread: threadId } }
+        ? { memory: { resource, thread: threadId } }
         : null;
 
 
@@ -340,7 +341,7 @@ export class MastraAdapter extends IAgentRuntime {
     const name = agentId || agent?.constructor?.id || 'unknown';
     const turnId = context.turnId ?? crypto.randomUUID();
     const userId = context.userId ?? null;
-    const threadId = context.threadId ?? null;
+    const { resource, thread: threadId } = delegatedMemory(userId, context.threadId ?? null);
     const modelDescriptor = parseModelDescriptor(model);
 
     const transcript = this.#executionPolicy.createTranscript({
@@ -407,7 +408,7 @@ export class MastraAdapter extends IAgentRuntime {
 
       const callArg = (Array.isArray(messages) && messages.length > 0) ? messages : input;
       const memoryOpts = (options.memory !== false && this.#memory && userId && threadId)
-        ? { memory: { resource: userId, thread: threadId } }
+        ? { memory: { resource, thread: threadId } }
         : null;
       const output = await scope.wait(mastraAgent.stream(callArg, { ...memoryOpts, ...scope.options }));
       const iterable = output?.fullStream ?? output;
@@ -554,8 +555,8 @@ export class MastraAdapter extends IAgentRuntime {
     const signal = controller.signal;
     const requestContext = new RequestContext(Object.entries(context).filter(([key]) => !['signal', 'requestContext'].includes(key) && !key.startsWith('mastra__')));
     if (options.memory !== false) {
-      if (context.userId) requestContext.set(MASTRA_RESOURCE_ID_KEY, context.userId);
-      if (context.threadId) requestContext.set(MASTRA_THREAD_ID_KEY, context.threadId);
+      if (context.userId) requestContext.set(MASTRA_RESOURCE_ID_KEY, delegatedMemory(context.userId).resource);
+      if (context.threadId) requestContext.set(MASTRA_THREAD_ID_KEY, delegatedMemory(context.userId, context.threadId).thread);
     }
     return {
       context: { ...context, signal, maxToolCalls: options.limits?.maxToolCalls ?? this.#maxToolCalls },

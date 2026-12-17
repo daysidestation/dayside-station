@@ -1,3 +1,4 @@
+import { SCREEN_APP_IDS } from '../../portable/appIds.mjs';
 import { builtInScreen } from './builtInScreens.mjs';
 
 /**
@@ -16,6 +17,13 @@ export class ScreensQueryService {
     this.#repository = screensRepository;
     this.#logger = logger;
     this.#expandScreensaverPreset = expandScreensaverPreset;
+  }
+
+  roomView({ stationId, householdId, appId }, screen) {
+    if (!screen || screen.id !== stationId || screen.householdId !== householdId
+        || screen.appId !== appId || !(SCREEN_APP_IDS.includes(appId)
+          || (screen.activity === true && ['piano', 'fitness'].includes(appId)))) return null;
+    return { stationId, householdId, appId };
   }
 
   async listScreens() {

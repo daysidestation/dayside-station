@@ -19,6 +19,7 @@ import { resolveAppConfigRefs } from './resolveYamlRefs.mjs';
 export class ConfigService {
   #config;
   #secretsHandler;
+  #legacyCredentialHousehold;
 
   constructor(config, secretsHandler = null) {
     this.#config = Object.freeze(config);
@@ -122,15 +123,26 @@ export class ConfigService {
 
   // ─── Auth ──────────────────────────────────────────────────
 
-  getUserAuth(service, username = null) {
-    const user = username ?? this.getHeadOfHousehold();
-    if (!user) return null;
+  setLegacyCredentialHousehold(householdId) {
+    const ids = this.getAllHouseholdIds();
+    this.#legacyCredentialHousehold = ids.length === 1 && ids[0] === householdId ? householdId : undefined;
+  }
+
+  #credentialUsername(username) {
+    return username ?? (this.#legacyCredentialHousehold
+      ? this.getHeadOfHousehold(this.#legacyCredentialHousehold)
+      : undefined);
+  }
+
+  getUserAuth(service, username) {
+    username = this.#credentialUsername(username);
+    if (typeof username !== 'string' || !username.trim()) return null;
 
     if (this.#secretsHandler) {
-      return this.#secretsHandler.getUserAuth(user, service);
+      return this.#secretsHandler.getUserAuth(username, service);
     }
     // Fallback for tests
-    return this.#config.auth?.users?.[user]?.[service] ?? null;
+    return this.#config.auth?.users?.[username]?.[service] ?? null;
   }
 
   /**
@@ -138,21 +150,22 @@ export class ConfigService {
    * or by hand since boot). Same arguments as getUserAuth.
    * @returns {Promise<object|null>}
    */
-  async getUserAuthFresh(service, username = null) {
-    const user = username ?? this.getHeadOfHousehold();
-    if (!user) return null;
-    if (this.#secretsHandler) return this.#secretsHandler.readUserAuthFresh(user, service);
-    return this.#config.auth?.users?.[user]?.[service] ?? null;
+  async getUserAuthFresh(service, username) {
+    username = this.#credentialUsername(username);
+    if (typeof username !== 'string' || !username.trim()) return null;
+    if (this.#secretsHandler) return this.#secretsHandler.readUserAuthFresh(username, service);
+    return this.#config.auth?.users?.[username]?.[service] ?? null;
   }
 
-  getHouseholdAuth(service, householdId = null) {
-    const hid = householdId ?? this.getDefaultHouseholdId();
+  getHouseholdAuth(service, householdId) {
+    householdId ??= this.#legacyCredentialHousehold;
+    if (typeof householdId !== 'string' || !householdId.trim()) return null;
 
     if (this.#secretsHandler) {
-      return this.#secretsHandler.getHouseholdAuth(hid, service);
+      return this.#secretsHandler.getHouseholdAuth(householdId, service);
     }
     // Fallback for tests
-    return this.#config.auth?.households?.[hid]?.[service] ?? null;
+    return this.#config.auth?.households?.[householdId]?.[service] ?? null;
   }
 
   /**
@@ -160,15 +173,14 @@ export class ConfigService {
    * Goes through the secrets provider, so the next getUserAuth sees it and
    * the provider's store (YAML, encrypted file, Infisical) persists it.
    */
-  setUserAuth(service, value, username = null) {
-    const user = username ?? this.getHeadOfHousehold();
-    if (!user) throw new Error(`setUserAuth(${service}): no username and no head of household`);
-    return this.#requireSecrets('setUserAuth').setUserAuth(user, service, value);
+  setUserAuth(service, value, username) {
+    if (typeof username !== 'string' || !username.trim()) throw new Error(`setUserAuth(${service}): username required`);
+    return this.#requireSecrets('setUserAuth').setUserAuth(username, service, value);
   }
 
-  setHouseholdAuth(service, value, householdId = null) {
-    const hid = householdId ?? this.getDefaultHouseholdId();
-    return this.#requireSecrets('setHouseholdAuth').setHouseholdAuth(hid, service, value);
+  setHouseholdAuth(service, value, householdId) {
+    if (typeof householdId !== 'string' || !householdId.trim()) throw new Error('householdId required');
+    return this.#requireSecrets('setHouseholdAuth').setHouseholdAuth(householdId, service, value);
   }
 
   setSystemAuth(platform, key, value) {

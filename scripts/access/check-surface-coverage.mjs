@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { hasInventoryOwner } from '../../__backend/src/5_composition/access/releaseInventory.mjs';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
@@ -16,6 +17,8 @@ try {
   for (const row of registrations.projections) catalog.registerProjection(row);
   for (const row of registrations.surfaces) catalog.registerSurface(row);
   const report = checkSurfaceCoverage({ catalog, mounted, opaque });
+  report.unowned = catalog.surfaces().filter(row => !hasInventoryOwner(row.owner));
+  report.ok = report.ok && !report.unowned.length;
   if (values['source-check']) {
     const result = spawnSync(process.execPath, ['tools/scripts/audit-api-route-surface.mjs'], { encoding: 'utf8' });
     if (result.error) throw result.error;

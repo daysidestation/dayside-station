@@ -90,3 +90,27 @@ test('a failed relay arms the shared wake-hold sync the supervisor reconciles', 
   assert.ok(sync);
   assert.deepEqual(armed, [1]);
 });
+
+test('each WebSocket upgrade snapshots current control authority separately from the lifeline', async () => {
+  const { resolvePianoBridgeEndpoint } = await import('./bridge-endpoint.mjs');
+  const { PianoMidiBridgeAdapter } = await import('../adapters/bridge/PianoMidiBridgeAdapter.mjs');
+  let entry = { token: TOKEN };
+  const endpoint = resolvePianoBridgeEndpoint({ deviceId: 'test', configService: {
+    getDeviceConfig: () => ({ content_control: { provider: 'dayside-android', host: 'tablet.invalid', auth_ref: 'android' } }),
+    getHouseholdAuth: () => ({ test: entry }),
+  } });
+  const upgrades = [];
+  class Socket {
+    constructor(url, options) { upgrades.push(options.headers); }
+    on() {}
+    close() {}
+  }
+  const bridge = new PianoMidiBridgeAdapter({ bridgeUrl: endpoint.wsUrl, headers: endpoint.headers, WebSocketImpl: Socket });
+  bridge.start(() => {});
+  bridge.stop();
+  entry = { controlToken: 'fresh', recoveryToken: 'emergency' };
+  bridge.start(() => {});
+  bridge.stop();
+  assert.deepEqual(upgrades.map(h => h['X-Dayside-Token']), [TOKEN, 'fresh']);
+  assert.equal(endpoint.recoveryHeaders['X-Dayside-Token'], 'emergency');
+});

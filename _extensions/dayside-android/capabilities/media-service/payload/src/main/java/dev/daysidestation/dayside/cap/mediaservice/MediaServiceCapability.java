@@ -121,11 +121,17 @@ public final class MediaServiceCapability implements Capability {
     private final HeardHere heardHere = new HeardHere();
     private final BrowseCache cache = new BrowseCache(64, FRESH_MS);
     private final PayloadPort port = PayloadPort.named(PORT);
+    private final long mediaGeneration = dev.daysidestation.dayside.api.MediaPartition.generation();
+    private boolean currentBinding() {
+        return mediaGeneration == dev.daysidestation.dayside.api.MediaPartition.generation();
+    }
     private final PayloadPort.Handler onCall = request -> {
+        if (!currentBinding()) return failure(403, "offline_binding_changed").body.toString();
         JSONObject parsed;
         try { parsed = new JSONObject(request); }
         catch (Exception notJson) { return failure(400, "bad_request").body.toString(); }
-        return call(parsed).body.toString();
+        Outcome response = call(parsed);
+        return (currentBinding() ? response : failure(403, "offline_binding_changed")).body.toString();
     };
     /** Whether this install runs on an Android emulator (Backend.onEmulator, set in register; EmulatorProgress). */
     boolean emulator;
@@ -161,7 +167,13 @@ public final class MediaServiceCapability implements Capability {
         if (identitySink == null && core.shell().context() != null) identitySink = event -> sendIdentity(http, event);
         // Media calls (resolve, browse, progress) give up quickly both ways; the inbox's long poll
         // and the screen remote keep the ordinary read timeout.
-        if (api == null) api = new BackendMediaApi(backend, BackendHttp.fast(clientDevice, CONNECT_MS, READ_MS_MEDIA));
+        if (api == null) {
+            BackendHttp mediaHttp = BackendHttp.fast(clientDevice, CONNECT_MS, READ_MS_MEDIA);
+            String suffix = dev.daysidestation.dayside.api.MediaPartition.suffix();
+            api = suffix.isEmpty() ? new BackendMediaApi(backend, mediaHttp)
+                    : new BackendMediaApi(backend, mediaHttp, core.deviceId(), this::inboxToken,
+                            core.shell()::phoneBindingRevision, suffix.substring(1));
+        }
         if (screens == null) screens = new ScreenRemote(http, backend::url, () -> (String) core.settings().get(REMOTE_NAME))
                 .withSelf(core::deviceId);
         if (intake == null) intake = new IntakeRemote(http, backend::url);
@@ -933,6 +945,7 @@ public final class MediaServiceCapability implements Capability {
     /** Anchors made while home was away, oldest first; a refused one (4xx) is dropped and reported; offline or 5xx stops. */
     private void flushAnchorsOnce() {
         for (JSONObject anchor : anchors().waiting()) {
+            if (!canReplay()) return;
             String id = anchor.optString("id");
             int block = anchor.optInt("block", -1);
             try {
@@ -1488,6 +1501,7 @@ public final class MediaServiceCapability implements Capability {
     private final PreviewMemo previewMemo = new PreviewMemo();
 
     private Outcome keep(JSONObject request) throws Exception {
+        if (!currentBinding() || !Offline.bound()) return failure(403, "offline_binding_required");
         String mode = Json.first(Json.str(request, "mode"), "keep");
         String raw = Json.str(request, "id");
         String cid = raw.startsWith("c:") ? raw.substring(2) : raw.startsWith("p:") ? MediaId.parse(raw).contentId : raw;
@@ -2092,6 +2106,10 @@ public final class MediaServiceCapability implements Capability {
         return new Resolver.Resolved(tracks, r.startIndex, ms, r.selectionResolved);
     }
 
+    private boolean canReplay() {
+        return currentBinding() && Offline.bound() && (core == null || core.shell().mediaReplayAllowed()) && currentBinding();
+    }
+
     private void flushPendingOnce() {
         // An emulator not opted in sends nothing it kept from before (EmulatorProgress).
         if (!writesHousehold()) return;
@@ -2101,6 +2119,7 @@ public final class MediaServiceCapability implements Capability {
     /** Sends the waiting play reports, oldest first; false when one still cannot go (offline, 5xx). */
     private boolean flushProgressOnce() {
         for (JSONObject body : pending().waiting()) {
+            if (!canReplay()) return false;
             try {
                 body.put("sentAt", clock.getAsLong());
                 answered(body, api.log(body));
@@ -2285,6 +2304,7 @@ public final class MediaServiceCapability implements Capability {
     /** Where the payload keeps small state (payloads/state), or a temp dir without one (tests). */
     synchronized java.io.File stateDir() {
         if (stateDir != null) return stateDir;
+        if (!currentBinding()) throw new IllegalStateException("Media account changed");
         java.io.File dir = null;
         try {
             Object payloadDir = core == null ? null : core.shell().payloadDir();
@@ -2294,6 +2314,7 @@ public final class MediaServiceCapability implements Capability {
             try { dir = java.nio.file.Files.createTempDirectory("media-state").toFile(); }
             catch (java.io.IOException e) { dir = new java.io.File(System.getProperty("java.io.tmpdir")); }
         }
+        dir = dev.daysidestation.dayside.api.MediaPartition.files(dir);
         stateDir = dir;
         return dir;
     }
@@ -2309,12 +2330,7 @@ public final class MediaServiceCapability implements Capability {
 
     /** The token the shell holds for the inbox (empty when it holds none, or is too old to say). */
     private String inboxToken() {
-        try {
-            Object shell = core == null ? null : core.shell();
-            return shell == null ? "" : ((dev.daysidestation.dayside.api.ShellServices) shell).inboxToken();
-        } catch (LinkageError olderShell) {
-            return "";
-        }
+        return Backend.phoneCredential(core);
     }
 
 
@@ -2395,7 +2411,7 @@ public final class MediaServiceCapability implements Capability {
         if (o != null) return o;
         Object context = core == null ? null : core.shell().context();
         if (!(context instanceof Context)) return id -> false;
-        java.io.File files = ((Context) context).getFilesDir();
+        java.io.File files = dev.daysidestation.dayside.api.MediaPartition.files(((Context) context).getFilesDir());
         List<JSONObject> index = KeptReady.read(files);
         return id -> KeptReady.ready(index, id);
     }
@@ -2407,16 +2423,7 @@ public final class MediaServiceCapability implements Capability {
 
     synchronized RecentLists recentLists() {
         if (recentLists != null) return recentLists;
-        java.io.File dir = null;
-        try {
-            Object payloadDir = core == null ? null : core.shell().payloadDir();
-            if (payloadDir instanceof java.io.File) dir = dev.daysidestation.dayside.api.PayloadState.dir((java.io.File) payloadDir);
-        } catch (RuntimeException none) { /* no state dir */ }
-        if (dir == null) {
-            try { dir = java.nio.file.Files.createTempDirectory("recent-lists").toFile(); }
-            catch (java.io.IOException e) { dir = new java.io.File(System.getProperty("java.io.tmpdir")); }
-        }
-        recentLists = new RecentLists(new java.io.File(dir, "recent-lists.json"));
+        recentLists = new RecentLists(new java.io.File(stateDir(), "recent-lists.json"));
         return recentLists;
     }
 
@@ -3096,6 +3103,7 @@ public final class MediaServiceCapability implements Capability {
         // An emulator not opted in keeps its hides on the install (EmulatorProgress).
         if (!writesHousehold()) return false;
         for (JSONObject w : hides().waiting()) {
+            if (!canReplay()) return false;
             String id = w.optString("contentId"), op = w.optString("op");
             try {
                 api.hideContinue(id, "hide".equals(op));
@@ -3479,6 +3487,7 @@ public final class MediaServiceCapability implements Capability {
      * when a test opted in (EmulatorProgress).
      */
     boolean writesHousehold() {
+        if (!currentBinding() || !Offline.bound()) return false;
         boolean optedIn = false;
         if (emulator) {
             try { optedIn = progressOptIn.getAsBoolean(); } catch (RuntimeException unreadable) { optedIn = false; }

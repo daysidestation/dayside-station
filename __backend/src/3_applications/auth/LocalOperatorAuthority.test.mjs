@@ -15,6 +15,7 @@ function provision() {
   const rotateOperator = vi.fn();
   const secrets = { issue: () => 'single-use-secret', digest: async value => 'hashed:' + value, verify: async (value, digest) => digest === 'hashed:' + value };
   const authority = new LocalOperatorAuthority({
+    verifyRecovery: key => key === 'offline', consumeRecovery() {}, notifyRecovery() {}, revokeAccount() {},
     verifyOperator, rotateOperator, store, secrets, clock: () => now,
     findDesignatedOwner: (householdId, personId) => householdId === 'a' && personId === 'owner' ? { ageClass: 'adult' } : null,
     findRecoveryOwner: (householdId, personId) => householdId === 'a' && personId === 'owner'
@@ -69,7 +70,8 @@ describe('local operator provisioning', () => {
     const target = { householdId: 'a', personId: 'owner' };
     await request(app).post('/recover-owner').send(target).expect(401);
     await request(app).post('/recover-owner').set('X-Operator-Key', 'current-key').send({ ...target, householdId: 'b' }).expect(404);
-    const result = await request(app).post('/recover-owner').set('X-Operator-Key', 'current-key').send(target).expect(200);
+    await request(app).post('/recover-owner').set('X-Operator-Key', 'current-key').send(target).expect(401);
+    const result = await request(app).post('/recover-owner').set('X-Operator-Key', 'current-key').set('X-Dayside-Recovery-Key', 'offline').send(target).expect(200);
     expect(result.body).toMatchObject({ ...target, secret: 'single-use-secret' });
     expect(rotateOperator).toHaveBeenCalledOnce();
     expect(store.read('a', 'owner')).toMatchObject({ kind: 'recovery', credentialRevision: 4, accountId: 'owner-account' });

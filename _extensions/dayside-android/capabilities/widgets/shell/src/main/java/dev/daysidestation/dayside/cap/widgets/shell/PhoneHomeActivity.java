@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.widgets.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
@@ -104,7 +106,7 @@ public class PhoneHomeActivity extends Activity {
         // Its navigation carries a locked tablet's Lock as its last destination (AdaptiveNav).
         dev.daysidestation.dayside.shellkit.LockControl.ownSlot(getClass().getName());
         // Covers of collections kept on this phone show offline (media-service saves them).
-        dev.daysidestation.dayside.shellkit.PlaylistArtwork.useKept(new java.io.File(getFilesDir(), "kept-art"));
+        dev.daysidestation.dayside.shellkit.PlaylistArtwork.useKept(new java.io.File(MediaPartition.files(getFilesDir()), "kept-art"));
         dev.daysidestation.dayside.shellkit.UiTelemetry.install(this);
         t = DaysideTheme.of(this);
         launcherPicker = Intent.ACTION_CREATE_SHORTCUT.equals(getIntent().getAction());
@@ -1374,8 +1376,8 @@ public class PhoneHomeActivity extends Activity {
     private void fillKept() {
         timer.removeCallbacks(keptTick);
         if (keptBox == null || !onPage(keptBox) || isFinishing()) return;
-        java.util.List<JSONObject> index = dev.daysidestation.dayside.shellkit.KeptIndex.read(getFilesDir());
-        long cap = dev.daysidestation.dayside.shellkit.KeptIndex.capMb(getFilesDir());
+        java.util.List<JSONObject> index = dev.daysidestation.dayside.shellkit.KeptIndex.read(MediaPartition.files(getFilesDir()));
+        long cap = dev.daysidestation.dayside.shellkit.KeptIndex.capMb(MediaPartition.files(getFilesDir()));
         long used = dev.daysidestation.dayside.shellkit.KeptIndex.usedBytes(index);
         long free = freeOnPhone();
         // "1.2 GB kept · 4 GB limit · 15 GB free on phone": room visible before it is a problem.
@@ -1677,7 +1679,7 @@ public class PhoneHomeActivity extends Activity {
     /** The kept collection holding {@code contentId} (itself or one of its tracks), or null. */
     private JSONObject keptFor(String contentId) {
         JSONObject kept = null;
-        for (JSONObject k : dev.daysidestation.dayside.shellkit.KeptIndex.read(getFilesDir())) {
+        for (JSONObject k : dev.daysidestation.dayside.shellkit.KeptIndex.read(MediaPartition.files(getFilesDir()))) {
             if (contentId.equals(k.optString("contentId"))) kept = k;
             org.json.JSONArray ids = k.optJSONArray("trackIds");
             for (int i = 0; ids != null && i < ids.length(); i++) if (contentId.equals(ids.optString(i))) kept = k;
@@ -1686,7 +1688,7 @@ public class PhoneHomeActivity extends Activity {
     }
 
     private long freeOnPhone() {
-        try { return new android.os.StatFs(getFilesDir().getPath()).getAvailableBytes(); }
+        try { return new android.os.StatFs(MediaPartition.files(getFilesDir()).getPath()).getAvailableBytes(); }
         catch (RuntimeException unknown) { return 0; }
     }
 
@@ -1917,7 +1919,7 @@ public class PhoneHomeActivity extends Activity {
         name.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
         words.addView(name);
         boolean here = !r.video && dev.daysidestation.dayside.shellkit.KeptIndex.onPhone(
-                dev.daysidestation.dayside.shellkit.KeptIndex.read(getFilesDir()), item.optString("contentId"));
+                dev.daysidestation.dayside.shellkit.KeptIndex.read(MediaPartition.files(getFilesDir())), item.optString("contentId"));
         boolean reachable = here || online();
         TextView left = new TextView(this);
         left.setText(reachable ? ContinueList.timeLine(item, r.video) : "Needs a connection");

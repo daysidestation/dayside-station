@@ -115,20 +115,91 @@ the app does not know is treated as `none`. See `__docs/reference/android/phone.
 
 ## Authentication
 
-Every request to either port must carry the device's token in the
-`X-Dayside-Token` header. A missing or wrong token gets `401` with
-`{"ok":false,"error":"unauthorized"}`. The token is checked before anything else:
-before the route is looked up and before any of the request body is read. A
-WebSocket upgrade on the control port needs the token too, in the header or as a
-`token` query parameter, and is refused with 401 before the connection is upgraded.
+Install the migrated shell and matching payload once. Older payloads receive an
+unpublished random value through the legacy API and cannot accept operator
+tokens. The lifeline remains usable if you roll back to one of them.
 
-Each device has its own token of at least 32 characters. It is compiled into the
-shell at build time from `{private-tokens-file}`, which lives outside the repo.
-Rotating a token means installing a new shell.
+Use `X-Dayside-Token` on every HTTP request and WebSocket upgrade. Query
+tokens are refused. Use the **recovery** token on the lifeline and for control
+port debug routes (`/debug/*`), and control port POSTs to `/device-owner/release`, `/lockdown/owner/*`, `/payload`, `/payload/rollback` and `/update`. Use the **control**
+token for all other control port requests. The two tokens must differ. A missing
+or incorrect token on an ordinary route returns 401.
+
+**Transport.** Both listeners use HTTP. Configure `control.bind: loopback`
+and use an authenticated encrypted tunnel terminating on the device. An
+operator with authorized USB debugging can use `adb forward tcp:18781 tcp:8781`
+for a lifeline on port 8781. A LAN listener exposes bearer credentials to anyone
+who can observe traffic. Trust changes require a loopback peer even on LAN
+builds. Keep tokens out of URLs, command arguments, logs and browser scripts.
+
+**Pairing and recovery**
+
+1. Generate two new random 32-byte secrets on the controller. Encode each
+   with unpadded base64url. Compute lowercase SHA-256 hex over each encoded
+   token without a newline. Only the hashes go into the following command.
+2. For first pairing, expiration or lost trust, use an authorized local ADB
+   connection. Replace PACKAGE with the installed application ID. Result 1
+   acknowledges staging. This explicit receiver requires Android's DUMP permission.
+
+   ```sh
+   adb shell am broadcast -n PACKAGE/dev.daysidestation.dayside.shell.PairControl \
+     -a dayside.control.STAGE --es control CONTROL_HASH --es recovery RECOVERY_HASH
+   ```
+
+3. For routine rotation, replace step 2 with a tunneled lifeline
+   `POST /trust/stage` using the current recovery token and headers
+   `X-Dayside-Control-Hash` and `X-Dayside-Recovery-Hash`.
+4. Within five minutes (and before the current recovery token expires for a remote rotation), send a tunneled lifeline `POST /trust/commit` using
+   the **new recovery** token in `X-Dayside-Token` and the **new control**
+   token in `X-Dayside-Control`. Send empty bodies. Both proofs must match
+   the pending pair. Staging lives in memory and leaves active access unchanged.
+   A successful commit replaces both verifiers in shell-private storage,
+   closes control WebSockets and starts a 30-day lifetime. Treat rotation as
+   pending until HTTP 200. After a lost response, check lifeline status with
+   the replacement and keep the old pair until confirmation.
+
+To revoke both tokens and discard staging, use tunneled lifeline
+`POST /trust/revoke` with the current recovery token, or the local broadcast
+above with action `dayside.control.REVOKE` and no extras. Pair locally again
+to restore access. Offline devices retain existing authority until local
+expiry or acknowledgment of a change.
+
+**Controller commands**
+
+Run these from the repository root. Set `PAIR` to a new file path in an
+owner-only directory outside the repository. Use a trusted workstation and
+verify that the loopback forward terminates on the intended device before
+sending any secrets. Port 18781 assumes the ADB forward above.
+
+```sh
+CLI=_extensions/dayside-android/cli/trust.mjs
+node "$CLI" generate "$DEVICE" "$PAIR"
+# First enrollment uses the printed hashes with the local broadcast above.
+# For rotation only, stage with the existing recovery authority instead.
+node "$CLI" stage "$DEVICE" "$PAIR" 18781
+node "$CLI" commit "$DEVICE" "$PAIR" 18781
+node "$CLI" verify "$DEVICE" "$PAIR" 18781
+```
+
+Generate creates a private file (0600) and prints only verifier hashes.
+Stage and revoke read the current pair from `DAYSIDE_ANDROID_TOKENS` or
+the secrets provider. After confirmation, use the secret manager to replace
+the device's legacy `token` with both `controlToken` and `recoveryToken`
+from the file, preserving the host and updating aliases. Remove the temporary
+file once the new pair is safely stored. To revoke the active pair run
+`node "$CLI" revoke "$DEVICE" - 18781`, then remove its credentials after
+acknowledgement. Keep pending material secure if a response is lost.
+Legacy entries work only while neither new field exists.
+
+Running clients consult the rate-limited secrets provider on requests and
+WebSocket reconnects. A synchronous connection may use the previous snapshot
+until refresh completes. Retry after propagation. The device rejects retired
+authority immediately. Configure each ordinary client address and port to
+use a protected tunnel as well.
 
 **Where the private file comes from.** Infisical is the source: the secret
 `DAYSIDE_ANDROID_PRIVATE` in env `prod`, folder `/home/dayside-android`, holds
-the whole file (per-device `{host, token}` entries, the `placeholders:` map, and
+the whole file (per-device `{host, controlToken, recoveryToken}` entries, the `placeholders:` map, and
 `livingroom-tv`, the backend's id for the Shield, as a copy of `shield`). Beside it,
 `ANDROID_DEBUG_KEYSTORE_B64` holds the debug keystore that signs every installed
 build; an update installs only when it is signed with that same key.
@@ -290,8 +361,7 @@ each capability).
 ### WebSocket on the control port
 
 A WebSocket upgrade on any path of `control.port` joins the device's one socket
-hub. The upgrade needs the token, in the `X-Dayside-Token` header or as a `token`
-query parameter, and is refused with 401 before the connection is upgraded.
+hub. The upgrade needs the token in the `X-Dayside-Token` header and is refused with 401 before the connection is upgraded.
 Messages are JSON text frames keyed by `type`; one capability owns each inbound
 type, and a type registered twice stops the payload from starting.
 
@@ -1814,13 +1884,13 @@ What the JVM tests of the review fixes do not show, and a device has to:
 - **Only a debug build exists.** Every APK is debuggable and signed with the
   Android debug key; no release signing is configured. Accepted, with this
   consequence: where ADB is enabled, `run-as <package>` reads the app's private
-  storage, which holds the control token and the stored settings, secret ones
+  storage, which holds the controller verifiers and the stored settings, secret ones
   included. ADB is enabled on these devices by design, so ADB access to a device
-  is access to its token. `verify-build.mjs` prints the build type it checked.
+  can replace its trust state. `verify-build.mjs` prints the build type it checked.
 - Unchecked on hardware: whether the overlay window is up early enough for the
   Shield to grant the microphone at boot, what a held microphone looks like to the
   app, and which page code consumed the Portal's old keyboard socket.
-- The token is compiled into the shell, so rotation needs a new install.
+- Legacy shells require a one-time upgrade before local enrollment.
 - Device defaults are validated when the payload starts, and by a JVM test per
   device in the build (`:payload:test<Device>DebugUnitTest`).
 - A force-stopped app stays stopped until it is opened or the device reboots.
@@ -1832,3 +1902,54 @@ What the JVM tests of the review fixes do not show, and a device has to:
 - When a request is refused with its body unread (a `413`, or a `401` with a body
   over 64 KiB), the connection is closed, and a client still sending may see a
   reset instead of the status.
+
+## Local provisioning
+
+Install the migrated shell once. Use an authorized local ADB connection to open
+the system-permission-protected entry screen. Replace PACKAGE with the app id.
+
+```sh
+adb shell am start -n PACKAGE/dev.daysidestation.dayside.shell.ProvisionActivity
+```
+
+Enter credentials directly on the device. Keep them out of intents, device YAML,
+scripts and logs. Pair replaces the current credential. Forget removes local
+access. Revoke at the server as well, especially for lost or offline devices.
+
+* Before migrating a phone, put the literal public HTTPS origin in the shell build
+  defaults under `backend.baseUrl` (fallback `webview.startUrl`). Ensure live settings
+  resolve to the same origin. Install the migrated shell and payload together.
+  HTTP, a changed host or port, and redirects cannot carry the credential. Push
+  uses WSS on that host and port. Verify the origin displayed during pairing.
+  A move to another host requires a new shell pin and fresh provisioning. Legacy
+  payloads receive no credential. Rotation on the same host needs no rebuild.
+* For a phone (`control.bind: none`), bind the verified owner on the server and
+  enter the issued phone credential. The shell stores it in app-private preferences
+  excluded from backups. Use a release build and a dedicated emulator identity for tests.
+* For a station, set a literal public HTTPS `webview.startUrl` in the device defaults
+  before building. Use a dedicated household hostname with no untrusted services
+  on other ports because cookies span ports. Check the displayed origin and enter
+  a fresh single-use claim for this device id. The shell enrolls a new P-256 key
+  in Android Keystore and refreshes its session every two minutes. Reload the kiosk
+  after pairing. If redemption consumed the claim but local enrollment failed,
+  rotate the claim and pair again. Neither pairing nor renewal requires a restart.
+
+Set `station_origin` in server auth configuration to the same canonical HTTPS
+origin, without a trailing slash. Map that dedicated host to the enrolled
+household. The trusted proxy must preserve Host and set the HTTPS protocol.
+The server verifies the Secure, HttpOnly, SameSite=Strict `__Host-dayside_station`
+cookie on each scoped API request. A session lasts at most five minutes and
+server revocation takes precedence over the cookie's lifetime.
+
+Issue separate `room.view` resource grants for the station. A resource of type
+`app` with id `piano` permits the Piano display settings. On the installation household it also
+permits reading and switching the station's own display and releasing its
+screen override. Set the Piano screensaver device id to the station id.
+The WebView must send same-origin Fetch Metadata on GET power requests. Registered app ids
+permit the corresponding `/api/v1/screens/<station>/apps/<app>` identity
+projection before the browser mounts an app. Party Games also provides a
+shared catalog without member profiles or host controls. A resource of type `screen` with the station id publishes that
+installation screen's layout, resolution and theme. Review the entire layout
+for private widget parameters before granting it. Private actions, camera
+feeds, data sources and embedded app APIs require separate authority. Use a
+person session on the browser host for private controls.

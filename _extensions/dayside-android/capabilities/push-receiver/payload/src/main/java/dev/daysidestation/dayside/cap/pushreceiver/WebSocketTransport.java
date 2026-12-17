@@ -12,10 +12,17 @@ import java.net.URI;
  */
 final class WebSocketTransport implements PushLink.Transport {
     private static final int LOST_AFTER_SEC = 90;
+    private final String pinnedUrl;
+
+    WebSocketTransport(String origin) { pinnedUrl = busUrl(origin); }
 
     @Override public PushLink.Connection open(String url, PushLink.Events events) throws Exception {
+        if (pinnedUrl == null || !pinnedUrl.equals(url)) throw new SecurityException("untrusted push URL");
         final WebSocketClient client = new WebSocketClient(new URI(url)) {
-            @Override public void onOpen(ServerHandshake handshake) { events.opened(); }
+            @Override public void onOpen(ServerHandshake handshake) {
+                if (handshake.getHttpStatus() != 101) { close(); return; }
+                events.opened();
+            }
             @Override public void onMessage(String message) { events.message(message); }
             @Override public void onClose(int code, String reason, boolean remote) {
                 events.closed("code " + code + (remote ? " from home" : ""));
@@ -46,7 +53,6 @@ final class WebSocketTransport implements PushLink.Transport {
     static String busUrl(String origin) {
         if (origin == null || origin.isEmpty()) return null;
         if (origin.startsWith("https://")) return "wss://" + origin.substring("https://".length()) + "/ws";
-        if (origin.startsWith("http://")) return "ws://" + origin.substring("http://".length()) + "/ws";
         return null;
     }
 }

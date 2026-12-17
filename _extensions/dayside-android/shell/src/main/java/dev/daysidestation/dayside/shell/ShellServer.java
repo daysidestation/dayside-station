@@ -88,6 +88,7 @@ public final class ShellServer extends NanoHTTPD {
     private final Host host;
     private final int port;
     private final String token;
+    private final ControlTrust trust;
 
     public ShellServer(Host host, int port, String token) {
         this(host, null, port, token);
@@ -106,6 +107,14 @@ public final class ShellServer extends NanoHTTPD {
      *                 whose file says `control.bind: loopback` passes the loopback address.
      */
     public ShellServer(Host host, String bindHost, int port, String token) {
+        this(host, bindHost, port, token, null);
+    }
+
+    ShellServer(Host host, String bindHost, int port, ControlTrust trust) {
+        this(host, bindHost, port, null, trust);
+    }
+
+    private ShellServer(Host host, String bindHost, int port, String token, ControlTrust trust) {
         super(bindHost, port);
         setServerSocketFactory(() -> {
             java.net.ServerSocket socket = new java.net.ServerSocket();
@@ -115,20 +124,50 @@ public final class ShellServer extends NanoHTTPD {
         this.host = host;
         this.port = port;
         this.token = token;
+        this.trust = trust;
     }
 
     @Override
     public Response serve(IHTTPSession session) {
         Map<String, java.util.List<String>> p = session.getParameters();
-        Reply r = handle(session.getMethod().name(), session.getUri(),
-                session.getHeaders().get("x-dayside-token"), first(p, "url"), first(p, "sha256"));
+        String uri = session.getUri();
+        String method = session.getMethod().name();
+        Map<String, String> headers = session.getHeaders();
+        Reply r = uri.startsWith("/trust/")
+                ? changeTrust(method, uri, session.getRemoteIpAddress(), headers)
+                : handle(method, uri, headers.get("x-dayside-token"), first(p, "url"), first(p, "sha256"));
         Response.IStatus status = Response.Status.lookup(r.status);
         if (status == null) status = Response.Status.INTERNAL_ERROR;
         return newFixedLengthResponse(status, r.contentType, r.body);
     }
 
+    Reply changeTrust(String method, String uri, String peer, Map<String, String> headers) {
+        if (trust == null || !"POST".equals(method) || !"127.0.0.1".equals(peer))
+            return error(403, "forbidden");
+        String key = headers.get("x-dayside-token");
+        synchronized (trust) {
+            boolean ok;
+            if ("/trust/commit".equals(uri)) {
+                ok = trust.commit(headers.get("x-dayside-control"), key);
+            } else {
+                if (!trust.accepts(key, true)) return error(401, "unauthorized");
+                switch (uri) {
+                    case "/trust/stage":
+                        ok = trust.stageRecovery(headers.get("x-dayside-control-hash"), headers.get("x-dayside-recovery-hash"));
+                        break;
+                    case "/trust/revoke":
+                        ok = trust.revoke();
+                        break;
+                    default: return error(404, "unknown_route");
+                }
+            }
+            return ok ? json(200, new JSONObject()) : error(403, "refused");
+        }
+    }
+
     Reply handle(String method, String uri, String presentedToken, String url, String sha) {
-        if (!TokenCheck.accepts(token, presentedToken)) return error(401, "unauthorized");
+        boolean authorized = trust == null ? TokenCheck.accepts(token, presentedToken) : trust.accepts(presentedToken, true);
+        if (!authorized) return error(401, "unauthorized");
         try {
             PayloadLoader loader = host.loaderOrNull();
             LifelineGate.Refusal refusal = LifelineGate.check(uri, loader != null, method, url != null, sha != null);

@@ -1,12 +1,31 @@
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
 const closed = res => res.status(503).json({ code: 'access_surface_unavailable' });
+
+export function bindAuthorizedSurface({ catalog, accessService, authorization }, operation, resolveContext, resolveResource) {
+  const descriptor = catalog.action(operation.action);
+  const ports = {
+    authenticate: req => resolveContext(req, descriptor, operation),
+    loaders: { [operation.projectionId ?? operation.effectTarget]: resolveResource },
+  };
+  const coordinator = authorization?.(ports) ?? createAuthorization({ catalog, accessService, ...ports });
+  return async (req, res, effect) => {
+    const decision = await coordinator.runAuthorized({ actor: req, operation, resourceId: req }, effect);
+    if (decision.effect === 'allow') return decision.result;
+    if (decision.effect === 'unavailable') return closed(res);
+    const code = decision.effect === 'challenge' ? 'approval_required' : decision.reason;
+    const status = accessErrorStatus({ code });
+    return res.status(status ?? 403).json({ code: status ? code : 'forbidden' });
+  };
+}
 
 export function createAccessGuard({ catalog, accessService, resolveContext, modeFor, logger }) {
   function forSurface(selector, resolveResource, effect = null) {
     const operation = catalog.surface(selector);
     if (!operation || typeof resolveResource !== 'function') return (_req, res) => closed(res);
     const descriptor = catalog.action(operation.action);
+    const execute = bindAuthorizedSurface({ catalog, accessService }, operation, resolveContext, resolveResource);
     return async (req, res, next) => {
       const mode = modeFor({ req, operation });
       if (mode !== 'enforce' && mode !== 'observe') return closed(res);
@@ -15,9 +34,9 @@ export function createAccessGuard({ catalog, accessService, resolveContext, mode
       }
 
       try {
-        const ctx = await resolveContext(req, descriptor, operation);
-        const resource = await resolveResource(req, ctx);
         if (mode === 'observe') {
+          const ctx = await resolveContext(req, descriptor, operation);
+          const resource = await resolveResource(req, ctx);
           const decision = await accessService.authorize(ctx, operation.action, resource);
           res.once('finish', () => {
             const status = res.statusCode;
@@ -30,15 +49,12 @@ export function createAccessGuard({ catalog, accessService, resolveContext, mode
           });
           return next();
         }
-        if (operation.kind === 'data') {
-          req.accessData = await accessService.resolveDataContext(ctx, operation.action, resource, operation.projectionId);
+        if (operation.kind === 'command' && !effect) return closed(res);
+        return await execute(req, res, accessed => {
+          if (operation.kind === 'command') return effect(req, res, accessed);
+          req.accessData = accessed;
           return next();
-        }
-        if (!effect) return closed(res);
-        const operationId = await operation.operationIdFor?.(req, ctx);
-        return await accessService.runAuthorized({ ctx, resource, action: operation.action, operationId }, accessed => (
-          effect(req, res, accessed)
-        ));
+        });
       } catch (error) {
         if (mode === 'observe') {
           logger?.warn?.('access.observation.failed', { surface: operation.surfaceId, action: operation.action });

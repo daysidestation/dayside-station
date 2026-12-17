@@ -34,13 +34,30 @@ public final class Backend {
     private final String deviceId;
     private final boolean emulator;
 
-    private Backend(SettingsRegistry settings, String deviceId, boolean emulator) {
+    private final String phoneOrigin;
+
+    private Backend(SettingsRegistry settings, String deviceId, boolean emulator, String phoneOrigin) {
+        this.phoneOrigin = phoneOrigin;
         this.settings = settings;
         this.deviceId = deviceId;
         this.emulator = emulator;
     }
 
-    public static Backend from(CoreContext core) { return from(core.settings(), core.deviceId()); }
+    public static Backend from(CoreContext core) {
+        String pin = "";
+        try { if (core.shell() != null) pin = core.shell().phoneOrigin(); }
+        catch (LinkageError legacy) { /* No runtime credential on an older shell. */ }
+        return from(core.settings(), core.deviceId(), dev.daysidestation.dayside.core.Emulator.running(), pin);
+    }
+
+    public static String phoneCredential(CoreContext core) {
+        if (core == null || core.shell() == null) return "";
+        try {
+            return core.shell().phoneCredential(from(core).baseUrl());
+        } catch (IllegalStateException | LinkageError unavailable) {
+            return "";
+        }
+    }
 
     public static Backend from(SettingsRegistry s, String deviceId) {
         return from(s, deviceId, dev.daysidestation.dayside.core.Emulator.running());
@@ -48,13 +65,17 @@ public final class Backend {
 
     /** {@code emulator}: whether this install runs on an Android emulator (Emulator.running()). */
     public static Backend from(SettingsRegistry s, String deviceId, boolean emulator) {
+        return from(s, deviceId, emulator, "");
+    }
+
+    static Backend from(SettingsRegistry s, String deviceId, boolean emulator, String pin) {
         declareOnce(s, BASE_URL, value -> ((String) value).isEmpty() || Origins.of((String) value) != null
                 ? null : "is not an http(s) URL");
         declareOnce(s, USER, value -> ((String) value).isEmpty() || USER_NAME.matcher((String) value).matches()
                 ? null : "must be 1 to 64 letters, digits, '.', '_' or '-'");
         declareOnce(s, DEVICE, value -> ((String) value).isEmpty() || DEVICE_ID.matcher((String) value).matches()
                 ? null : "must be fleet:<id> or browser:<id>");
-        return new Backend(s, deviceId, emulator);
+        return new Backend(s, deviceId, emulator, pin);
     }
 
     private static void declareOnce(SettingsRegistry s, String key, SettingsRegistry.Rule rule) {
@@ -80,10 +101,12 @@ public final class Backend {
         return origin(start);
     }
 
-    private static String origin(String url) {
+    private String origin(String url) {
         String origin = Origins.of(url);
         // The value is not echoed: it can be a private address.
         if (origin == null) throw new IllegalStateException("the backend base is not an http(s) URL");
+        if (!phoneOrigin.isEmpty() && (!origin.startsWith("https://") || !phoneOrigin.equals(origin)))
+            throw new IllegalStateException("untrusted phone backend");
         return origin;
     }
 

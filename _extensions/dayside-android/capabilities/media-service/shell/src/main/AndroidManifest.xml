@@ -61,7 +61,7 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- Not exported: downloads kept on this phone ("Keep on this phone", KeepStore).
-             Started only by this app's own Now playing menu; Media3's DownloadService runs
+             Started only by this app. KeepService runs
              in the foreground with a progress notification while it works. -->
         <service
             android:name="dev.daysidestation.dayside.cap.mediaservice.shell.KeepService"

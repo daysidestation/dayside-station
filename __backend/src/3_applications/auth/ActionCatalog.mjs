@@ -16,18 +16,20 @@ export class ActionCatalog {
   }
 
   registerAction({
-    id, scope, callerKinds, surfaces, proof, authority = null, relationship = null, policyDomain = null,
+    id, scope, callerKinds, surfaces, proof, authority = null, relationship = null, policyDomain = null, checks = [],
   }) {
     if (!isAccessIdentifier(id) || this.#actions.has(id) || !accessActionScopes.includes(scope)
         || !allowedValues(callerKinds, accessCallerKinds) || !allowedValues(surfaces, accessSurfaces)
         || !allowedValues(proof, accessProofKinds) || ![null, 'admin', 'owner'].includes(authority)
         || ![null, 'subject'].includes(relationship)
+        || !Array.isArray(checks) || !checks.every(isAccessIdentifier)
         || (policyDomain !== null && !isAccessIdentifier(policyDomain))
         || (proof.includes('open') && (relationship || authority || scope === 'person' || !callerKinds.includes('anonymous')))) {
       throw new ValidationError('Invalid or duplicate access action', { code: 'invalid_binding' });
     }
     const action = Object.freeze({
       id, scope, authority, relationship, policyDomain,
+      checks: Object.freeze([...new Set(policyDomain ? [policyDomain, ...checks] : checks)]),
       callerKinds: Object.freeze([...callerKinds]), surfaces: Object.freeze([...surfaces]), proof: Object.freeze([...proof]),
     });
     this.#actions.set(id, action);
@@ -85,10 +87,24 @@ export class ActionCatalog {
   surfaces() { return [...this.#surfaces.values()]; }
 }
 
+const personalActions = ['health', 'nutrition', 'life', 'journalist', 'feed', 'triage']
+  .flatMap(domain => [domain + '.history', domain + '.write']);
+
 const browser = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
 
 export function createFoundationActionCatalog() {
   const catalog = new ActionCatalog([
+    ...personalActions.map(id => ({ id, scope: 'person', relationship: 'subject', ...browser,
+      surfaces: id === 'nutrition.write' ? ['browser', 'service'] : browser.surfaces })),
+    ...['camera', 'home', 'screens', 'piano'].flatMap(domain => ['read', 'control'].map(operation => ({
+      id: domain + '.' + operation, scope: 'household', ...browser,
+    }))),
+    { id: 'integration.ceiling', scope: 'system', ...browser },
+    { id: 'integration.provision', scope: 'system', ...browser },
+    { id: 'integration.configure', scope: 'household', ...browser },
+    { id: 'participation.share', scope: 'household', ...browser },
+    { id: 'installation.assign', scope: 'system', ...browser },
+    { id: 'household.assign', scope: 'household', ...browser },
     { id: 'finance.enter', scope: 'household', ...browser },
     { id: 'finance.read', scope: 'household', ...browser },
     { id: 'finance.full.read', scope: 'household', ...browser },
@@ -113,16 +129,52 @@ export function createFoundationActionCatalog() {
     { id: 'finance.payroll.upload', scope: 'household', ...browser },
     { id: 'finance.provider.read', scope: 'household', ...browser },
     { id: 'finance.refresh', scope: 'household', ...browser },
+    { id: 'grants.change', scope: 'household', authority: 'admin', ...browser },
     { id: 'admin.enter', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.invite.manage', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.sessions.manage', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.sessions.self', scope: 'person', relationship: 'subject', ...browser },
   ]);
+  // These actions describe entry views only. Setup mutations, invitation
+  // redemption and application data require their own operation checks.
+  const anonymousView = { scope: 'system', callerKinds: ['anonymous'], surfaces: ['browser'], proof: ['open'] };
+  const personalView = { ...browser, scope: 'person', relationship: 'subject' };
+  const sharedView = { scope: 'household', callerKinds: ['account', 'device'], surfaces: ['browser'], proof: ['session', 'device'] };
+  for (const [surfaceId, policy, operations] of [
+    ['redirect', anonymousView, ['/']],
+    ['setup-only', anonymousView, ['/setup']],
+    ['public', anonymousView, ['/invite/:token', '/call']],
+    ['unavailable', anonymousView, ['*']],
+    ['development-only', anonymousView, ['/dev/gaming/*', '/dev/game-presentation-harness',
+      '/dev/ds-gallery', '/dev/decoder-swatches', '/filter-poc']],
+    ['personal', personalView, ['/home', '/health', '/health/*', '/scan', '/notes', '/life/*', '/feed/*',
+      '/media', '/games/play/:system/:game']],
+    ['shared', sharedView, ['/office', '/office/*', '/school', '/school/*', '/school/teacher',
+      '/school/teacher/*', '/school/teacher-next', '/school/teacher-next/*', '/app/:appId', '/app/:appId/*',
+      '/tv', '/tv/*', '/media/channels/*', '/fitness/*', '/piano/*', '/screen/:screenId/*',
+      '/screens/:screenId/*', '/screen', '/screens', '/tablet/kid/:userId', '/party-games/host/:sessionId',
+      '/party-games/verify/:sessionId', 'screen-app:webcam', 'screen-app:videocall', 'screen-app:gratitude',
+      'screen-app:wrapup', 'screen-app:office_off', 'screen-app:keycode', 'screen-app:family-selector',
+      'screen-app:glympse', 'screen-app:websocket', 'screen-app:weekly-review', 'screen-app:party-games',
+      'screen-app:school', 'screen-app:controllers', 'screen-app:bank']],
+  ]) {
+    // In production both the fallback and dev wrappers render Blank.
+    const blank = ['development-only', 'unavailable'].includes(surfaceId);
+    const action = 'browser.' + surfaceId + (blank ? '.blank' : '.view');
+    catalog.registerAction({ id: action, ...policy });
+    const projectionId = action + '.entry';
+    catalog.registerProjection({ id: projectionId, action, audience: policy === sharedView ? 'room' : 'actor' });
+    for (const operation of operations) {
+      catalog.registerSurface({ surfaceId, channel: 'spa', operation, action, owner: 'browser', kind: 'data', projectionId });
+    }
+  }
   // Explicit browser entry inventory. New routes remain visible as unclassified
   // until their enclosing AuthGate and policy have been checked.
   for (const [surfaceId, action, operations] of [
     ['finance-household', 'finance.enter', ['/budget', '/finances']],
+    ['personal-settings', 'access.sessions.self', ['/settings/sessions']],
     ['admin', 'admin.enter', [
+      '/auto', '/auto/*',
       '/admin/*',
       '/admin/test/combobox',
       '/admin/content/lists/:type',
@@ -144,6 +196,7 @@ export function createFoundationActionCatalog() {
       '/admin/household/members',
       '/admin/household/members/:username',
       '/admin/household/sessions',
+      '/admin/household/access',
       '/admin/household/devices',
       '/admin/household/devices/:deviceId/console',
       '/admin/household/devices/:deviceId',
@@ -234,8 +287,11 @@ export function createFoundationActionCatalog() {
 
 export function foundationGrants() {
   return [
-    ...['owner', 'admin'].flatMap(role => ['admin.enter', 'access.invite.manage', 'access.sessions.manage'].map(action => ({
+    ...['owner', 'admin'].flatMap(role => ['admin.enter', 'access.invite.manage', 'access.sessions.manage', 'grants.change'].map(action => ({
       id: `foundation.${role}.${action}`, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: role },
+    }))),
+    ...personalActions.flatMap(action => ['owner', 'admin', 'member'].map(role => ({
+      id: `foundation.${role}.${action}`, action, scope: 'self', effect: 'allow', grantee: { kind: 'role', id: role },
     }))),
     ...['owner', 'admin', 'member'].map(role => ({
       id: `foundation.${role}.access.sessions.self`, action: 'access.sessions.self', scope: 'self', effect: 'allow',

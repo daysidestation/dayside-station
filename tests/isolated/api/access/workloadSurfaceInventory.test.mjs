@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { YamlJobDatastore } from '#adapters/scheduling/YamlJobDatastore.mjs';
 import { CompositeJobDatastore } from '#adapters/scheduling/CompositeJobDatastore.mjs';
-import { inspectInstalledCli, inspectRuntimeJobs } from '#composition/access/workloadSurfaceInventory.mjs';
+import { legacyCredentialHousehold } from '#composition/access/browserCutover.mjs';
+import { createJobDispatch, inspectInstalledCli, inspectRuntimeJobs } from '#composition/access/workloadSurfaceInventory.mjs';
 
 it('reads actual CLI dispatch keys without invoking any action including the installed health command', async () => {
   const report = await inspectInstalledCli();
@@ -49,4 +50,26 @@ it('distinguishes a missing YAML source from a configured empty schedule', async
   expect(store.loadedJobIds()).toEqual([]);
   yaml.clearCache();
   expect(store.loadedJobIds()).toBeNull();
+});
+
+
+it('leaves dispatch and scheduler state at their legacy defaults for an unbound legacy household', () => {
+  const legacyHousehold = legacyCredentialHousehold(['home']);
+  expect(createJobDispatch({ householdId: 'home', legacyHousehold, bindings: null })).toBeUndefined();
+});
+
+it.each([
+  { ids: ['home'], iam: { release_revision: 'pinned' } },
+  { ids: ['home'], iam: { households: { home: { sessions: 'scoped' } } } },
+  { ids: ['home'], iam: { households: { other: { sessions: 'scoped' } } } },
+  { ids: ['home', 'other'] },
+  { ids: ['home'], bindings: [] },
+  { ids: ['home'], bindings: 'invalid' },
+  { ids: ['other'] },
+])('requires a delegated job grant outside unbound legacy mode (%j)', async ({ ids, iam, bindings }) => {
+  const legacyHousehold = legacyCredentialHousehold(ids, iam);
+  const dispatch = createJobDispatch({ householdId: 'home', legacyHousehold, bindings });
+  expect(dispatch.stateKey('daily')).toMatch(/^dayside-[0-9a-f]{64}$/);
+  await expect(dispatch('daily', () => { throw Error('unexpected execution'); }))
+    .rejects.toThrow('Job binding unavailable');
 });

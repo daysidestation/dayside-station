@@ -119,6 +119,8 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
   const router = express.Router();
+  router.post('/activity', (req, res) => req.recordRoomActivity
+    ? req.recordRoomActivity('piano') : res.sendStatus(403));
   router.get('/display-config', (req, res) => {
     if (!req.screen && !req.user && !req.roles?.some(role => ['kiosk', 'sysadmin'].includes(role))) {
       return res.status(401).json({ error: 'Kiosk or signed-in user required' });

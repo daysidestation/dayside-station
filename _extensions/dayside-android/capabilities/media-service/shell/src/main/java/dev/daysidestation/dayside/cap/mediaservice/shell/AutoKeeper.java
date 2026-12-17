@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
@@ -48,7 +50,7 @@ final class AutoKeeper implements Player.Listener {
     AutoKeeper(Context context, Player player) {
         this.app = context.getApplicationContext();
         this.player = player;
-        this.prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this.prefs = app.getSharedPreferences(PREFS + MediaPartition.suffix(), Context.MODE_PRIVATE);
         this.meter = new ListenMeter(new ListenMeter.Store() {
             @Override public long heardMs(String key) { return prefs.getLong("ms." + key, 0); }
             @Override public void setHeardMs(String key, long ms) {

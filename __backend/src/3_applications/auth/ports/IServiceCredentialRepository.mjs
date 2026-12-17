@@ -61,7 +61,13 @@ export function normalizeServiceCredential(input) {
   )) {
     throw invalidCredential();
   }
+  const station = usages.includes('station');
+  const { stationKey = null, claimExpiresAt = null } = input;
+  if (station && (kind !== 'device' || usages.length !== 1 || owner || (!revoked && !(stationKey === null
+    ? isCredentialVersion(claimExpiresAt)
+    : claimExpiresAt === null && typeof stationKey === 'string' && stationKey.length === 124)))) throw invalidCredential();
   return Object.freeze({
+    ...(station && !revoked ? { stationKey, claimExpiresAt } : {}),
     householdId, credentialId, kind, id, version, revoked, verifierDigest,
     owner: owner === null ? null : Object.freeze({ ...owner }), bindingRevision,
     usages: Object.freeze([...usages]), grants: normalizeGrants(grants, kind, id),
@@ -83,7 +89,7 @@ export class IServiceCredentialRepository {
     throw new Error('IServiceCredentialRepository.read must be implemented');
   }
 
-  /** Advance credential version, or atomically update only its owner binding when explicitly allowed. */
+  /** Advance the credential version on every write, including owner changes. */
   async write(_record, _expectedVersion, _options = {}) {
     throw new Error('IServiceCredentialRepository.write must be implemented');
   }

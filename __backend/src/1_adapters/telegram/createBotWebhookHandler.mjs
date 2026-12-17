@@ -46,6 +46,24 @@ export function createBotWebhookHandler(config) {
 
   async function handle(req, res) {
     try {
+      if (config.sponsoredMeals) {
+        if (!config.secretToken || req.get('X-Telegram-Bot-Api-Secret-Token') !== config.secretToken) return res.sendStatus(403);
+        const { message, edited_message: edit, callback_query: callback } = req.body ?? {};
+        if ([message, edit, callback].filter(Boolean).length !== 1) return res.sendStatus(200);
+        const envelope = message ?? edit ?? callback.message;
+        const sender = callback ? callback.from : envelope?.from;
+        const validId = value => Number.isSafeInteger(value) && value > 0;
+        if (envelope?.chat?.type !== 'private' || sender?.is_bot || !validId(sender?.id)
+            || envelope.chat.id !== sender.id || !validId(envelope.message_id)) return res.sendStatus(200);
+        const subject = { botId: String(botId), senderId: String(sender.id), conversationId: String(envelope.chat.id) };
+        const route = config.mealRoute ? config.mealRoute(subject) : 'sponsored';
+        if (route !== 'legacy') {
+          if (route === 'sponsored' && typeof message?.text === 'string') {
+            await config.sponsoredMeals(subject, message.message_id, message.text.trim());
+          }
+          return res.sendStatus(200);
+        }
+      }
       // 1. Parse Telegram update
       const parsed = parser.parse(req.body);
       if (!parsed) {
@@ -89,6 +107,10 @@ export function createBotWebhookHandler(config) {
       // 7. Always return 200 to prevent Telegram retries
       res.sendStatus(200);
     } catch (error) {
+      if (config.sponsoredMeals) {
+        logger.error?.('nutribot.webhook.rejected');
+        return res.sendStatus(200);
+      }
       logger.error?.(`${botName}.webhook.error`, {
         error: error.message,
         stack: error.stack,

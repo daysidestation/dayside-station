@@ -257,6 +257,8 @@ export function createFitnessRouter(config) {
   } = config;
 
   const router = express.Router();
+  router.post('/activity', (req, res) => req.recordRoomActivity
+    ? req.recordRoomActivity('fitness') : res.sendStatus(403));
 
   router.get('/skyline-glider/courses', asyncHandler(async (req, res) => {
     if (!skylineGliderCourses) return res.status(503).json({ error: 'Skyline Glider courses unavailable' });
@@ -1403,7 +1405,7 @@ export function createFitnessRouter(config) {
    * Dispatches to the correct adapter based on payload shape.
    * Returns 200 immediately — enrichment is async.
    */
-  router.post('/provider/webhook', (req, res) => {
+  router.post('/provider/webhook', asyncHandler(async (req, res) => {
     logger.info?.('fitness.provider.webhook.received', {
       bodyKeys: Object.keys(req.body || {}),
       objectType: req.body?.object_type,
@@ -1411,13 +1413,14 @@ export function createFitnessRouter(config) {
       objectId: req.body?.object_id,
     });
 
-    const result = fitnessWebhookService.event({ payload: req.body });
+    const result = await fitnessWebhookService.event({ payload: req.body, sender: req });
+    if (result.kind === 'rejected') return res.sendStatus(403);
     if (result.kind === 'parse_failed') {
       return res.status(200).json({ ok: true, skipped: true, reason: 'parse-failed' });
     }
     if (result.kind === 'accepted') return res.status(200).json({ ok: true });
     return res.status(200).json({ ok: true, skipped: true, reason: 'unknown-provider' });
-  });
+  }));
 
   /**
    * GET /api/fitness/strava/health - Strava sync health: per-stage last

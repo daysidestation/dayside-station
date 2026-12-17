@@ -9,7 +9,7 @@ export function liveBrowserAccess({ policy, appRoutes = {}, logger }) {
     if (routePathWithin(path, '/auth/sessions')) return 'access.sessions.manage';
     if (req.method === 'POST' && path === '/auth/invite') return 'access.invite.manage';
     const app = resolveRouteApp(path, apps);
-    if (app === 'admin' || ['/admin', '/pressure-mats', '/home-assistant/admin'].some(prefix => routePathWithin(path, prefix))) return 'admin.enter';
+    if (app === 'admin' || ['/admin', '/pressure-mats', '/home-assistant/admin', '/automotive'].some(prefix => routePathWithin(path, prefix))) return 'admin.enter';
     if (app === 'finance' || routePathWithin(path, '/finance') || routePathWithin(path, '/cost')) return 'finance.enter';
     return null;
   }
@@ -35,7 +35,15 @@ export function liveBrowserAccess({ policy, appRoutes = {}, logger }) {
         req.browserAccess = { signedIn: Boolean(req.user?.sid), apps };
         return next();
       }
-      await policy.run({ action, user: req.user, householdId: req.householdId }, () => next());
+      await policy.run({ action, user: req.user, householdId: req.householdId }, () => {
+        if (action === 'finance.enter') {
+          if ([req.query.household, req.body?.household].some(id => id !== undefined && id !== req.householdId)) {
+            return res.status(403).json({ code: 'forbidden' });
+          }
+          req.financeHouseholdId = req.householdId;
+        }
+        return next();
+      });
     } catch (error) {
       if (res.headersSent) return next(error);
       const status = accessErrorStatus(error) ?? 503;

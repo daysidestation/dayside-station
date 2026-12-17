@@ -64,7 +64,7 @@ function answer(result) {
   return { op_id: result.opId, replayed: result.replayed === true, results: result.results ?? [] };
 }
 
-export function installSeriesCommandRoutes({ router, householdId, commands, logger }) {
+export function installSeriesCommandRoutes({ router, householdId, commands, logger, refuseCommand, refuseUndo }) {
   const active = () => Boolean(commands);
   const route = (fn) => handler(logger, async (req, res) => {
     const viewer = viewerFor(req, householdId, true);
@@ -100,7 +100,7 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     const removeDefaults = batch.some((command) => RECURRENCE.has(command?.type));
     const result = await use.apply.execute({ ...scope, opId, commands: batch, ...(removeDefaults ? { removeDefaults } : {}), meta });
     res.json(answer(result));
-  })(req, res) : next()));
+  })(req, res) : next()), refuseCommand);
 
   // An undo is the series' when its journal knows the op; otherwise it falls through (and is refused).
   const seriesOp = async (req) => active() && (typeof commands.knowsOp !== 'function' || await commands.knowsOp(req.params.opId));
@@ -112,7 +112,7 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
       return next(error);
     }
     return mine ? route(undoRoute)(req, res) : next();
-  });
+  }, refuseUndo);
   async function undoRoute({ req, res, scope, use, viewer }) {
     bodyFields(req.body ?? {}, ['op_id']);
     const opId = opIdOf(req.params.opId);

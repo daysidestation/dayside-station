@@ -708,10 +708,12 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
      */
     @android.annotation.SuppressLint({ "RestrictedApi", "SetJavaScriptEnabled" })
     private void buildWebView() {
-        WebView.setWebContentsDebuggingEnabled(bool("webview.debugging"));
-        origins = OriginPolicy.fromSettings(str("webview.bridgeOrigins"), startUrl());
-        // The phone lists the origins its links may open; they may be navigated to as well.
-        navigation = NavigationPolicy.of(startUrl(), str("webview.allowedOrigins"), foreign("links.origins"));
+        String station = core.shell() == null ? "" : core.shell().stationOrigin();
+        WebView.setWebContentsDebuggingEnabled(station.isEmpty() && bool("webview.debugging"));
+        origins = station.isEmpty() ? OriginPolicy.fromSettings(str("webview.bridgeOrigins"), startUrl())
+                : OriginPolicy.fromSettings(station, station);
+        navigation = station.isEmpty() ? NavigationPolicy.of(startUrl(), str("webview.allowedOrigins"), foreign("links.origins"))
+                : NavigationPolicy.of(station);
         web = new WebView(activity);
         installPhoneShortcutListener(web);
         WebSettings s = web.getSettings();
@@ -1055,6 +1057,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     private CompletableFuture<LoadTracker.Result> load(String url) { return load(url, loads.newLoadId()); }
 
     private CompletableFuture<LoadTracker.Result> load(String url, String loadId) {
+        if (!navigation.allows(url)) return CompletableFuture.completedFuture(
+                loads.refused(url, loadId, "origin_not_allowed", System.currentTimeMillis()));
         cancelRetry();
         intendedUrl = url;
         errorPage = false;
@@ -1690,7 +1694,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
      */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private boolean renderWeb() {
-        if (overlayUrl.isEmpty()) { removeOverlayWeb(); return false; }
+        if (!navigation.allows(overlayUrl)) { removeOverlayWeb(); return false; }
         boolean same = overlayWeb != null && overlayUrl.equals(overlayWebUrl)
                 && (overlayGravity == null ? overlayWebGravity == null : overlayGravity.equals(overlayWebGravity));
         if (same && (overlayWebOverApps || overlayWeb.getParent() == root)) return true;
@@ -1740,9 +1744,11 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     }
 
     private final class OverlayClient extends WebViewClient {
+        @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            if (!navigation.allows(url)) view.stopLoading();
+        }
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            String scheme = request.getUrl().getScheme();
-            return !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+            return !navigation.allows(request.getUrl().toString());
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -1778,7 +1784,9 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
      */
     private void requireHttp(String url) {
         if (url == null || OriginPolicy.originOf(url) == null) throw new IllegalArgumentException("url must be an http or https URL");
-        NavigationPolicy allowed = NavigationPolicy.of(startUrl(), str("webview.allowedOrigins"), foreign("links.origins"));
+        String station = core.shell() == null ? "" : core.shell().stationOrigin();
+        NavigationPolicy allowed = station.isEmpty() ? NavigationPolicy.of(startUrl(), str("webview.allowedOrigins"), foreign("links.origins"))
+                : NavigationPolicy.of(station);
         if (!allowed.allows(url)) {
             throw new IllegalArgumentException("origin_not_allowed: the kiosk loads only its start URL's origin and webview.allowedOrigins");
         }

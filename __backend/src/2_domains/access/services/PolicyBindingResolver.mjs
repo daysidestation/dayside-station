@@ -1,7 +1,7 @@
 import { isAccessIdentifier } from '../value-objects/Membership.mjs';
 import { isResourceId } from '../value-objects/ResourceRef.mjs';
 
-const targetRank = { system: 0, household: 1, room: 2, device: 3, role: 4, age: 4, guestKind: 4, person: 5 };
+const targetRank = { system: 0, household: 1, room: 2, device: 3, group: 4, role: 4, age: 4, guestKind: 4, person: 5 };
 const ambientTargets = new Set(['system', 'household']);
 const ageClasses = new Set(['adult', 'teen', 'child', 'unknown']);
 const guestKinds = new Set(['named', 'unnamed']);
@@ -16,6 +16,7 @@ const fieldError = (field, code = 'invalid_binding', details = {}) => ({ field, 
 
 function matchesAudience(target, participant) {
   switch (target.kind) {
+    case 'group': return participant.groups?.includes(target.id) === true;
     case 'role': return participant.roles?.includes(target.id) === true;
     case 'age': return participant.ageClass === target.id;
     case 'guestKind': return participant.guestKind === target.id;
@@ -61,7 +62,7 @@ function validateBinding(row, field, householdId, catalog, seen) {
   seen.add(row.id);
   if (!isAccessIdentifier(row.action) || (catalog && !catalog.action?.(row.action))) errors.push(fieldError(field + '.action'));
   const target = row.target;
-  if (!validTarget(target, householdId) || (catalog && ['room', 'device', 'role', 'person'].includes(target.kind)
+  if (!validTarget(target, householdId) || (catalog && ['room', 'device', 'group', 'role', 'person'].includes(target.kind)
       && !catalog.target?.(target))) errors.push(fieldError(field + '.target'));
   if (Object.hasOwn(row, 'resource')) {
     const valid = only(row.resource, ['type', 'id']) && isAccessIdentifier(row.resource.type)

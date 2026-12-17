@@ -26,6 +26,8 @@ public final class FakeShell implements ShellServices {
     @Override public String deviceId() { return "test"; }
     @Override public int shellVersionCode() { return 7; }
     @Override public String controlToken() { return TOKEN; }
+    @Override public boolean acceptsControl(String token, boolean recovery) { return TOKEN.equals(token); }
+    @Override public void watchControl(String token, Runnable abort) { }
     @Override public File payloadDir() { return dir; }
     @Override public Object component(String name) { return components.get(name); }
     @Override public void updateNotification(String text) { }

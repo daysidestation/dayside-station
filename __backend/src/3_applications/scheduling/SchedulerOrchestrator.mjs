@@ -33,6 +33,7 @@ export class SchedulerOrchestrator {
     mediaExecutor = null,
     newsReporterExecutor = null,
     schoolExecutor = null,
+    stateKey = id => id,
     runInJobContext = null,
     logger = null,
     clock = () => new Date()
@@ -60,6 +61,7 @@ export class SchedulerOrchestrator {
     this.runningJobs = new Map();
     // Composition supplies this to run each job's work under a `job:<id>`
     // context (the AI usage ledger's origin). Identity when absent.
+    this.stateKey = stateKey;
     this.runInJobContext = typeof runInJobContext === 'function' ? runInJobContext : (_jobId, work) => work();
   }
 
@@ -83,7 +85,7 @@ export class SchedulerOrchestrator {
 
     return jobs.map(job => ({
       job,
-      state: states.get(job.id) || new JobState({ jobId: job.id })
+      state: states.get(this.stateKey(job.id)) || new JobState({ jobId: job.id })
     }));
   }
 
@@ -100,7 +102,7 @@ export class SchedulerOrchestrator {
       if (!state.nextRun) {
         const nextRun = this.schedulerService.computeNextRun(job, now);
         state.nextRun = this.timestampCodec.format(nextRun);
-        await this.stateStore.saveState(job.id, state);
+        await this.stateStore.saveState(this.stateKey(job.id), state);
       }
     }
   }
@@ -158,7 +160,7 @@ export class SchedulerOrchestrator {
     execution.start(timestamp);
 
     try {
-      await this.runInJobContext(job.id, () => this.#dispatch(job, executionId, execution));
+      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt));
     } catch (err) {
       // Only the scheduler's own deadline (#runWithinDeadline) is a timeout; a
       // provider error that mentions 'timeout' is an ordinary failure.
@@ -178,7 +180,11 @@ export class SchedulerOrchestrator {
    * Hand a job to the executor that owns it (or the legacy module import) and
    * mark the execution succeeded. Errors propagate to executeJob.
    */
-  async #dispatch(job, executionId, execution) {
+  async #dispatch(job, executionId, execution, receipt) {
+    if (receipt && (!receipt.personId || receipt.personId === 'default' ||
+        (job.options?.username !== undefined && job.options.username !== receipt.personId))) {
+      throw new Error('Scheduled job owner mismatch');
+    }
     // Check newsreporter executor FIRST. Reporter jobs have no `module`, so if
     // they fell through to the legacy dynamic-import branch they would throw
     // INVALID_MODULE.
@@ -187,7 +193,8 @@ export class SchedulerOrchestrator {
 
       execution.succeed(this.#stamp());
     } else if (this.harvesterExecutor?.canHandle(job.id)) {
-      await this.#runWithinDeadline(this.harvesterExecutor.execute(job.id, job.options || {}, { executionId }), job);
+      const options = receipt ? { ...job.options, username: receipt.personId } : job.options || {};
+      await this.#runWithinDeadline(this.harvesterExecutor.execute(job.id, options, { executionId }), job);
 
       execution.succeed(this.#stamp());
     } else if (this.applicationExecutor?.canHandle(job.id)) {
@@ -279,7 +286,7 @@ export class SchedulerOrchestrator {
 
     // Update state
     state.updateAfterExecution(execution, this.timestampCodec.format(nextRun));
-    await this.stateStore.saveState(job.id, state);
+    await this.stateStore.saveState(this.stateKey(job.id), state);
 
     return execution;
   }
@@ -327,7 +334,7 @@ export class SchedulerOrchestrator {
     }
 
     const states = await this.stateStore.loadStates();
-    const state = states.get(jobId) || new JobState({ jobId });
+    const state = states.get(this.stateKey(jobId)) || new JobState({ jobId });
 
     const execution = await this.runJob(job, state, true, now);
     return { execution, executionId: execution.executionId };
@@ -349,7 +356,7 @@ export class SchedulerOrchestrator {
       // Preserve the legacy bucket endpoint's fallback exactly. runJob expects
       // a JobState, so a missing stored state is surfaced and logged by the
       // delivery adapter after its acknowledgement has already been sent.
-      const state = states.get(job.id) || { jobId: job.id };
+      const state = states.get(this.stateKey(job.id)) || { jobId: job.id };
       executions.push(await this.runJob(job, state, true, now));
     }
     return executions;

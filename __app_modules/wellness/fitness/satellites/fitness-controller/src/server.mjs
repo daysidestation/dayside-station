@@ -1,7 +1,7 @@
 import express from 'express';
 import WebSocket from 'ws';
 import { spawn } from 'child_process';
-import { randomUUID } from 'crypto';
+import { randomUUID, sign } from 'crypto';
 import { unlink } from 'fs/promises';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
@@ -348,7 +348,19 @@ async function handleWebSocketMessage(data) {
         const result = arb.value;
         if (result.matched && result.uuid) {
           const userId = result.username;
-          sendUnlockResult({ requestId, matched: true, userId, uuid: result.uuid });
+          // Only physical scans may attest an arcade approval. The private
+          // Ed25519 key stays on the controller and is never sent over the bus.
+          let signature;
+          if (lockName === 'arcade' && typeof message.challenge === 'string' && process.env.ARCADE_READER_KEY_FILE) {
+            const payload = JSON.stringify(['arcade.exception.v1', message.challenge, requestId,
+              candidateUuids, result.uuid, userId]);
+            try {
+              signature = sign(null, Buffer.from(payload), readFileSync(process.env.ARCADE_READER_KEY_FILE)).toString('base64');
+            } catch {
+              console.warn('Arcade reader signing unavailable');
+            }
+          }
+          sendUnlockResult({ requestId, matched: true, userId, uuid: result.uuid, signature });
           console.log(`🔐 Unlock result sent (hardware match, user=${userId}, uuid=${result.uuid}) for requestId=${requestId}`);
         } else {
           const reason = result.reason || 'no-match';

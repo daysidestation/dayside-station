@@ -20,6 +20,11 @@ import { prefetchScreenConfig, screenIdFromPath } from './composition/screens/sc
 // Every route is its own chunk: a page downloads the app it shows, not all
 // of them (the single bundle had grown past 11 MB). A long-lived tab whose
 // chunk hashes rotate under it on a deploy is recovered by chunkReload.js.
+const developmentRoute = element => import.meta.env.DEV ? element : <Blank />;
+const PersonalSessions = React.lazy(async () => {
+  const { default: Sessions, SessionRevocationProvider } = await import('./modules/Admin/Household/SessionsIndex.jsx');
+  return { default: () => <SessionRevocationProvider><Sessions /></SessionRevocationProvider> };
+});
 const loadHomeApp = () => import("../../__app_modules/household/home/browser/kiosk.mjs");
 const HomeApp = React.lazy(loadHomeApp);
 const loadFinanceApp = () => import("../../__app_modules/money/finance/browser/kiosk.mjs");
@@ -205,13 +210,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <Routes>
         <Route element={<BrowserAppViewport />}>
           <Route path="/" element={<Navigate to="/admin" replace />} />
-          <Route path="/admin/*" element={<AdminApp />} />
+          <Route path="/admin/*" element={<AuthGate app="admin"><AdminApp /></AuthGate>} />
+          <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><PersonalSessions /></AuthGate>} />
           <Route path="/home" element={<PhoneServiceAuth><HomeApp /></PhoneServiceAuth>} />
           <Route path="/health" element={<PhoneServiceAuth><HealthApp /></PhoneServiceAuth>} />
           <Route path="/health/*" element={<PhoneServiceAuth><HealthApp /></PhoneServiceAuth>} />
           <Route path="/scan" element={<PhoneServiceAuth><PhoneScanPage /></PhoneServiceAuth>} />
-          <Route path="/auto" element={<AutoApp />} />
-          <Route path="/auto/*" element={<AutoApp />} />
+          <Route path="/auto" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><AutoApp /></AuthGate>} />
+          <Route path="/auto/*" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><AutoApp /></AuthGate>} />
           <Route path="/notes" element={<PhoneServiceAuth><NotesApp /></PhoneServiceAuth>} />
           <Route path="/life/*" element={<PhoneServiceAuth><LifeApp /></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<FeedApp />} />
@@ -244,10 +250,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             the server will not admit it (EmulatorAccessPolicy). */}
         <Route path="/games/play/:system/:game" element={<PhoneServiceAuth><GamePage /></PhoneServiceAuth>} />
         <Route path="/piano/*" element={<PianoApp />} />
-        <Route path="/dev/gaming/*" element={<React.Suspense fallback={null}><GamingApp /></React.Suspense>} />
-        <Route path="/dev/game-presentation-harness" element={<React.Suspense fallback={null}><GamePresentationHarness /></React.Suspense>} />
-        <Route path="/dev/ds-gallery" element={<React.Suspense fallback={null}><DsGallery /></React.Suspense>} />
-        <Route path="/dev/decoder-swatches" element={<React.Suspense fallback={null}><DecoderSwatches /></React.Suspense>} />
+        <Route path="/dev/gaming/*" element={developmentRoute(<React.Suspense fallback={null}><GamingApp /></React.Suspense>)} />
+        <Route path="/dev/game-presentation-harness" element={developmentRoute(<React.Suspense fallback={null}><GamePresentationHarness /></React.Suspense>)} />
+        <Route path="/dev/ds-gallery" element={developmentRoute(<React.Suspense fallback={null}><DsGallery /></React.Suspense>)} />
+        <Route path="/dev/decoder-swatches" element={developmentRoute(<React.Suspense fallback={null}><DecoderSwatches /></React.Suspense>)} />
         {["/screen/:screenId/*", "/screens/:screenId/*", "/screen", "/screens"].map(p => <Route key={p} path={p} element={<WebSocketProvider><ScreenRenderer /></WebSocketProvider>} />)}
         {/* Host companion talks to the singleton wsService directly (auto-connects on
             first subscription) — no WebSocketProvider needed. Commands go out via HTTP. */}
@@ -257,7 +263,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/party-games/verify/:sessionId" element={<PartyGamesVerifier />} />
         <Route path="/setup" element={<SetupWizard onComplete={() => window.location.href = '/'} />} />
         <Route path="/invite/:token" element={<InviteAccept />} />
-        <Route path="/filter-poc" element={<FilterPoc />} />
+        <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
         {/* Deliberately ungated. Home Line is a tin can: no user provisioning,
             no sign-in, no identification. It is reachable only from the house
             network or over the VPN, and that is the access boundary. Whoever

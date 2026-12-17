@@ -21,6 +21,42 @@ Exit code 2 means the preview found blockers. Exit code 1 means the request fail
 
 The acceptance record uses schema `household-access-acceptance/v1`. Each decision includes a choice and revision. Record the browser owner and surface rehearsal outcomes against the installed source digest. When the owner requires a second factor, the matching `factor-admin` or `factor-finance` rehearsal also needs the owner person ID, current factor revision, origin map and timestamp in milliseconds. Rehearse again after a build, factor or mapping change. This implementation expires factor evidence after seven days.
 
+## F6 installed acceptance
+
+### Reproduce the synthetic preflight
+
+On a disposable Linux host with Node 24, project dependencies, Playwright Chromium, OpenSSL, Python 3 and libseccomp.so.2, reserve loopback ports 23113 through 23116. Run from the repository root without a local `.env` file. Include the release’s built `frontend/dist` to exercise static mounting.
+
+```sh
+node scripts/access/rehearse-installed.mjs
+```
+
+The harness creates and removes a private starter installation with two adult owners who have matching display names. It restricts server listeners to loopback, denies outbound connections and submits real operator commands and anonymous Chromium requests. It compares data snapshots, probes recovery and rollback, then restarts the server to recheck the owner and policy revision. The JSON includes separate fixture results for meal capture, visiting child credit, shared TV and piano, offline recovery, revoked delivery and policy rollback.
+
+Expect exit 2 on this fresh installation. It has no seven-day observation history or verified release. Exit 1 means the harness failed to finish. Check `unverified` before interpreting any fixture results. HTTP 503 means the installed handler could not be exercised. This command cannot publish a baseline or retire the bridge.
+
+### Check an installed build
+
+Use the running image and the same external configuration for every command. Set `SINCE` and `UNTIL` to the complete seven-day UTC observation window. Keep raw captures in a private scratch directory outside synced storage. Run each step separately and retain its exit code.
+
+```sh
+umask 077
+BUILD=$(node tools/cli/iam-rollout.mjs build)
+node tools/cli/identity-access.cli.mjs surface-inventory > "$PRIVATE/mounted.json"
+node scripts/access/check-surface-coverage.mjs --inventory "$PRIVATE/mounted.json" --source-check > "$PRIVATE/coverage.json"
+node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" > "$PRIVATE/release.json"
+```
+
+Stop promotion unless both the coverage check and release inventory exit zero. Record their actual results in each household’s private acceptance record under `rehearsals.release-inventory`. Use `sourceCheckExitCode` for coverage, `exitCode` for inventory, `build` for the running image digest and `sourceDigest` for the baked source digest from preview. Mark `passed` true only after both succeed on that build. A missing source digest blocks activation.
+
+Repeat the following read-only check even when promotion is blocked. It returns redacted inventory selectors and one preview per household and surface. Missing observations count as opaque. Exit 2 means at least one gate remains closed. Set `DAYSIDE_DATA_PATH` to the absolute path of the quiescent rehearsal data tree. The check compares content and filesystem metadata before and after each preview. The `previewWrites` count measures changed entries, including directory changes. It cannot detect external effects. An unreadable snapshot or symlink produces a null count and blocks readiness.
+
+```sh
+node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" --household default,east --surface admin,finance-household
+```
+
+Before retiring the bridge, compare both evaluators on the same synthetic workload under load. Capture one Telegram meal twice and verify one personal record. Confirm the shared TV opens without adult login, the visiting child receives only the agreed activity credit and the idle piano refreshes. Revoke the station and subscriptions and check queued and retained deliveries. Exercise sole-owner recovery with independent offline proof. Record denied effects and protected reads, the on/off/on results, restart persistence and release digest. A refusal before an operation reaches its handler leaves the positive case unverified.
+
 ## Controlled activation and rollback
 
 Only after installed acceptance and authorization, use the preview's current revision and source digest with the same household and surface. Recheck the intended adult, an unauthorized caller and a different household after restart. Inspect the backing data and downstream effects. Keep claims, cookies, keys and authenticator secrets out of the evidence.

@@ -23,7 +23,7 @@ export class PianoBridgeLeaseAdapter {
     this.#baseUrl = bridgeUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
     this.#fetchImpl = fetchImpl;
     this.#timeoutMs = timeoutMs;
-    this.#headers = { ...headers };
+    this.#headers = headers;
   }
 
   async take(owner, ttlMs, rung) {
@@ -47,7 +47,7 @@ export class PianoBridgeLeaseAdapter {
   async read() {
     try {
       const res = await this.#fetchImpl(`${this.#baseUrl}/doctor`, {
-        method: 'GET', headers: this.#headers, signal: AbortSignal.timeout(this.#timeoutMs),
+        redirect: 'error', method: 'GET', headers: { ...this.#headers }, signal: AbortSignal.timeout(this.#timeoutMs),
       });
       if (!res?.ok) return { supported: null, lease: null };
       const body = await res.json();
@@ -61,7 +61,7 @@ export class PianoBridgeLeaseAdapter {
   async #post(path) {
     try {
       const res = await this.#fetchImpl(`${this.#baseUrl}${path}`, {
-        method: 'POST', headers: this.#headers, signal: AbortSignal.timeout(this.#timeoutMs),
+        redirect: 'error', method: 'POST', headers: { ...this.#headers }, signal: AbortSignal.timeout(this.#timeoutMs),
       });
       const body = await res.json().catch(() => ({}));
       return { ok: !!res?.ok, status: res?.status, body, error: res?.ok ? null : `HTTP ${res?.status ?? 'error'}` };

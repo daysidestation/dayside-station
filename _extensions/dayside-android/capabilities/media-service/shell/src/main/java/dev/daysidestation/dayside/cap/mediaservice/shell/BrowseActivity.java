@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.api.MediaPartition;
 import dev.daysidestation.dayside.shellkit.OptionChip;
 
 import dev.daysidestation.dayside.shellkit.ShowContext;
@@ -555,7 +556,7 @@ public final class BrowseActivity extends Activity {
     private String keepState() {
         if (!detail() || parent == null) return "";
         String cid = contentIdOf(parent);
-        JSONObject k = KeepLabels.holding(dev.daysidestation.dayside.shellkit.KeptIndex.read(getFilesDir()), cid);
+        JSONObject k = KeepLabels.holding(dev.daysidestation.dayside.shellkit.KeptIndex.read(MediaPartition.files(getFilesDir())), cid);
         return (k == null ? "-" : k.optString("state") + "|" + k.optBoolean("auto")) + "|" + KeepLabels.collectionLine(this, cid);
     }
 
@@ -4739,7 +4740,7 @@ public final class BrowseActivity extends Activity {
                 return b;
             }
             case KEEP: {
-                JSONObject k = KeepLabels.holding(dev.daysidestation.dayside.shellkit.KeptIndex.read(getFilesDir()), contentIdOf(parent));
+                JSONObject k = KeepLabels.holding(dev.daysidestation.dayside.shellkit.KeptIndex.read(MediaPartition.files(getFilesDir())), contentIdOf(parent));
                 boolean ready = k != null && dev.daysidestation.dayside.shellkit.KeptIndex.ready(k);
                 ImageButton b = iconButton(k == null ? R.drawable.dayside_np_download : ready ? R.drawable.dayside_np_kept : R.drawable.dayside_np_downloading,
                         k == null ? "Keep on this phone" : dev.daysidestation.dayside.shellkit.KeptIndex.describeNow(k));

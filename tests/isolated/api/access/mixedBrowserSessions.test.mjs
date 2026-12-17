@@ -78,6 +78,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     .set('Host', host).set('Origin', 'https://' + host).set('Cookie', cookie).send(body);
   const get = (path, cookie, host = 'home.example') => request(app).get('/api/v1/' + path).set('Host', host).set('Cookie', cookie);
   const cookie = res => res.headers['set-cookie'][0].split(';')[0];
+  await post('setup', credentials).expect(403);
   await get('admin/private', '', 'legacy.example').expect(401);
   await get('identity', '', 'legacy.example').set('unmapped', '1').expect(404);
   const legacy = cookie(await post('token', credentials, '', 'legacy.example').expect(200));
@@ -106,7 +107,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     return strong;
   }
   const strong = await enrollAndStepUp(claim, weak);
-  expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin']);
+  expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin', 'settings']);
   await get('admin/private', strong).expect(200, { person: 'sam' });
   await get('admin/private', weak).expect(401);
   await get('admin/private', strong, 'legacy.example').expect(401);
@@ -115,14 +116,22 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
 
   const target = { householdId: 'home', personId: 'sam' };
   const authority = createInstalledOperator({
-    options: { verifyOperator: key => key === 'private' ? { keyVersion: 1 } : null, rotateOperator() {} },
+    options: { primaryHousehold: () => 'home', verifyRecovery: key => key === 'offline', consumeRecovery() {}, notifyRecovery() {},
+      verifyOperator: key => key === 'private' ? { keyVersion: 1 } : null, rotateOperator() {} },
     dataService, scopedAuth,
   });
   const operator = express().use(createOperatorRouter({ authority, extractProof: req => req.get('X-Dayside-Operator-Key') }));
   await request(app).post('/recover-factor').send(target).expect(404);
   await request(operator).post('/recover-factor').send(target).expect(401);
   await get('admin/private', strong).expect(200);
-  const recovery = await request(operator).post('/recover-factor').set('X-Dayside-Operator-Key', 'private')
+  dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
+    homes: [{ householdId: 'home', primary: true, personIds: ['sam'] }] });
+  const bootstrap = () => request(operator).post('/bootstrap-installation-owner').set('X-Dayside-Operator-Key', 'private').send(target);
+  await request(operator).post('/bootstrap-installation-owner').send(target).expect(401);
+  await bootstrap().expect(200);
+  await bootstrap().expect(403);
+  expect(scopedAuth.delegation.snapshot().installationOwner).toEqual({ personId: 'sam', accountId: 'adult' });
+  const recovery = await request(operator).post('/recover-factor').set('X-Dayside-Operator-Key', 'private').set('X-Dayside-Recovery-Key', 'offline')
     .send(target).expect(200);
   await get('admin/private', strong).expect(401);
 

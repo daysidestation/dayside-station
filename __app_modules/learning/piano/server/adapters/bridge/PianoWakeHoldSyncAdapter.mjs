@@ -20,7 +20,7 @@ export class PianoWakeHoldSyncAdapter {
     if (!deviceId) throw new Error('PianoWakeHoldSyncAdapter requires deviceId');
     if (typeof overrides?.get !== 'function') throw new Error('PianoWakeHoldSyncAdapter requires overrides');
     this.#baseUrl = baseUrl.replace(/\/+$/, '');
-    this.#headers = { ...headers };
+    this.#headers = headers;
     this.#deviceId = deviceId;
     this.#overrides = overrides;
     this.#now = now;
@@ -47,7 +47,7 @@ export class PianoWakeHoldSyncAdapter {
     if (!this.#pending) return { checked: false };
     this.#pending = false;
     try {
-      const read = await this.#fetchImpl(`${this.#baseUrl}/settings`, { method: 'GET', headers: this.#headers, signal: AbortSignal.timeout(this.#timeoutMs) });
+      const read = await this.#fetchImpl(`${this.#baseUrl}/settings`, { redirect: 'error', method: 'GET', headers: { ...this.#headers }, signal: AbortSignal.timeout(this.#timeoutMs) });
       if (!read?.ok) return this.#failed(`read HTTP ${read?.status ?? 'error'}`);
       const response = await read.json();
       const has = response?.settings?.find((s) => s.key === SETTING)?.value;
@@ -70,7 +70,7 @@ export class PianoWakeHoldSyncAdapter {
         return { checked: true, wrote: null };
       }
       const write = await this.#fetchImpl(`${this.#baseUrl}/settings`, {
-        method: 'POST',
+        redirect: 'error', method: 'POST',
         headers: { ...this.#headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: SETTING, value: want }),
         signal: AbortSignal.timeout(this.#timeoutMs),

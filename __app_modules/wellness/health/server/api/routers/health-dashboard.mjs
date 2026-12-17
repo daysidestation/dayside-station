@@ -26,6 +26,13 @@ const INTERNAL_ERROR_STATUS = 500;
  */
 export function createHealthDashboardRouter(config = {}) {
   const router = express.Router();
+  router.param('userId', (req, res, next, value) => {
+    if (req.personal) {
+      if (![req.personal.personId, req.personal.storageKey].includes(value)) return res.sendStatus(403);
+      req.params.userId = req.personal.storageKey;
+    }
+    next();
+  });
   const { dashboardService } = config;
 
   if (!dashboardService

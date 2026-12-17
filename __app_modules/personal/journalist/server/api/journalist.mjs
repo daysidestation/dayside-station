@@ -50,6 +50,10 @@ export function createJournalistRouter(journalistApi, options = {}) {
     logger.warn?.('journalist.webhook.disabled', { reason: 'No webhookHandler configured' });
   }
 
+  // These legacy jobs address chats directly, without a verified person binding.
+  router.use(['/morning', '/trigger'], (req, res, next) =>
+    req.personal ? res.sendStatus(403) : next());
+
   // Journal export endpoint
   router.get('/journal', asyncHandler(journalistJournalHandler(journalistApi)));
 

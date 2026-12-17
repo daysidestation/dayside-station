@@ -70,7 +70,7 @@ describe('sensitive human operations', () => {
     expect(read).not.toHaveBeenCalled();
     expect(sessionStore.resolve).toHaveBeenCalledWith({ sid: 'sid', accountId: 'acct', householdId: 'a' });
     for (const authMethod of ['passkey', 'password-totp']) {
-      sessionStore.resolve.mockReturnValue({ authMethod, factorRevision: 3 });
+      sessionStore.resolve.mockReturnValue({ authMethod, factorRevision: 3, proofAt: 1 });
       await get().expect(200);
     }
     sessionStore.resolve.mockReturnValue(null);
@@ -114,8 +114,8 @@ describe('sensitive human operations', () => {
     await request(active.installed).get('/config/household').expect(403);
     expect(active.read).not.toHaveBeenCalled();
   });
-  it('preserves password access before adoption', async () => {
-    await mounted('admin.enter', { required: false }).get().expect(200);
+  it('requires MFA even before adoption', async () => {
+    await mounted('admin.enter', { required: false }).get().expect(403);
   });
 });
 
@@ -132,24 +132,37 @@ it('allows only the operator to replace an adult factor and invalidates sessions
   const sessionStore = open();
   const rows = ['a', 'b'].map(householdId => sessionStore.create({ username: 'adult', householdId, accountId: 'acct' }));
   const issueClaim = vi.fn(async () => ({ claim: 'temporary', expiresAt: 100 }));
-  const rotateOperator = vi.fn();
+  const rotateOperator = vi.fn(), consumeRecovery = vi.fn(), notifyRecovery = vi.fn();
+  const sendRecoveryAlert = vi.fn(() => new Promise(() => {}));
   const authority = createInstalledOperator({
-    options: { verifyOperator: key => key === 'private' ? { keyVersion: 1 } : null, rotateOperator },
+    options: { verifyRecovery: key => key === 'offline', consumeRecovery, notifyRecovery, sendRecoveryAlert, primaryHousehold: () => 'a',
+      verifyOperator: key => key === 'private' ? { keyVersion: 1 } : null, rotateOperator },
     dataService,
     scopedAuth: { accountFactors: { issueClaim }, sessionStore,
+      delegation: { snapshot: () => ({ installationOwner: { personId: 'owner', accountId: 'acct' } }) },
       routes: { enabledFor: () => true }, eligibilityConflicts: () => false,
-      directory: { member: (householdId, personId) => personId === 'owner' &&
-        ({ active: true, ageClass: 'adult', householdId, accountId: 'acct', personId }) } },
+      directory: { snapshot: () => ({ members: [{ personId: 'owner' }, { personId: 'successor' }] }),
+        member: (householdId, personId) => personId !== 'other' &&
+        ({ active: true, ageClass: 'adult', householdId, accountId: 'acct', personId, storageKey: personId,
+          roles: [personId === 'successor' ? 'owner' : personId] }) } },
   });
   const app = express().use(createOperatorRouter({ authority, extractProof: req => req.get('X-Dayside-Operator-Key') }));
   const target = { householdId: 'a', personId: 'owner' };
-  const post = () => request(app).post('/recover-factor').set('X-Dayside-Operator-Key', 'private');
+  const post = () => request(app).post('/recover-factor').set('X-Dayside-Operator-Key', 'private').set('X-Dayside-Recovery-Key', 'offline');
   await request(app).post('/recover-factor').send(target).expect(401);
   await post().send({ ...target, accountId: 'forged' }).expect(422);
   await post().send({ ...target, personId: 'other' }).expect(403);
+  for (const personId of ['member', 'admin', 'successor']) await post().send({ ...target, personId }).expect(403);
+  await post().send({ ...target, householdId: 'b' }).expect(403);
+  expect(consumeRecovery).not.toHaveBeenCalled();
+  expect(notifyRecovery).not.toHaveBeenCalled();
+  expect(rotateOperator).not.toHaveBeenCalled();
   expect(issueClaim).not.toHaveBeenCalled();
   await post().send(target).expect(200, { claim: 'temporary', expiresAt: 100 });
   expect(issueClaim).toHaveBeenCalledWith({ householdId: 'a', accountId: 'acct', recover: true });
   expect(rotateOperator).toHaveBeenCalledOnce();
+  expect(sendRecoveryAlert).toHaveBeenCalledWith('owner');
+  expect(sendRecoveryAlert).not.toHaveBeenCalledWith('successor');
+  await post().send({ ...target, personId: 'installation-admin' }).expect(200);
   for (const { id, householdId, accountId } of rows) expect(open().resolve({ sid: id, householdId, accountId })).toBeNull();
 });

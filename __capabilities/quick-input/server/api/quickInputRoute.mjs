@@ -246,7 +246,7 @@ export function quickInputRoute(endpoint, options = {}) {
       }
     }
 
-    const username = session ? req.user.sub : typeof req.query.user === 'string' ? req.query.user.trim() : '';
+    const username = session ? (req.personal?.storageKey ?? req.user.sub) : typeof req.query.user === 'string' ? req.query.user.trim() : '';
     if (!username) return refuse(req, res, 400, 'user_required');
     req.quickInput = { username };
 
