@@ -556,6 +556,15 @@ public class NowPlayingActivity extends Activity {
     private boolean padAuto;
     /** The last render's bare deck, for DeviceSurface.autoFace (a change of bareness only). */
     private boolean wasBare;
+    /**
+     * The D-pad as a drawer (owner, 2026-12-16): up by default; a swipe down tucks it into a handle at the foot
+     * of the page (a screen with nothing on it gives the room to its start panel; with something playing, the
+     * player's controls come back), and a swipe up on the handle, or a tap, brings it up again.
+     */
+    private boolean padTucked;
+    private LinearLayout padHandle;
+    private float drawerY, drawerX;
+    private boolean drawerArmed, drawerDragging, drawerFromHandle;
     /** D-pad and rail presses: one at a time, in order, apart from the player's reads and commands. */
     private ExecutorService padIo;
     /** The power button: home may take a minute to confirm a TV is on, and the pad must not wait behind it. */
@@ -950,8 +959,136 @@ public class NowPlayingActivity extends Activity {
         boolean mine = false;
         try { mine = dismissTouch(e); } catch (RuntimeException never) { /* the gesture never breaks the screen */ }
         // Sideways on the control zone's background flips its face (ZoneSwipe); never while the close drag has it.
+        if (!mine) try { mine = drawerTouch(e); } catch (RuntimeException never) { /* nor the drawer's */ }
         if (!mine) try { mine = zoneTouch(e); } catch (RuntimeException never) { /* nor does this one */ }
         return mine || super.dispatchTouchEvent(e);
+    }
+
+    // ── the D-pad drawer: down to tuck it, up (or a tap on the handle) to bring it back ──
+
+    private boolean drawerTouch(MotionEvent e) {
+        if (pad == null || padHandle == null || root == null) return false;
+        int action = e.getActionMasked();
+        float slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        if (action == MotionEvent.ACTION_DOWN) {
+            drawerX = e.getRawX();
+            drawerY = e.getRawY();
+            drawerDragging = false;
+            boolean onPad = pad.isShown() && within(pad, drawerX, drawerY);
+            boolean onHandle = padHandle.isShown() && within(padHandle, drawerX, drawerY);
+            drawerArmed = onPad || onHandle;
+            drawerFromHandle = onHandle;
+            return false;
+        }
+        if (!drawerArmed) return false;
+        float dx = e.getRawX() - drawerX, dy = e.getRawY() - drawerY;
+        switch (action) {
+            case MotionEvent.ACTION_MOVE:
+                if (!drawerDragging) {
+                    if (Math.abs(dy) < slop * 2 || Math.abs(dy) < Math.abs(dx) * 1.5f) {
+                        if (Math.abs(dx) > slop * 2) drawerArmed = false;
+                        return false;
+                    }
+                    // Down on the pad, up on the handle; the other way is not the drawer's.
+                    if (drawerFromHandle ? dy > 0 : dy < 0) { drawerArmed = false; return false; }
+                    drawerDragging = true;
+                    MotionEvent cancel = MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                }
+                if (!drawerFromHandle) {
+                    float down = Math.max(0f, dy);
+                    pad.setTranslationY(down);
+                    pad.setAlpha(Math.max(0.2f, 1f - down / Math.max(1f, pad.getHeight())));
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                drawerArmed = false;
+                if (!drawerDragging) return false;
+                drawerDragging = false;
+                boolean done = action == MotionEvent.ACTION_UP && Math.abs(dy) > dp(40);
+                if (drawerFromHandle) { if (done) untuckPad(); }
+                else if (done) tuckPad();
+                else pad.animate().translationY(0f).alpha(1f).setDuration(FACE_MS).start();
+                return true;
+            }
+            default:
+                return drawerDragging;
+        }
+    }
+
+    private static boolean within(View v, float rawX, float rawY) {
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        return rawX >= at[0] && rawX < at[0] + v.getWidth() && rawY >= at[1] && rawY < at[1] + v.getHeight();
+    }
+
+    /** Tucks the D-pad: with nothing loaded into the handle; with something on, back to the player's controls. */
+    private void tuckPad() {
+        tick(pad);
+        note("device.pad-drawer", "to", "down", "bare", wasBare);
+        pad.animate().translationY(pad.getHeight()).alpha(0f).setDuration(FACE_MS).withEndAction(() -> {
+            pad.setTranslationY(0f);
+            pad.setAlpha(1f);
+            if (wasBare) { padTucked = true; applyDrawer(); }
+            else showPad(false);
+        }).start();
+    }
+
+    private void untuckPad() {
+        tick(padHandle);
+        note("device.pad-drawer", "to", "up");
+        padTucked = false;
+        if (!padShown) showPad(true);
+        applyDrawer();
+    }
+
+    /** The drawer as it stands: the zone, or the handle in its place. */
+    private void applyDrawer() {
+        if (controlZone == null || padHandle == null) return;
+        boolean tucked = padTucked && padShown && remote() && wasBare;
+        int zone = tucked ? View.GONE : View.VISIBLE, handle = tucked ? View.VISIBLE : View.GONE;
+        if (controlZone.getVisibility() != zone) controlZone.setVisibility(zone);
+        if (padHandle.getVisibility() != handle) padHandle.setVisibility(handle);
+    }
+
+    /** The tucked drawer's handle: a grip and "Remote", 48 dp; a tap or a swipe up opens it. */
+    private LinearLayout buildPadHandle() {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.VERTICAL);
+        h.setGravity(Gravity.CENTER);
+        h.setMinimumHeight(dp(48));
+        h.addView(grip(), gripLp());
+        TextView word = theme.text(this, "Remote", DaysideTheme.Type.LABEL, theme.inkMuted, false);
+        word.setPadding(0, dp(4), 0, 0);
+        word.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams wordLp = new LinearLayout.LayoutParams(-2, -2);
+        wordLp.gravity = Gravity.CENTER_HORIZONTAL;
+        h.addView(word, wordLp);
+        h.setBackground(theme.pressable(DaysideTheme.round(0x00000000, dp(12))));
+        h.setContentDescription("Remote, tucked away. Double-tap to show it");
+        h.setTag(R.id.dayside_np_own_drag, Boolean.TRUE);
+        h.setOnClickListener(v -> untuckPad());
+        UiTelemetry.tag(h, "device.pad-handle");
+        h.setVisibility(View.GONE);
+        return h;
+    }
+
+    /** The drawer's grip: a short rounded bar. */
+    private View grip() {
+        View g = new View(this);
+        g.setBackground(DaysideTheme.round(theme.inkMuted, dp(2)));
+        g.setAlpha(0.6f);
+        g.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return g;
+    }
+
+    private LinearLayout.LayoutParams gripLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(32), dp(4));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        return lp;
     }
 
     // ── swipe sideways on the control zone ───────────────────────────────────
@@ -1417,6 +1554,7 @@ public class NowPlayingActivity extends Activity {
         note("player.target", "to", LOCAL.equals(id) ? "local" : id);
         disconnect();
         target = id;
+        padTucked = false;
         targetName = name;
         prefs().edit().putString(EXTRA_TARGET, id).putString("name:" + id, name).apply();
         setIntent(new Intent(getIntent()).putExtra(EXTRA_TARGET, id));
@@ -3851,7 +3989,10 @@ public class NowPlayingActivity extends Activity {
         // pad: their empty seek row, transport and icon row (nothing to press) give their height to the panel.
         DeviceSurface.Kind zoneKind = deviceKind();
         Boolean autoPad = DeviceSurface.autoFace(zoneKind, wasBare, bareDeck, padShown, padAuto);
+        // Something loading, or the screen going bare, opens the drawer again: up is its default.
+        if (wasBare != bareDeck) padTucked = false;
         wasBare = bareDeck;
+        applyDrawer();
         if (autoPad != null) {
             showPad(autoPad, true);
             padAuto = autoPad;
@@ -7406,6 +7547,7 @@ public class NowPlayingActivity extends Activity {
      */
     private void showPad(boolean on) {
         padAuto = false;
+        if (on) padTucked = false;
         showPad(on, false);
     }
 
@@ -7445,6 +7587,7 @@ public class NowPlayingActivity extends Activity {
         int[] vis = DeviceSurface.faces(hasPad, hasPad && padShown);
         playerWant = fade(playerFace, playerWant, vis[0], animate);
         padWant = fade(pad, padWant, vis[1], animate);
+        applyDrawer();
     }
 
     private int fade(View face, int was, int want, boolean animate) {
@@ -7890,6 +8033,10 @@ public class NowPlayingActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(0, dp(Space.XS), 0, 0);
+        // The drawer's grip on top: a swipe down here tucks the remote away (drawerTouch).
+        LinearLayout.LayoutParams gripAt = gripLp();
+        gripAt.bottomMargin = dp(Space.S);
+        box.addView(grip(), gripAt);
         // The remote cluster, top down: the volume pill, centred, then the ring with Back and Home either side.
         // Fit and Fullscreen either side of the pill, where the screen takes them.
         LinearLayout.LayoutParams volLp = new LinearLayout.LayoutParams(-2, -2);
@@ -8594,6 +8741,8 @@ public class NowPlayingActivity extends Activity {
         // No gap of its own over it: the title block's spacing only (phone 387).
         leftoverBelow.addView(infoBlock, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.START));
         deck.addView(controlZone, new LinearLayout.LayoutParams(-1, -2));
+        padHandle = buildPadHandle();
+        deck.addView(padHandle, new LinearLayout.LayoutParams(-1, -2));
 
         strip = buildStrip();
         strip.setVisibility(View.GONE);
