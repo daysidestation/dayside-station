@@ -176,6 +176,16 @@ test('logs acknowledged again after a failure',async()=>{
  assert.equal(warns.length,1);assert.equal(infos.length,1);
 });
 
+test('portal_sync_failed carries the device detail, from a thrown error or a result',async()=>{
+ const f=fakes(),warns=[];let mode='throw';
+ const portal={setLockdown:async()=>{if(mode==='throw')throw Object.assign(Error('x'),{code:'NATIVE_LOCKDOWN_REJECTED',detail:'input_unavailable - accessibility_unbound'});if(mode==='result')return {ok:false,code:'NATIVE_ACK_MISMATCH',detail:'input_unavailable - other'};throw Object.assign(Error('plain'),{code:'TIMEOUT'});}};
+ const service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,portal,logger:{warn:(e,d)=>warns.push([e,d])}});
+ await service.reconcile(1000);
+ assert.equal(warns[0][1].detail,'input_unavailable - accessibility_unbound');
+ mode='result';await service.reconcile(2000);assert.equal(warns[1][1].detail,'input_unavailable - other');
+ mode='none';await service.reconcile(3000);assert.equal('detail' in warns[2][1],false);
+});
+
 test('a failed incident report logs the error code and message',async()=>{
  const f=fakes(),warnings=[];
  const failure=Object.assign(Error('The shutdown incident ledger is written only by writer_env=docker'),{code:'SUPERVISION_WRITER_HOST_REFUSED'});

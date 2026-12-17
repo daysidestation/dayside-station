@@ -29,6 +29,14 @@ describe('Portal input lock selection at startup', () => {
     await expect(actuator.release({commandRevision:10})).rejects.toThrow();
     for(const i of [12,12]) expect(await actuator.release({commandRevision:i})).toEqual({ok:true,blocked:false,commandRevision:i});
   });
+  it('carries the device refusal reason on the thrown error', async () => {
+    const {actuator,httpClient} = fixture('dayside-android');
+    httpClient.post.mockResolvedValue({status:409,data:{error:'input_unavailable',reason:'accessibility_unbound'}});
+    const error = await actuator.setLockdown({locked:false}).catch(e => e);
+    expect(error.code).toBe('NATIVE_LOCKDOWN_REJECTED');
+    expect(error.detail).toContain('input_unavailable');
+    expect(error.detail).toContain('accessibility_unbound');
+  });
   it('reconciles shutdown and expiry', async () => {
     const {actuator,httpClient} = fixture('dayside-android');
     httpClient.post.mockImplementation(async (_,body) => ({data:{ok:true,inputReady:true,inputLocked:body.locked,revision:0}}));

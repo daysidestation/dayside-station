@@ -13,8 +13,10 @@ export class DaysideAndroidInputLockAdapter {
     const result = await this.client.post('/lockdown/input', {
       locked, lockedUntil:until, ...(commandRevision === null ? {} : {revision:commandRevision}),
     });
+    const detail = result.ok ? '' : [result.deviceCode ?? result.deviceError, result.reason].filter(Boolean).join(' - ');
     if (!result.ok) throw Object.assign(new Error('Dayside Station Android input lock unavailable'), {
       code:result.status ? 'NATIVE_LOCKDOWN_REJECTED' : 'CAPABILITY_UNAVAILABLE', contacted:!!result.status,
+      ...(detail ? {detail} : {}),
     });
     const ack = result.data;
     // An unordered shutdown command is accepted by the device only at revision zero.

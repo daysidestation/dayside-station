@@ -74,22 +74,25 @@ export class ShutdownService {
       try {
         if(!this.#portal)throw Object.assign(Error('Portal input lock is unavailable'),{code:'CAPABILITY_UNAVAILABLE'});
         const result=await this.#portal.setLockdown(desired);
-        if(result?.ok!==true || result?.blocked!==desired.locked)throw Object.assign(Error('Portal input lock is unavailable'),{code:result?.code??'CAPABILITY_UNAVAILABLE'});
+        if(result?.ok!==true || result?.blocked!==desired.locked)throw Object.assign(Error('Portal input lock is unavailable'),{code:result?.code??'CAPABILITY_UNAVAILABLE',...(result?.detail?{detail:result.detail}:{})});
         health.acknowledged=true;health.blocked=result.blocked;
-        // Log a landed lock once per change, not on every steady re-push.
-        if(this.#ackSignature!==signature){this.#ackSignature=signature;this.#logger.info?.('shutdown.portal_sync_acknowledged',{blocked:result.blocked,lockedUntil:desired.lockedUntil,source:null});}
       } catch(error){
         health.error=error.code??'CONSUMER_UNREACHABLE';
-        this.#ackSignature=null;
         // The reconciler retries every few seconds, so an unreachable or
         // unconfigured Portal fails every time. Warn when the failure starts or
         // changes; status() keeps reporting it on every read.
-        if(health.error!==priorError)this.#logger.warn?.('shutdown.portal_sync_failed',{error:health.error,...(error.detail??error.message?{detail:error.detail??error.message}:{})});
+        if(health.error!==priorError)this.#logger.warn?.('shutdown.portal_sync_failed',{error:health.error,...(error.detail?{detail:error.detail}:{})});
       }
       const completedAt=this.#clock.now();
       if(health.acknowledged)health.lastContactAt=completedAt;
       // An older completion may not overwrite evidence for a later window.
-      if(this.#portalSignature===signature){this.#health=health;await this.#observe(completedAt);}
+      if(this.#portalSignature===signature){
+        this.#health=health;
+        // Log a landed lock once per change (not each steady re-push); a failure re-arms it.
+        if(!health.acknowledged)this.#ackSignature=null;
+        else if(this.#ackSignature!==signature){this.#ackSignature=signature;this.#logger.info?.('shutdown.portal_sync_acknowledged',{blocked:health.blocked,lockedUntil:desired.lockedUntil,source:null});}
+        await this.#observe(completedAt);
+      }
     })().finally(()=>{if(this.#portalJob===job)this.#portalJob=null;});
     this.#portalJob=job;return job.promise;
   }
