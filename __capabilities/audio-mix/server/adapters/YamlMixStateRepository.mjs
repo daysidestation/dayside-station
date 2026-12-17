@@ -10,11 +10,12 @@
  *
  * Content trims are read on every view, so they are kept in memory and
  * re-read only when the file's signature changes (a hand edit is still
- * seen). A content-trims file that is not valid YAML reads as no trims and
+ * seen). A device file that is not valid YAML (or not a mapping) loads as
+ * no record and warns, so the mix is re-seeded from its defaults. A content-trims file that is not valid YAML reads as no trims and
  * warns once — one bad file must not fail every screen's mix — and is never
  * overwritten by a merge, so nobody's edits are lost to it.
  */
-import { loadYaml, loadYamlSafe, saveYaml, yamlExists, fileSignature } from '#system/utils/FileIO.mjs';
+import { loadYamlSafe, saveYaml, yamlExists, fileSignature } from '#system/utils/FileIO.mjs';
 import { clampTrimDb } from '#shared/contracts/audio-mix/levels.mjs';
 import { IMixStateRepository } from '../application/ports/IMixStateRepository.mjs';
 
@@ -58,8 +59,14 @@ export class YamlMixStateRepository extends IMixStateRepository {
   async load(deviceId) {
     assertSafeId(deviceId);
     await this.#chain;
-    const doc = loadYaml(this.#devicePath(deviceId));
-    return isObj(doc) ? doc : null;
+    const path = this.#devicePath(deviceId);
+    const doc = loadYamlSafe(path);
+    if (isObj(doc)) return doc;
+    // Not valid YAML, or not a mapping: read as no record, so the mix is
+    // re-seeded from the defaults (and saved over it) instead of every read
+    // failing for good.
+    if (yamlExists(path)) this.#logger.warn?.('audio-mix.state.unreadable', { deviceId });
+    return null;
   }
 
   async save(record) {

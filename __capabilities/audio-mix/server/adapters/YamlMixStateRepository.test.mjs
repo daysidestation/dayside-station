@@ -26,6 +26,26 @@ describe('YamlMixStateRepository', () => {
     expect(await new YamlMixStateRepository({ basePath: base }).load('screen-b')).toBeNull();
   });
 
+  it('a corrupt device file loads as no record and warns (the caller re-seeds over it)', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn() };
+    const repo = new YamlMixStateRepository({ basePath: base, logger });
+    mkdirSync(join(base, 'devices'), { recursive: true });
+    writeFileSync(join(base, 'devices', 'screen-a.yml'), 'channels: [unclosed\n  : : bad');
+    expect(await repo.load('screen-a')).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith('audio-mix.state.unreadable', { deviceId: 'screen-a' });
+    await repo.save(record);
+    expect(await repo.load('screen-a')).toEqual(record);
+  });
+
+  it('a device file that is not a mapping loads as no record and warns', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn() };
+    const repo = new YamlMixStateRepository({ basePath: base, logger });
+    mkdirSync(join(base, 'devices'), { recursive: true });
+    writeFileSync(join(base, 'devices', 'screen-a.yml'), '- 1\n- 2\n');
+    expect(await repo.load('screen-a')).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith('audio-mix.state.unreadable', { deviceId: 'screen-a' });
+  });
+
   it('refuses unsafe device ids and writes nothing', async () => {
     const repo = new YamlMixStateRepository({ basePath: base });
     await expect(repo.save({ ...record, deviceId: '../x' })).rejects.toThrow();
