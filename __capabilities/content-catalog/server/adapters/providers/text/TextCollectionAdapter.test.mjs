@@ -210,7 +210,17 @@ describe('scripture', () => {
     ]);
   });
 
-  it('a book\'s playables are its chapters with the book as their list', async () => {
+  it('a volume\'s cover is on its row, its books\' rows and its pages', async () => {
+    f.readalong.volumeThumbnail = async (c, v) => `/cover/${c}/${v}`;
+    const root = await adapter.getList('text:scripture');
+    expect(root.items.map(r => r.thumbnail)).toEqual(['/cover/scripture/ot', '/cover/scripture/bom']);
+    const bom = await adapter.getList('text:scripture/bom');
+    expect(bom.thumbnail).toBe('/cover/scripture/bom');
+    expect(bom.items.map(r => r.thumbnail)).toEqual(['/cover/scripture/bom', '/cover/scripture/bom']);
+    expect((await adapter.getList('text:scripture/bom/alma')).thumbnail).toBe('/cover/scripture/bom');
+  });
+
+    it('a book\'s playables are its chapters with the book as their list', async () => {
     const items = await adapter.resolvePlayables('text:scripture/bom/alma');
     expect(items.map(i => i.id)).toEqual(['readalong:scripture/bom/sebom/33578', 'readalong:scripture/bom/sebom/34541', 'readalong:scripture/bom/sebom/34584']);
     expect(items.every(i => i.metadata.listId === 'text:scripture/bom/alma')).toBe(true);

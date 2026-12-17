@@ -497,11 +497,18 @@ export class TextCollectionAdapter {
     const rootTitle = readalong?._loadManifest?.(collection)?.title || ROOT_TITLES[collection] || titleCase(collection);
     const root = { id: `text:${collection}`, title: rootTitle, ...(media ? { metadata: media } : {}) };
 
+    // A volume's cover (its folder's cover.jpg, else the collection's), on its row, its books' rows and its pages.
+    const coverOf = async (volumeId) => {
+      if (typeof readalong?.volumeThumbnail !== 'function') return null;
+      try { return (await readalong.volumeThumbnail(collection, volumeId)) || null; } catch { return null; }
+    };
+
     if (rest.length === 0) {
       if (asked != null) return null;
-      const rows = canon.volumes.map((v) => {
+      const covers = await Promise.all(canon.volumes.map((v) => coverOf(v.id)));
+      const rows = canon.volumes.map((v, i) => {
         const n = heldBooks(v).length;
-        return n ? container(`text:${collection}/${v.id}`, v.title, plural(n, 'book', 'books'), 'collection', media) : null;
+        return n ? withThumbnail(container(`text:${collection}/${v.id}`, v.title, plural(n, 'book', 'books'), 'collection', media), covers[i]) : null;
       }).filter(Boolean);
       if (!rows.length) throw new EmptyLevel(root.id);
       return { ...root, kind: 'collection', parents: [], rows };
@@ -519,11 +526,12 @@ export class TextCollectionAdapter {
     };
     const suffix = asked != null ? `@${edition}` : '';
     const volumeRef = { id: `text:${collection}/${volume.id}`, title: volume.title, ...(media ? { metadata: media } : {}) };
+    const cover = await coverOf(volume.id);
 
     if (rest.length === 1) {
-      const rows = heldBooks(volume).map((b) => container(`text:${collection}/${volume.id}/${b.id}${suffix}`, b.title,
-        unitWords(b, b.first.length), 'book', media));
-      return { ...volumeRef, id: `${volumeRef.id}${suffix}`, kind: 'collection', parents: [root], rows, ...editions };
+      const rows = heldBooks(volume).map((b) => withThumbnail(container(`text:${collection}/${volume.id}/${b.id}${suffix}`, b.title,
+        unitWords(b, b.first.length), 'book', media), cover));
+      return withThumbnail({ ...volumeRef, id: `${volumeRef.id}${suffix}`, kind: 'collection', parents: [root], rows, ...editions }, cover);
     }
 
     const book = volume.books.find((b) => b.id === rest[1]);
@@ -558,6 +566,7 @@ export class TextCollectionAdapter {
       id: `${id}${suffix}`,
       title: book.title,
       kind: 'book',
+      ...(cover ? { thumbnail: cover } : {}),
       ...(media ? { metadata: media } : {}),
       parents: [root, { ...volumeRef, id: `${volumeRef.id}${suffix}` }],
       rows,

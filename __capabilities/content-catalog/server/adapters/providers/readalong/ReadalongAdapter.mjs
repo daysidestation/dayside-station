@@ -826,6 +826,16 @@ export class ReadalongAdapter {
    * @param {string} collection - e.g. 'remedy'
    * @returns {Promise<string|null>}
    */
+  /**
+   * A canon volume's cover (`scripture`, `bom`): its folder's cover file, else the collection's, as the thumbnail
+   * url; null for an unsafe name or no picture.
+   */
+  async volumeThumbnail(collection, volume) {
+    const c = String(collection || ''), v = String(volume || '');
+    if (!c || !v || hasUnsafeSegment(c) || hasUnsafeSegment(v) || c.includes('/') || v.includes('/')) return null;
+    return this._collectionThumbnail(c, v);
+  }
+
   async poemCollectionThumbnail(collection) {
     const clean = String(collection || '');
     if (!clean || hasUnsafeSegment(clean) || clean.includes('/')) return null;

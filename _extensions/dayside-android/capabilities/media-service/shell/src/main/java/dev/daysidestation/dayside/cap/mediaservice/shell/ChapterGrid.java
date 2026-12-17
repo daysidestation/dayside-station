@@ -33,6 +33,16 @@ final class ChapterGrid {
         return "book".equals(MediaKind.normal(kind)) && parent != null && parent.startsWith("c:text:");
     }
 
+    /**
+     * Whether a page is a text library level above a book's chapters: the canon's volumes ("c:text:scripture", opened
+     * from its shelf) or a volume's books ("collection"). A book of chapters and a series of talks or poems are not.
+     */
+    static boolean isTextShelf(String parent, String kind) {
+        if (parent == null || !parent.startsWith("c:text:")) return false;
+        String k = MediaKind.normal(kind);
+        return !"book".equals(k) && !"series".equals(k) && !"album".equals(k);
+    }
+
     /** A cell's number: home's chapter number, else its place in the book. */
     static int number(JSONObject row, int index) {
         int chapter = row == null ? 0 : row.optInt("chapter", 0);

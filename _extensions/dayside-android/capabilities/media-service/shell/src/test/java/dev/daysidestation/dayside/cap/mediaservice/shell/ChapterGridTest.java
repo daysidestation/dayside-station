@@ -66,4 +66,13 @@ public class ChapterGridTest {
         assertTrue(ChapterGrid.started(null, rows));
         assertFalse(ChapterGrid.started(new JSONObject().put("started", false).put("total", 150), rows));
     }
+
+    @Test public void aTextShelfIsTheCanonsVolumesOrAVolumesBooksNotAPageOfChaptersOrTalks() {
+        assertTrue(ChapterGrid.isTextShelf("c:text:scripture", "library"));
+        assertTrue(ChapterGrid.isTextShelf("c:text:scripture/bom", "collection"));
+        assertFalse("a book's chapters are a grid", ChapterGrid.isTextShelf("c:text:scripture/bom/1ne", "book"));
+        assertFalse("a series of talks", ChapterGrid.isTextShelf("c:text:talks/2026-10", "series"));
+        assertFalse("not the text library", ChapterGrid.isTextShelf("c:plex:12", "collection"));
+        assertFalse(ChapterGrid.isTextShelf(null, "collection"));
+    }
 }
