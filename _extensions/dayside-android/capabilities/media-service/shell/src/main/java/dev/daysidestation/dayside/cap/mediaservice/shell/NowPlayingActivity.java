@@ -5440,6 +5440,9 @@ public class NowPlayingActivity extends Activity {
         crossfade(queueBox, stage == Stage.QUEUE);
         crossfade(textStage.view(), stage == Stage.TEXT);
         crossfade(startBox, panel);
+        // Nothing loaded: no title or artist to keep room for, so the start panel has that room (owner, 2026-12-16).
+        if (block != null) block.setVisibility(panel ? View.GONE : View.VISIBLE);
+        paintPadToggle();
     }
 
     // ── the stage's own check: two views up at once, or one drawn outside the stage (StageWatch) ──
@@ -7567,7 +7570,9 @@ public class NowPlayingActivity extends Activity {
     private void paintPictureKeys(DeviceSurface.Picture picture, boolean padUp) {
         if (fitKey == null || fullscreenKey == null) return;
         boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
-        boolean fit = chrome && padUp && picture.fit, full = chrome && padUp && picture.fullscreen;
+        // Only with a video on the screen (owner, 2026-12-16: Fit over an idle screen's D-pad was wasted room).
+        boolean video = startShownFor.isEmpty() && isVideo();
+        boolean fit = chrome && padUp && video && picture.fit, full = chrome && padUp && video && picture.fullscreen;
         vis(fitKey, fit);
         vis(fullscreenKey, full);
         if (fit) {

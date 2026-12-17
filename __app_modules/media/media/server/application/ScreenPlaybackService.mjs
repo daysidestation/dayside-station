@@ -327,7 +327,9 @@ export class ScreenPlaybackService {
 
 /**
  * What a play groups under on a player's page: an episode under its show, a track under its
- * album, anything else itself. Pure.
+ * album, any other item under the collection it belongs to (a hymn under its hymnbook, a chapter
+ * under its book: owner, 2026-12-16, five hymns made five tiles of one cover), anything with no
+ * parent itself. Pure.
  */
 export function playGroupOf(row) {
   const kind = row?.kind ?? null;
@@ -336,7 +338,7 @@ export function playGroupOf(row) {
   // from a playlist is that playlist's play.
   const from = row?.context?.launchedFrom?.id;
   if (typeof from === 'string' && from && from !== row?.contentId) return { id: from, kind: 'collection' };
-  if (kind === 'track' && row.parentId) return { id: row.parentId, kind: 'collection' };
+  if (kind !== 'episode' && row?.parentId) return { id: row.parentId, kind: 'collection' };
   return { id: row?.contentId ?? null, kind: 'item' };
 }
 

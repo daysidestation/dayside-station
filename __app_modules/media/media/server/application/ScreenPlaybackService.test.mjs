@@ -258,6 +258,14 @@ describe('played here (a player page rail)', () => {
     expect(groupPlays(rows, 2).map((g) => g.id)).toEqual(['plex:show', 'plex:m1']);
   });
 
+  it('groups any item under the collection it belongs to: five hymns are one hymnbook', () => {
+    const rows = [10, 9, 8, 6, 5].map((n, i) => play(i + 1, `singalong:hymn/${n}`, 'hymn', { parentId: 'singalong:hymn' }));
+    rows.push(play(20, 'plex:m1', 'movie'));
+    expect(groupPlays(rows, 8).map((g) => [g.id, g.kind, g.plays, g.lastContentId])).toEqual([
+      ['singalong:hymn', 'collection', 5, 'singalong:hymn/10'], ['plex:m1', 'item', 1, 'plex:m1'],
+    ]);
+  });
+
   it('keeps a cast playlist as one play: its tracks are grouped under the playlist they were played from', () => {
     const q = { context: { surface: 'speaker', initiation: 'queue' } };
     const rows = [
