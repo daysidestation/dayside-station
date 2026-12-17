@@ -26,7 +26,7 @@ import { useFitnessSelector } from '../../../context/FitnessContext.jsx';
 import { useFitnessScreen } from '../../../useFitnessScreen.js';
 import UnlockPrompt from '../../../player/overlays/UnlockPrompt.jsx';
 import { isKioskEnv } from '@/lib/kioskEnv.js';
-import { rewardPlayItem } from './rewardPlayItem.js';
+import { rewardPlayItem, splitContentId } from './rewardPlayItem.js';
 import './RewardEpisode.scss';
 
 let _logger;
@@ -45,6 +45,7 @@ const ERROR_WORDS = {
   'unknown-set': "That episode can't be picked today.",
   'catalog-unavailable': "The episodes can't be loaded right now. Try again soon.",
   'already-watched': "You already watched today's episode.",
+  'expired': "Today's episode time is over.",
   'no-episodes': 'There are no episodes ready right now.',
 };
 export const GENERIC_ERROR = 'Something went wrong. Ask a grown-up for help.';
@@ -68,9 +69,8 @@ export function gridColumns(n) {
 }
 
 function thumbOf(episode) {
-  const id = typeof episode?.id === 'string' ? episode.id : '';
-  const colon = id.indexOf(':');
-  if (colon > 0 && colon < id.length - 1) return DaysideMediaPath(`api/v1/display/${id.slice(0, colon)}/${id.slice(colon + 1)}`);
+  const parts = splitContentId(episode?.id);
+  if (parts) return DaysideMediaPath(`api/v1/display/${parts.source}/${parts.localId}`);
   return episode?.thumbnail || null;
 }
 
@@ -146,6 +146,9 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
   const scanOpen = useRef(false);
   const intentRef = useRef(null);
   const panelRef = useRef(null);
+  // The picker the child was on when a scan expired: a re-scan returns to it.
+  const pickerRef = useRef(null);
+  const claiming = useRef(false);
 
   const isCurrent = (version) => mounted.current && version === attempt.current;
 
@@ -156,12 +159,20 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
 
   const play = useCallback((claim) => {
     if (claim?.completedAt != null) { fail('already-watched'); return; }
+    // A claim that no longer plays (forfeited, or its school day is over) is not started.
+    if (claim?.forfeitedAt != null || (Number.isFinite(claim?.periodEndsAt) && claim.periodEndsAt <= Date.now())) { fail('expired'); return; }
     const item = rewardPlayItem(claim, childId);
     if (!item || typeof onPlayRef.current !== 'function') { fail(null, new Error(item ? 'no player' : 'unplayable claim')); return; }
     logger().info('fitness.reward_episode.play', { childId, episodeId: item.contentId, schoolDay: claim.schoolDay ?? null });
     onPlayRef.current(item);
     onCloseRef.current?.({ played: true });
   }, [childId, fail]);
+
+  // The scan intent lapsed (the server's 120 s): scan again, nothing lost.
+  const scanExpired = useCallback(() => {
+    logger().info('fitness.reward_episode.scan_expired', { childId });
+    setView({ step: 'ready' });
+  }, [childId]);
 
   const afterScan = useCallback(async (version) => {
     const intentId = intentRef.current;
@@ -170,9 +181,14 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
       try {
         const res = await DaysideAPI(`${base}/resume`, { intentId }, 'POST');
         if (isCurrent(version)) play(res?.claim);
-      } catch (error) { if (isCurrent(version)) fail(error?.body?.error, error); }
+      } catch (error) {
+        if (!isCurrent(version)) return;
+        if (error?.body?.error === 'scan-not-verified') { scanExpired(); return; }
+        fail(error?.body?.error, error);
+      }
       return;
     }
+    if (pickerRef.current) { setView({ step: 'pick-episode', ...pickerRef.current }); return; }
     setView({ step: 'working', words: 'Getting your episodes' });
     let sets;
     try {
@@ -182,7 +198,7 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
     if (!isCurrent(version)) return;
     if (!sets.length) { fail('no-episodes'); return; }
     setView(sets.length === 1 ? { step: 'pick-episode', sets, set: sets[0] } : { step: 'pick-set', sets });
-  }, [base, fail, play]);
+  }, [base, fail, play, scanExpired]);
 
   const startScan = useCallback(async () => {
     const id = identityRef.current;
@@ -218,11 +234,11 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
     await afterScan(version);
   }, [afterScan, base, childId, fail]);
 
-  const claiming = useRef(false);
-  const pickEpisode = useCallback(async (set, episode) => {
+  const pickEpisode = useCallback(async (sets, set, episode) => {
     // One claim per scan: a double tap must not send a second (the intent is single use).
     if (claiming.current) return;
     claiming.current = true;
+    pickerRef.current = { sets, set };
     const version = ++attempt.current;
     setView({ step: 'working', words: 'Starting your episode' });
     try {
@@ -231,9 +247,12 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
     } catch (error) {
       if (!isCurrent(version)) return;
       if (error?.status === 409 && error?.body?.error === 'already-claimed' && error.body.claim) { play(error.body.claim); return; }
+      if (error?.body?.error === 'scan-not-verified') { scanExpired(); return; }
       fail(error?.body?.error, error);
+    } finally {
+      claiming.current = false;
     }
-  }, [base, fail, play]);
+  }, [base, fail, play, scanExpired]);
 
   const close = useCallback(() => {
     attempt.current += 1;
@@ -265,6 +284,11 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
   // Each step starts with its first choice focused, so a pad can act at once.
   useEffect(() => {
     const panel = panelRef.current;
+    if (view.step === 'scan') {
+      // The prompt owns input now: nothing behind it keeps focus.
+      if (panel?.contains(document.activeElement)) document.activeElement.blur?.();
+      return;
+    }
     const first = panel?.querySelector('[data-nav="tile"]') ?? panel?.querySelector('[data-nav="primary"]');
     first?.focus?.();
   }, [view.step, view.set?.id]);
@@ -275,6 +299,8 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
       if (view.step === 'scan') cancelScan(); else close();
       return true;
     }
+    // While the prompt is up, B (Escape) is the only key: nothing behind it is reachable.
+    if (view.step === 'scan') return true;
     if (!panel) return false;
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (key === 'Enter') {
@@ -313,7 +339,10 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
     return () => { if (keyRef.current === pressKey) keyRef.current = null; };
   }, [keyRef, pressKey]);
 
+  const behindPrompt = view.step === 'scan' && isKioskEnv();
   const onKeyDown = (event) => {
+    // The kiosk prompt hears a keyboard Escape itself (window listener): cancel once.
+    if (event.key === 'Escape' && behindPrompt) return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(event.key)) {
       event.preventDefault();
       pressKey(event.key);
@@ -335,9 +364,8 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
       case 'locked':
         return <Message icon={<IconLock focusable="false" />} words="The fingerprint reader is locked for a moment" />;
       case 'scan':
-        // On the kiosk the shared fingerprint prompt IS this step; words under its
-        // see-through backdrop would only show through it.
-        return isKioskEnv() ? null : <Message icon={<FingerprintIcon size="100%" />} words={`Touch the reader, ${name}`} />;
+        // On the kiosk the shared fingerprint prompt IS this step (the sheet is bare).
+        return <Message icon={<FingerprintIcon size="100%" />} words={`Touch the reader, ${name}`} />;
       case 'working':
         return <Message icon={<IconDeviceTv focusable="false" />} words={view.words} />;
       case 'pick-set':
@@ -366,7 +394,7 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
                 title={episode.title || 'Episode'}
                 image={thumbOf(episode)}
                 note={minutes(episode.duration)}
-                onPick={() => void pickEpisode(view.set, episode)}
+                onPick={() => void pickEpisode(view.sets, view.set, episode)}
               />
             ))}
           </Grid>
@@ -389,6 +417,8 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
   const sheet = (
     <div className="reward-flow" role="dialog" aria-modal="true" aria-label={`Today's episode for ${name}`} data-step={view.step}>
       <div className="reward-flow__panel" ref={panelRef} onKeyDown={onKeyDown}>
+        {/* Behind the kiosk prompt (whose backdrop is see-through) the sheet is bare and solid. */}
+        {!behindPrompt && (<>
         <div className="reward-flow__head">
           <span className="reward-flow__who">{name}</span>
           <span className="reward-flow__heading">{heading}</span>
@@ -404,6 +434,7 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
           )}
         </div>
         <div className="reward-flow__body">{body}</div>
+        </>)}
       </div>
       {identity && (
         <UnlockPrompt

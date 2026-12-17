@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rewardPlayItem } from './rewardPlayItem.js';
+import { rewardPlayItem, splitContentId } from './rewardPlayItem.js';
 
 const claim = {
   childId: 'child-a', schoolDay: '2026-12-16', setId: 'shorts', episodeId: 'cat:e1',
@@ -33,5 +33,13 @@ describe('rewardPlayItem', () => {
     expect(rewardPlayItem({ ...claim, episodeId: 'no-source' }, 'child-a')).toBeNull();
     expect(rewardPlayItem({ ...claim, episodeId: '' }, 'child-a')).toBeNull();
     expect(rewardPlayItem(claim, '')).toBeNull();
+  });
+});
+
+describe('splitContentId', () => {
+  it('splits at the first colon; anything without both halves is null', () => {
+    expect(splitContentId('cat:e1')).toEqual({ source: 'cat', localId: 'e1' });
+    expect(splitContentId('cat:a:b')).toEqual({ source: 'cat', localId: 'a:b' });
+    for (const bad of ['no-source', ':e1', 'cat:', '', null, 7]) expect(splitContentId(bad)).toBeNull();
   });
 });
