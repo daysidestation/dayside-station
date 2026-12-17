@@ -258,3 +258,64 @@ it('keeps station projections narrow and rechecks exact targets and grants after
   expect(power.mock.calls).toEqual([['screen', 'on']]);
   expect(state).toHaveBeenCalledTimes(1);
 });
+
+it('binds the audio mix routes exactly as the volume routes they sit beside', () => {
+  // The screen's mix is its volume: /mix answers as /volume (device control),
+  // a phone's /session/mix as its /session/volume (delegated session control).
+  for (const [method, mixPath, volumePath] of [
+    ['GET', 'mix', 'volume'],
+    ['PUT', 'mix', 'volume/:level'],
+    ['PUT', 'mix/surface', 'volume/:level'],
+    ['POST', 'mix/import', 'volume/:level'],
+    ['PUT', 'session/mix', 'session/volume'],
+  ]) {
+    const mixPolicy = policyForHttp(method, prefix + mixPath);
+    const volumePolicy = policyForHttp(method === 'GET' ? 'GET' : 'PUT', prefix + volumePath);
+    expect(mixPolicy.id).toBe(volumePolicy.id);
+    expect(deviceBinding(prefix + mixPath, mixPolicy)).toBe(deviceBinding(prefix + volumePath, volumePolicy));
+    expect(deviceBinding(prefix + mixPath, mixPolicy)).not.toBe(false);
+  }
+});
+
+it('a phone\'s mix press gets the same enforced decision as its volume press', async () => {
+  const catalog = createFoundationActionCatalog();
+  const actor = { kind: 'device', id: 'remote' };
+  const grants = [];
+  const app = express();
+  app.use(express.json());
+  const registry = {
+    async verifyWorkload({ credential }) {
+      if (credential !== 'proof') return null;
+      return { ...actor, householdId: 'home', credentialId: 'key', version: 1, grants };
+    },
+  };
+  const runtime = { accessService: new AccessService({ catalog, clock: Date.now, memberships: {},
+    policies: { read: () => ({ revision: 1, householdId: 'home', grants }) } }) };
+  app.use((req, res, next) => { req.householdId = 'home'; next(); }, workloadResolver(registry));
+  const registered = new Set();
+  for (const suffix of ['session/volume', 'session/mix']) {
+    const path = prefix + suffix;
+    const policy = policyForHttp('PUT', path);
+    expect(deviceBinding(path, policy)).toBe('fleet');
+    if (!registered.has(policy.id)) {
+      registered.add(policy.id);
+      catalog.registerAction(policy);
+      grants.push({ id: policy.id, action: policy.id, effect: 'allow', scope: 'resource', grantee: actor, resource: { type: 'device', id: 'tv' } });
+    }
+    app.put(path, (req, res, next) => authorizeDevice({
+      runtime, primary: 'home', req, res, next, preview: false, rule: { policy, action: policy.id }, invoke: () => next(),
+    }));
+  }
+  const config = vi.fn(async () => ({ ok: true }));
+  app.use('/api/v1/device', createDeviceRouter({ sessionService: { configured: () => true, config } }));
+  const put = (path, body) => request(app).put('/api/v1/device/' + path).set('Authorization', 'Bearer proof').send(body);
+  const volume = { commandId: 'c1', level: 40 };
+  const mix = { commandId: 'c2', channel: 'master', level: 40 };
+  for (const [target, status] of [['tv', 200], ['other', 403]]) {
+    expect((await put(target + '/session/volume', volume)).status).toBe(status);
+    expect((await put(target + '/session/mix', mix)).status).toBe(status);
+  }
+  expect((await request(app).put('/api/v1/device/tv/session/mix').send(mix)).status)
+    .toBe((await request(app).put('/api/v1/device/tv/session/volume').send(volume)).status);
+  expect(config).toHaveBeenCalledTimes(2);
+});

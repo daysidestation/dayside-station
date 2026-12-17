@@ -5,14 +5,16 @@ import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 // Each allowed handler uses only the fleet id in the route as its target.
 // Media, admin, phone storage and fleet discovery require distinct grants.
-const controls = /^\/api\/v1\/device\/:deviceId\/(?:on|off|toggle|screen\/(?:toggle|override|:state|suppress-wake)|volume(?:\/(?:boost|:level))?)$/;
+// A screen's audio mix (`mix`, `mix/surface`, `mix/import`) is its volume:
+// bound as `volume`, and a phone's `session/mix` as its `session/volume`.
+const controls = /^\/api\/v1\/device\/:deviceId\/(?:on|off|toggle|screen\/(?:toggle|override|:state|suppress-wake)|volume(?:\/(?:boost|:level))?|mix(?:\/(?:surface|import))?)$/;
 
 const fleet = new Set([
   '', 'presence', 'excursion', 'friction-ping', 'start-status', 'input', 'session',
   ...['transport', 'item-action/:operationId/:action', 'shuffle', 'repeat', 'shader', 'add-only',
     'end-of-queue', 'stop-after-current', 'sleep-timer', 'sleep-timer/cancel', 'sleep-timer/resume',
     'put-back', 'countdown/cancel', 'countdown/start-now', 'tracks', 'brief/close', 'quality',
-    'music-behind', 'claim', 'volume', 'fit', 'fullscreen', 'rate'].map(name => 'session/' + name),
+    'music-behind', 'claim', 'volume', 'mix', 'fit', 'fullscreen', 'rate'].map(name => 'session/' + name),
 ].map(name => '/api/v1/device/:deviceId' + (name ? '/' + name : '')));
 
 export function deviceBinding(path, policy, layer) {
