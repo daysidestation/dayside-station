@@ -783,6 +783,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/speech/browser/public.js': null,
   '__capabilities/audio-mix/server/public.mjs': 'application',
   '__capabilities/audio-mix/browser/public.js': null,
+  '__capabilities/audio-mix/cli/audio-mix-import.cli.mjs': null,
   '__capabilities/household-identity/server/adapters/index.mjs': 'adapters',
   '__capabilities/household-identity/browser/public.mjs': null,
   '__app_modules/learning/piano/server/public.mjs': 'application',

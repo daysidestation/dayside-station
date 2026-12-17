@@ -1,0 +1,153 @@
+# Audio mix
+
+Every screen has one sound model: a **Master** dial plus the **channels** its running app declares.
+Levels live on the server per device id, so the phone can read and set them and they survive reloads.
+Code: `__capabilities/audio-mix/` (server, browser runtime, UX, importer CLI) and
+`shared/contracts/audio-mix/` (the level curve, the gain equation, asset maps and the `mix` command).
+
+## Channels and levels
+
+| id | Label | Holds |
+|---|---|---|
+| `master` | Master | everything except safety sounds; always present |
+| `video` | Video | foreground programme with picture |
+| `music` | Music | chosen music: playlists, sing-along, slideshow music |
+| `background` | Background | menu and ambient music nobody chose |
+| `effects` | Effects | cues, chimes, celebrations, UI feedback, metronome |
+| `games` | Games | everything a game makes |
+| `instrument` | Instrument | an app's live instrument sound |
+| `voice` | Voice | narration, TTS, read-aloud |
+
+The channel set is closed. A new channel is a code change in `shared/contracts/audio-mix/channels.mjs`, never config.
+
+- A level is an integer 0–100 on the step grid (5). 0 is silent.
+- `gain = 0 if level = 0 else 10^(−(1 − level/100)·rangeDb/20)` with `rangeDb` 40: every step is 2 dB and the quietest step is −38 dB.
+- Mute is a flag per channel. Unmuting returns the channel to its level.
+
+The gain equation:
+
+```
+on-channel: gain(master) × gain(channel) × trim(asset) × duck × fade
+safety:     gain(safety.level)          (ignores master, channels, mute, ducks and fade)
+```
+
+- **Trim**: an asset's signed dB offset against its channel, in [−60, +12]. The element path cannot exceed 1. A positive trim is realised only on WebAudio, and is clamped and logged (`audio-mix.trim-clamped`) elsewhere.
+- **Duck**: an Effects cue that declares `duck` dips every other playing channel to that factor while it plays. Master and Effects are never ducked. Ducks are depth-counted, and the deepest active factor wins. Each duck lifts at the cue's duration + 2 s, at most 60 s, even if `ended` never arrives. A dial change never lifts a duck.
+- **Fade**: a transient multiplier (the sleep timer). It is not a level and is never shown.
+
+## Config
+
+Effective mix = household defaults → device `mix.defaults` → stored state.
+
+### Household defaults: `household/audio/mix.yml` (optional)
+
+```yaml
+curve: { kind: db, rangeDb: 40 }
+step: 5
+defaults: { master: 70, video: 80, music: 60, background: 30, effects: 70, games: 70, instrument: 80, voice: 80 }
+```
+
+Without this file the code defaults shown here apply.
+
+### Per device: `mix:` in `household/hardware/devices.yml`
+
+```yaml
+<deviceId>:
+  volume: { provider: <provider> }      # Output (hardware) volume; unchanged by the mix
+  mix:
+    defaults: { master: 80, background: 25 }
+    locks: [master]                      # refuse changes with MIX_LOCKED (a locked master reports 100)
+```
+
+A device with an Output `volume:` provider advertises `phoneVolume: output`, so the phone's single volume control stays on hardware volume. Every other device advertises `master`.
+
+### Per app: `audio.mix` in the app's own config
+
+The app ships a code default declaration. Config overrides it key by key, and `assets`/`safety` merge per asset id.
+
+```yaml
+audio:
+  mix:
+    channels: [video, music, background, effects, games]   # list every channel an asset below uses
+    defaultChannel: effects                                 # where an unknown asset plays (logged once)
+    assets:                                                 # 'prefix*' matches; the longest prefix wins
+      plex:*:            { channel: video }
+      playlist:*:        { channel: music }
+      menu_music:        { channel: background }
+      some.cue:          { channel: effects, trim: -8, duck: 0.3 }
+    safety:                                                 # OFF-CHANNEL: ignores master and every channel
+      some.alarm:        { level: 80, duck: 0.15 }
+```
+
+- An id may not be in both `assets` and `safety`.
+- More than 5 safety entries warns.
+- A trim outside [−60, +12] is clamped with a warning.
+- A duck outside (0, 1] is dropped with an error.
+
+## State (written only by the capability)
+
+- `household/state/audio-mix/devices/<deviceId>.yml`: the Device Mix. It holds every channel, the declared channels, the revision, `migrated`, and when and by whom it was last updated.
+- `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide, are imported once at migration, and are never learned from a dial.
+
+Mix state exists only for device ids in `devices.yml`. Any other id answers `404 DEVICE_NOT_FOUND` and writes nothing.
+
+## Routes
+
+All routes are under `/api/v1/device`.
+
+| Route | Does |
+|---|---|
+| `GET /:deviceId/mix` | The view: master and declared channels, `revision`, `curve`, `step`, `locks`, `migrated`, `contentTrims`, and `advertisement { channels, step, locks, phoneVolume }`. |
+| `PUT /:deviceId/mix` | Body `{ channel, level? \| step?, muted? \| toggleMute?, origin, revision? }` → `{ ok, appliedAs }`. Refusals: 400 `INVALID_VALUE`, 404, 409 `MIX_LOCKED`, 422 `UNKNOWN_CHANNEL` / `CHANNEL_NOT_DECLARED`. |
+| `PUT /:deviceId/mix/surface` | `{ app, channels }`: the running app declares its channels. Returns the view. |
+| `POST /:deviceId/mix/import` | `{ channels, contentTrims }`: one-time legacy import. Returns `{ ok, seeded, view }`. |
+| `PUT /:deviceId/session/mix` | The phone's command path: `config { setting: 'mix' }` to the screen, acked by outcome. If the screen is offline the server applies the change directly. |
+
+- Every change broadcasts `device-mix:<deviceId>` with `{ type: 'mix-changed', mix, change }`.
+- `origin` is one of `local-touch`, `local-key`, `remote`, `system`, `migration`.
+- The standard toast shows only `remote` and `local-key` changes.
+- Legacy `config { setting: 'volume', value }` means `master`.
+
+## Browser
+
+An app mounts `MixProvider` (from `__capabilities/audio-mix/browser/public.js`) with its device id, app name and declaration:
+
+- It binds every source with `bindSource(el | gainNode, assetId)` or plays cues with `playCue(assetId, { src })`.
+- It never writes `volume` itself.
+- Authored dips use `duckChannel(channel, factor)` or `duckSource(el, factor)`. Both are relative factors.
+- `ChannelMixerPanel` is the on-screen mixer. It has level buttons, no sliders, and works with D-pad/gamepad.
+- `VolumeChangeToast` is the standard change notice. `MixProvider` renders it in a corner.
+- Remote receivers answer `config mix|volume` with `handleMixConfig`.
+
+## Migration: the importer
+
+The importer proposes the config that keeps today's loudness. The owner reviews the proposal and applies it. It reads only the files it is given and writes nothing:
+
+```bash
+docker exec <container> sh -c 'cat data/household/screens/<screen>.yml' > <dir>/screens/<screen>.yml
+docker exec <container> sh -c 'cat data/household/hardware/devices.yml'  > <dir>/devices.yml
+docker exec <container> sh -c 'cat data/household/fitness/config.yml'    > <dir>/fitness.yml
+node __capabilities/audio-mix/cli/audio-mix-import.cli.mjs \
+  --screens <dir>/screens --devices <dir>/devices.yml \
+  --fitness <dir>/fitness.yml --fitness-device <deviceId> > proposal.yml
+```
+
+What each existing level becomes:
+
+| Today | Becomes |
+|---|---|
+| Screen `volume.defaultMaster` (through its own `rangeDb` / `curve` / `curveExponent` and `outputCeiling`) | device `mix.defaults.master` at the same loudness; other channels 100 |
+| Screen `volume.fixed: true` | `mix.locks: [master]`, master 100 |
+| Screen `stepSize`, `rangeDb`, `curve`, `curveExponent`, `outputCeiling` | retired (household grid and curve) |
+| A browser's stored `screen-volume-<screen>` | imported once at first boot as master (`origin: migration`, no toast) |
+| Fitness device | defaults master 100, video 90, music 90, background 25, effects 100, games 60 |
+| Governance cue `volume` / `duck_to` | Effects trim `20·log10(volume)` / `duck` (default 0.1) |
+| Governance cue on a safety trigger (default `governance_warning`) | `safety:` at `levelFromGain(volume)` |
+| `ring_celebrations.volume` 0.075, `unlock.volume` 0.15 | Effects trims −22.5, −16.5 |
+| Coin 0.8, UI feedback 0.5, rest timer 1.0 | Effects trims −1.9, −6, 0 |
+| Dance soundboard | Effects, `duck: 0.35` |
+| `cycle_game.music_volume` 0.55 | `game:cycle` Games trim −5.2 |
+| `menu_music.volume` 0.03 | Background default 25 (−30 dB) |
+| `emergency.audio` | `safety: emergency.powerdown` |
+
+`legacyCurves.mjs` (`legacyMasterLevel`) is the conversion the importer and the browser's first-boot import share. An audible legacy level never imports as silent: it floors at the quietest step, 5.
