@@ -163,9 +163,9 @@ test('logs acknowledged once per state change',async()=>{
  const service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,portal,logger:{info:(e,d)=>infos.push([e,d])}});
  await service.activate({now:1000});await service.reconcile(1001);await service.reconcile(1002);
  assert.equal(infos.length,1);assert.equal(infos[0][0],'shutdown.portal_sync_acknowledged');
- assert.equal(infos[0][1].blocked,true);assert.equal(typeof infos[0][1].lockedUntil,'string');assert.equal(infos[0][1].source,null);
+ assert.equal(infos[0][1].blocked,true);assert.equal(typeof infos[0][1].lockedUntil,'string');assert.equal(infos[0][1].source,'nfc');
  await service.reconcile(1000+1800*1000+1);await service.reconcile(1000+1800*1000+2);
- assert.equal(infos.length,2);assert.equal(infos[1][1].blocked,false);assert.equal(infos[1][1].lockedUntil,null);
+ assert.equal(infos.length,2);assert.equal(infos[1][1].blocked,false);assert.equal(infos[1][1].lockedUntil,null);assert.equal(infos[1][1].source,null);
 });
 
 test('logs acknowledged again after a failure',async()=>{
@@ -211,4 +211,182 @@ test('incident reporting reads active with a reporter and unavailable without on
  assert.equal((await withReporter.status(null,1000)).enforcement.incidentReporting,'active');
  const without=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,logger:{warn(){}}});
  assert.equal((await without.status(null,1000)).enforcement.incidentReporting,'unavailable');
+});
+
+// ---- Friction cooldowns ----------------------------------------------------
+function cooldownFake() {
+  const byDevice = {};
+  return {
+    byDevice,
+    set(deviceId, { lockedAt, lockedUntil, kind = 'mash', hold = false }) {
+      byDevice[deviceId] = { lockedAt: new Date(lockedAt).toISOString(), lockedUntil: new Date(lockedUntil).toISOString(), kind, hold, source: 'friction' };
+    },
+    clear(deviceId) { delete byDevice[deviceId]; },
+    async active(deviceId, now) {
+      const c = byDevice[deviceId];
+      return c && Date.parse(c.lockedUntil) > now ? { ...c } : null;
+    },
+  };
+}
+const ackPortal = (calls) => ({ async setLockdown(value) { calls.push(value); return { ok: true, blocked: value.locked }; } });
+
+test('status merges an active cooldown', async () => {
+  const f = fakes(), cooldowns = cooldownFake();
+  cooldowns.set('portal', { lockedAt: 1000, lockedUntil: 601000, kind: 'mash' });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: f.portal, cooldowns, logger: { warn() {} } });
+  const portal = await service.status('school:portal', 2000);
+  assert.equal(portal.locked, true);
+  assert.equal(portal.source, 'friction');
+  assert.equal(portal.lockedUntil, new Date(601000).toISOString());
+  assert.equal(portal.hold, false);
+  assert.equal(portal.kind, 'mash');
+  const other = await service.status('piano:x', 2000);
+  assert.equal(other.locked, false);
+  assert.equal(other.source, null);
+  assert.equal(other.hold, false);
+  assert.equal(other.kind, null);
+});
+
+test('status with no lock at all reports a null source', async () => {
+  const f = fakes();
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, cooldowns: cooldownFake() });
+  const s = await service.status('school:portal', 2000);
+  assert.equal(s.locked, false); assert.equal(s.source, null); assert.equal(s.hold, false); assert.equal(s.kind, null);
+});
+
+test('native push carries the cooldown', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  cooldowns.set('portal', { lockedAt: 1000, lockedUntil: 601000 });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns });
+  await service.reconcile(2000);
+  assert.deepEqual(calls.at(-1), { locked: true, lockedUntil: new Date(601000).toISOString() });
+  const consumer = (await service.status('school:portal', 2000)).enforcement.consumers[0];
+  assert.equal(consumer.commandRevision, 1000);
+  assert.equal(consumer.desiredBlocked, true);
+  assert.equal(consumer.acknowledged, true);
+});
+
+test('overlapping nfc and friction locks', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns });
+  const nfc = await service.activate({ readerId: 'r', tagUid: 'ABCD', now: 1000 }); // until 1801000
+  const later = 1000 + 3600 * 1000;
+  cooldowns.set('portal', { lockedAt: 2000, lockedUntil: later });
+  let s = await service.status('school:portal', 3000);
+  assert.equal(s.locked, true);
+  assert.equal(s.source, 'nfc', 'NFC names the lock while it is active');
+  assert.equal(s.lockedUntil, new Date(later).toISOString(), 'the later of the two');
+  await service.reconcile(3000);
+  assert.deepEqual(calls.at(-1), { locked: true, lockedUntil: new Date(later).toISOString() });
+  // A cooldown that ends sooner than NFC does not shorten the lock.
+  cooldowns.set('portal', { lockedAt: 2000, lockedUntil: 5000 });
+  s = await service.status('school:portal', 3000);
+  assert.equal(s.lockedUntil, nfc.lockedUntil);
+  // Releasing the cooldown leaves the NFC lock in place.
+  cooldowns.clear('portal');
+  s = await service.status('school:portal', 4000);
+  assert.equal(s.locked, true); assert.equal(s.source, 'nfc'); assert.equal(s.lockedUntil, nfc.lockedUntil);
+  await service.reconcile(4000);
+  assert.deepEqual(calls.at(-1), { locked: true, lockedUntil: nfc.lockedUntil });
+  const releasedEvents = f.events.filter((e) => e.payload.type === 'released');
+  assert.equal(releasedEvents.length, 0, 'the target is still NFC locked, so nothing is released');
+});
+
+test('a cooldown push during NFC never shortens an activation push', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  const later = 1000 + 3600 * 1000;
+  cooldowns.set('portal', { lockedAt: 500, lockedUntil: later });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns });
+  await service.activate({ readerId: 'r', tagUid: 'ABCD', now: 1000 });
+  assert.deepEqual(calls.at(-1), { locked: true, lockedUntil: new Date(later).toISOString() });
+});
+
+test('expired cooldown releases the native lock', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  cooldowns.set('portal', { lockedAt: 1000, lockedUntil: 601000 });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns });
+  await service.reconcile(2000);
+  const before = f.events.length;
+  await service.reconcile(601001);
+  assert.deepEqual(calls.at(-1), { locked: false, lockedUntil: null });
+  const after = f.events.slice(before).map((e) => e.payload);
+  assert.deepEqual(after, [{ type: 'released', locked: false, lockedUntil: null, targets: ['school:portal'] }]);
+  await service.reconcile(601002);
+  assert.equal(f.events.length, before + 1, 'released once, not every tick');
+});
+
+test('cooldown start broadcasts shutdown.state for the Portal target', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  let now = 1000;
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns, clock: { now: () => now } });
+  await service.reconcile();
+  const nfcBoot = f.events.map((e) => e.payload);
+  assert.deepEqual(nfcBoot, [{ type: 'released', locked: false, lockedUntil: null, targets: [] }], 'no cooldown: NFC behaviour unchanged');
+  now = 2000;
+  cooldowns.set('portal', { lockedAt: 2000, lockedUntil: 602000 });
+  await service.refresh();
+  const started = f.events.slice(1);
+  assert.equal(started.length, 1);
+  assert.equal(started[0].topic, 'shutdown.state');
+  assert.deepEqual(started[0].payload, { type: 'updated', locked: true, lockedUntil: new Date(602000).toISOString(), targets: ['school:portal'] });
+  await service.refresh();
+  assert.equal(f.events.length, 2, 'a steady cooldown is not re-broadcast');
+  cooldowns.set('portal', { lockedAt: 2000, lockedUntil: 900000 });
+  await service.refresh();
+  assert.equal(f.events.at(-1).payload.type, 'updated', 'a changed cooldown re-broadcasts');
+  assert.equal(f.events.at(-1).payload.lockedUntil, new Date(900000).toISOString());
+});
+
+test('a cooldown that ends under an NFC lock broadcasts updated with the NFC window', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns });
+  cooldowns.set('portal', { lockedAt: 500, lockedUntil: 1500 });
+  await service.reconcile(1000);
+  const nfc = await service.activate({ readerId: 'r', tagUid: 'ABCD', now: 1100 });
+  await service.reconcile(1600);
+  const last = f.events.at(-1).payload;
+  assert.deepEqual(last, { type: 'updated', locked: true, lockedUntil: nfc.lockedUntil, targets: ['school:portal'] });
+});
+
+test('a throwing cooldown read is no cooldown and warns', async () => {
+  const f = fakes(), calls = [], warns = [];
+  const cooldowns = { active: async () => { throw new Error('disk'); } };
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns, logger: { warn: (e, d) => warns.push([e, d]), info() {} } });
+  await service.reconcile(1000);
+  const s = await service.status('school:portal', 1000);
+  assert.equal(s.locked, false); assert.equal(s.source, null);
+  assert.deepEqual(calls.at(-1), { locked: false, lockedUntil: null });
+  assert.ok(warns.some(([e, d]) => e === 'shutdown.cooldowns.read_failed' && d.error === 'disk'));
+});
+
+test('invalid lockdown file still locks indefinitely under a cooldown', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), calls = [];
+  f.invalid();
+  cooldowns.set('portal', { lockedAt: 500, lockedUntil: 601000 });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal(calls), cooldowns });
+  await service.reconcile(1000);
+  assert.deepEqual(calls.at(-1), { locked: true, lockedUntil: null });
+  const s = await service.status('school:portal', 1000);
+  assert.equal(s.locked, true);
+  assert.equal(s.lockedUntil, null);
+  assert.equal(s.source, 'nfc');
+  assert.equal(f.events[0].payload.locked, true);
+});
+
+test('acknowledged log names the friction source', async () => {
+  const f = fakes(), cooldowns = cooldownFake(), infos = [];
+  cooldowns.set('portal', { lockedAt: 1000, lockedUntil: 601000 });
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: ackPortal([]), cooldowns, logger: { info: (e, d) => infos.push([e, d]) } });
+  await service.reconcile(2000);
+  assert.deepEqual(infos[0], ['shutdown.portal_sync_acknowledged', { blocked: true, lockedUntil: new Date(601000).toISOString(), source: 'friction' }]);
+  await service.reconcile(601001);
+  assert.deepEqual(infos[1], ['shutdown.portal_sync_acknowledged', { blocked: false, lockedUntil: null, source: null }]);
+});
+
+test('without a cooldowns port the status shape still carries source, hold and kind', async () => {
+  const f = fakes();
+  const service = new ShutdownService({ repo: f.repo, notifier: f.notifier, getPolicy: policy, portal: f.portal, logger: { warn() {} } });
+  await service.activate({ readerId: 'r', tagUid: 'ABCD', now: 1000 });
+  const s = await service.status('school:portal', 2000);
+  assert.equal(s.locked, true); assert.equal(s.source, 'nfc'); assert.equal(s.hold, false); assert.equal(s.kind, null);
 });

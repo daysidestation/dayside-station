@@ -1,12 +1,14 @@
 import { ShutdownState } from '#domains/shutdown/ShutdownState.mjs';
 import { composeKioskShutdownPush } from '#domains/shutdown/shutdownPush.mjs';
 
+const laterIso = (a, b) => (Date.parse(a) >= Date.parse(b) ? a : b);
+
 /** Owns activation plus periodic disk→websocket→Portal reconciliation. */
 export class ShutdownService {
-  #supervision; #repo; #notifier; #policy; #cue; #portal; #timezone; #logger; #scheduleEvery; #cancelSchedule = null; #signature = null; #portalSignature = null; #incidentReporter; #portalDeviceId; #health=null; #incidentReportingError=null; #incidentReporting; #portalJob=null; #clock; #ackSignature=null;
-  constructor({ repo, notifier, getPolicy, cue = null, portal = null, timezone = null, scheduleEvery = null, supervision = null, incidentReporter = null, incidentReporting = null, portalDeviceId = 'portal', clock = {now:()=>Date.now()}, logger = console } = {}) {
+  #supervision; #repo; #notifier; #policy; #cue; #portal; #timezone; #logger; #scheduleEvery; #cancelSchedule = null; #signature = null; #portalSignature = null; #incidentReporter; #portalDeviceId; #health=null; #incidentReportingError=null; #incidentReporting; #portalJob=null; #clock; #ackSignature=null; #cooldowns; #cooldownSignature='clear';
+  constructor({ repo, notifier, getPolicy, cue = null, portal = null, timezone = null, scheduleEvery = null, supervision = null, incidentReporter = null, incidentReporting = null, portalDeviceId = 'portal', cooldowns = null, clock = {now:()=>Date.now()}, logger = console } = {}) {
     if (!repo || !notifier?.publishState || !getPolicy) throw new Error('ShutdownService: repo, notifier, getPolicy required');
-    this.#clock=clock;this.#supervision = supervision; this.#incidentReporter=incidentReporter;this.#portalDeviceId=portalDeviceId;
+    this.#clock=clock;this.#cooldowns=cooldowns;this.#supervision = supervision; this.#incidentReporter=incidentReporter;this.#portalDeviceId=portalDeviceId;
     // 'not-writer' when another backend owns the incident ledger (LedgerWriterGate).
     this.#incidentReporting=incidentReporting??(incidentReporter?'active':'unavailable');
     this.#repo = repo; this.#notifier = notifier; this.#policy = getPolicy; this.#cue = cue; this.#portal = portal; this.#timezone = timezone;
@@ -22,7 +24,7 @@ export class ShutdownService {
       targets: policy.targets || [],
       source: { reader_id: readerId ?? null, tag_uid: tagUid },
     });
-    await this.#repo.save(state); await this.#publish(state, 'locked', false, now);
+    await this.#repo.save(state); await this.#publish(state, 'locked', false, now, await this.#cooldown(this.#portalDeviceId, now));
     if (this.#cue?.announce) {
       // The push is a courtesy; the cue (the siren) is not. A compose failure
       // sends the cue without a notification rather than rejecting activate().
@@ -41,27 +43,57 @@ export class ShutdownService {
   async status(target, now = this.#clock.now()) {
     if(this.#supervision)return this.#supervision.status(target);
     const {state,invalid}=await this.#repo.read(),incidents=await this.#incidents();
-    return {locked:invalid || (!!state && state.isActive(now) && (target===null || state.includes(target))),lockedUntil:state?.lockedUntil??null,invalid,
+    const nfc=!!state && state.isActive(now) && (target===null || state.includes(target));
+    // A friction cooldown belongs to one device: 'school:portal' -> 'portal' (null -> the Portal).
+    const cooldown=await this.#cooldown(target===null?this.#portalDeviceId:String(target).split(':').at(-1),now);
+    let lockedUntil=state?.lockedUntil??null;
+    if(!invalid && cooldown)lockedUntil=nfc?laterIso(state.lockedUntil,cooldown.lockedUntil):cooldown.lockedUntil;
+    return {locked:invalid || nfc || !!cooldown,lockedUntil,invalid,
+      source:invalid||nfc?'nfc':cooldown?'friction':null,hold:!!cooldown?.hold,kind:cooldown?.kind??null,
       enforcement:{incidentReporting:this.#incidentReporting,incidentReportingError:this.#incidentReportingError,consumers:[structuredClone(this.#health??{deviceId:this.#portalDeviceId,capability:'input-lock',acknowledged:false,error:'ACKNOWLEDGEMENT_UNAVAILABLE'})],incidents}};
   }
   async diagnostics(now=this.#clock.now()){
     if(this.#supervision)return this.#supervision.diagnostics();
     return {...await this.status(null,now),mode:'legacy'};
   }
-  async #publish(state, type, invalid = false, now = this.#clock.now()) {
-    const payload = {
+  /** The friction cooldown for one device, or null; a failed read is no cooldown. */
+  async #cooldown(deviceId, now) {
+    if (!this.#cooldowns?.active) return null;
+    try { return (await this.#cooldowns.active(deviceId, now)) ?? null; }
+    catch (error) { this.#logger.warn?.('shutdown.cooldowns.read_failed', { deviceId, error: error?.message ?? String(error) }); return null; }
+  }
+  /** The native Portal command: NFC (or an invalid file) or the Portal's cooldown, whichever holds longer. */
+  #portalCommand(state, invalid, cooldown) {
+    if (invalid || !cooldown) {
+      return { desired: { locked: invalid || !!state, lockedUntil: state?.lockedUntil ?? null }, commandRevision: state ? Date.parse(state.lockedAt) : 0, source: invalid || state ? 'nfc' : null };
+    }
+    if (!state) return { desired: { locked: true, lockedUntil: cooldown.lockedUntil }, commandRevision: Date.parse(cooldown.lockedAt), source: 'friction' };
+    return { desired: { locked: true, lockedUntil: laterIso(state.lockedUntil, cooldown.lockedUntil) }, commandRevision: Date.parse(state.lockedAt), source: 'nfc' };
+  }
+  /** Broadcast a cooldown starting, changing or ending for the Portal's own target. */
+  #publishCooldown(state, invalid, cooldown) {
+    const target = `school:${this.#portalDeviceId}`;
+    const nfc = invalid || (!!state && state.includes(target));
+    const locked = nfc || !!cooldown;
+    const lockedUntil = invalid ? (state?.lockedUntil ?? null)
+      : cooldown ? (nfc ? laterIso(state.lockedUntil, cooldown.lockedUntil) : cooldown.lockedUntil)
+        : (state?.lockedUntil ?? null);
+    this.#notifier.publishState({ type: locked ? 'updated' : 'released', locked, lockedUntil: locked ? lockedUntil : null, targets: [target] });
+  }
+  #nfcPayload(state, type, invalid) {
+    return {
       type,
       locked: invalid || !!state,
       lockedUntil: state?.lockedUntil ?? null,
       targets: state?.targets ?? (invalid ? (this.#policy()?.targets || []) : []),
     };
-    this.#notifier.publishState(payload);
-    await this.#syncPortal(state, invalid, now);
   }
-  async #syncPortal(state, invalid = false, now = this.#clock.now()) {
-    const desired = { locked: invalid || !!state, lockedUntil: state?.lockedUntil ?? null };
+  async #publish(state, type, invalid = false, now = this.#clock.now(), cooldown = null) {
+    this.#notifier.publishState(this.#nfcPayload(state, type, invalid));
+    await this.#syncPortal(this.#portalCommand(state, invalid, cooldown), now);
+  }
+  async #syncPortal({ desired, commandRevision, source }, now = this.#clock.now()) {
     const signature = JSON.stringify(desired);
-    const commandRevision=state?Date.parse(state.lockedAt):0;
     const previous=this.#health;
     this.#portalSignature=signature;
     if(!previous || previous.commandRevision!==commandRevision || previous.desiredBlocked!==desired.locked)this.#health={deviceId:this.#portalDeviceId,capability:'input-lock',commandRevision,desiredBlocked:desired.locked,requestedAt:now,blocked:false,acknowledged:false,lastContactAt:null,error:null};
@@ -90,7 +122,7 @@ export class ShutdownService {
         this.#health=health;
         // Log a landed lock once per change (not each steady re-push); a failure re-arms it.
         if(!health.acknowledged)this.#ackSignature=null;
-        else if(this.#ackSignature!==signature){this.#ackSignature=signature;this.#logger.info?.('shutdown.portal_sync_acknowledged',{blocked:health.blocked,lockedUntil:desired.lockedUntil,source:null});}
+        else if(this.#ackSignature!==signature){this.#ackSignature=signature;this.#logger.info?.('shutdown.portal_sync_acknowledged',{blocked:health.blocked,lockedUntil:desired.lockedUntil,source:desired.locked?source:null});}
         await this.#observe(completedAt);
       }
     })().finally(()=>{if(this.#portalJob===job)this.#portalJob=null;});
@@ -101,14 +133,24 @@ export class ShutdownService {
   async reconcile(now = this.#clock.now()) {
     if (this.#supervision) return this.#supervision.reconcile();
     const { state, invalid } = await this.#repo.read(); const active = state?.isActive(now) ? state : null;
+    const cooldown = await this.#cooldown(this.#portalDeviceId, now);
     const signature = invalid ? 'invalid' : active ? `${active.lockedUntil}:${active.targets.join(',')}` : 'clear';
-    if (signature !== this.#signature) {
-      this.#signature = signature;
-      await this.#publish(active, active ? 'updated' : 'released', invalid, now);
+    const cooldownSignature = cooldown ? `${cooldown.lockedAt}:${cooldown.lockedUntil}` : 'clear';
+    const nfcChanged = signature !== this.#signature;
+    if (nfcChanged) this.#signature = signature;
+    if (cooldownSignature !== this.#cooldownSignature) {
+      this.#cooldownSignature = cooldownSignature;
+      if (nfcChanged) this.#notifier.publishState(this.#nfcPayload(active, active ? 'updated' : 'released', invalid));
+      this.#publishCooldown(active, invalid, cooldown);
+      await this.#syncPortal(this.#portalCommand(active, invalid, cooldown), now);
+    } else if (nfcChanged) {
+      await this.#publish(active, active ? 'updated' : 'released', invalid, now, cooldown);
     } else {
-      await this.#syncPortal(active, invalid, now);
+      await this.#syncPortal(this.#portalCommand(active, invalid, cooldown), now);
     }
   }
+  /** Re-read NFC and cooldown state now (the cooldown service's change hook). */
+  refresh() { return this.reconcile(); }
   start() {
     if (this.#cancelSchedule) return;
     if (typeof this.#scheduleEvery !== 'function') return;
