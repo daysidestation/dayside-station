@@ -6,6 +6,13 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
   return (_url, options) => {
     const local = new EventEmitter();
     const subscriptions = new Map();
+    const pending = new Map();
+    const packets = new Map();
+    function clearSubscriptions() {
+      subscriptions.clear();
+      pending.clear();
+      packets.clear();
+    }
     let client;
     let stopped = false;
     let generation = 0;
@@ -13,20 +20,40 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
     local.end = (...args) => {
       stopped = true;
       local.connected = false;
-      subscriptions.clear();
+      clearSubscriptions();
       if (client) client.end(...args);
       else if (typeof args.at(-1) === 'function') args.at(-1)();
     };
     local.subscribe = (topic, callback) => {
       const full = binding.topic(topic);
       const epoch = generation;
-      client.subscribe(full, (error, grants) => {
+      const existing = pending.get(full);
+      if (existing) {
+        existing.callbacks.push(callback);
+        return;
+      }
+      const request = { full, topic, epoch, callbacks:[callback], messageId:null, granted:false };
+      pending.set(full, request);
+      const finish = (error, grants) => {
+        if (pending.get(full) !== request) return;
+        pending.delete(full);
+        if (packets.get(request.messageId) === request) packets.delete(request.messageId);
         if (stopped || !local.connected || epoch !== generation) return;
         const grant = grants?.find(row => row.topic === full && [0, 1, 2].includes(row.qos));
-        if (error || !grant) return callback(new Error('Broker subscription denied'));
+        if (error || !grant || (request.messageId !== null && !request.granted)) {
+          subscriptions.delete(full);
+          for (const notify of request.callbacks) notify(new Error('Broker subscription denied'));
+          return;
+        }
         subscriptions.set(full, topic);
-        callback(null, [{ topic, qos:grant.qos }]);
-      });
+        for (const notify of request.callbacks) notify(null, [{ topic, qos:grant.qos }]);
+      };
+      try {
+        client.subscribe(full, finish);
+      } catch (error) {
+        if (pending.get(full) !== request) throw error;
+        finish(error);
+      }
     };
 
     async function open() {
@@ -36,16 +63,33 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
       client = connect(brokerUrl, {
         ...options, username:binding.username, password:binding.password, reconnectPeriod:0, resubscribe:false,
       });
+      client.on('packetsend', packet => {
+        if (packet.cmd !== 'subscribe' || packet.subscriptions?.length !== 1) return;
+        const request = pending.get(packet.subscriptions[0].topic);
+        if (!request || request.epoch !== generation || request.messageId !== null) return;
+        if (!Number.isInteger(packet.messageId) || packet.messageId < 1 || packet.messageId > 65535) return;
+        request.messageId = packet.messageId;
+        packets.set(packet.messageId, packets.has(packet.messageId) ? null : request);
+      });
+      client.on('packetreceive', packet => {
+        if (packet.cmd !== 'suback') return;
+        const request = packets.get(packet.messageId);
+        packets.delete(packet.messageId);
+        if (!request) return;
+        request.granted = packet.granted?.length === 1 && [0, 1, 2].includes(packet.granted[0]);
+        if (request.granted) subscriptions.set(request.full, request.topic);
+        else subscriptions.delete(request.full);
+      });
       client.on('error', () => { if (!stopped) local.emit('error', new Error('Broker connection failed')); });
       client.on('close', () => {
         generation++;
-        subscriptions.clear();
+        clearSubscriptions();
         local.connected = false;
         if (!stopped) local.emit('close');
       });
       client.on('connect', () => {
         const epoch = ++generation;
-        subscriptions.clear();
+        clearSubscriptions();
         local.connected = false;
         void binding.isCurrent('subscribe').then(ok => {
           if (stopped || epoch !== generation) return;
@@ -65,6 +109,7 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
             local.emit('close');
             return;
           }
+          if (subscriptions.get(topic) !== localTopic) return;
           local.emit('message', localTopic, bytes, packet);
         }).catch(() => { /* No proof, no delivery. */ });
       });
