@@ -185,7 +185,11 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if ([data?.hid, data?.household, data?.householdId, data?.homeId]
         .some(id => id !== undefined && id !== householdId)) return res.sendStatus(403);
     }
-    const control = !['GET', 'HEAD'].includes(req.method) || ['home', 'home-automation'].includes(prefix);
+    // Some legacy GET paths operate equipment. Only known data paths
+    // share the home.read grant with the dashboard.
+    const home = ['home', 'home-automation'].includes(prefix);
+    const readOnly = /^\/(?:home|home-automation)\/(?:entropy|weather|status|ha\/state\/[^/]+)\/?$/i.test(req.path);
+    const control = !['GET', 'HEAD'].includes(req.method) || (home && !readOnly);
     if (control && (!req.secure || req.get('Origin') !== 'https://' + req.get('Host'))) return res.sendStatus(403);
     const domain = prefix.startsWith('home') ? 'home' : prefix;
     try {
@@ -196,7 +200,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         revalidate: () => scopedAuth.routes.isCurrent(identity) && !!scopedAuth.sessionStore.resolve({
           householdId, accountId: identity.actor.id, sid: identity.session.id,
         }),
-      }, admit);
+      }, () => { req.roomAdmission = domain + (control ? '.control' : '.read'); return admit(); });
     } catch (error) {
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }

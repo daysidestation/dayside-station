@@ -68,11 +68,13 @@ export class ActionCatalog {
   registerSurface({ surfaceId, channel, operation, action, owner, kind, projectionId = null, effectTarget = null, operationIdFor = null }) {
     const selector = { surfaceId, channel, operation };
     const key = this.#key(selector);
+    const unavailable = kind === 'unavailable' && channel === 'http' && action == null && !projectionId && !effectTarget && !operationIdFor;
+    const edge = action === 'platform.read' && ['* /healthz', '* /api/v1/health/live'].includes(operation);
     const validOperation = typeof operation === 'string' && operation.length > 0 && operation.length <= 256
-      && (channel !== 'http' || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
+      && (channel !== 'http' || edge || (unavailable && /^\* \/[^\s?]*$/.test(operation)) || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
     if (this.#surfaces.has(key) || !isAccessIdentifier(surfaceId) || !isAccessIdentifier(owner)
-      || !['http', 'spa', 'ws', 'mqtt', 'cli', 'job'].includes(channel) || !validOperation || !this.action(action)
-      || !['data', 'command'].includes(kind)
+      || !['http', 'spa', 'ws', 'mqtt', 'cli', 'job'].includes(channel) || !validOperation || (!unavailable && !this.action(action))
+      || (!unavailable && !['data', 'command'].includes(kind))
       || (kind === 'data' && (!this.projection(action, projectionId) || effectTarget !== null || operationIdFor !== null))
       || (kind === 'command' && (!isAccessIdentifier(effectTarget) || projectionId !== null))
       || (operationIdFor !== null && typeof operationIdFor !== 'function')) {
@@ -238,11 +240,8 @@ export function createFoundationActionCatalog() {
   catalog.registerProjection({ id: 'access.sessions.self', action: 'access.sessions.self', audience: 'actor' });
   catalog.registerProjection({ id: 'access.sessions.household', action: 'access.sessions.manage', audience: 'actor' });
   for (const [path, action, projectionId] of [
-    ['/finance/view', 'finance.enter', 'finance.view'],
-    ['/finance/summary/categories/:categoryId', 'finance.read', 'finance.category'],
     ['/finance/data', 'finance.full.read', 'finance.compiled'],
     ['/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
-    ['/finance/accounts/:accountId', 'finance.account.read', 'finance.account'],
     ['/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
     ['/finance/budgets', 'finance.budgets.read', 'finance.budgets'],
     ['/finance/budgets/:budgetId', 'finance.budget.read', 'finance.budget'],

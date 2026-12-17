@@ -78,7 +78,7 @@ function carriesDeviceCredential(req) {
  *   gate applies as for any route.
  * @param {Object} [options.logger]
  */
-export function permissionGate({ roles, appRoutes, deviceRoutes = [], requireAdmission = false, logger }) {
+export function permissionGate({ roles, appRoutes, deviceRoutes = [], requireAdmission = false, inheritedAdmission, logger }) {
   return (req, res, next) => {
     const app = resolveRouteApp(req.path, appRoutes);
 
@@ -96,6 +96,7 @@ export function permissionGate({ roles, appRoutes, deviceRoutes = [], requireAdm
     }
 
     // A migrated installation has no legacy role fallback for mapped applications.
+    if (requireAdmission && inheritedAdmission) return inheritedAdmission(req, res, next);
     if (requireAdmission) return res.status(503).json({ code: 'access_surface_unavailable' });
 
     const userApps = expandRolesToApps(req.roles || [], roles);

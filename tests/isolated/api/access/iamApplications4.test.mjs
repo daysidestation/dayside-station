@@ -81,7 +81,7 @@ it('checks current grants and installation ownership before reading cameras or c
     routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true } } }));
   const controlTv = vi.fn(() => ({ value: { ok: true } }));
   const listCameras = vi.fn(() => []);
-  app.use(['/home', '/home-automation'], createHomeAutomationRouter({ homeAutomationService: { controlTv }, logger: {} }));
+  app.use(['/home', '/home-automation'], createHomeAutomationRouter({ homeAutomationService: { controlTv, getWeather: () => ({ value: { sunny: true } }) }, logger: {} }));
   app.use('/camera', createCameraRouter({ cameraService: { listCameras } }));
   const headers = { Host: 'home.example', 'X-Forwarded-Proto': 'https', Origin: 'https://home.example' };
   await request(app).get('/home/tv/on').set(headers).expect(200);
@@ -89,6 +89,10 @@ it('checks current grants and installation ownership before reading cameras or c
   await request(app).get('/home-automation/tv/on?household=two').set(headers).expect(403);
   await request(app).get('/camera').expect(200);
   grants.length = 0;
+  grants.push({ id: 'weather', action: 'home.read', scope: 'household',
+    grantee: { kind: 'person', id: 'alice' }, effect: 'allow' });
+  await request(app).get('/home/weather').expect(200, { sunny: true });
+  await request(app).head('/home-automation/weather').expect(200);
   await request(app).get('/CAMERA').expect(403);
   await request(app).get('/home-automation/tv/on').set(headers).expect(403);
   expect(controlTv).toHaveBeenCalledTimes(1);

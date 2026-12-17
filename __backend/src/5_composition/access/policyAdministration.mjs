@@ -4,7 +4,7 @@ function householdActions(catalog, browserCutover, householdId, services) {
   const finance = browserCutover.surface('finance-household');
   const enabled = finance.enabledFor({ householdId }) && finance.revisionFor(householdId) !== null;
   const { actions, surfaces } = catalog.inventory();
-  const operations = surfaces.filter(row => row.surfaceId === 'finance-household' && row.channel === 'http');
+  const operations = surfaces.filter(row => row.surfaceId === 'finance-household' && (row.channel === 'http' || row.action === 'finance.enter'));
   const rows = [];
   for (const action of actions) {
     if (action.scope === 'system' || !action.callerKinds.includes('account')) continue;

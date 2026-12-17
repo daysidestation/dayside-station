@@ -42,8 +42,20 @@ async function installed() {
     writeFileSync(inventory, JSON.stringify(runtime));
     const coverage = command(env, 'scripts/access/check-surface-coverage.mjs', '--inventory', inventory, '--source-check');
     result.coverage = { exit: coverage.exit, mounted: runtime.mounted.length };
-    for (const field of ['unclassified', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
+    for (const field of ['unclassified', 'pendingEnforcement', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
       'dataOperationsWithoutProjection', 'effectsWithoutTarget']) result.coverage[field] = coverage.value?.[field]?.length ?? null;
+    // Report only declared policy IDs and aggregate counts, never captured
+    // paths, arguments, household names or caller identities.
+    const pending = new Map();
+    for (const { channel, inheritedPolicy } of coverage.value?.pendingEnforcement ?? []) {
+      const { owner, action } = inheritedPolicy;
+      const key = JSON.stringify([channel, owner, action]);
+      const summary = pending.get(key) ?? { channel, owner, action, count: 0 };
+      summary.count++;
+      pending.set(key, summary);
+    }
+    result.pendingByPolicy = [...pending.values()].sort((a, b) =>
+      b.count - a.count || a.action.localeCompare(b.action));
     result.importExit = cli('import-memberships', '--source-digest', preflight.digest).exit;
     result.build = state().releaseBuild;
     const now = Date.now();

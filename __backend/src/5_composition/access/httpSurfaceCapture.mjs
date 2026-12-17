@@ -5,13 +5,15 @@ import { requestContextTarget } from '#system/http/middleware/requestContext.mjs
 import { inspectableRouterMountPath } from '#system/http/inspectableRouterMount.mjs';
 import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
+import { inheritHttp } from './inheritedHttp.mjs';
+
 const capturing = new WeakSet();
 const absent = Symbol('mount path unavailable');
 const concatenated = (parent, child) => `${parent.replace(/\/$/, '')}/${child.replace(/^\/+|\/+$/g, '')}`;
 const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
 const literalPath = path => typeof path === 'string' && path.startsWith('/');
 
-export async function captureExpressAssembly({ Router, assemble, catalog, edgeOperations = [] }) {
+export async function captureExpressAssembly({ Router, assemble, catalog, policyRuntime, edgeOperations = [] }) {
   // App modules resolve Express from the workspace, which can have its own Router.
   const appRouter = createRequire(new URL('../../../../package.json', import.meta.url))('express').Router;
   const prototypes = new Set([Router.prototype, appRouter.prototype]);
@@ -40,9 +42,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
     }
   }
 
+  const binding = policyRuntime?.();
+  const liveCatalog = typeof catalog === 'function' ? catalog() : catalog;
+  if (policyRuntime && !binding && !liveCatalog) return { result, mounted: [], opaque: [] };
   const root = result.router ?? result;
   if (!Array.isArray(root?.stack)) throw new Error('No assembled Express router to inspect');
-  const registrations = (typeof catalog === 'function' ? catalog() : catalog).inventory();
+  const registrations = liveCatalog.inventory();
   const byOperation = new Map();
   for (const row of registrations.surfaces.filter(entry => entry.channel === 'http')) {
     const entries = byOperation.get(row.operation) ?? [];
@@ -52,6 +57,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
 
   const mounted = [];
   const opaque = [];
+  const inherited = binding && inheritHttp(binding, opaque);
   const terminalPrefixes = new Set();
   const uninspectable = (parentPath, reason) => opaque.push({ channel: 'http', parentPath, reason });
   function registerTerminalPrefix(path) {
@@ -72,7 +78,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
     if (direct || !path.startsWith('/api/v1/')) return direct ?? [];
     return byOperation.get(`${method} ${path.slice('/api/v1'.length)}`) ?? [];
   }
-  function register(method, path, fixedRefusal = false) {
+  function register(method, path, fixedRefusal = false, layer = null) {
     const matches = matching(method, path);
     if (matches.length > 1) {
       const callers = new Set(matches.map(row => row.httpCallerKind));
@@ -81,6 +87,10 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
         return;
       }
       uninspectable(path, 'ambiguous_registration');
+    }
+    if (!matches.length && inherited) {
+      mounted.push(inherited.classify(method, path, layer, fixedRefusal));
+      return;
     }
     const row = matches.length === 1 ? matches[0] : null;
     const unavailable = row?.kind === 'unavailable';
@@ -103,12 +113,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) register('*', full, true);
+            if (hasFixedRefusal(stack)) register('*', full, true, layer);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method));
-          if (methods.get && !methods.head && !headPaths.has(full)) register('HEAD', full, fixedRefusalFor('get'));
+          for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method), layer);
+          if (methods.get && !methods.head && !headPaths.has(full)) register('HEAD', full, fixedRefusalFor('get'), layer);
           if (methods.head) headPaths.add(full);
         }
         continue;
@@ -136,5 +146,6 @@ export async function captureExpressAssembly({ Router, assemble, catalog, edgeOp
   }
   visit(root);
   for (const { method, path } of edgeOperations) register(method, path);
-  return { result, mounted, opaque, registrations };
+  inherited?.install();
+  return { result, mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
 }

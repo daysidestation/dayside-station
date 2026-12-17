@@ -1,3 +1,6 @@
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { registerWorkloadPolicies } from './workloadPolicies.mjs';
+
 function key({ surfaceId, channel, operation }) {
   return JSON.stringify([surfaceId, channel, operation]);
 }
@@ -6,11 +9,13 @@ function key({ surfaceId, channel, operation }) {
 export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
   if (!http) return null;
   const mounted = [...http.mounted];
+  let delegatedJobs = false;
   const opaque = [...http.opaque];
   for (const channel of ['spa', 'ws', 'cli', 'job', 'mqtt']) {
     try {
       const report = readers.get(channel)?.(http.mounted);
       if (Array.isArray(report?.mounted) && Array.isArray(report.opaque)) {
+        if (channel === 'job') delegatedJobs = report.delegatedJobs === true;
         mounted.push(...report.mounted);
         opaque.push(...report.opaque);
         continue;
@@ -20,12 +25,25 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
     }
     opaque.push({ channel, reason: 'runtime_inventory_unavailable' });
   }
-  return { mounted, opaque, registrations: http.registrations };
+  const catalog = new ActionCatalog();
+  const workloads = registerWorkloadPolicies(catalog, mounted.filter(row =>
+    row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'), { delegatedJobs });
+  if (!workloads.mounted.length) return { mounted, opaque, registrations: http.registrations };
+  let index = 0;
+  const additions = catalog.inventory();
+  const registrations = Object.fromEntries(['actions', 'surfaces', 'projections'].map(name =>
+    [name, [...http.registrations[name], ...additions[name]]]));
+  return {
+    mounted: mounted.map(row => row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'
+      ? workloads.mounted[index++] : row),
+    opaque, registrations,
+  };
 }
 
 /** Reconcile the executable operations recorded from the assembled runtime. */
 export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
   const unclassified = [];
+  const pendingEnforcement = [];
   const legacyHeld = [];
   const duplicateOperations = [];
   const dataOperationsWithoutProjection = [];
@@ -44,16 +62,17 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
       ? row.unavailable === true
       : ['data', 'command'].includes(entry?.kind) && catalog.action(entry.action);
     if (!classified) {
-      unclassified.push(row);
+      if (!entry && row.inheritedPolicy) pendingEnforcement.push(row);
+      else unclassified.push(row);
       continue;
     }
     if (entry.kind === 'data' && !catalog.projection(entry.action, entry.projectionId)) dataOperationsWithoutProjection.push(row);
     if (entry.kind === 'command' && !entry.effectTarget) effectsWithoutTarget.push(row);
   }
   const unmounted = catalog.surfaces().filter(entry => !seen.has(key(entry)));
-  const ok = ![legacyHeld, unclassified, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
+  const ok = ![legacyHeld, unclassified, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
     .some(list => list.length);
-  return { ok, legacyHeld, unclassified, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
+  return { ok, legacyHeld, unclassified, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
 }
 
 /** Read the operator's serialized ActionCatalog without loading executable handlers. */

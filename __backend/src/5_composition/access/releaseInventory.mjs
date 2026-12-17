@@ -21,7 +21,7 @@ export function captureRelease({ build, mounted, registrations, opaque = [] }) {
   const coverage = checkSurfaceCoverage({ catalog, mounted, opaque });
   const missing = new Map();
   for (const row of [
-    ...coverage.unclassified, ...coverage.legacyHeld, ...coverage.unmounted,
+    ...coverage.unclassified, ...coverage.pendingEnforcement, ...coverage.legacyHeld, ...coverage.unmounted,
     ...coverage.dataOperationsWithoutProjection, ...coverage.effectsWithoutTarget,
     ...catalog.surfaces().filter(row => !channels.has(row.channel) || !row.surfaceId || !row.operation || !hasInventoryOwner(row.owner)),
   ]) {

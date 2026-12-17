@@ -592,7 +592,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerOperatorAuthority, registerRuntimeSurfaceInventory }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -746,6 +746,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
 
+  if (scopedAuthRuntime) registerHttpPolicy?.({
+    runtime: scopedAuthRuntime, primary: configService.getDefaultHouseholdId(), enforce: rollout.required,
+  });
   const domainConfig = dataService.system.read('config/domains') || {};
   const mediaOwner = configService.getDefaultHouseholdId();
   let playbackPolicy;
@@ -948,6 +951,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
   app.use('/api/v1', permissionGate({
     requireAdmission: rollout.required,
+    inheritedAdmission: (req, res, next) => scopedAuthRuntime?.inheritedAdmission
+      ? scopedAuthRuntime.inheritedAdmission(req, res, next) : res.sendStatus(503),
     roles: authConfig?.roles || {},
     appRoutes: authConfig?.app_routes || {},
     // Routes whose router checks a phone's own device credential (the location
@@ -5940,10 +5945,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (registerRuntimeSurfaceInventory) {
     const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog);
     registerRuntimeSurfaceInventory('cli', () => cli);
-    registerRuntimeSurfaceInventory('job', () => inspectRuntimeJobs({
+    registerRuntimeSurfaceInventory('job', () => ({ delegatedJobs: Boolean(jobDispatch), ...inspectRuntimeJobs({
       catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
       agents: agentsServices.scheduler, ambient: enableScheduler,
-    }));
+    }) }));
   }
   accessObservation?.recordScheduledJobs(agentsServices.scheduler?.list?.() ?? []);
 

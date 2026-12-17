@@ -90,7 +90,7 @@ describe('sensitive human operations', () => {
     ['admin.enter', 'get', '/MANAGEMENT/members'],
     ['admin.enter', 'get', '/pressure-mats/devices'],
     ['admin.enter', 'get', '/home-assistant/admin/settings'],
-    ['finance.enter', 'get', '/finance/view'],
+    ['finance.overview.read', 'get', '/finance'],
     ['finance.full.read', 'get', '/cost/dashboard'],
     ['finance.transaction.write', 'post', '/finance/transactions/tx'],
   ])('guards the installed %s endpoint', async (action, method, path) => {

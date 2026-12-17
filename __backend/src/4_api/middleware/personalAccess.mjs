@@ -67,6 +67,7 @@ export function personalAccess({ scopedAuth, sessionCurrent, appRoutes }) {
             }
           };
         }
+        req.personalAdmission = action;
         req.personal = scopedAuth.personData.personalStore(scope, action);
         // Express may otherwise convert a response into 304 using another login's validator.
         delete req.headers['if-none-match'];
