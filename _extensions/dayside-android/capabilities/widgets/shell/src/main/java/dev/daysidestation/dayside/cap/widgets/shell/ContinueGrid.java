@@ -31,7 +31,7 @@ final class ContinueGrid {
             for (int i = 0; i < getChildCount(); i++) {
                 getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY));
             }
-            setMeasuredDimension(width, ContinueList.pageHeight(ch, gap));
+            setMeasuredDimension(width, ContinueList.pageHeight(ch, gap, getChildCount()));
         }
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {

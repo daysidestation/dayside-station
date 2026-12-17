@@ -122,9 +122,14 @@ final class ContinueList {
         return Math.max(1, Math.round(cardW * 9f / 16f));
     }
 
-    /** A page's height, px: always two rows, even a last page of one card, so a swipe never changes it. */
-    static int pageHeight(int cardH, int gapPx) {
-        return ROWS * cardH + (ROWS - 1) * gapPx;
+    /**
+     * A page's height, px: the rows its {@code cards} fill, one or two. Three cards or fewer take one row, so the
+     * shelf closes up when an item is removed. The pager stands as tall as its tallest page, so with more than one
+     * page every page is two rows and a swipe never changes the height.
+     */
+    static int pageHeight(int cardH, int gapPx, int cards) {
+        int rows = Math.max(1, Math.min(ROWS, (cards + COLS - 1) / COLS));
+        return rows * cardH + (rows - 1) * gapPx;
     }
 
     /** The grid's left edge in the page, px: centred when the cards are capped (a wide screen), else 0. */

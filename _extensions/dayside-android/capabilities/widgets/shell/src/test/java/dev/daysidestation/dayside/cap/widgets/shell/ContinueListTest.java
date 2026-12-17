@@ -69,10 +69,15 @@ public class ContinueListTest {
         assertArrayEquals(new int[] { 0, 67 }, ContinueList.cell(3, 0, 104, 59, 8));
     }
 
-    @Test public void everyPageIsTwoRowsTallEvenAPartPage() {
-        // A page's height does not depend on how many cards it holds: a last page of 1 is as tall as a full one.
-        assertEquals(2 * 59 + 8, ContinueList.pageHeight(59, 8));
-        assertEquals(126, ContinueList.pageHeight(ContinueList.cardHeight(104), ContinueList.GAP_DP));
+    @Test public void aPageIsAsTallAsTheRowsItsCardsFill() {
+        // Three cards or fewer are one row, so the shelf closes up when items are removed; four to six are two.
+        assertEquals(59, ContinueList.pageHeight(59, 8, 1));
+        assertEquals(59, ContinueList.pageHeight(59, 8, 3));
+        assertEquals(2 * 59 + 8, ContinueList.pageHeight(59, 8, 4));
+        assertEquals(2 * 59 + 8, ContinueList.pageHeight(59, 8, 6));
+        assertEquals("never more than two rows", 2 * 59 + 8, ContinueList.pageHeight(59, 8, 9));
+        assertEquals("an empty page is still a row", 59, ContinueList.pageHeight(59, 8, 0));
+        assertEquals(126, ContinueList.pageHeight(ContinueList.cardHeight(104), ContinueList.GAP_DP, 6));
     }
 
     @Test public void dotsOnlyForTwoOrMorePages() {

@@ -3528,7 +3528,8 @@ public class PhoneHomeActivity extends Activity {
                 lp.setMarginEnd(-dp(ListItem.FLAT_INSET_DP));
                 break;
             default:
-                grid = new AdaptiveGrid(this, 104, 8).gutter(Space.M).rowGap(Space.XS).equalRowHeights(false);
+                // Covers three across on a phone (owner, 2026-12-16): at 104dp a 384dp-wide phone fit only two.
+                grid = new AdaptiveGrid(this, 92, 8).gutter(Space.M).rowGap(Space.XS).equalRowHeights(false);
                 lp.topMargin = dp(Space.XS);
         }
         gridKind = kind;
