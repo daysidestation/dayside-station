@@ -128,19 +128,25 @@ describe('useFitnessCastReceiver on the wire', () => {
       unmount(); mix.unmount();
     });
 
-    it('a move brings its masterVolume to Master (origin remote), with no Player needed', async () => {
-      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+    it('a move brings the level it was heard at to Video, never Master (origin remote), with no Player needed', async () => {
+      const mix = render(<MixProvider app="fitness" declaration={DECL} defaults={{ master: 100, video: 90, music: 90, effects: 100 }} toast={false} />);
       const onPlay = vi.fn();
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay }));
       const load = {
         timestamp: Date.now(),
-        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 33 } }),
+        // The sender's effective gain, as a percentage: 50 = half (−6 dB).
+        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 50 } }),
         topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
       };
       await act(async () => { wsService._dispatch(load); });
       expect(onPlay).toHaveBeenCalledTimes(1);
-      await waitFor(() => expect(getMixStore().getView().channels.master.level).toBe(35));
-      expect(getMixStore().lastChange()).toMatchObject({ origin: 'remote' });
+      // −6.02 dB on a 40 dB range is level 84.9, snapped to 85.
+      await waitFor(() => expect(getMixStore().getView().channels.video.level).toBe(85));
+      const { channels } = getMixStore().getView();
+      expect(channels.master.level).toBe(100);
+      expect(channels.music.level).toBe(90);
+      expect(channels.effects.level).toBe(100);
+      expect(getMixStore().lastChange()).toMatchObject({ channel: 'video', origin: 'remote' });
       expect(ops).toEqual([]);
       unmount(); mix.unmount();
     });

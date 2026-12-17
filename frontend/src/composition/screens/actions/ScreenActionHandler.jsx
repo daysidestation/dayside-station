@@ -140,7 +140,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const pip = usePip();
   const hasMenuNav = useHasMenuNavigationContext();
   const nav=useOptionalMenuNavigationContext();const navContentRef=useRef(nav?.currentContent);navContentRef.current=nav?.currentContent;
-  const { step: stepVolume, toggleMute: toggleVolumeMute, stepSize: volumeStepSize, setMaster: setMasterVolume } = useScreenVolume();
+  const { step: stepVolume, toggleMute: toggleVolumeMute, stepSize: volumeStepSize } = useScreenVolume();
   const shaderRef = useRef(null);
   const prevShaderOpacity = useRef(null);
 
@@ -437,8 +437,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       if (op === 'play-now') {
         const volume = Number(payload.masterVolume);
         if (payload.masterVolume != null && payload.masterVolume !== '' && Number.isFinite(volume)) {
-          setMasterVolume(Math.max(0, Math.min(100, volume)) / 100);
-          logger().info('media.queue-op.master-volume', { value: volume, moveId: payload.moveId ?? null });
+          // A remote change (it toasts here); a refusal (MIX_LOCKED) is logged, not dropped.
+          const value = Math.max(0, Math.min(100, volume));
+          const moveId = payload.moveId ?? null;
+          void handleMixConfig({ setting: 'volume', value, commandId: payload.commandId }).then((res) => {
+            if (res.ok) logger().info('media.queue-op.master-volume', { value, appliedAs: res.appliedAs, moveId });
+            else logger().warn('media.queue-op.master-volume-refused', { value, code: res.code, moveId });
+          });
         }
         if (payload.fit != null && payload.fit !== '') setPlaybackFit(payload.fit);
       }
@@ -485,7 +490,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       code: 'QUEUE_OP_UNSUPPORTED',
       error: `This screen cannot apply the queue op "${op}"`,
     });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, setMasterVolume]);
+  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId]);
 
   // --- Remote shuffle / repeat / volume / playback speed / shader (`config` command -> media:config-set) ---
   // Only the playback-config settings are handled here; the session-control settings
@@ -533,7 +538,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         }
         logger().info('media.config-set.mix-refused', { setting, value, code: res.code });
         fail(res.code, res.error);
-      }).catch((error) => fail('INVALID_VALUE', error?.message));
+      }).catch((error) => fail('COMMAND_FAILED', error?.message));
       return;
     }
     const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });

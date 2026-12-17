@@ -12,6 +12,7 @@ import {
 } from '../../../lib/volume/ScreenVolumeContext.js';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 import { __resetMixStoreForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { registerMixController } from '../../../../../__capabilities/audio-mix/browser/runtime/mixCommandHandler.js';
 import { ScreenScreensaver } from '../ScreenScreensaver.jsx';
 import { MenuNavigationProvider } from "../../../../../__capabilities/screen-host/browser/menu-context.mjs";
 import {useMenuNavigationContext} from '../../../../../__capabilities/screen-host/browser/menu-navigation.mjs';
@@ -416,6 +417,30 @@ describe('ScreenActionHandler', () => {
       act(() => getActionBus().emit('media:config-set', { setting: 'fullscreen', value: true, commandId: 'fs1' }));
       expect(errors.map((e) => [e.commandId, e.code])).toEqual([['fs1', 'UNSUPPORTED']]);
       unmount();
+    });
+
+    it('a move into the screen applies its level to Master as a remote change (it toasts); a refusal does not stop the play', async () => {
+      const apply = vi.fn(async () => ({ ok: false, code: 'MIX_LOCKED' }));
+      const release = registerMixController({ apply });
+      const owner = vi.fn();
+      getPlayerQueueOpRegistry().register(owner);
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:queue-op', { op: 'play-now', contentId: 'plex:1', masterVolume: 40, commandId: 'mv-9' }));
+      await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+      expect(apply).toHaveBeenCalledWith({ channel: 'master', level: 40 }, 'remote', { commandId: 'mv-9' });
+      expect(owner).toHaveBeenCalledWith(expect.objectContaining({ op: 'play-now', contentId: 'plex:1' }));
+      unmount(); release();
+    });
+
+    it('a mix command whose apply throws acks COMMAND_FAILED, not INVALID_VALUE', async () => {
+      const release = registerMixController({ apply: () => { throw new Error('store gone'); } });
+      const errors = [];
+      getActionBus().subscribe('command-handler-error', (e) => errors.push(e));
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:config-set', { setting: 'mix', value: { channel: 'master', step: 1 }, commandId: 'x-1' }));
+      await waitFor(() => expect(errors).toHaveLength(1));
+      expect(errors[0]).toMatchObject({ commandId: 'x-1', code: 'COMMAND_FAILED' });
+      unmount(); release();
     });
 
     it('a play-now that carries fit sets it, so a moved picture looks the same', () => {

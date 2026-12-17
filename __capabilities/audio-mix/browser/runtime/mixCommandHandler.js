@@ -61,6 +61,7 @@ export async function handleMixConfig({ setting, value, commandId } = {}) {
     if (ack?.ok) return { ok: true, appliedAs: ack.appliedAs };
     return refuse(ack?.code ?? MIX_REFUSAL_CODES.INVALID_VALUE);
   } catch (err) {
-    return refuse(MIX_REFUSAL_CODES.INVALID_VALUE, err?.message);
+    // The screen failed, the command was fine: not a refusal of its value.
+    return { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` };
   }
 }

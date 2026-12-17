@@ -10,6 +10,7 @@ import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
 import { handleMixConfig } from '../../../../../../__capabilities/audio-mix/browser/public.js';
+import { levelFromGain } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
 
 let _logger;
 function logger() {
@@ -192,8 +193,13 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         } catch (err) {
           logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
         }
-        // The volume it was heard at is this screen's Master (the play itself is already acked).
-        if (start?.masterVolume != null) void applyMix(commandId, 'volume', start.masterVolume, { silent: true });
+        // The level it was heard at comes over as Video, never as this screen's
+        // Master (server-held, the household's): the sender's effective gain
+        // becomes the Video level, snapped. Cues, music and games are untouched.
+        if (start?.masterVolume != null) {
+          const level = levelFromGain(start.masterVolume / 100);
+          void applyMix(commandId, 'mix', { channel: 'video', level }, { silent: true });
+        }
         return;
       }
       if (decision.transport) {
