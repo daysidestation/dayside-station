@@ -2062,6 +2062,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   };
   useEffect(() => registerPlaybackTarget({
     id: 'fitness-player',
+    // The cast receiver refuses the phone's Play while this is true.
+    playIsGoverned: () => Boolean(remoteControlsRef.current?.playIsGoverned),
     playPause: () => {
       const c = remoteControlsRef.current;
       if (c.playIsGoverned) { logger.info('fitness.remote-buttons.play-governed', {}); return 'governed'; }

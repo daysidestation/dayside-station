@@ -35,6 +35,7 @@ const DPAD_KEYS = Object.freeze({
 const PLAY_PAUSE_DONE = new Set(['play', 'pause', 'toggle']);
 
 const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
+const GOVERNED = Object.freeze({ ok: false, code: 'GOVERNED', error: 'The workout has the video locked' });
 
 const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
 
@@ -191,6 +192,13 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
       }
       if (decision.transport) {
         const { op, value, move } = decision.transport;
+        // Play is the one transport that can undo the workout's lock: refuse it the
+        // way the D-pad's OK is refused. Pause, stop and seek leave the lock alone.
+        if (op === 'play' && getPlaybackTarget()?.playIsGoverned?.() === true) {
+          logger().info('fitness.cast.transport', { commandId, op, dispatched: false, governed: true });
+          ack(commandId, GOVERNED);
+          return;
+        }
         const dispatched = getPlayerQueueOpRegistry().dispatch({ op, ...(value !== undefined ? { value } : {}), commandId });
         logger().info('fitness.cast.transport', { commandId, op, dispatched, ...(move?.moveId ? { moveId: move.moveId } : {}) });
         if (!dispatched) {
@@ -214,7 +222,7 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         }
         if (op === 'play-pause') {
           const result = target.playPause?.();
-          if (result === 'governed') { ack(commandId, { ok: false, code: 'GOVERNED', error: 'The workout has the video locked' }); return; }
+          if (result === 'governed') { ack(commandId, GOVERNED); return; }
           // Only a press that played or paused something is done.
           ack(commandId, PLAY_PAUSE_DONE.has(result) ? { ok: true } : NOTHING_PLAYING);
           return;
