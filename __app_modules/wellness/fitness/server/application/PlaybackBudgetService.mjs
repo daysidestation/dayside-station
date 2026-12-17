@@ -146,10 +146,13 @@ export class PlaybackBudgetService {
       // No governed child on the roster is NOT `supervised`: supervised resets the day's budget.
       const lists={supervisorIds,exemptIds:setup.config.governance?.exemptions??[],guestIds};
       const hasSubject=participantIds.some(id=>isGovernedChildId(id,lists));
-      let governed=!supervised && hasSubject && request.requestGrant!==false && await this.#governed(contentId,setup); const grants={};
-      // Asked last, so traffic that would not be metered anyway never reads the reward ledger.
-      const exemptContentId=governed && await this.#exempt(setup,{streamId,contentId,participantIds}) ? contentId : null;
-      if(exemptContentId)governed=false;
+      const meterable=!supervised && hasSubject && request.requestGrant!==false && !!contentId; const grants={};
+      // The ledger is asked before the labels: reward media is governed on the client
+      // whatever its labels, so an unlabelled claimed episode must still be named
+      // exempt (else the client waits at "checking" for a grant that never comes).
+      // Supervised, subject-less or grant-less traffic never reads the ledger.
+      const exemptContentId=meterable && await this.#exempt(setup,{streamId,contentId,participantIds}) ? contentId : null;
+      const governed=meterable && !exemptContentId && await this.#governed(contentId,setup);
       for(const policy of setup.policies) {
         const prior=Object.hasOwn(value.policies,policy.id)?value.policies[policy.id]:null;
         let bucket=reconcileBudget(prior,policy,{localDate:setup.localDate,supervised});

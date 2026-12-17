@@ -153,9 +153,19 @@ describe('claimed reward episodes are never metered',()=>{
   expect(view.policies[0].grant).toMatchObject({ms:5000});
   expect(h.warnings.map(w=>w.event)).toContain('fitness.playback_budget.reward_exemption_failed');
  });
+ it('an unlabelled claimed episode is exempt too (reward media is governed regardless of labels)',async()=>{
+  const h=rewardHarness(args=>args.contentId==='other');
+  const view=await h.service.observe({...h.req,sequence:1,contentId:'other'});
+  expect(view.exemptContentId).toBe('other');
+  expect(view.policies.every(p=>p.grant===null&&p.spentMs===0)).toBe(true);
+  // An unlabelled show that is not a claimed reward stays unmetered, as before.
+  const plain=await h.service.observe({...h.req,sequence:2,contentId:'other-2'});
+  expect(plain.exemptContentId).toBeNull();
+  expect(plain.policies.every(p=>p.grant===null&&p.spentMs===0)).toBe(true);
+ });
  it('never asks the ledger for traffic that would not be metered anyway',async()=>{
   const h=rewardHarness(()=>true);
-  await h.service.observe({...h.req,sequence:1,contentId:'other'});
+  await h.service.observe({...h.req,sequence:1,contentId:null});
   await h.service.observe({...h.req,sequence:2,contentId:'plex:9',participantIds:['child-a','parent']});
   await h.service.observe({...h.req,sequence:3,contentId:'plex:9',requestGrant:false});
   await h.service.observe({...h.req,sequence:4,contentId:'plex:9',participantIds:['visitor'],guestIds:['visitor']});
