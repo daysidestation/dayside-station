@@ -133,12 +133,23 @@ final class ReadingView extends ScrollView {
     void setTheme(DaysideTheme t) {
         theme = t;
         if (t == null) return;
-        setBackgroundColor(t.surface);
+        setBackgroundColor(page != 0 ? page : t.surface);
         accent = cover == CoverColor.NONE ? t.primary : t.withAccent(cover).primary;
         t.style(chip, DaysideTheme.Type.LABEL, t.ink, true);
         chip.setBackground(t.pressable(t.round(t.surfaceContainerHigh, DaysideTheme.Radius.LARGE)));
         restyle();
     }
+
+    /**
+     * The page's colour under the text (Now playing's, lightly tinted by the cover), 0 for the theme's surface: the
+     * text sits on the page itself, not on a card of another colour (owner, 2026-12-16).
+     */
+    void setPage(int color) {
+        page = color;
+        if (theme != null) setTheme(theme);
+    }
+
+    private int page;
 
     /** The cover's color ({@link CoverColor}), {@link CoverColor#NONE} for the theme's own accent. */
     void setAccent(int coverColor) {

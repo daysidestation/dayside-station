@@ -8962,8 +8962,8 @@ public class NowPlayingActivity extends Activity {
         qualityLine.setLetterSpacing(0.04f);
         // Status lines are muted (rule 4: the accent is not a text colour); a failure keeps attention.
         npStyle(status, NowPlayingFrame.META_SP, t.inkMuted, false);
-        // The text stage: the page's surface (paper by day, night by night), the cover's accent for the mark.
-        textStage.setTheme(base, t, coverAccent);
+        // The text stage: on the page itself, the app's accent for the mark.
+        textStage.setTheme(base, t, top);
         t.style(aaButton, Type.LABEL, t.ink, true);
         if (pictureButton != null) pictureButton.setImageTintList(ColorStateList.valueOf(t.ink));
         aaButton.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(24))));

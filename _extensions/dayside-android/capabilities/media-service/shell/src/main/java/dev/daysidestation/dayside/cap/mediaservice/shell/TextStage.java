@@ -624,13 +624,18 @@ final class TextStage {
         transport.setVisibility(two ? View.GONE : View.VISIBLE);
     }
 
-    /** {@code base}: the page's theme (the text's surface); {@code accented}: with the cover's accent; {@code cover}: the cover's color. */
-    void setTheme(DaysideTheme base, DaysideTheme accented, int cover) {
+    /**
+     * {@code base}: the text's theme; {@code accented}: with the cover's accent; {@code page}: Now playing's page
+     * colour. The text sits on the page itself (owner, 2026-12-16: a surface-coloured card on the cover-tinted page
+     * read as a box of another colour, its words against its edge), and its marks are the app's accent, as the
+     * progress dot and the play disc are, never the cover's.
+     */
+    void setTheme(DaysideTheme base, DaysideTheme accented, int page) {
         theme = accented;
-        // the page is the surface (paper by day, night by night), not the blurred cover
-        root.setBackgroundColor(base.surface);
+        root.setBackgroundColor(page);
         reading.setTheme(base);
-        reading.setAccent(cover);
+        reading.setPage(page);
+        reading.setAccent(dev.daysidestation.dayside.shellkit.CoverColor.NONE);
         accented.style(headTitle, DaysideTheme.Type.TITLE, accented.ink, true);
         accented.style(headBy, DaysideTheme.Type.BODY, accented.inkMuted, false);
         accented.style(resumeLine, DaysideTheme.Type.LABEL, accented.inkMuted, false);
