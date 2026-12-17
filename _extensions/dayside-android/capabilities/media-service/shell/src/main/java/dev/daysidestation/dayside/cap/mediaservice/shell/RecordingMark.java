@@ -2,36 +2,35 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ReplacementSpan;
 
 /**
  * A songbook song played from its book's preferred recording (home's {@code metadata.recording}, a conference
- * recording over the plain one): a small outlined pill with the recording's label ("CONFERENCE"), beside the hymn's
- * length in its row and after "Hymn 1027" on Now playing. A default recording has no mark.
+ * recording over the plain one): a small dot in the accent colour. In a row it sits just left of the hymn number and
+ * takes no width; on Now playing it leads "Hymn 1027". A default recording has no mark. TalkBack says it
+ * ({@link #spoken}).
  */
 final class RecordingMark {
     private RecordingMark() {}
 
-    /** {@code text} then the pill for {@code label}; {@code text} as it is when the label is empty. */
-    static CharSequence after(CharSequence text, String label, int color, float density) {
-        if (label == null || label.isEmpty()) return text;
-        SpannableStringBuilder b = new SpannableStringBuilder(text == null ? "" : text);
-        if (b.length() > 0) b.append("  ");
-        int at = b.length();
-        b.append(label);
-        b.setSpan(new Pill(color, density), at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    /** The dot's diameter and its gap from the text, in dp. */
+    static final float DOT_DP = 5f, GAP_DP = 4f;
+
+    /** A row's number with the dot just left of it, drawn into the column's free room: the number does not move. */
+    static CharSequence onNumber(CharSequence number, String label, int color, float density) {
+        if (label == null || label.isEmpty() || number == null || number.length() == 0) return number;
+        SpannableStringBuilder b = new SpannableStringBuilder("​").append(number);
+        b.setSpan(new Dot(color, density, false), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return b;
     }
 
-    /** The pill for {@code label}, then {@code text} (a row's length: the mark leads it). */
-    static CharSequence before(String label, CharSequence text, int color, float density) {
+    /** The dot, then {@code text} (Now playing's "Hymn 1027"); {@code text} as it is when the label is empty. */
+    static CharSequence leading(String label, CharSequence text, int color, float density) {
         if (label == null || label.isEmpty()) return text;
-        SpannableStringBuilder b = new SpannableStringBuilder(label);
-        b.setSpan(new Pill(color, density), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if (text != null && text.length() > 0) b.append("  ").append(text);
+        SpannableStringBuilder b = new SpannableStringBuilder("​").append(text == null ? "" : text);
+        b.setSpan(new Dot(color, density, true), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return b;
     }
 
@@ -40,46 +39,33 @@ final class RecordingMark {
         return label == null || label.isEmpty() ? "" : ", " + label + " recording";
     }
 
-    /** The label in small caps, 75% of the line's size, in an outlined rounded box centred on the line. */
-    static final class Pill extends ReplacementSpan {
+    /**
+     * A filled dot centred on the line. {@code advance}: it takes its own width plus the gap (leading a line); else it
+     * takes none and is drawn left of where it stands (into the room before a right-aligned number).
+     */
+    static final class Dot extends ReplacementSpan {
         private final int color;
-        private final float pad, stroke, radius;
+        private final float size, gap;
+        private final boolean advance;
 
-        Pill(int color, float density) {
+        Dot(int color, float density, boolean advance) {
             this.color = color;
-            this.pad = 5 * density;
-            this.stroke = Math.max(1f, density);
-            this.radius = 4 * density;
-        }
-
-        private Paint small(Paint p) {
-            Paint s = new Paint(p);
-            s.setTextSize(p.getTextSize() * 0.75f);
-            s.setLetterSpacing(0.08f);
-            s.setFakeBoldText(true);
-            return s;
+            this.size = DOT_DP * density;
+            this.gap = GAP_DP * density;
+            this.advance = advance;
         }
 
         @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
-            Paint s = small(paint);
-            return Math.round(s.measureText(text.subSequence(start, end).toString().toUpperCase()) + 2 * pad + stroke);
+            return advance ? Math.round(size + gap) : 0;
         }
 
         @Override public void draw(Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint paint) {
-            Paint s = small(paint);
-            String label = text.subSequence(start, end).toString().toUpperCase();
-            float w = s.measureText(label) + 2 * pad;
-            Paint.FontMetrics m = s.getFontMetrics();
-            float textH = m.descent - m.ascent;
-            float mid = (top + bottom) / 2f;
-            RectF box = new RectF(x + stroke / 2, mid - textH / 2 - stroke, x + w + stroke / 2, mid + textH / 2 + stroke);
-            Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-            line.setStyle(Paint.Style.STROKE);
-            line.setStrokeWidth(stroke);
-            line.setColor(color);
-            canvas.drawRoundRect(box, radius, radius, line);
-            s.setColor(color);
-            canvas.drawText(label, x + pad + stroke / 2, mid - (m.ascent + m.descent) / 2, s);
+            Paint.FontMetrics m = paint.getFontMetrics();
+            float cy = y + (m.ascent + m.descent) / 2f;
+            float cx = advance ? x + size / 2f : x - gap - size / 2f;
+            Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dot.setColor(color);
+            canvas.drawCircle(cx, cy, size / 2f, dot);
         }
     }
 }

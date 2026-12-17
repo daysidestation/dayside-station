@@ -4111,7 +4111,7 @@ public class NowPlayingActivity extends Activity {
             // A songbook song from its book's preferred recording: "Hymn 1027  CONFERENCE".
             MediaItem playingNow = controller == null ? null : controller.getCurrentMediaItem();
             String recording = NodeItems.recording(playingNow);
-            show(artistLine, RecordingMark.after(byLine, recording, theme.primary, getResources().getDisplayMetrics().density));
+            show(artistLine, RecordingMark.leading(recording, byLine, theme.primary, getResources().getDisplayMetrics().density));
             artistLine.setContentDescription(recording.isEmpty() ? null : byLine + RecordingMark.spoken(recording));
             setLinks(null);
             reserveBlock(face);

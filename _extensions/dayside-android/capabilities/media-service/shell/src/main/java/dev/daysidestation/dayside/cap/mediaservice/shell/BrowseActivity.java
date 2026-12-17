@@ -5282,6 +5282,8 @@ public final class BrowseActivity extends Activity {
         final String cover = n.optString("artUrl", "");
         final long seconds = n.optLong("durationSec", 0);
         boolean playing = isPlayingRow(n);
+        // Played from the book's preferred recording (a conference one): a small dot just left of its number.
+        final String recording = n.optString("recording", "");
         // The number (or the playing glyph in its place) in a fixed 32 dp column.
         View lead;
         if (playing) {
@@ -5291,7 +5293,8 @@ public final class BrowseActivity extends Activity {
             glyph.setScaleType(ImageView.ScaleType.FIT_END);
             lead = glyph;
         } else {
-            TextView num = t.text(this, String.valueOf(number), Type.LABEL, t.inkMuted, false);
+            TextView num = t.text(this, "", Type.LABEL, t.inkMuted, false);
+            num.setText(RecordingMark.onNumber(String.valueOf(number), recording, t.primary, getResources().getDisplayMetrics().density));
             num.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             num.setFontFeatureSettings("tnum");
             lead = num;
@@ -5302,11 +5305,7 @@ public final class BrowseActivity extends Activity {
         // A hymn's length is home's words ("4 min"), as the row reads "5 · High on the Mountain Top · 4 min".
         final boolean hymn = songbook() && n.optInt("number", 0) > 0;
         // The text library's hymn length is home's words ("4 min"); a singalong song's is its own.
-        // Played from the book's preferred recording (a conference one): its pill leads the length.
-        final String recording = n.optString("recording", "");
-        TextView length = t.text(this, "", Type.LABEL, t.inkMuted, false);
-        length.setText(RecordingMark.before(recording, hymn && textPage() ? sub : DetailLook.rowLength(pageKind, seconds), t.primary,
-                getResources().getDisplayMetrics().density));
+        TextView length = t.text(this, hymn && textPage() ? sub : DetailLook.rowLength(pageKind, seconds), Type.LABEL, t.inkMuted, false);
         length.setFontFeatureSettings("tnum");
         row.trailing(length);
         row.setTag(R.id.dayside_browse_row_id, id);
