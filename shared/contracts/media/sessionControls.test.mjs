@@ -88,6 +88,9 @@ describe('session command envelopes', () => {
     expect(ok('endOfQueue', 'forever')).toBe(false);
     expect(ok('stopAfterCurrent', false)).toBe(true);
     expect(ok('stopAfterCurrent', 1)).toBe(false);
+    expect(ok('fullscreen', true)).toBe(true);
+    expect(ok('fullscreen', false)).toBe(true);
+    expect(ok('fullscreen', 'on')).toBe(false);
   });
   it('accepts a transport stop that names a move intent and rejects an unknown intent', () => {
     const env = (intent) => buildCommandEnvelope({

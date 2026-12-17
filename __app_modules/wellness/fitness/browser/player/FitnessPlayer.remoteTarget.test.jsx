@@ -62,6 +62,7 @@ vi.mock('./hooks/audioCuePlayer.js', () => ({
 import FitnessPlayer from './FitnessPlayer.jsx';
 import { __resetPresenceGateStore } from '../hooks/usePresenceGate.js';
 import { getPlaybackTarget } from '../lib/remoteButtons/remotePlaybackTarget.js';
+import { requestPlaybackFullscreen, getPlaybackFullscreen } from '../../../../../__capabilities/playback/browser/playback-fit.mjs';
 
 // The garage player's own controls, as a remote reaches them (registerPlaybackTarget):
 // the Bluetooth remote's buttons, and the phone's D-pad and Back through the
@@ -69,6 +70,7 @@ import { getPlaybackTarget } from '../lib/remoteButtons/remotePlaybackTarget.js'
 const ITEM = { id: 'episode-1', plex: '1001', contentId: 'plex:1001', title: 'Episode', duration: 600, mediaUrl: '/test/e1.mp4' };
 const UNGOVERNED = { isGoverned: false, status: null, videoLocked: false, challenge: null, deadline: null, requirements: [] };
 const node = () => <MemoryRouter><FitnessPlayer playQueue={[ITEM]} setPlayQueue={vi.fn()} /></MemoryRouter>;
+const root = (container) => container.querySelector('.fitness-player');
 
 beforeEach(() => {
   __resetPresenceGateStore();
@@ -94,6 +96,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); __resetPresenceGateStore(); });
 
 describe('FitnessPlayer as a remote playback target', () => {
+  // The phone's Fullscreen reaches the player through playbackFullscreen (offer/request).
+  it('offers its fullscreen and turns it on and off (sidebar and footer go, then come back)', () => {
+    const { container } = render(node());
+    expect(root(container).className).toContain('mode-normal');
+    expect(getPlaybackFullscreen()).toBe(false);
+    let applied;
+    act(() => { applied = requestPlaybackFullscreen(true); });
+    expect(applied).toBe(true);
+    expect(root(container).className).toContain('mode-fullscreen');
+    expect(getPlaybackFullscreen()).toBe(true);
+    act(() => { applied = requestPlaybackFullscreen(false); });
+    expect(applied).toBe(true);
+    expect(root(container).className).toContain('mode-normal');
+  });
+
   it('play/pause says when the workout has the video locked, or no video is up', () => {
     render(node());
     expect(getPlaybackTarget().playPause()).toBe('no-player');

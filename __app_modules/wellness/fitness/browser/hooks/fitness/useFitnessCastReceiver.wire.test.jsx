@@ -20,6 +20,7 @@ import { buildCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { getPlayerQueueOpRegistry, __resetPlayerQueueOpRegistryForTests } from '../../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
 import { registerPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
+import { offerPlaybackFullscreen, resetPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/player/lib/playbackFullscreen.js';
 import { useFitnessCastReceiver } from './useFitnessCastReceiver.js';
 
 const DEVICE = 'garage-tv';
@@ -174,6 +175,30 @@ describe('useFitnessCastReceiver on the wire', () => {
       wsService._dispatch(input('k-home', { action: 'home' }));
       expect(onHome.mock.calls).toEqual([['home']]);
       expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([['k-back', true], ['k-home', true]]);
+      unmount();
+    });
+  });
+
+  describe('fullscreen from the phone', () => {
+    const fullscreen = (commandId, value) => onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'config', commandId, params: { setting: 'fullscreen', value } });
+
+    afterEach(() => resetPlaybackFullscreen());
+
+    it('turns the offered fullscreen on and off', () => {
+      const request = vi.fn();
+      const withdraw = offerPlaybackFullscreen(false, request);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(fullscreen('f-on', true));
+      wsService._dispatch(fullscreen('f-off', false));
+      expect(request.mock.calls).toEqual([[true], [false]]);
+      expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([['f-on', true], ['f-off', true]]);
+      unmount(); withdraw();
+    });
+
+    it('refuses at once when no player offers a fullscreen', () => {
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(fullscreen('f-none', true));
+      expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([['f-none', false, 'PLAYBACK_OWNER_UNAVAILABLE']]);
       unmount();
     });
   });
