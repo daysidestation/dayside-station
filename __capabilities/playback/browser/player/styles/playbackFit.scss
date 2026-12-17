@@ -5,6 +5,8 @@ html[data-playback-fit='zoom'] {
   .video-player dash-video video,
   .video-element,
   .player-handoff-element { object-fit: cover; }
+  // dash-video draws its <video> in a shadow root; it reads the fit from here.
+  dash-video { --media-object-fit: cover; }
 }
 
 html[data-playback-fit='fill'] {
@@ -12,4 +14,5 @@ html[data-playback-fit='fill'] {
   .video-player dash-video video,
   .video-element,
   .player-handoff-element { object-fit: fill; }
+  dash-video { --media-object-fit: fill; }
 }

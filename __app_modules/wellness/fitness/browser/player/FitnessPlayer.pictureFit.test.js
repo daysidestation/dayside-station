@@ -1,0 +1,50 @@
+/**
+ * The screen's picture fit (fit / zoom / fill, `<html data-playback-fit>`) works
+ * through `object-fit`, which only changes anything when the video's box is the
+ * player's box. The fitness stylesheet once sized the garage's video to its own
+ * picture (`width/height: auto !important` under max 100%), so the box always
+ * had the picture's shape: the phone's Zoom and Fill were applied (cover, fill)
+ * and nothing on the screen moved. jsdom does not lay out, so this reads the
+ * compiled stylesheets; the layout itself was measured in Firefox (report).
+ */
+import { describe, it, expect } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import * as sass from 'sass';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '../../../../..');
+
+function rules(file) {
+  const css = sass.compile(file, { loadPaths: [root, join(root, 'frontend/src')] }).css;
+  const out = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let m;
+  while ((m = re.exec(css))) out.push({ selectors: m[1].split(',').map((s) => s.trim()), body: m[2] });
+  return out;
+}
+
+const targetsTheFitnessVideo = (sel) => /\.fitness-video\b/.test(sel) && /(^|\s|\.)(video|dash-video|video-element)\b/.test(sel.replace(/\.fitness-video\b/, ''));
+
+describe('FitnessPlayer.scss: the picture fit reaches the garage', () => {
+  const fitness = rules(join(here, 'FitnessPlayer.scss'));
+
+  it('never sizes the video element to its own picture (the box must be the player\'s)', () => {
+    const offenders = fitness
+      .filter((r) => r.selectors.some(targetsTheFitnessVideo))
+      .filter((r) => /(^|;|\s)(width|height)\s*:\s*auto\b/.test(r.body))
+      .map((r) => r.selectors.join(', '));
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('playbackFit.scss: a DASH picture takes the fit too', () => {
+  const fit = rules(join(root, '__capabilities/playback/browser/player/styles/playbackFit.scss'));
+  // dash-video draws its <video> in a shadow root, out of reach of `dash-video video`;
+  // the element reads its fit from --media-object-fit (custom-media-element).
+  it.each([['zoom', 'cover'], ['fill', 'fill']])('%s sets --media-object-fit: %s on dash-video', (mode, value) => {
+    const hit = fit.find((r) => r.selectors.some((s) => s.includes(`[data-playback-fit=${mode}]`) && /dash-video$/.test(s))
+      && new RegExp(`--media-object-fit:\\s*${value}`).test(r.body));
+    expect(hit, `html[data-playback-fit=${mode}] dash-video { --media-object-fit: ${value} }`).toBeTruthy();
+  });
+});
