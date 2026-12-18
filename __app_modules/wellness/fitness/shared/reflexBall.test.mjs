@@ -408,28 +408,40 @@ describe('run record', () => {
 });
 
 // 2026-12-18 18:38: a rally of 22 counted as 19 and 3. The ball's link dropped
-// after the 19th hit; the 20th hit's frame came 2.25 s after the 19th, the
-// next punch by the counter, held back while the link came back up.
+// after the 19th hit and was down 1.1 s; the 20th hit's frame came 2.25 s
+// after the 19th, the next punch by the counter, held back by the outage.
 describe('a dropped link does not break a rally', () => {
   const cfg = resolveReflexBallConfig({});
   const P = (at, extra = {}) => ({ at: T0 + at, mono: null, localAt: T0 + at, force: 400, counter: null, unseen: 0, counterReset: false, afterReconnect: false, seq: null, ...extra });
 
-  /** The rally fed straight to the engine. `via`: 'punch' (the frame carries the drop), 'link' (only the link event does), 'none'. */
+  /**
+   * The rally fed straight to the engine. `via`: 'punch' (the frame carries
+   * the outage), 'link' (only the link events do), 'drop-only' (an old link
+   * event for the drop, none for the reconnect), 'none'.
+   */
   const liveRally = (via) => {
     let state = idleState();
     const events = [];
     let dropAt = null;
+    let upAt = null;
     for (const [kind, ms, force, counter] of RALLY_LINK_DROP_2026_12_18) {
       if (kind === 'drop') {
         dropAt = T0 + ms;
-        state = applyLink(state, { event: 'disconnected', ...(via === 'link' ? { at: dropAt } : {}) }, cfg).state;
+        state = applyLink(state, { event: 'disconnected', ...(via === 'link' || via === 'drop-only' ? { at: dropAt } : {}) }, cfg).state;
+        continue;
+      }
+      if (kind === 'up') {
+        upAt = T0 + ms;
+        state = applyLink(state, { event: 'connected', ...(via === 'link' ? { at: upAt } : {}) }, cfg).state;
         continue;
       }
       const tick = applyTick(state, T0 + ms - 1, cfg);
       state = tick.state; events.push(...tick.events);
-      const out = applyPunch(state, P(ms, { force, counter, afterReconnect: dropAt !== null, linkDownAt: via === 'punch' && dropAt !== null ? dropAt : null }), cfg);
+      const stamped = via === 'punch' && dropAt !== null;
+      const out = applyPunch(state, P(ms, { force, counter, afterReconnect: dropAt !== null, linkDownAt: stamped ? dropAt : null, linkUpAt: stamped ? upAt : null }), cfg);
       state = out.state; events.push(...out.events);
       dropAt = null;
+      upAt = null;
     }
     const end = applyTick(state, state.round.lastLocalAt + cfg.round_idle_ms + cfg.link_wait_ms + cfg.tick_grace_ms + 1, cfg);
     return { events: [...events, ...end.events], round: end.events.find((e) => e.type === 'round-ended').round };
@@ -441,43 +453,49 @@ describe('a dropped link does not break a rally', () => {
       expect(round).toMatchObject({ hits: 22, bestStreak: 22, streaks: 1 });
       expect(events.filter((e) => e.type === 'ended')).toHaveLength(1);
       const late = round.best.punches[19];
-      expect(late).toMatchObject({ counter: 107, gapMs: 2249, linkGraceMs: 1208 });
+      expect(late).toMatchObject({ counter: 107, gapMs: 2249, linkGraceMs: 1098 });
     }
   });
 
-  it('without a drop time (an old bridge, an old recording) nothing changes: 19 then 3', () => {
+  it('without the outage (an old recording, or a drop with no reconnect time) nothing changes: 19 then 3', () => {
     expect(liveRally('none').round).toMatchObject({ hits: 22, bestStreak: 19, streaks: 2 });
+    expect(liveRally('drop-only').round).toMatchObject({ hits: 22, bestStreak: 19, streaks: 2 });
   });
 
-  it('the link being up does not count as down: a 3.5 s gap with the drop 3 s in still breaks', () => {
+  it('only the outage is forgiven: a drop just after a hit, 1 s down, the next punch 3.5 s on still breaks', () => {
     let { state } = applyPunch(idleState(), P(0), cfg);
-    state = applyLink(state, { event: 'disconnected', at: T0 + 3000 }, cfg).state;
-    const out = applyPunch(state, P(3500, { afterReconnect: true, linkDownAt: T0 + 3000 }), cfg);
-    expect(out.events.map((e) => e.type)).toEqual(['ended', 'started']);
+    state = applyLink(state, { event: 'disconnected', at: T0 + 100 }, cfg).state;
+    state = applyLink(state, { event: 'connected', at: T0 + 1100 }, cfg).state;
+    // Allowed: 2 s window + 1 s outage = 3 s.
+    expect(applyPunch(state, P(3000, { afterReconnect: true }), cfg).events.map((e) => e.type)).toEqual(['extended']);
+    expect(applyPunch(state, P(3500, { afterReconnect: true }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+    expect(applyPunch(state, P(3500, { afterReconnect: true, linkDownAt: T0 + 100, linkUpAt: T0 + 1100 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
   });
 
-  it('the grace is capped: a drop right after the hit forgives at most LINK_GRACE_MAX_MS', () => {
+  it('a long outage is forgiven at most LINK_GRACE_MAX_MS', () => {
     expect(LINK_GRACE_MAX_MS).toBe(3000);
     const start = applyPunch(idleState(), P(0), cfg).state;
-    const at = (ms) => applyPunch(start, P(ms, { afterReconnect: true, linkDownAt: T0 + 100 }), cfg).events.map((e) => e.type);
-    expect(at(cfg.streak_window_ms + LINK_GRACE_MAX_MS)).toEqual(['extended']);
-    expect(at(cfg.streak_window_ms + LINK_GRACE_MAX_MS + 1)).toEqual(['ended', 'started']);
+    const at = (ms) => applyPunch(start, P(ms, { afterReconnect: true, linkDownAt: T0 + 100, linkUpAt: T0 + 4600 }), cfg);
+    expect(at(cfg.streak_window_ms + LINK_GRACE_MAX_MS).state.run.punches[1].linkGraceMs).toBe(LINK_GRACE_MAX_MS);
+    expect(at(cfg.streak_window_ms + LINK_GRACE_MAX_MS + 1).events.map((e) => e.type)).toEqual(['ended', 'started']);
   });
 
   it('a drop before the last hit grants nothing, nor one on a frame not marked after a reconnect', () => {
     let { state } = applyPunch(idleState(), P(0), cfg);
     state = applyLink(state, { event: 'disconnected', at: T0 + 200 }, cfg).state;
-    state = applyPunch(state, P(500, { afterReconnect: true, linkDownAt: T0 + 200 }), cfg).state;
+    state = applyLink(state, { event: 'connected', at: T0 + 400 }, cfg).state;
+    state = applyPunch(state, P(500, { afterReconnect: true, linkDownAt: T0 + 200, linkUpAt: T0 + 400 }), cfg).state;
     // The link dropped before the hit at 500: the next gap is judged as usual.
-    expect(applyPunch(state, P(2600, { afterReconnect: true, linkDownAt: T0 + 200 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+    expect(applyPunch(state, P(2600, { afterReconnect: true, linkDownAt: T0 + 200, linkUpAt: T0 + 400 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
     const fresh = applyPunch(idleState(), P(0), cfg).state;
-    expect(applyPunch(fresh, P(2600, { linkDownAt: T0 + 1000 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+    expect(applyPunch(fresh, P(2600, { linkDownAt: T0 + 100, linkUpAt: T0 + 1000 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
   });
 
-  it('the frame\'s disconnectedAt reaches the engine; an old frame has none', () => {
+  it('the frame\'s disconnectedAt and reconnectedAt reach the engine; an old frame has neither', () => {
     const msg = (extra) => ({ data: { event: 'punch', punch: { force: 400, receivedAt: new Date(T0 + 2000).toISOString(), afterReconnect: true, ...extra } } });
-    expect(punchFromPayload(msg({ disconnectedAt: new Date(T0 + 900).toISOString() }), T0).linkDownAt).toBe(T0 + 900);
-    expect(punchFromPayload(msg({}), T0).linkDownAt).toBeNull();
+    expect(punchFromPayload(msg({ disconnectedAt: new Date(T0 + 900).toISOString(), reconnectedAt: new Date(T0 + 1800).toISOString() }), T0))
+      .toMatchObject({ linkDownAt: T0 + 900, linkUpAt: T0 + 1800 });
+    expect(punchFromPayload(msg({}), T0)).toMatchObject({ linkDownAt: null, linkUpAt: null });
   });
 
   it('the rally\'s record saves, with the grace it was given; more grace than that, or past the cap, is refused', () => {
@@ -514,7 +532,7 @@ describe('a dropped link does not break a rally', () => {
     expect(rehearse({ linkFrames: true, stampDrop: true })).toMatchObject({ ...RALLY_LINK_DROP_EXPECT, frames: 22 });
     expect(rehearse({ linkFrames: false, stampDrop: true })).toMatchObject(RALLY_LINK_DROP_EXPECT);
     expect(rehearse({ linkFrames: true, stampDrop: false })).toMatchObject(RALLY_LINK_DROP_EXPECT);
-    // No drop time at all: as live without one, 19 then 3.
+    // No outage known at all: as live without one, 19 then 3.
     expect(rehearse({ linkFrames: false, stampDrop: false })).toMatchObject({ hits: 22, bestStreak: 19, rounds: 1 });
   });
 });

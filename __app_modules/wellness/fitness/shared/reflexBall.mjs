@@ -15,8 +15,10 @@
 //
 // A hit made while the link is down reaches the bridge only once the link is
 // back (1.2-2.1 s after the drop, 2026-12-18), so the first frame after a
-// reconnect is late. The time the link was down since the streak's last hit
-// does not count against the streak, up to `LINK_GRACE_MAX_MS`.
+// reconnect is late. The outage (drop to reconnect), when the drop came after
+// the streak's last hit, does not count against the streak, up to
+// `LINK_GRACE_MAX_MS`. The outage is the only time the player could not be
+// heard; with no reconnect time known, nothing is forgiven.
 //
 // Measured 2026-12-18 (108 hits, one adult): rhythm gaps 0.3-1.7 s, none in
 // 1.75-2.0 s, breaks 2.0-3.8 s, stops past 4.8 s.
@@ -115,8 +117,9 @@ export function punchFromPayload(payload, localAt) {
     unseen: p.counterReset === true ? 0 : (Number.isFinite(p.unseen) ? Math.max(0, p.unseen) : 0),
     counterReset: p.counterReset === true,
     afterReconnect: p.afterReconnect === true,
-    // When the link dropped before this frame (newer bridges stamp it on the frame).
+    // When the link dropped and came back before this frame (newer bridges stamp both on the frame).
     linkDownAt: p.afterReconnect === true && Number.isFinite(Date.parse(p.disconnectedAt)) ? Date.parse(p.disconnectedAt) : null,
+    linkUpAt: p.afterReconnect === true && Number.isFinite(Date.parse(p.reconnectedAt)) ? Date.parse(p.reconnectedAt) : null,
     seq: Number.isFinite(p.seq) ? p.seq : null,
   };
 }
@@ -128,16 +131,19 @@ const gapBetween = (prev, punch) => (
 );
 
 /**
- * How much of a late hit's gap is forgiven: the time the link was down, from a
- * drop after the streak's last hit to this frame, capped. The drop time comes
- * on the frame from newer bridges, else from the link event; both are the
- * bridge's clock, as `at` is. Only a frame marked after a reconnect gets any.
+ * How much of a late hit's gap is forgiven: how long the link was down, from a
+ * drop after the streak's last hit to the reconnect, capped. The two times
+ * come on the frame from newer bridges, else from the link events; all are
+ * the bridge's clock, as `at` is. Only a frame marked after a reconnect gets
+ * any, and none without a reconnect time.
  */
 function linkGrace(round, run, punch) {
   if (!punch.afterReconnect) return 0;
-  const downAt = Number.isFinite(punch.linkDownAt) ? punch.linkDownAt : round.linkDownAt;
-  if (!Number.isFinite(downAt) || downAt <= run.lastAt || downAt > punch.at) return 0;
-  return Math.min(Math.round(punch.at - downAt), LINK_GRACE_MAX_MS);
+  const fromFrame = Number.isFinite(punch.linkDownAt);
+  const downAt = fromFrame ? punch.linkDownAt : round.linkDownAt;
+  const upAt = fromFrame ? punch.linkUpAt : round.linkUpAt;
+  if (!Number.isFinite(downAt) || !Number.isFinite(upAt) || downAt <= run.lastAt || downAt > punch.at || upAt < downAt) return 0;
+  return Math.min(Math.round(Math.min(upAt, punch.at) - downAt), LINK_GRACE_MAX_MS);
 }
 
 function startRun(punch) {
@@ -190,7 +196,7 @@ export function applyPunch(state, punch, config) {
   const hits = unseen + 1;
   const counted = {
     ...round, lastAt: punch.at, lastLocalAt: punch.localAt ?? punch.at,
-    hits: round.hits + hits, peakForce: Math.max(round.peakForce, punch.force), linkDown: false, linkDownAt: null,
+    hits: round.hits + hits, peakForce: Math.max(round.peakForce, punch.force), linkDown: false, linkDownAt: null, linkUpAt: null,
   };
   const grace = linkGrace(round, run, punch);
   if (gap <= config.streak_window_ms * hits + grace) {
@@ -241,14 +247,21 @@ export function applyTick(state, nowLocal, config) {
  * 7-38 s even mid-combo (2026-12-18), and its counter says afterwards how many
  * hits landed meanwhile. Once the link has dropped, the round clock waits
  * longer until the next hit (the first frame after a reconnect comes ~0.5 s
- * later, so reconnecting alone does not cut the wait short). `link.at` (the
- * bridge's time of the drop) is kept for the next hit's link grace; the latest
- * drop wins, since the link was up in between.
+ * later, so reconnecting alone does not cut the wait short). `link.at`, the
+ * bridge's time of the drop and of the reconnect, is kept for the next hit's
+ * link grace; the latest drop wins, since the link was up before it.
  */
 export function applyLink(state, link, _config) {
-  if (!state.round || link?.event !== 'disconnected') return { state, events: [] };
-  const linkDownAt = Number.isFinite(link.at) ? link.at : null;
-  return { state: { ...state, round: { ...state.round, linkDown: true, linkDownAt } }, events: [] };
+  const { round } = state;
+  if (!round) return { state, events: [] };
+  const at = Number.isFinite(link?.at) ? link.at : null;
+  if (link?.event === 'disconnected') {
+    return { state: { ...state, round: { ...round, linkDown: true, linkDownAt: at, linkUpAt: null } }, events: [] };
+  }
+  if (link?.event === 'connected' && Number.isFinite(round.linkDownAt) && at !== null && at >= round.linkDownAt) {
+    return { state: { ...state, round: { ...round, linkUpAt: at } }, events: [] };
+  }
+  return { state, events: [] };
 }
 
 /** The shell ends the round (exit, player change, End key, session end). */
