@@ -32,13 +32,23 @@ async function operation(mode, run, indexedDB) {
 
 export function createStationKeyStore({ householdId, screenId, origin = globalThis.location?.origin, indexedDB } = {}) {
   const id = stationKeyId({ origin, householdId, screenId });
+  // Array and string IDB keys are distinct even for an arbitrary screen name.
+  const candidateId = [id, 'candidate'];
+  const get = key => operation('readonly', store => store.get(key), indexedDB);
+  const remove = key => operation('readwrite', store => store.delete(key), indexedDB);
+  const row = (key, { privateKey, publicKey, credentialId, renewAfter }) =>
+    ({ privateKey, publicKey, credentialId, renewAfter, id: key, householdId, screenId, origin });
   return {
     householdId,
-    async get() { return operation('readonly', store => store.get(id), indexedDB); },
-    async put(record) {
-      const { privateKey, publicKey, credentialId, renewAfter } = record;
-      return operation('readwrite', store => store.put({ privateKey, publicKey, credentialId, renewAfter, id, householdId, screenId, origin }), indexedDB);
-    },
-    async delete() { return operation('readwrite', store => store.delete(id), indexedDB); },
+    get: () => get(id),
+    delete: () => remove(id),
+    put: record => operation('readwrite', store => store.put(row(id, record)), indexedDB),
+    getCandidate: () => get(candidateId),
+    deleteCandidate: () => remove(candidateId),
+    putCandidate: record => operation('readwrite', store => store.put(row(candidateId, record)), indexedDB),
+    activateCandidate: record => operation('readwrite', store => {
+      store.put(row(id, record));
+      return store.delete(candidateId);
+    }, indexedDB),
   };
 }

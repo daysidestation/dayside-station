@@ -390,7 +390,7 @@ import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationP
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { createHomeCommandRunner, createHomeProjection } from '#composition/access/homeAccess.mjs';
-import { roomAccess, stationIngress, sharedScreenRead } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, stationIngress, sharedScreenRead, validateStationOrigin } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { householdResolver } from '#api/middleware/householdResolver.mjs';
@@ -745,6 +745,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     runtime: scopedAuthRuntime, primary: configService.getDefaultHouseholdId(), enforce: rollout.required,
   });
   const domainConfig = dataService.system.read('config/domains') || {};
+  if (authConfig.station_origin) validateStationOrigin(authConfig.station_origin, {
+    mappedHosts: Object.keys(domainConfig.domain_mapping ?? {}),
+    ordinaryOrigins: [
+      configService.getAppConfig('system')?.public_url, ...Object.keys(authConfig.iam?.factors?.origins ?? {}),
+      ...[...allowedOrigins].filter(origin => origin !== authConfig.station_origin),
+    ],
+  });
   const mediaOwner = configService.getDefaultHouseholdId();
   let playbackPolicy;
   const socketAccess = createScopedSocketAccess({

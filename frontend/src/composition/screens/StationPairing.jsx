@@ -14,8 +14,10 @@ export function StationPairing({ claim: initialClaim = '', pair, onReady, onCanc
     try {
       const result = await pair(claim.trim());
       onReady?.(result);
-    } catch {
-      setError('Pairing was not completed. The open screen is still available; check the code and try again.');
+    } catch (error) {
+      setError(error?.code === 'LOCKS_UNAVAILABLE'
+        ? 'Pairing is unavailable because this browser does not provide Web Locks. The open screen is still available.'
+        : 'Pairing was not completed. The open screen is still available; check the code and try again.');
     } finally {
       setBusy(false);
     }

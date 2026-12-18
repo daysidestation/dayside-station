@@ -7,8 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
-import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
+import { stationIngress, validateStationOrigin } from '#api/middleware/screenIdentityResolver.mjs';
 import { stationRouter } from '#api/v1/routers/device.mjs';
+
+it('requires a dedicated hostname for station cookies across ordinary HTTPS ports', () => {
+  expect(() => validateStationOrigin('https://room.test:9443', { mappedHosts: ['room.test:9443', 'ROOM.test:443'] })).toThrow('dedicated');
+  expect(() => validateStationOrigin('https://room.test', { ordinaryOrigins: ['https://room.test:9443/'] })).toThrow('dedicated');
+  expect(() => validateStationOrigin('https://station.test:9443', { mappedHosts: ['station.test:9443', 'room.test:9443'] })).not.toThrow();
+});
 
 it('sets a host-only station cookie only for the exact browser origin', async () => {
   const registry = { stationSession: vi.fn()
@@ -95,7 +101,18 @@ it('issues a browser cookie from a real station credential and rejects expiry, f
   const credential = cookie.split(';')[0].slice('__Host-dayside_station='.length);
   expect(await registry.verifyStation(credential, householdId)).toMatchObject({ id: 'hall', credentialId: 'hall' });
   expect(await registry.verifyStation(credential, 'foreign')).toBeNull();
+  const status = (body, header = cookie.split(';')[0], origin = 'https://station.test') =>
+    request(app).post('/station/browser-status').set('Host', 'station.test').set('X-Forwarded-Proto', 'https')
+      .set('Origin', origin).set('Cookie', header).send(body);
+  const expected = { credentialId: 'hall', screenId: 'hall' };
+  // This station has no room.view grant. Cookie validity is independent of that policy.
+  await status(expected).expect(204);
+  await status({ ...expected, screenId: 'other' }).expect(401);
+  await status({ ...expected, credentialId: 'other' }).expect(401);
+  await status(expected, '').expect(401);
+  await status(expected, cookie.split(';')[0], 'https://other.test').expect(403);
   await send(proof).expect(401);
   await registry.revoke({ householdId, ctx: { householdId }, credentialId: 'hall', expectedVersion: 2 });
   expect(await registry.verifyStation(credential, householdId)).toBeNull();
+  await status(expected).expect(401);
 });

@@ -1114,6 +1114,16 @@ export function stationRouter(registry, stationOrigin = null, clock = Date.now) 
       return res.json(result);
     })));
   }
+  router.post('/browser-status', checkedHandler('station/browser-status', asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!stationOrigin || req.get('Origin') !== stationOrigin) return res.sendStatus(403);
+    const prefix = '__Host-dayside_station=';
+    const cookies = (req.get('Cookie') ?? '').split(';').map(cookie => cookie.trim()).filter(cookie => cookie.startsWith(prefix));
+    const session = cookies.length === 1 && await registry.verifyStation(cookies[0].slice(prefix.length), req.householdId);
+    if (!session || session.kind !== 'device' || session.householdId !== req.householdId
+        || session.credentialId !== req.body?.credentialId || session.id !== req.body?.screenId) return res.sendStatus(401);
+    return res.sendStatus(204);
+  })));
   router.post('/browser-session', checkedHandler('station/browser-session', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!stationOrigin || req.get('Origin') !== stationOrigin) return res.sendStatus(403);

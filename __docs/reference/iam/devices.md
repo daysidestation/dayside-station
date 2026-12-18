@@ -35,7 +35,7 @@ A fleet header labels the client for diagnostics. Only a verified station creden
 
 ## Pair a browser screen
 
-Open the named screen on the ordinary room origin. **Pair this screen** opens the same screen on the configured HTTPS station origin. Enter the one-use claim issued by a household administrator for this screen. The code expires after five minutes. Cancel to dismiss the form. The ordinary room tab can continue to show its approved layout without pairing.
+Open the named screen on the ordinary room origin. **Pair this screen** opens the same screen on the configured HTTPS station origin. Reserve a separate hostname for station HTTPS traffic across all ports. Host-only cookies are shared by HTTPS services on different ports of the same hostname. Enter the one-use claim issued by a household administrator for this screen. The code expires after five minutes. Cancel to dismiss the form. The ordinary room tab can continue to show its approved layout without pairing.
 
 The browser stores its nonextractable signing key in IndexedDB for this origin, household and screen. The server delivers the short-lived session in an HttpOnly cookie. Keep the same browser profile and allow site storage for the station origin.
 

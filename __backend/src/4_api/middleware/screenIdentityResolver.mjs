@@ -10,6 +10,22 @@ export function screenIdentityResolver() {
 
 export default screenIdentityResolver;
 
+// A host-only cookie is available on every HTTPS port of its hostname.
+export function validateStationOrigin(value, { mappedHosts = [], ordinaryOrigins = [] } = {}) {
+  if (!value) return;
+  const station = new URL(value);
+  if (station.protocol !== 'https:' || station.origin !== value) throw new Error('station_origin must be a canonical HTTPS origin');
+  const name = url => url.hostname.replace(/\.$/, '');
+  const ordinary = ordinaryOrigins.filter(Boolean).map(origin => new URL(origin));
+  for (const host of mappedHosts) {
+    const mapped = new URL('https://' + host);
+    if (mapped.origin !== station.origin) ordinary.push(mapped);
+  }
+  if (ordinary.some(url => name(url) === name(station))) {
+    throw new Error('station_origin requires a hostname dedicated to stations across all ports');
+  }
+}
+
 // Android's native challenge exchange sends no browser Origin.
 export function stationIngress(stationOrigin) {
   return (req, res, next) => {
@@ -75,9 +91,7 @@ export async function currentStationRequest(req, action) {
 // The station host is dedicated. Even a valid person cookie cannot widen its API.
 export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {} }) {
   const origin = stationOrigin && new URL(stationOrigin);
-  if (origin && (origin.protocol !== 'https:' || origin.origin !== stationOrigin)) {
-    throw new Error('station_origin must be a canonical HTTPS origin');
-  }
+  validateStationOrigin(stationOrigin);
   return async (req, res, next) => {
     const { householdId } = req;
     const cookies = (req.get('Cookie') ?? '').split(';').map(s => s.trim())

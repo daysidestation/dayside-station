@@ -45,16 +45,19 @@ export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,se
       const leaseVersion=++leaseGeneration.current;
       leaseTimer.current=setTimeout(()=>{if(mounted.current && leaseVersion===leaseGeneration.current)setAccess(previous=>({...previous,allowed:false,reason:'connection'}));},Math.max(0,deadline-clock.now()));
       setAccess({...reply,contextKey:context,allowed:true,reason:null});
-    }catch(error){if(current())setAccess(previous=>{
+    }catch(error){
+      if(!current())return;
       if(error.status===401 || error.status===403){
         leaseGeneration.current++;leaseDeadline.current=0;clearTimeout(leaseTimer.current);
-        return {contextKey:context,enabled:previous.enabled,allowed:false,reason:'SUPERVISION_BLOCKED'};
+        setAccess(previous=>({contextKey:context,enabled:previous.enabled,allowed:false,reason:'SUPERVISION_BLOCKED'}));
+      }else{
+        setAccess(previous=>{
+          if(previous.enabled===false && !forceEnforcement)return previous;
+          if(!invalidate && previous.allowed && clock.now()<leaseDeadline.current)return previous;
+          return {...previous,contextKey:context,allowed:false,reason:'connection'};
+        });
       }
-      if(previous.enabled===false && !forceEnforcement)return previous;
-      if(!invalidate && previous.allowed && clock.now()<leaseDeadline.current)return previous;
-      // Stamped with this context so the fault is reported as itself, not masked as a fresh check. It opens nothing.
-      return {...previous,contextKey:context,allowed:false,reason:'connection'};
-    });}
+    }
     finally{clearTimeout(timeout);if(version===generation.current)inFlight.current=false;}
   },[api,subscribe,clock,context]);
   useEffect(()=>{

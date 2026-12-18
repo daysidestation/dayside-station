@@ -187,7 +187,7 @@ export function policyForHttp(method, path) {
   }
 
   if (family === 'device' && group === 'station' && method === 'POST'
-      && ['redeem', 'challenge', 'session', 'browser-session'].includes(route) && !detail) {
+      && ['redeem', 'challenge', 'session', 'browser-session', 'browser-status'].includes(route) && !detail) {
     return policy('device', kind, { action: 'device.enrollment', scope: 'system', credential: open, delegated: true });
   }
   if (family === 'auth') {

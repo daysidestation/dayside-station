@@ -9,17 +9,18 @@ import { useScreenConfig } from './useScreenConfig.js';
 
 export const ScreenConfigContext = createContext(null);
 
-function canonicalOrigin(value) {
+function stationURL(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.origin === value ? value : null;
+    return url.protocol === 'https:' && url.origin === value ? url : null;
   } catch { return null; }
 }
 
 // The enrollment controls stay reachable while supervision or the screen request waits for proof.
 export function ScreenStation({ screenId, children }) {
   const station = useContext(PublicAuthContext)?.station;
-  const origin = canonicalOrigin(station?.origin);
+  const url = stationURL(station?.origin);
+  const origin = url?.origin;
   const dedicated = !!origin && origin === window.location.origin;
   const householdId = dedicated && station.householdId;
   const storage = useMemo(() => householdId && createStationKeyStore({ origin, householdId, screenId }),
@@ -27,8 +28,16 @@ export function ScreenStation({ screenId, children }) {
   const load = useScreenConfig(screenId);
   const [supervisionRefused, setSupervisionRefused] = useState(false);
   const [choice, setChoice] = useState(() => new URLSearchParams(window.location.search).has('pair') ? 'pair' : null);
-  const refused = supervisionRefused || load.data?.pairingRequired || load.error?.body?.pairingRequired
-    || [401, 403].includes(load.error?.status);
+  useEffect(() => {
+    if (!dedicated) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('pair')) {
+      url.searchParams.delete('pair');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  }, [dedicated]);
+  const [credentialRefused, setCredentialRefused] = useState(false);
+  const refused = credentialRefused || supervisionRefused || load.data?.pairingRequired || load.error?.body?.pairingRequired;
   const showForm = storage && (choice === 'pair' || (choice !== 'cancel' && refused));
   const previouslyPaired = useRef(false);
   const latest = useRef(load);
@@ -41,12 +50,13 @@ export function ScreenStation({ screenId, children }) {
       if (!live || checking) return;
       checking = true;
       try {
-        const enrolled = !!(await storage.get())?.credentialId;
+        let revoked = false;
+        const current = await refreshStation({ storage, screenId, onCredentialRefused: () => { revoked = true; } });
+
         if (!live) return;
-        const current = enrolled && await refreshStation({ storage, screenId });
-        if (!live) return;
-        if (!current && (enrolled || previouslyPaired.current)) latest.current.invalidate();
-        if (current && latest.current.status === 'error') latest.current.retry();
+        if (revoked) setCredentialRefused(true);
+        if (!current && (revoked || previouslyPaired.current)) latest.current.invalidate();
+        if (current) latest.current.retry();
         previouslyPaired.current = current;
       } catch {
         if (live && previouslyPaired.current) latest.current.invalidate();
@@ -61,10 +71,12 @@ export function ScreenStation({ screenId, children }) {
   const ready = useCallback(() => {
     previouslyPaired.current = true;
     setChoice(null);
+    setCredentialRefused(false);
     setSupervisionRefused(false);
     latest.current.invalidate();
   }, []);
-  const link = origin && !dedicated && `${origin}/screen/${encodeURIComponent(screenId)}?pair`;
+  const separateHost = url && url.hostname.replace(/\.$/, '') !== window.location.hostname.replace(/\.$/, '');
+  const link = separateHost && `${origin}/screen/${encodeURIComponent(screenId)}?pair`;
   return <ScreenConfigContext.Provider value={load}>
     {children(setSupervisionRefused)}
     {(link || storage) && <aside className="screen-station-pairing">

@@ -5,9 +5,25 @@ import { createStationKey, exportStationPublicKey, signStation } from './station
 import { StationPairing } from './StationPairing.jsx';
 import { pairStation, refreshStation } from './stationPairingService.js';
 
+const webLocks = { request: (_name, run) => run() };
+function memoryStore() {
+  let active, candidate;
+  return {
+    householdId: 'home',
+    put: vi.fn(value => { active = value; }), get: vi.fn(() => active), delete: vi.fn(() => { active = undefined; }),
+    putCandidate: vi.fn(value => { candidate = value; }), getCandidate: vi.fn(() => candidate),
+    deleteCandidate: vi.fn(() => { candidate = undefined; }),
+    activateCandidate: vi.fn(value => { active = value; candidate = undefined; }),
+  };
+}
+
 describe('station browser keys', () => {
   it('keeps the private key nonextractable and signs a Node-verifiable P-256 DER proof', async () => {
+    const generate = vi.spyOn(crypto.subtle, 'generateKey');
     const pair = await createStationKey();
+    expect(generate).toHaveBeenCalledWith({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+    generate.mockRestore();
+    await expect(crypto.subtle.exportKey('pkcs8', pair.privateKey)).rejects.toThrow();
     expect(pair.privateKey.extractable).toBe(false);
     const publicKey = await exportStationPublicKey(pair.publicKey);
     expect(Buffer.from(publicKey, 'base64').toString('base64')).toBe(publicKey);
@@ -44,46 +60,58 @@ describe('station browser keys', () => {
   });
 
   it('stores and reads the nonextractable key before consuming the claim, then runs the three exchanges', async () => {
-    const calls = [];
-    const rows = new Map();
-    const storage = {
-      householdId: 'home',
-      async put(value) { calls.push('store'); rows.set(value.screenId, value); },
-      async get(id) { calls.push('read'); return rows.get(id); },
-      async delete(id) { calls.push('delete'); rows.delete(id); },
-    };
-    const api = vi.fn(async (url) => {
-      calls.push(url);
-      if (url.endsWith('/redeem')) return { credentialId: 'cred-1' };
+    const storage = memoryStore();
+    const api = vi.fn(async url => {
+      if (url.endsWith('/redeem')) {
+        expect(storage.getCandidate).toHaveBeenCalledOnce();
+        expect(storage.getCandidate().privateKey.extractable).toBe(false);
+        return { credentialId: 'cred-1', householdId: 'home', id: 'office' };
+      }
       if (url.endsWith('/challenge')) return { challenge: 'challenge-1' };
-      return {};
     });
-    const result = await pairStation({ claim: ' one-time ', screenId: 'office', api, storage });
+    const result = await pairStation({ claim: ' one-time ', screenId: 'office', api, storage, webLocks });
     expect(result).toEqual({ credentialId: 'cred-1' });
-    expect(calls.slice(0, 2)).toEqual(['store', 'read']);
-    expect(calls[2]).toContain('/redeem');
-    expect(calls[4]).toContain('/challenge');
-    expect(calls[5]).toContain('/browser-session');
-    expect(rows.get('office')).not.toHaveProperty('claim');
-    expect(rows.get('office')).not.toHaveProperty('credential');
-    expect(rows.get('office').privateKey.extractable).toBe(false);
+    expect(api.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['redeem','challenge','browser-session']);
+    expect(storage.get()).toMatchObject({ credentialId: 'cred-1', privateKey: { extractable: false } });
+    expect(storage.get()).not.toHaveProperty('claim');
+    expect(storage.getCandidate()).toBeUndefined();
   });
 
   it('does not send a claim when key storage cannot read the key back', async () => {
-    const api = vi.fn();
-    const storage = { put: vi.fn(), get: vi.fn().mockResolvedValue(null), delete: vi.fn() };
-    await expect(pairStation({ claim: 'one-time', screenId: 'office', api, storage })).rejects.toThrow('storage');
+    const api = vi.fn(), storage = memoryStore();
+    storage.getCandidate.mockReturnValue(null);
+    await expect(pairStation({ claim: 'one-time', screenId: 'office', api, storage, webLocks })).rejects.toThrow('storage');
     expect(api).not.toHaveBeenCalled();
-    expect(storage.delete).toHaveBeenCalledWith('office');
+    expect(storage.deleteCandidate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['redeem', 'browser-session'])('preserves the active key if replacement fails at %s', async step => {
+    const storage = memoryStore(), active = { ...await createStationKey(), credentialId: 'active' };
+    storage.put(active);
+    const api = vi.fn(async url => {
+      if (url.endsWith('/' + step)) throw Object.assign(Error('refused'), { status: 401 });
+      return { credentialId: 'new', householdId: 'home', id: 'office', challenge: 'challenge' };
+    });
+    await expect(pairStation({ claim: 'code', screenId: 'office', api, storage, webLocks })).rejects.toThrow('refused');
+    expect(storage.get()).toBe(active);
+    expect(storage.getCandidate()).toBeUndefined();
+  });
+
+  it('fails safely before storage or network when locks are unavailable', async () => {
+    const storage = memoryStore(), api = vi.fn();
+    await expect(pairStation({ claim: 'code', screenId: 'office', api, storage, webLocks: null })).rejects.toMatchObject({ code: 'LOCKS_UNAVAILABLE' });
+    expect(storage.putCandidate).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
 
   it('serializes refresh under the screen lock and clears revoked key material', async () => {
     const stored = { credentialId: 'cred-1', privateKey: (await createStationKey()).privateKey };
-    const storage = { get: vi.fn().mockResolvedValue(stored), delete: vi.fn() };
+    const storage = memoryStore();
+    storage.put(stored);
     const api = vi.fn().mockRejectedValue(Object.assign(Error('revoked'), { status: 401 }));
     const requestLock = vi.fn((_name, callback) => callback());
     expect(await refreshStation({ screenId: 'office', api, storage, webLocks: { request: requestLock } })).toBe(false);
     expect(requestLock).toHaveBeenCalledWith('dayside-station:office', expect.any(Function));
-    expect(storage.delete).toHaveBeenCalledWith('office');
+    expect(storage.delete).toHaveBeenCalledOnce();
   });
 });

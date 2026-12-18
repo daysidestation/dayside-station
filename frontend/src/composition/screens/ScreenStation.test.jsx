@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { PublicAuthContext } from '../../modules/Auth/PublicAuthContext.jsx';
 import * as api from '../../lib/api.mjs';
 import { prefetchScreenConfig } from './screenConfigPrefetch.js';
@@ -39,7 +39,7 @@ it('links from the ordinary layout without forwarding query parameters, fragment
 });
 
 it('opens the form on a refused prefetch and retries the initial request on success', async () => {
-  const error = Object.assign(new Error('Pairing required'), { status: 401 });
+  const error = Object.assign(new Error('Pairing required'), { status: 401, body: { pairingRequired: true } });
   prefetchScreenConfig('/screen/office', { api: () => Promise.reject(error) });
   vi.spyOn(pairing, 'pairStation').mockResolvedValue({ credentialId: 'cred-1' });
   mount();
@@ -52,8 +52,10 @@ it('opens the form on a refused prefetch and retries the initial request on succ
 });
 
 it('keeps the open layout mounted for explicit pairing, denied storage and cancel', async () => {
+  vi.spyOn(window.navigator, 'locks', 'get').mockReturnValue({ request: (_name, fn) => fn() });
+  const putCandidate = vi.fn().mockRejectedValue(new Error('Storage denied'));
   vi.spyOn(store, 'createStationKeyStore').mockReturnValue({
-    get: vi.fn(), put: vi.fn().mockRejectedValue(new Error('Storage denied')),
+    get: vi.fn(), getCandidate: vi.fn(), putCandidate,
   });
   mount();
   const layout = await screen.findByText('Clock layout');
@@ -61,7 +63,52 @@ it('keeps the open layout mounted for explicit pairing, denied storage and cance
   fireEvent.change(screen.getByLabelText('One-time pairing code'), { target: { value: 'once' } });
   fireEvent.click(screen.getByRole('button', { name: 'Pair screen' }));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(putCandidate).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByLabelText('One-time pairing code')).toBeNull();
   expect(screen.getByText('Clock layout')).toBe(layout);
+});
+
+it('does not offer a link between ports on the same hostname', async () => {
+  setLocation(new URL(origin + ':8443/screen/office'));
+  mount();
+  expect(await screen.findByText('Clock layout')).toBeInTheDocument();
+  expect(screen.queryByText('Pair this screen')).toBeNull();
+});
+
+it.each([401, 403, 404])('keeps enrollment closed when the layout alone returns %i', async status => {
+  prefetchScreenConfig('/screen/office', { api: () => Promise.reject(Object.assign(Error('Denied'), { status })) });
+  mount();
+  expect(await screen.findByText(status === 404 ? 'not-found' : 'error')).toBeInTheDocument();
+  expect(screen.queryByLabelText('One-time pairing code')).toBeNull();
+});
+
+it.each(['success', 'cancel'])('consumes the explicit pairing flag and keeps the form closed on a fresh mount after %s', async outcome => {
+  setLocation(new URL(origin + '/screen/office?pair&menu=clock#layout'));
+  const replace = vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, url) => setLocation(new URL(url, origin)));
+  const page = mount();
+  expect(await screen.findByLabelText('One-time pairing code')).toBeInTheDocument();
+  expect(replace).toHaveBeenCalledWith(window.history.state, '', '/screen/office?menu=clock#layout');
+  if (outcome === 'cancel') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  else {
+    vi.spyOn(pairing, 'pairStation').mockResolvedValue({ credentialId: 'cred-1' });
+    fireEvent.change(screen.getByLabelText('One-time pairing code'), { target: { value: 'code' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pair screen' })); });
+  }
+  page.unmount();
+  mount();
+  expect(await screen.findByText('Clock layout')).toBeInTheDocument();
+  expect(screen.queryByLabelText('One-time pairing code')).toBeNull();
+});
+
+it('closes previously visible layout content after a 403 while the station session remains valid', async () => {
+  const check = vi.spyOn(pairing, 'refreshStation').mockResolvedValue(true);
+  mount();
+  expect(await screen.findByText('Clock layout')).toBeInTheDocument();
+  api.DaysideAPI.mockRejectedValue(Object.assign(Error('Layout denied'), { status: 403 }));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByText('error')).toBeInTheDocument();
+  expect(screen.queryByText('Clock layout')).toBeNull();
+  expect(screen.queryByLabelText('One-time pairing code')).toBeNull();
+  expect(check).toHaveBeenCalled();
 });

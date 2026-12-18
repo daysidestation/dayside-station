@@ -28,17 +28,7 @@ function derSignature(raw) {
 export async function createStationKey() {
   const cryptoSubtle = subtle();
   if (!cryptoSubtle) throw new Error('WebCrypto is unavailable');
-  const generated = await cryptoSubtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const [privateBytes, publicBytes] = await Promise.all([
-    cryptoSubtle.exportKey('pkcs8', generated.privateKey),
-    cryptoSubtle.exportKey('spki', generated.publicKey),
-  ]);
-  const [privateKey, publicKey] = await Promise.all([
-    cryptoSubtle.importKey('pkcs8', privateBytes, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']),
-    cryptoSubtle.importKey('spki', publicBytes, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']),
-  ]);
-  new Uint8Array(privateBytes).fill(0);
-  return { privateKey, publicKey };
+  return cryptoSubtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
 }
 
 /** Sign a station challenge and return the DER ECDSA encoding expected by Node. */
