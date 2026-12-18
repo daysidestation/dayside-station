@@ -1502,6 +1502,8 @@ function takeExit(plan, next, task, dayKey, winRange = null) {
   for (const slot of ['resume', 'goldResume']) next[slot] = next[slot]?.passageId === unit && (!review || reviewRoot(next[slot])) ? null : next[slot] ?? null;
   if (next.listened?.[unit]) next.listened = { ...next.listened, [unit]: { ...next.listened[unit], misses: 0 } };
   next.exits = { ...noWins(next.exits), [unit]: { dayKey, win } };
+  // Every exit restarts the sitting: the take that caused it ends the count, so re-selecting the unit does not exit again at once.
+  if (next.evidence?.length) next.evidence.at(-1).endedOnWin = true;
 }
 
 /** The most recently earned bronze unit (segment) of the piece, from its `silver-check` achievements, or null. (Bronze is the child-facing name; the key stays silver.) */
@@ -1717,12 +1719,11 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // A drill is left only by the climb above: `ready` reads its takes across visits, so a miss could end it.
   else if (!task.parent && ready(next, task)) next[slot] = null;
   // END ON A WIN (2026-12-17): a long or rough sitting ends on a unit the learner knows. Only a missed, unassisted take asks.
-  if (missed && !entry.assisted && !entry.shifted && budgeted && next.exits === current.exits && Number.isFinite(Date.parse(now))) {
+  if (missed && !entry.shifted && budgeted && next.exits === current.exits && Number.isFinite(Date.parse(now))) {
     if (sittingMinutes(next.evidence, dayKey, now) >= SITTING_WIN_MINUTES || blowupsIn(sittingTakes(next.evidence, dayKey, now)) >= BLOWUPS_TO_WIN) {
       const known = latestBronzeUnit(plan, next);
       const check = known?.tasks.find((item) => item.assist === 'none' && item.unitKind);
       takeExit(plan, next, task, dayKey, check ? { passageId: known.id, range: check.range, parts: check.parts } : null);
-      entry.endedOnWin = true;
     }
   }
   // THE DRILL CAP (2026-12-17): a drill visit that has taken DRILL_TAKE_CAP takes without climbing listens, then exits on further misses.

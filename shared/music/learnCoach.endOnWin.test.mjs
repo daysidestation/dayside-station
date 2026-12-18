@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { applyCoachEvent, createCoachPlan, latestBronzeUnit, sittingMinutes, SITTING_WIN_MINUTES, BLOWUP_CLEANLINESS, BLOWUPS_TO_WIN } from './learnCoach.mjs';
+import { applyCoachEvent, createCoachPlan, projectCoach, latestBronzeUnit, sittingMinutes, SITTING_WIN_MINUTES, BLOWUP_CLEANLINESS, BLOWUPS_TO_WIN } from './learnCoach.mjs';
 
 const DAY = '2026-12-17';
 const at = (minute) => `${DAY}T${String(10 + Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}:00Z`;
@@ -98,5 +98,31 @@ describe('end on a win', () => {
     state = play(state, stepOf('a'), blown, 3);
     expect(state.exits.a).toBeUndefined();
     expect(state.exits.b).toBe(first);
+  });
+
+  it('a fall-budget style exit restarts the sitting: re-selecting the unit and missing once does not exit again', () => {
+    let state = bronzeOn(undefined, 'a', 0);
+    state = { ...state, listened: { b: { dayKey: DAY, key: stepOf('b').key, misses: 1 } } };
+    state = play(state, stepOf('b'), rough, 12);
+    expect(state.exits.b.dayKey).toBe(DAY);
+    state = applyCoachEvent(state, { id: 'sel-b', type: 'selection', task: stepOf('b') }, { plan, now: at(13), dayKey: DAY });
+    state = play(state, stepOf('b'), rough, 13);
+    expect(state.exits?.b).toBeUndefined();
+  });
+
+  it('selecting another unit clears a win that sits on a unit the exit was not for', () => {
+    let state = bronzeOn(undefined, 'a', 0);
+    state = play(play(state, stepOf('b'), blown, 1), stepOf('b'), blown, 2);
+    expect(winOf(state).passageId).toBe('a');
+    state = applyCoachEvent(state, { id: 'sel-a', type: 'selection', task: stepOf('a') }, { plan, now: at(3), dayKey: DAY });
+    expect(winOf(state)).toBeNull();
+  });
+
+  it('the projection shows a win owned by another unit', () => {
+    let state = bronzeOn(undefined, 'a', 0);
+    state = play(play(state, stepOf('b'), blown, 1), stepOf('b'), blown, 2);
+    const shown = projectCoach({ plan, state, dayKey: DAY });
+    expect(shown.win.key).toBe(state.exits.b.win.key);
+    expect(shown.win.passageId).toBe('a');
   });
 });
