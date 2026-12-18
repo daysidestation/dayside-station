@@ -5,9 +5,9 @@ import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-nota
 import { parseMusicXml } from "../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
 import NoteHighlightLayer from '../SheetMusic/NoteHighlightLayer.jsx';
 import FingeringLayer, { inkReach, fingerHalfWidth, fingeringSize } from '../SheetMusic/FingeringLayer.jsx';
-import KeyAccidentalLayer from '../SheetMusic/KeyAccidentalLayer.jsx';
+import KeyAccidentalLayer, { reminderGlyphs, SLOT_CLASS } from '../SheetMusic/KeyAccidentalLayer.jsx';
 import { compileScoreExpectation } from '../../../performance/assessmentAttempt.js';
-import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter } from './scorePassageXml.js';
+import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, withKeyAccidentals } from './scorePassageXml.js';
 import { scaleScoreTempoMap, scaledScoreBpm } from './scoreTempo.js';
 import { naturalPassageHeight, resolvePassageLayout, systemForStep } from './passageLayout.js';
 import { paintWrongGhost } from './scoreWrongGhost.js';
@@ -185,6 +185,8 @@ export default function ScorePassage({
   const reportedRef = useRef(null);
 
   const [renderScale, setRenderScale] = useState(1);
+  // The key the engraver's document was spelled for (withKeyAccidentals; 0 = as written): stamped on its layout.
+  const engravedFifthsRef = useRef(0);
   const [systemBreakBefore, setSystemBreakBefore] = useState(null);
   // A two-system passage is engraved once more with its last system justified:
   // the second line then runs the width of the first instead of stopping halfway
@@ -240,7 +242,7 @@ export default function ScorePassage({
         setStretchLastSystem(true);
         return;
       }
-      setFitError(null); setLayout({ ...result, ink: measureInk(containerRef.current) }); return;
+      setFitError(null); setLayout({ ...result, ink: measureInk(containerRef.current), reminderFifths: engravedFifthsRef.current }); return;
     }
     setLayout(null);
     if (fit.nextScale != null) setRenderScale(fit.nextScale);
@@ -309,6 +311,15 @@ export default function ScorePassage({
     [excerpt.error, excerpt.musicXml, requestedParts],
   );
   focusedXmlRef.current = focused.musicXml;
+  /**
+   * What the engraver is given. With the key reminder on, every note the key alters is written with its accidental
+   * (`withKeyAccidentals`), so the engraving makes room before it exactly as it would for a printed one, and at the
+   * printed size; the engraved glyph is hidden and the reminder drawn in its place (below). On whenever the reminder
+   * is on, not only while it pulses, so nothing moves between frames. Pitches are untouched: the same notes are asked.
+   */
+  const reminderFifths = keyReminder ? Math.trunc(Number(keyReminder.keyFifths)) || 0 : 0;
+  const engravedXml = useMemo(() => withKeyAccidentals(focused.musicXml, reminderFifths), [focused.musicXml, reminderFifths]);
+  engravedFifthsRef.current = reminderFifths;
 
   /**
    * Every engraved note, in the shape the score compiler reads: the note as the
@@ -545,6 +556,22 @@ export default function ScorePassage({
     }));
   }, [camera, excerpt.originalMeasureIndices, fingerings, keyOn, focused.originalStaffIndices, layout]);
   const fingeringReach = useCallback((note) => camera.reaches.get(note?.el) ?? { up: 0, down: 0 }, [camera]);
+  /**
+   * THE KEY REMINDER'S GLYPHS, for an engraving spelled for it: each altered note's engraved accidental (its slot) is
+   * hidden for as long as that engraving stands, and the reminder is drawn with its outline in its place. Read in the
+   * SVG's own units, so the camera does not move them.
+   */
+  const [reminder, setReminder] = useState([]);
+  useLayoutEffect(() => {
+    const fifths = layout?.reminderFifths ?? 0;
+    const svg = fifths ? containerRef.current?.querySelector('.musicxml-renderer__svg svg') : null;
+    if (!svg) { setReminder((previous) => (previous.length ? [] : previous)); return undefined; }
+    const glyphs = reminderGlyphs({ svg, notes: (layout.steps ?? []).flatMap((step) => step.notes ?? []), keyFifths: fifths,
+      spacing: layout.staffBoxes?.[0]?.lineSpacing ?? 10 });
+    for (const glyph of glyphs) glyph.slot?.classList.add(SLOT_CLASS);
+    setReminder(glyphs);
+    return () => { for (const glyph of glyphs) glyph.slot?.classList.remove(SLOT_CLASS); };
+  }, [layout]);
   useLayoutEffect(() => {
     if (!presentation) return;
     const key = `${presentation.mode}:${presentation.activeSystem}:${viewport.width}x${viewport.height}`;
@@ -745,15 +772,14 @@ export default function ScorePassage({
           <p>{UNFIT_MESSAGE[fitError] ?? UNFIT_MESSAGE['passage-too-dense']}</p>
         </div>
       ) : focused.musicXml ? (
-        <MusicXmlRenderer key={`${systemBreakBefore ?? 'auto'}:${renderScale}:${stretchLastSystem}`} musicXml={focused.musicXml} scale={renderScale} newSystemFromXML stretchLastSystem={stretchLastSystem} fillContainer presentationViewBox={presentation?.viewBox} onLayout={handleLayout} onFailed={handleEngraveFailed}>
+        <MusicXmlRenderer key={`${systemBreakBefore ?? 'auto'}:${renderScale}:${stretchLastSystem}`} musicXml={engravedXml} scale={renderScale} newSystemFromXML stretchLastSystem={stretchLastSystem} fillContainer presentationViewBox={presentation?.viewBox} onLayout={handleLayout} onFailed={handleEngraveFailed}>
           <NoteHighlightLayer step={currentStep} activeParts={activeParts} />
           {fingeringSteps && fingerings && !hideNotation && engravingReady && (
             <FingeringLayer steps={fingeringSteps} fingerings={fingerings} lineSpacing={layout?.staffBoxes?.[0]?.lineSpacing}
               viewBox={camera.viewBox} reach={fingeringReach} dimBefore={leadBars ? targetRange.start : null} />
           )}
-          {keyReminder && fingeringSteps && !hideNotation && engravingReady && (
-            <KeyAccidentalLayer notes={fingeringSteps.flatMap((step) => step.notes)} staffBoxes={layout?.staffBoxes ?? []}
-              keyFifths={keyReminder.keyFifths} viewBox={camera.viewBox} />
+          {reminderFifths !== 0 && layout?.reminderFifths === reminderFifths && !hideNotation && engravingReady && (
+            <KeyAccidentalLayer glyphs={reminder} keyFifths={reminderFifths} viewBox={camera.viewBox} />
           )}
         </MusicXmlRenderer>
       ) : (

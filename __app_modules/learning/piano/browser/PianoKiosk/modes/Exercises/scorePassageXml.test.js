@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { describe, expect, it } from 'vitest';
-import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter } from './scorePassageXml.js';
+import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, withKeyAccidentals } from './scorePassageXml.js';
 
 const measures = (count, { labels = [], prefix = '' } = {}) => Array.from({ length: count }, (_, index) => `
   <measure number="${labels[index] ?? index + 1}">
@@ -132,3 +132,39 @@ describe('firstSoundingOnsetQuarter (the passage\'s first note, both hands)', ()
     expect(firstSoundingOnsetQuarter(null)).toBeNull();
   });
 });
+
+describe('withKeyAccidentals (room for the key reminder)', () => {
+  const doc = (fifths, notes) => `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><key><fifths>${fifths}</fifths></key></attributes>${notes}</measure></part></score-partwise>`;
+  const note = (step, alter = null, extra = '') => `<note><pitch><step>${step}</step>${alter == null ? '' : `<alter>${alter}</alter>`}<octave>4</octave></pitch><duration>1</duration><type>quarter</type>${extra}<stem>up</stem><staff>1</staff></note>`;
+  const read = (xml) => [...parse(xml).getElementsByTagName('note')].map((n) => {
+    const children = [...n.children].map((c) => c.localName);
+    const at = children.indexOf('accidental');
+    return at < 0 ? null : { acc: n.getElementsByTagName('accidental')[0].textContent, after: children[at - 1], before: children[at + 1] };
+  });
+
+  it('writes the sharp on every note the key sharps, in schema order, and nothing else', () => {
+    const xml = withKeyAccidentals(doc(2, note('F', 1) + note('F') + note('G') + note('C', 1) + note('F', 1, '<accidental>sharp</accidental>')), 2);
+    expect(read(xml)).toEqual([
+      { acc: 'sharp', after: 'type', before: 'stem' }, null, null, { acc: 'sharp', after: 'type', before: 'stem' },
+      { acc: 'sharp', after: 'type', before: 'stem' },
+    ]);
+    // The pitches are as they were.
+    expect([...parse(xml).getElementsByTagName('alter')].map((a) => a.textContent)).toEqual(['1', '1', '1']);
+  });
+
+  it('writes the flat in a flat key; a natural B in F major is left alone', () => {
+    expect(read(withKeyAccidentals(doc(-1, note('B', -1) + note('B') + note('E', -1)), -1))).toEqual([
+      { acc: 'flat', after: 'type', before: 'stem' }, null, null]);
+  });
+
+  it('returns the document unchanged for C major, a rest, or unreadable input', () => {
+    const xml = doc(0, note('F', 1));
+    expect(withKeyAccidentals(xml, 0)).toBe(xml);
+    const rest = doc(1, '<note><rest/><duration>1</duration></note>');
+    expect(withKeyAccidentals(rest, 1)).toBe(rest);
+    expect(withKeyAccidentals('<not xml', 1)).toBe('<not xml');
+    expect(withKeyAccidentals(null, 1)).toBe(null);
+  });
+});
+

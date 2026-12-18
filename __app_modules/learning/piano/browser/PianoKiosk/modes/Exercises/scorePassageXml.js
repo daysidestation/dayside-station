@@ -237,3 +237,46 @@ export function firstSoundingOnsetQuarter(musicXml) {
   }
   return first;
 }
+
+// The steps a key signature alters, in the order it adds them.
+const SHARP_STEPS = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+const FLAT_STEPS = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
+// What follows <accidental> in a <note>, in schema order: a new accidental goes before the first of these.
+const AFTER_ACCIDENTAL = new Set(['time-modification', 'stem', 'notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play', 'listen']);
+
+/**
+ * ROOM FOR THE KEY REMINDER. Every note the key signature alters is written with its accidental (`<accidental>sharp`
+ * on an F sharp in G major), the way a courtesy accidental is written. The engraver then makes room for one before
+ * each of those notes exactly as it would for a printed accidental, at the size it prints them; the passage hides
+ * the engraved glyph and the reminder (KeyAccidentalLayer) is drawn in its place. Pitches are not touched: only the
+ * spelling the engraver shows, so what is asked and graded is the same note.
+ *
+ * A note that already carries an accidental keeps it; rests, unpitched notes and notes the key leaves alone are
+ * left as they are. Unreadable input is returned unchanged.
+ * @param {string|null} musicXml
+ * @param {number} keyFifths the key signature the reminder is for
+ * @returns {string|null}
+ */
+export function withKeyAccidentals(musicXml, keyFifths) {
+  const fifths = Math.trunc(Number(keyFifths));
+  if (typeof musicXml !== 'string' || !musicXml || !Number.isFinite(fifths) || fifths === 0) return musicXml;
+  let document;
+  try { document = new DOMParser().parseFromString(musicXml, 'application/xml'); } catch { return musicXml; }
+  if (!document || document.getElementsByTagName('parsererror').length) return musicXml;
+  const steps = new Set(fifths > 0 ? SHARP_STEPS.slice(0, Math.min(fifths, 7)) : FLAT_STEPS.slice(0, Math.min(-fifths, 7)));
+  const alter = fifths > 0 ? 1 : -1;
+  const name = fifths > 0 ? 'sharp' : 'flat';
+  let added = 0;
+  for (const note of [...document.getElementsByTagName('note')]) {
+    const pitch = directChildren(note, 'pitch')[0];
+    if (!pitch || directChildren(note, 'accidental').length) continue;
+    const step = directChildren(pitch, 'step')[0]?.textContent?.trim();
+    const written = Number(directChildren(pitch, 'alter')[0]?.textContent ?? 0);
+    if (!steps.has(step) || written !== alter) continue;
+    const accidental = document.createElementNS(note.namespaceURI, 'accidental');
+    accidental.textContent = name;
+    note.insertBefore(accidental, [...note.children].find((child) => AFTER_ACCIDENTAL.has(child.localName)) ?? null);
+    added += 1;
+  }
+  return added ? new XMLSerializer().serializeToString(document) : musicXml;
+}

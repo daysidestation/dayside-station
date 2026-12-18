@@ -729,3 +729,35 @@ describe('ScorePassage fingering camera', () => {
     expect(sameCamera(read(new Map([[el, { up: 40, down: 0 }]])), read(new Map([[el, { up: 41, down: 0 }]])))).toBe(false);
   });
 });
+
+describe('ScorePassage key reminder (room for it in the engraving)', () => {
+  // Bar 2's F is an F sharp, in G major.
+  const inG = fourBars.replace('<fifths>0</fifths>', '<fifths>1</fifths>')
+    .replace('<step>F</step><octave>4</octave>', '<step>F</step><alter>1</alter><octave>4</octave>');
+  const accidentals = () => [...new DOMParser().parseFromString(h.engravedXml, 'application/xml').querySelectorAll('note accidental')].map((node) => node.textContent);
+
+  it('with the reminder on, the engraver is given the F sharp written with its sharp, so it makes room for one', async () => {
+    renderPassage({ musicXml: inG, keyReminder: { keyFifths: 1 } });
+    await waitFor(() => expect(h.engravedXml).toBeTruthy());
+    expect(accidentals()).toEqual(['sharp']);
+  });
+
+  it('with it off (a check take), the document is engraved as written', async () => {
+    renderPassage({ musicXml: inG, keyReminder: null });
+    await waitFor(() => expect(h.engravedXml).toBeTruthy());
+    expect(accidentals()).toEqual([]);
+  });
+
+  it('the notes asked are the same either way', async () => {
+    const asked = async (keyReminder) => {
+      const onExpectation = vi.fn();
+      const view = renderPassage({ musicXml: inG, keyReminder, onExpectation });
+      await waitFor(() => expect(onExpectation).toHaveBeenCalled());
+      const events = onExpectation.mock.calls.at(-1)[0].events.map((event) => event.notes.map((note) => note.midi));
+      view.unmount();
+      return events;
+    };
+    expect(await asked({ keyFifths: 1 })).toEqual(await asked(null));
+  });
+});
+
