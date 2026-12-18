@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveLearnerAssist, keyboardHintPolicyFor, wrongNoteGhostsFor } from './learnerAssist.js';
+import { resolveLearnerAssist, keyboardHintPolicyFor, keyReminderFor, wrongNoteGhostsFor } from './learnerAssist.js';
 
 const learners = { ' Kid ': { collection: 'files:docs/sheet-music/first-notes', keyboardHints: 'always', wrongNoteGhosts: true } };
 
@@ -94,5 +94,18 @@ describe('keyAccidentals', () => {
     expect(resolveLearnerAssist({ kid: { keyAccidentals: 'never' } }, 'kid').keyAccidentals).toBe('never');
     expect(resolveLearnerAssist({ kid: { keyAccidentals: 'sometimes' } }, 'kid').keyAccidentals).toBe('auto');
     expect(resolveLearnerAssist(null, 'kid').keyAccidentals).toBe('auto');
+  });
+});
+
+describe('keyReminderFor', () => {
+  it('reads the household default and lets a learner override each field', () => {
+    const sheetmusic = { keyAccidentals: { after: 1, minutes: 10 }, learners: { Kid: { keyAccidentalsMinutes: 5 }, sib: { keyAccidentalsAfter: 2, keyAccidentalsMinutes: 20 } } };
+    expect(keyReminderFor(sheetmusic, 'other')).toEqual({ after: 1, minutes: 10 });
+    expect(keyReminderFor(sheetmusic, 'kid')).toEqual({ after: 1, minutes: 5 });
+    expect(keyReminderFor(sheetmusic, 'sib')).toEqual({ after: 2, minutes: 20 });
+  });
+  it('is empty when nothing is configured (the plan then uses after 3, no expiry)', () => {
+    expect(keyReminderFor(null, 'kid')).toEqual({});
+    expect(keyReminderFor({ learners: { kid: { keyAccidentals: 'auto' } } }, 'kid')).toEqual({});
   });
 });
