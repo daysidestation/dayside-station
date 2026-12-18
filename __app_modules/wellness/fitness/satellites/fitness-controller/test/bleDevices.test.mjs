@@ -57,3 +57,32 @@ test('no configuration means no devices, and starting an unknown key fails', asy
 test('a missing local file reads as empty', () => {
   assert.deepEqual(loadLocalDeviceFile('/nonexistent/ble-devices.json'), {});
 });
+
+// 2026-12-18: started on the local file while the server was down; the app's
+// devices must take over once the config arrives.
+test('adopting the app config later starts the new devices, keeps one already watched (same address) and stops what the app no longer lists', async () => {
+  const m = new BLEManager(() => {});
+  m.configureDevices(undefined, {
+    local_rope: { address: 'AA:BB:CC:00:00:01', type: 'jumprope' },
+    old_rope: { address: 'AA:BB:CC:00:00:09', type: 'jumprope' },
+  });
+  assert.equal(m.deviceSource, 'local-file');
+  const started = [];
+  const stopped = [];
+  m.activeMonitors.set('AA:BB:CC:00:00:01', {});
+  m.activeMonitors.set('AA:BB:CC:00:00:09', {});
+  m.startMonitoring = async (key) => { started.push(key); return true; };
+  m.stopMonitoring = async (address) => { stopped.push(address); m.activeMonitors.delete(address); return true; };
+  const keys = await m.adoptAppEquipment([ROPE, { id: 'ball', name: 'Ball', type: 'punching_ball', ble: 'D9:D7:36:E2:D7:C7' }]);
+  assert.deepEqual(keys, ['rope_a', 'ball']);
+  assert.equal(m.deviceSource, 'app-config');
+  assert.deepEqual(stopped, ['AA:BB:CC:00:00:09']);
+  assert.deepEqual(started, ['rope_a', 'ball']);
+});
+
+test('an app config with no BLE equipment changes nothing', async () => {
+  const m = new BLEManager(() => {});
+  m.configureDevices(undefined, { local_rope: { address: 'AA:BB:CC:00:00:01', type: 'jumprope' } });
+  assert.equal(await m.adoptAppEquipment([]), null);
+  assert.equal(m.deviceSource, 'local-file');
+});

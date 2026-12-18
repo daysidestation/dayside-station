@@ -153,6 +153,24 @@ export class BLEManager {
     return keys;
   }
 
+  /**
+   * The app's config arrived after a start on the local file (the server was
+   * down): its devices take over. A device already watched at the same
+   * address keeps its monitor; one the app no longer lists is stopped.
+   * Returns the new keys, or null when the app names no BLE equipment.
+   */
+  async adoptAppEquipment(equipment) {
+    const fromApp = devicesFromEquipment(equipment);
+    if (!Object.keys(fromApp).length) return null;
+    const wanted = new Set(Object.values(fromApp).map((d) => d.address));
+    for (const address of [...this.activeMonitors.keys()]) {
+      if (!wanted.has(address)) await this.stopMonitoring(address);
+    }
+    const keys = this.configureDevices(equipment);
+    await this.startAllMonitoring();
+    return keys;
+  }
+
   /** Start a monitor for every configured device. */
   async startAllMonitoring() {
     const results = {};

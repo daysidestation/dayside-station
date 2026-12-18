@@ -20,6 +20,7 @@ import { handleBtPairRequest, handleBtRemoveRequest, isPairingWindowOpen } from 
 import { handleBtScanRequest, stopScanWindow } from "./btScan.mjs";
 import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHealth.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
+import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
 
@@ -155,6 +156,7 @@ const app = express();
 // Global state
 let websocketClient = null;
 let dataPathTimer = null;
+let fitnessConfigLoader = null;
 const serviceIdentity = Object.freeze({
   service: 'fitness-controller',
   version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version,
@@ -656,6 +658,7 @@ process.on('SIGINT', async () => {
   await antManager.cleanup();
   
   // Close BLE monitors
+  fitnessConfigLoader?.stop();
   await bleManager.cleanup();
   
   process.exit(0);
@@ -683,6 +686,7 @@ process.on('SIGTERM', async () => {
   await antManager.cleanup();
   
   // Close BLE monitors
+  fitnessConfigLoader?.stop();
   await bleManager.cleanup();
   
   process.exit(0);
@@ -705,16 +709,15 @@ async function startServer() {
     // Continue without ANT+ - server can still handle other functions
   }
   
-  // Fetch the DaysideStation fitness config: BLE devices to monitor and BLE HR users
-  let fitnessConfig = null;
-  try {
-    const protocol = DAYSIDE_PORT == 443 ? 'https' : 'http';
-    const configUrl = `${protocol}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/api/v1/fitness`;
-    const res = await fetch(configUrl, { signal: AbortSignal.timeout(10_000) });
-    fitnessConfig = await res.json();
-  } catch (error) {
-    console.log('⚠️  Could not fetch fitness config for BLE devices/HR users:', error.message);
-  }
+  // Fetch the DaysideStation fitness config: BLE devices to monitor and BLE HR
+  // users. Without it (the server restarting), start on the local file and
+  // keep asking: the app's devices take over when it answers.
+  const protocol = DAYSIDE_PORT == 443 ? 'https' : 'http';
+  fitnessConfigLoader = createFitnessConfigLoader({
+    url: `${protocol}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/api/v1/fitness`,
+    log: (level, message) => console.log(`${level === 'warn' ? '⚠️ ' : '✅'} ${message}`),
+  });
+  const fitnessConfig = await fitnessConfigLoader.loadOnce();
   bleManager.configureDevices(fitnessConfig?.equipment);
 
   // Initialize BLE
@@ -730,8 +733,8 @@ async function startServer() {
     // Continue without BLE
   }
 
-  const users = fitnessConfig?.ble_users || [];
-  if (users.length > 0) {
+  const startHrUsers = async (users = []) => {
+    if (!users.length) return;
     bleManager.configureBleUsers(users);
     try {
       await bleManager.startHRScan();
@@ -739,6 +742,18 @@ async function startServer() {
     } catch (error) {
       console.error('❌ BLE HR auto-start failed:', error.message);
     }
+  };
+  await startHrUsers(fitnessConfig?.ble_users);
+  if (!fitnessConfig) {
+    fitnessConfigLoader.retryUntilLoaded(async (config) => {
+      try {
+        const keys = await bleManager.adoptAppEquipment(config?.equipment);
+        if (keys) console.log(`✅ BLE devices from app-config adopted after a late start: ${keys.join(', ')}`);
+        await startHrUsers(config?.ble_users);
+      } catch (error) {
+        console.error('❌ Adopting the late fitness config failed:', error.message);
+      }
+    });
   }
 
   // Connect to DaysideStation WebSocket
