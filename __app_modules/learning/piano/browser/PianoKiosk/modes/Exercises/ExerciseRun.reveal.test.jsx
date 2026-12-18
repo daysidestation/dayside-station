@@ -337,3 +337,51 @@ describe('the unstarted timeout and a slow run-up', () => {
     expect(events('piano.exercise-complete')).toHaveLength(1);
   });
 });
+
+// A child who stops partway through the run-up (bar 1, C4 D4) is shown its next note after the same wait. The run-up is
+// ungraded: the hint does not make the take assisted, and does not close the run-up.
+describe('the run-up hint', () => {
+  it('a pause mid run-up lights its next note, never a reveal; the take stays unassisted and passes', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    strike(60);
+    advance(5700);
+    expect(lit()).toEqual([]);
+    advance(400);
+    expect(lit()).toEqual([62]);
+    expect(document.querySelector('.piano-exercise-run')).toHaveAttribute('data-run-up-hint', '62');
+    expect(events('piano.learn.reveal')).toEqual([]);
+    strike(62);
+    expect(lit()).toEqual([]);
+    PASSAGE.forEach((midi) => strike(midi));
+    advance(1000);
+    await settle();
+    const sent = [...current.onPassed.mock.calls, ...current.onFailed.mock.calls, ...h.record.mock.calls].map((call) => JSON.stringify(call)).join('|');
+    expect(sent).not.toContain('"assisted":true');
+    expect(current.onPassed).toHaveBeenCalled();
+  });
+
+  it('a wrong key mid run-up is no progress and does not restart the wait', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    strike(60);
+    advance(4000);
+    strike(50);
+    advance(2100);
+    expect(lit()).toEqual([62]);
+  });
+
+  it('is off when the reveal is off for this step', async () => {
+    await mount({ keyboardHintPolicy: 'never', revealAfterMs: null });
+    strike(60);
+    advance(20000);
+    expect(lit()).toEqual([]);
+  });
+
+  it('an outer (special) key is no progress', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    const [low, high] = comboNotesForKeyboard(undefined);
+    strike(low);
+    strike(high);
+    advance(20000);
+    expect(lit()).toEqual([]);
+  });
+});
