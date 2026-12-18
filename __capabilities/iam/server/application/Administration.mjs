@@ -276,24 +276,50 @@ export function createAdministration({ hash, policies, directory, accessService,
     if (!identity || identity.actor?.kind !== 'account' || identity.membership?.active !== true
         || identity.membership.ageClass !== 'adult' || identity.membership.householdId !== householdId
         || identity.membership.accountId !== identity.actor.id || !identity.membership.roles.includes('owner')) return denied;
+    const validateRoster = () => {
+      const roster = directory.snapshot(householdId);
+      if (!roster || roster.revision !== expectedRevision) return stale;
+      const target = roster.members.find(member => member.personId === personId && member.active);
+      if (!target || target.householdId !== householdId) return denied;
+      const nextRoles = [...new Set(roles)];
+      const allowedRole = role => ['member', 'admin', 'owner'].includes(role)
+        || /^guardian\.[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(role);
+      if (nextRoles.some(role => !allowedRole(role)) || nextRoles.includes('installation-owner')
+          || nextRoles.includes('installation-admin')) return denied;
+      if (nextRoles.some(role => ['admin', 'owner'].includes(role))
+          && (target.ageClass !== 'adult' || !target.accountId || !credentialReady(householdId, target))) return denied;
+      let successor = null;
+      if (successorId !== null) {
+        successor = roster.members.find(member => member.personId === successorId && member.active);
+        if (!target.roles.includes('owner') || nextRoles.includes('owner') || !successor
+            || successor.ageClass !== 'adult' || !successor.accountId
+            || !credentialReady(householdId, successor)) return denied;
+      }
+      const members = roster.members.map(member => member.personId === personId
+        ? { ...member, roles: nextRoles } : { ...member });
+      if (target.roles.includes('owner') && !nextRoles.includes('owner')
+          && !(successorId !== null && successor) && !hasEligibleSuccessor?.(members, personId)) return denied;
+      return { roster, target, nextRoles };
+    };
+    const revalidateRoster = () => {
+      if (!current(identity)) return false;
+      const checked = validateRoster();
+      if (checked.status) {
+        const code = checked.status === stale.status ? 'stale_revision' : 'forbidden';
+        throw Object.assign(new Error('Membership change is no longer eligible'), { code });
+      }
+      return checked.roster;
+    };
     try {
       return await accessService.runAuthorized({
         ctx: { ...identity, surface: 'browser' }, action: 'household.assign',
         resource: { type: 'person', id: personId, ownerId: personId, householdId },
-        revalidate: () => current(identity),
+        revalidate: revalidateRoster,
       }, () => {
         if (requireRecentProof(identity.session, 'household.assign', clock()) !== 'allow') return denied;
-        const roster = directory.snapshot(householdId);
-        if (!roster || roster.revision !== expectedRevision) return stale;
-        const target = roster.members.find(member => member.personId === personId && member.active);
-        if (!target || target.householdId !== householdId) return denied;
-        const nextRoles = [...new Set(roles)];
-        const allowedRole = role => ['member', 'admin', 'owner'].includes(role)
-          || /^guardian\.[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(role);
-        if (nextRoles.some(role => !allowedRole(role)) || nextRoles.includes('installation-owner')
-            || nextRoles.includes('installation-admin')) return denied;
-        if (nextRoles.some(role => ['admin', 'owner'].includes(role))
-            && (target.ageClass !== 'adult' || !target.accountId || !credentialReady(householdId, target))) return denied;
+        const checked = validateRoster();
+        if (checked.status) return checked;
+        const { roster, target, nextRoles } = checked;
 
         const revision = roster.revision + 1;
         let members = roster.members.map(member => member.personId === personId

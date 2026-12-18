@@ -11,8 +11,9 @@ it('admits a secondary household owner through the mounted membership route and 
   const householdId = 'east';
   const members = ['owner', 'member'].map(role => ({ householdId, personId: role, accountId: role,
     ageClass: 'adult', active: true, roles: [role], revision: 1 }));
-  const write = vi.fn();
-  const directory = { snapshot: () => ({ revision: 1, members }), forAccount: (_, id) => members.find(m => m.accountId === id),
+  let roster = { revision: 1, members };
+  const write = vi.fn((_, value) => { roster = value; });
+  const directory = { snapshot: () => roster, forAccount: (_, id) => members.find(m => m.accountId === id),
     member: (_, id) => members.find(m => m.personId === id), memberships: { write } };
   const catalog = createFoundationActionCatalog();
   const consume = vi.fn(() => true);
@@ -23,7 +24,9 @@ it('admits a secondary household owner through the mounted membership route and 
   const descriptor = catalog.action('household.assign');
   accessService.catalog = { action: id => id === descriptor.id ? { ...descriptor, checks: ['one-shot'] } : catalog.action(id) };
   const runtime = { catalog, directory, accessService, routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true } };
-  const api = createAdministration({ directory, accessService, current: () => true, clock: () => 20, credentialReady: () => true });
+  let credentialReady = true;
+  const api = createAdministration({ directory, accessService, current: () => true, clock: () => 20,
+    credentialReady: () => credentialReady });
   const { result, mounted } = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'primary', enforce: true }), assemble() {
       const app = express();
@@ -40,6 +43,14 @@ it('admits a secondary household owner through the mounted membership route and 
     } });
   const path = '/api/v1/admin/access/membership';
   const send = (account, body = {}) => request(result).post(path).set('test-account', account).send({ personId: 'member', roles: ['admin'], expectedRevision: 1, ...body });
+  await send('owner', { expectedRevision: 0 }).expect(409);
+  expect(write).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
+  credentialReady = false;
+  await send('owner').expect(403);
+  expect(write).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
+  credentialReady = true;
   await send('owner').expect(200).expect({ revision: 2 });
   expect(mounted.find(row => row.operation === 'POST ' + path).inheritedPolicy.action).toBe('household.assign');
   expect(consume).toHaveBeenCalledTimes(1);
