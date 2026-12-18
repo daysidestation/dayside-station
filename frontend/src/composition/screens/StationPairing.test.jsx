@@ -62,8 +62,8 @@ describe('station browser keys', () => {
     expect(result).toEqual({ credentialId: 'cred-1' });
     expect(calls.slice(0, 2)).toEqual(['store', 'read']);
     expect(calls[2]).toContain('/redeem');
-    expect(calls[3]).toContain('/challenge');
-    expect(calls[4]).toContain('/browser-session');
+    expect(calls[4]).toContain('/challenge');
+    expect(calls[5]).toContain('/browser-session');
     expect(rows.get('office')).not.toHaveProperty('claim');
     expect(rows.get('office')).not.toHaveProperty('credential');
     expect(rows.get('office').privateKey.extractable).toBe(false);
@@ -80,7 +80,7 @@ describe('station browser keys', () => {
   it('serializes refresh under the screen lock and clears revoked key material', async () => {
     const stored = { credentialId: 'cred-1', privateKey: (await createStationKey()).privateKey };
     const storage = { get: vi.fn().mockResolvedValue(stored), delete: vi.fn() };
-    const api = vi.fn().mockRejectedValue(Error('revoked'));
+    const api = vi.fn().mockRejectedValue(Object.assign(Error('revoked'), { status: 401 }));
     const requestLock = vi.fn((_name, callback) => callback());
     expect(await refreshStation({ screenId: 'office', api, storage, webLocks: { request: requestLock } })).toBe(false);
     expect(requestLock).toHaveBeenCalledWith('dayside-station:office', expect.any(Function));

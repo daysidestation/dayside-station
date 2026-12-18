@@ -19,14 +19,15 @@ export async function pairStation({ claim, screenId, api, storage, webLocks = gl
       const publicKey = await exportStationPublicKey(stored.publicKey);
       const enrolled = await api(path('redeem'), { claim: claim.trim(), publicKey }, 'POST');
       if (!enrolled?.credentialId) throw new Error('Enrollment refused');
+      await storage.put({ ...stored, householdId: enrolled.householdId ?? storage.householdId ?? null,
+        credentialId: enrolled.credentialId });
       const challenge = await api(path('challenge'), { credentialId: enrolled.credentialId }, 'POST');
       if (!challenge?.challenge) throw new Error('Challenge refused');
       const signature = await signStation(stored.privateKey, challenge.challenge);
       await api(path('browser-session'), { challenge: challenge.challenge, signature }, 'POST');
-      await storage.put({ ...stored, credentialId: enrolled.credentialId });
       return { credentialId: enrolled.credentialId };
     } catch (error) {
-      await storage.delete(screenId);
+      if ([401, 403].includes(error?.status)) await storage.delete(screenId);
       throw error;
     }
   };
@@ -46,8 +47,8 @@ export async function refreshStation({ screenId, api, storage, webLocks = global
       const signature = await signStation(stored.privateKey, challenge.challenge);
       await api(path('browser-session'), { challenge: challenge.challenge, signature }, 'POST');
       return true;
-    } catch {
-      await storage.delete(screenId);
+    } catch (error) {
+      if ([401, 403].includes(error?.status)) await storage.delete(screenId);
       return false;
     }
   };

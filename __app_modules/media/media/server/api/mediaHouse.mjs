@@ -35,6 +35,7 @@
  * when its service is not wired.
  */
 import express from 'express';
+import { createHash } from 'node:crypto';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
@@ -44,6 +45,13 @@ export function registryTarget({ householdId, ownerId, deviceId, requestedId }) 
   if (typeof householdId !== 'string' || !householdId || ownerId !== householdId
       || typeof deviceId !== 'string' || !deviceId || requestedId !== deviceId) return null;
   return { householdId, id: deviceId };
+}
+
+function browserDeviceId(identity) {
+  const { householdId, actor, session } = identity ?? {};
+  if (!householdId || actor?.kind !== 'account' || !actor.id || !session?.id) return null;
+  const digest = createHash('sha256').update([householdId, actor.id, session.id].join('\0')).digest('base64url').slice(0, 32);
+  return 'browser:' + digest;
 }
 
 const ERROR_STATUS = {
@@ -138,11 +146,14 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
 
   router.post('/screens/announce', screens, guarded(async (req, res) => {
     const householdId = req.playbackOwner || req.screen?.householdId || req.authIdentity?.householdId || hid(req);
-    const requestedId = str(req.body?.id) || str(req.get('X-Dayside-Device'));
     const ownerId = req.playbackOwner || req.screen?.householdId || req.authIdentity?.householdId;
-    const target = registryTarget({ householdId, ownerId, deviceId: req.screen?.id, requestedId });
+    const deviceId = req.screen?.id ?? browserDeviceId(req.authIdentity);
+    const requestedId = str(req.body?.id) || str(req.get('X-Dayside-Device')) || deviceId;
+    const target = registryTarget({ householdId, ownerId, deviceId, requestedId });
     // Browser-provided ids and previous ids may not select or fold registry rows.
-    if (!target || req.screen?.householdId !== householdId || req.body?.previousId !== undefined) return res.sendStatus(403);
+    if (!target || (req.screen && req.screen.householdId !== householdId) || req.body?.previousId !== undefined
+        || (req.body?.id !== undefined && req.body.id !== deviceId)
+        || (req.get('X-Dayside-Device') !== undefined && req.get('X-Dayside-Device') !== deviceId)) return res.sendStatus(403);
     res.json({ screen: await screenRegistry.announce({
       householdId: target.householdId, id: target.id, name: str(req.body?.name), room: str(req.body?.room),
       playing: req.body?.playing === true,
