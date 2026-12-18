@@ -8,15 +8,17 @@ function getHandler(router, routePath) {
 }
 
 function response() {
-  const res = { statusCode: 200, body: null };
+  const res = { statusCode: 200, body: null, headers: {} };
+  res.set = (name, value) => { res.headers[name.toLowerCase()] = value; return res; };
   res.status = (statusCode) => { res.statusCode = statusCode; return res; };
   res.json = (body) => { res.body = body; return res; };
+  res.sendStatus = (statusCode) => { res.statusCode = statusCode; return res; };
   return res;
 }
 
 async function call(handler, req) {
   const res = response();
-  await handler(req, res, (error) => { if (error) throw error; });
+  await handler({ householdId: 'home', user: { sid: 'test-session' }, ...req }, res, (error) => { if (error) throw error; });
   return res;
 }
 
@@ -31,7 +33,7 @@ describe('screens router HTTP translation', () => {
         screens: [{ id: 'office', name: 'Office', resolution: null }],
       }),
     };
-    const router = createScreensRouter({ screensQueryService });
+    const router = createScreensRouter({ screensQueryService, installationHousehold: 'home' });
 
     const res = await call(getHandler(router, '/'), {});
 
@@ -61,7 +63,7 @@ describe('screens router HTTP translation', () => {
     const screensQueryService = {
       getScreen: vi.fn().mockResolvedValue({ outcome: 'not-found' }),
     };
-    const router = createScreensRouter({ screensQueryService });
+    const router = createScreensRouter({ screensQueryService, installationHousehold: 'home' });
 
     const res = await call(getHandler(router, '/:screenId'), {
       params: { screenId: 'missing' },
@@ -77,7 +79,7 @@ describe('screens router HTTP translation', () => {
         .mockResolvedValueOnce({ outcome: 'invalid-config' })
         .mockResolvedValueOnce({ outcome: 'found', screen: { screen: 'office' } }),
     };
-    const router = createScreensRouter({ screensQueryService });
+    const router = createScreensRouter({ screensQueryService, installationHousehold: 'home' });
     const handler = getHandler(router, '/:screenId');
 
     const invalid = await call(handler, { params: { screenId: 'office' } });

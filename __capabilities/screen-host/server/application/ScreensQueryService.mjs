@@ -1,8 +1,6 @@
 import { SCREEN_APP_IDS } from '../../portable/appIds.mjs';
 import { builtInScreen } from './builtInScreens.mjs';
 
-export { builtInScreen };
-
 /**
  * Application queries for screen summaries and expanded screen configuration.
  */
@@ -20,6 +18,8 @@ export class ScreensQueryService {
     this.#logger = logger;
     this.#expandScreensaverPreset = expandScreensaverPreset;
   }
+
+  getBuiltInScreen(screenId) { return builtInScreen(screenId); }
 
   roomView({ stationId, householdId, appId }, screen) {
     if (!screen || screen.id !== stationId || screen.householdId !== householdId

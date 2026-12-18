@@ -1,5 +1,4 @@
 import { admittedSharedRead, currentStationRequest, networkViewAllowed } from '../../middleware/screenIdentityResolver.mjs';
-import { builtInScreen } from '../../../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 /**
  * Screens API Router
@@ -95,7 +94,7 @@ export function createScreensRouter(config = {}) {
         && !/(?:^|;\s*)__Host-dayside_station=/.test(req.get('Cookie') ?? '');
       if (!station && !account) {
         if (!anonymous || (req.get('Origin') && req.get('Origin') !== req.protocol + '://' + req.get('Host'))) return res.sendStatus(403);
-        if (screenId === 'adhoc') return res.json(builtInScreen('adhoc'));
+        if (screenId === 'adhoc') return res.json(screensQueryService.getBuiltInScreen('adhoc'));
         if (req.householdId !== config.installationHousehold || !networkViewAllowed(args())) return res.sendStatus(403);
       }
       const result = await screensQueryService.getScreen(screenId);

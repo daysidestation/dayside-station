@@ -21,9 +21,11 @@ function getHandler(router) {
   return layer.route.stack[layer.route.stack.length - 1].handle;
 }
 const res = () => {
-  const r = { statusCode: 200, body: null };
+  const r = { statusCode: 200, body: null, headers: {} };
+  r.set = (name, value) => { r.headers[name.toLowerCase()] = value; return r; };
   r.status = (c) => { r.statusCode = c; return r; };
   r.json = (b) => { r.body = b; return r; };
+  r.sendStatus = (c) => { r.statusCode = c; return r; };
   return r;
 };
 const call = async (id) => {
@@ -46,7 +48,8 @@ const call = async (id) => {
   await getHandler(createScreensRouter({
     screensQueryService,
     logger,
-  }))({ params: { screenId: id } }, r, (e) => { if (e) throw e; });
+    installationHousehold: 'home',
+  }))({ householdId: 'home', user: { sid: 'test-session' }, params: { screenId: id } }, r, (e) => { if (e) throw e; });
   return r;
 };
 
