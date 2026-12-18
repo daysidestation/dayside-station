@@ -46,7 +46,9 @@ let windows;
 function makeCtx(over = {}) {
   const riders = {};
   return {
-    fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000 } } },
+    // Screen-flow timings here are written against a 1 s window; the engine's
+    // own tests cover the defaults (2 s window, waiting for the ball).
+    fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, max_missed_frames: 2, resume_wait_ms: 1000 } } },
     equipment: [{ id: 'punching_ball', type: 'punching_ball', name: 'Punching Ball' }, { id: 'bike', cadence: 7 }],
     users: [{ id: 'player-a', name: 'Player A' }, { id: 'player-b', name: 'Player B' }, { id: 'parent-a', name: 'Parent A' }],
     participantRoster: [{ id: 'player-a', name: 'Player A', heartRate: 120 }],
@@ -351,7 +353,10 @@ describe('Reflex Ball', () => {
     expect(keyLabels().join(' ')).not.toMatch(/Again/);
   });
 
-  it('the ball dropping its link mid-run ends it as interrupted, not a fumble', async () => {
+  // 2026-12-18: the ball drops its link every 7-16 s mid-combo; the run goes
+  // on, and the punches lost around the drop count from the ball's counter.
+  it('the ball dropping its link mid-run does not end it; the next punch carries on with the lost ones counted', async () => {
+    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, max_missed_frames: 5, resume_wait_ms: 4000 } } } });
     render(<ReflexBall />);
     await tap('invaders-person-player-a');
     await flush();
@@ -359,9 +364,13 @@ describe('Reflex Ball', () => {
     await punch(500, 300);
     await link('disconnected');
     await flush();
-    expect(screenOf()).toBe('over');
-    expect(screen.getByText('Run interrupted')).toBeTruthy();
-    expect(posted[0].run).toMatchObject({ end_reason: 'interrupted', end_detail: 'disconnected' });
+    expect(screenOf()).toBe('playing');
+    await wait(1500);
+    expect(screen.getByTestId('reflex-ball-waiting')).toBeTruthy();
+    expect(screenOf()).toBe('playing');
+    await punch(480, 1000, { unseen: 2, afterReconnect: true });
+    expect(screenOf()).toBe('playing');
+    expect(screen.getByTestId('reflex-ball-count').textContent).toBe('5');
   });
 
   it('a counter skip of 1 counts the missed punch when the time fits', async () => {

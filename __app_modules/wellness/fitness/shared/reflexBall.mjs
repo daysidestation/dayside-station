@@ -7,9 +7,12 @@
 // and goes on while each punch lands within the streak window of the previous
 // one. The ball's counter tells us about frames the radio lost: a skip of up to
 // `max_missed_frames` counts those punches when the elapsed time fits within
-// window x (skipped + 1); a larger skip, a ball restart (counter reset) or a
-// dropped link ends the run as `interrupted`, never as a fumble against the
-// player. A pause past the window is a `fumble`; the shell ending it is `stopped`.
+// window x (skipped + 1). The ball drops its link every few seconds even
+// mid-combo, so a drop decides nothing: the next frame's counter and timing
+// do, and the screen's clock waits up to `resume_wait_ms` for it. A larger
+// skip or a ball restart (counter reset) ends the run as `interrupted`, never
+// as a fumble against the player. A pause past the window is a `fumble`; the
+// shell ending it is `stopped`.
 
 export const END_REASONS = Object.freeze(['fumble', 'stopped', 'interrupted']);
 export const ANTI_CHEAT_MODES = Object.freeze(['record-only', 'mark']);
@@ -17,10 +20,15 @@ export const ANTI_CHEAT_MODES = Object.freeze(['record-only', 'mark']);
 export const REFLEX_BALL_DEFAULTS = Object.freeze({
   /** Equipment id of the ball; null = the first `punching_ball` equipment. */
   equipment_id: null,
-  streak_window_ms: 1000,
+  /** Real play (2026-12-18): an adult's steady combo ran 270-2117 ms between punches. */
+  streak_window_ms: 2000,
   /** Raw force units: about the lightest real punch measured. */
   force_floor: 280,
-  max_missed_frames: 2,
+  /** Lost frames a single gap may carry (up to 4 seen around one link drop). */
+  max_missed_frames: 5,
+  /** How long the screen waits after the last punch for the ball to come back
+   *  (silence before a drop ~2 s, a reconnect 1-2 s) before calling the run over. */
+  resume_wait_ms: 6000,
   /** Relay jitter allowed before the screen's clock ends a run. */
   tick_grace_ms: 250,
   /** How long the run-over summary stays before Ready. */
@@ -57,6 +65,7 @@ export function resolveReflexBallConfig(raw) {
     force_floor: nonNegative(src.force_floor, d.force_floor),
     max_missed_frames: Number.isInteger(src.max_missed_frames) && src.max_missed_frames >= 0 ? src.max_missed_frames : d.max_missed_frames,
     tick_grace_ms: nonNegative(src.tick_grace_ms, d.tick_grace_ms),
+    resume_wait_ms: nonNegative(src.resume_wait_ms, d.resume_wait_ms),
     summary_ms: positive(src.summary_ms, d.summary_ms),
     board_size: Number.isInteger(src.board_size) && src.board_size > 0 ? src.board_size : d.board_size,
     anti_cheat: {
@@ -141,7 +150,6 @@ export function applyPunch(state, punch, config) {
     // when the ball also reset or reconnected in between.
     if (gap > config.streak_window_ms * (unseen + 1)) ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
     else if (punch.counterReset) ended = endRun(run, punch.at, 'interrupted', 'counter-reset');
-    else if (punch.afterReconnect) ended = endRun(run, punch.at, 'interrupted', 'reconnect');
     else if (unseen > config.max_missed_frames) ended = endRun(run, punch.at, 'interrupted', 'missed-frames');
     if (!ended) {
       const next = {
@@ -163,26 +171,32 @@ export function applyPunch(state, punch, config) {
   return { state: { run: fresh }, events };
 }
 
-/** The screen's clock: ends the run once window + grace has passed on this screen. */
+/**
+ * How long after the last punch a frame could still extend the run: the
+ * window, or longer while the ball may be reconnecting (resume_wait_ms), but
+ * never past what the skip limit allows (window x (max_missed_frames + 1)).
+ */
+export function runHorizonMs(config) {
+  const window = config.streak_window_ms;
+  const extendable = window * ((config.max_missed_frames ?? 0) + 1);
+  return Math.max(window, Math.min(config.resume_wait_ms ?? window, extendable));
+}
+
+/** The screen's clock: ends the run as a fumble once no frame could still extend it. */
 export function applyTick(state, nowLocal, config) {
   const run = state.run;
-  if (!run || nowLocal - run.lastLocalAt <= config.streak_window_ms + config.tick_grace_ms) return { state, events: [] };
+  if (!run || nowLocal - run.lastLocalAt <= runHorizonMs(config) + config.tick_grace_ms) return { state, events: [] };
   return { state: idleState(), events: [{ type: 'ended', run: endRun(run, run.lastAt + config.streak_window_ms, 'fumble') }] };
 }
 
 /**
- * A link event from the ball. Only a disconnect mid-run matters: it
- * interrupts the run, unless the window had already passed with no punch
- * (the player had fumbled before the ball dropped out).
+ * A link event from the ball. It decides nothing: the ball drops its link
+ * every 7-16 s even mid-combo (2026-12-18), and silence before a drop is the
+ * radio as often as the player. The next frame's counter says what happened,
+ * and the clock (applyTick) ends the run if none comes.
  */
-export function applyLink(state, link, config) {
-  const run = state.run;
-  if (!run || link?.event !== 'disconnected') return { state, events: [] };
-  const at = Number.isFinite(link.at) ? link.at : Date.parse(link.at);
-  if (Number.isFinite(at) && at - run.lastLocalAt > config.streak_window_ms) {
-    return { state: idleState(), events: [{ type: 'ended', run: endRun(run, run.lastAt + config.streak_window_ms, 'fumble') }] };
-  }
-  return { state: idleState(), events: [{ type: 'ended', run: endRun(run, Number.isFinite(at) ? Math.max(at, run.lastAt) : run.lastAt, 'interrupted', 'disconnected') }] };
+export function applyLink(state, _link, _config) {
+  return { state, events: [] };
 }
 
 /** The shell ends the run (exit, player change, session end). */
