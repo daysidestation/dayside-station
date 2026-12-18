@@ -148,13 +148,17 @@ export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi,
     resume,
     terminate,
     timeout: () => terminate('timeout'),
-    /** End a running take as played so far: what was not reached counts as missed. */
-    finishIncomplete: () => terminate('completed'),
+    /** End a running take as played so far: what was not reached counts as missed. The stall ended it (`stalled`). */
+    finishIncomplete() {
+      if (state.status === 'running') state = { ...state, stalled: true };
+      return terminate('completed');
+    },
     /** End a take that never armed, keeping the press that showed someone tried. */
     finishUnstarted({ midi, time }) {
       if (disposed || state.status !== 'prepared') return state;
       publish(startAssessmentAttempt(state, { time: now() }), [], { immediate: true });
       publish(recordStrayPress(state, { midi, time: time ?? now() }), [], { immediate: true });
+      state = { ...state, stalled: true };
       return terminate('completed');
     },
     abort: () => terminate('aborted'),

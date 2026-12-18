@@ -212,8 +212,8 @@ const sameRange = (a, b) => a?.start === b?.start && a?.end === b?.end;
 const canonical = (value) => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
 
-/** The two reasons that hand out a one-bar spot drill: the same miss twice, and a revealed note twice. */
-function isSpotReason(reason) { return reason === 'same-spot' || reason === 'revealed-twice'; }
+/** The reasons that hand out a one-bar spot drill: the same miss twice, a revealed note twice, and a stall at one note twice. */
+function isSpotReason(reason) { return reason === 'same-spot' || reason === 'revealed-twice' || reason === 'stalled-twice'; }
 
 export function coachTaskKey(task) {
   // The Silver check is identified without its criteria, so a policy change keeps earned Silver.
@@ -1214,8 +1214,10 @@ export function heavierHand(result, measure = null) {
  * A note never reached (no hit, nothing wrong) is not a bad note: two unfinished takes do not share their unplayed tail.
  */
 const badNote = (note) => (Array.isArray(note.wrong) ? note.wrong.length > 0 : Boolean(note.wrong)) || note.revealed === true;
+/** The note a take the stall ended froze on (`stalled: true`, set only by the stall's own ending, never by leaving). */
+const stallNote = (note) => note?.stalled === true;
 /** Coach evidence keeps only these rows of a take's note log (the attempt record keeps it whole); `[]` is a log with no spot. */
-const evidenceNotes = (notes) => (Array.isArray(notes) ? notes.filter((note) => note && badNote(note)) : undefined);
+const evidenceNotes = (notes) => (Array.isArray(notes) ? notes.filter((note) => note && (badNote(note) || stallNote(note))) : undefined);
 const redBars = (result, { pitchOnly = false } = {}) => new Set(Object.entries(result?.spans ?? {})
   .filter(([id, span]) => (pitchOnly ? span?.diagnostics?.wrong_notes ?? 0 : missesOf(span?.diagnostics)) > 0 && Number.isInteger(Number(id.replace(/^measure:/, ''))))
   .map(([id]) => Number(id.replace(/^measure:/, ''))));
@@ -1250,6 +1252,8 @@ export function assistedTwiceAt(evidence, task, dayKey) {
  * SAME SPOT TWICE (2026-12-17): two takes that failed at the same place. With the per-note log on both takes, the first
  * event wrong or revealed in both (its hand is the one that carried it); a note neither take reached is no spot. Evidence saved before the log has none, so it
  * falls back to the bars: an identical, non-empty set of red bars in both, its lowest bar, the heavier hand. Never throws.
+ * SAME-NOTE FREEZE (2026-12-18): with no such note, two takes the stall ended at the same note (no wrong key, no reveal
+ * there) share that note as their spot, marked `stalled: true` (the `stalled-twice` drill).
  * `prev` and `entry` are coach evidence entries; null when the spot is not the same.
  */
 export function repeatedSpot(prev, entry) {
@@ -1260,9 +1264,15 @@ export function repeatedSpot(prev, entry) {
   if (before && now) {
     const earlier = new Map(before.filter((note) => note && badNote(note)).map((note) => [note.eventId, note]));
     const hit = now.find((note) => note && badNote(note) && earlier.has(note.eventId) && Number.isInteger(note.measure));
-    if (!hit) return null;
-    const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result, hit.measure) ?? entry.task?.parts?.[0] ?? 'rh';
-    return { eventId: String(hit.eventId), measure: hit.measure, part, midis: Array.isArray(hit.expected) ? [...hit.expected] : [] };
+    if (hit) {
+      const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result, hit.measure) ?? entry.task?.parts?.[0] ?? 'rh';
+      return { eventId: String(hit.eventId), measure: hit.measure, part, midis: Array.isArray(hit.expected) ? [...hit.expected] : [] };
+    }
+    const froze = before.find(stallNote);
+    const stall = now.find(stallNote);
+    if (!froze || !stall || String(froze.eventId) !== String(stall.eventId) || !Number.isInteger(stall.measure)) return null;
+    const part = stall.part ?? froze.part ?? heavierHand(entry.result, stall.measure) ?? entry.task?.parts?.[0] ?? 'rh';
+    return { eventId: String(stall.eventId), measure: stall.measure, part, midis: Array.isArray(stall.expected) ? [...stall.expected] : [], stalled: true };
   }
   // A timed take's missing notes are the beat lost, not a spot: its bars are read on wrong keys alone.
   const pitchOnly = entry.task?.mode === 'cued';
@@ -1279,7 +1289,7 @@ export function repeatedSpot(prev, entry) {
 }
 
 /**
- * The one-bar drill of a spot (`repeatedSpot`, or `reason: 'revealed-twice'`): that bar in the hand that missed it, with
+ * The one-bar drill of a spot (`repeatedSpot`: `same-spot` or `stalled-twice`; or `reason: 'revealed-twice'`): that bar in the hand that missed it, with
  * a bar of run-up, heard first, its note (`litNotes`: stable `{ measure, part, midis }`, never an event id, which is relative to a take's range) lit before the first take. At the deepest level it stands in for that drill (same
  * parent), as `findTheNotes` does, so the chain never outgrows what the server accepts.
  */
@@ -1761,7 +1771,7 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // THE SAME SPOT TWICE: a take that fails where the one before it failed changes the approach, never repeats (no fall charged).
   } else if ((sameSpot = missed && !checkCounted ? sameSpotAt(plan, next, task, visit, entry, result, dayKey) : null)) {
     if (sameSpot.drilled) takeExit(plan, next, task, dayKey);
-    else next[slot] = sameSpotDrill(plan, task, sameSpot.spot, 'same-spot');
+    else next[slot] = sameSpotDrill(plan, task, sameSpot.spot, sameSpot.spot.stalled ? 'stalled-twice' : 'same-spot');
   // A take capped on the cue is one miss enough: its restarts already spent the child's patience (three counts).
   } else if ((result.cueCapped === true && missed)
     || (visit.length >= 2 && visit.slice(-2).every((item) => !item.passedCredits.includes(task.key)))) {
