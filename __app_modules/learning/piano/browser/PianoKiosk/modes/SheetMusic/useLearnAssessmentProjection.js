@@ -57,6 +57,8 @@ export function useLearnAssessmentProjection({
         // a numerically valid but incompatible timestamp.
         time: current.now(),
         clock: 'score-learn',
+        // How hard the key went down: the take's touch summary (mood judge) reads it.
+        velocity: input.velocity,
       });
       const classified = observed?.events?.length ? observed.events : [observed?.event].filter(Boolean);
       if (classified.some((event) => event.type === 'wrong')) {

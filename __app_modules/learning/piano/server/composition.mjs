@@ -20,12 +20,13 @@ import { createLearnSegmentsReader } from './composition/learnSegments.mjs';
 import { PianoPolishReward } from './application/PianoPolishReward.mjs';
 import { YamlPianoLearnCoachStore } from './adapters/persistence/YamlPianoLearnCoachStore.mjs';
 import { JudgeNoteBurst } from './application/JudgeNoteBurst.mjs';
+import { JudgeLearnMood } from './application/JudgeLearnMood.mjs';
 import { NodeAsyncScheduler } from '#adapters/scheduling/NodeAsyncScheduler.mjs';
 import { createSheetMusicAdminService, createSheetMusicScoreSha } from './composition/sheetMusicAdmin.mjs';
 import { getPianoBridgeSupervisor } from './composition/bridge-supervisor.mjs';
 
 /** Installed Piano assembly; callers supply cross-product contracts explicitly. */
-export async function createPianoModule({configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, onEvidenceChanged = null}) {
+export async function createPianoModule({configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, moodDecisionGateway = null, onEvidenceChanged = null}) {
   const pianoStudioDatastore = new YamlPianoStudioDatastore({
     configService,
     userService,
@@ -108,6 +109,15 @@ export async function createPianoModule({configService, userService, rootLogger,
     pieceLog: pianoPieceLog,
     // Which Learn steps a child may start (strict | open-to-silver | open), read per event.
     skipping: () => pianoConfigProjection.raw()?.sheetmusic?.learn?.skipping,
+    // The mood judge (off unless `sheetmusic.moodJudge.enabled`, read per call). `moodDecisionGateway`
+    // arrives scoped to { app: 'piano', feature: 'learn-mood' }.
+    moodJudge: new JudgeLearnMood({
+      decisionGateway: moodDecisionGateway,
+      config: () => pianoConfigProjection.raw()?.sheetmusic?.moodJudge,
+      timeoutMs: 8000,
+      scheduler: new NodeAsyncScheduler(),
+      logger: rootLogger.child({ module: 'piano-learn-mood' }),
+    }),
   });
   // Exercise bank: seeds at data/content/music/, instances computed on demand.
   const exerciseBank = new YamlExerciseBank({ contentDir: contentPath });

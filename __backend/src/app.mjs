@@ -3027,6 +3027,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, PianoConfigProjection,
     legitDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'lesson-legit-notes' }),
     segmentDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'sheetmusic-segments' }),
+    moodDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'learn-mood' }),
     schoolLearnerDirectory: { listLearners: () => schoolLearnerDirectory.listLearners() },
     onEvidenceChanged: onEarningsEvidenceChanged,
   });
