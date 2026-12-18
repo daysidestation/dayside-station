@@ -782,7 +782,8 @@ describe('paintPassageCursor across a zoomed, wrapped score', () => {
   ];
   const fakeSvg = (zoom) => {
     const svg = {
-      viewBox: { baseVal: { width: 800 / zoom } }, // VexFlow: viewBox = width / zoom
+      // A passage camera's viewBox says nothing about the drawing's units (it is not width / zoom).
+      viewBox: { baseVal: { width: 517 } },
       width: { baseVal: { value: 800 } },
       firstChild: null,
       inserted: null,
@@ -801,7 +802,7 @@ describe('paintPassageCursor across a zoomed, wrapped score', () => {
   it.each([0.75, 1.25])('at zoom %s, a system-2 note keeps its cursor inside system 2', (zoom) => {
     const svg = fakeSvg(zoom);
     const staffBoxes = USER.map((box) => ({ ...box, left: 20 * zoom, right: 780 * zoom, top: box.top * zoom, lineSpacing: 10 * zoom }));
-    const rect = paintPassageCursor([noteAt(svg, zoom, { left: 200, right: 212, top: 270, bottom: 280 })], { staffBoxes, activeStaffs: [0, 1] });
+    const rect = paintPassageCursor([noteAt(svg, zoom, { left: 200, right: 212, top: 270, bottom: 280 })], { staffBoxes, activeStaffs: [0, 1], zoom });
     expect(rect).not.toBeNull();
     const y = Number(rect.getAttribute('y'));
     const bottom = y + Number(rect.getAttribute('height'));

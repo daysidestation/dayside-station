@@ -103,18 +103,13 @@ export function passageCursorBounds({ noteBounds = [], staffBoxes = [], activeSt
  * or null when the notes have no engraved ink yet. Shared with guided Perform
  * (ScorePlayer), which draws the same cursor over the whole piece.
  */
-// SVG user units per layout CSS pixel. The engraver's staff boxes (osmdRender's
-// extractPerStaffGeometry) are in zoomed CSS px, but OSMD zooms through VexFlow's
-// ctx.scale, which shrinks the viewBox: user units are UNZOOMED. Read the ratio off
-// the SVG itself (viewBox width over its laid-out width) so the two can't drift.
-// eslint-disable-next-line react-refresh/only-export-components
-export function svgUnitsPerCssPx(svg) {
-  const viewWidth = svg?.viewBox?.baseVal?.width;
-  const cssWidth = svg?.width?.baseVal?.value || svg?.clientWidth;
-  return viewWidth > 0 && cssWidth > 0 ? viewWidth / cssWidth : 1;
-}
-
-// Staff boxes from zoomed CSS px into the SVG's user units (see svgUnitsPerCssPx).
+// The engraver's staff boxes (osmdRender's extractPerStaffGeometry) are in ZOOMED
+// CSS px (units x 10 x osmd.Zoom), but OSMD zooms through VexFlow's ctx.scale, which
+// leaves the drawing itself in UNZOOMED user units: one user unit per px / zoom. The
+// zoom is the renderer's `scale`, so the caller passes it. (Not read off the SVG's
+// viewBox: Learn's passage replaces the viewBox with its own camera, which says
+// nothing about the drawing's units.)
+// Staff boxes from zoomed CSS px into the SVG's user units.
 // eslint-disable-next-line react-refresh/only-export-components
 export function staffBoxesInSvgUnits(staffBoxes = [], unitsPerPx = 1) {
   if (unitsPerPx === 1) return staffBoxes;
@@ -122,13 +117,13 @@ export function staffBoxesInSvgUnits(staffBoxes = [], unitsPerPx = 1) {
   return staffBoxes.map((box) => ({ ...box, top: scale(box.top), left: scale(box.left), right: scale(box.right), lineSpacing: scale(box.lineSpacing) }));
 }
 
-export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs = [], windowOpen = null } = {}) {
+export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs = [], windowOpen = null, zoom = 1 } = {}) {
   const svg = notes.find((note) => note.el?.ownerSVGElement)?.el?.ownerSVGElement;
   const matrix = svg?.getScreenCTM?.();
   if (!matrix) return null;
   // Noteheads below go to user units through the screen CTM; the staff boxes must
   // join them there, or every wrapped system's cursor reaches toward the one above.
-  staffBoxes = staffBoxesInSvgUnits(staffBoxes, svgUnitsPerCssPx(svg));
+  staffBoxes = staffBoxesInSvgUnits(staffBoxes, zoom > 0 ? 1 / zoom : 1);
   const inverse = matrix.inverse();
   const point = svg.createSVGPoint();
   const noteBounds = notes.flatMap(({ el }) => {
@@ -676,9 +671,10 @@ export default function ScorePassage({
       staffBoxes: layout?.staffBoxes ?? [],
       activeStaffs: [...new Set((layout?.steps ?? []).flatMap((step) => (step.notes ?? []).map((note) => note.staff ?? 0)))],
       windowOpen,
+      zoom: layout?.scale ?? renderScale,
     });
     return () => rectangle?.remove();
-  }, [currentStep, layout?.staffBoxes, layout?.steps, showCursor, windowOpen]);
+  }, [currentStep, layout?.scale, layout?.staffBoxes, layout?.steps, renderScale, showCursor, windowOpen]);
 
   // The lead-in bar is drawn dimmed: its noteheads (opacity only, never a filter) carry a class the stylesheet fades.
   useLayoutEffect(() => {
@@ -801,7 +797,7 @@ export default function ScorePassage({
       const count = counts.get(event.id);
       if (count) {
         for (const note of notes) { note.el.classList.add(WRONG); note.el.setAttribute('data-trouble', String(count)); classed.push([note.el, WRONG, true]); }
-        const badge = troubleBadge(notes.map((note) => note.el), count, layout?.staffBoxes ?? []);
+        const badge = troubleBadge(notes.map((note) => note.el), count, layout?.staffBoxes ?? [], { zoom: layout?.scale ?? renderScale });
         if (badge) badges.push(badge);
       } else if (clean.has(event.id)) {
         for (const note of notes) { note.el.classList.add('piano-note-verdict-hit'); classed.push([note.el, 'piano-note-verdict-hit', false]); }
@@ -811,7 +807,7 @@ export default function ScorePassage({
       for (const [el, name, flagged] of classed) { el.classList.remove(name); if (flagged) el.removeAttribute('data-trouble'); }
       for (const badge of badges) badge.remove();
     };
-  }, [elsByOnset, expectation, layout?.staffBoxes, tiesByStart, troubleSpots]);
+  }, [elsByOnset, expectation, layout?.scale, layout?.staffBoxes, renderScale, tiesByStart, troubleSpots]);
 
   // Shown only at its final size: an accepted layout, fitted to the stage. A layout the
   // fitter cannot place (no staff boxes) is shown as engraved rather than never.
@@ -954,10 +950,11 @@ export function verdictAnchor(el) {
  * the staff's top line and the group's own top (a ledger line, a stem), so it never lands on ink. In the SVG's own
  * coordinates, like `verdictMark`; null where there is no geometry (happy-dom).
  */
-export function troubleBadge(els, count, staffBoxes = []) {
+export function troubleBadge(els, count, staffBoxes = [], { zoom = 1 } = {}) {
   const svg = els.find((el) => el?.ownerSVGElement)?.ownerSVGElement;
   const matrix = svg?.getScreenCTM?.();
   if (!matrix) return null;
+  staffBoxes = staffBoxesInSvgUnits(staffBoxes, zoom > 0 ? 1 / zoom : 1); // same units as the heads (see paintPassageCursor)
   const inverse = matrix.inverse();
   const toUser = (x, y) => { const point = svg.createSVGPoint(); point.x = x; point.y = y; return point.matrixTransform(inverse); };
   const anchors = els.map((el) => ({ el, ...verdictAnchor(el) })).filter((anchor) => anchor.bounds);

@@ -2537,10 +2537,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
     const rectangle = paintPassageCursor(active.length ? active : atStep, {
       staffBoxes: layout.staffBoxes || [],
       activeStaffs: parts.filter((part) => activeParts[part.staff]).map((part) => part.staff),
+      zoom: layout.scale ?? scale, // the engraving's own zoom: its staff boxes are zoomed px
     });
     cursorRectRef.current = rectangle;
     return () => { rectangle?.remove(); if (cursorRectRef.current === rectangle) cursorRectRef.current = null; };
-  }, [cursorShown, steps, step, activeParts, parts, layout.staffBoxes]);
+  }, [cursorShown, steps, step, activeParts, parts, layout.staffBoxes, layout.scale, scale]);
   useLayoutEffect(() => {
     cursorRectRef.current?.classList?.toggle('is-wrong', wrong);
   }, [wrong, step, cursorShown]);
