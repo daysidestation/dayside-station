@@ -11,7 +11,7 @@ Under the configured data directory, use `content/school/learning-catalog/` for 
 * Build the ordered `journey` from printed locations. Give each target a unique id, book, page, exercise, part, skill reference, prompt, response, release criteria and transfer. Keep printed text around the field. For Workbook 22 exercise 4 part 2 the field ends before 수첩에도. Use `typed@1` for the phrase and `paper@1` with action `write` for transfer. Put only missing words in the answer and accepted variants. Supply cues, a gloss and an explanation separately.
 * To offer Guide me, give the target a distinct `analogue` and its skill a `checkpoint` with a short `rule`, a discriminating `prompt`, an `answer` and a list of `decoys`. Use choices that reveal no printed answers. The learner must choose correctly before building the analogue.
 * Release on target correctness or require both teaching and a successful distinct analogue for assisted work. Check the analogue and every hint against all unreleased answers. Keep keys and author previews private. Validate the whole course for cross-lesson dependencies.
-* Mark page 24 targets with `mission: teacher`. Gate follow-up exercises with `requires: {completedTarget: wb24-1-1}`. Before 2026-12-19 the reading has priority after an active transfer. The remaining work stays visible to staff across days.
+* Mark page 24 targets with `mission: teacher`. Gate follow-up exercises with `requires: {completedTarget: wb24-1-1}`. Set `policy.missionBefore` to a quoted ISO date in the course file to put `mission: teacher` targets first until that day. Without it, targets keep journey order. The remaining work stays visible to staff across days.
 
 ## Validate and inspect
 

@@ -13,7 +13,8 @@ const step = (s, id = s.current?.skill) => s.course.steps.find((t) => t.id === i
 const lesson = (s, item) => s.course.lessons?.find((l) => l.id === item.lessonId);
 const action = (t) => t.transfer.with.action;
 const mediaReady = (s, t) => !t.media || s.media.includes(t.media);
-const mission = (s, t) => s.day < (s.policy.missionBefore ?? '2026-12-19') && t.mission === 'teacher';
+const mission = (s, t) =>
+  Boolean(s.policy.missionBefore) && s.day < s.policy.missionBefore && t.mission === 'teacher';
 
 function ready(s, req) {
   if (!req) return true;

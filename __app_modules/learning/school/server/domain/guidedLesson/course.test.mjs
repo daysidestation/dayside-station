@@ -88,3 +88,13 @@ it('allows a personal writing analogue without a canonical answer', () => {
   target.accept = [target.analogue.answer];
   expect(() => loadCourse(data)).toThrow(/analogue/);
 });
+it('accepts a dated mission policy and rejects anything else', () => {
+  const ok = fixture();
+  ok.course.policy = { missionBefore: '2026-12-19' };
+  expect(loadCourse(ok).policy).toEqual({ missionBefore: '2026-12-19' });
+  for (const policy of [{ missionBefore: '12/19' }, { missionBefore: '2026-02-30' }, { other: 1 }, 'x']) {
+    const bad = fixture();
+    bad.course.policy = policy;
+    expect(() => loadCourse(bad)).toThrow(/policy/);
+  }
+});

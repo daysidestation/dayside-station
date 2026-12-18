@@ -46,8 +46,8 @@ it('never unlocks from hints and persists assisted evidence across days', () => 
 });
 it('reserves mission before deadline, after transfer, respecting release and time', () => {
   const mission = target('m', 3, { mission: 'teacher', opensOn: tomorrow });
-  const c = { ...course, journey: [...course.journey, mission] };
-  const s = answer(none(start(c.journey)));
+  const c = { ...course, journey: [...course.journey, mission], policy: { missionBefore: '2026-12-19' } };
+  const s = answer(none(planDay(c, {}, { day })));
   expect(s.current.assisted).toBe(false);
   const capped = reduce(planDay(c, s, { day, activeCapMs: 10 }), { type: 'tick', activeMs: 10 });
   expect(capped.current).toBeNull();
@@ -238,4 +238,11 @@ it('allows one due review recycle outside a full climbing set', () => {
   expect(retry.current.rung).toBe('produce');
   expect(pass(retry).current).toBeNull();
   expect(pass(act(retry, 'hint')).current).toBeNull();
+});
+it('puts teacher pages first only while the course says so', () => {
+  const journey = [target('a'), target('t', 3, { mission: 'teacher' })];
+  const order = (policy) => planDay({ ...course, journey, policy }, {}, { day }).queue;
+  expect(order(undefined)).toEqual(['a', 't']);
+  expect(order({ missionBefore: tomorrow })).toEqual(['t', 'a']);
+  expect(order({ missionBefore: day })).toEqual(['a', 't']);
 });

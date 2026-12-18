@@ -6,6 +6,11 @@ const id = (v) => string(v) && /^[a-z0-9][a-z0-9_-]*$/i.test(v) && !Object.hasOw
 const object = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => Array.isArray(v) && v.length > 0;
 const bool = (v) => typeof v === 'boolean';
+const isoDate = (v) =>
+  typeof v === 'string' &&
+  /^\d{4}-\d\d-\d\d$/.test(v) &&
+  !Number.isNaN(new Date(v).getTime()) &&
+  new Date(v).toISOString().startsWith(v);
 const oneOf =
   (...options) =>
   (v) =>
@@ -151,13 +156,12 @@ export function loadCourse({ course, lessons }, registry = {}) {
       list(course.lessons),
     'course',
   );
+  if (course.policy !== undefined) ensure(schema({ missionBefore: isoDate })(course.policy), 'policy');
   const seen = new Set();
   const resolved = course.lessons.map(({ lessonId, opensOn }) => {
     safePath(lessonId);
     ensure(
-      !seen.has(lessonId) &&
-        /^\d{4}-\d\d-\d\d$/.test(opensOn) &&
-        new Date(opensOn).toISOString().startsWith(opensOn),
+      !seen.has(lessonId) && isoDate(opensOn),
       'lesson schedule',
     );
     seen.add(lessonId);
