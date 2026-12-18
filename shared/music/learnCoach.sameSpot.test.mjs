@@ -22,7 +22,7 @@ describe('repeatedSpot', () => {
   it('the first event wrong or missing in both takes, in the hand that carries it', () => {
     const a = { result: { notes: [row('e1', 1, 'rh'), row('e2', 2, 'lh', { wrong: [61] })] } };
     const b = { result: { notes: [row('e1', 1, 'rh'), row('e2', 2, 'lh', { waitMs: null })] } };
-    expect(repeatedSpot(a, b)).toEqual({ eventId: 'e2', measure: 2, part: 'lh' });
+    expect(repeatedSpot(a, b)).toEqual({ eventId: 'e2', measure: 2, part: 'lh', midis: [60] });
   });
   it('is null for different spots, assisted takes and malformed evidence', () => {
     const a = { result: { notes: [row('e1', 1, 'rh', { wrong: [61] })] } };
@@ -42,7 +42,7 @@ describe('the same spot twice', () => {
     let state = play(undefined, step, miss({ notes }));
     state = play(state, step, miss({ notes }));
     expect(slot(state)).toMatchObject({ reason: 'same-spot', label: 'This spot, slowly', range: { start: 3, end: 3 }, parts: ['lh'],
-      leadInBars: 1, listenFirst: true, litNotes: ['e5'], depth: 1, parent: { key: step.key } });
+      leadInBars: 1, listenFirst: true, litNotes: [{ measure: 3, part: 'lh', midis: [60] }], depth: 1, parent: { key: step.key } });
     expect(slot(state).leadIn).toBeUndefined();
     expect(state.falls ?? {}).toEqual({});
     expect(state.listened ?? {}).toEqual({});
@@ -52,6 +52,28 @@ describe('the same spot twice', () => {
     let state = play(undefined, step, miss({ bars: [2, 4], hand: 'rh' }));
     state = play(state, step, miss({ bars: [2, 4], hand: 'rh' }));
     expect(slot(state)).toMatchObject({ reason: 'same-spot', range: { start: 2, end: 2 }, parts: ['rh'], litNotes: [] });
+  });
+
+  // Evidence shaped like a real pre-deploy state: spans and parts, no `notes` key at all, no wrapper.
+  it('pre-deploy evidence: identical red bars twice → a same-spot drill, no fall charged', () => {
+    let state = play(undefined, step, miss({ bars: [1, 3] }));
+    state = play(state, step, miss({ bars: [1, 3] }));
+    expect(state.evidence.every((item) => !('notes' in item.result) || item.result.notes === undefined)).toBe(true);
+    expect(slot(state)).toMatchObject({ reason: 'same-spot', range: { start: 1, end: 1 } });
+    expect(state.falls ?? {}).toEqual({});
+  });
+
+  it('pre-deploy evidence: every bar red → the old recovery runs', () => {
+    let state = play(undefined, step, miss({ bars: [0, 1, 2, 3, 4, 5, 6, 7] }));
+    state = play(state, step, miss({ bars: [0, 1, 2, 3, 4, 5, 6, 7] }));
+    expect(slot(state)?.reason).not.toBe('same-spot');
+    expect(slot(state)?.depth).toBeGreaterThan(0);
+  });
+
+  it('pre-deploy evidence: different red bars → the old recovery runs', () => {
+    let state = play(undefined, step, miss({ bars: [1] }));
+    state = play(state, step, miss({ bars: [4] }));
+    expect(slot(state)?.reason).not.toBe('same-spot');
   });
 
   it('different red spots → the existing recovery runs', () => {

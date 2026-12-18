@@ -251,7 +251,7 @@ export function makeCoachTask(plan, spec) {
     // A spot drill's own fields (never inherited by a drill built from it): the bars of run-up (`leadInBars`, not the cued
     // lead-in LOOP above), the bars heard first, and the events whose keys are lit before the first take.
     ...(isSpotReason(spec.reason) ? { leadInBars: spec.leadInBars ?? 1, listenFirst: spec.listenFirst === true,
-      litNotes: Array.isArray(spec.litNotes) ? spec.litNotes.map(String) : [] } : {}),
+      litNotes: Array.isArray(spec.litNotes) ? spec.litNotes : [] } : {}),
     // The From memory step (Stage 6): notation and lit keys hidden, optional (never needed for any certificate).
     ...(spec.hideNotation === true ? { hideNotation: true, optional: true } : {}),
     // A take played at a tempo the child CHOSE: faster than its step asks, or (the rhythm step only, a
@@ -1209,7 +1209,7 @@ export function repeatedSpot(prev, entry) {
     const hit = now.find((note) => note && badNote(note) && earlier.has(note.eventId) && Number.isInteger(note.measure));
     if (!hit) return null;
     const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result) ?? entry.task?.parts?.[0] ?? 'rh';
-    return { eventId: String(hit.eventId), measure: hit.measure, part };
+    return { eventId: String(hit.eventId), measure: hit.measure, part, midis: Array.isArray(hit.expected) ? [...hit.expected] : [] };
   }
   const a = redBars(prev.result);
   const b = redBars(entry.result);
@@ -1225,7 +1225,7 @@ export function repeatedSpot(prev, entry) {
 
 /**
  * The one-bar drill of a spot (`repeatedSpot`, or `reason: 'revealed-twice'`): that bar in the hand that missed it, with
- * a bar of run-up, heard first, its note lit before the first take. At the deepest level it stands in for that drill (same
+ * a bar of run-up, heard first, its note (`litNotes`: stable `{ measure, part, midis }`, never an event id, which is relative to a take's range) lit before the first take. At the deepest level it stands in for that drill (same
  * parent), as `findTheNotes` does, so the chain never outgrows what the server accepts.
  */
 export function sameSpotDrill(plan, task, spot, reason = 'same-spot') {
@@ -1237,7 +1237,7 @@ export function sameSpotDrill(plan, task, spot, reason = 'same-spot') {
     range: { start: spot.measure, end: spot.measure }, parts: [part], required: null, assist: null, stallSeconds: null, legacyRequired: null, stepDown: null,
     leadIn: false, tempoPercent: Math.min(task.tempoPercent ?? 60, 60), stepTempoPercent: null,
     label: 'This spot, slowly', parent, depth: Math.min(MAX_DRILL_DEPTH, depth + 1), reason: reason ?? 'same-spot', mastery: false, completes: false,
-    leadInBars: 1, listenFirst: true, litNotes: spot.eventId != null ? [spot.eventId] : [] });
+    leadInBars: 1, listenFirst: true, litNotes: Array.isArray(spot.midis) && spot.midis.length ? [{ measure: spot.measure, part, midis: [...spot.midis].sort((a, b) => a - b) }] : [] });
 }
 
 /**

@@ -531,7 +531,7 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
       fullKeyboardHints={!fromMemory && assist?.keyboardHints === 'always'} wrongNoteGhosts={!fromMemory && wrongNoteGhostsFor(assist, { mode: rung.mode, rhythm, check: coachingTask?.assist === 'none' })}
       incompleteAfterMs={coachingTask?.assist === 'none' && coachingTask.stallSeconds ? coachingTask.stallSeconds * 1000 : null}
       failurePresentation="local" resultPresentation="docked" resultLabel={resultLabel} resultActions={resultActions} resultContinueLabel={resultContinueLabel} resultOnwardNote={resultOnwardNote} onResultContinue={onResultContinue} onPickStep={onPickStep} onStarted={takeStarted} onExit={onClose} onPassed={settle} onHoldEnd={coachingTask ? onHoldEnd ?? undefined : undefined} holdCaption={holdCaption}
-      litEventIds={Array.isArray(coachingTask?.litNotes) && coachingTask.litNotes.length ? coachingTask.litNotes : null}
+      litNotes={Array.isArray(coachingTask?.litNotes) && coachingTask.litNotes.length ? coachingTask.litNotes : null}
       onFailed={failTake} onPhase={setRunPhase} slots={runSlots} keyboard={Boolean(keyOnly) || (!rhythm && assist?.keyboardHints !== 'never')}
       demonstration={listening ? { playing: listening === 'playing', onDone: () => stopListening('end'), ...(keyEndsListen ? { onKey: () => stopListening('key') } : {}) } : null}
       onUnavailable={(reason, detail) => onUnavailable?.(detail || reason)}

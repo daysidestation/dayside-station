@@ -35,7 +35,7 @@ describe('a same-spot drill heard first', () => {
     if (h.lab.onResultContinue) await act(async () => { h.lab.onResultContinue(); });
     await take(spotMiss());
     if (h.lab.onResultContinue) await act(async () => { h.lab.onResultContinue(); });
-    expect(h.lab.coachingTask).toMatchObject({ reason: 'same-spot', range: { start: 2, end: 2 }, parts: ['rh'], litNotes: ['e7'], listenFirst: true });
+    expect(h.lab.coachingTask).toMatchObject({ reason: 'same-spot', range: { start: 2, end: 2 }, parts: ['rh'], litNotes: [{ measure: 2, part: 'rh', midis: [64] }], listenFirst: true });
     expect(h.lab.assist.keyboardHints).toBe('always');
     expect(h.lab.autoListen).toBe(true);
   });

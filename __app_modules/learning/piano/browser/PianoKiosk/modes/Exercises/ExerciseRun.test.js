@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { resolveExerciseRunAccess } from './authorization.js';
-import { tallyCount, answeredKeysOf, huntKeyLabels, keyboardHintSets, runPassed, wrongEventState } from './ExerciseRun.jsx';
+import { compileAssessmentExpectation, createAssessmentAttempt, finalizeAssessmentAttempt, startAssessmentAttempt } from '../../../performance/assessmentAttempt.js';
+import { createCoachPlan, repeatedSpot, sameSpotDrill } from '../../../../../../../shared/music/learnCoach.mjs';
+import { isLitEvent, tallyCount, answeredKeysOf, huntKeyLabels, keyboardHintSets, runPassed, wrongEventState } from './ExerciseRun.jsx';
 
 describe('ExerciseRun authorization', () => {
   it('allows guest practice but never downgrades a guest challenge into practice', () => {
@@ -153,9 +155,12 @@ describe('keyboard hint drawing', () => {
   });
 
   it('lights only the coach-listed events before any wrong key (a spot drill), never on a check', () => {
-    expect(keyboardHintSets({ ...base, litEventIds: ['e'], eventId: 'e' }).target).toEqual([57, 66, 69]);
-    expect(keyboardHintSets({ ...base, litEventIds: ['e'], eventId: 'other' }).target).toEqual([]);
-    expect(keyboardHintSets({ ...base, policy: 'never', litEventIds: ['e'], eventId: 'e' }).target).toEqual([]);
+    const event = { spanId: 'measure:3', notes: chord.map((note) => ({ ...note, part: 'rh' })) };
+    const lit = [{ measure: 3, part: 'rh', midis: [69, 57, 66] }];
+    expect(keyboardHintSets({ ...base, litNotes: lit, event }).target).toEqual([57, 66, 69]);
+    expect(keyboardHintSets({ ...base, litNotes: [{ ...lit[0], measure: 4 }], event }).target).toEqual([]);
+    expect(keyboardHintSets({ ...base, litNotes: [{ ...lit[0], part: 'lh' }], event }).target).toEqual([]);
+    expect(keyboardHintSets({ ...base, policy: 'never', litNotes: lit, event }).target).toEqual([]);
   });
 
   it('never (the Silver check) lights no target and no correct key', () => {
@@ -202,5 +207,35 @@ describe('tally chips never wrap and never change width', () => {
     const scss = readFileSync(new URL('./Exercises.scss', import.meta.url), 'utf8');
     expect(scss).toMatch(/\.piano-exercise-run__tally span \{[^}]*white-space: nowrap[^}]*font-variant-numeric: tabular-nums/);
     expect(scss).toMatch(/\.piano-exercise-run__tally-n \{[^}]*min-width: 4ch/);
+  });
+});
+
+describe('a spot drill lights the spot\'s note in a one-bar take', () => {
+  // Event ids are numbered by position within a take's range (`event-N`), so the parent's id is not the drill's.
+  const source = [
+    { spanId: 'measure:1', notes: [{ midi: 60, part: 'rh' }] }, { spanId: 'measure:2', notes: [{ midi: 62, part: 'rh' }] },
+    { spanId: 'measure:3', notes: [{ midi: 64, part: 'rh' }] }, { spanId: 'measure:3', notes: [{ midi: 67, part: 'rh' }, { midi: 48, part: 'lh' }] },
+    { spanId: 'measure:3', notes: [{ midi: 48, part: 'lh' }] },
+  ];
+  const expectationOf = (events) => compileAssessmentExpectation({ source: { kind: 'chart', id: 's' }, events });
+  const takeOf = (events) => finalizeAssessmentAttempt(startAssessmentAttempt(createAssessmentAttempt({ expectation: expectationOf(events) }), { time: 0 })).result;
+
+  it('the same note under a different event id', () => {
+    const parent = takeOf(source);
+    const prior = { task: { parts: ['lh'] }, result: parent };
+    const spot = repeatedSpot(prior, { task: { parts: ['lh'] }, result: parent });
+    expect(spot).toMatchObject({ measure: 1 });
+    const plan = createCoachPlan({ scoreId: 's', fingerprint: 'f', segments: [{ id: 'p', inMeasure: 1, outMeasure: 3, playableParts: ['rh', 'lh'] }] });
+    const task = plan.tasks.find((item) => item.parts.length === 2);
+    // The spot in the middle of the parent range: bar 3, left hand, the lone low note.
+    const bar3 = { ...spot, measure: 3, part: 'lh', midis: [48] };
+    const drill = sameSpotDrill(plan, task, bar3, 'same-spot');
+    const driveEvents = expectationOf(source.filter((event) => event.spanId === 'measure:3')).events;
+    const parentIds = expectationOf(source).events.filter((event) => event.spanId === 'measure:3').map((event) => event.id);
+    expect(driveEvents.map((event) => event.id)).not.toEqual(parentIds);
+    const lit = driveEvents.filter((event) => isLitEvent(event, drill.litNotes));
+    expect(lit).toHaveLength(1);
+    expect(lit[0].notes.map((note) => note.midi)).toEqual([48]);
+    expect(keyboardHintSets({ notes: lit[0].notes, policy: 'after-wrong', litNotes: drill.litNotes, event: lit[0] }).target).toEqual([48]);
   });
 });
