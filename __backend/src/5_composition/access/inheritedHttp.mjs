@@ -11,6 +11,7 @@ import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
 const machineIntake = /^\/api\/v1\/journalist\/(?:webhook|voice|memo|text)(?:\/|$)/;
+const householdAdministration = new Set(['admin.enter', 'grants.change', 'household.assign']);
 const shared = /^\/api\/v1\/(?:home|home-dashboard|home-automation|screens|camera|piano)(?:\/|$)/;
 
 // Each layer can be mounted at several paths. Never let the first mount
@@ -59,7 +60,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // The nested policy and credential handlers independently check
     // grants.change, proof freshness and policy revisions before mutations.
     const administration = owner === 'access' && (
-      action === 'household.assign' || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
+      householdAdministration.has(action)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.
@@ -75,7 +76,9 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (current.scope !== policy.scope || current.authority !== policy.authority) return hold();
     if (!catalog.surface(selector)) {
       const binding = { ...selector, owner, action, kind };
-      if (kind === 'data') {
+      if (owner === 'access' && action === 'admin.enter') {
+        catalog.registerSurface({ ...binding, projectionId: 'admin.enter.browser' });
+      } else if (kind === 'data') {
         const projectionId = action + '.response';
         const permits = boundIntake ? permitsIntake
           : satellite ? permitsSatellite
@@ -127,15 +130,16 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     }
     if (rule.deviceBinding) return authorizeDevice({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.personalBinding) return authorizePersonal({ runtime, primary, req, res, next, invoke, preview, rule });
-    const assigningMembership = rule.policy.owner === 'access' && rule.action === 'household.assign';
-    if (!assigningMembership && admittedStationRequest(req)) return await currentStationRequest(req, rule.action) ? invoke() : res.sendStatus(403);
+    const scopedAdmin = rule.policy.owner === 'access' && householdAdministration.has(rule.action);
+    const assigningMembership = scopedAdmin && rule.action === 'household.assign';
+    if (!scopedAdmin && admittedStationRequest(req)) return await currentStationRequest(req, rule.action) ? invoke() : res.sendStatus(403);
     const identity = req.authIdentity;
     if (!identity?.session || identity.actor?.kind !== 'account') return res.sendStatus(401);
     if (identity.householdId !== req.householdId) return res.sendStatus(403);
     // These checks run after the existing middleware has resolved the exact
     // person (including guardians) or station. Never infer either from a URL.
     if (rule.isPersonal) return req.personal && req.personalAdmission === rule.action ? invoke() : res.sendStatus(403);
-    if (!assigningMembership && req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
+    if (!scopedAdmin && req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
     for (const input of [req.params, req.query, req.body]) {
       if (!input) continue;
       if ([input.householdId, input.homeId, input.hid, input.household].some(id =>
@@ -158,6 +162,15 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     try {
       if (!revalidate()) return res.sendStatus(403);
       res.set('Cache-Control', 'private, no-store');
+      if (scopedAdmin && action === 'grants.change') {
+        await runtime.accessService.previewPolicyChange(ctx);
+        return invoke();
+      }
+      if (scopedAdmin && action === 'admin.enter') {
+        const app = { type: 'app', id: 'admin', householdId: req.householdId };
+        req.accessData = await runtime.accessService.resolveDataContext(ctx, action, app, 'admin.enter.browser', revalidate);
+        return invoke();
+      }
       if (preview || assigningMembership) {
         // The membership application consumes proof when writing the validated roster.
         const decision = await runtime.accessService.authorize(ctx, action, resource);

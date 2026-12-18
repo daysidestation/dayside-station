@@ -137,6 +137,12 @@ export function policyForHttp(method, path) {
   }
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
+    if (read && path === '/api/v1/admin/access') {
+      return policy('access', 'data', { id: 'admin.enter', authority: 'admin', delegated: true });
+    }
+    if (method === 'POST' && ['/api/v1/admin/access/preview', '/api/v1/admin/access/activate'].includes(path)) {
+      return policy('access', 'command', { id: 'grants.change', authority: 'admin', delegated: true });
+    }
     if (method === 'POST' && path === '/api/v1/admin/access/membership') {
       return policy('access', 'command', { id: 'household.assign', delegated: true });
     }

@@ -5,6 +5,11 @@ import { policyForHttp } from './routerPolicies.mjs';
 describe('HTTP router policies', () => {
   it.each([
     ['GET', '/api/v1/admin/config/files{/*splat}', { id: 'installation.config.read', scope: 'system', authority: null, kind: 'data' }],
+    ['GET', '/api/v1/admin/access', { id: 'admin.enter', scope: 'household', delegated: true }],
+    ['HEAD', '/api/v1/admin/access', { id: 'admin.enter', kind: 'data', delegated: true }],
+    ['POST', '/api/v1/admin/access/preview', { id: 'grants.change', scope: 'household', delegated: true }],
+    ['POST', '/api/v1/admin/access/activate', { id: 'grants.change', scope: 'household', delegated: true }],
+    ['POST', '/api/v1/admin/access/membership', { id: 'household.assign', scope: 'household', delegated: true }],
     ['POST', '/api/v1/admin/access/workloads/issue', { id: 'installation.workloads.write', scope: 'system', authority: null, delegated: true }],
     ['GET', '/api/v1/admin/health-coach/members/:username/config/:document', { scope: 'person', authority: 'admin', delegated: true }],
     ['HEAD', '/api/v1/agents/:agentId/memory/:userId', { scope: 'person', delegated: true }],
