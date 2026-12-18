@@ -79,6 +79,11 @@ const DEFAULT_MONITOR = { backoffMinS: 5, backoffMaxS: 5, clearBluezCache: true 
 const MONITOR_STALL_MS = 45_000;
 const MONITOR_RESPAWN_DELAY_MS = 2_000;
 const MONITOR_WATCHDOG_INTERVAL_MS = 5_000;
+// A running monitor silent this long is reported as stuck (the watchdog kills
+// it later, at stallMs).
+const MONITOR_STUCK_MS = 20_000;
+// Monitor status lines that mean the link to the device is up.
+const LINK_UP = new Set(['connected', 'listening']);
 
 // Device types whose monitor gets its own telemetry (stdout lines + store events)
 const TELEMETRY_MAP = {
@@ -253,7 +258,7 @@ export class BLEManager {
       stdio: ['pipe', 'pipe', 'pipe']
     });
     const previous = this.monitorState.get(deviceConfig.address);
-    const state = { key: deviceKey, process: pythonProcess, lastLineAt: this.now(), deliberate: false, restarts: previous?.restarts ?? 0 };
+    const state = { key: deviceKey, process: pythonProcess, lastLineAt: this.now(), link: 'scanning', deliberate: false, restarts: previous?.restarts ?? 0 };
     this.monitorState.set(deviceConfig.address, state);
 
     let lastStatus = null; // Track last status to avoid spam
@@ -269,6 +274,8 @@ export class BLEManager {
       lines.forEach(line => {
         try {
           const message = JSON.parse(line);
+          if (message.type === 'data' || LINK_UP.has(message.status)) state.link = 'connected';
+          else if (message.status && message.status !== 'alive' && message.status !== 'fatal') state.link = 'scanning';
           if (message.status === 'alive') return; // heartbeat: only proves the monitor is not hung
           if (message.status === 'fatal') {
             console.log(`⚠️  BLE monitor for ${deviceConfig.name} gave up: ${message.message}; starting a fresh one`);
@@ -326,6 +333,23 @@ export class BLEManager {
     this.devices.set(deviceConfig.address, monitored);
 
     return true;
+  }
+
+  /**
+   * One entry per configured device: what the bridge is doing about it now
+   * (connected, scanning, stuck, restarting or not-watched).
+   */
+  getDeviceStatuses() {
+    const now = this.now();
+    return Object.entries(this.knownDevices).map(([equipmentId, d]) => {
+      const state = this.monitorState.get(d.address);
+      const running = !!state && this.activeMonitors.get(d.address) === state.process;
+      let status = 'not-watched';
+      if (state && !running) status = 'restarting';
+      else if (running && now - state.lastLineAt >= MONITOR_STUCK_MS) status = 'stuck';
+      else if (running) status = state.link === 'connected' ? 'connected' : 'scanning';
+      return { equipmentId, type: d.type, state: status, restarts: state?.restarts ?? 0, silentMs: running ? now - state.lastLineAt : null };
+    });
   }
 
   /**
