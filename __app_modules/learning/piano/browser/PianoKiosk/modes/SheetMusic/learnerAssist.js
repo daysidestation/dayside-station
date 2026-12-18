@@ -16,16 +16,27 @@
  *         wrongNoteGhosts: false                        # no translucent notehead at the wrong pitch (on by default on free note steps)
  *         keyAccidentals: auto                          # always | never | auto (default): a pulsing sharp/flat reminder by the notes the key signature alters, after 3 misses of that kind (never on the check)
  *         hands: right                                  # right hand only: every score opens with its left-hand staff removed (scoreHands.js)
+ *         perform: guided                               # guided | free (default): Perform lights the next key(s) and waits for them
  *
  * The rhythm step stays dark whatever is set: it is pitch-free, so there is no
  * key to light. The played-note ghost is on by default on free note steps and off
  * on the Silver check, the rhythm step and timed steps (wrongNoteGhostsFor);
  * `wrongNoteGhosts: true` keeps it on every pitched step, `false` turns it off.
+ *
+ * `perform: guided` is for a learner who plays a whole piece by following the keys
+ * rather than reading the notes. Perform then keeps the sheet music and moves
+ * Learn's cursor through it: the keyboard lights the next key(s) (every key of a
+ * chord), the cursor waits until they are played (ties and repeated notes as in
+ * Learn), and a wrong key simply does not move it. Nothing is graded or saved as
+ * an attempt: no red notes, no scores, no pass or miss. The end of the piece shows
+ * the end card without a grade. `free` (the default, and any other value) is the
+ * ordinary Perform: the music stand that the pedals and taps turn.
  */
 
 const HINTS = new Set(['always', 'after-wrong', 'never']);
 const KEY_ACCIDENTALS = new Set(['always', 'never', 'auto']);
 const HANDS = new Set(['right', 'both']);
+const PERFORM = new Set(['guided', 'free']);
 
 /** The learner's entry, by trimmed, case-folded id; null when they have none. */
 function entryFor(learners, userId) {
@@ -39,9 +50,10 @@ function entryFor(learners, userId) {
 /**
  * @param {object|null|undefined} learners `sheetmusic.learners` from piano.yml.
  * @param {string|null|undefined} userId The player.
- * @returns {{collection: string|null, keyboardHints: 'always'|'after-wrong'|'never'|null, wrongNoteGhosts: boolean|null, hands: 'right'|'both', keyAccidentals: 'always'|'never'|'auto'}}
+ * @returns {{collection: string|null, keyboardHints: 'always'|'after-wrong'|'never'|null, wrongNoteGhosts: boolean|null, hands: 'right'|'both', keyAccidentals: 'always'|'never'|'auto', perform: 'guided'|'free'}}
  *   `wrongNoteGhosts` null means the learner set nothing: the step decides (wrongNoteGhostsFor).
  *   `hands` is 'both' unless the learner's entry says `hands: right`.
+ *   `perform` is 'free' unless the learner's entry says `perform: guided`.
  */
 export function resolveLearnerAssist(learners, userId) {
   const entry = entryFor(learners, userId);
@@ -51,6 +63,7 @@ export function resolveLearnerAssist(learners, userId) {
     wrongNoteGhosts: typeof entry?.wrongNoteGhosts === 'boolean' ? entry.wrongNoteGhosts : null,
     hands: HANDS.has(entry?.hands) ? entry.hands : 'both',
     keyAccidentals: KEY_ACCIDENTALS.has(entry?.keyAccidentals) ? entry.keyAccidentals : 'auto',
+    perform: PERFORM.has(entry?.perform) ? entry.perform : 'free',
   };
 }
 

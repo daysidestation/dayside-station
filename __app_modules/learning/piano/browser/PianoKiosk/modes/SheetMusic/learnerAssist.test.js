@@ -6,16 +6,34 @@ const learners = { ' Kid ': { collection: 'files:docs/sheet-music/first-notes', 
 describe('resolveLearnerAssist', () => {
   it('finds the learner by trimmed, case-folded id', () => {
     expect(resolveLearnerAssist(learners, 'KID')).toEqual({
-      collection: 'files:docs/sheet-music/first-notes', keyboardHints: 'always', wrongNoteGhosts: true, hands: 'both', keyAccidentals: 'auto',
+      collection: 'files:docs/sheet-music/first-notes', keyboardHints: 'always', wrongNoteGhosts: true, hands: 'both', keyAccidentals: 'auto', perform: 'free',
     });
   });
 
   it('answers today\'s behaviour for anyone without an entry, and for junk', () => {
-    const none = { collection: null, keyboardHints: null, wrongNoteGhosts: null, hands: 'both', keyAccidentals: 'auto' };
+    const none = { collection: null, keyboardHints: null, wrongNoteGhosts: null, hands: 'both', keyAccidentals: 'auto', perform: 'free' };
     expect(resolveLearnerAssist(learners, 'sib')).toEqual(none);
     expect(resolveLearnerAssist(null, 'kid')).toEqual(none);
     expect(resolveLearnerAssist(learners, null)).toEqual(none);
     expect(resolveLearnerAssist({ kid: { keyboardHints: 'loud', wrongNoteGhosts: 'yes' } }, 'kid')).toEqual(none);
+  });
+});
+
+describe('resolveLearnerAssist — perform', () => {
+  it('a learner set to `perform: guided` gets guided Perform', () => {
+    expect(resolveLearnerAssist({ kid: { perform: 'guided' } }, 'Kid').perform).toBe('guided');
+  });
+  it('keeps its other settings beside it', () => {
+    expect(resolveLearnerAssist({ kid: { perform: 'guided', hands: 'right' } }, 'kid')).toMatchObject({ perform: 'guided', hands: 'right' });
+  });
+  it('is free by default, when set to free, and for any unknown or invalid value', () => {
+    expect(resolveLearnerAssist({ kid: {} }, 'kid').perform).toBe('free');
+    expect(resolveLearnerAssist({ kid: { perform: 'free' } }, 'kid').perform).toBe('free');
+    for (const junk of ['Guided', 'on', true, 1, null, { guided: true }]) {
+      expect(resolveLearnerAssist({ kid: { perform: junk } }, 'kid').perform).toBe('free');
+    }
+    expect(resolveLearnerAssist({ kid: { perform: 'guided' } }, 'sib').perform).toBe('free');
+    expect(resolveLearnerAssist(null, 'kid').perform).toBe('free');
   });
 });
 
