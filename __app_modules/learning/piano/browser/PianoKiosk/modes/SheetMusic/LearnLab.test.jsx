@@ -53,6 +53,19 @@ describe('LearnLab', () => {
     expect(exercise.props.onHoldEnd).toBe(onHoldEnd);
   });
 
+  it('a drill (depth 1) shows the bar before it as a dimmed lead-in; a whole-passage task shows none; a task leadIn wins', () => {
+    const drillSegment = { ...segment, inMeasure: 4, outMeasure: 5, printedMeasures: [5, 6] };
+    const { rerender } = render(<LearnLab {...base} segment={drillSegment} coachingTask={{ key: 'k', depth: 1, parts: ['rh'] }} />);
+    expect(exercise.props.score.leadIn).toBe(1);
+    expect(exercise.props.score.rangeIndices).toEqual({ start: 4, end: 5 });
+    rerender(<LearnLab {...base} segment={drillSegment} coachingTask={{ key: 'k', depth: 0, parts: ['rh'] }} />);
+    expect(exercise.props.score.leadIn).toBe(0);
+    rerender(<LearnLab {...base} segment={drillSegment} coachingTask={{ key: 'k', depth: 1, leadIn: 2, parts: ['rh'] }} />);
+    expect(exercise.props.score.leadIn).toBe(2);
+    rerender(<LearnLab {...base} segment={drillSegment} coachingTask={{ key: 'k', depth: 1, leadIn: 0, parts: ['rh'] }} />);
+    expect(exercise.props.score.leadIn).toBe(0);
+  });
+
   it('draws the keyboard row for every learner by default (a miss shows on it), and none for `never`', () => {
     const { rerender } = render(<LearnLab {...base} />);
     expect(exercise.props.keyboard).toBe(true);

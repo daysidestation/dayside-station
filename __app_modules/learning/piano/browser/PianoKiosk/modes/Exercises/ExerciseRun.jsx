@@ -815,6 +815,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
         // which the passage compiled from the document.
         return createAssessmentAttempt({
           expectation: scoreExpectation,
+          prelude: scoreExpectation.prelude,
           matcher: mode === 'cued' ? 'timed' : 'cursor',
           mode,
           purpose: challenge ? 'challenge' : 'practice',
@@ -2471,6 +2472,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
             sourceId={score.id}
             measures={score.measures}
             rangeIndices={score.rangeIndices ?? null}
+            leadIn={score.leadIn ?? 0}
+            withPrelude={!rhythmOnly}
             activeParts={score.activeParts ?? null}
             tempoPercent={score.tempoPercent ?? 100}
             keepWholePassage={scoreLayoutPolicy === 'whole-passage'}

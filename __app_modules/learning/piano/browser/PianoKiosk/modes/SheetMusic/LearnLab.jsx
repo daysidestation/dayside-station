@@ -171,15 +171,19 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
   // be told from those judged on the strict curve. Null when not applied.
   const placementShare = requirement.policy?.placementFullCreditShare ?? null;
   const partsKey = (rung.effectiveParts ?? []).join('\u0000');
+  // (`leadIn: true` is the older cued lead-in LOOP, not a bar count, so only a number counts here.)
+  const leadInBars = typeof coachingTask?.leadIn === 'number' ? coachingTask.leadIn : ((coachingTask?.depth ?? 0) > 0 ? 1 : 0);
   const baseRunScore = useMemo(() => ({
     ...score,
     measures: segment.printedMeasures ?? [null, null],
     rangeIndices: { start: segment.inMeasure, end: segment.outMeasure },
+    // The bar before a drill, drawn dimmed and never judged. A task's own `leadIn` (a bar count) wins.
+    leadIn: leadInBars,
     activeParts: partsKey ? partsKey.split('\u0000') : [],
     tempoPercent,
   // The score's content, not its identity: the poster (`splashImage`, the status line's) can arrive after the
   // drill opened, and a new run score would restart the take under the child's hands.
-  }), [score?.id, score?.title, score?.musicXml, segment.printedMeasures, segment.inMeasure, segment.outMeasure, partsKey, tempoPercent]); // eslint-disable-line react-hooks/exhaustive-deps -- see above
+  }), [score?.id, score?.title, score?.musicXml, segment.printedMeasures, segment.inMeasure, segment.outMeasure, partsKey, tempoPercent, leadInBars]); // eslint-disable-line react-hooks/exhaustive-deps -- see above
   // The rhythm step and rung draw the passage as rhythm only: one line per staff, X noteheads (rhythmOnly.js).
   const runScore = useMemo(() => (coachingTask?.rhythm === true && typeof baseRunScore.musicXml === 'string'
     ? { ...baseRunScore, musicXml: toRhythmMusicXml(baseRunScore.musicXml) } : baseRunScore), [baseRunScore, coachingTask?.rhythm]);

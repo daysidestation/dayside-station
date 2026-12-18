@@ -254,8 +254,17 @@ export function createAssessmentAttempt(config = {}) {
     status: 'prepared', startedAt: null, originQuarter: 0, leadInMs: 0, clock: config.clock ?? null,
     cursor: skipEmpty(expectation.events, 0), hits: {}, wrong: [], ignored: [], misses: [], lapsed: [], responses: [], closedSpans: [], musicalInput: false,
     revealed: {},
+    // The run-up: what the learner plays from earlier in the piece before the target bars (ungraded).
+    prelude: normalizePrelude(config.prelude), preludeCursor: 0, preludeTentative: null,
+    preludeOpen: normalizePrelude(config.prelude).length > 0,
     heldWrongLatched: false,
   };
+}
+
+function normalizePrelude(prelude) {
+  return Array.isArray(prelude)
+    ? prelude.map((step) => ({ midis: (step?.midis ?? []).filter(Number.isFinite) })).filter((step) => step.midis.length)
+    : [];
 }
 
 /** The learner was shown this note (the coach lit it after a long wait). Otherwise a no-op. */
@@ -444,7 +453,53 @@ function observeConcurrentHeld(attempt, input, held, index, current, baseline) {
   return { attempt: completed.attempt, event: completed.events[0], events: completed.events };
 }
 
+/**
+ * The run-up before the target bars. Until the first target hit, a press that continues the run-up
+ * (the next prelude step, or the one after it) is ignored as 'prelude', not graded. A press that is
+ * also the target's first note stays prelude only mid-run-up; at the very start it is taken as the
+ * target and held tentatively, to be handed back if the next press shows it was the run-up's first.
+ */
 export function observeAssessment(attempt, midiOrHeldEvent) {
+  if (!attempt.preludeOpen || attempt.status !== 'running' || attempt.matcher !== 'cursor'
+    || (typeof midiOrHeldEvent === 'object' && midiOrHeldEvent?.held)) return observeCore(attempt, midiOrHeldEvent);
+  const input = eventTime(attempt, midiOrHeldEvent);
+  if (!Number.isInteger(input.midi)
+    || (attempt.clock != null && input.clock !== attempt.clock)) return observeCore(attempt, midiOrHeldEvent);
+  const prelude = attempt.prelude;
+  const current = attempt.expectation.events[skipEmpty(attempt.expectation.events, attempt.cursor)];
+  const targetMatches = (state) => {
+    const event = state.expectation.events[skipEmpty(state.expectation.events, state.cursor)];
+    return Boolean(event?.notes.some((note) => !state.hits[note.id] && note.midi === input.midi));
+  };
+  let base = attempt;
+  if (attempt.preludeTentative) {
+    const { before } = attempt.preludeTentative;
+    const inRun = [prelude[1], prelude[2]].some((step) => step?.midis.includes(input.midi));
+    if (targetMatches(attempt) || !inRun) {
+      return observeCore({ ...attempt, preludeOpen: false, preludeTentative: null }, midiOrHeldEvent);
+    }
+    base = { ...before, preludeCursor: 1, preludeTentative: null };
+  }
+  const pc = base.preludeCursor;
+  const at = prelude[pc]?.midis.includes(input.midi) ? pc : prelude[pc + 1]?.midis.includes(input.midi) ? pc + 1 : -1;
+  if (at >= 0 && current) {
+    const ambiguous = targetMatches(base);
+    if (!ambiguous || (pc > 0 && pc < prelude.length)) {
+      const consumed = { ...base, preludeCursor: at + 1 };
+      return ignored(consumed, 'prelude', { midi: input.midi, time: input.time });
+    }
+    if (pc === 0 && at === 0) {
+      const hit = observeCore({ ...base, preludeOpen: false }, midiOrHeldEvent);
+      return { ...hit, attempt: { ...hit.attempt, preludeOpen: true, preludeTentative: { before: base } } };
+    }
+  }
+  const result = observeCore(base, midiOrHeldEvent);
+  return Object.keys(result.attempt.hits).length
+    ? { ...result, attempt: { ...result.attempt, preludeOpen: false, preludeTentative: null } }
+    : result;
+}
+
+function observeCore(attempt, midiOrHeldEvent) {
   if (attempt.status === 'prepared') return ignored(attempt, 'before_start', {});
   if (TERMINAL.has(attempt.status)) return { attempt, event: { type: 'ignored', reason: 'terminated' } };
   if (attempt.status !== 'running') return ignored(attempt, 'not_running', {});

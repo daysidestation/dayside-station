@@ -524,6 +524,8 @@
   // Recorded verdicts on the engraved notes (timed runs). Scoped under the
   // passage AND the renderer so they outrank NoteHighlightLayer's lit ink.
   .musicxml-renderer__svg {
+    // A drill's lead-in bar: shown for context, never judged. Opacity only (never a filter).
+    .piano-note-lead-in { opacity: 0.35; }
     .piano-note-verdict-hit { path, rect, ellipse, text { fill: rgb(0, 150, 70); animation: none; } }
     .piano-note-verdict-early,
     .piano-note-verdict-late { path, rect, ellipse, text { fill: rgb(222, 140, 0); animation: none; } }

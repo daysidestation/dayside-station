@@ -166,7 +166,7 @@ export default function ScorePassage({
   musicXml, sourceId, measures = null, onExpectation, onUnrunnable, cursorIndex = 0, wrongMidi = null, showCursor = false,
   verdicts = null, windowOpen = undefined, activeParts: requestedParts = null, rangeIndices = null, tempoPercent = 100,
   keepWholePassage = false, wrongNoteGhosts = false, onNaturalHeight = null, troubleSpots = null, hideNotation = false,
-  fingerings = null,
+  fingerings = null, leadIn = 0, withPrelude = false,
 }) {
   const containerRef = useRef(null);
   const judged = verdicts instanceof Map;
@@ -283,7 +283,7 @@ export default function ScorePassage({
    * with nothing on screen to say so. Unreadable means "the whole score", which
    * is always playable.
    */
-  const range = useMemo(() => {
+  const targetRange = useMemo(() => {
     if (rangeIndices && Number.isInteger(rangeIndices.start) && Number.isInteger(rangeIndices.end)
       && rangeIndices.start >= 0 && rangeIndices.end >= rangeIndices.start) return rangeIndices;
     if (!Array.isArray(measures) || measures.length !== 2) return null;
@@ -291,6 +291,12 @@ export default function ScorePassage({
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) return null;
     return { start: start - 1, end: end - 1 };
   }, [measures, rangeIndices]);
+  // The bars shown dimmed before the target (a drill's lead-in): engraved, never judged. Only whole bars that exist.
+  const leadBars = targetRange && Number.isInteger(leadIn) && leadIn > 0 ? Math.min(leadIn, targetRange.start) : 0;
+  const range = useMemo(
+    () => (targetRange && leadBars ? { start: targetRange.start - leadBars, end: targetRange.end } : targetRange),
+    [targetRange, leadBars],
+  );
 
   const excerpt = useMemo(
     () => excerptMusicXml(musicXml, range, { systemBreakBefore }),
@@ -325,6 +331,12 @@ export default function ScorePassage({
     })),
   ], [excerpt.originalMeasureIndices, focused.originalStaffIndices, layout]);
 
+  /** The run-up: what the piece plays before the target bars, in the same active parts (see preludeFromScore). */
+  const prelude = useMemo(
+    () => (withPrelude && targetRange ? preludeFromScore(musicXml, targetRange.start, requestedParts, sourceId) : []),
+    [withPrelude, musicXml, targetRange, requestedParts, sourceId],
+  );
+
   /**
    * The compile, as a DISCRIMINATED answer rather than an expectation-or-null.
    *
@@ -347,7 +359,8 @@ export default function ScorePassage({
         source: { id: sourceId },
         tempoMap: scaleScoreTempoMap(layout.tempoEntries?.length ? layout.tempoEntries : excerpt.inheritedTempoMap, tempoPercent),
         fallbackBpm: scaledScoreBpm(fallbackBpm, tempoPercent),
-        range: null,
+        // Lead-in bars are engraved but belong to no event: the target bars alone are judged.
+        range: leadBars ? targetRange : null,
         activeParts: requestedParts,
       });
       // A range that selected nothing playable: bars the document does not have,
@@ -359,12 +372,19 @@ export default function ScorePassage({
       }
       // The passage's first note across BOTH hands (read before the step picked its hand): the count
       // belongs to the passage, so a hand that enters later rests where the pickup is.
-      const passageFirstOnsetQuarter = firstSoundingOnsetQuarter(excerpt.musicXml);
-      return { state: 'ready', expectation: Number.isFinite(passageFirstOnsetQuarter) ? { ...expectation, passageFirstOnsetQuarter } : expectation };
+      // With a lead-in the excerpt opens on the dimmed bar: the count is the target's, offset by the bars before it.
+      const leadQuarters = leadBars
+        ? Number((layout.measureMap ?? []).map((measure) => ({ index: excerpt.originalMeasureIndices[measure.index] ?? measure.index, onsetQuarter: measure.onsetQuarter }))
+          .find((measure) => measure.index === targetRange.start)?.onsetQuarter) || 0
+        : 0;
+      const sounding = firstSoundingOnsetQuarter(leadBars ? excerptMusicXml(musicXml, targetRange).musicXml : excerpt.musicXml);
+      const passageFirstOnsetQuarter = Number.isFinite(sounding) ? sounding + leadQuarters : sounding;
+      const withFirst = Number.isFinite(passageFirstOnsetQuarter) ? { ...expectation, passageFirstOnsetQuarter } : expectation;
+      return { state: 'ready', expectation: prelude.length ? { ...withFirst, prelude } : withFirst };
     } catch (error) {
       return { state: 'dead', reason: 'expectation-uncompilable', error: error?.message ?? String(error) };
     }
-  }, [layout, notes, sourceId, fallbackBpm, requestedParts, excerpt.inheritedTempoMap, excerpt.musicXml, excerpt.originalMeasureIndices, tempoPercent]);
+  }, [layout, notes, sourceId, fallbackBpm, requestedParts, excerpt.inheritedTempoMap, excerpt.musicXml, excerpt.originalMeasureIndices, tempoPercent, leadBars, targetRange, musicXml, prelude]);
 
   const expectation = compiled.state === 'ready' ? compiled.expectation : null;
   const systemCount = useMemo(
@@ -572,6 +592,20 @@ export default function ScorePassage({
     return () => rectangle?.remove();
   }, [currentStep, layout?.staffBoxes, layout?.steps, showCursor, windowOpen]);
 
+  // The lead-in bar is drawn dimmed: its noteheads (opacity only, never a filter) carry a class the stylesheet fades.
+  useLayoutEffect(() => {
+    if (!leadBars || !layout || !targetRange) return undefined;
+    const dimmed = [];
+    for (const item of [...(layout.steps ?? []).flatMap((step) => (step.notes ?? []).map((note) => ({ el: note.el, measure: step.measure }))),
+      ...(layout.ties ?? []).map((tie) => ({ el: tie.el, measure: tie.measure }))]) {
+      const original = excerpt.originalMeasureIndices[item.measure] ?? item.measure;
+      if (!item.el || !(original < targetRange.start)) continue;
+      item.el.classList.add(LEAD_IN);
+      dimmed.push(item.el);
+    }
+    return () => { for (const el of dimmed) el.classList.remove(LEAD_IN); };
+  }, [excerpt.originalMeasureIndices, layout, leadBars, targetRange]);
+
   // Part selection happened in the MusicXML itself; every remaining staff is active.
   const activeParts = useMemo(() => {
     const parts = {};
@@ -719,6 +753,38 @@ export default function ScorePassage({
       {!hideNotation && presentation?.mode === 'system' && presentation.systemCount > 1 && <div className="piano-score-passage__map" aria-live="polite">Line {presentation.activeSystem + 1} of {presentation.systemCount}</div>}
     </div>
   );
+}
+
+/** The class a lead-in bar's noteheads wear (dimmed in Exercises.scss). */
+const LEAD_IN = 'piano-note-lead-in';
+
+/**
+ * The run-up before bar `start`: every sounding onset of bars 0..start-1 as `{ midis }`, in score order, in the
+ * active parts. Staves count across parts (a two-part score's second part starts after the first's staves), the
+ * same numbering the score compiler reads part ids from. A score that cannot be read has no run-up.
+ */
+export function preludeFromScore(musicXml, start, activeParts = null, sourceId = 'prelude') {
+  if (!(start > 0) || typeof musicXml !== 'string') return [];
+  try {
+    const parsed = parseMusicXml(musicXml);
+    const notes = [];
+    let staffBase = 0;
+    for (const part of parsed.parts ?? []) {
+      (part.measures ?? []).forEach((measure, measureIndex) => {
+        if (measureIndex >= start) return;
+        for (const note of measure.notes ?? []) {
+          if (note.rest || !Number.isFinite(note.midi)) continue;
+          notes.push({ midi: note.midi, staff: staffBase + (note.staff ?? 1) - 1, voice: note.voice, tie: note.tie,
+            onsetQuarter: note.onsetQuarter, durationQuarters: note.durationQuarters, measureIndex });
+        }
+      });
+      staffBase += part.staves ?? 1;
+    }
+    const compiledPrelude = compileScoreExpectation({ notes, source: { id: sourceId }, fallbackBpm: DEFAULT_BPM, activeParts });
+    return compiledPrelude.events
+      .filter((event) => event.notes.length)
+      .map((event) => ({ midis: [...new Set(event.notes.map((note) => note.midi))].sort((a, b) => a - b) }));
+  } catch { return []; }
 }
 
 /** What the stage says when a passage cannot be fitted (the host also hears `onUnrunnable`). */
