@@ -291,7 +291,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       let successor = null;
       if (successorId !== null) {
         successor = roster.members.find(member => member.personId === successorId && member.active);
-        if (!target.roles.includes('owner') || nextRoles.includes('owner') || !successor
+        if (successorId === personId || !target.roles.includes('owner') || nextRoles.includes('owner') || !successor
             || successor.ageClass !== 'adult' || !successor.accountId
             || !credentialReady(householdId, successor)) return denied;
       }
@@ -326,7 +326,7 @@ export function createAdministration({ hash, policies, directory, accessService,
           ? { ...member, roles: nextRoles, revision } : { ...member });
         if (successorId !== null) {
           const successor = members.find(member => member.personId === successorId && member.active);
-          if (!target.roles.includes('owner') || nextRoles.includes('owner') || !successor
+          if (successorId === personId || !target.roles.includes('owner') || nextRoles.includes('owner') || !successor
               || successor.ageClass !== 'adult' || !successor.accountId
               || !credentialReady(householdId, successor)) return denied;
           members = transferOwnership(roster.members, target, successor, revision)

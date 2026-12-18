@@ -51,6 +51,9 @@ it('admits a secondary household owner through the mounted membership route and 
   expect(write).not.toHaveBeenCalled();
   expect(consume).not.toHaveBeenCalled();
   credentialReady = true;
+  await send('owner', { personId: 'owner', roles: ['member'], successorId: 'owner' }).expect(403);
+  expect(write).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
   await send('owner').expect(200).expect({ revision: 2 });
   expect(mounted.find(row => row.operation === 'POST ' + path).inheritedPolicy.action).toBe('household.assign');
   expect(consume).toHaveBeenCalledTimes(1);
