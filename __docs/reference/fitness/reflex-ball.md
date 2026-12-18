@@ -6,20 +6,21 @@ Code: the streak engine, anti-cheat and record codec in `__app_modules/wellness/
 
 ## Play contract
 
-- **Who.** The start screen shows the people in the workout, **Guest** and **Someone else** (everyone). A recognised fingerprint on any start screen (who, roster, ready) selects that player. **The fingerprint selects only: it never starts a run.** An admin's scan is ignored here (with no prompt open it is the app's emergency gesture), as is an unrecognised finger, a scan that needs confirmation, and any scan while an identity prompt is open. The game never holds an identity lock.
+- **Who.** The start screen shows the people in the workout, **Guest** and **Someone else** (everyone). A recognised fingerprint on any start screen (who, roster, ready) selects that player. **The fingerprint selects only: it never starts a run.** An admin's scan is ignored here (with no prompt open it is the app's emergency gesture), as is an unrecognised finger, a scan that needs confirmation, and any scan while an identity prompt is open. The game never holds an identity lock. While a start screen shows, the widget holds a **scan window** open on the server (`POST /scan-window`, refreshed every 45 s, closed when a run starts or the game closes; it lapses after 90 s), and a recognised non-admin scan during a window is expected: it is **not** counted as a failed scan toward the emergency-lockdown abuse threshold. An unrecognised finger still counts.
+- **School-day gate.** As the Skyline games: capability `fitness.reflex-ball` on the `school.day-complete` gate, fail-closed. A player whose school day is not done sees **Locked** (the reason) on Ready and Run over; punches do nothing. A **guest** has no identity, so is locked the same way. A grown-up's fingerprint (**Admin unlock**) unlocks for that player (or guest) until the player changes. If the gate closes mid-run the run ends as `stopped` (detail `locked`). Off-kiosk dev hosts (`localhost`) skip the gate.
 - **Start.** On Ready, the first punch at or above `force_floor` starts a run. Punches on the picker do nothing.
 - **Continue.** A run continues while each punch lands within `streak_window_ms` of the previous one. A punch under `force_floor` is not a punch: it neither extends nor ends the run.
 - **Missed frames.** When the ball's hit counter skips 1 to `max_missed_frames` punches and the time fits (gap ≤ window × (missed + 1)), the missed punches count toward the streak and are recorded as inferred. A larger skip ends the run as **interrupted**, not a fumble.
 - **End.**
-  - `fumble`: the window passed with no punch (the screen's clock allows `tick_grace_ms` of relay jitter). The run's end time is the last punch + window.
-  - `interrupted`: the ball disconnected mid-run, reconnected, reset its counter, or skipped too many frames. The card says it is not held against the player; the run is still saved with its streak.
+  - `fumble`: the window passed with no punch (the screen's clock allows `tick_grace_ms` of relay jitter). The run's end time is the last punch + window. The gap is checked **first**: a disconnect, reconnect or counter reset that arrives after the window had already passed is a fumble at last punch + window, not an interruption.
+  - `interrupted`: the ball disconnected mid-run, reconnected, reset its counter, or skipped too many frames, while the window was still open. The card says it is not held against the player; the run is still saved with its streak.
   - `stopped`: the player pressed End run, left the game, or the Fitness session ended.
-- **Run over.** The card shows streak, best, peak force and average gap, the reason it ended, and the save state, for `summary_ms`; then Ready. A punch in the first second after a run ends is ignored (it is the end of the last swing); after that a punch starts the next run straight away.
+- **Run over.** The card shows streak, best, peak force and average gap, the reason it ended, and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a run ends is ignored (it is the end of the last swing); after that a punch starts the next run straight away.
 - **Guest.** Guest runs show on screen and keep a guest best for as long as the game is open. They are never saved, never on the board, never in history.
 
 ## Screen
 
-The play screen shows the player, a very large live streak count, a **Next punch** meter that drains across the window (red in its last 30%), a **Last punch** force bar, and the board: the player's best and today's best, and today's top runs for everyone (the player's own rows in gold). Keys: Change player, Exit; End run and Exit during a run; Again (or Retry save), Change player and Exit on the run-over card. Keyboard and gamepad navigate the menus only.
+The play screen shows the player, a very large live streak count, a **Next punch** meter that drains across the window (red in its last 30%), a **Last punch** force bar, and the board: the player's best and today's best, and today's top runs for everyone (the player's own rows in gold). Run over keeps the play screen's grid: the result, save state and tally on the left, the board on the right. Keys (a compact row, no hints): Change player, Exit; End run and Exit during a run; Retry save (only after a failed save), Change player and Exit on the run-over card; Admin unlock, Change player and Exit when locked. There is no Again key: a punch starts the next run. Keyboard and gamepad navigate the menus only.
 
 ## Configuration
 
@@ -52,9 +53,9 @@ For a run of `min_streak` or more, three signals:
 - **force**: the variation of the forces around a log-linear fit. A swinging ball decays smoothly; a person's punches do not.
 - **hr**: the player's heart-rate rise across the run (the highest reading in its second half minus the first), only when they wear a strap and the run is at least `hr_min_run_s` long.
 
-A run is **suspect** when at least `min(signals_required, available signals)` flag. The browser computes the verdict for its own logs; **the server recomputes it on save** and that verdict is the one stored. The status is set at save time: `counted`, or `unverified` only when the run is suspect and `mode` is `mark`. A record-only run stays counted if the mode later changes.
+A run is **suspect** when at least `min(signals_required, available signals)` flag. The browser computes the verdict for its own logs; **the server recomputes it on save** and that verdict is the one stored. The status is set at save time: `counted`, or `unverified` only when the run is suspect and `mode` is `mark`. Visibility is decided **at read time**: while the mode is `mark`, a suspect run that is not `verified` is hidden too, even one saved under `record-only`.
 
-An unverified run is hidden from every board, history and session view. It is kept with its flags and reasons. A parent verifies it in Admin → Fitness → **Reflex Ball review**; it then has status `verified` (with `verified_by`, `verified_at` and `previous_status`) and counts.
+An unverified run is hidden from every board, history and session view. It is kept with its flags and reasons. A parent verifies it in Admin → Fitness → **Reflex Ball review**; it then has status `verified` (with `verified_by`, `verified_at` and `previous_status`) and counts. A parent can also **void** a held-back run or any player's standing best there: status `void` (with `voided_by`, `voided_at`, `previous_status`); it never counts again. `validateRunRecord` refuses a run whose gaps exceed window × (missed + 1).
 
 ## Storage
 
@@ -63,6 +64,8 @@ One YAML file per run, under the household: `fitness/log/reflex-ball/<YYYY-MM-DD
 - `run`: id, start and end times, streak, end reason and detail, Fitness session id, equipment id, the config the run was played under, stats (received, inferred, peak and average force, average gap, duration, interval CV, force trend and residual CV), the punch table (`at, gap_ms, force, counter, missed, seq`) and the heart-rate table (`at, bpm`, or null).
 - `rider`: `user_id`, `selected_by` (`picker` or `fingerprint`).
 - `verification`: the verdict as above.
+
+A per-household index, `fitness/log/reflex-ball/index.yml` (`reflex-ball-index/v1`), keeps each player's top 20 runs by streak with status and suspect; it is updated on save, verify and void, and rebuilt once from the run files if missing. The board reads the index for bests and only today's date folders (at most 3 UTC dates) for today's runs; it never walks every run file. The server stores its own stats (`run.stats` from the punch table), not the browser's.
 
 Saves are idempotent on the run id (a repeat with different rider or start time is a `409`).
 
@@ -74,9 +77,11 @@ Under `/api/v1/fitness/reflex-ball`:
 |--------|------|-----|------|
 | GET | `/board?userId=&since=` | the participant | `{ best, todayBest, today[] }` over visible runs; `since` is the start of the local day |
 | POST | `/runs` | the participant named in `record.rider.user_id` | save a run (`201` created, `200` repeat) |
-| GET | `/runs/:runId` | the run's participant | one run |
-| GET | `/review` | admin | unverified runs, newest first, with flags and reasons |
+| GET | `/runs/:runId` | the run's participant | one run (`404` when hidden, unless the caller is a grown-up) |
+| POST | `/scan-window` | the household (`fitness.write`) | `{ clientId, open }`: open or close a scan window (`{ open, expiresAt }`) |
+| GET | `/review` | admin | `{ runs, bests }`: held-back runs with flags and reasons; each player's visible best |
 | POST | `/review/:runId/verify` | admin | verify a run |
+| POST | `/review/:runId/void` | admin | void a run |
 
 ## Logs
 
@@ -91,8 +96,21 @@ Browser events go through the app logger (component `reflex-ball`); server event
 | `run.started` | browser (sampled) | runId, playerId, guest, force |
 | `best.beaten` | browser | runId, playerId, streak, previous |
 | `run.ended` | browser | runId, playerId, streak, reason, detail, peak/avg force, avg gap, newBest, previousBest, verdict, interval CV, force trend/residual CV |
-| `run.saved`, `run.save_error` | browser | runId, playerId, streak, status / error |
-| `punch.light`, `punch.ignored` | browser (sampled) | force under the floor; punch with no player |
+| `run.save_acked`, `run.save_error` | browser | runId, playerId, streak, status / error |
+| `runs.window` | browser (every 60 s with runs) | windowMs, runs, guestRuns, bestStreak, punches, reasons |
+| `punch.light`, `punch.ignored` | browser (sampled) | force under the floor; punch with no player, or `reason: locked` |
+| `seq.reset` | browser (sampled) | bootId, from, to: the ball's sequence went backwards under the same boot (taken as the new key) |
+| `scan_window.error` | browser (sampled) | open, error |
+| `access.verdict` | browser | the school-day gate's decision (from the shared access hook, scope `reflex_ball`) |
+| `access.override_requested`, `_denied`, `_granted`, `access.revoked` | browser | playerId, guest, adminUserId / reason / runId, state |
 | `run.saved` | server | runId, userId, streak, endReason, status, suspect, flags, mode, intervalCv, forceResidualCv, hrRise |
 | `run.verdict_differs` | server | runId, claimed, status: the browser's verdict disagreed with the server's |
 | `run.verified` | server | runId, userId, streak, verifiedBy, flags |
+| `run.voided` | server | runId, userId, streak, voidedBy, previousStatus |
+| `index.rebuilt` | server | runs, players |
+| `scan.expected` | server | userId: a recognised scan during a scan window, not counted toward the lockdown |
+| `scan_windows.no_relay` | server | no identity relay: windows are not wired |
+
+## State Gates policy
+
+The installed policy (revision 14) carries `fitness.reflex-ball`. A household that authors its own State Gates policy (`state-gates` household config, which overrides the installed one) needs the entry added: `tools/scripts/migrate-fitness-reflex-ball-policy.mjs INPUT.yml NEW_OUTPUT.yml CURRENT_STATE.json` writes a validated candidate with only that entry added and the revision bumped; the source is left unchanged and the candidate needs activating.
