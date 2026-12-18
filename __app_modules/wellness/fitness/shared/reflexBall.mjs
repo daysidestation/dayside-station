@@ -187,7 +187,10 @@ export function applyPunch(state, punch, config) {
   // toward either streak (when they landed is unknown).
   const ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
   const fresh = startRun(punch);
-  const nextRound = weigh(weigh({ ...counted, streaks: round.streaks + 1 }, ended), fresh);
+  // The round's best may be this streak as it stood unended: keep the ended
+  // copy (with its end reason), or its save is refused.
+  const settled = { ...counted, streaks: round.streaks + 1, best: round.best === run ? ended : round.best };
+  const nextRound = weigh(weigh(settled, ended), fresh);
   return {
     state: { round: nextRound, run: fresh },
     events: [{ type: 'ended', run: ended, round: nextRound }, { type: 'started', run: fresh, round: nextRound }],
