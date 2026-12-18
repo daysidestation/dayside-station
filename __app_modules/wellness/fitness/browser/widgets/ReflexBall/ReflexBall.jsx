@@ -1,0 +1,372 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import getLogger from '@/lib/logging/Logger.js';
+import { DaysideImagePath } from '@/lib/api.mjs';
+import { useWebSocketSubscription } from '@/hooks/useWebSocket.js';
+import { useFitnessContext } from '../../context/FitnessContext.jsx';
+import { useIdentity } from '../../identity/useIdentity.js';
+import useFitnessModule from '../../player/useFitnessModule.js';
+import { isPunchingBallEntry } from '../../hooks/fitness/PunchingBallActivityTracker.js';
+import { listInvadersPeople, listSessionRiderIds } from '../../lib/skylineInvaders/people.js';
+import SkylineMenuLayout from '../SkylineGlider/SkylineMenuLayout.jsx';
+import { InvadersTouchKeys } from '../SkylineInvaders/InvadersMenus.jsx';
+import useMenuInput from '../SkylineInvaders/useMenuInput.js';
+import {
+  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, idleState, judgeRun, punchFromPayload,
+  resolveReflexBallConfig, stopRun,
+} from '../../../shared/reflexBall.mjs';
+import { PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
+import { reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
+import '../SkylineGlider/SkylineMenus.scss';
+import '../SkylineInvaders/SkylineInvaders.scss';
+import './ReflexBall.scss';
+
+// Reflex Ball: a high-score punching game on the punching ball. Pick the
+// player (the picker, a fingerprint, or Guest), then the first punch starts a
+// run; each punch within the streak window extends it. The run is saved with
+// every punch to the player's fitness history (never a guest's), and the
+// server recomputes its anti-cheat verdict.
+//
+// Screens: who -> (roster) -> ready -> playing -> over -> ready. A fingerprint
+// on who/roster/ready selects the player only; it never starts a run.
+// Punches come straight off the fitness topic (`ble_punching_ball` for this
+// ball), so the run is timed by the ball's own receive clock, not by renders.
+
+const API = '/api/v1/fitness/reflex-ball';
+const MODULE_ID = 'reflex_ball';
+const IDENTITY_TOPIC = 'fitness.identity.detected';
+const TICK_MS = 50;
+// A swing that lands just after the run-over card appears is the end of the
+// last run, not the start of the next.
+const OVER_GUARD_MS = 1000;
+const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
+const GUEST = Object.freeze({ id: null, name: 'Guest', guest: true });
+
+const newRunId = () => globalThis.crypto?.randomUUID?.() || `reflex-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+// keepalive: a save started as the game closes still reaches the server.
+const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
+const startOfToday = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0, 0); return d.toISOString(); };
+const idOf = (entry) => entry?.id || entry?.userId || entry?.profileId || null;
+const forceScaleFor = (peak) => Math.max(1000, Math.ceil((peak || 0) / 250) * 250);
+
+export default function ReflexBall({ onClose }) {
+  const ctx = useFitnessContext();
+  const identity = useIdentity();
+  const { registerLifecycle } = useFitnessModule(MODULE_ID);
+  const log = useMemo(() => getLogger().child({ app: 'fitness', component: 'reflex-ball' }), []);
+
+  const cfgRoot = ctx?.fitnessConfiguration?.fitness || ctx?.fitnessConfiguration || {};
+  const config = useMemo(() => resolveReflexBallConfig(cfgRoot.reflex_ball), [cfgRoot.reflex_ball]);
+  const ballId = useMemo(() => {
+    if (config.equipment_id) return config.equipment_id;
+    const entry = (Array.isArray(ctx?.equipment) ? ctx.equipment : []).find((item) => isPunchingBallEntry(item));
+    return entry ? String(entry.id) : null;
+  }, [config.equipment_id, ctx?.equipment]);
+  const session = ctx?.fitnessSessionInstance;
+
+  const [phase, setPhase] = useState('who');
+  const [player, setPlayer] = useState(null);
+  const [board, setBoard] = useState(null);
+  const [guestBest, setGuestBest] = useState(null);
+  const [runView, setRunView] = useState(null);      // { streak, lastForce, lastLocalAt, peak }
+  const [now, setNow] = useState(Date.now());
+  const [result, setResult] = useState(null);         // the run-over card
+  const [saveStatus, setSaveStatus] = useState('idle');
+  const [ball, setBall] = useState('unknown');
+  const [bestBeaten, setBestBeaten] = useState(false);
+
+  const engineRef = useRef(idleState());
+  const runMetaRef = useRef(null);                    // { id, hr: [], beatenLogged }
+  const phaseRef = useRef(phase);
+  const overAtRef = useRef(0);
+  const seenRef = useRef(new Map());                  // bootId -> last seq
+  const goPhase = useCallback((next) => { phaseRef.current = next; setPhase(next); }, []);
+
+  const people = useMemo(() => listInvadersPeople(ctx), [ctx?.participantRoster, ctx?.users, ctx?.userCollections, ctx?.usersConfig]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = useCallback((id) => people.find((person) => person.id === id)?.name || id, [people]);
+  const avatarOf = (id) => DaysideImagePath(`users/${id}`);
+  const riderIds = listSessionRiderIds(ctx, null, []);
+  const riders = riderIds.map((id) => ({ id, name: nameOf(id), avatarSrc: avatarOf(id) }));
+  const everyone = people.map((person) => ({ ...person, avatarSrc: avatarOf(person.id) }));
+
+  const live = useRef({});
+  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf };
+
+  // ── Mount ────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    log.info('fitness.reflex_ball.mounted', {
+      ballId: live.current.ballId, sessionId: live.current.session?.sessionId || null, config: live.current.config,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    });
+    if (!live.current.ballId) log.warn('fitness.reflex_ball.no_ball', { equipment: (ctx?.equipment || []).map((item) => item?.type || null) });
+    return () => log.info('fitness.reflex_ball.unmounted', { phase: phaseRef.current, runId: runMetaRef.current?.id || null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [log]);
+
+  const setGovernanceSuspended = ctx?.setGovernanceSuspended;
+  useEffect(() => {
+    setGovernanceSuspended?.(true);
+    return () => setGovernanceSuspended?.(false);
+  }, [setGovernanceSuspended]);
+
+  // ── The board ────────────────────────────────────────────────────────────
+  const refreshBoard = useCallback(async (forPlayer) => {
+    const userId = forPlayer?.guest ? '' : forPlayer?.id || '';
+    try {
+      const response = await fetch(`${API}/board?userId=${encodeURIComponent(userId)}&since=${encodeURIComponent(startOfToday())}`);
+      if (!response.ok) throw new Error(`board request failed (${response.status})`);
+      setBoard(await response.json());
+    } catch (error) {
+      log.warn('fitness.reflex_ball.board.error', { playerId: userId || null, error: error.message });
+    }
+  }, [log]);
+
+  // ── Who ──────────────────────────────────────────────────────────────────
+  const selectPlayer = useCallback((next, by) => {
+    const now_ = live.current;
+    if (now_.ballId) now_.session?.setEquipmentUser?.(now_.ballId, next.guest ? null : next.id);
+    setPlayer({ ...next, by });
+    setBestBeaten(false);
+    goPhase('ready');
+    log.info('fitness.reflex_ball.player.selected', { playerId: next.guest ? null : next.id, by, guest: !!next.guest, previous: now_.player?.guest ? 'guest' : now_.player?.id || null, ballId: now_.ballId });
+    void refreshBoard(next);
+  }, [goPhase, log, refreshBoard]);
+  const pickPerson = useCallback((id, by = 'picker') => selectPlayer({ id, name: live.current.nameOf(id), guest: false }, by), [selectPlayer]);
+
+  // The fingerprint reader: on a start screen, a recognised finger is the
+  // player. A grown-up's scan with no prompt open is the app's emergency
+  // gesture (IdentityProvider), so it is never taken as a pick; a scan while
+  // some prompt is open belongs to that prompt.
+  const onIdentity = useCallback((msg) => {
+    if (msg?.topic !== IDENTITY_TOPIC || msg.parentalIntervention) return;
+    if (!START_SCREENS.includes(phaseRef.current)) return;
+    const ignore = (reason) => log.info('fitness.reflex_ball.fingerprint.ignored', { reason, userId: msg.userId ?? null, screen: phaseRef.current });
+    if (live.current.identity?.activeLock) return ignore('prompt-open');
+    if (msg.confirmRequired) return ignore('confirm-required');
+    if (msg.matched !== true || !msg.userId) return ignore('unrecognized');
+    if (msg.authz?.admin === true) return ignore('admin');
+    if (!live.current.player?.guest && live.current.player?.id === msg.userId && phaseRef.current === 'ready') return ignore('already-selected');
+    pickPerson(String(msg.userId), 'fingerprint');
+    return undefined;
+  }, [log, pickPerson]);
+  useWebSocketSubscription(IDENTITY_TOPIC, onIdentity, [onIdentity]);
+
+  // ── A run ends ───────────────────────────────────────────────────────────
+  const saveRecord = useCallback(async (record) => {
+    setSaveStatus('saving');
+    try {
+      const response = await postJson(`${API}/runs`, { record });
+      if (!response.ok) throw new Error(`save failed (${response.status})`);
+      const body = await response.json().catch(() => ({}));
+      const status = body?.record?.verification?.status || record.verification.status;
+      log.info('fitness.reflex_ball.run.saved', { runId: record.run.id, playerId: record.rider.user_id, streak: record.run.streak, status });
+      setResult((current) => (current?.record?.run.id === record.run.id ? { ...current, verification: body?.record?.verification || current.verification } : current));
+      setSaveStatus('saved');
+      void refreshBoard(live.current.player);
+    } catch (error) {
+      setSaveStatus('error');
+      log.error('fitness.reflex_ball.run.save_error', { runId: record.run.id, playerId: record.rider.user_id, error: error.message });
+    }
+  }, [log, refreshBoard]);
+
+  const finishRun = useCallback((run, { show = true } = {}) => {
+    const now_ = live.current;
+    const meta = runMetaRef.current || { id: newRunId(), hr: [] };
+    runMetaRef.current = null;
+    const who = now_.player;
+    const guest = !!who?.guest;
+    const stats = computeRunStats(run);
+    const verification = judgeRun(stats, meta.hr, now_.config.anti_cheat);
+    const previousBest = guest ? now_.guestBest : now_.board?.best?.streak ?? null;
+    const counts = verification.status !== 'unverified';
+    const newBest = counts && run.streak > (previousBest ?? 0);
+    const best = newBest ? run.streak : previousBest;
+    log.info('fitness.reflex_ball.run.ended', {
+      runId: meta.id, playerId: guest ? null : who?.id || null, guest, streak: run.streak, reason: run.endReason, detail: run.endDetail ?? null,
+      durationMs: stats.durationMs, peakForce: stats.peakForce, avgForce: stats.avgForce, avgGapMs: stats.avgGapMs, inferred: stats.inferred,
+      previousBest, newBest,
+      verdict: { status: verification.status, judged: verification.judged, suspect: verification.suspect, flags: verification.flags, mode: verification.mode },
+      intervalCv: stats.intervalCv, forceTrend: stats.forceTrend, forceResidualCv: stats.forceResidualCv, hrSamples: meta.hr.length,
+    });
+    if (guest && newBest) setGuestBest(run.streak);
+    let record = null;
+    if (!guest && who?.id) {
+      record = buildRunRecord({
+        id: meta.id, run, riderId: who.id, selectedBy: who.by === 'fingerprint' ? 'fingerprint' : 'picker',
+        fitnessSessionId: now_.session?.sessionId || null, equipmentId: now_.ballId, hrSeries: meta.hr, config: now_.config,
+      });
+      void saveRecord(record);
+    } else setSaveStatus('guest');
+    if (!show) return;
+    setResult({ run, stats, verification, newBest, best, guest, record, playerName: who?.name || '' });
+    overAtRef.current = Date.now();
+    goPhase('over');
+  }, [goPhase, log, saveRecord]);
+
+  const applyEvents = useCallback((events, { showEnd = true } = {}) => {
+    for (const event of events) {
+      if (event.type === 'ended') finishRun(event.run, { show: showEnd });
+      else if (event.type === 'started' || event.type === 'extended') {
+        const run = event.run;
+        const last = run.punches[run.punches.length - 1];
+        if (event.type === 'started') {
+          runMetaRef.current = { id: newRunId(), hr: [], beatenLogged: false };
+          setBestBeaten(false);
+          log.sampled('fitness.reflex_ball.run.started', { runId: runMetaRef.current.id, playerId: live.current.player?.guest ? null : live.current.player?.id || null, guest: !!live.current.player?.guest, force: last.force }, { maxPerMinute: 3, aggregate: true });
+          goPhase('playing');
+        }
+        // The player's heart rate at each punch, when they wear a strap.
+        const playerId = live.current.player?.id;
+        const entry = playerId ? live.current.roster.find((item) => idOf(item) === playerId) : null;
+        if (runMetaRef.current && Number.isFinite(entry?.heartRate) && entry.heartRate > 0) runMetaRef.current.hr.push({ at: last.at, bpm: Math.round(entry.heartRate) });
+        const previousBest = live.current.player?.guest ? live.current.guestBest : live.current.board?.best?.streak ?? null;
+        if (previousBest != null && run.streak > previousBest && runMetaRef.current && !runMetaRef.current.beatenLogged) {
+          runMetaRef.current.beatenLogged = true;
+          setBestBeaten(true);
+          log.info('fitness.reflex_ball.best.beaten', { runId: runMetaRef.current.id, playerId: playerId || null, guest: !!live.current.player?.guest, streak: run.streak, previous: previousBest });
+        }
+        setRunView({ streak: run.streak, lastForce: last.force, lastLocalAt: run.lastLocalAt, peak: run.peakForce });
+      }
+    }
+  }, [finishRun, goPhase, log]);
+
+  // ── The ball ─────────────────────────────────────────────────────────────
+  const onFitness = useCallback((msg) => {
+    if (msg?.type !== 'ble_punching_ball') return;
+    const now_ = live.current;
+    if (!now_.ballId || String(msg.equipmentId ?? msg.deviceId) !== now_.ballId) return;
+    const event = msg.data?.event;
+    if (event === 'connected') setBall('connected');
+    if (event === 'disconnected') {
+      setBall('asleep');
+      const out = applyLink(engineRef.current, { event: 'disconnected', at: Date.now() }, now_.config);
+      engineRef.current = out.state;
+      applyEvents(out.events);
+      return;
+    }
+    if (event !== 'punch') return;
+    setBall('connected');
+    const p = msg.data.punch || {};
+    // A relayed frame seen twice (bootId, seq) counts once.
+    const bootId = msg.bootId ?? 'boot';
+    if (Number.isFinite(p.seq)) {
+      const lastSeq = seenRef.current.get(bootId);
+      if (lastSeq != null && p.seq <= lastSeq) return;
+      seenRef.current.set(bootId, p.seq);
+    }
+    const screen = phaseRef.current;
+    if (screen === 'who' || screen === 'roster') {
+      log.sampled('fitness.reflex_ball.punch.ignored', { reason: 'no-player', force: p.force ?? null }, { maxPerMinute: 2, aggregate: true });
+      return;
+    }
+    if (screen === 'over' && Date.now() - overAtRef.current < OVER_GUARD_MS) return;
+    const punch = punchFromPayload(msg, Date.now());
+    if (!punch) return;
+    const out = applyPunch(engineRef.current, punch, now_.config);
+    engineRef.current = out.state;
+    if (out.events.some((e) => e.type === 'light')) {
+      log.sampled('fitness.reflex_ball.punch.light', { force: punch.force, floor: now_.config.force_floor, inRun: !!engineRef.current.run }, { maxPerMinute: 3, aggregate: true });
+      return;
+    }
+    // A late punch that both ends one run and starts the next: the player is
+    // already punching again, so the new run takes the screen.
+    applyEvents(out.events, { showEnd: !out.events.some((e) => e.type === 'started') });
+  }, [applyEvents, log]);
+  useWebSocketSubscription('fitness', onFitness, [onFitness]);
+
+  // The run's clock: ends it once the window passes with no punch, and drains the meter.
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
+    const timer = setInterval(() => {
+      const at = Date.now();
+      const out = applyTick(engineRef.current, at, live.current.config);
+      engineRef.current = out.state;
+      if (out.events.length) applyEvents(out.events);
+      else setNow(at);
+    }, TICK_MS);
+    return () => clearInterval(timer);
+  }, [phase, applyEvents]);
+
+  // Run over: back to Ready after the summary.
+  useEffect(() => {
+    if (phase !== 'over') return undefined;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() - overAtRef.current >= live.current.config.summary_ms && phaseRef.current === 'over') goPhase('ready');
+    }, 100);
+    return () => clearInterval(timer);
+  }, [phase, goPhase]);
+
+  // ── Leaving ──────────────────────────────────────────────────────────────
+  const endRun = useCallback((detail) => {
+    const out = stopRun(engineRef.current, Date.now(), detail);
+    engineRef.current = out.state;
+    applyEvents(out.events, { showEnd: detail !== 'exit' && detail !== 'session-end' });
+  }, [applyEvents]);
+  const exit = useCallback((how) => {
+    log.info('fitness.reflex_ball.exit', { phase: phaseRef.current, how, runId: runMetaRef.current?.id || null });
+    endRun('exit');
+    live.current.onClose?.();
+  }, [endRun, log]);
+  useEffect(() => {
+    registerLifecycle({
+      onPause: () => {},
+      onResume: () => {},
+      onSessionEnd: () => { if (engineRef.current.run) { log.info('fitness.reflex_ball.session_ended', { runId: runMetaRef.current?.id || null }); endRun('session-end'); goPhase('ready'); } },
+    });
+  }, [registerLifecycle, endRun, goPhase, log]);
+
+  // ── Keys ─────────────────────────────────────────────────────────────────
+  const view = { screen: phase, canExit: !!onClose, saveStatus };
+  const act = (action, source) => {
+    if (!action) return;
+    log.info('fitness.reflex_ball.control.action', { action, screen: phaseRef.current, source });
+    switch (action) {
+      case 'exit': exit(source); break;
+      case 'close-roster': goPhase('who'); break;
+      case 'change-player': goPhase('who'); break;
+      case 'again': goPhase('ready'); break;
+      case 'retry-save': if (result?.record) void saveRecord(result.record); break;
+      default: break;
+    }
+  };
+  const actRef = useRef(act);
+  actRef.current = act;
+  useMenuInput(phase !== 'playing', (action, source) => {
+    const position = reflexMenuKey(view, action);
+    if (position) actRef.current(reflexAction(view, position), source);
+  });
+  const keys = reflexControls(view);
+
+  // ── Render ───────────────────────────────────────────────────────────────
+  const windowMs = config.streak_window_ms;
+  const gapShare = runView ? Math.max(0, 1 - (now - runView.lastLocalAt) / windowMs) : 1;
+  const leftShare = phase === 'over' ? Math.max(0, 1 - (now - overAtRef.current) / config.summary_ms) : 0;
+  const content = (() => {
+    if (phase === 'who') return <WhoScreen riders={riders} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
+    if (phase === 'roster') return <RosterScreen everyone={everyone} onPick={(id) => pickPerson(id)} />;
+    if (phase === 'over' && result) return <RunOverScreen result={result} windowMs={windowMs} saveStatus={result.guest ? 'guest' : saveStatus} leftShare={leftShare} />;
+    return (
+      <PlayScreen
+        phase={phase} player={player} avatarSrc={player && !player.guest ? avatarOf(player.id) : null} run={runView}
+        gapShare={gapShare} windowMs={windowMs} forceScale={forceScaleFor(runView?.peak)} board={board} guestBest={guestBest}
+        nameOf={nameOf} ball={ball} bestBeaten={bestBeaten}
+      />
+    );
+  })();
+  return (
+    <main className={`skyline-invaders reflex-ball reflex-ball--${phase}`} data-testid="reflex-ball" data-screen={phase} data-player-id={player?.id || undefined} data-guest={player?.guest || undefined}>
+      <section className="skyline-menu-screen skyline-invaders__menu" aria-label="Reflex Ball">
+        <SkylineMenuLayout key={phase === 'playing' || phase === 'ready' ? 'play' : phase} variant="touch" className="skyline-invaders__window"
+          actions={<InvadersTouchKeys keys={keys} onPress={(position) => actRef.current(reflexAction(view, position), 'touch')} />}>
+          {content}
+        </SkylineMenuLayout>
+      </section>
+      {phase === 'playing' && (
+        <div className="skyline-invaders__round-keys" role="group" aria-label="Run">
+          <button type="button" className="skyline-invaders__round-key" data-testid="reflex-ball-end" onClick={() => endRun('player')}>End run</button>
+          {onClose && <button type="button" className="skyline-invaders__round-key skyline-invaders__exit" data-testid="reflex-ball-exit" onClick={() => exit('touch')}>Exit</button>}
+        </div>
+      )}
+    </main>
+  );
+}

@@ -69,7 +69,7 @@ export function InvadersTouchKeys({ keys = [], onPress }) {
 }
 
 /** People as tiles to tap: avatar and name. `cursorId` marks the keyboard/gamepad cursor. */
-function PeopleTiles({ people = [], cursorId = null, onPick, extra = null }) {
+export function PeopleTiles({ people = [], cursorId = null, onPick, extra = null }) {
   const peopleRef = useRef(null);
   useSkylineSelectionVisibility(peopleRef, cursorId);
   return (

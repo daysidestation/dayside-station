@@ -23,12 +23,14 @@ import {
   IconRoute,
   IconHeart,
   IconBarbell,
-  IconTrash
+  IconTrash,
+  IconTarget
 } from '@tabler/icons-react';
 import ConfigFormWrapper from "../../../../../frontend/src/modules/Admin/shared/ConfigFormWrapper.jsx";
 import CrudTable from "../../../../../frontend/src/modules/Admin/shared/CrudTable.jsx";
 import ContentCombobox from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
 import { configPath } from "../../../../../frontend/src/modules/Admin/utils/adminConfigPaths.js";
+import ReflexBallReview from './ReflexBallReview.jsx';
 
 /**
  * Deep-clone data and set a nested property by dot-path.
@@ -494,6 +496,8 @@ const SECTIONS = [
   { value: 'ambient', label: 'Ambient LED', icon: IconBulb, Component: AmbientLedSection },
   { value: 'users', label: 'User Groups', icon: IconUsers, Component: UserGroupsSection },
   { value: 'governance', label: 'Governance', icon: IconShield, Component: GovernanceSection },
+  // Not config: a parent's review list (it reads and writes runs, never fitness.yml).
+  { value: 'reflex-ball-review', label: 'Reflex Ball review', icon: IconTarget, Component: ReflexBallReview },
 ];
 
 /* ── Main Content ───────────────────────────────────────────── */

@@ -109,6 +109,12 @@ describe('streak engine', () => {
     expect(events.find((e) => e.type === 'ended').run).toMatchObject({ endReason: 'interrupted', endDetail: 'counter-reset' });
   });
 
+  it('a reset now carries hitCounter-1 as unseen: still interrupted, and the next run starts at 1', () => {
+    const { state, events } = play([{ force: 500 }, { gap: 300, force: 394, counterReset: true, unseen: 15 }]);
+    expect(events.find((e) => e.type === 'ended').run).toMatchObject({ streak: 1, endReason: 'interrupted', endDetail: 'counter-reset' });
+    expect(state.run.streak).toBe(1);
+  });
+
   it('the ball dropping its link mid-run ends the run as interrupted', () => {
     const { state } = play([{ force: 524 }, { gap: 300, force: 352 }]);
     const out = applyLink(state, { event: 'disconnected', at: T0 + 500 }, config);

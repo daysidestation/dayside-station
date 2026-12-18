@@ -1,0 +1,78 @@
+@use "../SkylineGlider/skyline-kit" as *;
+// Reflex Ball, in Skyline Invaders' look (its root class carries the 8-bit
+// face, the night sky and every menu, key and person tile). Only the play
+// screen is new: the count, two bars and the board, all solid panels laid out
+// to fit the screen, nothing see-through.
+
+.reflex-ball {
+  --rb-ok: var(--si-pass);
+  --rb-late: var(--sg-red);
+  --rb-force: var(--sg-b3);
+}
+
+// The play screen: the count on the left, the board on the right.
+.reflex-ball__play {
+  display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: calc(4 * var(--sg-px));
+  block-size: 100%; min-block-size: 0;
+}
+.reflex-ball__main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; align-content: start; gap: sgvw(.8); min-width: 0; }
+.reflex-ball__player {
+  display: flex; align-items: center; gap: sgvw(1);
+  img { width: sgvw(4.4); height: sgvw(4.4); object-fit: cover; box-shadow: sg-ring(var(--sg-ink)); }
+  .skyline-menus__kicker { margin: 0; font-size: var(--sg-text-l); }
+}
+.reflex-ball__player-icon { --sg-icon-px: calc(1.2 * var(--sg-px)); display: grid; place-items: center; }
+.reflex-ball__tag {
+  margin-left: auto; padding: sgvw(.4) sgvw(1); font-size: var(--sg-text-m); font-weight: 900;
+  color: var(--sg-ink); background: var(--sg-gold); box-shadow: sg-ring(var(--sg-ink));
+}
+// The count: as large as the panel allows, read from across the room.
+.reflex-ball__count {
+  align-self: center; justify-self: center; color: var(--sg-mute);
+  font-size: clamp(120px, #{sgvw(19)}, 34cqh); line-height: 1; font-variant-numeric: tabular-nums;
+  text-shadow: calc(2 * var(--sg-px)) calc(2 * var(--sg-px)) 0 var(--sg-ink);
+  &[data-live] { color: var(--sg-gold); }
+}
+.reflex-ball .skyline-menus p.reflex-ball__count-label { justify-self: center; margin: 0; font-size: var(--sg-text-l); font-weight: 900; color: var(--sg-paper); }
+
+.reflex-ball__bar { display: grid; gap: var(--sg-px); }
+.reflex-ball__bar-head {
+  display: flex; justify-content: space-between; align-items: baseline; font-size: var(--sg-text-m); font-weight: 900;
+  strong { color: var(--sg-gold); }
+}
+.reflex-ball__bar-track {
+  height: max(28px, #{sgvw(2)}); background: var(--sg-ink); box-shadow: sg-ring(var(--sg-ink));
+  span { display: block; height: 100%; background: var(--rb-ok); }
+}
+.reflex-ball__bar[data-tone="late"] .reflex-ball__bar-track span { background: var(--rb-late); }
+.reflex-ball__bar[data-tone="force"] .reflex-ball__bar-track span { background: var(--rb-force); }
+.reflex-ball .skyline-menus p.reflex-ball__ball { margin: 0; color: var(--sg-locked); font-size: var(--sg-text-s); font-weight: 700; }
+
+// The board: the player's best, then today's top runs.
+.reflex-ball__board { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(4 * var(--sg-px)); min-width: 0; min-block-size: 0; }
+.reflex-ball__best { display: grid; justify-items: start; gap: sgvw(.4); }
+.reflex-ball__best-count { color: var(--sg-gold); font-size: var(--sg-text-xxl); line-height: 1; text-shadow: var(--sg-px) var(--sg-px) 0 var(--sg-ink); }
+.reflex-ball .skyline-menus p.reflex-ball__best-note { margin: 0; font-size: var(--sg-text-s); font-weight: 700; }
+.reflex-ball__today {
+  min-block-size: 0; overflow: hidden;
+  ol { display: grid; gap: var(--sg-px); margin: sgvw(.6) 0 0; padding: 0; list-style: none; }
+  li {
+    display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: center; gap: sgvw(.8);
+    padding: sgvw(.5) sgvw(.8); background: var(--sg-night-lift); font-size: var(--sg-text-s); font-weight: 900;
+    strong { color: var(--sg-gold); font-size: var(--sg-text-m); }
+    &[data-me] { color: var(--sg-ink); background: var(--sg-gold); strong { color: var(--sg-ink); } }
+  }
+}
+.reflex-ball__rank { color: var(--sg-locked); }
+li[data-me] .reflex-ball__rank { color: var(--sg-ink); }
+.reflex-ball__who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+// The picker: Guest is its own tile colour; the fingerprint line under the tiles.
+.reflex-ball__guest { color: var(--sg-ink); background: var(--sg-b4); }
+.reflex-ball .skyline-menus p.reflex-ball__hint { margin-top: sgvw(1.2); color: var(--sg-gold); font-weight: 900; }
+
+// Run over: the Invaders tally, the reason it ended, and the bar back to Ready.
+.reflex-ball .skyline-menus p.reflex-ball__end-line { color: var(--sg-locked); font-weight: 700; }
+.reflex-ball__summary { max-width: sgvw(46); }
+.reflex-ball__over[data-new-best] h1 { color: var(--sg-gold); }
+.reflex-ball__next { margin-top: sgvw(1.6); small { font-size: var(--sg-text-s); font-weight: 700; } }

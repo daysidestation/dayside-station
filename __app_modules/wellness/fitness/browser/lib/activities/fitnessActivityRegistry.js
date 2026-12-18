@@ -1,6 +1,7 @@
 import CycleGamePoster from "./CycleGamePoster.jsx";
 import SkylineGliderPoster from "./SkylineGliderPoster.jsx";
 import SkylineInvadersPoster from "./SkylineInvadersPoster.jsx";
+import ReflexBallPoster from "./ReflexBallPoster.jsx";
 
 /**
  * Registry mapping a backend activity `type` to its frontend presentation.
@@ -24,6 +25,12 @@ const REGISTRY = {
     accent: '#7bd88f',
     Poster: SkylineInvadersPoster,
     overlayKey: 'round-bands',
+  },
+  'reflex-ball': {
+    label: (n) => `${n} punching ${n === 1 ? 'run' : 'runs'}`,
+    accent: '#ff6f4d',
+    Poster: ReflexBallPoster,
+    overlayKey: 'run-bands',
   },
 };
 

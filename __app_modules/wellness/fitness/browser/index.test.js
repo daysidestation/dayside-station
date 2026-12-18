@@ -50,6 +50,14 @@ describe('fitness module resolution', () => {
     expect(getModuleManifest('fitness:skyline-invaders')).toMatchObject({ id: 'skyline_invaders', fullscreen: true });
   });
 
+  it('resolves Reflex Ball by route and registry key', () => {
+    expect(getModule('reflex_ball')).toBeTruthy();
+    expect(getModule('reflex-ball')).toBeTruthy();
+    expect(getModuleManifest('fitness:reflex-ball')).toMatchObject({ id: 'reflex_ball', fullscreen: true, category: 'games' });
+    // A game: the registry wraps it in the household's game gate.
+    expect(getModule('reflex_ball').name).toBe('SundayGatedGame');
+  });
+
   it('resolves Skyline Glider by route and registry key', () => {
     expect(getModule('skyline_glider')).toBeTruthy();
     expect(getModule('skyline-glider')).toBeTruthy();

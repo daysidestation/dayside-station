@@ -48,4 +48,11 @@ describe('fitnessActivityRegistry', () => {
     expect(display.overlayKey).toBe('round-bands');
     expect(display.Poster).toBeTypeOf('function');
   });
+
+  it('presents Reflex Ball runs', () => {
+    const display = getActivityDisplay('reflex-ball');
+    expect(display.label(1)).toBe('1 punching run');
+    expect(display.label(4)).toBe('4 punching runs');
+    expect(display.Poster).toBeTypeOf('function');
+  });
 });

@@ -16,6 +16,7 @@ import * as CycleGame from "./widgets/CycleGame/index.jsx";
 import * as SkylineGlider from "./widgets/SkylineGlider/index.jsx";
 import * as SkylineInvaders from "./widgets/SkylineInvaders/index.jsx";
 import * as SkylineInvadersSpike from "./widgets/SkylineInvadersSpike/index.jsx";
+import * as ReflexBall from "./widgets/ReflexBall/index.jsx";
 import * as DancePartyWidget from "./widgets/DancePartyWidget/index.jsx";
 import * as FingerprintManager from "./widgets/FingerprintManager/index.jsx";
 import * as EmulatorGame from "./widgets/EmulatorGame/index.jsx";
@@ -37,6 +38,7 @@ const REGISTRY_KEYS = {
   'fitness:skyline-glider': SkylineGlider,
   'fitness:skyline-invaders': SkylineInvaders,
   'fitness:skyline-invaders-spike': SkylineInvadersSpike,
+  'fitness:reflex-ball': ReflexBall,
   'fitness:dance-party': DancePartyWidget,
   'fitness:fingerprint-manager': FingerprintManager,
   'fitness:emulator': EmulatorGame,
@@ -59,6 +61,7 @@ const LEGACY_ID_MAP = {
   'skyline_glider': 'fitness:skyline-glider',
   'skyline_invaders': 'fitness:skyline-invaders',
   'skyline_invaders_spike': 'fitness:skyline-invaders-spike',
+  'reflex_ball': 'fitness:reflex-ball',
   'dance_party': 'fitness:dance-party',
   'fingerprint_manager': 'fitness:fingerprint-manager',
   'emulator': 'fitness:emulator',
