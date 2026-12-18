@@ -28,7 +28,7 @@ it('Authorize shared media delivery', async () => {
   const history = vi.fn(() => []);
   const read = vi.fn(() => ({ kind: 'not_found' }));
   const app = express();
-  app.use((req, res, next) => { req.authorizePlayback = authorize; next(); });
+  app.use((req, res, next) => { req.householdId = actor.householdId; req.authorizePlayback = authorize; next(); });
   app.use('/proxy', createProxyRouter({ proxyMediaService: { getMediaTreeResource: read } }));
   app.use('/media', createMediaRouter({ createMediaQueue: vi.fn(), householdMediaMemory: { history } }));
   await request(app).get('/media/household/history').expect(403);
@@ -58,7 +58,7 @@ it('rechecks the audience, expiry and every queued item before mutation', async 
   const replace = vi.fn();
   const app = express();
   app.use(express.json());
-  app.use((req, res, next) => { req.authorizePlayback = authorize; next(); });
+  app.use((req, res, next) => { req.householdId = actor.householdId; req.authorizePlayback = authorize; next(); });
   app.use(createMediaRouter({ createMediaQueue: data => new MediaQueue(data), mediaQueueService: new MediaQueueService({ queueStore: { save: replace } }) }));
   await request(app).put('/queue').send({ items: [{ contentId: 'film' }, { contentId: 'blocked', addedFrom: 'CAST' }] }).expect(403);
   expect(replace).not.toHaveBeenCalled();
@@ -81,6 +81,7 @@ it('checks the household receiving a cast and permits removal of revoked items',
   });
   app.use(express.json());
   app.use((req, res, next) => {
+    req.householdId = 'host';
     req.authorizePlayback = (itemId, operation) => policy.authorizePlayback({
       actor: { householdId: 'host', membership: { personId: 'sam' } }, audience: 'sam', itemId, operation,
     });

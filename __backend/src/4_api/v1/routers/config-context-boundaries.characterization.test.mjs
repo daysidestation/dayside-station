@@ -126,9 +126,11 @@ describe('config-backed semantic API seams', () => {
     expect(weightService.read).toHaveBeenCalledWith('alice');
   });
 
-  it('preserves media surface config envelope and optional household argument', async () => {
+  it('preserves media surface config envelope for the resolved household', async () => {
     const mediaSurfaceConfig = { get: vi.fn(() => ({ browse: ['movies'], searchScopes: ['all'] })) };
-    const app = mount('/media', createMediaRouter({
+    const app = express();
+    app.use((req, res, next) => { req.householdId = 'other'; next(); });
+    app.use('/media', createMediaRouter({
       mediaSurfaceConfig, mediaQueueService: {}, createMediaQueue: vi.fn(),
       mediaQueueEvents: { changed() {} }, logger,
     }));

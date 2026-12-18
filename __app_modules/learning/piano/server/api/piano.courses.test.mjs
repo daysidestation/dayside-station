@@ -68,7 +68,13 @@ const silentLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 /** Mount the piano router over a real container wired to the given fakes. */
 const mount = ({ configService, fitnessPlayableService, userVideoProgressStore }) => {
   const app = express();
-  app.use(express.json());
+  app.use(express.json(), (req, _res, next) => {
+    req.householdId = 'home';
+    req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'account' }, session: { id: 'session' },
+      membership: { storageKey: MOCK_USER, personId: 'member' } };
+    req.authorizePlayback = async () => ({ ok: true, ownerId: 'home', audience: 'member' });
+    next();
+  });
   app.use('/api/v1/piano', createPianoRouter(withPianoRouterServices({
     pianoContainer: new PianoContainer({
       studioDatastore: stubDatastore,
@@ -117,12 +123,12 @@ describe('GET /api/v1/piano/courses/:courseId/playable', () => {
     expect(untouched.userCompletedAt).toBeNull();
   });
 
-  it('returns 400 when userId is unknown', async () => {
+  it('refuses a userId outside the signed-in membership', async () => {
     const res = await request(makeApp()).get(`/api/v1/piano/courses/${MOCK_SHOW}/playable?userId=ghost`);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
   });
 
-  it('accepts guest (the who\'s-playing dismiss identity): 200, not the unknown-user 400', async () => {
+  it('accepts the guest selected by dismissing the player prompt', async () => {
     const res = await request(makeApp()).get(`/api/v1/piano/courses/${MOCK_SHOW}/playable?userId=guest`);
     expect(res.status).toBe(200);            // guest is NOT rejected like an unknown user
     expect(res.body.isSequential).toBe(true); // still computed from the label

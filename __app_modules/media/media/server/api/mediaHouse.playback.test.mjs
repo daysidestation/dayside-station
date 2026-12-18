@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createMediaHouseRouter } from "./mediaHouse.mjs";
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -27,6 +28,7 @@ function makeApp() {
     clock: { now: () => NOW },
   });
   const app = express();
+  app.use(mediaRequest());
   app.use('/api/v1/media', createMediaHouseRouter({ screenPlayback }));
   app.use(errorHandlerMiddleware({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
   return app;
@@ -54,6 +56,7 @@ describe('screen playback API', () => {
 
   it('501 when not wired', async () => {
     const app = express();
+    app.use(mediaRequest());
     app.use('/api/v1/media', createMediaHouseRouter({}));
     expect((await request(app).get('/api/v1/media/started-by')).status).toBe(501);
   });

@@ -8,7 +8,13 @@ import { RegistryContentCatalogGateway } from "../../../content-catalog/server/a
 let lastLogger;
 const makeRouter = (store) => {
   const app = express();
-  app.use(express.json());
+  app.use(express.json(), (req, _res, next) => {
+    req.householdId = 'home';
+    req.authIdentity = { householdId: 'home', membership: { personId: 'learner', storageKey: 'user_3' } };
+    req.authorizePlayback = async () => ({ ok: true, ownerId: 'home', audience: 'learner' });
+    req.mediaRequestDevice = () => 'browser:studio';
+    next();
+  });
   // Minimal mocks for the play/log dependencies
   const mediaProgressMemory = {
     findProgress: vi.fn().mockResolvedValue(null),
@@ -64,7 +70,7 @@ describe('POST /play/log user delegation', () => {
     const store = { record: vi.fn().mockReturnValue({}), prepareCredit: vi.fn(async () => {}) };
     const goodFaith = { lesson: {}, presence: {}, perMinute: [1], notes: [{ pitch: 60, onsetMs: 0, durMs: 1, velocity: 9 }] };
     await request(makeRouter(store)).post('/api/v1/play/log')
-      .send({ type: 'plex', assetId: 'plex:100', percent: 92, seconds: 480, userId: 'u', practice: { sittingId: 's', goodFaith } });
+      .send({ type: 'plex', assetId: 'plex:100', percent: 92, seconds: 480, userId: 'user_3', practice: { sittingId: 's', goodFaith } });
     expect(store.prepareCredit.mock.calls[0][0].practice.goodFaith).toEqual(goodFaith);
     const logged = lastLogger.debug.mock.calls.find(([e]) => e === 'play.log.request_received')[1];
     expect(logged.body.practice.goodFaith).toEqual({ notes: 1 });

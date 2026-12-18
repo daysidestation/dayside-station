@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createMediaRouter } from "./media.mjs";
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -78,6 +79,7 @@ function makeApp({ mediaDescriber = null, records = [], minListenedMin, ledgerRo
     logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
   });
   const app = express();
+  app.use(mediaRequest());
   app.use(express.json());
   app.use('/api/v1/media', createMediaRouter({
     mediaQueueService: {},

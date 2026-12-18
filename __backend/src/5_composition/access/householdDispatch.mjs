@@ -28,3 +28,22 @@ export function householdTargetAllowed(req, policy, directory, primary) {
 export function agendaOwner(req) {
   return req.authIdentity?.membership?.storageKey;
 }
+
+export function createMediaMutationRunner(req, runtime) {
+  return async (action, resource, effect) => {
+    const { authIdentity: identity, householdId } = req;
+    if (!householdId || resource.householdId !== householdId || req.playbackOwner !== householdId
+        || identity?.householdId !== householdId || identity.actor?.kind !== 'account' || !identity.session?.id) return false;
+    const current = () => runtime.routes.isCurrent(identity) && Boolean(runtime.sessionStore.resolve({
+      householdId, accountId: identity.actor.id, sid: identity.session.id,
+    }));
+    try {
+      return await runtime.accessService.runAuthorized({
+        ctx: { ...identity, surface: 'browser' }, action, resource, revalidate: current,
+      }, effect);
+    } catch (error) {
+      if (error.accessDecision || error.code === 'stale_revision') return false;
+      throw error;
+    }
+  };
+}

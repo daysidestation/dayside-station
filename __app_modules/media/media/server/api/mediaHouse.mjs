@@ -31,12 +31,12 @@
  * - GET    /routines/history            — recent routine starts (?limit=&deviceId=&routineId=)
  * - GET    /routines/flags              — routines pointed at screens that are off/unreachable/retired
  *
- * Every route takes the optional `?household=<id>`. Each section answers 501
+ * Every route uses the household resolved at ingress. Each section answers 501
  * when its service is not wired.
  */
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
-import { sha256Text } from '#system/utils/sha256.mjs';
+import { requestDeviceId, requireMediaHousehold, mediaMutation } from './mediaAccess.mjs';
 
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
@@ -47,14 +47,8 @@ export function registryTarget({ householdId, ownerId, deviceId, requestedId }) 
   return { householdId, id: deviceId };
 }
 
-function browserDeviceId(identity) {
-  const { householdId, actor, session } = identity ?? {};
-  if (!householdId || actor?.kind !== 'account' || !actor.id || !session?.id) return null;
-  const digest = sha256Text([householdId, actor.id, session.id].join('\0')).slice(0, 32);
-  return 'browser:' + digest;
-}
-
 const ERROR_STATUS = {
+  FOREIGN_SCREEN: 403,
   INVALID_NAME: 400,
   INVALID_ROOM: 400,
   INVALID_SCREEN_ID: 400,
@@ -84,7 +78,7 @@ function sendDomainError(res, error) {
  * @param {Object} [config.screenPlayback] - ScreenPlaybackService
  * @param {Object} [config.suggestions] - MediaSuggestionsService
  * @param {Object} [config.picks] - MediaPicksService
- * @param {(householdId: string) => boolean} [config.householdExists] - unknown `?household=` → 404
+ * @param {(householdId: string) => boolean} [config.householdExists] - checks the resolved household
  * @param {Object} [config.logger]
  * @returns {express.Router}
  */
@@ -92,14 +86,10 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   screenPlayback = null, suggestions = null, picks = null, householdExists = null, logger = console } = {}) {
   const router = express.Router();
 
-  // `?household=` must name a household: 404 before any service touches paths.
-  router.use((req, res, next) => {
-    const household = req.query.household;
-    if (household === undefined || !householdExists) return next();
-    if (typeof household === 'string' && household && householdExists(household)) return next();
-    return res.status(404).json({ error: `Household not found: ${household}`, code: 'HOUSEHOLD_NOT_FOUND' });
-  });
-  const hid = (req) => (typeof req.query.household === 'string' && req.query.household ? req.query.household : undefined);
+  router.use(requireMediaHousehold);
+  router.use((req, res, next) => householdExists && !householdExists(req.householdId)
+    ? res.status(404).json({ code: 'HOUSEHOLD_NOT_FOUND', error: 'Household not found' }) : next());
+  const manageScreen = mediaMutation('media.screen.manage', 'screen', req => req.params.id || req.householdId);
   const str = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
   const requireService = (service, name) => (req, res, next) => {
@@ -124,35 +114,37 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const screens = requireService(screenRegistry, 'Screen registry');
 
   router.get('/screens', screens, guarded(async (req, res) => {
-    res.json(await screenRegistry.list({ householdId: hid(req) }));
+    res.json(await screenRegistry.list({ householdId: req.householdId }));
   }));
 
-  router.post('/screens', screens, guarded(async (req, res) => {
+  router.post('/screens', screens, manageScreen, guarded(async (req, res) => {
     const name = str(req.body?.name);
     if (!name) return res.status(400).json({ error: 'name is required', code: 'INVALID_NAME' });
-    res.status(201).json(await screenRegistry.add({ householdId: hid(req), name, room: str(req.body?.room) }));
+    res.status(201).json(await screenRegistry.add({ householdId: req.householdId, name, room: str(req.body?.room) }));
   }));
 
   // Which rooms neighbour which (the several-screen drift warning). Declared before /screens/:id.
   router.get('/screens/rooms/adjacency', screens, guarded(async (req, res) => {
-    res.json({ roomAdjacency: await screenRegistry.roomAdjacency({ householdId: hid(req) }) });
+    res.json({ roomAdjacency: await screenRegistry.roomAdjacency({ householdId: req.householdId }) });
   }));
 
-  router.put('/screens/rooms/adjacency', screens, guarded(async (req, res) => {
+  router.put('/screens/rooms/adjacency', screens, manageScreen, guarded(async (req, res) => {
     const room = str(req.body?.room);
     if (!room) return res.status(400).json({ error: 'room is required', code: 'INVALID_ROOM' });
-    res.json(await screenRegistry.setRoomNeighbours({ householdId: hid(req), room, neighbours: req.body?.neighbours }));
+    res.json(await screenRegistry.setRoomNeighbours({ householdId: req.householdId, room, neighbours: req.body?.neighbours }));
   }));
 
+  router.get('/screens/self', screens, (req, res) => {
+    const id = requestDeviceId(req);
+    if (!id || req.playbackOwner !== req.householdId) return res.sendStatus(403);
+    res.set('Cache-Control', 'private, no-store').json({ id });
+  });
+
   router.post('/screens/announce', screens, guarded(async (req, res) => {
-    const householdId = req.playbackOwner || req.screen?.householdId || req.authIdentity?.householdId || hid(req);
-    const ownerId = req.playbackOwner || req.screen?.householdId || req.authIdentity?.householdId;
-    const deviceId = req.screen?.id ?? browserDeviceId(req.authIdentity);
-    const requestedId = str(req.body?.id) || str(req.get('X-Dayside-Device')) || deviceId;
-    const target = registryTarget({ householdId, ownerId, deviceId, requestedId });
-    // Browser-provided ids and previous ids may not select or fold registry rows.
-    if (!target || (req.screen && req.screen.householdId !== householdId) || req.body?.previousId !== undefined
-        || (req.body?.id !== undefined && req.body.id !== deviceId)
+    const deviceId = requestDeviceId(req);
+    const target = registryTarget({ householdId: req.householdId, ownerId: req.playbackOwner, deviceId,
+      requestedId: req.body?.id ?? deviceId });
+    if (!target || req.body?.previousId !== undefined
         || (req.get('X-Dayside-Device') !== undefined && req.get('X-Dayside-Device') !== deviceId)) return res.sendStatus(403);
     res.json({ screen: await screenRegistry.announce({
       householdId: target.householdId, id: target.id, name: str(req.body?.name), room: str(req.body?.room),
@@ -161,14 +153,14 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   }));
 
   router.get('/screens/:id', screens, guarded(async (req, res) => {
-    const householdId = hid(req);
+    const householdId = req.householdId;
     const screen = await screenRegistry.get({ householdId, id: req.params.id });
     if (!screen) return res.status(404).json({ error: 'Unknown screen', code: 'SCREEN_NOT_FOUND' });
     res.json({ screen, routines: await screenRegistry.routinesFor({ householdId, id: screen.id }) });
   }));
 
-  router.patch('/screens/:id', screens, guarded(async (req, res) => {
-    const householdId = hid(req);
+  router.patch('/screens/:id', screens, manageScreen, guarded(async (req, res) => {
+    const householdId = req.householdId;
     const body = req.body || {};
     const hasName = body.name !== undefined;
     const hasRoom = body.room !== undefined;
@@ -179,52 +171,52 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     let result = null;
     if (hasName) {
       result = await screenRegistry.rename({
-        householdId, id: req.params.id, name: body.name, onCollision: body.onCollision ?? 'reject', confirm: body.confirm === true,
+        householdId, id: req.params.id, self: req.selfScreenEdit, name: body.name, onCollision: body.onCollision ?? 'reject', confirm: body.confirm === true,
       });
     }
     if (hasRoom) {
-      const roomResult = await screenRegistry.setRoom({ householdId, id: req.params.id, room: body.room });
+      const roomResult = await screenRegistry.setRoom({ householdId, id: req.params.id, self: req.selfScreenEdit, room: body.room });
       result = { routines: [], ...result, screen: roomResult.screen };
     }
     res.json(result);
   }));
 
-  router.post('/screens/:id/merge', screens, guarded(async (req, res) => {
+  router.post('/screens/:id/merge', screens, manageScreen, guarded(async (req, res) => {
     const into = str(req.body?.into);
     if (!into) return res.status(400).json({ error: 'into is required', code: 'INVALID_MERGE' });
-    res.json(await screenRegistry.merge({ householdId: hid(req), fromId: req.params.id, intoId: into, confirm: req.body?.confirm === true }));
+    res.json(await screenRegistry.merge({ householdId: req.householdId, fromId: req.params.id, intoId: into, confirm: req.body?.confirm === true }));
   }));
 
-  router.post('/screens/:id/unmerge', screens, guarded(async (req, res) => {
-    res.json(await screenRegistry.unmerge({ householdId: hid(req), id: req.params.id }));
+  router.post('/screens/:id/unmerge', screens, manageScreen, guarded(async (req, res) => {
+    res.json(await screenRegistry.unmerge({ householdId: req.householdId, id: req.params.id }));
   }));
 
-  router.post('/screens/:id/retire', screens, guarded(async (req, res) => {
-    res.json(await screenRegistry.retire({ householdId: hid(req), id: req.params.id, confirm: req.body?.confirm === true }));
+  router.post('/screens/:id/retire', screens, manageScreen, guarded(async (req, res) => {
+    res.json(await screenRegistry.retire({ householdId: req.householdId, id: req.params.id, confirm: req.body?.confirm === true }));
   }));
 
-  router.post('/screens/:id/restore', screens, guarded(async (req, res) => {
-    res.json(await screenRegistry.restore({ householdId: hid(req), id: req.params.id }));
+  router.post('/screens/:id/restore', screens, manageScreen, guarded(async (req, res) => {
+    res.json(await screenRegistry.restore({ householdId: req.householdId, id: req.params.id }));
   }));
 
   router.get('/screens/:id/routines', screens, guarded(async (req, res) => {
-    res.json({ items: await screenRegistry.routinesFor({ householdId: hid(req), id: req.params.id }) });
+    res.json({ items: await screenRegistry.routinesFor({ householdId: req.householdId, id: req.params.id }) });
   }));
 
   // ── Screen playback ──────────────────────────────────────────────────────
   const playback = requireService(screenPlayback, 'Screen playback');
 
   router.get('/started-by', playback, guarded(async (req, res) => {
-    res.json(await screenPlayback.startedByAll({ householdId: hid(req) }));
+    res.json(await screenPlayback.startedByAll({ householdId: req.householdId }));
   }));
 
   router.get('/screens/:id/started-by', playback, guarded(async (req, res) => {
-    res.json(await screenPlayback.startedBy({ householdId: hid(req), deviceId: req.params.id }));
+    res.json(await screenPlayback.startedBy({ householdId: req.householdId, deviceId: req.params.id }));
   }));
 
   // Played here: the player's plays grouped by show / album / film, newest first (its page's rail).
   router.get('/screens/:id/played-here', playback, guarded(async (req, res) => {
-    res.json(await screenPlayback.playedHere({ householdId: hid(req), deviceId: req.params.id, limit: req.query.limit }));
+    res.json(await screenPlayback.playedHere({ householdId: req.householdId, deviceId: req.params.id, limit: req.query.limit }));
   }));
 
   router.get('/screens/:id/played-earlier', playback, guarded(async (req, res) => {
@@ -232,7 +224,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     if (before && !Number.isFinite(Date.parse(before))) {
       return res.status(400).json({ error: 'before must be an ISO-8601 timestamp', code: 'INVALID_QUERY' });
     }
-    res.json(await screenPlayback.playedEarlier({ householdId: hid(req), deviceId: req.params.id, limit: req.query.limit, before }));
+    res.json(await screenPlayback.playedEarlier({ householdId: req.householdId, deviceId: req.params.id, limit: req.query.limit, before }));
   }));
 
   // ── Suggestions ──────────────────────────────────────────────────────────
@@ -241,12 +233,12 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     if (deviceId && !SCREEN_ID.test(deviceId)) {
       return res.status(400).json({ error: 'deviceId must be a screen id (fleet:|browser:|screen:)', code: 'INVALID_SCREEN_ID' });
     }
-    res.json(await suggestions.suggest({ householdId: hid(req), deviceId }));
+    res.json(await suggestions.suggest({ householdId: req.householdId, deviceId }));
   }));
 
   // ── Something for now ────────────────────────────────────────────────────
   router.get('/picks', requireService(picks, 'Picks'), guarded(async (req, res) => {
-    res.json(await picks.picks({ householdId: hid(req) }));
+    res.json(await picks.picks({ householdId: req.householdId }));
   }));
 
   // ── Routines ─────────────────────────────────────────────────────────────
@@ -254,25 +246,25 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const history = requireService(routineHistory, 'Routine history');
 
   router.get('/routines', catalog, guarded(async (req, res) => {
-    res.json(await routineCatalog.list({ householdId: hid(req) }));
+    res.json(await routineCatalog.list({ householdId: req.householdId }));
   }));
 
-  router.put('/routines/catalog', catalog, guarded(async (req, res) => {
+  router.put('/routines/catalog', catalog, mediaMutation('media.catalog.import', 'catalog'), guarded(async (req, res) => {
     const body = req.body || {};
     if (!Array.isArray(body.routines)) {
       return res.status(400).json({ error: 'routines (array) is required; push extracted routines, not a config', code: 'INVALID_ROUTINES' });
     }
-    res.json(await routineCatalog.importSnapshot({ householdId: hid(req), routines: body.routines, source: str(body.source) || 'import' }));
+    res.json(await routineCatalog.importSnapshot({ householdId: req.householdId, routines: body.routines, source: str(body.source) || 'import' }));
   }));
 
   router.get('/routines/history', history, guarded(async (req, res) => {
     res.json(await routineHistory.list({
-      householdId: hid(req), limit: req.query.limit, deviceId: str(req.query.deviceId), routineId: str(req.query.routineId),
+      householdId: req.householdId, limit: req.query.limit, deviceId: str(req.query.deviceId), routineId: str(req.query.routineId),
     }));
   }));
 
   router.get('/routines/flags', history, guarded(async (req, res) => {
-    res.json(await routineHistory.flags({ householdId: hid(req) }));
+    res.json(await routineHistory.flags({ householdId: req.householdId }));
   }));
 
   return router;

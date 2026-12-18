@@ -25,10 +25,10 @@ export function deviceIdForScreen(screenId) {
   return screenId.startsWith('fleet:') ? screenId.slice('fleet:'.length) : screenId;
 }
 
-async function call(path, { method = 'GET', body, signal } = {}) {
+async function call(path, { method = 'GET', body, signal, headers } = {}) {
   let response;
   try {
-    response = await daysideApiResponse(path, { method, data: body, signal });
+    response = await daysideApiResponse(path, { method, data: body, signal, ...(headers && { headers }) });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     throw new HouseApiError(`Network error: ${error?.message ?? 'request failed'}`, { transient: true });
@@ -56,10 +56,10 @@ const screen = (id) => media(`screens/${encodeURIComponent(id)}`);
 
 export const houseApi = {
   listScreens: ({ signal } = {}) => call(media('screens'), { signal }),
-  announceScreen: ({ id, name, room, playing, previousId } = {}) => call(media('screens/announce'), {
-    method: 'POST',
-    body: { id, ...(name ? { name } : {}), ...(room ? { room } : {}), ...(playing ? { playing: true } : {}),
-      ...(previousId ? { previousId } : {}) },
+  selfScreen: () => call(media('screens/self')),
+  announceScreen: ({ id, name, room, playing } = {}) => call(media('screens/announce'), {
+    method: 'POST', headers: { 'X-Dayside-Device': id },
+    body: { id, ...(name ? { name } : {}), ...(room ? { room } : {}), ...(playing ? { playing: true } : {}) },
   }),
   getScreen: (id) => call(screen(id)),
   renameScreen: (id, { name, onCollision, confirm } = {}) => call(screen(id), {

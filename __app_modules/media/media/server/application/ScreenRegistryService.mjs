@@ -218,15 +218,16 @@ export class ScreenRegistryService {
   // ── Writes ───────────────────────────────────────────────────────────────
 
   /**
-   * A screen reporting in (POST /screens/announce, playback-state relays).
+   * A screen reporting in (POST /screens/announce).
    * @returns {Promise<Object>} the screen view
    */
-  async announce({ householdId, id, name = null, room = null, playing = false, previousId = null } = {}) {
+  async announce({ householdId, id, name = null, room = null, playing = false } = {}) {
     const at = this.#iso();
     const qualified = this.#qualify(id);
     const key = (screenId) => `${householdId ?? ''}|${screenId}`;
     const state = await this.#state(householdId);
     const target = resolveScreenId(state, qualified);
+    if (target !== qualified) throw new ScreenRegistryError('Screen was merged', { code: 'FOREIGN_SCREEN' });
     const entry = state.screens[target];
     const label = isPlaceholderBrowserName(name) ? null : name;
     // A browser nobody named that never played is not a screen yet: every
@@ -241,6 +242,7 @@ export class ScreenRegistryService {
     } else {
       resolved = await this.#write(householdId, async () => {
         const current = await this.#state(householdId);
+        if (resolveScreenId(current, qualified) !== qualified) throw new ScreenRegistryError('Screen was merged', { code: 'FOREIGN_SCREEN' });
         const { state: next, id: touched, created } = touchScreen(current, qualified, { name: label, room, at, playing },
           { configured: this.#configuredList(householdId) });
         await this.#store.save(next, householdId);
@@ -249,42 +251,7 @@ export class ScreenRegistryService {
         return touched;
       });
     }
-    if (previousId) await this.#foldPrevious(householdId, previousId, resolved);
     return this.get({ householdId, id: resolved });
-  }
-
-  /**
-   * The id this browser was known by before (the old `X-Dayside-Device`
-   * token): fold it — its spots and last-device marks — into the one it uses
-   * now, the same way a confirmed merge does. Only an id no other named
-   * screen holds is folded; a repeat is a no-op.
-   */
-  async #foldPrevious(householdId, previousId, intoId) {
-    let from;
-    try { from = this.#qualify(previousId); } catch { return; }
-    if (!from.startsWith('browser:') || from === intoId) return;
-    const state = await this.#state(householdId);
-    if (state.aliases?.[from]) return;
-    const existing = state.screens[from];
-    if (existing?.name && !isPlaceholderBrowserName(existing.name)) return;
-    try {
-      const outcome = await this.#write(householdId, async () => {
-        const current = await this.#state(householdId);
-        if (!current.screens[from]) current.screens[from] = { name: null, room: null, firstSeen: null, lastSeen: null };
-        const result = mergeScreens(current, from, intoId, { at: this.#iso(), configured: this.#configuredList(householdId) });
-        await this.#store.save(result.state, householdId);
-        return result;
-      });
-      const folds = await this.#foldSpots(from, outcome.into);
-      if (folds.length) {
-        await this.#write(householdId, async () => {
-          await this.#store.save(recordSpotFolds(await this.#state(householdId), from, folds), householdId);
-        });
-      }
-      this.#logger.info?.('media.screens.previous_folded', { householdId: householdId ?? null, from, into: outcome.into, movedSpots: folds.length });
-    } catch (error) {
-      this.#logger.warn?.('media.screens.previous_fold_failed', { from, into: intoId, error: error.message });
-    }
   }
 
   async #confirmRoutines(householdId, id, confirm, action) {
@@ -301,11 +268,14 @@ export class ScreenRegistryService {
    * Rename. Routines follow the id, so they keep working — but a person must
    * see which ones use the screen first (`confirm: true` once shown).
    */
-  async rename({ householdId, id, name, onCollision = 'reject', confirm = false } = {}) {
+  async rename({ householdId, id, self = false, name, onCollision = 'reject', confirm = false } = {}) {
     const qualified = await this.resolve(id, householdId);
+    if (self && qualified !== id) throw new ScreenRegistryError('Screen was merged', { code: 'FOREIGN_SCREEN' });
     const routines = await this.#confirmRoutines(householdId, qualified, confirm, 'rename');
     return this.#write(householdId, async () => {
-      const result = renameScreen(await this.#state(householdId), qualified, name,
+      const state = await this.#state(householdId);
+      if (self && resolveScreenId(state, id) !== id) throw new ScreenRegistryError('Screen was merged', { code: 'FOREIGN_SCREEN' });
+      const result = renameScreen(state, qualified, name,
         { at: this.#iso(), configured: this.#configuredList(householdId), onCollision });
       await this.#store.save(result.state, householdId);
       this.#logger.info?.('media.screens.renamed', {
@@ -315,10 +285,13 @@ export class ScreenRegistryService {
     });
   }
 
-  async setRoom({ householdId, id, room } = {}) {
+  async setRoom({ householdId, id, self = false, room } = {}) {
     const qualified = await this.resolve(id, householdId);
+    if (self && qualified !== id) throw new ScreenRegistryError('Screen was merged', { code: 'FOREIGN_SCREEN' });
     return this.#write(householdId, async () => {
-      const result = setScreenRoom(await this.#state(householdId), qualified, room,
+      const state = await this.#state(householdId);
+      if (self && resolveScreenId(state, id) !== id) throw new ScreenRegistryError('Screen was merged', { code: 'FOREIGN_SCREEN' });
+      const result = setScreenRoom(state, qualified, room,
         { configured: this.#configuredList(householdId), at: this.#iso() });
       await this.#store.save(result.state, householdId);
       this.#logger.info?.('media.screens.room_set', { householdId: householdId ?? null, id: qualified, room: room ?? null });

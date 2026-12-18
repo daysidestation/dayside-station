@@ -91,6 +91,7 @@ export function createPlayRouter(config) {
       headers: { 'content-type': req.headers['content-type'] }
     });
 
+    if (config.mediaOwner !== undefined && (!config.mediaOwner || req.householdId !== config.mediaOwner)) return res.sendStatus(403);
     const { type, assetId, percent, seconds } = req.body;
 
       // Validate required fields
@@ -108,18 +109,28 @@ export function createPlayRouter(config) {
         return res.status(400).json({ error: 'Invalid request: seconds < 10' });
       }
 
-      // `deviceId` is stamped by the global deviceResolver middleware and is the
-      // ONLY thing that says which screen this progress came from — the body
-      // carries no device. Without it a playback session cannot be attributed to
-      // a surface, so it is threaded here rather than left on the request.
-      //
-      // The spot device keys this screen's own spot (per-screen progress). An
-      // explicit body `deviceId` wins; otherwise the X-Dayside-Device header,
-      // but only when the client really sent one — the User-Agent fallback is
-      // not an identity. The use case validates the shape.
+      if (req.authorizePlayback) {
+        const identity = req.authIdentity;
+        if (typeof assetId !== 'string' || typeof type !== 'string') return res.sendStatus(400);
+        const contentId = assetId.includes(':') ? assetId : type + ':' + assetId;
+        const grant = await req.authorizePlayback(contentId, 'progress');
+        const deviceId = req.mediaRequestDevice?.();
+        if (!deviceId || !identity?.membership?.personId || !grant.ok || grant.ownerId !== req.householdId
+            || grant.audience !== identity.membership.personId || identity.householdId !== req.householdId
+            || (req.body.deviceId !== undefined && req.body.deviceId !== deviceId)
+            || (req.body.userId !== undefined && (!identity.membership.storageKey || req.body.userId !== identity.membership.storageKey))) {
+          return res.sendStatus(403);
+        }
+        // Ordinary playback updates the household playhead and this authenticated browser's spot.
+        // The Piano player explicitly requests its separate personal course ledger.
+        return res.json(await recordPlaybackProgress.execute({ ...req.body,
+          userId: req.body.userId ? identity.membership.storageKey : undefined, deviceId, spotDeviceId: deviceId }));
+      }
+      if (req.body.userId !== undefined) return res.sendStatus(403);
       const spotDeviceId = (typeof req.body.deviceId === 'string' && req.body.deviceId)
-        || (req.deviceIdSource === 'header' ? req.deviceId : null)
-        || null;
+        || (req.deviceIdSource === 'header' ? req.deviceId : null);
+      // Session-bound browser spots are reserved even if scoped access is later disabled.
+      if ([req.deviceId, spotDeviceId].some(id => typeof id === 'string' && /^browser:[a-f0-9]{32}$/.test(id.trim()))) return res.sendStatus(403);
       res.json(await recordPlaybackProgress.execute({ ...req.body, deviceId: req.deviceId, spotDeviceId }));
   }));
 

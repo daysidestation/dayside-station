@@ -21,7 +21,8 @@ export class IMediaProgressMemory {
    * @param {string} namespaceId - Opaque progress partition identifier
    * @returns {Promise<void>}
    */
-  async saveProgress(mediaProgress, namespaceId) {
+  // A heartbeat owns only its reported device spot. A stale heartbeat preserves every stored spot.
+  async saveProgress(mediaProgress, namespaceId, reportedDevice = undefined) {
     throw new Error('IMediaProgressMemory.saveProgress must be implemented');
   }
 

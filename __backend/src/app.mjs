@@ -47,7 +47,7 @@ import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/s
 import {createMediaPlayLedger} from "../../__app_modules/media/media/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/composition/jobs-runtime.mjs";
 import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
-import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
+import { mediaRequestDevice, createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
@@ -389,6 +389,7 @@ import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuth
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
+import { createMediaMutationRunner } from '#composition/access/householdDispatch.mjs';
 import { createHomeCommandRunner, createHomeProjection } from '#composition/access/homeAccess.mjs';
 import { roomAccess, stationIngress, sharedScreenRead, validateStationOrigin } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
@@ -925,6 +926,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', (req, res, next) => {
       if (!routes.enabledFor(req)) return next();
       const policy = playbackPolicy(req);
+      req.mediaRequestDevice = () => mediaRequestDevice(req);
+      req.runMediaMutation = createMediaMutationRunner(req, scopedAuthRuntime);
       req.authorizePlayback = (itemId, operation) => {
         const stationId = req.currentMediaStation && req.screen.id;
         const actor = stationId ? { stationId, householdId: req.householdId }

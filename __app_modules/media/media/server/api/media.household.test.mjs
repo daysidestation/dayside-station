@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createMediaRouter } from "./media.mjs";
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -36,6 +37,7 @@ function makeApp({ records = [], nowPlaying = [], playLedger = null, playReading
     ...(playReadingConfig ? { playReadingConfig } : {}),
   });
   const app = express();
+  app.use(mediaRequest());
   app.use(express.json());
   app.use('/api/v1/media', createMediaRouter({
     mediaQueueService: {},
@@ -153,6 +155,7 @@ describe('POST /media/household/watched', () => {
 describe('without the household memory wired', () => {
   it('answers 501', async () => {
     const app = express();
+    app.use(mediaRequest());
     app.use('/api/v1/media', createMediaRouter({ mediaQueueService: {}, mediaSurfaceConfig: { get: () => ({}) }, mediaQueueEvents: {}, createMediaQueue: (p) => p }));
     await request(app).get('/api/v1/media/household/recent').expect(501);
   });
@@ -215,6 +218,7 @@ describe('GET /media/household/history', () => {
 describe('POST /media/household/watched without the mark use case', () => {
   it('answers 501', async () => {
     const app = express();
+    app.use(mediaRequest());
     app.use(express.json());
     app.use('/api/v1/media', createMediaRouter({
       mediaQueueService: {}, mediaSurfaceConfig: { get: () => ({}) }, mediaQueueEvents: {}, createMediaQueue: (p) => p,

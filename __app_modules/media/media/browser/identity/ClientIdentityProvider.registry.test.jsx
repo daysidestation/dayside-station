@@ -20,6 +20,7 @@ function Probe() {
 
 function api(overrides = {}) {
   return {
+    selfScreen: vi.fn(async () => ({ id: 'browser:session-bound' })),
     announceScreen: vi.fn(async ({ id, name }) => ({ screen: { id, name, room: null } })),
     renameScreen: vi.fn(async (id, { name }) => ({ screen: { id, name, room: null }, routines: [] })),
     setScreenRoom: vi.fn(async (id, room) => ({ screen: { id, name: 'X', room } })),
@@ -37,7 +38,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     localStorage.setItem(STORAGE_KEYS.DISPLAY_NAME, 'Kitchen tab');
     const houseApi = api({ announceScreen: vi.fn(async ({ id }) => ({ screen: { id, name: 'Kitchen tablet', room: 'Kitchen' } })) });
     render(<ClientIdentityProvider api={houseApi}><Probe /></ClientIdentityProvider>);
-    expect(houseApi.announceScreen).toHaveBeenCalledWith(expect.objectContaining({ id: 'browser:aaaa1111-2222', name: 'Kitchen tab', playing: false }));
+    await waitFor(() => expect(houseApi.announceScreen).toHaveBeenCalledWith(expect.objectContaining({ id: 'browser:session-bound', name: 'Kitchen tab', playing: false })));
     await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('Kitchen tablet|Kitchen|'));
     // Persisted: the name survives a reload.
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.BROWSER_IDENTITY)).name).toBe('Kitchen tablet');
@@ -50,42 +51,25 @@ describe('ClientIdentityProvider and the screen registry', () => {
     expect(houseApi.announceScreen).not.toHaveBeenCalled();
     act(() => captured.markPlaying());
     await waitFor(() => expect(houseApi.announceScreen).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'browser:aaaa1111-2222', name: undefined, playing: true })));
+      expect.objectContaining({ id: 'browser:session-bound', name: undefined, playing: true })));
   });
 
-  it('sends the previous header token on announce until the registry has folded it', async () => {
-    const previousKey = 'media-app.previous-device-id';
-    const previousId = 'browser:0123456789abcdef';
-    const id = 'browser:aaaa1111-2222';
-    localStorage.setItem('ds_device_id', '0123456789abcdef');
-    localStorage.setItem(STORAGE_KEYS.DISPLAY_NAME, 'Kitchen tab');
+  it('never announces an old local header or previous registry id', async () => {
+    localStorage.setItem('media-app.previous-device-id', 'browser:old');
+    localStorage.setItem('ds_device_id', 'local-token');
+    localStorage.setItem(STORAGE_KEYS.DISPLAY_NAME, 'Kitchen');
     _resetDeviceIdForTests();
-    const first = Promise.withResolvers();
-    const retry = Promise.withResolvers();
-    const houseApi = api({ announceScreen: vi.fn()
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(retry.promise) });
-    const view = <ClientIdentityProvider api={houseApi}><Probe /></ClientIdentityProvider>;
-
-    const mounted = render(view);
-    expect(localStorage.getItem(previousKey)).toBe(previousId);
-    expect(houseApi.announceScreen).toHaveBeenNthCalledWith(1, expect.objectContaining({ id, previousId }));
-    await act(async () => { first.reject(new Error('Registry unavailable')); });
-    expect(localStorage.getItem(previousKey)).toBe(previousId);
-    mounted.unmount();
-
-    _resetDeviceIdForTests();
-    render(view);
-    expect(houseApi.announceScreen).toHaveBeenNthCalledWith(2, expect.objectContaining({ id, previousId }));
-    expect(localStorage.getItem(previousKey)).toBe(previousId);
-    await act(async () => { retry.resolve({ screen: { id, name: 'Kitchen tab' } }); });
-    expect(localStorage.getItem(previousKey)).toBeNull();
-    expect(houseApi.announceScreen).toHaveBeenCalledTimes(2);
-  });
-
-  it('makes every request name this browser by its registry id (X-Dayside-Device)', () => {
-    render(<ClientIdentityProvider api={api()}><Probe /></ClientIdentityProvider>);
-    expect(getDeviceId()).toBe('browser:aaaa1111-2222');
+    const registry = api();
+    render(<ClientIdentityProvider api={registry}><Probe /></ClientIdentityProvider>);
+    await waitFor(() => expect(registry.announceScreen).toHaveBeenCalledOnce());
+    expect(registry.announceScreen.mock.calls[0][0]).toEqual({
+      id: 'browser:session-bound', name: 'Kitchen', room: undefined, playing: false,
+    });
+    expect(getDeviceId()).toBe('browser:session-bound');
+    expect(localStorage.getItem('ds_device_id')).toBe('local-token');
+    registry.selfScreen.mockResolvedValue({ id: 'browser:second-session' });
+    await act(async () => { await captured.rename({ name: 'Den' }); });
+    expect(registry.renameScreen.mock.calls[0][0]).toBe('browser:second-session');
   });
 
   it('renames through the registry without clearing a room omitted from the edit', async () => {
@@ -98,7 +82,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('Old name|Den|'));
     let result;
     await act(async () => { result = await captured.rename({ name: 'Poo' }); });
-    expect(houseApi.renameScreen).toHaveBeenCalledWith('browser:aaaa1111-2222', { name: 'Poo', confirm: false, onCollision: undefined });
+    expect(houseApi.renameScreen).toHaveBeenCalledWith('browser:session-bound', { name: 'Poo', confirm: false, onCollision: undefined });
     expect(result.ok).toBe(true);
     expect(houseApi.setScreenRoom).not.toHaveBeenCalled();
     expect(screen.getByTestId('probe')).toHaveTextContent('Poo|Den|');
@@ -127,6 +111,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
       setScreenRoom: vi.fn(async (id, room) => ({ screen: { id, name: 'Kitchen tab', room } })),
     });
     render(<ClientIdentityProvider api={houseApi}><Probe /></ClientIdentityProvider>);
+    await waitFor(() => expect(houseApi.announceScreen).toHaveBeenCalledOnce());
     await act(async () => { await captured.rename({ name: 'Kitchen tab', room: 'Pantry' }); });
     await act(async () => finishAnnounce({ screen: { id: captured.deviceId, name: 'Kitchen tab', room: 'Kitchen' } }));
     expect(captured.registered?.room).toBe('Pantry');
@@ -137,7 +122,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     const renameScreen = vi.fn()
       .mockRejectedValueOnce(new HouseApiError('taken', { status: 409, code: 'NAME_TAKEN', details: { heldBy: 'fleet:livingroom-tv', suggestion: 'Den TV (2)' } }))
       .mockRejectedValueOnce(new HouseApiError('routines', { status: 409, code: 'ROUTINES_TARGET', details: { routines: [{ id: 'automation:a', name: 'Morning' }] } }))
-      .mockResolvedValueOnce({ screen: { id: 'browser:aaaa1111-2222', name: 'Den TV' }, routines: [{ id: 'automation:a', name: 'Morning' }] });
+      .mockResolvedValueOnce({ screen: { id: 'browser:session-bound', name: 'Den TV' }, routines: [{ id: 'automation:a', name: 'Morning' }] });
     render(<ClientIdentityProvider api={api({ renameScreen })}><Probe /></ClientIdentityProvider>);
     let first; let second; let third;
     await act(async () => { first = await captured.rename({ name: 'Den TV' }); });
@@ -145,7 +130,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     await act(async () => { second = await captured.rename({ name: 'Den TV' }); });
     expect(second).toMatchObject({ ok: false, code: 'ROUTINES_TARGET', routines: [{ name: 'Morning' }] });
     await act(async () => { third = await captured.rename({ name: 'Den TV', confirm: true }); });
-    expect(renameScreen).toHaveBeenLastCalledWith('browser:aaaa1111-2222', { name: 'Den TV', confirm: true, onCollision: undefined });
+    expect(renameScreen).toHaveBeenLastCalledWith('browser:session-bound', { name: 'Den TV', confirm: true, onCollision: undefined });
     expect(third.ok).toBe(true);
   });
 

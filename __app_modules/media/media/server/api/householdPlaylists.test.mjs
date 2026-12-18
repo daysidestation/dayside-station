@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createHouseholdPlaylistsRouter } from './householdPlaylists.mjs';
 import { ListManagementService } from '../../../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs';
@@ -26,6 +27,7 @@ function makeApp() {
   const store = memoryStore();
   const service = new ListManagementService({ listStore: store, logger: { info: vi.fn() } });
   const app = express();
+  app.use(mediaRequest());
   app.use(express.json());
   app.use('/api/v1/media', createHouseholdPlaylistsRouter({ listManagementService: service, logger: { info: vi.fn() } }));
   return { app, store };

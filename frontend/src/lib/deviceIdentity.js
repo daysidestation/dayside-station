@@ -9,12 +9,8 @@
  * in a backend line said which client it was about.
  *
  * This mints a stable per-browser id and `lib/api.mjs` sends it as
- * `X-Dayside-Device`. (The Media app later replaces the minted token with its
- * own clientId through `adoptBrowserDeviceId`, so the registry, house view and
- * request header all name this browser the same way; a fleet screen is never
- * replaced.) There was no existing device id to reuse: the fleet name
- * (`wsConfig.guardrails.device`) only exists inside a rendered screen, and
- * `window.__DAYSIDE_DEVICE_ID` is read in one place and set in none.
+ * `X-Dayside-Device`. While Media is mounted, a verified browser session can
+ * supply the registry id for its requests without persisting that id.
  *
  * The value carries its own provenance as a prefix, because the three cases
  * mean different things to a reader:
@@ -58,6 +54,7 @@ export function getDeviceId() {
   const fleetName = typeof window !== 'undefined' ? window.__DAYSIDE_DEVICE_ID : null;
   if (typeof fleetName === 'string' && fleetName) return `fleet:${fleetName}`;
 
+  if (sessionDeviceId) return sessionDeviceId;
   if (inMemoryId) return inMemoryId;
 
   try {
@@ -78,15 +75,18 @@ export function getDeviceId() {
   }
 }
 
+let sessionDeviceId = null;
+
+export function bindSessionDeviceId(id) {
+  sessionDeviceId = id;
+  return () => { if (sessionDeviceId === id) sessionDeviceId = null; };
+}
+
 /**
  * Make an app-held browser identity the id this browser reports.
  *
- * The Media app gives each browser a stable `clientId` that the household
- * screen registry, playback broadcasts and remote control all know it by
- * (`browser:<clientId>`). The backend reads "which screen asked" from this
- * header (a load's origin, `POST /media/screens/announce`, suggestions), so the
- * two must be one id or "Started by" can't name the device a person used.
- * A named fleet screen keeps its `fleet:` id (nothing is adopted).
+ * Fleet screens keep their configured identifier. Session-bound Media registry
+ * requests use bindSessionDeviceId instead of persisting a registry id.
  *
  * @param {string} token - the browser's clientId
  * @returns {string|null} the previous `browser:<token>` id when it changed, else null

@@ -11,6 +11,7 @@ import {
   getStats
 } from '#system/utils/FileIO.mjs';
 import { IMediaProgressMemory } from "../../application/ports/IMediaProgressMemory.mjs";
+import { retireLegacySpot, seedLegacySpot } from "../../domain/services/mediaSpots.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { validateCanonicalSchema, LEGACY_TO_CANONICAL } from "./mediaProgressSchema.mjs";
 
@@ -176,7 +177,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * @param {string} storagePath
    * @returns {Promise<void>}
    */
-  async saveProgress(state, storagePath) {
+  async saveProgress(state, storagePath, reportedDevice = undefined) {
     const data = this._readFile(storagePath);
     // Keep YAML's canonical record mapping at its persistence boundary.
     const { contentId, ...rest } = dehydrateMediaProgress(state);
@@ -201,6 +202,15 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     // them; carry the stored map over so those writes never erase a screen's
     // spot.
     const previous = data[contentId];
+    // Each heartbeat owns one spot. Another screen may have reported since the initial lookup.
+    if (typeof reportedDevice === 'string') {
+      const latest = seedLegacySpot(previous);
+      latest[reportedDevice] = rest.spots[reportedDevice];
+      rest.spots = retireLegacySpot(latest, rest.playhead);
+    } else if (reportedDevice === null && previous) {
+      rest.spots = previous.spots;
+      rest.lastDevice = previous.lastDevice;
+    }
     if (rest.spots === undefined && previous?.spots !== undefined) rest.spots = previous.spots;
     if (state.lastDevice === undefined && previous?.lastDevice) rest.lastDevice = previous.lastDevice;
     // Listened time is owned by play/log; any other writer (a mark, a skip) keeps it.

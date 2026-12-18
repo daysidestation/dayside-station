@@ -40,6 +40,15 @@ describe('POST /play/log spot device', () => {
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ spotDeviceId: 'fleet:office-tv' }));
   });
 
+  it('refuses session-bound spots and personal records without a verified session', async () => {
+    const { app, execute } = makeApp();
+    const id = 'browser:' + 'a'.repeat(32);
+    await request(app).post('/api/v1/play/log').set('X-Dayside-Device', id).send(body).expect(403);
+    await request(app).post('/api/v1/play/log').send({ ...body, deviceId: id }).expect(403);
+    await request(app).post('/api/v1/play/log').send({ ...body, userId: 'other' }).expect(403);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('never keys a spot by User-Agent', async () => {
     const { app, execute } = makeApp();
     await request(app).post('/api/v1/play/log').set('User-Agent', 'Mozilla/5.0 (X11)').send(body).expect(200);

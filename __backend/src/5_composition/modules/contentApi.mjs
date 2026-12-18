@@ -138,7 +138,7 @@ export function createApiRouters(config) {
       }),
       localContent: createLocalContentRouter({ localContentService: legacyLocalContentService }),
       text: textRouter,
-      play: createPlayRouter({ recordPlaybackProgress, playbackReadService, logger }),
+      play: createPlayRouter({ recordPlaybackProgress, playbackReadService, mediaOwner: configService.getDefaultHouseholdId?.() ?? null, logger }),
       // POST /playback/outcomes: what the client quality ladder learned (risk memory).
       ...(playbackRiskMemory?.outcomesRouter ? { playback: playbackRiskMemory.outcomesRouter } : {}),
       // GET /playback-settings, POST /playback-settings/choice: the settings context layer.

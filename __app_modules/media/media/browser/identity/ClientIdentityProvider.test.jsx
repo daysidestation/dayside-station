@@ -32,7 +32,7 @@ describe('ClientIdentityProvider', () => {
       const view = render(tree);
       const id = useControlRegistration.mock.lastCall[0];
       expect(id).toBeTruthy();
-      expect(screen.getByText(/cid=/)).toHaveTextContent(`cid=${id};device=browser:${id};`);
+      expect(screen.getByText(/cid=/)).toHaveTextContent(`cid=${id};device=;`);
       view.rerender(<ClientIdentityProvider><Probe /></ClientIdentityProvider>);
       expect(useControlRegistration.mock.lastCall[0]).toBe(id);
     } finally {
@@ -74,7 +74,7 @@ describe('ClientIdentityProvider', () => {
   it('uses the persisted stable client id as the one routable control owner', () => {
     localStorage.setItem(STORAGE_KEYS.CLIENT_ID, 'profile-persisted');
     render(<ClientIdentityProvider><Probe /></ClientIdentityProvider>);
-    expect(screen.getByText(/device=browser:profile-persisted/)).toBeInTheDocument();
+    expect(screen.getByText(/device=;/)).toBeInTheDocument();
     expect(screen.getByText(/control=profile-persisted/)).toBeInTheDocument();
     expect(useControlRegistration).toHaveBeenCalledWith('profile-persisted');
   });

@@ -1,5 +1,4 @@
-// Announce: previous browser id folded in (spot continuity), and no ghost
-// registration for a browser nobody named that never played.
+// Announcements update only the reporting screen. Idle unnamed browsers stay unregistered.
 import { describe, it, expect, vi } from 'vitest';
 import { ScreenRegistryService } from "./ScreenRegistryService.mjs";
 
@@ -49,21 +48,26 @@ describe('ScreenRegistryService.announce', () => {
     expect(view.unnamed.map((s) => s.id)).toEqual(['browser:ghost']);
   });
 
-  it('folds the browser\'s previous id (and its spots) into the one it now uses', async () => {
-    const progress = progressStore([
-      { namespaceId: 'plex/1', progress: { contentId: 'plex:1', playhead: 50, spots: { 'browser:0123456789abcdef': { playhead: 50, lastPlayed: '2026-10-02 10:00:00' } }, lastDevice: 'browser:0123456789abcdef' } },
-    ]);
-    const store = memoryStore();
-    const service = build({ store, progress });
-    const screen = await service.announce({ id: 'browser:client-1', name: 'Kitchen tablet', previousId: 'browser:0123456789abcdef' });
-    expect(screen).toMatchObject({ id: 'browser:client-1', name: 'Kitchen tablet', aliases: ['browser:0123456789abcdef'] });
-    const rec = [...progress.data.values()][0].progress;
-    expect(rec.spots).toEqual({ 'browser:client-1': { playhead: 50, lastPlayed: '2026-10-02 10:00:00' } });
-    expect(rec.lastDevice).toBe('browser:client-1');
-    expect(await service.resolve('browser:0123456789abcdef')).toBe('browser:client-1');
-    // Announcing again with the same previous id is a no-op.
-    await service.announce({ id: 'browser:client-1', previousId: 'browser:0123456789abcdef' });
-    expect(Object.keys(store.state.aliases)).toEqual(['browser:0123456789abcdef']);
+  it('ignores a previous id and preserves its progress', async () => {
+    const progress = progressStore([{ namespaceId: 'plex/1', progress: {
+      contentId: 'plex:1', playhead: 50, lastDevice: 'browser:old', spots: { 'browser:old': { playhead: 50 } },
+    } }]);
+    const service = build({ progress });
+    const screen = await service.announce({ id: 'browser:current', name: 'Kitchen', previousId: 'browser:old' });
+    expect(screen.aliases).toEqual([]);
+    expect([...progress.data.values()][0].progress.spots).toEqual({ 'browser:old': { playhead: 50 } });
+    expect(await service.resolve('browser:old')).toBe('browser:old');
+  });
+
+  it('cannot announce, rename or change the room of another screen through an old merged id', async () => {
+    const store = memoryStore({ screens: { 'browser:live': { name: 'Studio' } }, aliases: { 'browser:former': { into: 'browser:live' } } });
+    const service = build({ store });
+    for (const edit of [
+      () => service.announce({ id: 'browser:former', playing: true }),
+      () => service.rename({ id: 'browser:former', self: true, name: 'Other' }),
+      () => service.setRoom({ id: 'browser:former', self: true, room: 'Other' }),
+    ]) await expect(edit()).rejects.toMatchObject({ code: 'FOREIGN_SCREEN' });
+    expect(store.state.screens).toEqual({ 'browser:live': { name: 'Studio' } });
   });
 
   it('never folds away a named screen another device is known by', async () => {

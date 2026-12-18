@@ -49,6 +49,7 @@
  *                                     Reads the nightly file only; {builtAt, occasions}
  */
 import express from 'express';
+import { requireMediaHousehold, mediaMutation } from './mediaAccess.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
 // A screen id as the ledger and the screen registry write it (mediaHouse.mjs has the same).
@@ -94,13 +95,16 @@ export function createMediaRouter(config) {
 
   const router = express.Router();
 
+  router.use(requireMediaHousehold);
   router.use(async (req, res, next) => {
+    // The ledger and progress files in this runtime belong to its configured media owner.
+    if (config.mediaOwner !== undefined && (!config.mediaOwner || req.householdId !== config.mediaOwner)) return res.sendStatus(403);
     if (!req.authorizePlayback) return next();
     res.set('Cache-Control', 'private, no-store');
     const queue = /^\/queue(?:\/|$)/i.test(req.path);
     const operation = queue ? 'queue' : ['GET', 'HEAD'].includes(req.method) ? 'history' : 'progress';
     const grant = await req.authorizePlayback(req.path, operation);
-    if (!grant.ok || (req.query.household && req.query.household !== grant.ownerId)) return res.sendStatus(403);
+    if (!grant.ok || !grant.ownerId || grant.ownerId !== req.householdId) return res.sendStatus(403);
     req.playbackOwner = grant.ownerId;
     if (queue) {
       // A write to the shared queue casts to the household regardless of
@@ -116,15 +120,6 @@ export function createMediaRouter(config) {
   });
 
   // ── Internal helpers ───────────────────────────────────────────
-
-  /**
-   * Extract household ID from query params (optional).
-   * @param {express.Request} req
-   * @returns {string|undefined}
-   */
-  function resolveHid(req) {
-    return req.playbackOwner || req.query.household || undefined;
-  }
 
   /**
    * Broadcast a queue mutation to all connected clients.
@@ -153,7 +148,7 @@ export function createMediaRouter(config) {
   // ── 0. GET /config ────────────────────────────────────────────
 
   router.get('/config', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     // The media config retirement SWAPS what the key `media` means: today it is
     // the SURFACE (browse/searchScopes, at media/config.yml) and `media-app` is
     // the DOMAIN (plex.host, at config/media-app.yml); after the data move the
@@ -169,7 +164,7 @@ export function createMediaRouter(config) {
   // ── 1. GET /queue ──────────────────────────────────────────────
 
   router.get('/queue', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const queue = await mediaQueueService.load(hid);
     await req.checkQueue?.(queue);
     res.json(serializeMediaQueue(queue));
@@ -178,7 +173,7 @@ export function createMediaRouter(config) {
   // ── 2. PUT /queue ──────────────────────────────────────────────
 
   router.put('/queue', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { items, position, shuffle, repeat, volume, mutationId } = req.body;
     const queue = createMediaQueue({ items, position, shuffle, repeat, volume });
     await mediaQueueService.replace(queue, hid, ...queueGuard(req));
@@ -189,7 +184,7 @@ export function createMediaRouter(config) {
   // ── 3. POST /queue/items ───────────────────────────────────────
 
   router.post('/queue/items', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { items, placement, mutationId } = req.body;
 
     if (!Array.isArray(items)) {
@@ -206,7 +201,7 @@ export function createMediaRouter(config) {
   // ── 4. DELETE /queue/items/:queueId ────────────────────────────
 
   router.delete('/queue/items/:queueId', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { queueId } = req.params;
     const mutationId = req.body?.mutationId || req.query.mutationId;
     const queue = await mediaQueueService.removeItem(queueId, hid, ...queueGuard(req));
@@ -217,7 +212,7 @@ export function createMediaRouter(config) {
   // ── 5. PATCH /queue/items/reorder ──────────────────────────────
 
   router.patch('/queue/items/reorder', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { queueId, toIndex, mutationId } = req.body;
     const queue = await mediaQueueService.reorder(queueId, toIndex, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
@@ -229,7 +224,7 @@ export function createMediaRouter(config) {
   // Use this instead of PATCH /queue/position for end-of-track and manual skip.
 
   router.post('/queue/advance', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { step = 1, auto = false, mutationId } = req.body;
 
     if (!isInt(step)) {
@@ -246,7 +241,7 @@ export function createMediaRouter(config) {
   // For next/prev/auto-advance use POST /queue/advance.
 
   router.patch('/queue/position', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { position, mutationId } = req.body;
 
     if (!isNonNegativeInt(position)) {
@@ -261,7 +256,7 @@ export function createMediaRouter(config) {
   // ── 7. PATCH /queue/state ──────────────────────────────────────
 
   router.patch('/queue/state', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const { shuffle, repeat, volume, mutationId } = req.body;
 
     // Only include defined fields in the state object
@@ -278,7 +273,7 @@ export function createMediaRouter(config) {
   // ── 8. DELETE /queue ───────────────────────────────────────────
 
   router.delete('/queue', asyncHandler(async (req, res) => {
-    const hid = resolveHid(req);
+    const hid = req.householdId;
     const mutationId = req.body?.mutationId || req.query.mutationId;
     const queue = await mediaQueueService.clear(hid, ...queueGuard(req));
     broadcast(queue, mutationId);
@@ -288,6 +283,8 @@ export function createMediaRouter(config) {
   // ── Household media memory ─────────────────────────────────────
   // Ids travel in the body or query, never the path: content ids carry ':'
   // and often '/' (files:clips/pullup).
+
+  const manageHousehold = mediaMutation('media.household.manage', 'household');
 
   function requireHouseholdMemory(res) {
     if (householdMediaMemory) return true;
@@ -312,12 +309,12 @@ export function createMediaRouter(config) {
     const header = String(req.get('X-Dayside-Device') ?? '').trim();
     const deviceId = named('deviceId') ?? (CARRY_ON_SCREEN_ID.test(header) ? header : null);
     res.vary('X-Dayside-Device');
-    res.json(await occasions.list({ householdId: resolveHid(req), deviceId, target: named('target') }));
+    res.json(await occasions.list({ householdId: req.householdId, deviceId, target: named('target') }));
   }));
 
   router.get('/household/recent', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    res.json(await householdMediaMemory.recent({ householdId: resolveHid(req), limit: req.query.limit }));
+    res.json(await householdMediaMemory.recent({ householdId: req.householdId, limit: req.query.limit }));
   }));
 
   router.get('/household/carry-on', asyncHandler(async (req, res) => {
@@ -334,7 +331,7 @@ export function createMediaRouter(config) {
     const deviceId = named ?? (CARRY_ON_SCREEN_ID.test(header) ? header : null);
     // The answer depends on the asking screen's header, so a cache must key on it.
     res.vary('X-Dayside-Device');
-    res.json(await householdMediaMemory.carryOn({ householdId: resolveHid(req), limit: req.query.limit, deviceId }));
+    res.json(await householdMediaMemory.carryOn({ householdId: req.householdId, limit: req.query.limit, deviceId }));
   }));
 
   router.get('/household/continue', asyncHandler(async (req, res) => {
@@ -343,15 +340,15 @@ export function createMediaRouter(config) {
     const header = String(req.get('X-Dayside-Device') ?? '').trim();
     const deviceId = CARRY_ON_SCREEN_ID.test(header) ? header : null;
     res.vary('X-Dayside-Device');
-    res.json(await householdMediaMemory.continueListening({ householdId: resolveHid(req), limit: req.query.limit, deviceId }));
+    res.json(await householdMediaMemory.continueListening({ householdId: req.householdId, limit: req.query.limit, deviceId }));
   }));
 
   router.get('/household/continue/review', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    res.json(await householdMediaMemory.continueReview({ householdId: resolveHid(req) }));
+    res.json(await householdMediaMemory.continueReview({ householdId: req.householdId }));
   }));
 
-  router.post('/household/continue/review', asyncHandler(async (req, res) => {
+  router.post('/household/continue/review', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const { decision, all } = req.body || {};
     if (decision !== 'keep' && decision !== 'clear') return res.status(400).json({ error: 'decision must be keep or clear' });
@@ -359,15 +356,15 @@ export function createMediaRouter(config) {
     if (all !== true && !contentId) return res.status(400).json({ error: 'contentId (or all: true) is required' });
     if (all === true && decision !== 'clear') return res.status(400).json({ error: 'all applies to clear only' });
     const result = await householdMediaMemory.decideContinueReview({
-      householdId: resolveHid(req), contentId, all: all === true, decision,
+      householdId: req.householdId, contentId, all: all === true, decision,
     });
-    logger.info?.('media.continue.review', { decision, all: all === true, count: result.decided.length, householdId: resolveHid(req) ?? null });
+    logger.info?.('media.continue.review', { decision, all: all === true, count: result.decided.length, householdId: req.householdId ?? null });
     res.json(result);
   }));
 
   router.get('/household/history', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    res.json(await householdMediaMemory.history({ householdId: resolveHid(req), days: req.query.days, limit: req.query.limit }));
+    res.json(await householdMediaMemory.history({ householdId: req.householdId, days: req.query.days, limit: req.query.limit }));
   }));
 
   router.get('/household/plays', asyncHandler(async (req, res) => {
@@ -379,6 +376,7 @@ export function createMediaRouter(config) {
       }
     }
     res.json(await householdMediaMemory.plays({
+      householdId: req.householdId,
       deviceId: typeof deviceId === 'string' && deviceId ? deviceId : null,
       from: from || null,
       to: to || null,
@@ -389,66 +387,66 @@ export function createMediaRouter(config) {
   router.get('/household/favourites', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const device = typeof req.query.deviceId === 'string' && req.query.deviceId ? req.query.deviceId : null;
-    res.json(await householdMediaMemory.listFavourites(resolveHid(req), { device }));
+    res.json(await householdMediaMemory.listFavourites(req.householdId, { device }));
   }));
 
-  router.post('/household/favourites', asyncHandler(async (req, res) => {
+  router.post('/household/favourites', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const id = idFrom(req);
     if (!id) return res.status(400).json({ error: 'id is required' });
     const { kind, title, thumbnail, type, deviceId } = req.body || {};
-    res.json(await householdMediaMemory.addFavourite(resolveHid(req), { id, kind, title, thumbnail, type, device: deviceId }));
+    res.json(await householdMediaMemory.addFavourite(req.householdId, { id, kind, title, thumbnail, type, device: deviceId }));
   }));
 
-  router.delete('/household/favourites', asyncHandler(async (req, res) => {
+  router.delete('/household/favourites', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const id = idFrom(req);
     if (!id) return res.status(400).json({ error: 'id is required' });
     const deviceId = req.body?.deviceId ?? req.query.deviceId;
-    res.json(await householdMediaMemory.removeFavourite(resolveHid(req), id, typeof deviceId === 'string' && deviceId ? deviceId : null));
+    res.json(await householdMediaMemory.removeFavourite(req.householdId, id, typeof deviceId === 'string' && deviceId ? deviceId : null));
   }));
 
   router.get('/household/removed', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    res.json(await householdMediaMemory.listRemoved(resolveHid(req)));
+    res.json(await householdMediaMemory.listRemoved(req.householdId));
   }));
 
-  router.post('/household/removed', asyncHandler(async (req, res) => {
+  router.post('/household/removed', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const id = idFrom(req);
     if (!id) return res.status(400).json({ error: 'id is required' });
-    res.json(await householdMediaMemory.removeFromList(resolveHid(req), id));
+    res.json(await householdMediaMemory.removeFromList(req.householdId, id));
   }));
 
-  router.delete('/household/removed', asyncHandler(async (req, res) => {
+  router.delete('/household/removed', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const id = idFrom(req);
     if (!id) return res.status(400).json({ error: 'id is required' });
-    res.json(await householdMediaMemory.restoreToList(resolveHid(req), id));
+    res.json(await householdMediaMemory.restoreToList(req.householdId, id));
   }));
 
   // Continue listening's hide (the phone, lookup spec §10). One truth with the web's
   // "Remove": the household's removed list, so carry-on and recent leave the item out on
   // every device until it is played again after the hide.
-  router.post('/household/continue/hide', asyncHandler(async (req, res) => {
+  router.post('/household/continue/hide', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const contentId = idFrom(req, 'contentId');
     if (!contentId) return res.status(400).json({ error: 'contentId is required' });
-    const { removedAt } = await householdMediaMemory.removeFromList(resolveHid(req), contentId);
-    logger.info?.('media.continue.hide', { contentId, householdId: resolveHid(req) ?? null });
+    const { removedAt } = await householdMediaMemory.removeFromList(req.householdId, contentId);
+    logger.info?.('media.continue.hide', { contentId, householdId: req.householdId ?? null });
     res.json({ contentId, hiddenAt: removedAt });
   }));
 
-  router.delete('/household/continue/hide/:contentId', asyncHandler(async (req, res) => {
+  router.delete('/household/continue/hide/:contentId', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const contentId = String(req.params.contentId || '').trim();
     if (!contentId) return res.status(400).json({ error: 'contentId is required' });
-    const { restored } = await householdMediaMemory.restoreToList(resolveHid(req), contentId);
-    logger.info?.('media.continue.unhide', { contentId, restored, householdId: resolveHid(req) ?? null });
+    const { restored } = await householdMediaMemory.restoreToList(req.householdId, contentId);
+    logger.info?.('media.continue.unhide', { contentId, restored, householdId: req.householdId ?? null });
     res.json({ contentId, restored });
   }));
 
-  router.post('/household/watched', asyncHandler(async (req, res) => {
+  router.post('/household/watched', manageHousehold, asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     const contentId = idFrom(req, 'contentId');
     const { watched } = req.body || {};

@@ -8,7 +8,6 @@ import { ScreenRegistryService } from "../application/ScreenRegistryService.mjs"
 import { ScreenSignalsReader } from "../application/ScreenSignalsReader.mjs";
 import { YamlScreenRegistryDatastore } from "../adapters/persistence/YamlScreenRegistryDatastore.mjs";
 import { ConfigMediaScreenCatalog } from '#adapters/devices/ConfigMediaScreenCatalog.mjs';
-import { EventBusScreenPresence } from '#adapters/eventbus/EventBusScreenPresence.mjs';
 import { EventBusBrowserPlayback } from '#adapters/eventbus/EventBusBrowserPlayback.mjs';
 import { BrowserPlaybackTracker } from "../application/BrowserPlaybackTracker.mjs";
 import { RoutineCatalogService } from "../application/RoutineCatalogService.mjs";
@@ -93,14 +92,6 @@ export function createMediaHouseModule({
     progress: progressMemory,
     logger: log('media-screens'),
   });
-
-  if (eventBus?.onClientMessage) {
-    new EventBusScreenPresence({
-      eventBus,
-      onSeen: ({ id, name, room, playing }) => screenRegistry.announce({ id, name, room, playing }),
-      logger: log('media-screens'),
-    }).attach();
-  }
 
   // What each browser tab says it is playing and who started it (started-by).
   const browserPlayback = new BrowserPlaybackTracker();

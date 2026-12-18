@@ -3,11 +3,13 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createMediaRouter } from './media.mjs';
 
 function makeApp(occasions) {
   const app = express();
+  app.use(mediaRequest());
   app.use('/api/v1/media', createMediaRouter({
     mediaQueueService: {}, mediaSurfaceConfig: {}, contentIdResolver: null, mediaQueueEvents: { changed: () => {} },
     createMediaQueue: (p) => p, occasions, logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -22,7 +24,7 @@ describe('GET /occasions', () => {
     const res = await request(app).get('/api/v1/media/occasions?target=fleet:living-tv').set('X-Dayside-Device', 'browser:abc');
     expect(res.status).toBe(200);
     expect(res.body.occasions).toEqual([{ id: 'agenda:evening' }]);
-    expect(occasions.list).toHaveBeenCalledWith({ householdId: undefined, deviceId: 'browser:abc', target: 'fleet:living-tv' });
+    expect(occasions.list).toHaveBeenCalledWith({ householdId: 'home', deviceId: 'browser:abc', target: 'fleet:living-tv' });
   });
 
   it('refuses an id that is not a screen id', async () => {

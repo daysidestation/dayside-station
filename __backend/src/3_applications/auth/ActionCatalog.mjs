@@ -101,6 +101,10 @@ export function createFoundationActionCatalog() {
     ...['camera', 'home', 'screens', 'piano'].flatMap(domain => ['read', 'control'].map(operation => ({
       id: domain + '.' + operation, scope: 'household', ...browser,
     }))),
+    { id: 'media.screen.edit', scope: 'household', ...browser },
+    ...['media.screen.manage', 'media.catalog.import', 'media.household.manage'].map(id => ({
+      id, scope: 'household', authority: 'admin', ...browser,
+    })),
     { id: 'home.entity.read', scope: 'household', ...browser },
     { id: 'home.notify', scope: 'household', ...browser },
     { id: 'home.scene.activate', scope: 'household', ...browser },

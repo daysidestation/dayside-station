@@ -629,10 +629,11 @@ The service is `__app_modules/media/media/server/application/HouseholdMediaMemor
 List rules live in `__app_modules/media/media/server/domain/householdMediaList.mjs`.
 Spot rules live in `__capabilities/playback/server/domain/services/mediaSpots.mjs`.
 
-All routes take the optional `?household=<id>` used by the rest of
-`/api/v1/media`. Content ids travel in the **body or query, never the path**
+All routes use the household resolved from the request. A conflicting household selector receives **403**. Household list, review, watched and playlist mutations require live household administrator authority. Content ids travel in the **body or query, never the path**
 (they contain `:` and often `/`). Without the service wired, every route
 answers **501**.
+
+Signed-in browser playback updates the household playhead and its session-bound screen spot. A new browser session receives a new spot. The household ledger has no cross-session personal resume field. An explicit personal course-progress request can update only the signed-in member’s course record.
 
 **Ephemeral items are never remembered.** A legacy shared or pasted external video id
 (`share:<job>`, `share:pl-<id>:<i>`; `isEphemeralContentId` in
@@ -654,7 +655,7 @@ under the video's own id (`youtube:<id>`), which is recorded like any play of th
 | Continue review decisions | `POST /household/continue/review` | `media/continue-review.yml` (`items: {<id>: {decision: keep\|clear, decidedAt}}`) |
 | What is on a screen now | `device-state:<id>` broadcasts | in memory (`DeviceLivenessService`) |
 
-**Screen identity.** `play/log` keys a spot by an explicit body `deviceId`,
+**Screen identity.** Scoped `play/log` derives the spot from the authenticated browser session. A supplied body device id must match. The personal course reader accepts the signed-in membership’s storage key or the guest view. For older unscoped screens, `play/log` keys a legacy spot by an explicit body `deviceId`,
 else the `X-Dayside-Device` header when the client sent it (every
 `DaysideAPI` call does: `fleet:<devices.yml key>` on a rendered screen,
 `browser:<token>` elsewhere). The prefix is required (no bare names), and a
@@ -1314,15 +1315,14 @@ unique household-wide (RQ-HOUSE-06, RQ-HOUSE-08, RQ-AUTO-02). Router:
 `__backend/src/4_api/v1/routers/mediaHouse.mjs` (mounted on the media router);
 service: `__backend/src/3_applications/media/ScreenRegistryService.mjs`; rules:
 `__backend/src/2_domains/media/screenRegistry.mjs`. Every route in §2.5–2.9
-takes the optional `?household=<id>` (**404** `HOUSEHOLD_NOT_FOUND` when it
-names no household) and answers **501** when its service is not wired.
+uses the resolved household. Conflicting household selectors receive **403**. Screen owners can edit their own session-bound screen. An adult household owner or administrator can manage screens, import the routine catalog and change household media lists. An unavailable service answers **501**.
 
 **Screen ids** are stable; routines and the ledger use them, never names.
 
 | Id | Screen | Source of name/room |
 |---|---|---|
 | `fleet:<devices.yml key>` | a configured TV, kiosk, tablet or speaker — devices with `content_control`, a `fleet` lane, a `plex` client or a playback type | `devices.yml` `name` / `location` (read-only; optional `short_name` for chips, e.g. `name: Piano Tablet`, `short_name: Piano`); an app rename or room change is an **override stored in the registry**, never a `devices.yml` write |
-| `browser:<clientId>` | a browser running the app | registered the first time it announces itself (or publishes `playback_state`); the registry name is then authoritative |
+| `browser:<session digest>` | a signed-in browser | assigned by the server to the household, account and session; a named or playing browser can register it |
 | `screen:<slug>` | a screen added by hand | the registry |
 
 Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
@@ -1395,7 +1395,8 @@ null when unknown (browsers, or no heartbeat since the backend started).
 |---|---|---|
 | `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`) and `lastPlayed`; `notSeenLately` = silent > **30 days** *(default)* and not online |
 | `POST /screens` | `{ name, room? }` | **201** `{ screen }` (`screen:<slug>`) |
-| `POST /screens/announce` | `{ id?, name?, room?, playing?, previousId? }` — `id` defaults to `X-Dayside-Device`. A browser nobody named that has not played is **not registered** (`screen: null`); a made-up "Browser 1a2b3c4d" name is ignored. `playing: true` registers it (the playback relay sets it). `previousId` (the browser's old header token) is folded into `id` like a confirmed merge, spots included; a repeat is a no-op, and an id another *named* screen holds is never folded | `{ screen }` |
+| `GET /screens/self` | resolves the current request’s verified registry id | `{ id }` |
+| `POST /screens/announce` | `{ id?, name?, room?, playing? }`. Body and device header must match the verified screen. A supplied `previousId` receives **403**. An idle, unnamed browser returns `screen: null`. | `{ screen }` |
 | `GET /screens/rooms/adjacency` | — | `{ roomAdjacency: { "<room>": ["<neighbouring room>", …] } }` |
 | `PUT /screens/rooms/adjacency` | `{ room, neighbours: [room] }` — replaces that room's neighbours (`[]` clears them); the link is mutual. **400** `INVALID_ROOM` | `{ roomAdjacency }` |
 | `GET /screens/:id` | — | `{ screen, routines }` (**404** unknown) |
@@ -1434,10 +1435,7 @@ error; `DaysideAPI` truncates bodies). `house/useScreenRegistry.js` holds the
 list (read on mount, on tab focus, every 2 min, after every change made here,
 and when a browser's live heartbeat name differs from it) inside
 `FleetProvider`, whose rows take the registry `name`, `room` and `wasName`.
-`ClientIdentityProvider` announces `browser:<clientId>` on start and adopts the
-answer; `adoptBrowserDeviceId` (`lib/deviceIdentity.js`) makes that same id the
-`X-Dayside-Device` header of every request, so the server's announce default,
-load origin and suggestions all name the screen the registry knows. Renames
+`ClientIdentityProvider` requests `GET /screens/self` before announcing or renaming its screen. Its local client ID addresses external controls. A registry announcement uses the server-issued id in both the body and device header. Renames
 send `PATCH` and hand `NAME_TAKEN` / `ROUTINES_TARGET` back to the dialog
 (resend with the suggestion, or `confirm: true`). Screen admin
 (`house/useScreenAdmin.js`) sends merges with `confirm: true` only after the
@@ -1945,9 +1943,7 @@ How the Media frontend consumes §2.4–2.9 (`frontend/src/modules/Media/househo
   otherwise the row and its ⋯ verbs only. A screen that is another app's (`appScreen`) or whose
   started-by `surface` is `piano`, `fitness` or `school` is named as that activity ("Piano lesson",
   "Workout", "School lesson") with no controls. A screen a start is still on its way to reads
-  "Starting on <screen>…" (`useStartingOn().startingList`, the dispatch records) until it reports. Browsers are keyed in fleet by `browser:<clientId>` while their requests (and
-  so `nowOn`) carried the separate `ds_device_id` token until the app adopts its clientId as the
-  request id; such a card shows no steering verbs rather than ones that cannot work.
+  "Starting on <screen>…" (`useStartingOn().startingList`, the dispatch records) until it reports. Browser control channels use the local client id. Registered browser screens use the server-issued session id. A card without a matching live control owner omits steering verbs.
 - **Move here** (one at a time per screen) adopts the fleet `device-state` snapshot of that screen through
   `lifecycle.adoptSnapshot` and waits up to 20 s for native playback from that local visit and queue entry.
   That evidence includes the rendered position for seekable media. `movePlayback.executeMove` checks

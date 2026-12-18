@@ -5,7 +5,7 @@
 // Naming part 2 (RQ-HOUSE-06): the household screen registry (tech doc §2.5)
 // is the authority for this browser's name. On start the browser announces
 // itself (`POST /screens/announce`) and adopts the name/room the registry
-// holds; a rename goes through `PATCH /screens/browser:<clientId>`, so a
+// holds; a rename goes through `PATCH /screens/<session-bound id>`, so a
 // taken name (409 NAME_TAKEN, with a free suggestion) and a screen routines
 // use (409 ROUTINES_TARGET, resend with confirm) come back to the person.
 // With the registry unreachable the rename stays local and unique among the
@@ -14,18 +14,13 @@ import React, { createContext, useCallback, useEffect, useMemo, useRef, useState
 import { useControlRegistration } from "../externalControl/useControlRegistration.js";
 import { browserIdentityStorage, createBrowserIdentity, persistBrowserIdentity, renameBrowserIdentity, isPlaceholderName } from "./browserIdentity.js";
 import { houseApi as defaultHouseApi } from "../house/houseApi.js";
+import { bindSessionDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import houseLog from "../house/houseLog.js";
-import { adoptBrowserDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
-
 export const ClientIdentityContext = createContext(null);
 
 // RQ-RELY-12: set once the first-use moment has been answered (named or
 // skipped) on this device.
 export const FIRST_USE_KEY = 'media-app.first-use-done';
-// The header token this browser used before it adopted its clientId: sent on
-// announce until the registry has folded it (its spots follow the new id).
-export const PREVIOUS_ID_KEY = 'media-app.previous-device-id';
-
 function uuidV4() {
   try {
     if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -55,15 +50,15 @@ function adopt(current, screen) {
 }
 
 export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
-  const [identity, setIdentity] = useState(() => {
-    const created = createBrowserIdentity({ randomUuid: uuidV4 });
-    // One id per browser: every request now names this browser the way the
-    // screen registry and the house view do (set before any child effect
-    // issues a request).
-    const previous = adoptBrowserDeviceId(created.clientId);
-    if (previous) { try { browserIdentityStorage()?.setItem(PREVIOUS_ID_KEY, previous); } catch { /* storage refused */ } }
-    return created;
-  });
+  const [identity, setIdentity] = useState(() => createBrowserIdentity({ randomUuid: uuidV4 }));
+  const [deviceId, setDeviceId] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api.selfScreen().then(({ id }) => { if (active) setDeviceId(id); })
+      .catch(() => { if (active) setDeviceId(null); });
+    return () => { active = false; };
+  }, [api]);
+  useEffect(() => deviceId ? bindSessionDeviceId(deviceId) : undefined, [deviceId]);
   const [firstUse, setFirstUse] = useState(() => readFirstUse(identity));
   const [registered, setRegistered] = useState(null); // registry Screen for this browser
   const registration = useControlRegistration(identity.clientId);
@@ -79,15 +74,12 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
   const markPlaying = useCallback(() => setPlaying(true), []);
   const named = !isPlaceholderName(identity.name);
   useEffect(() => {
-    if (!named && !playing) return undefined;
+    if (!deviceId || (!named && !playing)) return undefined;
     let cancelled = false;
     const announcedBeforeEdit = editRevision.current;
-    const { deviceId, name, room } = identityRef.current;
-    let previousId = null;
-    try { previousId = browserIdentityStorage()?.getItem(PREVIOUS_ID_KEY) || null; } catch { /* storage refused */ }
-    api.announceScreen({ id: deviceId, name: isPlaceholderName(name) ? undefined : name, room, playing, previousId })
+    const { name, room } = identityRef.current;
+    api.announceScreen({ id: deviceId, name: isPlaceholderName(name) ? undefined : name, room, playing })
       .then((res) => {
-        if (previousId) { try { browserIdentityStorage()?.removeItem(PREVIOUS_ID_KEY); } catch { /* storage refused */ } }
         if (cancelled || announcedBeforeEdit !== editRevision.current || !res?.screen) return;
         houseLog.screenAnnounced({ deviceId, name: res.screen.name, adopted: res.screen.name !== name });
         setRegistered(res.screen);
@@ -97,7 +89,7 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
         if (!cancelled) houseLog.announceFailed({ deviceId, status: error?.status ?? null, code: error?.code ?? null, error: error?.message });
       });
     return () => { cancelled = true; };
-  }, [api, identity.deviceId, named, playing]);
+  }, [api, deviceId, named, playing]);
 
   /**
    * Rename this browser (and/or set its room). Resolves to
@@ -111,10 +103,13 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
     const nextRoom = typeof room === 'string' ? room.trim() : '';
     const nameChanged = !!nextName && nextName !== current.name;
     const roomChanged = room !== undefined && nextRoom !== (current.room ?? '');
-    const id = current.deviceId;
+    let id;
     let screen = null;
     let savedName;
     try {
+      ({ id } = await api.selfScreen());
+      if (!id) throw new Error('No verified browser screen');
+      setDeviceId(id);
       if (nameChanged) {
         const send = () => api.renameScreen(id, { name: nextName, confirm, onCollision });
         const res = await send().catch(async (error) => {
@@ -162,12 +157,13 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
   const completeFirstUse = useCallback((how) => {
     try { browserIdentityStorage()?.setItem(FIRST_USE_KEY, new Date().toISOString()); } catch { /* storage refused */ }
     setFirstUse(false);
-    if (how === 'skipped') houseLog.firstUseSkipped({ deviceId: identityRef.current.deviceId });
-    else houseLog.firstUseNamed({ deviceId: identityRef.current.deviceId, name: identityRef.current.name });
-  }, []);
+    if (how === 'skipped') houseLog.firstUseSkipped({ deviceId });
+    else houseLog.firstUseNamed({ deviceId, name: identityRef.current.name });
+  }, [deviceId]);
 
   const value = useMemo(() => ({
     ...identity,
+    deviceId,
     displayName: identity.name,
     controlClientId: identity.clientId,
     controlReady: registration.ready,
@@ -176,7 +172,7 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
     markPlaying,
     firstUse,
     completeFirstUse,
-  }), [identity, registration.ready, registered, rename, markPlaying, firstUse, completeFirstUse]);
+  }), [identity, deviceId, registration.ready, registered, rename, markPlaying, firstUse, completeFirstUse]);
 
   return (
     <ClientIdentityContext.Provider value={value}>

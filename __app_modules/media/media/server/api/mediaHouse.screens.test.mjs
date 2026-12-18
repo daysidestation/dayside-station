@@ -4,12 +4,13 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createMediaHouseRouter } from "./mediaHouse.mjs";
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { ScreenRegistryService } from "../application/ScreenRegistryService.mjs";
 
-function makeApp({ routines = [] } = {}) {
+function makeApp({ routines = [], deviceId = 'browser:a' } = {}) {
   let state = { screens: {}, aliases: {} };
   const screenRegistry = new ScreenRegistryService({
     store: { load: async () => structuredClone(state), save: async (s) => { state = structuredClone(s); } },
@@ -19,6 +20,7 @@ function makeApp({ routines = [] } = {}) {
     logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
   });
   const app = express();
+  app.use(mediaRequest({ deviceId }));
   app.use(express.json());
   app.use('/api/v1/media', createMediaHouseRouter({ screenRegistry, logger: { debug: vi.fn() } }));
   app.use(errorHandlerMiddleware({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
@@ -26,14 +28,14 @@ function makeApp({ routines = [] } = {}) {
 }
 
 describe('screens API', () => {
-  it('announce registers a browser (id from the X-Dayside-Device header); GET lists it beside the configured screens', async () => {
+  it('announce registers a browser (verified request id); GET lists it beside the configured screens', async () => {
     const app = makeApp();
     const announced = await request(app).post('/api/v1/media/screens/announce')
-      .set('X-Dayside-Device', 'browser:aaaa1111-2222').send({ name: 'Kitchen tablet', room: 'Kitchen' });
+      .set('X-Dayside-Device', 'browser:a').send({ name: 'Kitchen tablet', room: 'Kitchen' });
     expect(announced.status).toBe(200);
-    expect(announced.body.screen).toMatchObject({ id: 'browser:aaaa1111-2222', name: 'Kitchen tablet', room: 'Kitchen', kind: 'browser' });
+    expect(announced.body.screen).toMatchObject({ id: 'browser:a', name: 'Kitchen tablet', room: 'Kitchen', kind: 'browser' });
     const list = await request(app).get('/api/v1/media/screens');
-    expect(list.body.screens.map((s) => s.id)).toEqual(['browser:aaaa1111-2222', 'fleet:livingroom-tv']);
+    expect(list.body.screens.map((s) => s.id)).toEqual(['browser:a', 'fleet:livingroom-tv']);
     expect(list.body).toHaveProperty('notSeenLately');
     expect(list.body).toHaveProperty('retired');
   });
@@ -61,7 +63,7 @@ describe('screens API', () => {
   });
 
   it('room only, add, merge, retire, restore', async () => {
-    const app = makeApp();
+    const app = makeApp({ deviceId: 'browser:dup' });
     const room = await request(app).patch('/api/v1/media/screens/fleet:livingroom-tv').send({ room: 'Den' });
     expect(room.body.screen.room).toBe('Den');
     const added = await request(app).post('/api/v1/media/screens').send({ name: 'Garage tablet', room: 'Garage' });
@@ -88,7 +90,7 @@ describe('screens API', () => {
   it('400 on missing fields, 404 on an unknown screen', async () => {
     const app = makeApp();
     expect((await request(app).post('/api/v1/media/screens').send({})).status).toBe(400);
-    expect((await request(app).post('/api/v1/media/screens/announce').send({})).status).toBe(400);
+    expect((await request(app).post('/api/v1/media/screens/announce').send({})).status).toBe(200);
     expect((await request(app).patch('/api/v1/media/screens/browser:a').send({})).status).toBe(400);
     expect((await request(app).post('/api/v1/media/screens/browser:a/merge').send({})).status).toBe(400);
     expect((await request(app).get('/api/v1/media/screens/screen:nope')).status).toBe(404);
@@ -98,17 +100,19 @@ describe('screens API', () => {
   it('an unknown household is 404, never 500', async () => {
     const screenRegistry = { list: vi.fn() };
     const app = express();
+    app.use(mediaRequest());
     app.use('/api/v1/media', createMediaHouseRouter({ screenRegistry, householdExists: (h) => h === 'jones' }));
-    const res = await request(app).get('/api/v1/media/screens?household=nope');
+    const res = await request(app).get('/api/v1/media/screens');
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('HOUSEHOLD_NOT_FOUND');
     expect(screenRegistry.list).not.toHaveBeenCalled();
     // A config lookup failing the same way deeper down maps to 404 too.
     const thrower = { list: vi.fn(async () => { const e = new Error('Household not found: x'); e.code = 'HOUSEHOLD_NOT_FOUND'; throw e; }) };
     const app2 = express();
+    app2.use(mediaRequest());
     app2.use('/api/v1/media', createMediaHouseRouter({ screenRegistry: thrower }));
     app2.use(errorHandlerMiddleware({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
-    expect((await request(app2).get('/api/v1/media/screens?household=x')).status).toBe(404);
+    expect((await request(app2).get('/api/v1/media/screens')).status).toBe(404);
   });
 
   it('room adjacency: set mutually, listed with GET /screens, cleared with an empty list, 400 without a room', async () => {
@@ -129,6 +133,7 @@ describe('screens API', () => {
 
   it('501 when the registry is not wired', async () => {
     const app = express();
+    app.use(mediaRequest());
     app.use('/api/v1/media', createMediaHouseRouter({}));
     expect((await request(app).get('/api/v1/media/screens')).status).toBe(501);
   });

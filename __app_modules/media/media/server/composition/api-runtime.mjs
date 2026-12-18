@@ -1,3 +1,4 @@
+export { requestDeviceId as mediaRequestDevice } from '../api/mediaAccess.mjs';
 import { MediaQueueCommandService } from '../application/MediaQueueCommandService.mjs';
 import { PlaybackAudiencePolicy } from '../application/PlaybackAudiencePolicy.mjs';
 import { createMediaRouter } from "../api/media.mjs";
@@ -120,6 +121,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
 
   // Media queue management
   v1Routers.media = createMediaRouter({
+    mediaOwner: configService.getDefaultHouseholdId?.() ?? null,
     mediaQueueService: mediaServices.mediaQueueService,
     mediaSurfaceConfig: new MediaSurfaceConfigService({
       loadAppConfig: (householdId, app) => configService.getHouseholdAppConfig(householdId, app),

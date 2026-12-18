@@ -1296,9 +1296,19 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
     if (!pianoContainer.isCourseServiceConfigured()) {
       return res.status(503).json({ error: 'Piano course service not configured' });
     }
+    const requested = req.query.userId;
+    if (requested !== undefined && requested !== 'guest') {
+      const identity = req.authIdentity;
+      if (!identity?.session?.id || identity.actor?.kind !== 'account' || identity.householdId !== req.householdId
+          || requested !== identity.membership?.storageKey || !identity.membership?.personId) return res.sendStatus(403);
+      const courseId = req.params.courseId;
+      const grant = await req.authorizePlayback?.(courseId.startsWith('plex:') ? courseId : 'plex:' + courseId, 'history');
+      if (!grant?.ok || grant.ownerId !== req.householdId || grant.audience !== identity.membership.personId) return res.sendStatus(403);
+      res.set('Cache-Control', 'private, no-store');
+    }
     const outcome = await pianoContainer.getPlayableUnits().execute({
       courseId: req.params.courseId,
-      userId: req.query.userId,
+      userId: requested,
     });
     if (!outcome.ok && outcome.reason === 'invalid_user') {
       return res.status(400).json({ error: 'Invalid user' });

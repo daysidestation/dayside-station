@@ -38,6 +38,20 @@ describe('YamlMediaProgressMemory per-screen spots', () => {
     expect(loaded.playhead).toBe(720);
   });
 
+  test('interleaved session reports each update only their own screen spot', async () => {
+    const contentId = 'plex:1';
+    const report = (id, playhead) => new MediaProgress({ contentId, playhead, duration: 100,
+      spots: { [id]: { playhead, duration: 100 } }, lastDevice: id });
+    // Both reports were assembled before either was saved.
+    const alice = report('browser:alice', 25);
+    const bob = report('browser:bob', 40);
+    await Promise.all([memory.saveProgress(alice, 'plex/6_movies', alice.lastDevice),
+      memory.saveProgress(bob, 'plex/6_movies', bob.lastDevice)]);
+    expect((await memory.findProgress(contentId, 'plex/6_movies')).spots).toMatchObject({
+      'browser:alice': { playhead: 25 }, 'browser:bob': { playhead: 40 },
+    });
+  });
+
   test('a spot-unaware write keeps the stored spots', async () => {
     await memory.saveProgress(new MediaProgress({
       contentId: 'plex:1', playhead: 720, duration: 7200, spots, lastDevice: 'browser:kid',

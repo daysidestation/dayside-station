@@ -24,7 +24,13 @@ import { RegistryContentCatalogGateway } from "../../../content-catalog/server/a
 
 const makeRouter = (store) => {
   const app = express();
-  app.use(express.json());
+  app.use(express.json(), (req, _res, next) => {
+    req.householdId = 'home';
+    req.authIdentity = { householdId: 'home', membership: { personId: 'learner', storageKey: 'learner-1' } };
+    req.authorizePlayback = async () => ({ ok: true, ownerId: 'home', audience: 'learner' });
+    req.mediaRequestDevice = () => 'browser:studio';
+    next();
+  });
   const mediaProgressMemory = {
     findProgress: vi.fn().mockResolvedValue(null),
     saveProgress: vi.fn().mockResolvedValue(),

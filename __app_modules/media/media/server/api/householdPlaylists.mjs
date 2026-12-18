@@ -8,6 +8,7 @@
  * gets a number ("queue-2026-11-26-2"). Answers 201 { ok, id: "menu:<name>", title, count }.
  */
 import express from 'express';
+import { requireMediaHousehold, mediaMutation } from './mediaAccess.mjs';
 
 const MAX_ITEMS = 1000;
 const MAX_TITLE = 80;
@@ -17,8 +18,8 @@ export function createHouseholdPlaylistsRouter({ listManagementService, logger =
   if (!listManagementService) throw new Error('createHouseholdPlaylistsRouter requires listManagementService');
   const router = express.Router();
 
-  router.post('/household/playlists', (req, res) => {
-    const householdId = req.query.household || undefined;
+  router.post('/household/playlists', requireMediaHousehold, mediaMutation('media.household.manage', 'household'), (req, res) => {
+    const householdId = req.householdId;
     const { title, items } = req.body || {};
     if (typeof title !== 'string' || !title.trim() || title.trim().length > MAX_TITLE) {
       return res.status(400).json({ error: `title is required (at most ${MAX_TITLE} characters)` });

@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { mediaRequest } from '../../../../../tests/_infrastructure/harnesses/mediaRequest.mjs';
 import request from 'supertest';
 import { createMediaHouseRouter } from "./mediaHouse.mjs";
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -21,6 +22,7 @@ function makeApp() {
     flags: vi.fn(async () => ({ items: [{ problem: 'off' }] })),
   };
   const app = express();
+  app.use(mediaRequest());
   app.use(express.json());
   app.use('/api/v1/media', createMediaHouseRouter({ routineCatalog, routineHistory }));
   app.use(errorHandlerMiddleware({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
@@ -67,12 +69,13 @@ describe('routines API', () => {
     const { app, routineHistory } = makeApp();
     const hist = await request(app).get('/api/v1/media/routines/history?deviceId=fleet:livingroom-tv&limit=5&routineId=r');
     expect(hist.body.items[0].deviceId).toBe('fleet:livingroom-tv');
-    expect(routineHistory.list).toHaveBeenCalledWith({ householdId: undefined, limit: '5', deviceId: 'fleet:livingroom-tv', routineId: 'r' });
+    expect(routineHistory.list).toHaveBeenCalledWith({ householdId: 'home', limit: '5', deviceId: 'fleet:livingroom-tv', routineId: 'r' });
     expect((await request(app).get('/api/v1/media/routines/flags')).body).toEqual({ items: [{ problem: 'off' }] });
   });
 
   it('501 when not wired', async () => {
     const app = express();
+    app.use(mediaRequest());
     app.use('/api/v1/media', createMediaHouseRouter({}));
     expect((await request(app).get('/api/v1/media/routines')).status).toBe(501);
     expect((await request(app).get('/api/v1/media/routines/history')).status).toBe(501);
