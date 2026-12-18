@@ -77,7 +77,7 @@ import LearnComplete from './LearnComplete.jsx';
 import FocusRangeLayer from './FocusRangeLayer.jsx';
 import RangeHandleLayer from './RangeHandleLayer.jsx';
 import LearnInkLayer from './LearnInkLayer.jsx';
-import FingeringLayer from './FingeringLayer.jsx';
+import FingeringLayer, { fingeringHeadroom } from './FingeringLayer.jsx';
 import LiveInputLayer from './LiveInputLayer.jsx';
 import { soundingFifths } from "../../../../../../../__capabilities/music-notation/browser/model/spellMidi.js";
 import SelectBanner from './SelectBanner.jsx';
@@ -87,6 +87,9 @@ import { measureAtPoint } from './measureAtPoint.js';
 import { titleFromScoreId } from './scoreTitle.js';
 import { resolveLearnerAssist } from './learnerAssist.js';
 import { findWorstAssessmentSpan, tallyAssessmentGrades } from './assessmentProjections.js';
+
+// No finger-number strips for the page cut.
+const NO_STRIPS = Object.freeze([]);
 
 /**
  * A tie's held heads, in the shape the score compiler reads: each is folded into the note that
@@ -2524,16 +2527,27 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // to fall. Each number is placed clear of the ink in its own column, and its
   // disc (with the ring of a selected one) is a head of the system under it: a
   // page cut never runs through it or below it, so it shows whole or not at all.
-  const passageHeadroom = roadmapLearn ? passageNumberHeadroom() : 0;
+  // Finger numbers stand above each system's ink (FingeringLayer): the page keeps paper for them, or the first
+  // system's numbers are cut off at the top of the page.
+  const fingeringsOn = mode !== 'perform' && Boolean(scoreMeta.learnFile?.fingerings);
+  const fingeringsShown = fingeringsOn && layoutFresh;
+  const passageHeadroom = Math.max(roadmapLearn ? passageNumberHeadroom() : 0, fingeringsOn ? fingeringHeadroom(10 * scale) : 0);
   const mapPassages = useMemo(() => coachedPassages.filter((passage) => passage.kind !== 'join'), [coachedPassages]);
   const placePassageNumbers = useCallback((ink) => (roadmapLearn
     ? passageNumberPlacements(mapPassages, { measures: layout.measures, stepBoxes: selectionStepBoxes, cursorBoxes: cursorStepBoxes, measureRects, ink })
     : []), [roadmapLearn, mapPassages, layout.measures, selectionStepBoxes, cursorStepBoxes, measureRects]);
   const passageNumberInk = useCallback((ink) => placePassageNumbers(ink)
     .map(({ top, anchor }) => [Math.max(0, top - PASSAGE_NUMBER_HALO), anchor]), [placePassageNumbers]);
+  // The finger numbers over each system (FingeringLayer reports them once drawn) are kept on its page with it.
+  const [fingerInk, setFingerInk] = useState(NO_STRIPS);
+  const fingerStrips = fingeringsShown ? fingerInk : NO_STRIPS;
+  const pageOverlayInk = useMemo(() => {
+    if (!roadmapLearn && !fingerStrips.length) return null;
+    return (ink) => [...(roadmapLearn ? passageNumberInk(ink) : []), ...fingerStrips];
+  }, [roadmapLearn, passageNumberInk, fingerStrips]);
   // Every mode shows the score as pages of whole systems; nothing scrolls.
   const paging = useSystemPaging({
-    enabled: true, scrollRef, viewport, layout, measureRects, overlayInk: roadmapLearn ? passageNumberInk : null,
+    enabled: true, scrollRef, viewport, layout, measureRects, overlayInk: pageOverlayInk,
     onTurn: (turn) => logger.info('score.page.turn', { scoreId: scoreMeta.id, mode, ...turn }),
   });
   pagingRef.current = paging;
@@ -2779,11 +2793,13 @@ export default function ScorePlayer({ score: scoreMeta }) {
           )}
           {/* Fingerings from the Learn file (never the score). Mounted before the
               cursor and the marks so those paint above the numbers. */}
-          {mode !== 'perform' && layoutFresh && scoreMeta.learnFile?.fingerings && (
+          {fingeringsShown && (
             <FingeringLayer
               steps={layout.steps}
               fingerings={scoreMeta.learnFile.fingerings}
               lineSpacing={layout.staffBoxes?.[0]?.lineSpacing}
+              staffBoxes={layout.staffBoxes}
+              onInk={setFingerInk}
             />
           )}
           {mode !== 'perform' && !roadmapLearn && current && layoutFresh && (

@@ -4,7 +4,7 @@ import { render, cleanup } from '@testing-library/react';
 const log = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => log }) }));
 
-import FingeringLayer, { fingeringMarks, inkReach, fingerHalfWidth } from './FingeringLayer.jsx';
+import FingeringLayer, { fingeringMarks, inkReach, fingerHalfWidth, measureEngraved, rowStrips, fingeringHeadroom } from './FingeringLayer.jsx';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -141,3 +141,67 @@ describe('inkReach: the fingering row stacks with tuplet numerals', () => {
     for (const m of marks) expect(m.y).toBeLessThanOrEqual(45 - 4);
   });
 });
+
+describe('the score view: the default reach reads the engraving, tuplet brackets and numerals included', () => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const shape = (tag, b, cls = null) => {
+    const el = document.createElementNS(NS, tag);
+    if (cls) el.setAttribute('class', cls);
+    el.getBoundingClientRect = () => ({ ...b, width: b.right - b.left, height: b.bottom - b.top });
+    return el;
+  };
+  // A score-view engraving at screen scale 1: the right hand's staff lines 100-140 (spacing 10), a triplet whose
+  // bracket and "3" stand 5.5 spaces over the staff above the first note's head, and the cursor's own mark (not ink).
+  function engraving() {
+    const svg = document.createElementNS(NS, 'svg');
+    svg.getScreenCTM = () => ({ a: 1, d: 1, e: 0, f: 0 });
+    const note = shape('g', box(95, 105, 125, 135), 'vf-stavenote');
+    note.appendChild(shape('path', box(95, 105, 125, 135), 'vf-notehead'));
+    svg.append(note, shape('path', box(90, 150, 48, 52)), shape('path', box(98, 108, 40, 47)),
+      shape('rect', box(90, 110, 0, 200), 'piano-score-passage__cursor'));
+    document.body.appendChild(svg);
+    return { svg, note };
+  }
+
+  it('measureEngraved reads each note and its reach past the tuplet bracket, in the layer\'s own units', () => {
+    const { svg, note } = engraving();
+    const layer = document.createElementNS(NS, 'svg');
+    // The layer sits under a 1.5x scale (the kiosk's design canvas): screen pixels are 1.5 layer units.
+    layer.getScreenCTM = () => ({ a: 1.5, d: 1.5, e: 0, f: 0, inverse: () => ({ a: 1 / 1.5, b: 0, c: 0, d: 1 / 1.5, e: 0, f: 0 }) });
+    const { notes } = measureEngraved(layer, [{ notes: [{ el: note }] }], [{ top: 100, lineSpacing: 10 }], fingerHalfWidth(16));
+    const at = notes.get(note);
+    expect(at.x).toBeCloseTo(100 / 1.5, 1);
+    expect(at.top).toBeCloseTo(125 / 1.5, 1);
+    expect(at.up).toBeCloseTo((125 - 40) / 1.5, 1);
+    svg.remove();
+  });
+
+  it('a layout box measured at another scale does not move the number off its note', () => {
+    const { svg, note } = engraving();
+    const steps = [{ onsetQuarter: 0, measure: 0, notes: [{ midi: 67, staff: 0, x: 2100, top: 900, bottom: 910, width: 10, el: note }] }];
+    const { container } = render(<FingeringLayer steps={steps} fingerings={{ 0: { rh: [1] } }} lineSpacing={10} staffBoxes={[{ top: 100, lineSpacing: 10 }]} />);
+    expect(Number(numbers(container)[0].getAttribute('x'))).toBe(100);
+    svg.remove();
+  });
+
+  it('with no reach given, the layer sets the row above the bracket', () => {
+    const { svg, note } = engraving();
+    const steps = [{ onsetQuarter: 0, measure: 0, notes: [{ midi: 67, staff: 0, x: 100, top: 125, bottom: 135, width: 10, el: note }] }];
+    const { container } = render(<FingeringLayer steps={steps} fingerings={{ 0: { rh: [1] } }} lineSpacing={10} staffBoxes={[{ top: 100, lineSpacing: 10 }]} />);
+    expect(Number(numbers(container)[0].getAttribute('y'))).toBeLessThanOrEqual(40 - 4);
+    svg.remove();
+  });
+});
+
+describe('the score view page keeps the right hand\'s numbers with their system', () => {
+  it('rowStrips: the right hand\'s rows only, merged', () => {
+    const marks = [{ hand: 'rh', y: 100 }, { hand: 'rh', y: 102 }, { hand: 'lh', y: 300 }, { hand: 'rh', y: 200 }];
+    expect(rowStrips(marks, 16)).toEqual([[85, 108], [185, 206]]);
+  });
+
+  it('fingeringHeadroom holds a triad\'s stack of numbers', () => {
+    // Size 17 at spacing 10: gap 5 + two lines of 16 + the glyph's 13 over its baseline + 2.
+    expect(fingeringHeadroom(10)).toBe(5 + 32 + 13 + 2);
+  });
+});
+
