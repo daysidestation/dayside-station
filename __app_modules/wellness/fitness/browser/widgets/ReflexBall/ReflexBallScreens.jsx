@@ -24,10 +24,11 @@ const LOCK_REASONS = Object.freeze({
 });
 
 /** Who is punching: the people in the workout, Guest, and everyone else behind a tile. */
-export function WhoScreen({ riders = [], onPick, onGuest, onSomeoneElse, fingerprint = true }) {
+export function WhoScreen({ riders = [], onPick, onGuest, onSomeoneElse, fingerprint = true, scanNote = null }) {
   return (
     <div className="skyline-menus reflex-ball__who" data-phase="who" data-testid="reflex-ball-who">
       <h1>Who’s punching?</h1>
+      {fingerprint && <FingerprintHint scanNote={scanNote} />}
       {!riders.length && <p>Nobody is in the workout yet.</p>}
       <PeopleTiles
         people={riders} onPick={onPick}
@@ -44,15 +45,25 @@ export function WhoScreen({ riders = [], onPick, onGuest, onSomeoneElse, fingerp
           </>
         )}
       />
-      {fingerprint && <p className="reflex-ball__hint" data-testid="reflex-ball-fingerprint-hint">Or touch the fingerprint reader.</p>}
     </div>
   );
 }
 
-export function RosterScreen({ everyone = [], onPick }) {
+/** Registered players sign in with a finger: said up front, and what happened to the last touch. */
+function FingerprintHint({ scanNote }) {
+  return (
+    <>
+      <p className="reflex-ball__hint" data-testid="reflex-ball-fingerprint-hint">Signed up? Touch the fingerprint reader to play as you.</p>
+      {scanNote && <p className="reflex-ball__scan-note" role="status" data-testid="reflex-ball-scan-note">{scanNote}</p>}
+    </>
+  );
+}
+
+export function RosterScreen({ everyone = [], onPick, scanNote = null }) {
   return (
     <div className="skyline-menus" data-phase="roster" data-testid="reflex-ball-roster">
       <h1>Pick the player</h1>
+      <FingerprintHint scanNote={scanNote} />
       <PeopleTiles people={everyone} onPick={onPick} />
     </div>
   );

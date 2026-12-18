@@ -71,6 +71,15 @@ export function devicesFromEquipment(equipment) {
 // a fixed 5 s wait between looks, and the BlueZ cache step before each scan.
 const DEFAULT_MONITOR = { backoffMinS: 5, backoffMaxS: 5, clearBluezCache: true };
 
+// Monitor supervision. A monitor prints a line at least every ~10 s (a status,
+// a notification, or an "alive" heartbeat on an idle link). One that stays
+// silent past MONITOR_STALL_MS is hung inside a BlueZ call: it is killed and a
+// fresh one started. A monitor that exits on its own is started again too;
+// only stopMonitoring/cleanup end one for good.
+const MONITOR_STALL_MS = 45_000;
+const MONITOR_RESPAWN_DELAY_MS = 2_000;
+const MONITOR_WATCHDOG_INTERVAL_MS = 5_000;
+
 // Device types whose monitor gets its own telemetry (stdout lines + store events)
 const TELEMETRY_MAP = {
   'punching_ball': PunchingBallTelemetry
@@ -88,8 +97,18 @@ function normalizeBleAddress(address) {
 }
 
 export class BLEManager {
-  constructor(broadcastCallback, { logEvent = null } = {}) {
+  constructor(broadcastCallback, {
+    logEvent = null, spawn: spawnFn = spawn, now = () => Date.now(),
+    stallMs = MONITOR_STALL_MS, respawnDelayMs = MONITOR_RESPAWN_DELAY_MS, watchdog = true,
+  } = {}) {
     this.logEvent = typeof logEvent === 'function' ? logEvent : null;
+    this.spawnProcess = spawnFn;
+    this.now = now;
+    this.stallMs = stallMs;
+    this.respawnDelayMs = respawnDelayMs;
+    this.watchdogEnabled = watchdog;
+    this.watchdogTimer = null;
+    this.monitorState = new Map(); // device address -> { key, lastLineAt, deliberate, restarts }
     this.telemetry = new Map(); // device address -> telemetry (types in TELEMETRY_MAP)
     this.devices = new Map(); // Map of device address -> device info
     this.activeMonitors = new Map(); // Map of device address -> python process
@@ -212,9 +231,12 @@ export class BLEManager {
 
     const pythonScript = this.generateMonitorScript(deviceConfig);
     
-    const pythonProcess = spawn('python3', ['-c', pythonScript], {
+    const pythonProcess = this.spawnProcess('python3', ['-c', pythonScript], {
       stdio: ['pipe', 'pipe', 'pipe']
     });
+    const previous = this.monitorState.get(deviceConfig.address);
+    const state = { key: deviceKey, process: pythonProcess, lastLineAt: this.now(), deliberate: false, restarts: previous?.restarts ?? 0 };
+    this.monitorState.set(deviceConfig.address, state);
 
     let lastStatus = null; // Track last status to avoid spam
     let pending = ''; // a notification line may arrive split across chunks
@@ -225,9 +247,11 @@ export class BLEManager {
       pending = parts.pop() || '';
       const lines = parts.filter(line => line.trim());
 
+      state.lastLineAt = this.now();
       lines.forEach(line => {
         try {
           const message = JSON.parse(line);
+          if (message.status === 'alive') return; // heartbeat: only proves the monitor is not hung
           // Only log if status changed (devices with telemetry see every line)
           if (telemetry || message.status !== lastStatus || message.type === 'data') {
             this.routeMonitorMessage(deviceConfig.address, message, decoder);
@@ -248,6 +272,8 @@ export class BLEManager {
 
     pythonProcess.on('close', (code) => {
       console.log(`🛑 BLE monitor for ${deviceConfig.name} stopped (code: ${code})`);
+      // A newer monitor for this address already took over: leave its state alone.
+      if (this.activeMonitors.get(deviceConfig.address) !== pythonProcess) return;
       this.telemetry.get(deviceConfig.address)?.stop(`monitor exited (code ${code})`);
       this.telemetry.delete(deviceConfig.address);
       const decoder = this.decoders.get(deviceConfig.address);
@@ -256,14 +282,63 @@ export class BLEManager {
       }
       this.activeMonitors.delete(deviceConfig.address);
       this.decoders.delete(deviceConfig.address);
+      if (state.deliberate) {
+        this.monitorState.delete(deviceConfig.address);
+        this._stopWatchdogIfIdle();
+        return;
+      }
+      state.restarts += 1;
+      console.log(`↻ BLE monitor for ${deviceConfig.name} exited (code: ${code}); starting it again in ${Math.round(this.respawnDelayMs / 1000)}s`);
+      this.logEvent?.('warn', 'fitness.ble.monitor_restarted', { deviceId: deviceKey, address: deviceConfig.address, code, restarts: state.restarts });
+      setTimeout(() => {
+        if (this.monitorState.get(deviceConfig.address) !== state || state.deliberate) return;
+        this.startMonitoring(deviceKey).catch((err) => console.error(`❌ BLE monitor restart for ${deviceConfig.name} failed:`, err?.message));
+      }, this.respawnDelayMs);
     });
 
     this.activeMonitors.set(deviceConfig.address, pythonProcess);
+    this._startWatchdog();
     // The config key is the equipment id the app knows; payloads carry it
     // instead of the hardware address.
     this.devices.set(deviceConfig.address, monitored);
 
     return true;
+  }
+
+  /**
+   * Kill any monitor that has printed nothing for stallMs (hung in BlueZ); its
+   * close handler starts a fresh one. Runs every 5 s; tests call it directly.
+   */
+  checkMonitorHealth() {
+    const now = this.now();
+    for (const [address, state] of this.monitorState) {
+      if (state.deliberate || this.activeMonitors.get(address) !== state.process) continue;
+      const silentMs = now - state.lastLineAt;
+      if (silentMs < this.stallMs) continue;
+      state.lastLineAt = now; // one kill per stall
+      console.log(`⚠️  BLE monitor for ${state.key} silent for ${Math.round(silentMs / 1000)}s - killing it and starting a fresh one`);
+      this.logEvent?.('warn', 'fitness.ble.monitor_stalled', { deviceId: state.key, address, silentMs });
+      try { state.process.kill('SIGKILL'); } catch { /* already gone */ }
+    }
+  }
+
+  _startWatchdog() {
+    if (!this.watchdogEnabled || this.watchdogTimer) return;
+    this.watchdogTimer = setInterval(() => this.checkMonitorHealth(), MONITOR_WATCHDOG_INTERVAL_MS);
+    this.watchdogTimer.unref?.();
+  }
+
+  _stopWatchdogIfIdle() {
+    if (this.watchdogTimer && this.monitorState.size === 0) {
+      clearInterval(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
+  /** Mark a monitor as ended on purpose, so its exit is not restarted. */
+  _markDeliberate(address) {
+    const state = this.monitorState.get(address);
+    if (state) state.deliberate = true;
   }
 
   generateMonitorScript(deviceConfig) {
@@ -286,6 +361,16 @@ except ImportError:
 # BACKOFF_MIN_S and doubles up to BACKOFF_MAX_S, back to the minimum after a
 # link that carried data. Each device runs in its own process, so this loop
 # never holds up another sensor's scanning.
+# Every BlueZ await below has a hard timeout: a lost D-Bus reply must end in
+# an error and a fresh look, never a monitor that waits forever. The bridge
+# also kills a monitor that prints nothing for 45 s, so an idle link prints
+# an "alive" heartbeat every HEARTBEAT_S.
+DISCOVER_TIMEOUT_S = 20
+CONNECT_TIMEOUT_S = 30
+NOTIFY_TIMEOUT_S = 10
+DISCONNECT_TIMEOUT_S = 5
+HEARTBEAT_S = 10
+
 BACKOFF_MIN_S = ${pacing.backoffMinS}
 BACKOFF_MAX_S = ${pacing.backoffMaxS}
 CLEAR_BLUEZ_CACHE = ${pacing.clearBluezCache ? 'True' : 'False'}
@@ -346,7 +431,7 @@ async def find_and_monitor_device():
                 clear_bluez_cache(TARGET_ADDRESS)
                 await asyncio.sleep(1)
 
-            device, adv = await discover_target()
+            device, adv = await asyncio.wait_for(discover_target(), timeout=DISCOVER_TIMEOUT_S)
 
             if not device:
                 print(json.dumps({"status": "waiting", "message": "Device not found, waiting...", "retry_s": backoff}), flush=True)
@@ -358,7 +443,9 @@ async def find_and_monitor_device():
             attempt += 1
             print(json.dumps({"status": "connecting", "attempt": attempt}), flush=True)
 
-            async with BleakClient(device, timeout=20.0) as client:
+            client = BleakClient(device, timeout=20.0)
+            try:
+                await asyncio.wait_for(client.connect(), timeout=CONNECT_TIMEOUT_S)
                 print(json.dumps({"status": "connected"}), flush=True)
                 received = {"any": False}
 
@@ -374,19 +461,29 @@ async def find_and_monitor_device():
                     print(json.dumps(output), flush=True)
 
                 # Notify only: nothing is ever written to the device.
-                await client.start_notify(CHARACTERISTIC_UUID, notification_handler)
+                await asyncio.wait_for(client.start_notify(CHARACTERISTIC_UUID, notification_handler), timeout=NOTIFY_TIMEOUT_S)
                 print(json.dumps({"status": "listening"}), flush=True)
 
+                last_beat = time.monotonic()
                 while client.is_connected:
                     await asyncio.sleep(1)
+                    if time.monotonic() - last_beat >= HEARTBEAT_S:
+                        print(json.dumps({"status": "alive"}), flush=True)
+                        last_beat = time.monotonic()
 
                 print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry..."}), flush=True)
                 if received["any"]:
                     backoff = BACKOFF_MIN_S
                 attempt = 0
+            finally:
+                try:
+                    await asyncio.wait_for(client.disconnect(), timeout=DISCONNECT_TIMEOUT_S)
+                except Exception:
+                    pass
 
         except Exception as e:
-            print(json.dumps({"status": "error", "message": str(e), "retry": True, "retry_s": backoff}), flush=True)
+            message = str(e) or type(e).__name__
+            print(json.dumps({"status": "error", "message": message, "retry": True, "retry_s": backoff}), flush=True)
             await asyncio.sleep(backoff)
             backoff = min(BACKOFF_MAX_S, backoff * 2)
             continue
@@ -497,8 +594,11 @@ if __name__ == "__main__":
   async stopMonitoring(deviceAddress) {
     const process = this.activeMonitors.get(deviceAddress);
     if (process) {
+      this._markDeliberate(deviceAddress);
       process.kill();
       this.activeMonitors.delete(deviceAddress);
+      this.monitorState.delete(deviceAddress);
+      this._stopWatchdogIfIdle();
       this.decoders.delete(deviceAddress);
       console.log(`🛑 Stopped monitoring device: ${deviceAddress}`);
       return true;
@@ -780,11 +880,15 @@ if __name__ == "__main__":
     this.hrDecoders.clear();
     this.hrMatched.clear();
     for (const [address, process] of this.activeMonitors) {
+      this._markDeliberate(address);
       process.kill();
     }
+    if (this.watchdogTimer) clearInterval(this.watchdogTimer);
+    this.watchdogTimer = null;
     for (const telemetry of this.telemetry.values()) telemetry.stop('cleanup');
     this.telemetry.clear();
     this.activeMonitors.clear();
+    this.monitorState.clear();
     this.decoders.clear();
     this.devices.clear();
   }

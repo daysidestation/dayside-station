@@ -36,6 +36,14 @@ sleep 3
 sudo systemctl restart bluetooth
 ```
 
+## A Monitor Hangs Silently (2026-12-18)
+
+**Symptom:** a device's `docker logs` lines stop for good (for the ball, the last line was `[ball punching_ball] not found; next look in 3s` at boot), the device is awake and advertising, and the app never sees it. The monitor's `python3` process is alive, sleeping in `ep_poll`, with no D-Bus traffic (`strace -p <pid>` shows nothing).
+
+**Cause:** a BlueZ D-Bus reply that never came. The monitor awaited it with no timeout, and nothing watched the monitor.
+
+**Now handled by the bridge:** every BlueZ await in the generated monitor has a hard timeout (scan 20 s, connect 30 s, notify 10 s, disconnect 5 s); a connected idle link prints `{"status": "alive"}` every 10 s; `BLEManager` kills (`SIGKILL`) a monitor silent for 45 s and starts a fresh one 2 s later (`fitness.ble.monitor_stalled`, `fitness.ble.monitor_restarted` in the log store), and restarts any monitor that exits on its own. Only `stopMonitoring`/`cleanup` end one for good. The ball scans continuously (0.5-1 s between scans, each returning the moment it advertises).
+
 ## Multiple BleakScanner Processes
 
 **Symptom:** `find_device_by_address` returns nothing even though `bluetoothctl scan on` sees the device.

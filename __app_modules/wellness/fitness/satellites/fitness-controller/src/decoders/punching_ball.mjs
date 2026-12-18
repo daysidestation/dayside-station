@@ -82,10 +82,12 @@ export class PunchingBallDecoder {
   static WS_TYPE = 'ble_punching_ball';
   /**
    * Monitor pacing. The ball has no bond and sleeps a second or three after
-   * the last punch; it wakes on a punch, so it is looked for again within
-   * 2-3 s and the BlueZ cache step (and its 1 s pause) is skipped.
+   * the last punch; it wakes on a punch, and a player is standing there
+   * waiting, so it is looked for continuously: at most a second between
+   * scans (each scan returns the moment the ball advertises), and the BlueZ
+   * cache step (and its 1 s pause) is skipped.
    */
-  static MONITOR = { backoffMinS: 2, backoffMaxS: 3, clearBluezCache: false };
+  static MONITOR = { backoffMinS: 0.5, backoffMaxS: 1, clearBluezCache: false };
 
   constructor() {
     this.seq = 0;

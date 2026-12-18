@@ -147,6 +147,36 @@ describe('Reflex Ball', () => {
     expect(logged('fitness.reflex_ball.fingerprint.ignored').map((d) => d.reason)).toEqual(['admin', 'unrecognized', 'prompt-open']);
   });
 
+  it('the picker tells a registered player to use the reader, and says so when a finger is not recognised', async () => {
+    render(<ReflexBall />);
+    expect(screen.getByTestId('reflex-ball-fingerprint-hint').textContent).toMatch(/fingerprint reader/i);
+    expect(screen.queryByTestId('reflex-ball-scan-note')).toBeNull();
+    await scan({ matched: false });
+    expect(screen.getByTestId('reflex-ball-scan-note').textContent).toMatch(/didn.t recogni[sz]e/i);
+    await wait(4000);
+    expect(screen.queryByTestId('reflex-ball-scan-note')).toBeNull();
+  });
+
+  // 2026-12-18: a grown-up could not pick themselves; the relay now sends a
+  // pick (one touch, no admin power) while the picker is open.
+  it('a grown-up\'s pick from the relay selects them on one touch', async () => {
+    render(<ReflexBall />);
+    await scan({ matched: true, userId: 'parent-a', pick: true, authz: { admin: false } });
+    await flush();
+    expect(screenOf()).toBe('ready');
+    expect(logged('fitness.reflex_ball.player.selected')[0]).toMatchObject({ playerId: 'parent-a', by: 'fingerprint' });
+  });
+
+  it('asking for a grown-up closes the pick window first, so that scan is a real admin scan', async () => {
+    render(<ReflexBall />);
+    await tap('reflex-ball-guest');
+    await flush();
+    windows.length = 0;
+    await pressKey(1);
+    await flush();
+    expect(windows[0]).toMatchObject({ open: false });
+  });
+
   it('the first punch starts a run; punches within the window extend it; the clock ends it; the run is saved with every punch', async () => {
     render(<ReflexBall />);
     await tap('invaders-person-player-a');

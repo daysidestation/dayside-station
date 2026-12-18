@@ -68,7 +68,8 @@ li[data-me] .reflex-ball__rank { color: var(--sg-ink); }
 
 // The picker: Guest is its own tile colour; the fingerprint line under the tiles.
 .reflex-ball__guest { color: var(--sg-ink); background: var(--sg-b4); }
-.reflex-ball .skyline-menus p.reflex-ball__hint { margin-top: sgvw(1.2); color: var(--sg-gold); font-weight: 900; }
+.reflex-ball .skyline-menus p.reflex-ball__hint { margin: sgvw(0.4) 0 sgvw(1.2); color: var(--sg-gold); font-weight: 900; }
+.reflex-ball .skyline-menus p.reflex-ball__scan-note { margin: 0 0 sgvw(1); color: var(--sg-red, #ff6b6b); font-weight: 900; }
 
 // Run over: the Invaders tally, the reason it ended, and the bar back to Ready.
 .reflex-ball .skyline-menus p.reflex-ball__end-line { color: var(--sg-locked); font-weight: 700; }
