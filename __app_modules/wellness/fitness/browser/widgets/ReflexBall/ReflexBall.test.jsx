@@ -35,6 +35,7 @@ vi.mock('../../player/useFitnessModule.js', () => {
 vi.mock('../../lib/useGamepadKeys.js', () => ({ useGamepadKeys: () => {} }));
 
 import ReflexBall from './ReflexBall.jsx';
+import { ROUND_2026_12_18_EXPECT, roundFrames } from '../../../shared/fixtures/reflexBallRound20261218.mjs';
 import { manifest } from './index.jsx';
 
 const T0 = Date.parse('2026-12-17T18:00:00.000Z');
@@ -368,6 +369,49 @@ describe('Reflex Ball', () => {
     seq = 0; // the relay's sequence restarted without a new boot id
     await punch(480, 300);
     expect(screen.getByTestId('reflex-ball-count').textContent).toBe('3');
+  });
+
+  it('a rehearsal is counted apart from the game and reported: the real round and the screen are untouched', async () => {
+    // Counted with the household's own config: here the defaults, as the round was played.
+    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: {} } } });
+    render(<ReflexBall />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    expect(screenOf()).toBe('ready');
+    const frames = roundFrames({ startAt: Date.parse('2026-12-18T16:00:00Z') });
+    const send = (msg) => h.ws.get('fitness')({ topic: 'fitness', source: 'fitness-simulator', type: 'reflex_ball_rehearsal', ...msg });
+    await act(async () => {
+      // Sent in a burst, and every frame twice: the frames' own times and seqs decide.
+      for (const frame of frames) { send({ rehearsal: { id: 'r1' }, frame }); send({ rehearsal: { id: 'r1' }, frame }); }
+      send({ rehearsal: { id: 'r1', final: true } });
+    });
+    const [result] = logged('fitness.reflex_ball.rehearsal.result');
+    expect(result).toMatchObject({ id: 'r1', ...ROUND_2026_12_18_EXPECT, phase: 'ready' });
+    expect(result).toHaveProperty('build');
+    expect(window.__reflexBallRehearsal).toMatchObject({ id: 'r1', ...ROUND_2026_12_18_EXPECT });
+    expect(screenOf()).toBe('ready');
+    expect(screen.queryByTestId('reflex-ball-hits')).toBeNull();
+    expect(posted).toEqual([]);
+    expect(logged('fitness.reflex_ball.round.started', 'sampled')).toEqual([]);
+    // The real game still starts on a real punch.
+    await punch(500);
+    expect(screenOf()).toBe('playing');
+    expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('1');
+  });
+
+  it('rehearsals left open never pile up: the oldest is dropped past four', async () => {
+    render(<ReflexBall />);
+    const [frame] = roundFrames({ startAt: T0 });
+    const send = (msg) => h.ws.get('fitness')({ topic: 'fitness', type: 'reflex_ball_rehearsal', ...msg });
+    await act(async () => {
+      for (const id of ['a', 'b', 'c', 'd', 'e']) send({ rehearsal: { id }, frame });
+      send({ rehearsal: { id: 'a', final: true } });
+      send({ rehearsal: { id: 'e', final: true } });
+      send({ rehearsal: {}, frame });
+    });
+    const results = logged('fitness.reflex_ball.rehearsal.result');
+    expect(results.map((r) => [r.id, r.frames])).toEqual([['a', 0], ['e', 1]]);
+    expect(screenOf()).toBe('who');
   });
 
   it('the run-over card keeps the board beside it, has no Again key, and says a punch goes again', async () => {

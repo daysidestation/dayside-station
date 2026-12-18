@@ -11,7 +11,7 @@ import useMenuInput from '../SkylineInvaders/useMenuInput.js';
 import useSkylineAccess from '../SkylineGlider/useSkylineAccess.js';
 import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
 import {
-  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, dedupeFrame, idleState, judgeRun, punchFromPayload,
+  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, createRehearsal, dedupeFrame, idleState, judgeRun, punchFromPayload,
   resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
 import { ballLinkView } from '../../../shared/reflexBallLink.mjs';
@@ -51,6 +51,10 @@ const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
 const CAPABILITY_ID = 'fitness.reflex-ball';
 const SCAN_WINDOW_REFRESH_MS = 45_000;
 const SCAN_NOTE_MS = 3_500;
+/** Rehearsals counted at once; a check that stops partway leaves at most this many behind. */
+const MAX_REHEARSALS = 4;
+// The build every log event already carries as `context.build` (Logger.js).
+const BUILD_ID = import.meta.env?.VITE_BUILD_ID || 'dev';
 const RUNS_WINDOW_MS = 60_000;
 const GUEST = Object.freeze({ id: null, name: 'Guest', guest: true });
 
@@ -99,6 +103,7 @@ export default function ReflexBall({ onClose }) {
   const phaseRef = useRef(phase);
   const overAtRef = useRef(0);
   const seenRef = useRef(new Map());                  // bootId -> last seq
+  const rehearsalsRef = useRef(new Map());            // rehearsal id -> its own count, apart from the game
   const lastPunchAtRef = useRef(null);                // any punch frame proves the chain works
   const linkCauseRef = useRef(null);                  // the link line's last cause, to log changes only
   const tallyRef = useRef(emptyTally());              // the minute's runs, for runs.window
@@ -294,6 +299,26 @@ export default function ReflexBall({ onClose }) {
 
   // ── The ball ─────────────────────────────────────────────────────────────
   const onFitness = useCallback((msg) => {
+    // Recorded frames sent to check this build's counting. They get a state of
+    // their own and never reach the round, the screen, the saves or the board.
+    if (msg?.type === 'reflex_ball_rehearsal') {
+      const id = String(msg.rehearsal?.id || '');
+      if (!id) return;
+      const open = rehearsalsRef.current;
+      if (!open.has(id)) {
+        // A check that stops partway leaves its count behind: keep the newest few.
+        while (open.size >= MAX_REHEARSALS) open.delete(open.keys().next().value);
+        open.set(id, createRehearsal(live.current.config));
+      }
+      if (msg.frame) open.get(id).frame(msg.frame);
+      if (msg.rehearsal.final) {
+        const result = { id, ...open.get(id).finish() };
+        open.delete(id);
+        log.info('fitness.reflex_ball.rehearsal.result', { ...result, phase: phaseRef.current, build: BUILD_ID });
+        window.__reflexBallRehearsal = { ...result, build: BUILD_ID }; // read by the headless check
+      }
+      return;
+    }
     if (msg?.type === 'ble_device_status') {
       const at = Date.now();
       // Judged by when it arrives: the bridge's own clock may not match this one.
