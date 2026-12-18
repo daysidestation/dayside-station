@@ -1,5 +1,7 @@
 import { applyCoachEvent, coachSummary, createCoachPlan, coachTaskKey, isGoldWork, projectCoach, reviewsPlayedOn, COACH_VERSION, MAX_DRILL_DEPTH } from '#shared/music/learnCoach.mjs';
 import { resolveSkipMode, stepAccess } from '#shared/music/learnSkipping.mjs';
+import { sittingTakes } from '#shared/music/learnCoach.mjs';
+import { applyMoodJudgement, moodBasisLive } from '#shared/music/learnMood.mjs';
 import { practiceKeyOfScore as keyOfScore } from '../../portable/music/practiceKey.mjs';
 
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
@@ -12,7 +14,8 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 export class PianoLearnCoachService {
   #queues = new Map();
   /** `skipping` reads the household's `sheetmusic.learn.skipping` policy on each call, so a config reload applies. */
-  constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, skipping = null }) {
+  constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, skipping = null, moodJudge = null }) {
+    this.moodJudge = moodJudge;
     if (!datastore || !receiptStore || !attemptStore || typeof clock !== 'function') throw new Error('Coaching persistence requires stores and clock');
     this.datastore = datastore;this.receiptStore = receiptStore;this.attemptStore = attemptStore;
     this.clock = clock;this.timezone = timezone;this.logger = logger;this.pieceLog = pieceLog;
@@ -163,7 +166,8 @@ export class PianoLearnCoachService {
     // The coach's own exit (fall budget): no event of its own, so it is read off the state.
     if (event.type === 'outcome' && state.exits?.[passageId]?.win && !before.state.exits?.[passageId]?.win) {
       this.logger?.info?.('piano.learn.exit', { ...base, skill: event.task.skill ?? null, depth: event.task.depth ?? 0,
-        effect: event.task.review ? 'review-skip' : state.setAside?.[passageId] === state.exits[passageId].dayKey ? 'set-aside' : 'skip-rhythm' });
+        effect: event.task.review ? 'review-skip' : state.setAside?.[passageId] === state.exits[passageId].dayKey ? 'set-aside' : 'skip-rhythm',
+        ...(state.mood?.acted && state.mood.acted !== before.state.mood?.acted ? { mood: state.mood.label } : {}) });
     }
     const entry = state.evidence.at(-1);
     if (event.type === 'outcome' && event.task.assist === 'none' && entry?.id === event.id) {
@@ -185,6 +189,26 @@ export class PianoLearnCoachService {
         }
       }
     }
+  }
+  /** The mood judge, after a saved take: never awaited, never fails the take. A judgement lands in the state through the queue. */
+  #askMood({ userId, scoreKey, plan, state, now, dayKey }) {
+    if (!this.moodJudge) return;
+    const takes = sittingTakes(state.evidence, dayKey, now);
+    Promise.resolve().then(() => this.moodJudge.afterTake({ userId, scoreId: plan.scoreId, scoreKey, takes, mood: state.mood ?? null, now, dayKey,
+      loadAttempt: (id) => this.attemptStore.get(userId, id) }))
+      .then((judgement) => (judgement ? this.noteMood(userId, scoreKey, plan, judgement) : null))
+      .catch((error) => this.logger?.warn?.('piano.learn.mood.dropped', { learnerId: userId, reason: 'error', error: error.message }));
+  }
+  /** Keep a mood judgement in the coach state, unless the sitting it describes has ended or the plan changed. */
+  async noteMood(userId, scoreKey, plan, judgement) {
+    return this.#serial(userId, scoreKey, () => {
+      const state = this.#state(this.#scope(userId, scoreKey), plan);
+      const live = state && moodBasisLive(sittingTakes(state.evidence, judgement.dayKey, this.clock().toISOString()), judgement.basis);
+      if (!live) { this.logger?.info?.('piano.learn.mood.dropped', { learnerId: userId, reason: state ? 'sitting-moved-on' : 'no-state' }); return null; }
+      const next = applyMoodJudgement(state, judgement);
+      this.#saveState(userId, scoreKey, next);
+      return next.mood;
+    });
   }
   async record(userId, scoreKey, body) {
     return this.#serial(userId, scoreKey, async () => {
@@ -225,6 +249,7 @@ export class PianoLearnCoachService {
       // Only after the take is durably saved, and never on a replayed receipt.
       this.#notePiece({ userId, plan, event, before, after, now });
       this.logger?.info?.('piano.learn.saved', { userId, scoreId: plan.scoreId, eventId: event.id, revision: state.revision });
+      if (event.type === 'outcome') this.#askMood({ userId, scoreKey, plan, state, now, dayKey });
       return this.#response(this.#scope(userId, scoreKey), plan);
     });
   }
