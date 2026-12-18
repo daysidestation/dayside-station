@@ -31,6 +31,7 @@ export default function CourseTile({ item, onSelect, progress = null }) {
             wall letterboxes a fixed 2:3 poster inside a variable cell, and the
             badge/chips must ride the poster's corners, not the cell's. */}
         <span className="piano-cover-box">
+        {!src && <span>{item.title}</span>}
         {src && (
           <img
             src={src}

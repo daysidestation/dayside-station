@@ -21,15 +21,15 @@ export function __clearPianoListCache() { cache.clear(); idbClear(); }
  * res.items). Returns { data, loading, error }. data is null while first-loading,
  * [] when empty or path is null.
  */
-export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysRevalidate = false } = {}) {
-  const cached = path ? cache.get(path) : null;
+export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysRevalidate = false, cacheable = true } = {}) {
+  const cached = path && cacheable ? cache.get(path) : null;
   const [data, setData] = useState(cached ? cached.items : (path ? null : []));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!path) { setData([]); return undefined; }
     let cancelled = false;
-    const l1 = cache.get(path);
+    const l1 = cacheable && cache.get(path);
     if (l1) setData(l1.items); // paint whatever we already have, instantly
     const l1Fresh = !alwaysRevalidate && l1 && Date.now() - l1.at < TTL_MS;
 
@@ -40,22 +40,24 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
         const items = select(res);
         const sig = sigOf(items);
         const entry = { items, at: Date.now(), sig };
-        cache.set(path, entry);
-        idbSet(path, entry);
+        if (cacheable) {
+          cache.set(path, entry);
+          idbSet(path, entry);
+        }
         // Invalidate the UI only when the server's items differ from what's shown.
         if (sig !== prevSig) {
           setData(items);
           getLogger().child({ component: 'piano-list' }).debug('piano.list-revalidated', { path, changed: prevSig !== undefined });
         }
       } catch (err) {
-        if (!cancelled) { setError(err.message); if (!cache.get(path)) setData([]); }
+        if (!cancelled) { setError(err.message); if (!cacheable || !cache.get(path)) setData([]); }
         getLogger().child({ component: 'piano-list' }).warn('piano.list-failed', { path, error: err.message });
       }
     };
 
     (async () => {
       if (l1Fresh) return; // L1 still fresh — no work
-      if (!l1) {
+      if (cacheable && !l1) {
         // Cold session: hydrate from IndexedDB for an instant paint, then decide.
         const persisted = await idbGet(path);
         if (cancelled) return;
@@ -71,7 +73,7 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
     })();
 
     return () => { cancelled = true; };
-  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, cacheable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { data, loading: data === null, error };
 }

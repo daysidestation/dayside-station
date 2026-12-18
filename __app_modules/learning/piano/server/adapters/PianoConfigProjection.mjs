@@ -22,6 +22,27 @@ export class PianoConfigProjection {
       .map(([id, piano]) => [id, displaySettings(piano ?? {})]));
     return { parsed, householdTimezone: this.configService.getHouseholdTimezone(householdId) };
   }
+  stationCourseCollection(householdId, screenId, key) {
+    const shared = this.configService.getHouseholdAppConfig(householdId, 'piano');
+    if (!shared) return null;
+    const entries = Object.entries(shared.pianos ?? {});
+    const matches = (entries.length ? entries : [['default', shared]]).filter(([id, piano]) =>
+      (piano?.screensaver?.deviceId ?? shared.screensaver?.deviceId ?? id) === screenId);
+    if (matches.length !== 1) return null;
+    const videos = { ...shared.videos, ...matches[0][1].videos };
+    const keys = value => [value].flat().filter(v => typeof v === 'number' || typeof v === 'string')
+      .map(v => String(v).replace(/^plex:/, ''));
+    const groups = Array.isArray(videos.collections) && videos.collections.length
+      ? videos.collections : [{ plex: videos.plexCollection }];
+    const collections = groups.filter(group => keys(group?.plex ?? group?.collections).includes(key));
+    const directShows = groups.flatMap(group => keys(group?.shows));
+    if (!collections.length && !directShows.includes(key)) return null;
+    return id => {
+      const tileKey = id.replace(/^plex:/, '');
+      return (directShows.includes(tileKey) && (collections.length > 0 || tileKey === key))
+        || collections.some(group => !keys(group.exclude_shows).includes(tileKey));
+    };
+  }
   raw() { return this.configService.getHouseholdAppConfig(null, 'piano') || {}; }
   roster() { return (this.configService.getHouseholdUsers?.() || []).map(String); }
   profile(userId) { return this.configService.getUserProfile(String(userId)) || null; }

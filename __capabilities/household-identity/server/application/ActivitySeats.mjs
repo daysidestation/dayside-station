@@ -23,6 +23,8 @@ export class ActivitySeats {
     return seatId;
   }
 
+  revokeSeat(seatId) { this.#seats.delete(seatId); }
+
   async pianoParticipant(seatId, screen, action, revalidate, consume = true) {
     const seat = this.#seats.get(seatId);
     if (!seat?.participantId || seat.activityId !== 'piano' || seat.participant.homeId !== seat.hostId
@@ -30,7 +32,7 @@ export class ActivitySeats {
     const current = () => {
       const now = this.clock();
       const member = this.people.activityParticipant(seat.participantId, seat.hostId, 'piano', now);
-      return now < seat.expiresAt && seat.evidenceCurrent?.() && member?.homeId === seat.hostId
+      return this.#seats.get(seatId) === seat && now < seat.expiresAt && seat.evidenceCurrent?.() && member?.homeId === seat.hostId
         && member.revision === seat.participant.revision && member.memberRevision === seat.participant.memberRevision;
     };
     if (!current()) return null;
@@ -50,7 +52,7 @@ export class ActivitySeats {
         || !this.screens.roomView({ stationId: seat.stationId, householdId: hostId, appId: activityId }, screen)) return null;
     const currentSeat = () => {
       const now = this.clock();
-      if (now >= seat.expiresAt || (seat.evidenceCurrent && !seat.evidenceCurrent()) || (seat.eventId && seat.eventId !== eventId)) return false;
+      if (this.#seats.get(seatId) !== seat || now >= seat.expiresAt || (seat.evidenceCurrent && !seat.evidenceCurrent()) || (seat.eventId && seat.eventId !== eventId)) return false;
       const current = this.people.activityParticipant(seat.participantId, hostId, activityId, now);
       return current && current.revision === seat.participant.revision
         && current.memberRevision === seat.participant.memberRevision && current.homeId === seat.participant.homeId;

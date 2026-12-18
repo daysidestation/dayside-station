@@ -1,5 +1,6 @@
 // CourseGrid.jsx
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, useContext } from 'react';
+import PianoUserContext from '../../PianoUserContext.jsx';
 import usePianoList from '../../usePianoList.js';
 import { balancedGrid } from '../../tileGridLayout.js';
 import PianoEmpty from '../../PianoEmpty.jsx';
@@ -36,9 +37,9 @@ function coursesOf(items) {
 }
 
 /** Fetches one collection's `{ title, items }` and reports it up; renders nothing. */
-function CollectionFetcher({ collection, onData }) {
+function CollectionFetcher({ collection, onData, station }) {
   const ratingKey = ratingKeyOf(collection);
-  const { data } = usePianoList(ratingKey ? `api/v1/list/plex/${ratingKey}` : null, selectCollection);
+  const { data } = usePianoList(ratingKey ? `api/v1/list/plex/${ratingKey}` : null, selectCollection, { cacheable: station !== null && !station });
   useEffect(() => { onData(collection, data ?? null); }, [collection, data, onData]);
   return null;
 }
@@ -56,6 +57,7 @@ const titleFromPayload = (p) => (p && !Array.isArray(p) ? p.title : null);
  * renders as a plain grid with no tab bar.
  */
 export default function CourseGrid({ groups = [], onSelect }) {
+  const station = useContext(PianoUserContext)?.station;
   // Every distinct collection across all groups is fetched once. Cherry-picked
   // `shows` get their own fetch through the same list endpoint — a standalone
   // show (in no collection) returns itself as a tile, so the pool covers it.
@@ -125,7 +127,7 @@ export default function CourseGrid({ groups = [], onSelect }) {
     () => (Array.isArray(courses) ? courses.map((c) => c.id).filter(Boolean).sort() : []),
     [courses],
   );
-  const progressPath = progressIds.length
+  const progressPath = !station && station !== null && progressIds.length
     ? `api/v1/piano/courses/progress?ids=${progressIds.join(',')}`
     : null;
   const { data: progressMap } = usePianoList(progressPath, (r) => r?.courses ?? {});
@@ -173,7 +175,7 @@ export default function CourseGrid({ groups = [], onSelect }) {
   return (
     <section className="piano-mode piano-mode--videos piano-mode--videos-grid">
       {allCollections.map((c) => (
-        <CollectionFetcher key={c} collection={c} onData={onData} />
+        <CollectionFetcher key={c} collection={c} onData={onData} station={station} />
       ))}
 
       {multi && (

@@ -606,6 +606,14 @@ export function createListRouter(config) {
       const requestStart = performance.now();
       const rawSource = req.params.source;
       const rawPath = splatPath(req);
+      if (req.screen) {
+        if (rawSource !== 'plex' || rawPath !== req.screen.collectionKey || !await req.currentPianoCollection?.()) return res.sendStatus(403);
+        const tiles = await listBrowse.pianoCourseTiles(rawPath);
+        const includes = await req.currentPianoCollection();
+        if (!includes) return res.sendStatus(403);
+        if (!tiles) return res.sendStatus(404);
+        return res.set('Cache-Control', 'private, no-store').json({ title: tiles.title, items: tiles.items.filter(item => includes(item.id)) });
+      }
 
       // Use parseActionRouteId to handle compound IDs (plex:12345) in source param
       const { source, localId, modifiers } = parseActionRouteId({

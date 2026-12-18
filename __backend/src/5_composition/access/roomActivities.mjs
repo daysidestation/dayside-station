@@ -38,11 +38,21 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
   const pianoSeats = new Map();
   const seatKey = credential => JSON.stringify([credential.householdId, credential.id]);
   let seatRevision = 0;
+  const readerEvents = new Map();
+  function selectPianoSeat(credential, seatId) {
+    if (!seatId || !credential?.credentialId || !Number.isInteger(credential.version)) return;
+    const key = seatKey(credential);
+    seats.revokeSeat(pianoSeats.get(key)?.seatId);
+    pianoSeats.set(key, { seatId, credentialId: credential.credentialId, version: credential.version,
+      revision: ++seatRevision, lessons: new Set() });
+  }
   return {
-    selectPianoSeat(credential, seatId) {
-      if (credential.credentialId && Number.isInteger(credential.version)) {
-        pianoSeats.set(seatKey(credential), { seatId, credentialId: credential.credentialId, version: credential.version,
-          revision: ++seatRevision, lessons: new Set() });
+    dismissPianoSeat(credential, revision) {
+      const key = seatKey(credential);
+      const selected = pianoSeats.get(key);
+      if (selected?.revision === revision && selected.credentialId === credential.credentialId && selected.version === credential.version) {
+        seats.revokeSeat(selected.seatId);
+        pianoSeats.delete(key);
       }
     },
     async pianoCourse(credential, screen, action, revalidate, contentId, consume) {
@@ -66,12 +76,16 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
       } };
     },
     recordActivity: seats.recordActivity.bind(seats),
-    issueRoomSeat({ stationId, hostId, activityId }, evidence) {
+    issueRoomSeat({ stationId, hostId, activityId, credential }, evidence) {
       if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)
           || !Array.isArray(policy(hostId)?.[activityId]?.gates)) return null;
       const now = clock();
       const room = { stationId, hostId, activityId };
-      if (!Object.keys(evidence).length) return seats.issue({ ...room, expiresAt: now + 60000 });
+      if (!Object.keys(evidence).length) {
+        const seatId = seats.issue({ ...room, expiresAt: now + 60000 });
+        if (activityId === 'piano') selectPianoSeat(credential, seatId);
+        return seatId;
+      }
       const { payload, signature } = evidence;
       if (Object.keys(evidence).length !== 2 || typeof payload !== 'string' || payload.length > 2048
           || typeof signature !== 'string' || !/^[\w-]{86}$/.test(signature)) return null;
@@ -88,7 +102,13 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
       const key = createPublicKey(home.readerKey);
       if (key.asymmetricKeyType !== 'ed25519'
           || !verify(null, Buffer.from(payload), key, Buffer.from(signature, 'base64url'))) return null;
-      return seats.issue({ ...room, participantId: claim.participantId, proof: claim.proof,
+      const eventKey = JSON.stringify([hostId, stationId, claim.eventId]);
+      if (activityId === 'piano') {
+        for (const [key, event] of readerEvents) if (event.expiresAt <= now) readerEvents.delete(key);
+        const previous = readerEvents.get(eventKey);
+        if (previous) return previous.payload === payload ? previous.seatId : null;
+      }
+      const seatId = seats.issue({ ...room, participantId: claim.participantId, proof: claim.proof,
         eventId: claim.eventId, heartRate: claim.heartRate, expiresAt: claim.expiresAt,
         rewardEligible: home[activityId].rewards === true,
         evidenceCurrent() {
@@ -96,6 +116,11 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
           return current?.readerKey === home.readerKey && current[activityId]?.rewards === home[activityId].rewards;
         },
       });
+      if (activityId === 'piano' && seatId) {
+        selectPianoSeat(credential, seatId);
+        readerEvents.set(eventKey, { seatId, expiresAt: claim.expiresAt, payload });
+      }
+      return seatId;
     },
   };
 }

@@ -1,16 +1,23 @@
-import { renderHook, waitFor, act } from '@testing-library/react';
+import { renderHook, render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { createElement } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 let rosterResponses = [];
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaysideAPI: vi.fn(() => {
+  DaysideAPI: vi.fn((path) => {
+    if (path === 'api/v1/piano/activity/seat') return Promise.resolve(null);
     const next = rosterResponses.length ? rosterResponses.shift() : { users: [] };
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
   }),
 }));
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { PianoUserProvider, usePianoUser } from './PianoUserContext.jsx';
+
+import ProfilePicker from '../../../../../frontend/src/lib/identity/ProfilePicker.jsx';
+import { usePianoScreenOff } from './usePianoScreenOff.js';
+vi.mock('./PianoConfig.jsx', () => ({ usePianoKioskConfig: () => ({ config: {} }) }));
+vi.mock('./useScreenControl.js', () => ({ useScreenControl: () => ({ turnOffScreen: async () => ({ ok: true }) }) }));
+vi.mock('./usePianoScreensaverHooks.js', () => ({ useScreenOffCooldown: () => () => {} }));
 
 const ROSTER = { users: [{ id: 'kc', name: 'KC' }, { id: 'alice', name: 'Alice' }] };
 const wrapper = ({ children }) => createElement(PianoUserProvider, { pianoId: 'test' }, children);
@@ -99,5 +106,32 @@ it('follows the card reader roster and clears a station participant when the sea
     expect(result.current).toMatchObject({ currentUser: 'kc', seatRevision: 2 });
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(result.current).toMatchObject({ currentUser: 'guest', users: [], seatRevision: null });
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(['prompt dismissal', 'screen off'])('%s stays Guest across a stale poll until a new tap', async action => {
+  vi.useFakeTimers();
+  try {
+    const seat = { station: true, seatRevision: 5, users: [{ id: 'student', name: 'Student' }] };
+    rosterResponses = [seat, seat, { ...seat, seatRevision: 6 }];
+    function Player() {
+      const { currentUser, setCurrentUser, users } = usePianoUser();
+      const screenOff = usePianoScreenOff();
+      return <><output>{currentUser}</output><ProfilePicker open users={users} timeoutMs={0}
+        onDismiss={() => setCurrentUser('guest')} onScreenOff={screenOff} /></>;
+    }
+    render(<Player />, { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByRole('status').textContent).toBe('student');
+    if (action === 'prompt dismissal') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    else {
+      fireEvent.click(screen.getByRole('button', { name: 'Turn off screen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Tap again to confirm' }));
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/piano/activity/seat', { dismissRevision: 5 }, 'POST');
+    expect(screen.getByRole('status').textContent).toBe('guest');
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByRole('status').textContent).toBe('student');
   } finally { vi.useRealTimers(); }
 });

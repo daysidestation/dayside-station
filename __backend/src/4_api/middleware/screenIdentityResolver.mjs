@@ -69,6 +69,11 @@ export function sharedScreenRead({ networkPolicy, installationHousehold, station
 
 const stationRequests = new WeakMap();
 
+function grantsPianoCollection(device, key) {
+  return device.grants.some(grant => grant.action === 'piano.course.list' && grant.scope === 'resource'
+    && grant.effect !== 'deny' && grant.resource?.type === 'plex-collection' && grant.resource.id === key);
+}
+
 export function admittedStationRequest(req) {
   const admission = stationRequests.get(req);
   return !!admission && admission.screen === req.screen && admission.method === req.method
@@ -89,7 +94,7 @@ export async function currentStationRequest(req, action) {
 }
 
 // The station host is dedicated. Even a valid person cookie cannot widen its API.
-export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {} }) {
+export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {}, pianoCollections = null }) {
   const origin = stationOrigin && new URL(stationOrigin);
   validateStationOrigin(stationOrigin);
   return async (req, res, next) => {
@@ -106,6 +111,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
           const latest = await registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
           if (!latest || latest.kind !== 'device' || latest.id !== id || latest.householdId !== householdId
               || latest.credentialId !== credentialId || latest.version !== version || !scopedAuth.routes.enabledFor(req)) return false;
+          if (screen.collectionKey && !grantsPianoCollection(latest, screen.collectionKey)) return false;
           if (screen.pianoCourse && !latest.grants.some(g => g.action === 'activity.record' && g.scope === 'resource'
               && g.effect !== 'deny' && g.resource.type === 'app' && g.resource.id === 'piano')) return false;
           if (screen.registryAction && !latest.grants.some(g => g.action === screen.registryAction && g.scope === 'resource'
@@ -157,10 +163,14 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         req.screen = { id: station.id, householdId, appId: activity, activity: true };
         if (req.path.endsWith('/seat')) {
           try {
+            if (activity === 'piano' && Number.isSafeInteger(req.body?.dismissRevision) && req.body.dismissRevision > 0
+                && Object.keys(req.body).length === 1) {
+              activitySeats.dismissPianoSeat(station, req.body.dismissRevision);
+              return res.sendStatus(204);
+            }
             const seatId = activitySeats.issueRoomSeat?.({
-              hostId: householdId, stationId: station.id, activityId: activity,
+              hostId: householdId, stationId: station.id, activityId: activity, credential: station,
             }, req.body);
-            if (seatId && activity === 'piano') activitySeats.selectPianoSeat?.(station, seatId);
             return seatId ? res.json({ seatId }) : res.sendStatus(403);
           } catch {
             return res.sendStatus(503);
@@ -182,6 +192,15 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         return admit();
       }
       if (householdId === installationHousehold) {
+        const collectionKey = req.method === 'GET' && /^\/list\/plex\/([1-9]\d*)$/.exec(req.url)?.[1];
+        if (collectionKey) {
+          if (!granted('piano') || !grantsPianoCollection(station, collectionKey)
+              || !pianoCollections?.(householdId, station.id, collectionKey)) return res.sendStatus(403);
+          req.screen = { id: station.id, householdId, appId: 'piano', collectionKey };
+          req.currentPianoCollection = async () => await currentStationRequest(req, 'list.read')
+            && pianoCollections(householdId, station.id, collectionKey);
+          return admit('list.read');
+        }
         const courseRead = req.method === 'GET' && /^\/piano\/courses\/[^/]+\/playable$/.test(req.path);
         const roster = req.method === 'GET' && req.path === '/piano/users';
         const courseWrite = req.method === 'POST' && req.path === '/play/log';

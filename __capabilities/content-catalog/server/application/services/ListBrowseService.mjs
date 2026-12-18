@@ -17,6 +17,25 @@ export class ListBrowseService {
     return resolved ? this.contentCatalog.capabilities(item, resolved) : undefined;
   }
 
+  async pianoCourseTiles(key) {
+    const source = this.contentCatalog.resolveSource('plex', key);
+    if (source?.source !== 'plex' || source.localId !== key) return null;
+    const id = 'plex:' + key;
+    const container = await this.contentCatalog.getItem(source, id);
+    const info = await this.contentCatalog.getContainerInfo(source, id);
+    if (!container || typeof container.title !== 'string') return null;
+    if (['show', 'season', 'playlist'].includes(info?.type)) {
+      return { title: container.title, items: [{ id, title: container.title, type: 'show' }] };
+    }
+    if (info?.type !== 'collection') return null;
+    const list = await this.contentCatalog.getList(source, id);
+    const items = Array.isArray(list) ? list : list?.items ?? list?.children ?? [];
+    return { title: container.title, items: items
+      .filter(item => /^plex:[1-9]\d*$/.test(item.id) && typeof item.title === 'string'
+        && ['show', 'season', 'playlist'].includes(item.metadata?.type))
+      .map(item => ({ id: item.id, title: item.title, type: item.metadata.type })) };
+  }
+
   getSourceNames() {
     return this.contentCatalog.sourceNames();
   }

@@ -928,7 +928,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', installMediaRequestAccess({
       routes, runtime: scopedAuthRuntime, mediaOwner, playbackPolicy,
     }));
+    const pianoDisplay = new PianoConfigProjection({ configService });
     app.use('/api/v1', roomAccess({
+      pianoCollections: (householdId, screenId, key) => pianoDisplay.stationCourseCollection(householdId, screenId, key),
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir() }),
       registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
       installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,

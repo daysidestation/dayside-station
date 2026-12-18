@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { resolveProfile, GUEST_PROFILE } from './pianoUser.js';
@@ -14,7 +14,8 @@ import { resolveProfile, GUEST_PROFILE } from './pianoUser.js';
 const PianoUserContext = createContext(null);
 
 export function PianoUserProvider({ pianoId, children }) {
-  const [station, setStation] = useState(false);
+  const [station, setStation] = useState(null);
+  const dismissed = useRef(null);
   const [seatRevision, setSeatRevision] = useState(null);
   const [users, setUsers] = useState([]);
   const [currentUser, setCurrent] = useState(null);
@@ -41,7 +42,7 @@ export function PianoUserProvider({ pianoId, children }) {
           setSeatRevision(r?.seatRevision ?? null);
           attempt = 0;
           if (r?.station) {
-            setCurrent(roster[0]?.id ?? GUEST_PROFILE.id);
+            setCurrent(r.seatRevision && r.seatRevision !== dismissed.current ? roster[0]?.id ?? GUEST_PROFILE.id : GUEST_PROFILE.id);
             timer = setTimeout(load, 5000);
           }
         })
@@ -86,10 +87,18 @@ export function PianoUserProvider({ pianoId, children }) {
   }, [users, storeKey, station]);
 
   const setCurrentUser = useCallback((id) => {
+    if (station) {
+      if (id === GUEST_PROFILE.id && seatRevision) {
+        dismissed.current = seatRevision;
+        DaysideAPI('api/v1/piano/activity/seat', { dismissRevision: seatRevision }, 'POST')
+          .catch(() => getLogger().child({ component: 'piano-user' }).warn('piano.user.seat-dismiss-failed'));
+      } else if (id !== GUEST_PROFILE.id && (!seatRevision || dismissed.current === seatRevision
+          || !users.some(user => user.id === id))) return;
+    }
     setCurrent(id);
     try { localStorage.setItem(storeKey, id); } catch { /* private mode */ }
     getLogger().child({ component: 'piano-user' }).info('piano.user.select', { id });
-  }, [storeKey]);
+  }, [storeKey, station, seatRevision, users]);
 
   const currentProfile = useMemo(
     () => resolveProfile(users, currentUser),
