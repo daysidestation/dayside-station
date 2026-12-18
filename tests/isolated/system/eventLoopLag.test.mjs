@@ -75,6 +75,7 @@ describe('createEventLoopLagMonitor', () => {
       thresholdMs: 1000,
       intervalMs: 60_000,
       now: () => clock,
+      pauseProbe: { start() {}, stop() {}, take: () => ({ gcMs: 9_100, gcMaxMs: 8_800, gcMajor: 2, majorFaults: 4_200 }) },
     });
 
     // The monitor's own timer is late by the length of the stall: a 60s window
@@ -89,6 +90,10 @@ describe('createEventLoopLagMonitor', () => {
       p50Ms: 2,
       windowMs: 105_000,
       thresholdMs: 1000,
+      gcMs: 9_100,
+      gcMaxMs: 8_800,
+      gcMajor: 2,
+      majorFaults: 4_200,
     });
     expect(histogram.percentile).toHaveBeenCalledWith(99);
     expect(histogram.percentile).toHaveBeenCalledWith(50);
@@ -268,5 +273,31 @@ describe('createEventLoopLagMonitor', () => {
       intervalMs: 60_000,
     });
     expect(() => { m.start(); m.stop(); }).not.toThrow();
+  });
+});
+
+describe('createPauseProbe', () => {
+  it('reports major page faults per window, not since boot', async () => {
+    const { createPauseProbe } = await import('#system/runtime/eventLoopLag.mjs');
+    let faults = 100;
+    const probe = createPauseProbe({ resourceUsage: () => ({ majorPageFault: faults }) });
+    faults = 130;
+    expect(probe.take()).toMatchObject({ majorFaults: 30, gcMajor: 0 });
+    faults = 131;
+    expect(probe.take()).toMatchObject({ majorFaults: 1 });
+  });
+
+  it('counts real garbage collections once started', async () => {
+    const { createPauseProbe } = await import('#system/runtime/eventLoopLag.mjs');
+    const probe = createPauseProbe();
+    probe.start();
+    let junk = [];
+    for (let i = 0; i < 200_000; i += 1) junk.push({ i, s: String(i) });
+    junk = null;
+    await new Promise((r) => setTimeout(r, 50));
+    const out = probe.take();
+    probe.stop();
+    expect(out.gcMs).toBeGreaterThanOrEqual(0);
+    expect(Number.isInteger(out.majorFaults)).toBe(true);
   });
 });

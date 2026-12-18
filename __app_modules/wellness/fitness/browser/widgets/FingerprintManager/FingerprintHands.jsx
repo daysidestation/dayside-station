@@ -77,12 +77,14 @@ function Hand({ side, enrolledSet, quality, selected, interactive, onFingerTap }
           isSelected ? 'fp-tip--selected' : null,
         ].filter(Boolean).join(' ');
         const style = { left: `${left}%`, top: `${y}%` };
-        const detail = reading ? `, ${grade}: ${reading.passed} of ${reading.total} scans agree` : '';
+        const detail = !reading ? ''
+          : grade === 'missing' ? ', missing from the reader'
+            : `, ${grade}: ${reading.passed} of ${reading.total} scans agree`;
         const label = `${fingerLabel(finger)} — ${isEnrolled ? 'enrolled' : 'not enrolled'}${detail}`;
         const glyph = (
           <>
             <span className="fp-tip__glyph"><FingerprintIcon size="100%" /></span>
-            {reading && <Meter passed={reading.passed} total={reading.total} />}
+            {reading && reading.total > 0 && <Meter passed={reading.passed} total={reading.total} />}
           </>
         );
 

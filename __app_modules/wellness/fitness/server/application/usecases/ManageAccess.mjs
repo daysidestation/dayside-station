@@ -114,9 +114,12 @@ export class ManageAccess {
   async listFingerprintsWithQuality(householdId) {
     const list = this.listFingerprints(householdId);
     let qualities = {};
+    // Only a successful answer lists every template on the reader, so only then
+    // can a profile print with no template be called missing.
+    let complete = false;
     try {
       const result = await this.#resolveManageService?.()?.requestQuality?.();
-      if (result?.success) qualities = result.qualities || {};
+      if (result?.success) { qualities = result.qualities || {}; complete = true; }
       else this.#logger.warn?.('fitness.fingerprint.quality.unavailable', { reason: result?.error ?? null });
     } catch (err) {
       this.#logger.warn?.('fitness.fingerprint.quality.unavailable', { reason: err?.message });
@@ -129,7 +132,9 @@ export class ManageAccess {
         ...user,
         fingerprints: user.fingerprints.map((entry, i) => {
           const found = qualities[prints[i]?.id];
-          if (!found) return entry;
+          // On the profile but not on the reader: it can never match, so say so
+          // rather than show it as a working print.
+          if (!found) return complete && prints[i]?.id ? { ...entry, quality: { grade: 'missing' } } : entry;
           const { collidesWith, ...quality } = found;
           // Their own other finger resembling it is harmless; say nothing.
           const owner = index[collidesWith]?.userId;
@@ -247,9 +252,14 @@ export class ManageAccess {
     // identity. Name the existing owner so the UI can say who.
     if (result?.error === 'duplicate') {
       const owner = buildFingerprintIdentityIndex(this.#userService?.getAllProfiles?.() || {})[result.matchedUuid]?.userId || null;
-      const registeredTo = (owner && this.#userService?.getProfile?.(owner)?.display_name) || owner || 'another user';
-      logger.warn?.('fitness.fingerprint.enroll.duplicate', { username, finger, matchedUuid: result.matchedUuid, owner });
-      return { kind: 'duplicate_finger', registeredTo };
+      const ownerProfile = owner ? this.#userService?.getProfile?.(owner) : null;
+      const registeredTo = ownerProfile?.display_name || owner || 'another user';
+      // Which of their fingers it matched, so the operator removes the right one
+      // (the owner's print of the same finger name is often not the clash).
+      const registeredFinger = (ownerProfile?.identities?.fingerprints || [])
+        .find((f) => f.id === result.matchedUuid)?.finger || null;
+      logger.warn?.('fitness.fingerprint.enroll.duplicate', { username, finger, matchedUuid: result.matchedUuid, owner, matchedFinger: registeredFinger });
+      return { kind: 'duplicate_finger', registeredTo, ...(owner ? { registeredUsername: owner } : {}), ...(registeredFinger ? { registeredFinger } : {}) };
     }
     if (!result?.success || !result.uuid) {
       logger.warn?.('fitness.fingerprint.enroll.unsuccessful', { username, reason: result?.error });

@@ -148,7 +148,12 @@ function sendFingerprintOutcome(res, outcome) {
     case 'manage_unavailable':
       return res.status(503).json({ error: 'manage-service-unavailable' });
     case 'duplicate_finger':
-      return res.status(409).json({ error: 'duplicate-finger', registeredTo: outcome.registeredTo });
+      return res.status(409).json({
+        error: 'duplicate-finger',
+        registeredTo: outcome.registeredTo,
+        ...(outcome.registeredUsername ? { registeredUsername: outcome.registeredUsername } : {}),
+        ...(outcome.registeredFinger ? { registeredFinger: outcome.registeredFinger } : {}),
+      });
     case 'enrollment_failed':
       // A print refused for quality is the operator's to retry, not a fault.
       if (['low-quality', 'unconfirmed'].includes(outcome.reason)) {

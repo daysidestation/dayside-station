@@ -83,3 +83,12 @@ it('explains a quality refusal that arrives as an ordinary reply body', async ()
   fireEvent.click(screen.getByRole('button', { name: /start/i }));
   expect(await screen.findByText(/scans didn’t agree/i)).toBeInTheDocument();
 });
+
+describe('EnrollModal duplicate', () => {
+  it('names which of the owner’s fingers the scan matched', async () => {
+    const onEnroll = vi.fn().mockResolvedValue({ success: false, error: 'HTTP 409: Conflict - {"error":"duplicate-finger"}', registeredTo: 'Kid', registeredFinger: 'left-thumb' });
+    render(<EnrollModal username="test-user" clientToken="tok-1" onEnroll={onEnroll} onDone={() => {}} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /start/i }));
+    expect(await screen.findByText(/matches Kid’s left thumb/)).toBeInTheDocument();
+  });
+});

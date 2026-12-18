@@ -55,3 +55,19 @@ test('currentKind reflects the in-flight kind', async () => {
   await running;
   assert.equal(arb.currentKind(), null);
 });
+
+test('cancel(kind) aborts in-flight work of that kind only', async () => {
+  const arb = createReaderArbiter({ logger: { log() {} } });
+  let aborted = false;
+  const running = arb.run({ kind: 'scan', preempts: [], exec: ({ signal }) => new Promise((resolve) => {
+    const stop = () => { aborted = true; resolve({ matched: false, reason: 'cancelled' }); };
+    if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
+  }) });
+  assert.equal(arb.cancel('enroll'), false);
+  assert.equal(aborted, false);
+  assert.equal(arb.cancel('scan'), true);
+  const r = await running;
+  assert.equal(aborted, true);
+  assert.deepEqual(r, { ok: true, value: { matched: false, reason: 'cancelled' } });
+  assert.equal(arb.cancel('scan'), false);
+});
