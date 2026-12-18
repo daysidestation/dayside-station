@@ -165,6 +165,8 @@ vi.mock('./useLearnCoach.js', async (original) => {
 vi.mock('../Exercises/ScorePassage.jsx', () => ({
   default: ({ onExpectation }) => <button data-testid="passage-preview" onClick={() => onExpectation?.({ events: [{ notes: [60] }] })}>Music ready</button>,
   // Learn's yellow cursor, as guided Perform paints it: which notes it was drawn around (jsdom has no SVG geometry).
+  // Silver's circled count over a red note needs the engraved SVG (none in jsdom).
+  troubleBadge: () => null,
   // Learn's yellow cursor: a stand-in element, so a test can see it and its wrong state.
   paintPassageCursor: (notes) => {
     h.cursorPaints.push(notes.map((note) => note.midi).sort((a, b) => a - b));
@@ -5018,39 +5020,76 @@ describe('ScorePlayer — guided Polish', () => {
     expect(document.querySelector('.piano-score-countin')).toBeNull();
   });
 
-  it('a wrong key counts as wrong without moving the cursor; the end shows the score; practice only', async () => {
-    twoMeasures();
+  // Owner ruling 2026-12-18 (2): guided Polish looks like Learn's final Silver take. Each
+  // note is marked, not each bar: green when played right, red (Silver's trouble red) when
+  // a wrong key landed there before the right one. No bar tints, no score.
+  const withEls = () => {
+    const els = [];
+    h.layoutExtras = {
+      measures: [{ index: 0, number: 1, firstStep: 0, lastStep: 1 }, { index: 1, number: 2, firstStep: 2, lastStep: 3 }],
+      steps: h.events.map((e, i) => ({
+        onsetQuarter: e.onsetQuarter,
+        notes: (e.midis || [e.midi]).map((midi, j) => {
+          const el = mockNoteEl();
+          (els[i] ||= []).push(el);
+          return { midi, staff: j === 0 ? 0 : 1, x: e.x, top: e.top, bottom: e.bottom, width: 8, el };
+        }),
+      })),
+    };
+    return els;
+  };
+  const green = (els) => els.every((el) => el.classList.contains('piano-note-verdict-hit') && !el.classList.contains('piano-note-wrong'));
+  const red = (els) => els.every((el) => el.classList.contains('piano-note-wrong') && el.hasAttribute('data-trouble'));
+  const unmarked = (els) => els.every((el) => !el.classList.contains('piano-note-verdict-hit') && !el.hasAttribute('data-trouble'));
+
+  it('marks each note as it goes: green when right, red when a wrong key came first; no bar tints', async () => {
+    const els = withEls();
+    guided();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    play(64); play(52); play(40); // step 0 right
+    expect(green(els[0])).toBe(true);
+    play(70); // a wrong key at step 1: the cursor waits, the note turns red
+    expect(at()).toBe(1);
+    expect(red(els[1])).toBe(true);
+    play(62);
+    expect(at()).toBe(2);
+    expect(red(els[1])).toBe(true); // stays red once played
+    expect(unmarked(els[2])).toBe(true); // not reached yet
+    expect(document.querySelector('.piano-score-measure-grade')).toBeNull();
+  });
+
+  it("ends like Silver: the marks stay on the score, no score card; practice only; logs the notes", async () => {
+    const els = withEls();
     guided();
     const { emitted, spy } = spyLogs();
     renderPlayer();
     pickMode('Polish');
     await act(async () => {});
-    expect(emitted.filter(([ev]) => ev === 'score.polish.guided.start')).toHaveLength(1);
-    play(64); play(52); play(40); // step 0 right
-    play(70); // wrong at step 1
-    expect(at()).toBe(1);
-    expect(document.querySelector('.piano-score-measure-grade--red')).not.toBeNull(); // marked at once
-    play(62); // step 1 (after a wrong: still wrong)
-    expect(at()).toBe(2);
-    play(60); play(62); // the rest right
+    play(64); play(52); play(40);
+    play(70); play(62);
+    play(60); play(62);
     await act(async () => {});
-    const summary = screen.getByRole('dialog', { name: 'Run summary' });
-    expect(summary).toHaveTextContent('75');
-    expect(summary).toHaveTextContent('practice');
-    expect(within(summary).getByLabelText('Red measures')).toHaveTextContent('1');
-    expect(within(summary).getByLabelText('Green measures')).toHaveTextContent('1');
+    expect(document.querySelector('.piano-score-run-summary')).toBeNull();
+    expect(screen.queryByText(/practice/)).toBeNull();
+    expect(green(els[0])).toBe(true);
+    expect(red(els[1])).toBe(true);
+    expect(green(els[2])).toBe(true);
+    expect(green(els[3])).toBe(true);
     const done = emitted.filter(([ev]) => ev === 'score.polish.guided.complete');
     expect(done).toHaveLength(1);
-    expect(done[0][1]).toMatchObject({ right: 3, wrong: 1, total: 4 });
-    // Saved as a practice result, under its own bucket; nothing that feeds mastery.
-    expect(h.recordTierBest).toHaveBeenCalledWith({ bucket: 'guided-both', tier: 'practice', score: 75 });
-    await act(async () => {});
+    expect(done[0][1]).toMatchObject({ right: 3, wrong: 1, total: 4, notesRight: 5, notesWrong: 1 });
     expect(h.recordPolishRun).not.toHaveBeenCalled();
+    expect(h.recordTierBest).not.toHaveBeenCalled();
     expect(h.recordCycle).not.toHaveBeenCalled();
     expect(h.recordAssessmentAttempt).not.toHaveBeenCalled();
-    // Repeatable: the next run waits at the top, ungraded.
+    // Repeatable: the next run waits at the top; its first key clears the last run's marks.
     expect(at()).toBe(0);
     expect(lit()).toEqual([40, 52, 64]);
+    play(64);
+    expect(unmarked(els[1])).toBe(true);
+    expect(unmarked(els[3])).toBe(true);
     spy.mockRestore();
   });
 

@@ -47,7 +47,7 @@ import { railModel, letterOf } from './passageRail.js';
 import usePieceGemOffer from './usePieceGemOffer.js';
 import LearnLaunchpad from './LearnLaunchpad.jsx';
 import { buildRungLaunch, creditEligibleRung, learnLaunchpadProjection } from './learnLaunch.js';
-import ScorePassage, { paintPassageCursor } from '../Exercises/ScorePassage.jsx';
+import ScorePassage, { paintPassageCursor, troubleBadge } from '../Exercises/ScorePassage.jsx';
 import { learnUserLayer, resolveLearnPlan } from './resolveLearnPlan.js';
 import { buildEngravedMeasureRects, measureAtPosition, passageNumberPlacements, passageNumberHeadroom, PASSAGE_NUMBER_HALO } from './focusRangeGeometry.js';
 import { completeBarSelection, moveBarEdge, validBarRange } from './learnBarSelection.js';
@@ -158,6 +158,10 @@ const GUIDED_PROGRESS_MS = 15000;
 // exact moment reading is being trained. Three says "you are actually stuck".
 const REVEAL_WRONG_STREAK = 3;
 
+// Guided Polish's notehead marks: Learn's own verdict classes (Exercises.scss).
+const VERDICT_HIT = 'piano-note-verdict-hit';
+const VERDICT_WRONG = 'piano-note-wrong';
+const NO_GUIDED_WRONGS = Object.freeze({});
 // No noteheads browned at the cursor (timed Polish, Listen): a stable empty set.
 const NO_LIT_NOTES = new Set();
 // Guided Listen's lit keys when nothing is sounding (a stable empty set).
@@ -1381,21 +1385,19 @@ export default function ScorePlayer({ score: scoreMeta }) {
     showTopRef.current();
   }, [logger]);
 
-  // Guided Polish's run. A step is wrong once any wrong key lands on it (the cursor
-  // still waits for the right one); a measure is red if any of its steps is wrong,
-  // else green — Polish's own marks. The end opens Polish's run summary.
-  const guidedWrongRef = useRef(new Set()); // step indices played wrong this run
-  const guidedRunDoneRef = useRef(false); // the last run ended; the next key starts a new one
-  const measureOfStep = useCallback((index) => {
-    const m = (layoutRef.current?.measures || []).find((x) => index >= x.firstStep && index <= x.lastStep);
-    return m?.index ?? stepsRef.current?.[index]?.measure ?? 0;
-  }, []);
+  // Guided Polish's run, marked like Learn's final Silver take (owner, 2026-12-18): each
+  // note, not each bar. A note is red (Silver's trouble red) once a wrong key lands while
+  // it is owed, before the right one; it is green once played with none. The cursor
+  // still waits for the right key. At the end the marks stay on the score with Silver's
+  // circled counts over the red notes, and no card or score; the next key starts a new
+  // run and clears them. Practice only: nothing is saved toward coins or mastery.
+  const [guidedWrongs, setGuidedWrongs] = useState(NO_GUIDED_WRONGS); // step index → wrong keys this run
+  const [guidedEnded, setGuidedEnded] = useState(false); // the last run finished; its marks are up
+  const guidedWrongsRef = useRef(guidedWrongs); guidedWrongsRef.current = guidedWrongs;
+  const guidedEndedRef = useRef(false); guidedEndedRef.current = guidedEnded;
   const resetGuidedPolishRun = useCallback(() => {
-    guidedWrongRef.current = new Set();
-    guidedRunDoneRef.current = false;
-    setGrades({});
-    setSummaryOpen(false);
-    setSummaryRun(null);
+    setGuidedWrongs(NO_GUIDED_WRONGS);
+    setGuidedEnded(false);
   }, []);
   const logGuidedPolishStart = useCallback(() => {
     logger.info('score.polish.guided.start', {
@@ -1404,7 +1406,8 @@ export default function ScorePlayer({ score: scoreMeta }) {
     });
   }, [logger, performerId, scoreMeta.id, performerAssist.hands, activePartIds]);
   const beginGuidedPolishIfDone = useCallback(() => {
-    if (!guidedRunDoneRef.current) return;
+    if (!guidedEndedRef.current) return;
+    guidedEndedRef.current = false;
     resetGuidedPolishRun();
     logGuidedPolishStart();
   }, [resetGuidedPolishRun, logGuidedPolishStart]);
@@ -1415,47 +1418,25 @@ export default function ScorePlayer({ score: scoreMeta }) {
   }, [beginGuidedPolishIfDone, flashMatch]);
   const onGuidedPolishWrong = useCallback(() => {
     beginGuidedPolishIfDone();
-    flashWrong();
     const at = stepRef.current;
-    guidedWrongRef.current.add(at);
-    const measure = measureOfStep(at);
-    setGrades((prev) => ({ ...prev, [measure]: { measure, grade: 'red' } }));
-  }, [beginGuidedPolishIfDone, flashWrong, measureOfStep]);
-  const onGuidedPolishStep = useCallback((next) => {
-    const from = stepRef.current;
-    const measure = measureOfStep(from);
-    if (measureOfStep(next) !== measure) {
-      setGrades((prev) => (prev[measure] ? prev : { ...prev, [measure]: { measure, grade: 'green' } }));
-    }
-    onFollowStep(next);
-  }, [measureOfStep, onFollowStep]);
+    setGuidedWrongs((prev) => ({ ...prev, [at]: (prev[at] ?? 0) + 1 }));
+  }, [beginGuidedPolishIfDone]);
   const onGuidedPolishComplete = useCallback(() => {
     if (learnRuntimeRef.current?.getSnapshot().status !== 'completed') return; // see onGuidedComplete
     const all = stepsRef.current || [];
-    const graded = all.map((s, i) => i).filter((i) => (all[i]?.notes || []).some((n) => activeParts[n.staff]));
-    const wrong = graded.filter((i) => guidedWrongRef.current.has(i)).length;
-    const total = graded.length;
-    const right = total - wrong;
-    const score = total ? Math.round((right / total) * 100) : null;
-    const runGrades = {};
-    for (const i of graded) {
-      const measure = measureOfStep(i);
-      const grade = guidedWrongRef.current.has(i) ? 'red' : (runGrades[measure]?.grade ?? 'green');
-      runGrades[measure] = { measure, grade };
-    }
-    setGrades(runGrades);
-    setSummaryRun({ grades: runGrades, tier: 'practice', mixed: false, base: score, completed: true, score });
-    setSummaryOpen(true);
-    logger.info('score.polish.guided.complete', { score: scoreMeta.id, right, wrong, total });
-    // Saved as a practice result under its own bucket: never the timed tier bests,
-    // never recordPolishRun (the gem/diamond judge), never Learn's cycles.
-    if (practicePersistent && score != null) {
-      recordTierBest({ bucket: `guided-${bucketOf(grandStaff, activeParts)}`, tier: 'practice', score });
-    }
-    guidedRunDoneRef.current = true;
+    const wrongs = guidedWrongsRef.current;
+    let right = 0; let wrong = 0; let notesRight = 0; let notesWrong = 0;
+    all.forEach((s, i) => {
+      const owed = (s?.notes || []).filter((n) => activeParts[n.staff]).length;
+      if (!owed) return;
+      if (wrongs[i]) { wrong += 1; notesWrong += owed; } else { right += 1; notesRight += owed; }
+    });
+    logger.info('score.polish.guided.complete', { score: scoreMeta.id, right, wrong, total: right + wrong, notesRight, notesWrong });
+    guidedEndedRef.current = true;
+    setGuidedEnded(true);
     beginLearnLapRef.current?.(); // the next run waits at the top
     showTopRef.current();
-  }, [activeParts, grandStaff, logger, measureOfStep, practicePersistent, recordTierBest, scoreMeta.id]);
+  }, [activeParts, logger, scoreMeta.id]);
   // Entering guided Polish (and every engage per piece) starts a fresh run.
   const polishGuidedReady = polishGuided && steps.length > 0;
   useEffect(() => {
@@ -1463,6 +1444,38 @@ export default function ScorePlayer({ score: scoreMeta }) {
     resetGuidedPolishRun();
     logGuidedPolishStart();
   }, [polishGuidedReady, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The marks themselves: Learn's own verdict classes on the engraved notes
+  // (piano-note-verdict-hit green, piano-note-wrong[data-trouble] red), and at the
+  // end Silver's circled count over each red note (troubleBadge).
+  useLayoutEffect(() => {
+    if (!polishGuided || !layoutFresh) return undefined;
+    const classed = []; const badges = [];
+    const upTo = guidedEnded ? steps.length - 1 : step;
+    // A held (tied) head wears the mark of the note that struck it, as in Learn.
+    const heldByStep = new Map();
+    const stepAtOnset = new Map(steps.map((st, i) => [Number(st.onsetQuarter ?? -1).toFixed(6), i]));
+    for (const tie of layout.ties || []) {
+      const at = stepAtOnset.get(Number(tie.startOnsetQuarter ?? -1).toFixed(6));
+      if (at == null || !tie.el) continue;
+      if (!heldByStep.has(at)) heldByStep.set(at, []);
+      heldByStep.get(at).push(tie);
+    }
+    for (let i = 0; i <= upTo && i < steps.length; i++) {
+      const notes = [...(steps[i]?.notes || []), ...(heldByStep.get(i) || [])].filter((n) => n.el && activeParts[n.staff ?? 0]);
+      const count = guidedWrongs[i] ?? 0;
+      if (count) {
+        for (const n of notes) { n.el.classList.add(VERDICT_WRONG); n.el.setAttribute('data-trouble', String(count)); classed.push([n.el, VERDICT_WRONG]); }
+        if (guidedEnded) { const badge = troubleBadge((steps[i]?.notes || []).filter((n) => n.el && activeParts[n.staff]).map((n) => n.el), count, layout.staffBoxes || [], { zoom: layout.scale ?? scale }); if (badge) badges.push(badge); }
+      } else if (i < upTo || guidedEnded) {
+        for (const n of notes) { n.el.classList.add(VERDICT_HIT); classed.push([n.el, VERDICT_HIT]); }
+      }
+    }
+    return () => {
+      for (const [el, name] of classed) { el.classList.remove(name); el.removeAttribute('data-trouble'); }
+      for (const badge of badges) badge.remove();
+    };
+  }, [polishGuided, layoutFresh, steps, step, guidedEnded, guidedWrongs, activeParts, layout.staffBoxes, layout.ties, layout.scale, scale]);
 
   useLearnAssessmentProjection({
     // Every Learn configuration is driven by player input. A null range is the
@@ -1474,7 +1487,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     activeParts,
     step,
     subscribe,
-    onStep: polishGuided ? onGuidedPolishStep : onFollowStep,
+    onStep: onFollowStep,
     onHit: polishGuided ? onGuidedPolishHit : performGuided ? onGuidedHit : onFollowHit,
     onWrong: polishGuided ? onGuidedPolishWrong : performGuided ? undefined : onFollowWrong,
     onComplete: polishGuided ? onGuidedPolishComplete : performGuided ? onGuidedComplete : onFollowComplete,
@@ -2510,7 +2523,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // Per-step cursor boxes (same offset-space as the cursor). Shared geometry for
   // the measure-grade wash (Polish) and the range tint / ticks / drag handles
   // (Learn), so it's computed whenever any of them could draw.
-  const showGrades = mode === 'polish';
+  const showGrades = mode === 'polish' && !polishGuided; // guided Polish marks notes, not bars
   // The score's Learn overlays (staff dim, fingerings, cursor, pending/struck noteheads)
   // draw in every mode but plain Perform, which is a bare music stand.
   const scoreOverlays = mode !== 'perform' || performGuided;

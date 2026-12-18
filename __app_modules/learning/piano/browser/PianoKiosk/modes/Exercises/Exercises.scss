@@ -420,6 +420,23 @@
    the page would be one more thing between them and the game.
 
    The stage receives a standalone excerpt containing only the assigned bars. */
+// Learn's per-note marks on an engraved score: a note played right (green), a trouble
+// spot (red, whatever green sits under it) and the circled count over it. Shared by
+// Learn's passage and guided Polish in the full score view (ScorePlayer).
+@mixin learn-note-hit {
+  .piano-note-verdict-hit { path, rect, ellipse, text { fill: rgb(0, 150, 70); animation: none; } }
+}
+@mixin learn-note-trouble {
+  .piano-note-wrong[data-trouble] { path, rect, ellipse, text { fill: rgb(200, 40, 40); animation: none; } }
+}
+@mixin learn-trouble-badge {
+  .piano-score-passage__trouble {
+    pointer-events: none;
+    circle { fill: #fff; stroke: rgb(200, 40, 40); stroke-width: 1.5; }
+    text { fill: rgb(200, 40, 40); font-weight: 700; }
+  }
+}
+
 .piano-score-passage {
   position: relative;
   display: grid;
@@ -517,12 +534,11 @@
   .musicxml-renderer__svg {
     // A drill's lead-in bar: shown for context, never judged. Opacity only (never a filter).
     .piano-note-lead-in { opacity: 0.35; }
-    .piano-note-verdict-hit { path, rect, ellipse, text { fill: rgb(0, 150, 70); animation: none; } }
+    @include learn-note-hit;
     .piano-note-verdict-early,
     .piano-note-verdict-late { path, rect, ellipse, text { fill: rgb(222, 140, 0); animation: none; } }
     .piano-note-verdict-unplayed { path, rect, ellipse, text { fill: rgb(150, 150, 150); animation: none; } }
-    // A trouble-spot note stays red whatever green the run's own verdicts painted under it.
-    .piano-note-wrong[data-trouble] { path, rect, ellipse, text { fill: rgb(200, 40, 40); animation: none; } }
+    @include learn-note-trouble;
   }
   // The rhythm step (tap the X's): the clock moves on without the child, so a missed tap is RED, not the grey
   // "still owed" of a note step (owner, 2026-11-24: green on time, yellow at the margins, red when missed).
@@ -531,11 +547,7 @@
   }
 
   // The trouble-spot badge: a circled count over a note that took wrong keys, in the owed-note red.
-  .piano-score-passage__trouble {
-    pointer-events: none;
-    circle { fill: #fff; stroke: rgb(200, 40, 40); stroke-width: 1.5; }
-    text { fill: rgb(200, 40, 40); font-weight: 700; }
-  }
+  @include learn-trouble-badge;
 
   .piano-score-passage__drift {
     fill: rgb(180, 110, 0);
@@ -1070,4 +1082,13 @@
 .piano-score-passage__cursor.is-wrong {
   fill: rgba(255, 82, 82, 0.3);
   stroke: #ff5252;
+}
+
+// Guided Polish (ScorePlayer) marks notes exactly as Learn's Silver take does.
+.piano-score-player {
+  .musicxml-renderer__svg {
+    @include learn-note-hit;
+    @include learn-note-trouble;
+  }
+  @include learn-trouble-badge;
 }
