@@ -105,3 +105,52 @@ describe('two touches for an admin', () => {
     expect(seen.at(-1).confirmRequired).toBeUndefined();
   });
 });
+
+// 2026-12-18: an admin trying to pick themselves in Reflex Ball needed two
+// unbroken matches, and the pair that finally landed armed the emergency
+// ceremony instead. While a pick window is open, a recognised admin is a pick.
+describe('an admin at an open pick window', () => {
+  const picking = (open = true) => {
+    const built = build({ requireAdminConfirm: true });
+    built.relay.onPickWindow(() => open);
+    return built;
+  };
+
+  it('is picked on one touch, with no confirm step and no admin power', () => {
+    const { relay, touch, seen } = picking();
+    touch('p1');
+    expect(seen.at(-1)).toMatchObject({ matched: true, userId: 'parent', pick: true, authz: { admin: false } });
+    expect(seen.at(-1).confirmRequired).toBeUndefined();
+    expect(relay.adminVerifiedWithin()).toBeNull();
+    expect(relay.consumePendingDetection()).toBeNull();
+  });
+
+  it('a second touch is a pick again, never the emergency authority', () => {
+    const { relay, touch, seen } = picking();
+    touch('p1'); touch('p1');
+    expect(seen.at(-1)).toMatchObject({ pick: true, authz: { admin: false } });
+    expect(relay.consumePendingDetection()).toBeNull();
+  });
+
+  it('with the window closed the usual two-touch admin rules apply', () => {
+    const { touch, seen } = picking(false);
+    touch('p1');
+    expect(seen.at(-1)).toMatchObject({ confirmRequired: true });
+    expect(seen.at(-1).pick).toBeUndefined();
+  });
+
+  it('a pick is a legitimate scan: it never feeds the abuse counter', () => {
+    const { touch, relay } = picking();
+    const matched = vi.fn();
+    relay.onMatched(matched);
+    touch('p1');
+    expect(matched).toHaveBeenCalledWith(expect.objectContaining({ userId: 'parent', admin: false, pick: true }));
+  });
+
+  it('a non-admin is unchanged', () => {
+    const { touch, seen } = picking();
+    touch('k1');
+    expect(seen.at(-1)).toMatchObject({ authz: { locks: ['dance_party'] } });
+    expect(seen.at(-1).pick).toBeUndefined();
+  });
+});

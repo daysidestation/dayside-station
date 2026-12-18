@@ -48,6 +48,7 @@ const OVER_GUARD_MS = 1000;
 const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
 const CAPABILITY_ID = 'fitness.reflex-ball';
 const SCAN_WINDOW_REFRESH_MS = 45_000;
+const SCAN_NOTE_MS = 3_500;
 const RUNS_WINDOW_MS = 60_000;
 const GUEST = Object.freeze({ id: null, name: 'Guest', guest: true });
 
@@ -87,6 +88,7 @@ export default function ReflexBall({ onClose }) {
   const [bestBeaten, setBestBeaten] = useState(false);
   const [override, setOverride] = useState(null);     // a grown-up's unlock: { rider, adminUserId }
   const [prompt, setPrompt] = useState(false);
+  const [scanNote, setScanNote] = useState(null); // what happened to the last touch on the picker
 
   const engineRef = useRef(idleState());
   const runMetaRef = useRef(null);                    // { id, hr: [], beatenLogged }
@@ -116,7 +118,7 @@ export default function ReflexBall({ onClose }) {
   const screenName = locked ? 'locked' : phase;
 
   const live = useRef({});
-  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf, accessGranted, accessRider };
+  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf, accessGranted, accessRider, clientId };
 
   // ── Mount ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -169,9 +171,13 @@ export default function ReflexBall({ onClose }) {
     const ignore = (reason) => log.info('fitness.reflex_ball.fingerprint.ignored', { reason, userId: msg.userId ?? null, screen: phaseRef.current });
     if (live.current.identity?.activeLock) return ignore('prompt-open');
     if (msg.confirmRequired) return ignore('confirm-required');
-    if (msg.matched !== true || !msg.userId) return ignore('unrecognized');
+    if (msg.matched !== true || !msg.userId) {
+      setScanNote('Didn’t recognise that finger. Press it flat and try again.');
+      return ignore('unrecognized');
+    }
     if (msg.authz?.admin === true) return ignore('admin');
     if (!live.current.player?.guest && live.current.player?.id === msg.userId && phaseRef.current === 'ready') return ignore('already-selected');
+    setScanNote(null);
     pickPerson(String(msg.userId), 'fingerprint');
     return undefined;
   }, [log, pickPerson]);
@@ -343,8 +349,16 @@ export default function ReflexBall({ onClose }) {
     return () => clearInterval(timer);
   }, [phase, goPhase]);
 
-  // The scan window: held open on the server while the picker shows.
-  const pickerOpen = START_SCREENS.includes(phase);
+  useEffect(() => {
+    if (!scanNote) return undefined;
+    const timer = setTimeout(() => setScanNote(null), SCAN_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [scanNote]);
+
+  // The scan window: held open on the server while the picker shows, so a
+  // touch there is a pick (a grown-up's too, on one touch). It closes while
+  // the grown-up prompt is up: that scan must carry a grown-up's authority.
+  const pickerOpen = START_SCREENS.includes(phase) && !prompt;
   useEffect(() => {
     if (!pickerOpen) return undefined;
     const send = (open) => postJson(`${API}/scan-window`, { clientId, open })
@@ -405,6 +419,10 @@ export default function ReflexBall({ onClose }) {
     if (!rider) return;
     const generation = ++unlockGenerationRef.current;
     setPrompt(true);
+    // Close the pick window before the reader is armed for a grown-up, or the
+    // server would take their touch as a pick with no admin power.
+    await postJson(`${API}/scan-window`, { clientId: live.current.clientId, open: false }).catch(() => {});
+    if (generation !== unlockGenerationRef.current) return;
     log.info('fitness.reflex_ball.access.override_requested', { playerId: who?.guest ? null : rider, guest: !!who?.guest });
     const result = await live.current.identity?.registerAdmin?.(MODULE_ID);
     if (generation !== unlockGenerationRef.current) return;
@@ -445,8 +463,8 @@ export default function ReflexBall({ onClose }) {
   const gapShare = runView ? Math.max(0, 1 - (now - runView.lastLocalAt) / windowMs) : 1;
   const leftShare = phase === 'over' ? Math.max(0, 1 - (now - overAtRef.current) / config.summary_ms) : 0;
   const content = (() => {
-    if (phase === 'who') return <WhoScreen riders={riders} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
-    if (phase === 'roster') return <RosterScreen everyone={everyone} onPick={(id) => pickPerson(id)} />;
+    if (phase === 'who') return <WhoScreen riders={riders} scanNote={scanNote} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
+    if (phase === 'roster') return <RosterScreen everyone={everyone} scanNote={scanNote} onPick={(id) => pickPerson(id)} />;
     if (locked) return <LockedScreen player={player} state={access.state} />;
     if (phase === 'over' && result) {
       return (

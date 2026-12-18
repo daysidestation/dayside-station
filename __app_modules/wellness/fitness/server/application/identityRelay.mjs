@@ -109,6 +109,7 @@ export function createIdentityRelay({
   let pending = null;   // { userId, at } — emergency ceremony guard
   let lastAdmin = null; // { userId, at } — most recent admin verification (sliding session)
   const matchListeners = new Set();
+  const pickWindowChecks = new Set(); // () => true while a screen's player picker wants scans as picks
   let failedTimes = [];        // ms timestamps of recent failed scans (abuse counter)
   let abuseSuppressUntil = 0;  // ms; ignore failed scans until this time after a trip
   let armed = null;     // { userId, at } — abuse lockdown armed for commit
@@ -204,6 +205,26 @@ export function createIdentityRelay({
     }
   }
 
+  function pickWindowOpen() {
+    for (const fn of pickWindowChecks) {
+      try { if (fn() === true) return true; } catch (err) {
+        logger.warn?.('identity.pick_window_check_failed', { message: err?.message ?? null });
+      }
+    }
+    return false;
+  }
+
+  /** Tell backend consumers of a recognised match; true when one was expecting it. */
+  function notifyMatched(match) {
+    let expected = false;
+    for (const fn of matchListeners) {
+      try { if (fn(match) === true) expected = true; } catch (err) {
+        logger.warn?.('identity.match_listener_failed', { message: err?.message ?? null });
+      }
+    }
+    return expected;
+  }
+
   function handleScan(message) {
     const at = now();
     const modality = message.modality || 'fingerprint';
@@ -235,6 +256,20 @@ export function createIdentityRelay({
     }
     const fitnessConfig = loadFitnessConfig?.() || {};
     const authz = buildAuthz(entry.userId, fitnessConfig);
+    // A player picker is open (Reflex Ball): a grown-up touching the reader
+    // there is picking themselves, so it is a pick on one touch. It carries
+    // no admin power (no confirm pair, no emergency, no admin session); a
+    // screen that needs a grown-up's authority closes its pick window first.
+    if (authz.admin && pickWindowOpen()) {
+      identityChannel.identityDetected({
+        modality, matched: true, userId: entry.userId, finger: entry.finger,
+        authz: { admin: false, locks: authz.locks }, pick: true, at,
+      });
+      logger.info?.('identity.pick', { userId: entry.userId, finger: entry.finger, ...evidence });
+      notifyMatched({ userId: entry.userId, finger: entry.finger, admin: false, pick: true, at, deviceId: deviceId ?? null });
+      recordScanOutcome(false, at);
+      return;
+    }
     if (requireAdminConfirm && authz.admin
         && !(previous?.userId === entry.userId && at - previous.at <= adminConfirmMs)) {
       awaitingConfirm = { userId: entry.userId, at };
@@ -274,12 +309,7 @@ export function createIdentityRelay({
     // Backend consumers (economy intents) see every recognized match. A scan a
     // consumer was waiting for is legitimate even when the person holds no locks:
     // a child confirming their own purchase must never trip the abuse lockdown.
-    let expected = false;
-    for (const fn of matchListeners) {
-      try { if (fn({ userId: entry.userId, finger: entry.finger, admin: authz.admin, at, deviceId: deviceId ?? null }) === true) expected = true; } catch (err) {
-        logger.warn?.('identity.match_listener_failed', { message: err?.message ?? null });
-      }
-    }
+    const expected = notifyMatched({ userId: entry.userId, finger: entry.finger, admin: authz.admin, at, deviceId: deviceId ?? null });
     // Recognized members holding ≥1 lock are legitimate (resets the abuse streak);
     // a recognized identity holding NO locks counts as a failed/abusive scan.
     recordScanOutcome(authz.locks.length === 0 && !expected, at);
@@ -296,6 +326,15 @@ export function createIdentityRelay({
     onMatched(fn) {
       matchListeners.add(fn);
       return () => matchListeners.delete(fn);
+    },
+    /**
+     * Register a pick-window check: `fn()` returns true while a screen's
+     * player picker is open, so a recognised grown-up is a pick (one touch,
+     * no admin power) rather than an admin scan. Returns an unsubscribe.
+     */
+    onPickWindow(fn) {
+      pickWindowChecks.add(fn);
+      return () => pickWindowChecks.delete(fn);
     },
     consumePendingDetection(nowMs = now(), maxAgeMs = pendingTtlMs) {
       if (!pending) return null;

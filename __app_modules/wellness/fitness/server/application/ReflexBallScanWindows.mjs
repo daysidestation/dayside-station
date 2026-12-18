@@ -10,7 +10,10 @@ const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
  * after `ttlMs` if the screen goes away without closing it. Registered on the
  * relay through onMatched, as the reward scan intents are.
  *
- * A grown-up's scan is never claimed: it stays under the emergency rules.
+ * A grown-up is picked too: while a window is open the relay asks isOpen()
+ * and turns a recognised admin into a one-touch pick with no admin power (no
+ * confirm pair, no emergency). The screen closes its window before it asks
+ * for a grown-up's authority (its unlock prompt), so that scan is a real one.
  */
 export class ReflexBallScanWindows {
   #clock; #logger; #ttlMs;
@@ -43,6 +46,12 @@ export class ReflexBallScanWindows {
 
   close({ clientId }) {
     return this.#windows.delete(clientId);
+  }
+
+  /** Relay hook: is any player picker open right now? */
+  isOpen() {
+    this.#prune();
+    return this.#windows.size > 0;
   }
 
   /** Relay hook: true when this recognised scan is an expected pick. */
