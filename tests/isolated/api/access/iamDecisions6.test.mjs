@@ -11,15 +11,35 @@ it('blocks a stale entitlement period before publication validation', () => {
   expect(bindings.validateCandidate).not.toHaveBeenCalled();
 });
 
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
+import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { householdBindingReferences } from '#composition/access/policyAdministration.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-it('stages a household assignment without writes and binds publication to live authority, catalog and impact', async () => {
+function mountAssignments({ runtime, api, path, householdId, guard, identityForRequest }) {
+  return captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
+    policyRuntime: () => ({ runtime, primary: 'primary', enforce: true }), assemble() {
+      const server = express();
+      server.use(express.json(), (req, res, next) => { req.authIdentity = identityForRequest(); req.householdId = householdId; next(); });
+      if (guard) server.use('/api/v1', sensitiveBrowserAccess({ scopedAuth: runtime, installationHousehold: 'primary',
+        appRoutes: { admin: ['admin/*'] }, sessionCurrent: runtime.routes.isCurrent,
+        browserCutover: { surface: () => ({ enabledFor: () => true, captureAvailability: () => () => {} }) },
+      }));
+      server.use('/api/v1', permissionGate({ requireAdmission: true, appRoutes: { admin: ['admin/*'] },
+        inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
+      server.use(path, mountAdministration(express.Router(), api));
+      return server;
+    } });
+}
+
+const assignmentCases = [['primary', false], ['secondary', false], ['secondary', true]];
+it.each(assignmentCases)('stages a household assignment without policy writes (%s, browser guard %s)', async (householdId, guard) => {
   const root = mkdtempSync(join(tmpdir(), 'assignment-'));
   try {
     let now = 100;
-    const householdId = 'home';
     const configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path) };
     const dataService = new DataService({ configService });
     for (const name of ['family', 'kids', 'both']) dataService.household.writeAtomic('content-filter/profiles/' + name, { name }, householdId);
@@ -56,7 +76,10 @@ it('stages a household assignment without writes and binds publication to live a
     const descriptor = catalog.action('grants.change');
     const consume = vi.fn(() => true);
     const audit = vi.fn(() => 'receipt');
-    const accessService = new AccessService({ catalog: { action: id => id === descriptor.id ? { ...descriptor, checks: ['once'] } : catalog.action(id) },
+    const accessService = new AccessService({ catalog: {
+      action: id => id === descriptor.id ? { ...descriptor, checks: ['once'] } : catalog.action(id),
+      projection: (...args) => catalog.projection(...args),
+    },
       policies, memberships: directory, clock: () => now, audit,
       domains: { once: { check: () => ({ effect: 'allow', reason: 'approved', consume }) } } });
     let sessionCurrent = true;
@@ -65,16 +88,32 @@ it('stages a household assignment without writes and binds publication to live a
     const actor = { householdId, actor: { kind: 'account', id: 'alice' }, membership: members[0],
       session: { id: 's', authMethod: 'passkey', proofAt: 1 }, evidence: [{ kind: 'session', ref: 's', expiresAt: 1000 }] };
     let identity = actor;
-    const app = express();
-    app.use(express.json(), (req, res, next) => { req.authIdentity = identity; req.householdId = householdId; next(); },
-      mountAdministration(express.Router(), api));
-    const page = (await request(app).get('/').expect(200)).body;
+    const runtime = { catalog, directory, accessService,
+      authorization: ports => createAuthorization({ catalog, accessService, ...ports }),
+      routes: { enabledFor: () => true, isCurrent: () => sessionCurrent },
+      sessionStore: { resolve: () => sessionCurrent } };
+    const path = '/api/v1/admin/access';
+    const { result: app } = await mountAssignments({ runtime, api, path, householdId, guard, identityForRequest: () => identity });
+    const page = (await request(app).get(path).expect(200)).body;
     expect(page.bindingCatalog).toMatchObject({ profiles: ['both', 'family', 'kids'], roles: ['admin', 'member'],
       people: ['alice', 'bob'], entitlements: [{ capabilityId: 'custom', failurePosture: 'fail_closed', periods: [period] }] });
     audit.mockClear();
+    // The outer sensitive browser guard always audits application entry.
+    // A preview itself must produce neither a grants.change audit nor a policy write.
+    function expectNoMutationAudit() {
+      if (!guard) expect(audit).not.toHaveBeenCalled();
+      else {
+        expect(audit).toHaveBeenCalled();
+        expect(audit.mock.calls.every(([event]) => event.action === 'admin.enter')).toBe(true);
+      }
+    }
     const write = vi.spyOn(dataService.household, 'writeAtomic');
-    const stage = (operation, expectedRevision = 1) => request(app).post('/preview').send({ operation, expectedRevision });
-    const publish = (digest, expectedRevision = 1) => request(app).post('/activate').send({ digest, expectedRevision });
+    const stage = (operation, expectedRevision = 1) => request(app).post(path + '/preview').send({ operation, expectedRevision });
+    const publish = (digest, expectedRevision = 1) => request(app).post(path + '/activate').send({ digest, expectedRevision });
+    identity = { ...actor, householdId: 'other' };
+    await request(app).get(path).expect(403);
+    await stage({ kind: 'remove', bindingId: tv.id }).expect(403);
+    identity = actor;
     const binding = { id: 'personal', action, target: { kind: 'person', id: 'bob' }, profileId: 'kids' };
     const add = row => ({ kind: 'add', bindingId: row.id, binding: row });
     for (const change of [{ target: { kind: 'person', id: 'foreign' } }, { target: { kind: 'person', id: 'inactive' } },
@@ -86,7 +125,7 @@ it('stages a household assignment without writes and binds publication to live a
     await stage(add(entitlement)).expect(403);
     const gated = (await stage(add({ ...entitlement, period })).expect(200)).body;
     expect(gated.decisions.find(row => row.personId === 'bob').after.requirements[0]).toMatchObject({ period, requiredEntitlement: 'custom' });
-    expect(audit).not.toHaveBeenCalled();
+    expectNoMutationAudit();
     expect(write).not.toHaveBeenCalled();
     expect(consume).not.toHaveBeenCalled();
     now = 200;
@@ -103,15 +142,15 @@ it('stages a household assignment without writes and binds publication to live a
     await stage({ kind: 'add', group }).expect(200);
     const draft = (await stage(add(binding)).expect(200)).body;
     expect(draft.decisions.find(row => row.personId === 'bob')).toMatchObject({ before: { profileId: 'family' }, after: { profileId: 'kids' } });
-    expect(audit).not.toHaveBeenCalled();
+    expectNoMutationAudit();
     identity = { ...actor, session: { ...actor.session, id: 's2' } };
     await publish(draft.digest).expect(409);
     identity = { ...actor, actor: { kind: 'account', id: 'bob' }, membership: members[1] };
     await publish(draft.digest).expect(409);
     identity = actor;
     sessionCurrent = false;
-    await publish(draft.digest).expect(403);
-    await stage(add(binding)).expect(403);
+    await publish(draft.digest).expect(guard ? 401 : 403);
+    await stage(add(binding)).expect(guard ? 401 : 403);
     sessionCurrent = true;
     roster.revision++;
     await publish(draft.digest).expect(409);
@@ -151,6 +190,7 @@ it('stages a household assignment without writes and binds publication to live a
     const resolved = bindings.resolve({ ctx: { householdId, participants: [{ person: { kind: 'user', id: 'bob' } }] }, action });
     expect(resolved).toMatchObject({ effect: 'allow', profileId: 'both',
       requirements: [{ requiredEntitlement: 'custom', period, personId: 'bob' }] });
+    expect(policies.read(householdId === 'primary' ? 'secondary' : 'primary').revision).toBe(0);
     expect(write).toHaveBeenCalledTimes(6);
     expect(consume).toHaveBeenCalledTimes(6);
   } finally { rmSync(root, { recursive: true, force: true }); }
