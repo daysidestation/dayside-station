@@ -55,12 +55,12 @@ it('keeps the open layout mounted for explicit pairing, denied storage and cance
   vi.spyOn(window.navigator, 'locks', 'get').mockReturnValue({ request: (_name, fn) => fn() });
   const putCandidate = vi.fn().mockRejectedValue(new Error('Storage denied'));
   vi.spyOn(store, 'createStationKeyStore').mockReturnValue({
-    get: vi.fn(), getCandidate: vi.fn(), putCandidate,
+    householdId: 'home', get: vi.fn(), getCandidate: vi.fn(), putCandidate,
   });
   mount();
   const layout = await screen.findByText('Clock layout');
   fireEvent.click(screen.getByRole('button', { name: 'Pair this screen' }));
-  fireEvent.change(screen.getByLabelText('One-time pairing code'), { target: { value: 'once' } });
+  fireEvent.change(screen.getByLabelText('One-time pairing code'), { target: { value: 'dlsc1~home~office~1~' + 'x'.repeat(43) } });
   fireEvent.click(screen.getByRole('button', { name: 'Pair screen' }));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(putCandidate).toHaveBeenCalledOnce();

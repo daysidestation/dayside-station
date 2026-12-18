@@ -122,9 +122,14 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       res.set('Cache-Control', 'private, no-store');
       if (!dedicated || !req.secure || !scopedAuth.routes.enabledFor(req)
         || (req.get('Origin') && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
-      if (cookies.length !== 1) return res.sendStatus(401);
-      station = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
-      if (!station || station.kind !== 'device' || station.householdId !== householdId) return res.sendStatus(401);
+      station = cookies.length === 1 && await registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
+      if (!station || station.kind !== 'device' || station.householdId !== householdId) {
+        // Only a dedicated screen layout request gets an enrollment hint. Grant denials stay distinct.
+        if (req.method === 'GET' && /^\/screens\/[A-Za-z0-9_-]+$/.test(req.path) && !req.user && !req.authIdentity) {
+          return res.status(401).json({ pairingRequired: true });
+        }
+        return res.sendStatus(401);
+      }
       if (req.user || req.authIdentity) return res.sendStatus(403);
       const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
         && g.resource.type === 'app' && g.resource.id === id);

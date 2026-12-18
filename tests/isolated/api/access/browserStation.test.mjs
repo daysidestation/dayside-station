@@ -70,7 +70,8 @@ it('issues a browser cookie from a real station credential and rejects expiry, f
     kind: 'device', usages: ['station'], grants: [] });
   const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
-  await registry.redeemStation({ householdId, claim: issued.credential, publicKey });
+  expect(await registry.redeemStation({ householdId, claim: issued.credential, publicKey, screenId: 'wrong' })).toBeNull();
+  expect(await registry.redeemStation({ householdId, claim: issued.credential, publicKey, screenId: 'hall' })).toMatchObject({ id: 'hall' });
 
   const app = express().set('trust proxy', true);
   app.use(express.json(), (req, _res, next) => { req.householdId = req.get('house') ?? householdId; next(); });

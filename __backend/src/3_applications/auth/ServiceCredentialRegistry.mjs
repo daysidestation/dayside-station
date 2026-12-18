@@ -236,11 +236,11 @@ export class ServiceCredentialRegistry {
     return identity(record, version);
   }
 
-  async redeemStation({ householdId, claim, publicKey }) {
+  async redeemStation({ householdId, claim, publicKey, screenId }) {
     const parsed = parseCredential(claim);
     if (!parsed || parsed.householdId !== householdId || !this.#secrets.validStationKey(publicKey)) return null;
     const current = await this.#read(householdId, parsed.credentialId);
-    if (!current?.claimExpiresAt || current.revoked || this.#time() >= current.claimExpiresAt
+    if ((screenId !== undefined && current?.id !== screenId) || !current?.claimExpiresAt || current.revoked || this.#time() >= current.claimExpiresAt
         || parsed.version !== current.version || !this.#secrets.matches(claim, current.verifierDigest)) return null;
     const next = normalizeServiceCredential({
       ...current, version: current.version + 1, verifierDigest: this.#secrets.digest(publicKey),

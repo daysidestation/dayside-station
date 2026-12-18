@@ -5,6 +5,7 @@ import { createStationKey, exportStationPublicKey, signStation } from './station
 import { StationPairing } from './StationPairing.jsx';
 import { pairStation, refreshStation } from './stationPairingService.js';
 
+const claimFor = id => `dlsc1~home~${id}~1~${'x'.repeat(43)}`;
 const webLocks = { request: (_name, run) => run() };
 function memoryStore() {
   let active, candidate;
@@ -63,13 +64,13 @@ describe('station browser keys', () => {
     const storage = memoryStore();
     const api = vi.fn(async url => {
       if (url.endsWith('/redeem')) {
-        expect(storage.getCandidate).toHaveBeenCalledOnce();
+        expect(storage.getCandidate().credentialId).toBe('cred-1');
         expect(storage.getCandidate().privateKey.extractable).toBe(false);
         return { credentialId: 'cred-1', householdId: 'home', id: 'office' };
       }
       if (url.endsWith('/challenge')) return { challenge: 'challenge-1' };
     });
-    const result = await pairStation({ claim: ' one-time ', screenId: 'office', api, storage, webLocks });
+    const result = await pairStation({ claim: ' ' + claimFor('cred-1') + ' ', screenId: 'office', api, storage, webLocks });
     expect(result).toEqual({ credentialId: 'cred-1' });
     expect(api.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['redeem','challenge','browser-session']);
     expect(storage.get()).toMatchObject({ credentialId: 'cred-1', privateKey: { extractable: false } });
@@ -80,7 +81,7 @@ describe('station browser keys', () => {
   it('does not send a claim when key storage cannot read the key back', async () => {
     const api = vi.fn(), storage = memoryStore();
     storage.getCandidate.mockReturnValue(null);
-    await expect(pairStation({ claim: 'one-time', screenId: 'office', api, storage, webLocks })).rejects.toThrow('storage');
+    await expect(pairStation({ claim: claimFor('cred-1'), screenId: 'office', api, storage, webLocks })).rejects.toThrow('storage');
     expect(api).not.toHaveBeenCalled();
     expect(storage.deleteCandidate).toHaveBeenCalledOnce();
   });
@@ -92,14 +93,50 @@ describe('station browser keys', () => {
       if (url.endsWith('/' + step)) throw Object.assign(Error('refused'), { status: 401 });
       return { credentialId: 'new', householdId: 'home', id: 'office', challenge: 'challenge' };
     });
-    await expect(pairStation({ claim: 'code', screenId: 'office', api, storage, webLocks })).rejects.toThrow('refused');
+    await expect(pairStation({ claim: claimFor('new'), screenId: 'office', api, storage, webLocks })).rejects.toThrow('refused');
     expect(storage.get()).toBe(active);
     expect(storage.getCandidate()).toBeUndefined();
   });
 
+  it.each(['lost redeem response', 'failed post-redeem write'])('recovers a consumed claim after a %s', async failure => {
+    const storage = memoryStore();
+    const previous = { ...await createStationKey(), credentialId: 'active' };
+    storage.put(previous);
+    const claim = claimFor('replacement');
+    let registered, redeems = 0;
+    const api = vi.fn(async (url, input) => {
+      if (url.endsWith('/redeem')) {
+        redeems++;
+        expect(storage.getCandidate()).toMatchObject({ credentialId: 'replacement', screenId: 'office' });
+        expect(JSON.stringify(storage.getCandidate())).not.toContain(claim.split('~').at(-1));
+        expect(input.screenId).toBe('office');
+        registered = input.publicKey;
+        if (failure === 'lost redeem response') throw TypeError('connection lost after commit');
+        // Every subsequent write fails until the next boot.
+        storage.putCandidate.mockImplementationOnce(() => { throw Error('write failed'); });
+        storage.activateCandidate.mockImplementationOnce(() => { throw Error('write failed'); });
+        return { householdId: 'home', credentialId: 'replacement', id: 'office' };
+      }
+      if (url.endsWith('/challenge')) {
+        expect(input.credentialId).toBe('replacement');
+        return { challenge: 'recover-candidate' };
+      }
+      expect(verify('sha256', Buffer.from(input.challenge), {
+        key: Buffer.from(registered, 'base64'), type: 'spki', format: 'der',
+      }, Buffer.from(input.signature, 'base64'))).toBe(true);
+    });
+    await expect(pairStation({ claim, screenId: 'office', storage, api, webLocks })).rejects.toThrow();
+    expect(storage.get()).toBe(previous);
+    expect(storage.getCandidate().credentialId).toBe('replacement');
+    expect(await refreshStation({ screenId: 'office', storage, api, webLocks })).toBe(true);
+    expect(storage.get().credentialId).toBe('replacement');
+    expect(storage.getCandidate()).toBeUndefined();
+    expect(redeems).toBe(1);
+  });
+
   it('fails safely before storage or network when locks are unavailable', async () => {
     const storage = memoryStore(), api = vi.fn();
-    await expect(pairStation({ claim: 'code', screenId: 'office', api, storage, webLocks: null })).rejects.toMatchObject({ code: 'LOCKS_UNAVAILABLE' });
+    await expect(pairStation({ claim: claimFor('new'), screenId: 'office', api, storage, webLocks: null })).rejects.toMatchObject({ code: 'LOCKS_UNAVAILABLE' });
     expect(storage.putCandidate).not.toHaveBeenCalled();
     expect(api).not.toHaveBeenCalled();
   });

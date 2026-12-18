@@ -44,7 +44,7 @@ test('persists scoped keys and coordinates renewal and revocation across two ope
       window.enroll = async () => window.storeFor().put({
         ...await createStationKey(), credentialId: 'cred-1', claim: 'one-use', token: 'bearer', cookie: 'session',
       });
-      window.replaceEnrollment = () => pairStation({ screenId: 'office', storage: window.storeFor(), claim: 'once' });
+      window.replaceEnrollment = () => pairStation({ screenId: 'office', storage: window.storeFor(), claim: 'dlsc1~home~replacement~1~' + 'x'.repeat(43) });
       window.renew = () => refreshStation({ screenId: 'office', storage: window.storeFor() });
     });
   };

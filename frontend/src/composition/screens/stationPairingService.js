@@ -32,25 +32,44 @@ function underLock(webLocks, screenId, run) {
 export async function pairStation({ claim, screenId, api = stationApi, storage, webLocks = globalThis.navigator?.locks }) {
   if (!claim?.trim() || !screenId || !storage) throw new TypeError('Pairing inputs are incomplete');
   return underLock(webLocks, screenId, async () => {
-    const key = await createStationKey();
-    await storage.putCandidate({ ...key, screenId });
-    let redeemed = false;
+    // The public household and credential identifiers precede the version and secret in a dlsc1 claim.
+    // They locate the recovery challenge. Only the server authenticates the claim and scopes it to this screen.
+    const fields = claim.trim().split('~');
+    const [prefix, householdId, credentialId] = fields;
+    if (fields.length !== 5 || prefix !== 'dlsc1' || householdId !== storage.householdId
+        || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(credentialId)) throw new Error('Invalid station claim');
+
+    let stored = await storage.getCandidate();
+    if (stored?.credentialId) {
+      // Retrying after a lost response must first try the persisted key, including when the claim is already spent.
+      try {
+        await storage.activateCandidate(await establishSession(api, stored));
+        if (stored.credentialId === credentialId) return { credentialId };
+        stored = null;
+      } catch (error) {
+        if (error.status !== 401) throw error;
+      }
+    }
+    if (!stored || stored.credentialId !== credentialId) {
+      await storage.putCandidate({ ...await createStationKey(), screenId, credentialId });
+      stored = await storage.getCandidate();
+    }
+    if (!stored?.privateKey || stored.privateKey.extractable || !stored.publicKey
+        || stored.credentialId !== credentialId || stored.screenId !== screenId) {
+      await storage.deleteCandidate();
+      throw new Error('Browser key storage is unavailable');
+    }
+    const publicKey = await exportStationPublicKey(stored.publicKey);
     try {
-      const stored = await storage.getCandidate();
-      if (!stored?.privateKey || stored.privateKey.extractable || !stored.publicKey) throw new Error('Browser key storage is unavailable');
-      const publicKey = await exportStationPublicKey(stored.publicKey);
-      const enrolled = await api(path('redeem'), { claim: claim.trim(), publicKey }, 'POST');
-      if (!enrolled?.credentialId || enrolled.householdId !== storage.householdId || enrolled.id !== screenId) {
+      const enrolled = await api(path('redeem'), { claim: claim.trim(), publicKey, screenId }, 'POST');
+      if (enrolled?.credentialId !== credentialId || enrolled.householdId !== householdId || enrolled.id !== screenId) {
         throw new Error('Enrollment scope mismatch');
       }
-      const record = { ...stored, credentialId: enrolled.credentialId };
-      await storage.putCandidate(record);
-      redeemed = true;
-      await storage.activateCandidate(await establishSession(api, record));
-      return { credentialId: enrolled.credentialId };
+      await storage.activateCandidate(await establishSession(api, stored));
+      return { credentialId };
     } catch (error) {
-      // Recover a redeemed candidate on restart if the exchange was interrupted.
-      if (!redeemed || error.status === 401) await storage.deleteCandidate();
+      // Transport or storage failure can follow a committed redemption. Keep its recovery key.
+      if (error.status === 401) await storage.deleteCandidate();
       throw error;
     }
   });
