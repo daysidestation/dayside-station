@@ -22,6 +22,7 @@ import { handleBtScanRequest, stopScanWindow } from "./btScan.mjs";
 import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHealth.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
+import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
 
@@ -166,6 +167,7 @@ const app = express();
 let websocketClient = null;
 let dataPathTimer = null;
 let fitnessConfigLoader = null;
+let stopBleStatus = null;
 const serviceIdentity = Object.freeze({
   service: 'fitness-controller',
   version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version,
@@ -209,6 +211,14 @@ const broadcastFitnessData = createFitnessDataBroadcaster({
   getSocket: () => websocketClient,
   openState: WebSocket.OPEN,
   logEvent: logToStore,
+});
+
+// The BLE device status frame carries source 'fitness' so the app relays it,
+// but stays out of broadcastFitnessData (see createBleStatusSender).
+const sendBleStatus = createBleStatusSender({
+  getSocket: () => websocketClient,
+  openState: WebSocket.OPEN,
+  bootId: dataPathHealth.snapshot().bootId,
 });
 
 // Ship a structured event to the app's log store via the backend's log
@@ -673,6 +683,7 @@ process.on('SIGINT', async () => {
   
   // Close BLE monitors
   fitnessConfigLoader?.stop();
+  stopBleStatus?.();
   await bleManager.cleanup();
   
   process.exit(0);
@@ -701,6 +712,7 @@ process.on('SIGTERM', async () => {
   
   // Close BLE monitors
   fitnessConfigLoader?.stop();
+  stopBleStatus?.();
   await bleManager.cleanup();
   
   process.exit(0);
@@ -769,11 +781,14 @@ async function startServer() {
       }
     });
   }
+  stopBleStatus = startBleStatusBroadcast({ send: sendBleStatus, ble: bleManager, configPending: () => fitnessConfigLoader.isPending() });
 
   // Connect to DaysideStation WebSocket
   websocketSupervisor.start();
   dataPathTimer = setInterval(() => {
-    // Diagnostic traffic never enters broadcastFitnessData or carries source:fitness.
+    // Diagnostic traffic never enters broadcastFitnessData. Transport health
+    // carries no source:fitness; the BLE status frame does, on purpose, and is
+    // sent by sendBleStatus outside broadcastFitnessData.
     const snapshot = dataPathHealth.snapshot(websocketSupervisor.getStatus().phase);
     sendBus('fitness.transport.health', { ...snapshot, ...serviceIdentity, timestamp: new Date().toISOString() });
   }, 5_000);

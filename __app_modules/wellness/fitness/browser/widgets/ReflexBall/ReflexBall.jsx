@@ -11,9 +11,10 @@ import useMenuInput from '../SkylineInvaders/useMenuInput.js';
 import useSkylineAccess from '../SkylineGlider/useSkylineAccess.js';
 import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
 import {
-  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, idleState, judgeRun, punchFromPayload,
-  resolveReflexBallConfig, stopRun,
+  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, createRehearsal, dedupeFrame, idleState, judgeRun, punchFromPayload,
+  OVER_GUARD_MS, REFLEX_BALL_TICK_MS as TICK_MS, resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
+import { ballLinkView } from '../../../shared/reflexBallLink.mjs';
 import { KeyBar, LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
 import { householdPeople, reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
 import './ReflexBall.scss';
@@ -40,16 +41,16 @@ import './ReflexBall.scss';
 const API = '/api/v1/fitness/reflex-ball';
 const MODULE_ID = 'reflex_ball';
 const IDENTITY_TOPIC = 'fitness.identity.detected';
-const TICK_MS = 50;
-// A swing that lands just after the round-over card appears is the end of the
-// last round, not the start of the next.
-const OVER_GUARD_MS = 1000;
 // How long "Missed!" shows after a streak breaks.
 const MISS_FLASH_MS = 900;
 const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
 const CAPABILITY_ID = 'fitness.reflex-ball';
 const SCAN_WINDOW_REFRESH_MS = 45_000;
 const SCAN_NOTE_MS = 3_500;
+/** Rehearsals counted at once; a check that stops partway leaves at most this many behind. */
+const MAX_REHEARSALS = 4;
+// The build every log event already carries as `context.build` (Logger.js).
+const BUILD_ID = import.meta.env?.VITE_BUILD_ID || 'dev';
 const RUNS_WINDOW_MS = 60_000;
 const GUEST = Object.freeze({ id: null, name: 'Guest', guest: true });
 
@@ -86,6 +87,8 @@ export default function ReflexBall({ onClose }) {
   const [result, setResult] = useState(null);         // the run-over card
   const [saveStatus, setSaveStatus] = useState('idle');
   const [ball, setBall] = useState('unknown');
+  const [bridgeStatus, setBridgeStatus] = useState(null); // the garage bridge's last ble_device_status; `at` = when it arrived here
+  const [linkClock, setLinkClock] = useState(Date.now()); // the link line's own clock: runs on Ready only
   const [bestBeaten, setBestBeaten] = useState(false);
   const [override, setOverride] = useState(null);     // a grown-up's unlock: { rider, adminUserId }
   const [prompt, setPrompt] = useState(false);
@@ -96,6 +99,9 @@ export default function ReflexBall({ onClose }) {
   const phaseRef = useRef(phase);
   const overAtRef = useRef(0);
   const seenRef = useRef(new Map());                  // bootId -> last seq
+  const rehearsalsRef = useRef(new Map());            // rehearsal id -> its own count, apart from the game
+  const lastPunchAtRef = useRef(null);                // any punch frame proves the chain works
+  const linkCauseRef = useRef(null);                  // the link line's last cause, to log changes only
   const tallyRef = useRef(emptyTally());              // the minute's runs, for runs.window
   const unlockGenerationRef = useRef(0);
   const clientId = useMemo(newClientId, []);
@@ -289,6 +295,33 @@ export default function ReflexBall({ onClose }) {
 
   // ── The ball ─────────────────────────────────────────────────────────────
   const onFitness = useCallback((msg) => {
+    // Recorded frames sent to check this build's counting. They get a state of
+    // their own and never reach the round, the screen, the saves or the board.
+    if (msg?.type === 'reflex_ball_rehearsal') {
+      const id = String(msg.rehearsal?.id || '');
+      if (!id) return;
+      const open = rehearsalsRef.current;
+      if (!open.has(id)) {
+        // A check that stops partway leaves its count behind: keep the newest few.
+        while (open.size >= MAX_REHEARSALS) open.delete(open.keys().next().value);
+        open.set(id, createRehearsal(live.current.config));
+      }
+      if (msg.frame) open.get(id).frame(msg.frame);
+      if (msg.rehearsal.final) {
+        const result = { id, ...open.get(id).finish() };
+        open.delete(id);
+        log.info('fitness.reflex_ball.rehearsal.result', { ...result, phase: phaseRef.current, build: BUILD_ID });
+        window.__reflexBallRehearsal = { ...result, build: BUILD_ID }; // read by the headless check
+      }
+      return;
+    }
+    if (msg?.type === 'ble_device_status') {
+      const at = Date.now();
+      // Judged by when it arrives: the bridge's own clock may not match this one.
+      setBridgeStatus({ ...msg, at, sentAt: Date.parse(msg.at) || null });
+      setLinkClock(at);
+      return;
+    }
     if (msg?.type !== 'ble_punching_ball') return;
     const now_ = live.current;
     if (!now_.ballId || String(msg.equipmentId ?? msg.deviceId) !== now_.ballId) return;
@@ -300,17 +333,12 @@ export default function ReflexBall({ onClose }) {
     }
     if (event !== 'punch') return;
     setBall('connected');
+    lastPunchAtRef.current = Date.now();
     const p = msg.data.punch || {};
     // A relayed frame seen twice (bootId, seq) counts once.
-    const bootId = msg.bootId ?? 'boot';
-    if (Number.isFinite(p.seq)) {
-      const lastSeq = seenRef.current.get(bootId);
-      if (lastSeq === p.seq) return;
-      // A sequence that goes backwards under the same boot started over (the
-      // relay restarted): take it as the new key rather than drop every frame.
-      if (lastSeq != null && p.seq < lastSeq) log.sampled('fitness.reflex_ball.seq.reset', { bootId, from: lastSeq, to: p.seq }, { maxPerMinute: 2, aggregate: true });
-      seenRef.current.set(bootId, p.seq);
-    }
+    const { fresh, reset } = dedupeFrame(seenRef.current, msg);
+    if (!fresh) return;
+    if (reset) log.sampled('fitness.reflex_ball.seq.reset', reset, { maxPerMinute: 2, aggregate: true });
     const screen = phaseRef.current;
     if (screen === 'who' || screen === 'roster') {
       log.sampled('fitness.reflex_ball.punch.ignored', { reason: 'no-player', force: p.force ?? null }, { maxPerMinute: 2, aggregate: true });
@@ -345,6 +373,36 @@ export default function ReflexBall({ onClose }) {
     }, TICK_MS);
     return () => clearInterval(timer);
   }, [phase, applyEvents]);
+
+  // The link line's clock, so a bridge that stops sending is noticed. Ready
+  // only: the round's screen never re-renders for it.
+  useEffect(() => {
+    if (phase !== 'ready') return undefined;
+    setLinkClock(Date.now());
+    const timer = setInterval(() => setLinkClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  // What the Ready screen says about the ball, and where the chain broke.
+  // The screen takes a fresh punch as proof the ball is heard; the log follows
+  // the bridge's reports only, so a punch never flips it fault -> ok -> fault.
+  const linkArgs = { ballId, status: bridgeStatus, ballEvent: ball, now: linkClock };
+  const link = ballLinkView({ ...linkArgs, lastPunchAt: lastPunchAtRef.current });
+  const reported = ballLinkView(linkArgs);
+  const bridgeStatusRef = useRef(bridgeStatus);
+  bridgeStatusRef.current = bridgeStatus;
+  useEffect(() => {
+    const from = linkCauseRef.current;
+    linkCauseRef.current = reported.cause;
+    if (from === reported.cause) return;
+    const fromFault = from != null && from !== 'connected' && from !== 'scanning';
+    const status = bridgeStatusRef.current;
+    if (reported.tone === 'fault') {
+      log.warn('fitness.reflex_ball.link.fault', { cause: reported.cause, from, ballId, configSource: status?.configSource ?? null, configPending: status?.configPending ?? null, sentAt: status?.sentAt ?? null });
+    } else if (fromFault) {
+      log.info('fitness.reflex_ball.link.ok', { cause: reported.cause, from, ballId });
+    }
+  }, [reported.cause, reported.tone, ballId, log]);
 
   // Run over: back to Ready after the summary.
   useEffect(() => {
@@ -485,7 +543,7 @@ export default function ReflexBall({ onClose }) {
       <PlayScreen
         phase={phase} player={player} avatarSrc={playerFace} run={runView}
         missed={missed} board={board} guestBest={guestBest}
-        nameOf={nameOf} ball={ball} bestBeaten={bestBeaten}
+        nameOf={nameOf} link={link} bestBeaten={bestBeaten}
       />
     );
   })();

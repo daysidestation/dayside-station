@@ -35,6 +35,7 @@ vi.mock('../../player/useFitnessModule.js', () => {
 vi.mock('../../lib/useGamepadKeys.js', () => ({ useGamepadKeys: () => {} }));
 
 import ReflexBall from './ReflexBall.jsx';
+import { ROUND_2026_12_18_EXPECT, roundFrames } from '../../../shared/fixtures/reflexBallRound20261218.mjs';
 import { manifest } from './index.jsx';
 
 const T0 = Date.parse('2026-12-17T18:00:00.000Z');
@@ -370,6 +371,49 @@ describe('Reflex Ball', () => {
     expect(screen.getByTestId('reflex-ball-count').textContent).toBe('3');
   });
 
+  it('a rehearsal is counted apart from the game and reported: the real round and the screen are untouched', async () => {
+    // Counted with the household's own config: here the defaults, as the round was played.
+    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: {} } } });
+    render(<ReflexBall />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    expect(screenOf()).toBe('ready');
+    const frames = roundFrames({ startAt: Date.parse('2026-12-18T16:00:00Z') });
+    const send = (msg) => h.ws.get('fitness')({ topic: 'fitness', source: 'fitness-simulator', type: 'reflex_ball_rehearsal', ...msg });
+    await act(async () => {
+      // Sent in a burst, and every frame twice: the frames' own times and seqs decide.
+      for (const frame of frames) { send({ rehearsal: { id: 'r1' }, frame }); send({ rehearsal: { id: 'r1' }, frame }); }
+      send({ rehearsal: { id: 'r1', final: true } });
+    });
+    const [result] = logged('fitness.reflex_ball.rehearsal.result');
+    expect(result).toMatchObject({ id: 'r1', ...ROUND_2026_12_18_EXPECT, phase: 'ready' });
+    expect(result).toHaveProperty('build');
+    expect(window.__reflexBallRehearsal).toMatchObject({ id: 'r1', ...ROUND_2026_12_18_EXPECT });
+    expect(screenOf()).toBe('ready');
+    expect(screen.queryByTestId('reflex-ball-hits')).toBeNull();
+    expect(posted).toEqual([]);
+    expect(logged('fitness.reflex_ball.round.started', 'sampled')).toEqual([]);
+    // The real game still starts on a real punch.
+    await punch(500);
+    expect(screenOf()).toBe('playing');
+    expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('1');
+  });
+
+  it('rehearsals left open never pile up: the oldest is dropped past four', async () => {
+    render(<ReflexBall />);
+    const [frame] = roundFrames({ startAt: T0 });
+    const send = (msg) => h.ws.get('fitness')({ topic: 'fitness', type: 'reflex_ball_rehearsal', ...msg });
+    await act(async () => {
+      for (const id of ['a', 'b', 'c', 'd', 'e']) send({ rehearsal: { id }, frame });
+      send({ rehearsal: { id: 'a', final: true } });
+      send({ rehearsal: { id: 'e', final: true } });
+      send({ rehearsal: {}, frame });
+    });
+    const results = logged('fitness.reflex_ball.rehearsal.result');
+    expect(results.map((r) => [r.id, r.frames])).toEqual([['a', 0], ['e', 1]]);
+    expect(screenOf()).toBe('who');
+  });
+
   it('the run-over card keeps the board beside it, has no Again key, and says a punch goes again', async () => {
     render(<ReflexBall onClose={() => {}} />);
     await tap('reflex-ball-person-player-a');
@@ -382,6 +426,68 @@ describe('Reflex Ball', () => {
     expect(screen.getByTestId('reflex-ball-board')).toBeTruthy();
     expect(screen.getByText('Punch to go again.')).toBeTruthy();
     expect(keyLabels().join(' ')).not.toMatch(/Again/);
+  });
+
+  // 2026-12-18: the bridge lost its device list and the screen still read
+  // "asleep". The bridge's status frames now name the break.
+  it('the Ready screen names the break: a bridge that is not watching the ball says so, and the fault is logged once', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    const status = (devices, extra = {}) => act(async () => {
+      h.ws.get('fitness')?.({ topic: 'fitness', source: 'fitness', type: 'ble_device_status', at: new Date(Date.now()).toISOString(), configSource: 'none', configPending: false, devices, bootId: 'boot-1', ...extra });
+    });
+    await status([{ equipmentId: 'rope', type: 'jumprope', state: 'scanning', restarts: 0, silentMs: 0 }], { configPending: true });
+    const line = screen.getByTestId('reflex-ball-link');
+    expect(line.textContent).toBe('The garage bridge isn\'t watching the ball.');
+    expect(line.dataset.tone).toBe('fault');
+    expect(line.dataset.link).toBe('not-watched');
+    // A punch would not be heard, so the headline stops asking for one.
+    expect(screen.queryByText('Punch the ball to start')).toBeNull();
+    expect(screen.getByText('Waiting for the ball')).toBeTruthy();
+    await status([{ equipmentId: 'rope', type: 'jumprope', state: 'scanning', restarts: 0, silentMs: 0 }]);
+    expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([expect.objectContaining({ cause: 'not-watched', ballId: 'punching_ball', configPending: true })]);
+    // The bridge picks the ball back up: the line and the log say so.
+    await status([{ equipmentId: 'punching_ball', type: 'punching_ball', state: 'scanning', restarts: 0, silentMs: 0 }]);
+    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('The ball is asleep: a punch wakes it.');
+    expect(logged('fitness.reflex_ball.link.ok')).toEqual([expect.objectContaining({ cause: 'scanning', from: 'not-watched' })]);
+    // No frame for 20 s: the Ready screen's own clock notices.
+    await wait(21_000);
+    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('No word from the garage bridge.');
+  });
+
+  // The bridge stamps `at` with its own clock; staleness is judged by when a
+  // report arrives here, so clock skew between the two machines reads as nothing.
+  it('a status frame whose clock is a minute off still reads normally', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    for (const skew of [-60_000, 60_000]) {
+      await act(async () => {
+        h.ws.get('fitness')?.({ topic: 'fitness', type: 'ble_device_status', at: new Date(Date.now() + skew).toISOString(), configSource: 'app-config', configPending: false, devices: [{ equipmentId: 'punching_ball', type: 'punching_ball', state: 'connected', restarts: 0, silentMs: 0 }] });
+      });
+      expect(screen.getByTestId('reflex-ball-link').textContent).toBe('The ball is ready.');
+    }
+    expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([]);
+  });
+
+  it('punches while the bridge says the link is stuck log the fault once, with no back-and-forth', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    const stuck = () => act(async () => {
+      h.ws.get('fitness')?.({ topic: 'fitness', type: 'ble_device_status', at: new Date(Date.now()).toISOString(), configSource: 'app-config', configPending: false, devices: [{ equipmentId: 'punching_ball', type: 'punching_ball', state: 'stuck', restarts: 1, silentMs: 40_000 }] });
+    });
+    await stuck();
+    await punch(524, 0);
+    await punch(500, 300);
+    await wait(1300);
+    await flush();
+    await stuck();
+    await wait(11_000);
+    await stuck();
+    expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([expect.objectContaining({ cause: 'stuck' })]);
+    expect(logged('fitness.reflex_ball.link.ok')).toEqual([]);
   });
 
   // 2026-12-18: the ball drops its link every 7-38 s mid-combo, and the

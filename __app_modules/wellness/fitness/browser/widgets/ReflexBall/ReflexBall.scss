@@ -246,7 +246,18 @@
 .reflex-ball__sign-label { font-size: calc(4 * var(--u)); font-weight: 900; }
 .reflex-ball__round-best { font-size: calc(3 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.85); }
 .reflex-ball__ready { display: grid; gap: calc(2 * var(--u)); justify-items: center; }
-.reflex-ball__ball { font-size: calc(2.8 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.75); }
+.reflex-ball__ball {
+  font-size: calc(2.8 * var(--u));
+  font-weight: 700;
+  color: rgb(255 242 210 / 0.75);
+  // A broken chain: cream on the red, so it reads from across the room.
+  &[data-tone='fault'] {
+    padding: calc(0.6 * var(--u)) calc(2 * var(--u));
+    border-radius: 999px;
+    color: var(--rb-cream);
+    background: var(--rb-red);
+  }
+}
 
 // The high striker: a bell, a tower of ticks, a puck the punch sends up.
 .reflex-ball__striker {
