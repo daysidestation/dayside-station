@@ -89,7 +89,7 @@ import { resolveLearnerAssist } from './learnerAssist.js';
 import { findWorstAssessmentSpan, tallyAssessmentGrades } from './assessmentProjections.js';
 
 // No finger-number strips for the page cut.
-const NO_STRIPS = Object.freeze([]);
+const NO_FINGER_INK = Object.freeze({ heads: Object.freeze([]), feet: Object.freeze([]) });
 
 /**
  * A tie's held heads, in the shape the score compiler reads: each is folded into the note that
@@ -2539,15 +2539,15 @@ export default function ScorePlayer({ score: scoreMeta }) {
   const passageNumberInk = useCallback((ink) => placePassageNumbers(ink)
     .map(({ top, anchor }) => [Math.max(0, top - PASSAGE_NUMBER_HALO), anchor]), [placePassageNumbers]);
   // The finger numbers over each system (FingeringLayer reports them once drawn) are kept on its page with it.
-  const [fingerInk, setFingerInk] = useState(NO_STRIPS);
-  const fingerStrips = fingeringsShown ? fingerInk : NO_STRIPS;
+  const [fingerInk, setFingerInk] = useState(NO_FINGER_INK);
+  const fingerStrips = fingeringsShown ? fingerInk : NO_FINGER_INK;
   const pageOverlayInk = useMemo(() => {
-    if (!roadmapLearn && !fingerStrips.length) return null;
-    return (ink) => [...(roadmapLearn ? passageNumberInk(ink) : []), ...fingerStrips];
+    if (!roadmapLearn && !fingerStrips.heads.length) return null;
+    return (ink) => [...(roadmapLearn ? passageNumberInk(ink) : []), ...fingerStrips.heads];
   }, [roadmapLearn, passageNumberInk, fingerStrips]);
   // Every mode shows the score as pages of whole systems; nothing scrolls.
   const paging = useSystemPaging({
-    enabled: true, scrollRef, viewport, layout, measureRects, overlayInk: pageOverlayInk,
+    enabled: true, scrollRef, viewport, layout, measureRects, overlayInk: pageOverlayInk, overlayFeet: fingerStrips.feet,
     onTurn: (turn) => logger.info('score.page.turn', { scoreId: scoreMeta.id, mode, ...turn }),
   });
   pagingRef.current = paging;

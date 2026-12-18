@@ -171,15 +171,16 @@ export function fingeringHeadroom(lineSpacing, rows = 3) {
 }
 
 /**
- * The strips the right hand's numbers take, `[top, bottom]` in layout px (a number's glyph stands about 0.75 of its
- * size over its baseline), merged where they overlap: the paper a page must keep over each system.
+ * The strips one hand's numbers take, `[top, bottom]` in layout px (a number's text box, with its white halo, reaches
+ * about its size over its baseline and a third of it under), merged where they overlap: the paper a page must keep over (rh) or under (lh) each system.
  * @param {Array<{hand:string, y:number}>} marks
  * @param {number} size
+ * @param {'rh'|'lh'} [hand]
  * @returns {Array<[number, number]>}
  */
-export function rowStrips(marks, size) {
-  const strips = (marks ?? []).filter((m) => m.hand === 'rh' && Number.isFinite(m.y))
-    .map((m) => [Math.floor(m.y - size * 0.8) - 2, Math.ceil(m.y + size * 0.25) + 2])
+export function rowStrips(marks, size, hand = 'rh') {
+  const strips = (marks ?? []).filter((m) => m.hand === hand && Number.isFinite(m.y))
+    .map((m) => [Math.floor(m.y - size * 1.05) - 2, Math.ceil(m.y + size * 0.35) + 2])
     .sort((p, q) => p[0] - q[0]);
   const merged = [];
   for (const strip of strips) {
@@ -265,8 +266,9 @@ export function fingeringMarks(steps, fingerings, size = 16, reach = () => ({ up
  *   `xMidYMid meet`, so its layout-pixel numbers land on the notes the camera shows.
  * @param {number|null} [p.dimBefore] - score measure index: numbers over earlier bars (a drill's dimmed lead-in) are dimmed with their noteheads
  * @param {Array<{top:number, lineSpacing:number}>} [p.staffBoxes] - the layout's staves (SVG units), for the default reach
- * @param {(strips: Array<[number, number]>) => void} [p.onInk] - told the strips the right hand's numbers take
- *   (`rowStrips`) whenever they change: a page that cuts and centres on the engraving's ink keeps them on it
+ * @param {(strips: {heads: Array<[number, number]>, feet: Array<[number, number]>}) => void} [p.onInk] - told the
+ *   strips each hand's numbers take (`rowStrips`: the right hand's over a system, the left hand's under it) whenever
+ *   they change: a page that cuts and centres on the engraving's ink keeps them with their system
  * @param {(note) => {up:number, down:number}} [p.reach] - how far each note's engraved ink reaches, in layout pixels
  *   (default: `measureEngraved`, read from the SVG on screen, which is layout pixels when the engraving is unscaled:
  *   stems, beams, tuplet numerals and brackets in the note's column on its own staff)
@@ -305,12 +307,11 @@ export default function FingeringLayer({ steps, fingerings, lineSpacing = 10, vi
     }
   }, [marks]);
 
-  // The right hand's rows stand over their system: a page must keep them with it. Only rows over a staff are
-  // reported (a page's heads belong to the system under them); the left hand's rows lie under their own.
+  // The right hand's rows stand over their system, the left hand's under it: a page must keep both with it.
   const inkKey = useRef('');
   useEffect(() => {
     if (!onInk) return;
-    const strips = rowStrips(marks, size);
+    const strips = { heads: rowStrips(marks, size, 'rh'), feet: rowStrips(marks, size, 'lh') };
     const key = JSON.stringify(strips);
     if (key === inkKey.current) return;
     inkKey.current = key;

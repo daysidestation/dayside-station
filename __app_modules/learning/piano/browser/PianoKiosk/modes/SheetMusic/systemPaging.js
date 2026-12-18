@@ -49,14 +49,17 @@ function mergeIntervals(intervals) {
  * @param {number} height - the engraving's height
  * @param {Array<[number, number]>} ink - occupied [top, bottom] strips
  * @param {Array<[number, number]>} [heads] - strips drawn over the system below them
+ * @param {Array<[number, number]>} [feet] - strips drawn under the system above them (the left hand's finger
+ *   numbers): the cut under that system is never above a foot, so its page keeps it whole
  */
-export function systemCuts(systems = [], height = 0, ink = [], heads = []) {
+export function systemCuts(systems = [], height = 0, ink = [], heads = [], feet = []) {
   if (!systems.length) return [];
   // Something that runs through a whole gap is a frame, not a system's ink.
   const frames = (item) => systems.some((system, i) => i > 0 && systems[i - 1].bottom < system.top
     && item[0] <= systems[i - 1].bottom && item[1] >= system.top);
   const tops = (heads || []).filter((item) => item && item[1] > item[0]);
-  const merged = mergeIntervals([...ink.filter((item) => item && !frames(item)), ...tops]);
+  const bottoms = (feet || []).filter((item) => item && item[1] > item[0]);
+  const merged = mergeIntervals([...ink.filter((item) => item && !frames(item)), ...tops, ...bottoms]);
   const first = merged.length ? Math.min(merged[0][0], systems[0].top) : 0;
   const last = merged.length ? Math.max(merged[merged.length - 1][1], systems[systems.length - 1].bottom) : height;
   // The outer cuts have no neighbour to keep out, so they never trim: the top
@@ -66,7 +69,10 @@ export function systemCuts(systems = [], height = 0, ink = [], heads = []) {
   // of a selected passage number.
   const cuts = [Math.min(0, first)];
   for (let i = 1; i < systems.length; i++) {
-    const from = systems[i - 1].bottom;
+    // No higher than the lowest foot under the system above (one that does not reach into this system).
+    const floor = bottoms.reduce((low, [top, bottom]) => (top >= systems[i - 1].top && top < systems[i].top && bottom < systems[i].top
+      ? Math.max(low, bottom) : low), systems[i - 1].bottom);
+    const from = floor;
     // No lower than the highest head over this system. A head reaching up into the system above cannot
     // be kept without cutting that system: the gap is then cut as if it had no head.
     const highest = tops.reduce((low, [top, bottom]) => (bottom > from && top < systems[i].top ? Math.min(low, top) : low), Infinity);

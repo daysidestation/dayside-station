@@ -194,9 +194,10 @@ describe('the score view: the default reach reads the engraving, tuplet brackets
 });
 
 describe('the score view page keeps the right hand\'s numbers with their system', () => {
-  it('rowStrips: the right hand\'s rows only, merged', () => {
+  it('rowStrips: one hand\'s rows, merged, each a number\'s whole text box', () => {
     const marks = [{ hand: 'rh', y: 100 }, { hand: 'rh', y: 102 }, { hand: 'lh', y: 300 }, { hand: 'rh', y: 200 }];
-    expect(rowStrips(marks, 16)).toEqual([[85, 108], [185, 206]]);
+    expect(rowStrips(marks, 16)).toEqual([[81, 110], [181, 208]]);
+    expect(rowStrips(marks, 16, 'lh')).toEqual([[281, 308]]);
   });
 
   it('fingeringHeadroom holds a triad\'s stack of numbers', () => {
