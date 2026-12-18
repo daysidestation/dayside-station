@@ -18,6 +18,7 @@ export function createFitnessConfigLoader({
 } = {}) {
   let timer = null;
   let stopped = false;
+  let pending = false; // retrying, no config handed over yet
 
   /** One attempt: the config, or null (logged) when the answer is not one. */
   async function loadOnce() {
@@ -36,6 +37,7 @@ export function createFitnessConfigLoader({
   /** Keep asking until a config arrives, then call `onLoaded(config)` once. */
   function retryUntilLoaded(onLoaded, attempt = 0) {
     if (stopped) return;
+    pending = true;
     const delay = RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
     timer = timers.setTimeout(async () => {
       timer = null;
@@ -43,6 +45,7 @@ export function createFitnessConfigLoader({
       if (stopped) return;
       if (config) {
         log('info', `Fitness config loaded after ${attempt + 1} retr${attempt ? 'ies' : 'y'}`);
+        pending = false;
         onLoaded(config);
       } else retryUntilLoaded(onLoaded, attempt + 1);
     }, delay);
@@ -50,9 +53,15 @@ export function createFitnessConfigLoader({
 
   function stop() {
     stopped = true;
+    pending = false;
     if (timer) timers.clearTimeout(timer);
     timer = null;
   }
 
-  return { loadOnce, retryUntilLoaded, stop };
+  /** True while retryUntilLoaded is still asking for the config. */
+  function isPending() {
+    return pending;
+  }
+
+  return { loadOnce, retryUntilLoaded, stop, isPending };
 }

@@ -117,3 +117,37 @@ monitor already on the same address, and stops one the app no longer lists.
 The log says `BLE devices from app-config adopted after a late start`.
 
 **By hand:** `docker restart daylight-fitness` on the garage box.
+
+## What the Bridge Reports About Each Device
+
+Every 5 s (`bleStatusBroadcast.mjs`) the bridge sends one `ble_device_status`
+message on the `fitness` topic: `at`, `bootId`, `configSource` (`app-config`,
+`local-file` or `none`), `configPending` (true while `fitnessConfigLoader` is
+still asking the app for the device list), and `devices[]`, one entry per
+configured device from `BLEManager.getDeviceStatuses()`:
+`{ equipmentId, type, state, restarts, silentMs }`.
+
+| State | Means |
+|-------|-------|
+| `connected` | The monitor is running and its last status was `connected` or `listening`, or it sent data. |
+| `scanning` | The monitor is running and looking for the device (any other status line). A sleeping ball reads this. |
+| `stuck` | The monitor is running but has printed nothing for 35 s (`MONITOR_STUCK_MS`). |
+| `restarting` | The watchdog killed the monitor (no output for 45 s), or it exited and a fresh one starts 2 s later. |
+| `not-watched` | No monitor for the device: never started, stopped, or a restart failed (the bridge then drops its state). |
+
+The stuck threshold sits above 30 s on purpose: after `connecting` the monitor
+can print nothing for up to its 30 s connect timeout, and that is a slow
+connect. The `{"status": "alive"}` heartbeat (every 10 s on an idle link)
+keeps a connected monitor from reading stuck.
+
+The frame carries `source: 'fitness'` so the app relays it to the kiosk and the
+server's `BleDeviceWatch` sees it, but it is sent by `createBleStatusSender`
+and stays out of `broadcastFitnessData`. It is a report about the sensors, not
+a sample: going through `broadcastFitnessData` would advance `sourceSeq` and
+the data-path health the kiosk uses to judge a stalled sensor feed, so a bridge
+with no sensor data would still look alive. It is dropped while the websocket
+is down.
+
+What the Reflex Ball screen and the server do with it (the Ready screen's
+messages, `fitness.ble.device_unwatched`, `fitness.ble.bridge_silent`) is in
+`__docs/reference/fitness/reflex-ball.md`, "When the ball doesn't show up".

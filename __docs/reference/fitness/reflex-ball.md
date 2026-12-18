@@ -121,6 +121,76 @@ Browser events go through the app logger (component `reflex-ball`); server event
 | `index.rebuilt` | server | runs, players |
 | `scan.expected` | server | userId: a recognised scan during a scan window, not counted toward the lockdown |
 | `scan_windows.no_relay` | server | no identity relay: windows are not wired |
+| `link.fault`, `link.ok` | browser | the Ready screen's cause changed (see "When the ball doesn't show up") |
+| `rehearsal.result` | browser | id, frames, lightFrames, guardedFrames, assumedDrops, rounds, hits, bestStreak, phase, build: a rehearsal check's count |
+
+## When the ball doesn't show up
+
+The chain from the ball to the screen has four links: the ball's radio, the garage bridge's monitor for it, the bridge's websocket to the server, and the server's relay to the kiosk. The Ready screen names the link that broke. Code: `shared/reflexBallLink.mjs` (`ballLinkView`), shown under the headline in `ReflexBallScreens.jsx`.
+
+### What the Ready screen says
+
+| Cause | Line under the headline | Means |
+|-------|-------------------------|-------|
+| `connected` | The ball is ready. | The bridge holds a link to the ball, or a punch arrived in the last 10 s. |
+| `scanning` | The ball is asleep: a punch wakes it. | The bridge's monitor is running and looking for the ball. The ball sleeps when left alone and advertises again when punched. |
+| `not-watched` | The garage bridge isn't watching the ball. | The bridge reports, but has no running monitor for the ball, or does not list it at all. Usually the bridge started without the app's device list (it keeps asking; see `BLE-TROUBLESHOOTING.md`), or a monitor restart failed. |
+| `stuck` | The ball's link is stuck. It restarts by itself. | The ball's monitor has printed nothing for 35 s. The bridge kills it at 45 s and starts a fresh one. |
+| `restarting` | The ball's link is restarting. | The monitor was killed or exited, and a fresh one starts 2 s later. |
+| `bridge-silent` | No word from the garage bridge. | No device status has reached this screen for 20 s: the bridge is down, its websocket is down, or the server is not relaying. |
+| `no-ball` | No ball is set up for this screen. | No `punching_ball` equipment in the Fitness config (or `equipment_id` names none). |
+
+For the four faults the headline reads **Waiting for the ball** in place of "Punch the ball to start". A punch in the last 10 s always reads as ready, since it proves the whole chain works. Until the first status frame arrives (a bridge too old to send one), the line falls back to the ball's own link events: ready once connected, asleep otherwise.
+
+### The status frame
+
+Every 5 s the bridge sends one `ble_device_status` message on the `fitness` topic (`source: 'fitness'`, with the bridge's `bootId`): `at`, `configSource` (where its device list came from: `app-config`, `local-file` or `none`), `configPending` (still asking the app for the list), and `devices[]`, one per configured device with `equipmentId`, `type`, `state` (`connected`, `scanning`, `stuck`, `restarting`, `not-watched`), `restarts` and `silentMs`. The screen and the server judge it by when it arrives, never by its `at`, since the bridge's clock may differ from theirs. The states are defined in `BLE-TROUBLESHOOTING.md`.
+
+### Server warnings
+
+`BleDeviceWatch` (wired in `server/composition/ble-watch-runtime.mjs`) reads these frames against the Fitness config's equipment entries that have a `ble:` address and a type the bridge has a decoder for (`BLE_WATCHED_TYPES`: `punching_ball`, `jumprope`, `heart_rate`, kept in step with the bridge's `DECODER_MAP` by a test), and checks every 15 s. It warns once per episode and closes each episode with one `info`:
+
+| Event | Level | When | Fields |
+|-------|-------|------|--------|
+| `fitness.ble.device_unwatched` | warn | a configured device has been missing from the reports, `not-watched`, `stuck` or `restarting` for 60 s | equipmentId, state, forMs, configSource, configPending |
+| `fitness.ble.device_watched_again` | info | that device reads `connected` or `scanning` again, or was removed from the config (`reason: removed-from-config`) | equipmentId, afterMs, reason |
+| `fitness.ble.device_restarting` | warn | the device's `restarts` count rose by 3 or more within 5 minutes, even if each restart recovered (a monitor that keeps dying alternates `scanning` and `restarting` and never stays bad for 60 s). A count that goes down (the bridge rebooted) starts a fresh baseline | equipmentId, restarts, addedRestarts, windowMs |
+| `fitness.ble.device_steady` | info | 5 minutes with no new restarts after a `device_restarting`, or the device was removed from the config (`reason: removed-from-config`) | equipmentId, restarts, steadyMs, reason |
+| `fitness.ble.bridge_silent` | warn | no status frame for 90 s; it stands for every device, so no device warnings are raised meanwhile | silentMs |
+| `fitness.ble.bridge_back` | info | the first frame after a `bridge_silent` | silentMs |
+
+Before the first frame since the server started it says nothing either way. A sleeping ball reads `scanning` and never warns.
+
+### Kiosk log events
+
+The screen logs a change of cause, judged from the bridge's reports only (a punch never flips it):
+
+| Event | Level | Fields |
+|-------|-------|--------|
+| `fitness.reflex_ball.link.fault` | warn | cause (one of the four faults or `no-ball`), from, ballId, configSource, configPending, sentAt (the frame's own `at`) |
+| `fitness.reflex_ball.link.ok` | info | cause (`connected` or `scanning`), from (the fault it left), ballId |
+
+A fault that reaches the server shows up twice: `link.fault` from the kiosk at once, and `fitness.ble.device_unwatched` from the server a minute later. `bridge-silent` on the kiosk with no `bridge_silent` on the server points at the relay between server and kiosk only when it lasts more than about 90 s: a shorter bridge outage (a bridge restart, say) also gives that pair, because the server waits 90 s before it calls the bridge silent.
+
+### Checking the counting end to end
+
+`tests/live/flow/fitness/reflex-ball-rehearsal.runtime.test.mjs` replays one recorded round (2026-12-18: 104 ball frames, 108 hits, best streak 17, one round; `shared/fixtures/reflexBallRound20261218.mjs`) through the running server to a headless Reflex Ball page.
+
+- It reads the deployed `reflex_ball` config from `/api/v1/fitness` and counts the frames locally with `createRehearsal` (`shared/reflexBall.mjs`) under it.
+- It opens the page, connects a plain websocket client, and sends each frame wrapped as `type: 'reflex_ball_rehearsal'` (`rehearsal: { id }`, the frame under `frame`), then one `final: true`.
+- The page counts them with the same `createRehearsal`, in a state of its own: they never reach the round, the screen, the saves or the board. On `final` it logs `fitness.reflex_ball.rehearsal.result` (with `phase` and `build`) and sets `window.__reflexBallRehearsal`. It keeps at most 4 rehearsals open at once.
+- The check passes when the page's `frames`, `lightFrames`, `guardedFrames`, `assumedDrops`, `rounds`, `hits` and `bestStreak` match the local count, and the local count matches the recorded round. A failure names which part went wrong: the relay never delivered the messages, the build counted differently, or the household config changed so the round no longer counts as recorded.
+- With `LOG_STORE_URL` set it also lists every screen that reported the same rehearsal id, so a garage kiosk open on Reflex Ball shows up with its build.
+
+Time comes from the frames, so a burst counts the same as a replay at the ball's pace. Wherever the recording leaves room to guess (a reconnect with no recorded link frames, a punch just after a round ends), the rehearsal takes the stricter reading, so it never counts more kindly than the live screen.
+
+```bash
+TEST_FRONTEND_URL=<app url> LOG_STORE_URL=<log store url> npx playwright test \
+  --config tests/_infrastructure/config/playwright.prod.config.mjs \
+  tests/live/flow/fitness/reflex-ball-rehearsal.runtime.test.mjs
+```
+
+A pass proves that the deployed page build, the server's relay of `fitness` messages and the shared counting functions agree on a real round. It does not test the ball's radio, the garage bridge, or relay timing: the frames are sent in one burst from the test, not from the bridge. A build without the rehearsal handler ignores the messages, and the check fails on its count.
 
 ## State Gates policy
 

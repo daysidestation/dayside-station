@@ -14,9 +14,26 @@
  *         collection: files:docs/sheet-music/<folder>  # their track: the score grid opens on this tab
  *         keyboardHints: always                         # light the next key on every take, the check included
  *         wrongNoteGhosts: false                        # no translucent notehead at the wrong pitch (on by default on free note steps)
- *         keyAccidentals: auto                          # always | never | auto (default): a pulsing sharp/flat reminder by the notes the key signature alters, after 3 misses of that kind (never on the check)
+ *         keyAccidentals: auto                          # always | never | auto (default): a pulsing sharp/flat reminder by the notes the key signature alters, after `keyAccidentalsAfter` misses of that kind (never on the check)
+ *         keyAccidentalsAfter: 1                        # this learner's threshold (overrides sheetmusic.keyAccidentals.after)
+ *         keyAccidentalsMinutes: 10                     # this learner's cool-off in minutes (overrides sheetmusic.keyAccidentals.minutes)
  *         hands: right                                  # right hand only: every score opens with its left-hand staff removed (scoreHands.js)
  *         perform: guided                               # guided | free (default): Perform lights the next key(s) and waits for them
+ *
+ * The key-signature reminder (`keyAccidentals: auto`) is a temporary crutch. The household default sits beside
+ * `learners`:
+ *
+ *   sheetmusic:
+ *     keyAccidentals:
+ *       after: 1        # misses of the kind (a natural for the key's sharp or flat) that turn it on; default 3
+ *       minutes: 10     # it stays on this long from the moment it turned on, then turns off and the count restarts at 0
+ *
+ * A learner's flat `keyAccidentalsAfter` / `keyAccidentalsMinutes` override each field (flat, because the learner's own
+ * `keyAccidentals` is already the always/never/auto string). With nothing configured: after 3, no expiry. The policy rides
+ * the coach plan (`plan.keyReminder`, keyReminderFor below), so the server folds the counter exactly as the client does;
+ * expiry is measured by each take's time in the fold, and by the clock on screen (the glyph goes at the minute mark
+ * mid-sitting). A counter saved before the cool-off (on, with no `onAt`) resets to off with 0 misses at the next take, and
+ * is not drawn meanwhile. `always` and `never` ignore the counter; the Silver check never shows the reminder.
  *
  * The rhythm step stays dark whatever is set: it is pitch-free, so there is no
  * key to light. The played-note ghost is on by default on free note steps and off
@@ -65,6 +82,22 @@ export function resolveLearnerAssist(learners, userId) {
     keyAccidentals: KEY_ACCIDENTALS.has(entry?.keyAccidentals) ? entry.keyAccidentals : 'auto',
     perform: PERFORM.has(entry?.perform) ? entry.perform : 'free',
   };
+}
+
+/**
+ * The key-signature reminder's policy for one learner: the household's `sheetmusic.keyAccidentals: { after, minutes }`,
+ * each field overridden by the learner's `keyAccidentalsAfter` / `keyAccidentalsMinutes`. Unset fields stay undefined, so
+ * createCoachPlan (normalizeKeyReminder) applies the code defaults: after 3, no expiry.
+ * @param {object|null|undefined} sheetmusic `sheetmusic` from piano.yml.
+ * @param {string|null|undefined} userId
+ * @returns {{after?: number, minutes?: number}}
+ */
+export function keyReminderFor(sheetmusic, userId) {
+  const household = sheetmusic?.keyAccidentals && typeof sheetmusic.keyAccidentals === 'object' ? sheetmusic.keyAccidentals : {};
+  const entry = entryFor(sheetmusic?.learners, userId);
+  const after = entry?.keyAccidentalsAfter ?? household.after;
+  const minutes = entry?.keyAccidentalsMinutes ?? household.minutes;
+  return { ...(after != null ? { after } : {}), ...(minutes != null ? { minutes } : {}) };
 }
 
 /**

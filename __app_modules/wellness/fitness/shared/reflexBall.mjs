@@ -230,6 +230,118 @@ export function stopRun(state, at, detail = null) {
   return { state: idleState(), events: [{ type: 'ended', run: ended, round: done }, { type: 'round-ended', round: done }] };
 }
 
+// ── Frames and rehearsals ───────────────────────────────────────────────────
+
+/**
+ * The relay can deliver a frame twice: a (bootId, seq) equal to the last one
+ * seen counts once. A sequence that goes backwards under the same boot started
+ * over (the relay restarted): it becomes the new key, reported as `reset`.
+ */
+export function dedupeFrame(seen, msg) {
+  const seq = msg?.data?.punch?.seq;
+  if (!Number.isFinite(seq)) return { fresh: true, reset: null };
+  const bootId = msg?.bootId ?? 'boot';
+  const last = seen.get(bootId);
+  if (last === seq) return { fresh: false, reset: null };
+  seen.set(bootId, seq);
+  return { fresh: true, reset: last != null && seq < last ? { bootId, from: last, to: seq } : null };
+}
+
+/** How often the screen's clock checks whether the player has stopped. */
+export const REFLEX_BALL_TICK_MS = 50;
+
+/**
+ * After a round ends on the clock, a swing that lands this soon is the end of
+ * the last round, not the start of the next: the round-over card drops it.
+ */
+export const OVER_GUARD_MS = 1000;
+
+/**
+ * Count recorded `ble_punching_ball` frames with the live game's own
+ * functions, in a state of its own. Time comes from the frames, so a replay
+ * sent in a burst counts the same as one played at the ball's pace.
+ *
+ * Wherever the recording leaves room to guess, the rehearsal takes the
+ * stricter reading, so it never counts more kindly than the live screen:
+ * - The clock is checked just before each hit lands, and before each recorded
+ *   link frame at that frame's own time (`data.at`), so a drop that came after
+ *   the round ran out rescues nothing.
+ * - A frame marked `afterReconnect` with no recorded link frames means the
+ *   link dropped at some unknown time. The drop is assumed (and counted in
+ *   `assumedDrops`) only when the gap since the last hit could not have ended
+ *   the round anyway; past that, the round ends as if the screen had not heard
+ *   of the drop yet.
+ * - A punch within the round-over guard of a round's end is dropped, as the
+ *   round-over card drops it, counting the end at the latest tick the screen
+ *   could have taken to notice it.
+ *
+ * The result: `frames` (distinct punch frames received, light and dropped
+ * ones included), `lightFrames` (under the force floor), `guardedFrames`
+ * (dropped by the round-over guard), `assumedDrops`, `rounds`, and the
+ * `hits` and `bestStreak` of the round with the most hits.
+ */
+export function createRehearsal(config) {
+  const seen = new Map();
+  const shortLimit = config.round_idle_ms + config.tick_grace_ms;
+  let state = idleState();
+  let frames = 0;
+  let lightFrames = 0;
+  let guardedFrames = 0;
+  let assumedDrops = 0;
+  let sawLink = false;
+  let overAt = null;
+  const rounds = [];
+  const tickTo = (at) => {
+    const { round } = state;
+    if (!round || !Number.isFinite(at)) return;
+    const limit = config.round_idle_ms + (round.linkDown ? config.link_wait_ms : 0) + config.tick_grace_ms;
+    const out = applyTick(state, at, config);
+    state = out.state;
+    for (const e of out.events) {
+      if (e.type !== 'round-ended') continue;
+      rounds.push(e.round);
+      overAt = round.lastLocalAt + limit;
+    }
+  };
+  return {
+    frame(msg) {
+      const event = msg?.data?.event;
+      if (event === 'connected' || event === 'disconnected') {
+        sawLink = true;
+        tickTo(Date.parse(msg.data.at));
+        state = applyLink(state, { event }, config).state;
+        return;
+      }
+      if (!dedupeFrame(seen, msg).fresh) return;
+      const punch = punchFromPayload(msg, Date.parse(msg?.data?.punch?.receivedAt));
+      if (!punch || !Number.isFinite(punch.at)) return;
+      frames += 1;
+      if (punch.afterReconnect && !sawLink && state.round && !state.round.linkDown
+        && punch.at - state.round.lastLocalAt <= shortLimit) {
+        state = applyLink(state, { event: 'disconnected' }, config).state;
+        assumedDrops += 1;
+      }
+      tickTo(punch.at - 1);
+      if (!state.round && overAt != null && punch.at < overAt + REFLEX_BALL_TICK_MS + OVER_GUARD_MS) {
+        guardedFrames += 1;
+        return;
+      }
+      const out = applyPunch(state, punch, config);
+      state = out.state;
+      if (out.events.some((e) => e.type === 'light')) lightFrames += 1;
+    },
+    /** Let the round's clock run out, then report the round with the most hits. */
+    finish() {
+      if (state.round) tickTo(state.round.lastLocalAt + config.round_idle_ms + config.link_wait_ms + config.tick_grace_ms + 1);
+      const best = rounds.reduce((a, r) => (r.hits > (a?.hits ?? -1) ? r : a), null);
+      return {
+        frames, lightFrames, guardedFrames, assumedDrops, rounds: rounds.length,
+        hits: best?.hits ?? 0, bestStreak: best?.bestStreak ?? 0,
+      };
+    },
+  };
+}
+
 // ── Statistics ──────────────────────────────────────────────────────────────
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);

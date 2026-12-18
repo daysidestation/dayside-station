@@ -737,6 +737,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/school/server/reading-runtime.mjs': 'composition',
   '__app_modules/wellness/fitness/server/identity-runtime.mjs': 'composition',
   '__app_modules/wellness/fitness/server/pose-runtime.mjs': 'composition',
+  '__app_modules/wellness/fitness/server/ble-watch-runtime.mjs': 'composition',
   '__app_modules/learning/school/server/assessment-ingress.mjs': 'composition',
   '__app_modules/wellness/fitness/server/services.mjs': 'composition',
   '__app_modules/learning/school/server/learning-runtime.mjs': 'composition',

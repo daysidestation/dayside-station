@@ -63,6 +63,7 @@ import { EventBusEventInputSource } from '#adapters/scan/EventBusEventInputSourc
 import { createSchoolReadingRuntime, registerSchoolReadingAction } from "../../__app_modules/learning/school/server/reading-runtime.mjs";
 import { createFitnessIdentityRuntime, requestFitnessUnlock } from "../../__app_modules/wellness/fitness/server/identity-runtime.mjs";
 import { registerFitnessPoseRuntime } from "../../__app_modules/wellness/fitness/server/pose-runtime.mjs";
+import { registerFitnessBleWatchRuntime } from "../../__app_modules/wellness/fitness/server/ble-watch-runtime.mjs";
 import { registerSchoolAssessmentIngress } from "../../__app_modules/learning/school/server/assessment-ingress.mjs";
 import { createBooksApiRouter } from "../../__capabilities/book-catalog/server/composition/booksApi.mjs";
 import { createLanguageTranscriptionService } from "#composition/bootstrap.mjs";
@@ -1895,6 +1896,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Pose frame logging — streams raw keypoints to JSONL files
   await registerFitnessPoseRuntime({ configService, rootLogger, eventBus });
+
+  // Warns when a configured ball or rope goes unwatched by the garage bridge
+  await registerFitnessBleWatchRuntime({ configService, rootLogger, eventBus });
 
   // ==========================================================================
   // Create API v1 Routers

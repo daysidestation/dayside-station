@@ -4,7 +4,7 @@ import { PianoLearnCoachService } from './PianoLearnCoachService.mjs';
 import { pianoCoachFixture } from '../../../../../tests/_lib/pianoCoachFixture.mjs';
 
 import captured from '../../../../../shared/music/__fixtures__/learnCoachCapturedPractice.json';
-import { createCoachPlan, makeCoachTask, MAX_DRILL_DEPTH } from '../../../../../shared/music/learnCoach.mjs';
+import { applyCoachEvent, createCoachPlan, makeCoachTask, MAX_DRILL_DEPTH } from '../../../../../shared/music/learnCoach.mjs';
 import { OLD_SILVER_POLICY } from '../../../../../shared/music/__fixtures__/oldSilverPolicy.mjs';
 
 const SCORE = 'files-test-musicxml';
@@ -43,8 +43,41 @@ describe('acknowledged piano coaching', () => {
       response = await service.record('learner4', SCORE, { ...body, plan });
       if (n < 3) expect(response.state.keyAccidentals).toEqual({ misses: n, on: false });
     }
-    expect(response.state.keyAccidentals).toEqual({ misses: 3, on: true });
-    expect(f.records.get(`learner4/${SCORE}`).learnCoach.keyAccidentals).toEqual({ misses: 3, on: true });
+    expect(response.state.keyAccidentals).toMatchObject({ misses: 3, on: true });
+    expect(typeof response.state.keyAccidentals.onAt).toBe('string');
+    expect(f.records.get(`learner4/${SCORE}`).learnCoach.keyAccidentals).toEqual(response.state.keyAccidentals);
+  });
+
+  it('folds the posted plan\'s threshold and cool-off (after/minutes) exactly as the client does, through the serialized plan', async () => {
+    const f = pianoCoachFixture();
+    const plan = createCoachPlan({ scoreId: f.plan.scoreId, fingerprint: 'content-a', keyFifths: 1, keyReminder: { after: 1, minutes: 10 }, tempoMap: [{ onsetQuarter: 0, bpm: 100 }], certification: OLD_SILVER_POLICY,
+      segments: [{ id: 'opening', inMeasure: 0, outMeasure: 3, printedMeasures: [1, 4], playableParts: ['rh', 'lh'] }] });
+    // What the client posts (serializeCoachPlan carries keyReminder, learnCoachClient.test.js), as it arrives over HTTP.
+    const posted = JSON.parse(JSON.stringify({ ...plan, tasks: undefined }));
+    expect(posted.keyReminder).toEqual({ after: 1, minutes: 10 });
+    const service = new PianoLearnCoachService(f);
+    const row = { eventId: 'event-1', measure: 1, part: 'rh', expected: [66], wrong: [65], waitMs: 50, revealed: false };
+    const body = f.outcome('key-miss-once', { task: plan.tasks[0], result: { criteria: { completeness: 1, cleanliness: 0.5, placement: 1 }, verdict: { passed: false },
+      diagnostics: { expected_notes: 10, matched_notes: 9, wrong_notes: 1, missed_notes: 0 }, notes: [row] } });
+    const response = await service.record('learner4', SCORE, { ...body, plan: posted });
+    expect(response.state.keyAccidentals).toMatchObject({ misses: 1, on: true });
+    const client = applyCoachEvent(null, body.event, { plan: createCoachPlan(posted), now: response.state.keyAccidentals.onAt, dayKey: response.state.keyAccidentals.onAt.slice(0, 10) });
+    expect(client.keyAccidentals).toEqual(response.state.keyAccidentals);
+    expect(f.records.get(`learner4/${SCORE}`).learnCoach.keyAccidentals).toEqual(client.keyAccidentals);
+  });
+
+  it('loads a counter persisted before the cool-off ({ misses, on } with no onAt) and resets it at the next take', async () => {
+    const f = pianoCoachFixture();
+    const plan = createCoachPlan({ scoreId: f.plan.scoreId, fingerprint: 'content-a', keyFifths: 1, keyReminder: { after: 3, minutes: 10 }, tempoMap: [{ onsetQuarter: 0, bpm: 100 }], certification: OLD_SILVER_POLICY,
+      segments: [{ id: 'opening', inMeasure: 0, outMeasure: 3, printedMeasures: [1, 4], playableParts: ['rh', 'lh'] }] });
+    const service = new PianoLearnCoachService(f);
+    const clean = { criteria: { completeness: 1, cleanliness: 1, placement: 1 }, verdict: { passed: true }, diagnostics: { expected_notes: 10, matched_notes: 10, wrong_notes: 0, missed_notes: 0 }, notes: [] };
+    await service.record('learner4', SCORE, { ...f.outcome('first', { task: plan.tasks[0], result: clean }), plan });
+    f.records.get(`learner4/${SCORE}`).learnCoach.keyAccidentals = { misses: 5, on: true };
+    const loaded = await service.get('learner4', SCORE);
+    expect(loaded.state.keyAccidentals).toEqual({ misses: 5, on: true });
+    const response = await service.record('learner4', SCORE, { ...f.outcome('second', { task: plan.tasks[0], result: clean }), plan });
+    expect(response.state.keyAccidentals).toEqual({ misses: 0, on: false });
   });
 
   describe('mastery summary', () => {

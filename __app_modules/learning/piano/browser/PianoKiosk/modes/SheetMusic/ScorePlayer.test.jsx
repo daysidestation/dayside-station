@@ -4840,6 +4840,74 @@ describe('ScorePlayer — guided Perform', () => {
     nothingGraded();
   });
 
+  // Owner ruling 2026-12-18: guided Perform wears Polish's screen (the score, the keyboard,
+  // the bar beneath) with everything timed taken out: no tempo, no metronome, no count-in.
+  it("wears Polish's screen with nothing timed: keyboard and bar, no tempo, no metronome, no Play", async () => {
+    guided();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    const polishBar = document.querySelector('.piano-score-transportbar');
+    expect(polishBar).not.toBeNull();
+    expect(document.querySelector('.piano-score-player__keys')).not.toBeNull();
+    enterPerform();
+    await act(async () => {});
+    const bar = document.querySelector('.piano-score-transportbar');
+    expect(bar).not.toBeNull(); // the same bar, in the same place
+    expect(document.querySelector('.piano-score-player__keys')).not.toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Tempo' })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Metronome' })).toBeNull();
+    expect(within(bar).getByRole('button', { name: 'Advances as you play' })).toBeDisabled();
+    expect(within(bar).getByRole('button', { name: 'View options' })).toBeTruthy();
+    expect(within(bar).getByTestId('score-position')).toHaveTextContent(/^(m )?1 \/ /); // no run score prefix
+    play(64); play(52); play(40);
+    expect(at()).toBe(1);
+    nothingGraded();
+  });
+
+  it('Restart takes the cursor back to the top with nothing counted in or graded', async () => {
+    guided();
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    for (const n of [64, 52, 40, 62]) play(n);
+    expect(at()).toBe(2);
+    await act(async () => { screen.getByRole('button', { name: 'Restart' }).click(); });
+    expect(at()).toBe(0);
+    expect(lit()).toEqual([40, 52, 64]);
+    expect(document.querySelector('.piano-score-countin')).toBeNull();
+    play(64); play(52); play(40);
+    expect(at()).toBe(1);
+    nothingGraded();
+  });
+
+  it('logs when guided Perform engages, and its progress', async () => {
+    const root = getLogger();
+    const origChild = root.child.bind(root);
+    const emitted = [];
+    const spy = vi.spyOn(root, 'child').mockImplementation((ctx) => {
+      const c = origChild(ctx);
+      const orig = c.info.bind(c);
+      c.info = (ev, data, opts) => { emitted.push([ev, data]); return orig(ev, data, opts); };
+      return c;
+    });
+    guided({ hands: 'right' });
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    const start = emitted.filter(([ev]) => ev === 'score.perform.guided.start');
+    expect(start).toHaveLength(1);
+    expect(start[0][1]).toMatchObject({ learner: 'guest', hands: 'right' });
+    expect(start[0][1].score).toBeTruthy();
+    expect(start[0][1].steps).toBeGreaterThan(0); // logged once the score has engraved
+    play(64); play(52); play(40);
+    const progress = emitted.filter(([ev]) => ev === 'score.perform.guided.progress');
+    expect(progress.length).toBeGreaterThanOrEqual(1);
+    expect(progress.at(-1)[1]).toMatchObject({ step: 1 });
+    expect(progress.at(-1)[1].total).toBeGreaterThan(1);
+    spy.mockRestore();
+  });
+
   it('Learn is unchanged for a guided learner: its gate still grades', async () => {
     guided();
     renderPlayer();

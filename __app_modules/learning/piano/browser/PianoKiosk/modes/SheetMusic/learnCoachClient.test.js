@@ -259,6 +259,15 @@ describe('serializeCoachPlan carries the freshness policy', () => {
 });
 
 describe('serializeCoachPlan carries the key signature', () => {
+  it('posts the key reminder\'s threshold and cool-off, so the server folds the counter alike', async () => {
+    const { createCoachPlan } = await import('../../../../../../../shared/music/learnCoach.mjs');
+    const { serializeCoachPlan: serialize } = await import('./learnCoachClient.js');
+    const plan = createCoachPlan({ scoreId: 'files:t.mxl', fingerprint: 'f', keyFifths: 1, keyReminder: { after: 1, minutes: 10 },
+      segments: [{ id: 'a', inMeasure: 0, outMeasure: 3, playableParts: ['rh'] }], tempoMap: [{ onsetQuarter: 0, bpm: 60 }] });
+    expect(serialize(plan).keyReminder).toEqual({ after: 1, minutes: 10 });
+    expect(createCoachPlan(JSON.parse(JSON.stringify(serialize(plan)))).keyReminder).toEqual({ after: 1, minutes: 10 });
+  });
+
   it('posts keyFifths, so the server counts key-signature misses against the same key', async () => {
     const { createCoachPlan } = await import('../../../../../../../shared/music/learnCoach.mjs');
     const { serializeCoachPlan: serialize } = await import('./learnCoachClient.js');

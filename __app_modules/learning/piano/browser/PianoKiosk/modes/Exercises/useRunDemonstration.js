@@ -23,13 +23,23 @@ const nowMs = () => globalThis.performance?.now?.() ?? Date.now();
  * notes as note_on/note_off, shifted so the first onset lands after `DEMO_LEAD_MS`. The expectation's
  * tempo map is already the take's (ScorePassage scales it), so the demonstration plays at the tempo
  * the child is about to play. Pure.
+ *
+ * Each note sounds for its written length: from `expectation.soundingEvents` when the passage carries them
+ * (ScorePassage, passageSounding.js; ties merged), else the note's or its event's length. A note with no length
+ * at all (a score expectation's untied notes are compiled without one) holds until the next onset, never the
+ * 20 ms blip it used to be. buildNoteTimeline lifts each note 10 ms early so a repeated pitch is struck again.
  */
 export function demonstrationTimeline(expectation) {
   const events = expectation?.events ?? [];
   if (!events.length) return { timeline: [], totalMs: 0 };
   const map = buildTempoMap(expectation.tempoMap);
-  const notes = events.flatMap((event) => (event.notes ?? []).map((note) => ({ ...note,
-    onsetQuarter: event.onsetQuarter, durationQuarters: note.durationQuarters ?? event.durationQuarters ?? 1 })));
+  const sounding = expectation.soundingEvents?.length ? expectation.soundingEvents : events;
+  const onsets = [...new Set(sounding.map((event) => event.onsetQuarter))].sort((a, b) => a - b);
+  const untilNext = (onset) => { const next = onsets.find((q) => q > onset); return next != null ? next - onset : 1; };
+  const notes = sounding.flatMap((event) => (event.notes ?? []).map((note) => ({ ...note,
+    onsetQuarter: event.onsetQuarter,
+    durationQuarters: note.durationQuarters > 0 ? note.durationQuarters
+      : event.durationQuarters > 0 ? event.durationQuarters : untilNext(event.onsetQuarter) })));
   const steps = buildStepTimeline(events, map).map((step) => ({ ...step, type: 'step' }));
   const all = [...steps, ...buildNoteTimeline(notes, map)];
   const first = Math.min(...steps.map((step) => step.t));
