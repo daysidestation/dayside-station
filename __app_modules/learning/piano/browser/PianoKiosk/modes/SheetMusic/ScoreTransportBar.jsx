@@ -22,9 +22,12 @@ import VolumeControl from '../../transport/VolumeControl.jsx';
  */
 const ScoreTransportButtons = memo(function ScoreTransportButtons({ mode, running, onToggleRun, onReset, ready = true, canRestart = false, playLocked = false }) {
   if (mode === 'perform') return null;
+  // Guided Perform (mode 'guided' here): the cursor moves on the keys played, so
+  // Play is locked as in Learn's gate, with its own name.
+  if (mode === 'guided') playLocked = true;
   // Until geometry extraction publishes a timeline the transport is inert; show a
   // disabled "Preparing…" so the bar doesn't look live while it can't play (audit H0).
-  const runLabel = playLocked ? 'Learn advances as you play' : !ready ? 'Preparing' : running ? 'Pause' : 'Play';
+  const runLabel = mode === 'guided' ? 'Advances as you play' : playLocked ? 'Learn advances as you play' : !ready ? 'Preparing' : running ? 'Pause' : 'Play';
   return (
     <>
       <button
@@ -85,7 +88,8 @@ const ScorePracticeCluster = memo(function ScorePracticeCluster({
   onClearFocus,
   onToggleLoop,
 }) {
-  if (mode === 'perform') return null;
+  // Guided Perform is untimed: no metronome (and no loop, which is Learn's).
+  if (mode === 'perform' || mode === 'guided') return null;
   // Gating is the caller's call now (wave-3 G): Listen's metronome is
   // session-local + free-running like Learn's, only gated by the tempo-map
   // guard ScorePlayer computes (`clickDisabled`) — no mode check here. A
@@ -229,7 +233,7 @@ const ScoreViewControls = memo(function ScoreViewControls({
         keyMode={keyMode}
       />
 
-      <div className="piano-score-tempo-wrap">
+      {mode !== 'guided' && <div className="piano-score-tempo-wrap">
         <TransportButton
           label={String(Math.round(baseBpm * tempoMult))}
           icon="quarter-note"
@@ -244,7 +248,7 @@ const ScoreViewControls = memo(function ScoreViewControls({
           onPick={(v) => { onTempo?.(v); setTempoOpen(false); }}
           baseBpm={baseBpm}
         />
-      </div>
+      </div>}
 
       <div className="piano-score-view-wrap">
         <button
@@ -369,12 +373,17 @@ export default function ScoreTransportBar({
   // per-measure cadence (same order as `step`, which the shell already owns) and
   // handing it to ScoreViewControls/ScorePracticeCluster would break their bail-out.
   scoreLabel = null,
+  guided = false,
   onBodyRender,
 }) {
   // Perform is zero-chrome (wave-3 I, music-stand mode): the bar renders nothing
   // at all. Pedal paging and tap-to-scroll (owned by ScorePlayer) still turn
   // pages — there is just no on-screen readout to keep in sync with them.
-  if (mode === 'perform') return null;
+  // Guided Perform (owner, 2026-12-18) is the exception: it wears Polish's bar,
+  // with everything timed taken out (no Play, no metronome, no tempo). The
+  // children see it as mode 'guided'.
+  if (mode === 'perform' && !guided) return null;
+  mode = mode === 'perform' ? 'guided' : mode;
 
   // Musicians think in measures, not note-steps (audit L2): show "m 3 / 24" when a
   // measure count is available, falling back to the step readout otherwise.

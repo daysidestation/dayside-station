@@ -13,14 +13,27 @@ function displaySettings(config) {
 }
 
 export class PianoConfigProjection {
-  constructor({ configService }) { this.configService = configService; }
+  constructor({ configService, logger = null }) { this.configService = configService; this.logger = logger; }
+  /**
+   * The kiosk's settings, re-read from the file on every request: an edit to
+   * piano/config.yml (a learner's `perform: guided`, say) reaches the tablet on
+   * its next load instead of waiting for a container restart. The re-read also
+   * refreshes the served snapshot, so raw() sees the same edit. A file that does
+   * not parse keeps the last good config served.
+   */
   display(householdId) {
+    this.#reload(householdId);
     const config = this.configService.getHouseholdAppConfig(householdId, 'piano') || {};
     const parsed = displaySettings(config);
     if (config.office?.timing) parsed.office = { timing: config.office.timing };
     if (config.pianos) parsed.pianos = Object.fromEntries(Object.entries(config.pianos)
       .map(([id, piano]) => [id, displaySettings(piano ?? {})]));
     return { parsed, householdTimezone: this.configService.getHouseholdTimezone(householdId) };
+  }
+  #reload(householdId) {
+    if (typeof this.configService.reloadHouseholdAppConfig !== 'function') return;
+    try { this.configService.reloadHouseholdAppConfig(householdId ?? null, 'piano'); }
+    catch (error) { this.logger?.warn?.('piano.config.reload-failed', { error: error?.message }); }
   }
   raw() { return this.configService.getHouseholdAppConfig(null, 'piano') || {}; }
   roster() { return (this.configService.getHouseholdUsers?.() || []).map(String); }

@@ -15,3 +15,27 @@ it('limits the household display to shared and individual playback settings', ()
     games: { active: true }, office: { timing: { clickLeadMs: 2 } }, pianos: { first: { keyboard: { startNote: 21 } } },
   } });
 });
+
+it('serves an edit to the piano config file without a restart (re-read on each display request)', () => {
+  let onDisk = { sheetmusic: { learners: { a: { hands: 'right' } } } };
+  let served = onDisk;
+  const projection = new PianoConfigProjection({ configService: {
+    getHouseholdAppConfig: () => served,
+    reloadHouseholdAppConfig: () => { served = onDisk; return onDisk; },
+    getHouseholdTimezone: () => 'UTC',
+  } });
+  expect(projection.display('home').parsed.sheetmusic.learners.a).toEqual({ hands: 'right' });
+  onDisk = { sheetmusic: { learners: { a: { hands: 'right', perform: 'guided' } } } };
+  expect(projection.display('home').parsed.sheetmusic.learners.a).toEqual({ hands: 'right', perform: 'guided' });
+});
+
+it('keeps serving the last good config when the file cannot be re-read', () => {
+  const warn = [];
+  const projection = new PianoConfigProjection({ configService: {
+    getHouseholdAppConfig: () => ({ games: { active: true } }),
+    reloadHouseholdAppConfig: () => { throw new Error('bad yaml'); },
+    getHouseholdTimezone: () => 'UTC',
+  }, logger: { warn: (event, data) => warn.push([event, data]) } });
+  expect(projection.display('home').parsed).toEqual({ games: { active: true } });
+  expect(warn[0][0]).toBe('piano.config.reload-failed');
+});
