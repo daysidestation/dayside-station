@@ -3,39 +3,58 @@ import { askTutor, judge, playSegment, safeText } from './tutor.mjs';
 import { authorizeAction, recordCommitted } from './interaction.mjs';
 
 const help = { situation: 'School', facts: ['Look again.', 'Try the verb.', '비밀'], forbidden: ['비밀'], answer: 'private' };
+// Screening asks `misuse`; the tutor asks `pick`. Answer each with its own shape.
+const gateway = (answer) => ({
+  evaluate: vi.fn(async (state, questions) => {
+    if (questions.misuse) return { answers: { misuse: { type: 'yesNo', probability: 0 } } };
+    return answer();
+  }),
+});
+const pick = (key, confidence = 0.9) =>
+  gateway(async () => ({ answers: { pick: { type: 'choice', choice: key, confidence } } }));
+const pickCalls = decision => decision.evaluate.mock.calls.filter(([, questions]) => questions.pick);
+
 it('uses only approved facts for typed and spoken input', async () => {
   for (const input of [{ value: 'why?' }, { audio: Buffer.from('sample') }]) {
-    const ai = { transcribe: vi.fn(async () => 'why?'), chat: vi.fn(async () => '2') };
-    expect((await askTutor({ ai, safety: {} }, input, help)).text).toBe('Try the verb.');
-    expect(JSON.stringify(ai.chat.mock.calls)).not.toMatch(/private|비밀/);
+    const ai = { transcribe: vi.fn(async () => 'why?') };
+    const decision = pick('c2');
+    expect((await askTutor({ ai, decision, safety: {} }, input, help)).text).toBe('Try the verb.');
+    expect(pickCalls(decision)).toHaveLength(1);
+    const [, questions] = pickCalls(decision)[0];
+    expect(questions.pick.options).toEqual({ c1: 'Look again.', c2: 'Try the verb.' });
+    expect(JSON.stringify(decision.evaluate.mock.calls)).not.toMatch(/private|비밀/);
   }
   expect(safeText('비. 밀', help.forbidden)).toBe(false);
 });
 
-it('falls back on invalid responses and outages without granting credit', async () => {
-  for (const ai of [undefined, { chat: async () => '비밀' }, { chat: async () => { throw Error(); } }]) {
-    expect((await askTutor({ safety: {}, ai }, { value: 'why?' }, help)).text).toBe('Look again.');
+it('falls back on invalid picks, low confidence and outages without granting credit', async () => {
+  const outage = gateway(async () => { throw Error(); });
+  for (const decision of [undefined, pick('c9'), pick('비밀'), pick('c3'), pick('c2', 0.2), outage,
+    gateway(async () => ({ answers: { pick: { type: 'yesNo', probability: 1 } } }))]) {
+    expect((await askTutor({ safety: {}, decision }, { value: 'why?' }, help)).text).toBe('Look again.');
   }
   expect(await judge({}, { value: 'hello', criteria: { form: 'formal' } })).toBe('uncertain');
 });
 
 it('screens transcripts, discards rejected text, blocks subsequent capture', async () => {
-  const ai = { transcribe: vi.fn(async () => 'asdfasdf'), chat: vi.fn() };
-  const c = { ai, safety: {} };
+  const ai = { transcribe: vi.fn(async () => 'asdfasdf') };
+  const decision = pick('c2');
+  const c = { ai, decision, safety: {} };
   for (let i = 0; i < 2; i++) {
     expect((await askTutor(c, { audio: Buffer.from('a') }, help)).allowed).toBe(false);
   }
   expect(ai.transcribe).toHaveBeenCalledTimes(1);
-  expect(ai.chat).not.toHaveBeenCalled();
+  expect(pickCalls(decision)).toHaveLength(0);
   expect(JSON.stringify(c.safety)).not.toContain('asdf');
 });
 
 it('suppresses a late reply', async () => {
-  const c = { safety: {}, ai: { chat: async () => {
+  const c = { safety: {}, decision: gateway(async () => {
     await authorizeAction(c, { type: 'answer', value: 'asdfasdf' });
-    return '1';
-  } } };
+    return { answers: { pick: { type: 'choice', choice: 'c1', confidence: 0.9 } } };
+  }) };
   expect((await askTutor(c, { value: 'why?' }, help)).text).toBeUndefined();
+  expect(pickCalls(c.decision)).toHaveLength(1);
 });
 
 it('grants only current natural lines', async () => {

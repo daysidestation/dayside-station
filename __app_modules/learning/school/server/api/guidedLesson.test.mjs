@@ -93,12 +93,14 @@ it('suppresses delayed replies after misuse and never speaks hidden examples', a
   const ready = new Promise((resolve) => (started = resolve));
   const execute = vi.fn(async () => ({ audio: Buffer.from('ok'), contentType: 'audio/mpeg' }));
   const { action, post, secret, service } = setup(t, {
-    ai: {
-      chat: () =>
-        new Promise((resolve) => {
+    decision: {
+      evaluate: async (state, questions) => {
+        if (questions.misuse) return { answers: { misuse: { type: 'yesNo', probability: 0 } } };
+        return new Promise((resolve) => {
           started();
           release = resolve;
-        }),
+        });
+      },
     },
     getSpokenClip: { execute },
   });
@@ -119,7 +121,7 @@ it('suppresses delayed replies after misuse and never speaks hidden examples', a
     value: 'asdfasdf',
     key: 'mash',
   });
-  release('1');
+  release({ answers: { pick: { type: 'choice', choice: 'c1', confidence: 0.9 } } });
   expect(blocked.restrictions.free).toBe(true);
   expect((await pending).reply).toBeUndefined();
   expect(JSON.stringify(blocked)).not.toContain(secret);
