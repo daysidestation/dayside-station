@@ -32,3 +32,15 @@ Before scoped phone UAT, replace older builds with a phone APK built with `phone
 In either build, a credential at the configured origin requires a valid owner partition and an unexpired server-issued lease on cold start. Pairing obtains the partition through `POST /api/v1/device/<id>/offline-binding`. The lease lasts 24 hours and the phone attempts refresh every six hours. Offline starts retain same-owner downloads within the lease. Expiry blocks protected access and dispatch until renewal. Server-side scope enforcement remains required.
 
 A fleet header labels the client for diagnostics. Only a verified station credential identifies a room station. An unpaired browser on an approved network can read a named static layout listed under its household’s `network_access.views`. The layout supports clock widgets and row or column containers. Sharing omits screen data, app grants, actions, subscriptions, and device controls. Changing the policy revision invalidates the old network evidence.
+
+## Pair a browser screen
+
+Open the named screen on the ordinary room origin. **Pair this screen** opens the same screen on the configured HTTPS station origin. Enter the one-use claim issued by a household administrator for this screen. The code expires after five minutes. Cancel to dismiss the form. The ordinary room tab can continue to show its approved layout without pairing.
+
+The browser stores its nonextractable signing key in IndexedDB for this origin, household and screen. The server delivers the short-lived session in an HttpOnly cookie. Keep the same browser profile and allow site storage for the station origin.
+
+For manual acceptance, repeat these steps in Firefox and Brave with separate temporary claims and a normal profile in each browser.
+
+1. Pair a screen and open it in a second tab on the station origin. Verify that the protected screen loads in both tabs.
+2. Quit the browser, wait more than five minutes, then restart the same profile. Reopen the screen and confirm that the saved key obtains a new session without asking for another claim.
+3. Revoke the test credential, then focus each tab. Verify that protected content closes and enrollment is offered again. Confirm the ordinary room view remains accessible.

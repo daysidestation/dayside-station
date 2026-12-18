@@ -102,3 +102,14 @@ describe('screenConfigPrefetch', () => {
     expect(api).not.toHaveBeenCalled();
   });
 });
+
+it('retries a refused prefetch with a fresh request after enrollment', async () => {
+  const api = vi.fn().mockResolvedValue({ screen: 'office' });
+  prefetchScreenConfig('/screen/office', { api: () => Promise.reject(httpError(401)) });
+  const { result } = renderHook(() => useScreenConfig('office', { api }));
+  await flush();
+  expect(result.current.error.status).toBe(401);
+  await act(async () => { result.current.retry(); });
+  expect(result.current.data).toEqual({ screen: 'office' });
+  expect(api).toHaveBeenCalledTimes(1);
+});

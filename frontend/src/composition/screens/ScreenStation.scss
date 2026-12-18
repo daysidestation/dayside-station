@@ -1,0 +1,10 @@
+.screen-station-pairing {
+  position: fixed;
+  inset-block-end: var(--ds-space-sm);
+  inset-inline-end: var(--ds-space-sm);
+  z-index: 300;
+  max-width: calc(100% - 2 * var(--ds-space-sm));
+  padding: var(--ds-space-sm);
+  background: var(--ds-background);
+  color: var(--ds-text-mid);
+}

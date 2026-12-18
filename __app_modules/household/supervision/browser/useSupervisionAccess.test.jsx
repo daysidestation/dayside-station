@@ -89,3 +89,15 @@ it('a denial for a different State Gates period cannot revoke this kiosk permit'
  act(()=>event({kind:'EntitlementDecisionChanged',payload:{capabilityId:'supervision.interactive',subject:{kind:'device',id:'portal'},period:{kind:'interval',id:'kiosk-friction-day'},to:{decision:'denied'}}}));
  expect(result.current.allowed).toBe(true);
 });
+
+it.each([401,403])('immediately retires the current permit on HTTP %s without suggesting enrollment',async status=>{
+  let refused=false;
+  const api=apiFor(async()=>{if(refused)throw Object.assign(Error('Refused'),{status});return permit;});
+  const {result}=renderHook(()=>useSupervisionAccess({...context,api,subscribe}));
+  await settle();
+  expect(result.current.allowed).toBe(true);
+  refused=true;
+  await act(async()=>{window.dispatchEvent(new Event('focus'));});
+  expect(result.current.allowed).toBe(false);
+  expect(result.current.pairingRequired).toBeFalsy();
+});

@@ -49,6 +49,7 @@ import { getDeviceId } from '../../lib/deviceIdentity.js';
 import { ActionLoadingShell } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { ErrorState } from '../../lib/ui/states.jsx';
+import { ScreenConfigContext } from './ScreenStation.jsx';
 import { useScreenConfig } from './useScreenConfig.js';
 import { layoutOwnsRouting } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { resolveScreenAppPath, screenPathPersistence, appRouteReturnPath } from './screenAppPath.js';
@@ -283,8 +284,17 @@ export function ScreenRenderer({ screenId: propScreenId }) {
   // A bare /screen (or /screens) is the ad-hoc screen: /screen?queue=… plays in any browser.
   const screenId = propScreenId || routeScreenId(params.screenId);
 
-  // The config fetch (prefetched at page load when it can be): see useScreenConfig.js.
+  const sharedLoad = React.useContext(ScreenConfigContext);
+  return sharedLoad ? <ScreenLayout screenId={screenId} configLoad={sharedLoad} />
+    : <StandaloneScreen screenId={screenId} />;
+}
+
+function StandaloneScreen({ screenId }) {
   const configLoad = useScreenConfig(screenId);
+  return <ScreenLayout screenId={screenId} configLoad={configLoad} />;
+}
+
+function ScreenLayout({ screenId, configLoad }) {
   // `$browser` (an ad-hoc screen) becomes this browser's own id before anything
   // subscribes, publishes or acks under the device name.
   const resolvedConfig = useMemo(

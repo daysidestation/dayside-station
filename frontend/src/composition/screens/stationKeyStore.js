@@ -4,7 +4,7 @@ const VERSION = 1;
 
 export function stationKeyId({ origin = globalThis.location?.origin, householdId, screenId }) {
   if (!origin || !householdId || !screenId) throw new TypeError('Station key scope is incomplete');
-  return [origin, householdId, screenId].join('|');
+  return [origin, householdId, screenId].map(value => value.replaceAll('%', '%25').replaceAll('|', '%7C')).join('|');
 }
 
 function openDatabase(indexedDB = globalThis.indexedDB) {
@@ -23,7 +23,7 @@ async function operation(mode, run, indexedDB) {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, mode);
       const request = run(tx.objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
+      tx.oncomplete = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'));
       tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
     });
@@ -36,8 +36,8 @@ export function createStationKeyStore({ householdId, screenId, origin = globalTh
     householdId,
     async get() { return operation('readonly', store => store.get(id), indexedDB); },
     async put(record) {
-      if (record.claim || record.credential || record.cookie || record.session) throw new TypeError('Secrets cannot be persisted');
-      return operation('readwrite', store => store.put({ ...record, id, householdId, screenId, origin }), indexedDB);
+      const { privateKey, publicKey, credentialId, renewAfter } = record;
+      return operation('readwrite', store => store.put({ privateKey, publicKey, credentialId, renewAfter, id, householdId, screenId, origin }), indexedDB);
     },
     async delete() { return operation('readwrite', store => store.delete(id), indexedDB); },
   };

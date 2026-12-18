@@ -28,15 +28,20 @@ export function SetupCheck({ children, fallback = null }) {
       return;
     }
 
+    let station;
     try {
       // This public read uses same-origin cookies before a login mode is known.
       const response = await daysideApiResponse('/api/v1/auth/context', { signal });
+      station = {
+        origin: response.headers?.get('X-Dayside-Station-Origin'),
+        householdId: response.headers?.get('X-Dayside-Station-Household'),
+      };
       if (!response.ok) throw new Error('The public context request failed.');
       const { needsSetup, setupAdmin, householdName, householdId, sessionMode, factorsEnabled, browserAccess } = await response.json();
       if (typeof needsSetup !== 'boolean' || (setupAdmin != null && typeof setupAdmin !== 'string')) {
         throw new Error('The public context has an invalid setup state.');
       }
-      if (isCurrent()) settle({ data: {
+      if (isCurrent()) settle({ station, data: {
         ...(browserAccess && { browserAccess }),
         ...(sessionMode === 'scoped' && { sessionMode, householdId, factorMethods: factorsEnabled ? ['passkey', 'totp'] : [] }),
         needsSetup,
@@ -44,7 +49,7 @@ export function SetupCheck({ children, fallback = null }) {
         householdName: typeof householdName === 'string' ? householdName : null,
       } });
     } catch {
-      if (isCurrent()) settle({ error: new Error('The household setup could not be checked.') });
+      if (isCurrent()) settle({ station, error: new Error('The household setup could not be checked.') });
     }
   }, [bypass, settle]);
 
@@ -58,7 +63,7 @@ export function SetupCheck({ children, fallback = null }) {
   if (setup && (!data?.needsSetup || data.setupAdmin)) return <Navigate to="/" replace />;
   if (!setup && !bypass && data?.needsSetup && !data.setupAdmin) return <Navigate to="/setup" replace />;
 
-  return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, reload }}>
+  return <PublicAuthContext.Provider value={{ data, station: current?.station, error: current?.error, pending: !bypass && !current, reload }}>
     {children}
   </PublicAuthContext.Provider>;
 }

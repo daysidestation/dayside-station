@@ -18,7 +18,7 @@ export function checkingStatus(reason){
 }
 /** Parent controls are drawn only once bootstrap says supervision is on: an unanswered or failed
  * bootstrap (every page load, a network fault) must not flash an adult control on a kiosk. */
-export function SupervisionHost({children,activityId='kiosk:menu',routePath=null,api=DaysideAPI,subscribe,onResume,homeHref='/',bootTone='app'}){
+export function SupervisionHost({children,activityId='kiosk:menu',routePath=null,api=DaysideAPI,subscribe,onResume,onPairingRequired,homeHref='/',bootTone='app'}){
   const [parentOpen,setParentOpen]=useState(false),[learnerId,setLearnerId]=useState(''),[catalog,setCatalog]=useState(null);
   const canonicalReady=!routePath || catalog?.path===routePath;
   const canonicalActivity=routePath?(canonicalReady?catalog.currentActivityId:null):activityId;
@@ -27,6 +27,7 @@ export function SupervisionHost({children,activityId='kiosk:menu',routePath=null
   const context={deviceId,learnerId,activityId:canonicalActivity??'kiosk:unlisted'};
   const approval=useApprovalRequest({context,api});
   const access=useSupervisionAccess({activityId:context.activityId,learnerId,...(canonicalReady && approval.session?{requestId:approval.session.requestId,sessionId:approval.session.sessionId}:{}),api,subscribe});
+  useEffect(()=>{onPairingRequired?.(!!access.pairingRequired);},[access.pairingRequired,onPairingRequired]);
   useEffect(()=>{if(access.deviceId && deviceId!==access.deviceId)setDeviceId(access.deviceId);},[access.deviceId,deviceId]);
   useEffect(()=>{
     if(!routePath || access.enabled!==true || !access.deviceId)return;let disposed=false;

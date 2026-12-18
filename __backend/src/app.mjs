@@ -849,6 +849,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
+    // Public enrollment coordinates remain readable when the dedicated host refuses an unpaired cookie.
+    app.get('/api/v1/auth/context', (req, res, next) => {
+      if (authConfig.station_origin && scopedAuthRuntime.routes.enabledFor(req)) {
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Dayside-Station-Origin', authConfig.station_origin);
+        if (req.secure && 'https://' + req.get('Host')?.toLowerCase() === authConfig.station_origin) {
+          res.set('X-Dayside-Station-Household', req.householdId);
+        }
+      }
+      next();
+    });
     app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads, authConfig?.station_origin));
     app.use('/api/v1', workloadResolver(workloads, workloadScope), installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),

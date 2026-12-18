@@ -76,6 +76,10 @@ export function useScreenConfig(screenId, {
   }, [screenId, tick, api, take, retryDelays, clock]);
 
   const retry = useCallback(() => { attempt.current.n += 1; setTick((t) => t + 1); }, []);
+  const invalidate = useCallback(() => {
+    setState({ screenId, ...LOADING });
+    retry();
+  }, [screenId, retry]);
   const current = state.screenId === screenId ? state : { screenId, ...LOADING };
   return {
     status: current.status,
@@ -83,6 +87,6 @@ export function useScreenConfig(screenId, {
     error: current.error,
     attempt: attempt.current.n,
     retrying: current.status === 'error',
-    retry,
+    retry, invalidate,
   };
 }

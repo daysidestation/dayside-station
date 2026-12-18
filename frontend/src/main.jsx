@@ -67,6 +67,7 @@ const SetupWizard = React.lazy(() => import('./modules/Auth/SetupWizard.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));
 const PartyGamesHost = React.lazy(() => import("../../__app_modules/games/party-games/browser/host.mjs"));
 const PartyGamesVerifier = React.lazy(() => import("../../__app_modules/games/party-games/browser/verifier.mjs"));
+const ScreenStation = React.lazy(() => import('./composition/screens/ScreenStation.jsx').then(module => ({ default: module.ScreenStation })));
 const loadScreenRenderer = () => import('./composition/screens/index.js');
 const ScreenRenderer = React.lazy(() => loadScreenRenderer().then(module => ({ default: module.ScreenRenderer })));
 // Start this page's chunk NOW, not once SetupCheck's auth request has
@@ -183,7 +184,10 @@ function SupervisedRoutes({children}) {
   const {pathname}=useLocation();
   const screen=pathname.match(/^\/screens?\/[^/]+/);
   const homeHref=screen?.[0]??(pathname.startsWith('/piano/')?pathname.split('/').slice(0,3).join('/'):pathname.startsWith('/fitness')?'/fitness':'/');
-  return <SupervisionHost routePath={pathname} homeHref={homeHref} bootTone={bootTone(pathname)}>{children}</SupervisionHost>;
+  const supervised = onPairingRequired => <SupervisionHost routePath={pathname} homeHref={homeHref}
+    onPairingRequired={onPairingRequired} bootTone={bootTone(pathname)}>{children}</SupervisionHost>;
+  const screenId = screenIdFromPath(pathname);
+  return screenId ? <ScreenStation key={screenId} screenId={screenId}>{supervised}</ScreenStation> : supervised();
 }
 
 function edgeToEdgeViewport(content) {
