@@ -102,6 +102,7 @@ export function createFoundationActionCatalog() {
       id: domain + '.' + operation, scope: 'household', ...browser,
     }))),
     { id: 'home.entity.read', scope: 'household', ...browser },
+    { id: 'home.notify', scope: 'household', ...browser },
     { id: 'home.scene.activate', scope: 'household', ...browser },
     { id: 'integration.ceiling', scope: 'system', ...browser },
     { id: 'integration.provision', scope: 'system', ...browser },

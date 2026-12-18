@@ -238,7 +238,8 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     // the use case, then run the provider call under that resource grant.
     const dashboardCommand = prefix === 'home-dashboard' && req.method === 'POST'
       && /^\/home-dashboard\/(?:toggle|scene\/[^/]+)\/?$/.test(req.path);
-    const homeAssistantCommand = prefix === 'home' && /^\/home\/ha\/(?:call|script\/[^/]+)\/?$/.test(req.path)
+    const homeAssistantCommand = ['home', 'home-automation'].includes(prefix)
+      && /^\/(?:home|home-automation)\/ha\/(?:call|script\/[^/]+)\/?$/.test(req.path)
       && (req.method === 'POST' || (req.method === 'GET' && req.path.includes('/script/')));
     if (dashboardCommand || homeAssistantCommand) {
       req.roomAdmission = dashboardCommand && /^\/home-dashboard\/scene\//.test(req.path)

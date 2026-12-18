@@ -346,15 +346,37 @@ export function createHomeAutomationRouter(config) {
     if (!domain || !service) {
       return res.status(400).json({ ok: false, error: 'domain and service required' });
     }
-    const entityId = data?.entity_id;
-    if (typeof entityId !== 'string' || !entityId) return res.sendStatus(403);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return res.sendStatus(403);
+    let kind;
+    let target;
+    if (domain === 'notify') {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(service) || typeof data.message !== 'string' || !data.message.trim()
+          || Object.keys(data).some(key => !['message', 'title'].includes(key))) return res.sendStatus(403);
+      kind = 'notify';
+      target = 'notify.' + service;
+    } else {
+      const serviceAllowlist = {
+        light: ['turn_on', 'turn_off', 'toggle'], switch: ['turn_on', 'turn_off', 'toggle'],
+        fan: ['turn_on', 'turn_off', 'toggle'], input_boolean: ['turn_on', 'turn_off', 'toggle'],
+        siren: ['turn_on', 'turn_off', 'toggle'], humidifier: ['turn_on', 'turn_off', 'toggle'],
+        cover: ['open_cover', 'close_cover', 'stop_cover'], script: ['turn_on'],
+      };
+      const entityId = data.entity_id;
+      const allowedFields = new Set(['entity_id', 'brightness', 'brightness_pct', 'color_temp', 'color_temp_kelvin',
+        'rgb_color', 'transition', 'position']);
+      if (typeof entityId !== 'string' || !entityId || entityId.split('.')[0] !== domain
+          || !serviceAllowlist[domain]?.includes(service)
+          || Object.keys(data).some(key => !allowedFields.has(key))) return res.sendStatus(403);
+      kind = 'entity';
+      target = entityId;
+    }
     const effect = () => callHomeAssistantService.execute({
       domain,
       service,
       data: data || {},
     });
     const useCaseResult = req.runHomeCommand
-      ? await req.runHomeCommand('entity', entityId, effect) : await effect();
+      ? await req.runHomeCommand(kind, target, effect) : await effect();
     if (useCaseResult === false) return res.sendStatus(403);
     res.json({
       ok: true,

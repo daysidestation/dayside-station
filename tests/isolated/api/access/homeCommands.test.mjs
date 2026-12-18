@@ -91,7 +91,10 @@ it('guards the Home Assistant generic service and both script route methods by e
   const runtime = { routes: { enabledFor: () => true, isCurrent: () => current },
     sessionStore: { resolve: () => current },
     accessService: { runAuthorized: async (input, effect) => {
-      if (input.action !== 'home.control' || input.resource.type !== 'entity' || input.resource.id !== 'script.den') {
+      const allowed = input.action === 'home.control' && input.resource.type === 'entity'
+        && input.resource.id === 'script.den' || input.action === 'home.notify'
+        && input.resource.type === 'service' && input.resource.id === 'notify.phone';
+      if (!allowed) {
         throw Object.assign(new Error('forbidden'), { status: 403 });
       }
       return effect();
@@ -99,16 +102,21 @@ it('guards the Home Assistant generic service and both script route methods by e
   const app = express().set('trust proxy', true);
   app.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = 'home'; req.authIdentity = identity; next(); },
     roomAccess({ scopedAuth: runtime, installationHousehold: 'home' }));
-  app.use('/api/v1/home', createHomeAutomationRouter({ homeAutomationService: {},
-    callHomeAssistantService: { execute: invoke }, commandFor: req => createHomeCommandRunner(req, runtime, 'home'), logger: {} }));
+  const homeRouter = createHomeAutomationRouter({ homeAutomationService: {},
+    callHomeAssistantService: { execute: invoke }, commandFor: req => createHomeCommandRunner(req, runtime, 'home'), logger: {} });
+  app.use('/api/v1/home', homeRouter);
+  app.use('/api/v1/home-automation', homeRouter);
   app.use((error, _req, res, _next) => res.sendStatus(error.status ?? 500));
-  const post = (path, body) => request(app).post('/api/v1/home/' + path).set('Host', 'home.test')
+  const post = (base, path, body) => request(app).post('/api/v1/' + base + '/' + path).set('Host', 'home.test')
     .set('Origin', 'https://home.test').set('X-Forwarded-Proto', 'https').send(body);
-  const get = path => request(app).get('/api/v1/home/' + path).set('Host', 'home.test')
+  const get = (base, path) => request(app).get('/api/v1/' + base + '/' + path).set('Host', 'home.test')
     .set('Origin', 'https://home.test').set('X-Forwarded-Proto', 'https');
-  await post('ha/call', { domain: 'script', service: 'turn_on', data: { entity_id: 'script.den' } }).expect(200);
-  await post('ha/call', { domain: 'script', service: 'turn_on', data: { entity_id: ['script.den', 'script.other'] } }).expect(403);
-  await get('ha/script/den').expect(200);
-  await post('ha/script/den').expect(200);
-  expect(invoke).toHaveBeenCalledTimes(3);
+  const notify = { domain: 'notify', service: 'phone', data: { message: 'hello' } };
+  await post('home', 'ha/call', notify).expect(200);
+  await post('home-automation', 'ha/call', notify).expect(200);
+  await post('home', 'ha/call', { domain: 'script', service: 'turn_on', data: { entity_id: ['script.den', 'script.other'] } }).expect(403);
+  await post('home', 'ha/call', { domain: 'light', service: 'turn_on', data: { entity_id: 'light.den', area_id: 'all' } }).expect(403);
+  await get('home', 'ha/script/den').expect(200);
+  await post('home', 'ha/script/den').expect(200);
+  expect(invoke).toHaveBeenCalledTimes(4);
 });

@@ -12,6 +12,7 @@ export function homeCommand(kind, id, householdId) {
   if (typeof id !== 'string' || !id || typeof householdId !== 'string' || !householdId) throw new TypeError('Invalid Home command target');
   if (kind === 'scene') return { action: 'home.scene.activate', resource: { type: 'scene', id, householdId } };
   if (kind === 'entity') return { action: 'home.control', resource: { type: 'entity', id, householdId } };
+  if (kind === 'notify') return { action: 'home.notify', resource: { type: 'service', id, householdId } };
   throw new TypeError('Unknown Home command kind');
 }
 
