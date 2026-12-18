@@ -4,7 +4,7 @@ import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-notation/browser/renderers/MusicXmlRenderer.jsx";
 import { parseMusicXml } from "../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
 import NoteHighlightLayer from '../SheetMusic/NoteHighlightLayer.jsx';
-import FingeringLayer, { stemReach } from '../SheetMusic/FingeringLayer.jsx';
+import FingeringLayer, { inkReach, fingerHalfWidth, fingeringSize } from '../SheetMusic/FingeringLayer.jsx';
 import KeyAccidentalLayer from '../SheetMusic/KeyAccidentalLayer.jsx';
 import { compileScoreExpectation } from '../../../performance/assessmentAttempt.js';
 import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter } from './scorePassageXml.js';
@@ -469,8 +469,14 @@ export default function ScorePassage({
    *
    * Clearance. The score view clears each note's stem; the drill's engraving also draws tuplet numerals over the
    * beams (the score view's does not), and a finger set at the stem tip landed on a triplet's "3". So here a note's
-   * reach is the furthest engraved ink in its column out to 4.5 staff spaces past its own staff (stems, beams, tuplet
-   * numerals, slurs; not the next system's staff), read on screen once per camera and scaled back to SVG units.
+   * reach is every engraved mark in its column that belongs to its own staff (stems, beams, tuplet numerals, slurs;
+   * not the other hand's staff or the next system's): FingeringLayer's `inkReach`. A numeral over a steep beam can
+   * stand six spaces above the staff, so there is no distance past which ink stops counting.
+   *
+   * Everything is read in ONE moment and in the engraving's own SVG units (the screen boxes taken back through the
+   * SVG's screen matrix), and kept per engraved note. The camera fits and refits the stage, and a box read on screen
+   * at one moment does not match a head read at another (the numbers moved between frames and met the beams); in the
+   * SVG's units the answer is the same whatever the camera does, so the row stays where it is.
    */
   const keyOn = Boolean(keyReminder);
   const [camera, setCamera] = useState(NO_CAMERA);
@@ -481,9 +487,15 @@ export default function ScorePassage({
     const ctm = svg?.getScreenCTM?.();
     const unit = Number.isFinite(ctm?.a) && ctm.a > 0 ? 1 / ctm.a : 1;
     let shift = null;
+    const reaches = new Map();
     if (ctm && typeof svg.createSVGPoint === 'function') {
       const inverse = ctm.inverse();
       const toUser = (x, y) => { const point = svg.createSVGPoint(); point.x = x; point.y = y; return point.matrixTransform(inverse); };
+      const userBox = (r) => {
+        const a = toUser(r.left, r.top);
+        const b = toUser(r.right, r.bottom);
+        return { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) };
+      };
       for (const note of (layout.steps ?? []).flatMap((step) => step.notes ?? [])) {
         const box = note.el?.getBoundingClientRect?.();
         if (!box?.height || !(note.bottom > note.top)) continue;
@@ -492,19 +504,31 @@ export default function ScorePassage({
         shift = { scale: (bottom.y - top.y) / (note.bottom - note.top), x0: note.x, y0: note.top, x: top.x, y: top.y };
         break;
       }
+      // The engraved ink: everything but the marks this stage adds (cursor, verdict marks, badges, the wrong-note ghost).
+      // An engraved note wearing a state class (lit, lead-in, verdict) is still ink, and still where it was.
+      const ink = [...svg.querySelectorAll('path, rect, text, line')]
+        .filter((el) => { for (let node = el; node && node !== svg; node = node.parentNode) if (OWN_MARK.test(String(node.getAttribute?.('class') ?? ''))) return false; return true; })
+        .map((el) => el.getBoundingClientRect())
+        .filter((box) => box.width || box.height)
+        .map(userBox);
+      // Each staff's lines, in the SVG's units (the staff boxes are).
+      const staves = (layout.staffBoxes ?? []).map((box) => ({ top: box.top, bottom: box.top + 4 * box.lineSpacing }));
+      const half = fingerHalfWidth(fingeringSize(layout.staffBoxes?.[0]?.lineSpacing)) * (shift?.scale || 1);
+      for (const note of (layout.steps ?? []).flatMap((step) => step.notes ?? [])) {
+        if (!note.el || reaches.has(note.el)) continue;
+        const whole = note.el.getBoundingClientRect?.();
+        if (!whole?.height) continue;
+        // The column is the heads' (an accidental or a dot is in the note's box too); the row's reference is the box's
+        // top and bottom, which is what the layer's note boxes are.
+        const heads = [...(note.el.querySelectorAll?.('.vf-notehead') ?? [])].map((head) => head.getBoundingClientRect()).filter((r) => r.width);
+        const own = userBox(whole);
+        const across = heads.length ? userBox({ left: Math.min(...heads.map((r) => r.left)), right: Math.max(...heads.map((r) => r.right)), top: whole.top, bottom: whole.bottom }) : own;
+        const { up, down } = inkReach({ ...own, left: across.left, right: across.right }, ink, staves, half);
+        reaches.set(note.el, { up: Math.round(up * 100) / 100, down: Math.round(down * 100) / 100 });
+      }
     }
-    // The engraved ink, on screen: everything but our own marks (cursor, verdicts, badges are `piano-*`).
-    const ink = ctm ? [...svg.querySelectorAll('path, rect, text, line')]
-      .filter((el) => { for (let node = el; node && node !== svg; node = node.parentNode) if (String(node.getAttribute?.('class') ?? '').includes('piano-')) return false; return true; })
-      .map((el) => el.getBoundingClientRect())
-      .filter((box) => box.width || box.height)
-      .map(({ left, right, top, bottom }) => ({ left, right, top, bottom })) : [];
-    // Each staff's lines on screen: the clearance stops a few spaces past the note's own staff.
-    const staves = ctm ? (layout.staffBoxes ?? []).map((box) => ({ top: ctm.d * box.top + ctm.f,
-      bottom: ctm.d * (box.top + 4 * box.lineSpacing) + ctm.f, space: box.lineSpacing * ctm.d })) : [];
-    setCamera((previous) => (previous.viewBox === viewBox && previous.unit === unit && previous.ink.length === ink.length
-      && previous.staves.length === staves.length && previous.staves.every((staff, i) => staff.top === staves[i].top)
-      && JSON.stringify(previous.shift) === JSON.stringify(shift) ? previous : { viewBox, unit, shift, ink, staves }));
+    const next = { viewBox, unit, shift, reaches, reachKey: JSON.stringify([...reaches.values()]) };
+    setCamera((previous) => (sameCamera(previous, next) ? previous : next));
   }, [fingerings, keyOn, layout, presentation, viewport]);
   const fingeringSteps = useMemo(() => {
     if (!fingerings && !keyOn) return null;
@@ -520,25 +544,7 @@ export default function ScorePassage({
         ...(Number.isFinite(note.bottom) ? { bottom: uy(note.bottom) } : {}) })),
     }));
   }, [camera, excerpt.originalMeasureIndices, fingerings, keyOn, focused.originalStaffIndices, layout]);
-  const fingeringReach = useCallback((note) => {
-    let { up, down } = stemReach(note);
-    const head = note?.el?.getBoundingClientRect?.();
-    const centre = head ? (head.top + head.bottom) / 2 : null;
-    const staff = head?.height ? camera.staves.reduce((nearest, box) => {
-      const distance = Math.abs(centre - (box.top + box.bottom) / 2);
-      return !nearest || distance < nearest.distance ? { box, distance } : nearest;
-    }, null)?.box : null;
-    if (staff) {
-      const above = staff.top - 4.5 * staff.space;
-      const below = staff.bottom + 4.5 * staff.space;
-      for (const box of camera.ink) {
-        if (box.right < head.left - 2 || box.left > head.right + 2) continue;
-        if (box.top < head.top && box.top >= above) up = Math.max(up, head.top - box.top);
-        if (box.bottom > head.bottom && box.bottom <= below) down = Math.max(down, box.bottom - head.bottom);
-      }
-    }
-    return { up: up * camera.unit, down: down * camera.unit };
-  }, [camera]);
+  const fingeringReach = useCallback((note) => camera.reaches.get(note?.el) ?? { up: 0, down: 0 }, [camera]);
   useLayoutEffect(() => {
     if (!presentation) return;
     const key = `${presentation.mode}:${presentation.activeSystem}:${viewport.width}x${viewport.height}`;
@@ -902,8 +908,22 @@ export function troubleBadge(els, count, staffBoxes = []) {
   return group;
 }
 
+/**
+ * Whether a fresh camera read changes nothing, so the layers keep the one they have (and do not re-render). The
+ * reaches are keyed by engraved note: a re-extracted layout brings new note elements, and a camera kept for equal
+ * numbers would look up the old ones, find nothing, and drop every finger number onto its stems.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function sameCamera(previous, next) {
+  return previous.viewBox === next.viewBox && previous.unit === next.unit && previous.reachKey === next.reachKey
+    && previous.reaches.size === next.reaches.size && [...next.reaches.keys()].every((el) => previous.reaches.has(el))
+    && JSON.stringify(previous.shift) === JSON.stringify(next.shift);
+}
+
 /** No camera read yet: layout pixels as they are. */
-const NO_CAMERA = Object.freeze({ viewBox: null, unit: 1, shift: null, ink: [], staves: [] });
+const NO_CAMERA = Object.freeze({ viewBox: null, unit: 1, shift: null, reaches: new Map(), reachKey: '[]' });
+/** The marks this stage draws into the engraved SVG itself: never ink for the fingering row. */
+const OWN_MARK = /(^|\s)piano-(score-passage__|note-ghost)/;
 
 /** The owed note, when something else was played. */
 const WRONG = 'piano-note-wrong';

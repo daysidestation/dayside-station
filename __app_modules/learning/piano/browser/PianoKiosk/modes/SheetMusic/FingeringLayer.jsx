@@ -49,6 +49,50 @@ export function stemReach(note) {
 }
 
 /**
+ * How far the engraved ink in a note's column reaches past it, for the fingering row: `{ up, down }`, both >= 0, in
+ * the units the boxes are given in (one space for all of them: the drill reads them in the engraving's own SVG units,
+ * so the answer does not move when the camera does).
+ *
+ * The column is the finger number's width over the notehead (or the head's, if wider): a tuplet numeral is centred on
+ * its bracket, not on a note, and a numeral beside the head still meets a number as wide as a digit. Ink counts for a
+ * note when it belongs to the note's own staff, i.e. no other staff is nearer to it, however far past the lines it
+ * sits: a tuplet numeral over a steep beam stands five or six spaces above the staff, and a row set under it lands on
+ * it. Ink nearer another staff (the other hand's, the next system's) is that staff's.
+ *
+ * @param {{left:number,right:number,top:number,bottom:number}} head - the note's box (its heads; top/bottom the row's reference)
+ * @param {Array<{left:number,right:number,top:number,bottom:number}>} ink - every engraved mark's box
+ * @param {Array<{top:number,bottom:number}>} staves - each staff's top and bottom line
+ * @param {number} [halfWidth] - half the finger number's width
+ */
+export function inkReach(head, ink = [], staves = [], halfWidth = 0) {
+  if (![head?.left, head?.right, head?.top, head?.bottom].every(Number.isFinite)) return { up: 0, down: 0 };
+  const distance = (staff, top, bottom) => Math.max(0, staff.top - bottom, top - staff.bottom);
+  const nearest = (top, bottom) => staves.reduce((best, staff) => {
+    const d = distance(staff, top, bottom);
+    return !best || d < best.d ? { staff, d } : best;
+  }, null)?.staff ?? null;
+  const own = nearest(head.top + (head.bottom - head.top) / 2, head.top + (head.bottom - head.top) / 2);
+  const centre = (head.left + head.right) / 2;
+  const half = Math.max(halfWidth, (head.right - head.left) / 2);
+  let up = 0;
+  let down = 0;
+  for (const box of ink) {
+    if (!box || box.right < centre - half || box.left > centre + half) continue;
+    const mid = box.top + (box.bottom - box.top) / 2;
+    if (own && nearest(mid, mid) !== own) continue;
+    if (box.top < head.top) up = Math.max(up, head.top - box.top);
+    if (box.bottom > head.bottom) down = Math.max(down, box.bottom - head.bottom);
+  }
+  return { up, down };
+}
+
+/** Half a finger number's width at font size `size` (a digit is a little over half an em wide), with a hair to spare. */
+export const fingerHalfWidth = (size) => size * 0.3 + 1;
+
+/** The finger numbers' font size, from the engraving's line spacing. */
+export const fingeringSize = (lineSpacing = 10) => Math.max(14, Math.round(lineSpacing * 1.7));
+
+/**
  * The numbers to draw, plus the hand-measures whose counts did not match.
  * @param {Array<{measure:number, notes:Array<{midi,staff,x,top,bottom}>}>} steps - in onset order
  * @param {Object<string,{rh?:Array<number|null>, lh?:Array<number|null>}>} fingerings
@@ -126,7 +170,7 @@ export function fingeringMarks(steps, fingerings, size = 16, reach = () => ({ up
  *   (default: read from the SVG on screen, which is layout pixels when the engraving is unscaled)
  */
 export default function FingeringLayer({ steps, fingerings, lineSpacing = 10, viewBox = null, reach = stemReach, dimBefore = null }) {
-  const size = Math.max(14, Math.round(lineSpacing * 1.7));
+  const size = fingeringSize(lineSpacing);
   // Stems are read from the engraved SVG, which is laid out by the time the
   // layout's steps exist (they are measured from it).
   const marks = useMemo(() => fingeringMarks(steps, fingerings, size, reach), [steps, fingerings, size, reach]);

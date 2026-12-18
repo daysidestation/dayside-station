@@ -122,7 +122,7 @@ vi.mock("../../../../../../../__capabilities/music-notation/browser/renderers/Mu
   };
 });
 
-const { default: ScorePassage, fitPassageLayout, balancedSystemBreak, passageCursorBounds, systemBreakMatches } = await import('./ScorePassage.jsx');
+const { default: ScorePassage, fitPassageLayout, balancedSystemBreak, passageCursorBounds, systemBreakMatches, sameCamera } = await import('./ScorePassage.jsx');
 
 const midisOf = (expectation) => expectation.events.flatMap((event) => event.notes.map((note) => note.midi));
 const measuresOf = (expectation) => expectation.events.flatMap((event) => event.notes.map((note) => note.measureIndex));
@@ -713,5 +713,19 @@ describe('ScorePassage fingerings (the Learn file\'s numbers, in the drill)', ()
     expect(numbers()).toEqual([]);
     rerender(<ScorePassage musicXml={twelveBars} sourceId="files:docs/sheet-music/four-bars.musicxml" measures={[9, 12]} fingerings={null} />);
     expect(numbers()).toEqual([]);
+  });
+});
+
+describe('ScorePassage fingering camera', () => {
+  const read = (reaches) => ({ viewBox: '0 0 10 10', unit: 1, shift: null, reaches, reachKey: JSON.stringify([...reaches.values()]) });
+  it('a re-extracted layout with the same numbers is a new camera: its reaches are keyed by the new note elements', () => {
+    const before = read(new Map([[{ id: 'old' }, { up: 40, down: 0 }]]));
+    const after = read(new Map([[{ id: 'new' }, { up: 40, down: 0 }]]));
+    expect(sameCamera(before, after)).toBe(false);
+  });
+  it('the same notes read again with nothing moved keep the camera (the layers do not re-render)', () => {
+    const el = { id: 'same' };
+    expect(sameCamera(read(new Map([[el, { up: 40, down: 0 }]])), read(new Map([[el, { up: 40, down: 0 }]])))).toBe(true);
+    expect(sameCamera(read(new Map([[el, { up: 40, down: 0 }]])), read(new Map([[el, { up: 41, down: 0 }]])))).toBe(false);
   });
 });

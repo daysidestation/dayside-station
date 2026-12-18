@@ -4,7 +4,7 @@ import { render, cleanup } from '@testing-library/react';
 const log = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => log }) }));
 
-import FingeringLayer, { fingeringMarks } from './FingeringLayer.jsx';
+import FingeringLayer, { fingeringMarks, inkReach, fingerHalfWidth } from './FingeringLayer.jsx';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -97,5 +97,47 @@ describe('FingeringLayer', () => {
   it('renders nothing without fingerings', () => {
     const { container } = render(<FingeringLayer steps={STEPS} fingerings={null} />);
     expect(container.querySelector('svg')).toBeNull();
+  });
+});
+
+// Two staves, ten units a space: the right hand's lines 100-140, the left hand's 200-240.
+const STAVES = [{ top: 100, bottom: 140 }, { top: 200, bottom: 240 }];
+const box = (left, right, top, bottom) => ({ left, right, top, bottom });
+
+describe('inkReach: the fingering row stacks with tuplet numerals', () => {
+  // A right-hand eighth on the staff (head 95-105 x, 125-135 y), stem up to 95, under a beam that climbs to 80.
+  const rhHead = box(95, 105, 125, 135);
+  const beamed = [box(104, 105, 95, 130), box(100, 160, 80, 95)];
+  // A triplet numeral over a steep beam: 5.5 spaces above the staff, centred on its bracket, a little right of the head.
+  const numeral = box(105, 115, 45, 58);
+
+  it('a tuplet numeral far above the staff still counts, so the row goes above it', () => {
+    expect(inkReach(rhHead, [...beamed, numeral], STAVES, fingerHalfWidth(16)).up).toBe(125 - 45);
+  });
+
+  it('a numeral beside the head counts when it is under the finger number, and not when it is clear of it', () => {
+    expect(inkReach(rhHead, [numeral], STAVES, fingerHalfWidth(16)).up).toBe(80);
+    expect(inkReach(rhHead, [box(112, 122, 45, 58)], STAVES, fingerHalfWidth(16)).up).toBe(0);
+  });
+
+  it('ink nearer the other staff is that staff\'s, not this note\'s', () => {
+    // The left hand's stem rising to 160: below the right-hand note, but nearer the left hand's staff.
+    expect(inkReach(rhHead, [box(99, 100, 160, 235)], STAVES, fingerHalfWidth(16)).down).toBe(0);
+  });
+
+  it('the left hand: a tuplet numeral under its beams counts below', () => {
+    const lhHead = box(95, 105, 215, 225);
+    const under = [box(95, 96, 220, 250), box(95, 160, 250, 262), box(97, 107, 270, 283)];
+    expect(inkReach(lhHead, under, STAVES, fingerHalfWidth(16)).down).toBe(283 - 225);
+  });
+
+  it('the row a reach gives clears the numeral, with space between them', () => {
+    const steps = [{ onsetQuarter: 0, measure: 3, notes: [{ midi: 71, staff: 0, x: 100, ...rhHead }] },
+      { onsetQuarter: 0.33, measure: 3, notes: [{ midi: 72, staff: 0, x: 130, ...box(125, 135, 120, 130) }] }];
+    const reach = (n) => inkReach(n.x === 100 ? rhHead : box(125, 135, 120, 130), [...beamed, numeral], STAVES, fingerHalfWidth(16));
+    const marks = fingeringMarks(steps, { 3: { rh: [5, 4] } }, 16, reach);
+    expect(marks).toHaveLength(2);
+    // Digits stand on their baseline: the whole row is above the numeral's top, with a gap.
+    for (const m of marks) expect(m.y).toBeLessThanOrEqual(45 - 4);
   });
 });
