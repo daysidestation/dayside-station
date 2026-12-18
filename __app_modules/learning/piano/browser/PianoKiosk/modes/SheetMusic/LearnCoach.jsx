@@ -747,6 +747,14 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     {handPlay('rh') && extraButton(handPlay('rh'), 'one-hand', 'hand-right', 'Right hand only')}
     {handPlay('lh') && extraButton(handPlay('lh'), 'one-hand', 'hand-left', 'Left hand only')}
   </> : null;
+  // The tablet's own compact row under the controls (LearnLab `rutControls`): icon and a short word, wrapping, never in the controls row.
+  const rutButton = (wanted, kind, icon, label, short) => <button type="button" className="piano-learn-lab__action" aria-label={label} onClick={() => playExtra(wanted, kind)}>
+    <Icon name={icon} /><span>{short}</span></button>;
+  const rutButtons = (knownPlay || handPlay('rh') || handPlay('lh')) ? <>
+    {knownPlay && rutButton(knownPlay, 'known', 'play', 'Play one I know', 'One I know')}
+    {handPlay('rh') && rutButton(handPlay('rh'), 'one-hand', 'hand-right', 'Right hand only', 'Right hand')}
+    {handPlay('lh') && rutButton(handPlay('lh'), 'one-hand', 'hand-left', 'Left hand only', 'Left hand')}
+  </> : null;
   // After a same-spot repeat the card offers them too, on the tablet; the screen with no touch reaches them in its menu.
   const spotRepeat = Boolean(result && (result.task.reason === 'same-spot' || result.task.reason === 'revealed-twice' || rootOf(result.task) !== result.task && result.task.reason === 'one-hand'));
   const resultActions = won ? <button type="button" className="is-primary" onClick={leaveWin}>Done</button>
@@ -927,7 +935,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
       coachingTask={task} revealAfterMs={assistedFade(coach.state?.evidence, task, coach.dayKey)} readyHint={readyHint} onReadyHintShown={() => { if (task?.key) hintSaid.current.add(task.key); }} assist={takeAssist} drill={drill} card={card} ceremony={ceremony} onCardDone={momentDone} notice={notice}
       resultLabel={won ? 'You did it. More next time.' : result?.message.title ?? null} resultActions={keyOnly ? null : resultActions} resultContinueLabel={resultContinueLabel} onResultContinue={resultContinue}
       resultOnwardNote={won ? 'One moment…' : null}
-      extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{extraButtons}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
+      rutControls={keyOnly || result ? null : rutButtons} extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
       onPickStep={keyOnly ? null : pickStep} onStarted={started} onOutcome={finish} onHoldEnd={endHold} holdCaption={holdWords} player={player} {...railProps}
       onListen={(meta) => { autoListened?.add(listenKey(task)); if (meta?.auto) onListen?.(task, meta); else onListen?.(task); }}
       autoListen={listenFirst && !autoListened?.has(listenKey(task))}

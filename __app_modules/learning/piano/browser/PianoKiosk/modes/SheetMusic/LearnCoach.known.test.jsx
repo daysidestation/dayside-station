@@ -78,10 +78,14 @@ describe('known material and one hand in the menu', () => {
 
   it('tablet: the entries are in the Learn controls when a unit is earned or both hands are in play, and absent otherwise', () => {
     mountTablet(coachOf(earnedState(), true));
-    let labels = [...render(<div>{h.lab.extraControls}</div>).container.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    const row = () => [...render(<div>{h.lab.rutControls}</div>).container.querySelectorAll('button')];
+    let labels = row().map((b) => b.getAttribute('aria-label'));
     expect(labels).toEqual(['Play one I know', 'Right hand only', 'Left hand only']);
+    expect(row().map((b) => b.textContent.trim())).toEqual(['One I know', 'Right hand', 'Left hand']);
+    // The controls row holds nothing of them.
+    expect(render(<div>{h.lab.extraControls}</div>).container.querySelectorAll('button[aria-label="Play one I know"]')).toHaveLength(0);
     mountTablet(coachOf(undefined));
-    labels = [...render(<div>{h.lab.extraControls}</div>).container.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    labels = row().map((b) => b.getAttribute('aria-label'));
     expect(labels).toEqual(['Left hand only']);
   });
 

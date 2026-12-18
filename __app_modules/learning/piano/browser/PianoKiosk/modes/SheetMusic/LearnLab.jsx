@@ -100,7 +100,7 @@ function learningTempoTake(rung, tempoPercent, rhythm = false) {
   return tempoPercent != null && Number.isFinite(percent) && percent < 100;
 }
 
-export default function LearnLab({ score, revision, segment, segments = {}, rung, creditRung = rung, tempo = {}, feedback = SHEET_MUSIC_DEFAULTS.learn.feedback, launchSource = 'recommended', creditEligible = true, startOnReady = false, coachingTask = null, revealAfterMs = null, readyHint = null, onReadyHintShown = null, onHoldEnd = null, holdCaption = null, assist = null, drill = null, card = null, ceremony = null, onCardDone, notice = null, extraControls = null, resultLabel = null, resultActions = null, resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, onListen = null, autoListen = false, tempoChoice = null, player = null, railStart = null, railEnd = null, onStarted, onOutcome, onRecord, onClose, onChangePractice, onRungPassed, onMastered, onFinished, onUnavailable, maxCueRestarts }) {
+export default function LearnLab({ score, revision, segment, segments = {}, rung, creditRung = rung, tempo = {}, feedback = SHEET_MUSIC_DEFAULTS.learn.feedback, launchSource = 'recommended', creditEligible = true, startOnReady = false, coachingTask = null, revealAfterMs = null, readyHint = null, onReadyHintShown = null, onHoldEnd = null, holdCaption = null, assist = null, drill = null, card = null, ceremony = null, onCardDone, notice = null, extraControls = null, rutControls = null, resultLabel = null, resultActions = null, resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, onListen = null, autoListen = false, tempoChoice = null, player = null, railStart = null, railEnd = null, onStarted, onOutcome, onRecord, onClose, onChangePractice, onRungPassed, onMastered, onFinished, onUnavailable, maxCueRestarts }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-learn-lab' }), []);
   const reactRunId = useId();
   const runIdRef = useRef(`learn-${reactRunId.replace(/[^a-z0-9_-]/gi, '')}`);
@@ -494,6 +494,8 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
               {onListen && <button type="button" className="piano-learn-lab__action" aria-label="Listen" onClick={() => listen()}><Icon name="listen" /></button>}
             </> : null}
         </div>}
+        {/* The way out of a rut (a known unit, one hand): its own compact row under the controls, before a take only. */}
+        {!keyOnly && rutControls && (runPhase === 'ready' || (runPhase === 'done' && !resultActions)) && <div className="piano-learn-lab__rut-controls" role="group" aria-label="Another way in">{rutControls}</div>}
       </div>
       {/* The settings slot exists only on a timed step (the speed and the click are a beat's): there it keeps its
           width through the step, its buttons removed during a take; on a free step it is not drawn at all, so an
