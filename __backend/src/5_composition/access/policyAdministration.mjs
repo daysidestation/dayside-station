@@ -1,4 +1,5 @@
-import { fileExists, readDirectory, readTextFromPath } from '#system/utils/FileIO.mjs';
+import { YamlConfigFileStore } from '#adapters/persistence/yaml/YamlConfigFileStore.mjs';
+import { FilesystemAssetProbe } from '#adapters/runtime/FilesystemAssetProbe.mjs';
 import { createAdministration } from '../../../../__capabilities/iam/server/public.mjs';
 import { hasEligibleSuccessor } from '#apps/auth/MembershipDirectory.mjs';
 import { transferHouseholdOwnership } from '#domains/access/services/OwnerSuccession.mjs';
@@ -7,12 +8,24 @@ import { transferHouseholdOwnership } from '#domains/access/services/OwnerSucces
 // file may have failed validation or may still be awaiting activation.
 export function householdBindingReferences(configService, householdId, now) {
   const path = name => configService.getHouseholdPath(name, householdId);
+  // Match the household screen catalog: devices.yml keys identify devices,
+  // and the location of each enabled device identifies its room.
+  const devices = new Set();
+  const rooms = new Set();
+  for (const [id, device] of Object.entries(configService.getHouseholdDevices(householdId)?.devices ?? {})) {
+    if (!device || typeof device !== 'object' || Array.isArray(device)
+        || device.enabled === false || device.active === false || device.disabled === true) continue;
+    devices.add(id);
+    if (typeof device.location === 'string' && device.location.trim()) rooms.add(device.location.trim());
+  }
+  const configured = (kind, id) => (kind === 'device' && devices.has(id)) || (kind === 'room' && rooms.has(id));
   const dir = path('content-filter/profiles');
-  const profiles = fileExists(dir) ? readDirectory(dir, { withFileTypes: true })
-    .filter(entry => entry.isFile() && /^[a-z0-9_-]+\.yml$/.test(entry.name))
-    .map(entry => entry.name.slice(0, -4)).sort() : [];
+  const profiles = new YamlConfigFileStore().listYamlFiles(dir, dir)
+    .filter(entry => entry.path === entry.name && /^[a-z0-9_-]+\.yml$/.test(entry.name))
+    .map(entry => entry.name.slice(0, -4)).sort();
   const stateFile = path('state-gates/current.json');
-  const state = fileExists(stateFile) ? JSON.parse(readTextFromPath(stateFile)) : null;
+  const assets = new FilesystemAssetProbe();
+  const state = assets.exists(stateFile) ? assets.readJson(stateFile) : null;
   const snapshot = state?.schema === 'dayside.state-gates-state/v2' ? state.projection : null;
   const active = snapshot?.activePolicyCandidate;
   const entitlements = [];
@@ -32,6 +45,8 @@ export function householdBindingReferences(configService, householdId, now) {
   }
   return {
     profiles, entitlements, gatesRevision: active?.policyRevision ?? null, gatesDigest: active?.digest ?? null,
+    target: ({ kind, id }) => configured(kind, id),
+    resource: ({ type, id }) => configured(type, id),
     profile: id => profiles.includes(id),
     entitlement: id => entitlements.some(row => row.capabilityId === id),
   };

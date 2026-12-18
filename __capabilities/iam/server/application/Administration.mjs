@@ -115,7 +115,11 @@ export function createAdministration({ hash, policies, directory, accessService,
     let before = null;
     let after = null;
     let scopes;
-    let currentPeriod = null;
+    const currentPeriodFor = rule => {
+      if (!rule?.period) return null;
+      const definition = options.entitlements.find(row => row.capabilityId === rule.requiredEntitlement);
+      return definition?.periods.find(row => row.kind === rule.period.kind && row.id === rule.period.id) ?? null;
+    };
     if (group !== undefined) {
       if (kind !== 'add' || binding || bindingId !== undefined || !Array.isArray(group?.profiles)
           || ![...group.profiles, group.use].every(id => options.profiles.includes(id))) return denied;
@@ -145,9 +149,7 @@ export function createAdministration({ hash, policies, directory, accessService,
             || JSON.stringify(before.resource) !== JSON.stringify(binding.resource))) return denied;
         if (requiredEntitlement) {
           if (!period) return denied;
-          const definition = options.entitlements.find(row => row.capabilityId === requiredEntitlement);
-          if (!definition) return denied;
-          currentPeriod = definition.periods.find(row => row.kind === period.kind && row.id === period.id) ?? null;
+          if (!options.entitlements.some(row => row.capabilityId === requiredEntitlement)) return denied;
         } else if (!options.profiles.includes(profileId ?? floorProfileId)) return denied;
         if (kind === 'add') candidate.bindings.push(binding);
         else candidate.bindings[index] = binding;
@@ -155,13 +157,16 @@ export function createAdministration({ hash, policies, directory, accessService,
       }
       scopes = [after ?? before];
     }
-    const validation = previewBindings({ candidate, roster, bindings, period: binding?.period ?? null, currentPeriod });
+    const validation = previewBindings({ candidate, roster, bindings,
+      period: binding?.period ?? null, currentPeriod: currentPeriodFor(binding) });
     if (!validation.ok) return validation.reason === 'period_changed' ? stale : { ...denied, errors: validation.errors };
     const decisions = bindings.impact({ policy, candidate, members, scopes, includeGroup: !!group });
     const diff = { kind, bindingId: bindingId ?? groupId(group), before, after };
     const digest = hash([identity.actor.id, identity.session.id, householdId, revision, policy.installationRevision,
       roster.revision, members.map(m => [m.personId, m.revision]), options.gatesRevision, options.gatesDigest,
-      candidate, diff, decisions]);
+      // A removal or replacement reviewed while an entitlement was current
+      // needs a new review after expiry. An already expired rule can still be removed.
+      currentPeriodFor(before), candidate, diff, decisions]);
     return { digest, revision, diff, decisions, candidate: { ...candidate, grants: policy.grants } };
   }
 

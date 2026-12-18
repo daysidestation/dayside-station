@@ -15,8 +15,11 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
-import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
-import { householdBindingReferences } from '#composition/access/policyAdministration.mjs';
+import { ConfigService } from '#system/config/ConfigService.mjs';
+import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
+
+// This fixture starts with an authenticated session. It never enrolls a factor.
+vi.mock('#adapters/auth/NodeFactorVerifier.mjs', () => ({ NodeFactorVerifier: class {} }));
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 function mountAssignments({ runtime, api, path, householdId, guard, identityForRequest }) {
@@ -40,10 +43,18 @@ it.each(assignmentCases)('stages a household assignment without policy writes (%
   const root = mkdtempSync(join(tmpdir(), 'assignment-'));
   try {
     let now = 100;
-    const configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path) };
+    const otherId = householdId === 'primary' ? 'secondary' : 'primary';
+    const configService = new ConfigService({
+      system: { dataDir: root, defaultHouseholdId: 'primary' },
+      households: {
+        [householdId]: { devices: { devices: { tv: { type: 'smart-tv', location: 'lounge' },
+          disabled: { location: 'closed', enabled: false } } } },
+        [otherId]: { devices: { devices: { foreign: { type: 'smart-tv', location: 'elsewhere' } } } },
+      },
+    });
     const dataService = new DataService({ configService });
-    for (const name of ['family', 'kids', 'both']) dataService.household.writeAtomic('content-filter/profiles/' + name, { name }, householdId);
-    dataService.household.writeAtomic('content-filter/profiles/foreign', { name: 'foreign' }, 'other');
+    for (const name of ['family', 'kids', 'both', 'archive/retired']) dataService.household.writeAtomic('content-filter/profiles/' + name, { name }, householdId);
+    dataService.household.writeAtomic('content-filter/profiles/foreign', { name: 'foreign' }, otherId);
     mkdirSync(join(root, householdId, 'state-gates'));
     const activePolicyCandidate = { policyRevision: 2, digest: 'v2',
       gates: { gate: { periodKinds: ['interval'] } },
@@ -55,23 +66,31 @@ it.each(assignmentCases)('stages a household assignment without policy writes (%
     }));
     saveGraph();
     const members = ['alice', 'bob', 'inactive'].map(personId => ({
-      householdId, personId, accountId: personId, active: personId !== 'inactive', revision: 1,
+      householdId, personId, storageKey: personId, accountId: personId, active: personId !== 'inactive', revision: 1,
       roles: personId === 'inactive' ? ['removed'] : ['admin', 'member'], ageClass: 'adult',
     }));
-    const roster = { revision: 1, members };
-    const directory = { snapshot: () => roster, member: (_, id) => members.find(m => m.personId === id),
-      forAccount: (_, id) => members.find(m => m.accountId === id) };
-    const catalog = createFoundationActionCatalog();
-    const policies = new YamlAccessPolicyStore({ catalog, dataService, validateBindings: value => bindings.assertValidCandidate(value) });
-    const bindings = new ScopedPolicyBindings({ policies, memberships: directory, catalogFor: id => ({
-      ...householdBindingReferences(configService, id, now), action: name => catalog.action(name), members,
-      target: () => true, resource: resource => resource.id === 'tv',
-    }) });
+    const roster = { schema: 'household-memberships/v1', householdId, revision: 1, members };
+    dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1, homes: [
+      { householdId, primary: householdId === 'primary', personIds: members.map(row => row.personId) },
+      { householdId: otherId, primary: otherId === 'primary', personIds: ['foreign'] },
+    ] });
+    const { catalog, policies, bindings, directory, memberships } = createScopedAuthRuntime({
+      configService, dataService, enabledHouseholds: ['primary', 'secondary'], logger: {}, clock: () => now,
+    });
+    memberships.write(householdId, roster);
     const action = 'piano.read';
     const grants = ['admin.enter', 'grants.change'].map(id => ({ id, action: id, scope: 'household', effect: 'allow',
       grantee: { kind: 'role', id: 'admin' } }));
     const original = { id: 'home-rule', action, target: { kind: 'role', id: 'member' }, profileId: 'family' };
     const tv = { ...original, id: 'tv-rule', profileId: 'kids', resource: { type: 'device', id: 'tv' } };
+    const candidateFor = selector => ({ householdId, groupProfiles: [], bindings: [{ ...original, ...selector }] });
+    for (const [kind, allowed, foreign, disabled] of [['device', 'tv', 'foreign', 'disabled'], ['room', 'lounge', 'elsewhere', 'closed']]) {
+      for (const field of ['target', 'resource']) {
+        const candidate = id => candidateFor({ [field]: { [field === 'target' ? 'kind' : 'type']: kind, id } });
+        expect(bindings.validateCandidate(candidate(allowed))).toEqual([]);
+        for (const id of [foreign, disabled]) expect(bindings.validateCandidate(candidate(id))).toMatchObject([{ field: 'bindings[0].' + field }]);
+      }
+    }
     policies.activate(householdId, 0, { grants, bindings: [original, tv] });
     const descriptor = catalog.action('grants.change');
     const consume = vi.fn(() => true);
@@ -152,7 +171,11 @@ it.each(assignmentCases)('stages a household assignment without policy writes (%
     await publish(draft.digest).expect(guard ? 401 : 403);
     await stage(add(binding)).expect(guard ? 401 : 403);
     sessionCurrent = true;
-    roster.revision++;
+    expect(write).not.toHaveBeenCalled();
+    memberships.write(householdId, { ...roster, revision: 2 });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith('auth/memberships', expect.anything(), householdId);
+    write.mockClear();
     await publish(draft.digest).expect(409);
     const fresh = (await stage(add(binding)).expect(200)).body;
     policies.activate(null, 0, { grants: [] });
@@ -190,9 +213,21 @@ it.each(assignmentCases)('stages a household assignment without policy writes (%
     const resolved = bindings.resolve({ ctx: { householdId, participants: [{ person: { kind: 'user', id: 'bob' } }] }, action });
     expect(resolved).toMatchObject({ effect: 'allow', profileId: 'both',
       requirements: [{ requiredEntitlement: 'custom', period, personId: 'bob' }] });
-    expect(policies.read(householdId === 'primary' ? 'secondary' : 'primary').revision).toBe(0);
+    const removeGate = (await stage({ kind: 'remove', bindingId: gate.id }, 7).expect(200)).body;
+    const replaceGate = (await stage({ kind: 'replace', bindingId: gate.id,
+      binding: { id: gate.id, target: gate.target, action, profileId: 'both' } }, 7).expect(200)).body;
+    now = 200;
+    await publish(removeGate.digest, 7).expect(409);
+    await publish(replaceGate.digest, 7).expect(409);
+    expect(policies.read(householdId).revision).toBe(7);
+    expect(policies.read(otherId).revision).toBe(0);
     expect(write).toHaveBeenCalledTimes(6);
     expect(consume).toHaveBeenCalledTimes(6);
+    const reviewedAgain = (await stage({ kind: 'remove', bindingId: gate.id }, 7).expect(200)).body;
+    expect(reviewedAgain.digest).not.toBe(removeGate.digest);
+    await publish(reviewedAgain.digest, 7).expect(200, { revision: 8 });
+    expect(write).toHaveBeenCalledTimes(7);
+    expect(consume).toHaveBeenCalledTimes(7);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
