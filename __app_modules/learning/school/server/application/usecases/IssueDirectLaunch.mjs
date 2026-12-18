@@ -64,7 +64,7 @@ export class IssueDirectLaunch {
   available() {
     const registry = this.#launchers();
     return [...registry.entries()]
-      .filter(([, launcher]) => typeof launcher?.issueLaunchTarget === 'function')
+      .filter(([, launcher]) => !launcher?.agendaOnly && typeof launcher?.issueLaunchTarget === 'function')
       .map(([id, launcher]) => ({
         programId: id,
         surface: launcher.surface ?? null,
@@ -110,7 +110,7 @@ export class IssueDirectLaunch {
     }
 
     const launcher = this.#launchers().get(programId) ?? null;
-    if (!launcher) throw new EntityNotFoundError('program', programId);
+    if (!launcher || launcher.agendaOnly) throw new EntityNotFoundError('program', programId);
     if (typeof launcher.issueLaunchTarget !== 'function') {
       throw new ValidationError(
         `${programId} cannot be opened directly — it has no on-screen launch target`,

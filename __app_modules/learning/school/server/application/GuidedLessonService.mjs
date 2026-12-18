@@ -1,0 +1,288 @@
+import { uuid as randomUUID } from '#system/utils/id.mjs';
+import { sha256Text } from '#system/utils/sha256.mjs';
+import { planDay, reduce } from '../domain/guidedLesson/engine.mjs';
+import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/interaction.mjs';
+import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
+import { project } from './guidedLesson/view.mjs';
+
+function requireValid(ok, status = 409) {
+  if (!ok) throw Object.assign(Error('Guided lesson request unavailable'), { status });
+}
+function persist({ course, ...progress }) {
+  return progress;
+}
+function rotate(status) {
+  status.revision = (status.revision ?? 0) + 1;
+  status.target = randomUUID();
+}
+const digest = (value) => sha256Text(JSON.stringify(value));
+
+export class GuidedLessonService {
+  #pending = new Map();
+  constructor({
+    store,
+    readCourse,
+    assignment,
+    today,
+    now = Date.now,
+    media = () => [],
+    track,
+    ...providers
+  }) {
+    Object.assign(this, { store, readCourse, assignment, today, now, media, track, providers });
+  }
+  async scope({ learnerId, courseId }) {
+    const entry = await this.assignment({ learnerId, courseId });
+    requireValid(entry, 403);
+    return { scope: { learnerId, courseId, day: this.today() }, policy: entry.policy ?? {} };
+  }
+  context({ safety }) {
+    return { ...this.providers, safety, now: this.now };
+  }
+  view(record, course) {
+    return project(record, course, this.context(record)).view;
+  }
+  async open(input, get = false) {
+    const { scope, policy } = await this.scope(input);
+    const course = this.readCourse(scope.courseId);
+    const record = this.store.read(scope);
+    const { status } = record;
+    const media = this.media(course);
+    const prior = status.progress;
+    requireValid(!get || prior);
+    if (
+      prior &&
+      (get || !status.closed) &&
+      prior.day === scope.day &&
+      prior.contentRevision === course.revision &&
+      digest(media) === digest(prior.media)
+    )
+      return this.view(record, course);
+    const updated = this.store.update(scope, ({ status }) => {
+      if (!get) {
+        status.closed = false;
+        status.sittingId = randomUUID();
+      }
+      status.progress = persist(planDay(course, prior, { ...policy, day: scope.day, media }));
+      status.last = this.now();
+      rotate(status);
+      delete status.receipt;
+    });
+    return this.view(updated, course);
+  }
+  async report({ learnerId, courseId }) {
+    const day = this.today();
+    const { status, safety } = this.store.read({ learnerId, courseId, day });
+    const p = status.progress;
+    let course;
+    try {
+      course = this.readCourse(courseId);
+    } catch {
+      return { day, done: false, issues: ['Course unavailable'], flags: safety.flags ?? [] };
+    }
+    const planned = planDay(course, p, { day, media: this.media(course) });
+    return {
+      day,
+      done: !planned.current,
+      issues: [],
+      flags: safety.flags ?? [],
+      activeMs: planned.activeMs,
+      skills: planned.skills,
+      evidence: planned.evidence,
+      targets: course.journey.map((t) => {
+        const { status = 'open', assisted, misses } = planned.targets[t.id] ?? {};
+        const active = planned.current?.targetId === t.id ? planned.current : null;
+        return {
+          id: t.id,
+          location: t.location,
+          mission: t.mission,
+          status: active?.stage === 'transfer' ? 'transfer' : status,
+          pendingMedia: status === 'pending' ? t.media : undefined,
+          assisted: assisted || active?.assisted || active?.hinted,
+          misses,
+          reported: planned.inventory[t.id]?.reported === true,
+        };
+      }),
+    };
+  }
+  async action(input, event, authorized = () => true) {
+    const { scope } = await this.scope(input);
+    const { key, type, sittingId, target, revision, value, audio } = event;
+    requireValid(typeof key === 'string' && key.length && key.length <= 128, 400);
+    const id = digest([scope, key]);
+    const signature = digest([id, sittingId, target, revision, type, value, audio]);
+    const slot = digest([scope, sittingId, revision]);
+    const pending = this.#pending.get(slot);
+    if (pending) {
+      requireValid(pending.signature === signature);
+      return pending.promise;
+    }
+    const promise = this.apply(scope, event, authorized, id, signature);
+    this.#pending.set(slot, { promise, signature });
+    try {
+      return await promise;
+    } finally {
+      this.#pending.delete(slot);
+    }
+  }
+  async apply(scope, event, authorized, id, signature) {
+    const { type, sittingId, target, revision, audio } = event;
+    let { value } = event;
+    const course = this.readCourse(scope.courseId);
+    const record = this.store.read(scope);
+    const { status, safety } = record;
+    const prior = status.progress;
+    requireValid(
+      prior?.day === scope.day &&
+        prior.contentRevision === course.revision &&
+        sittingId === status.sittingId,
+    );
+    const context = this.context(record);
+    const initial = project(record, course, context);
+    if (status.receipt?.id === id) {
+      requireValid(status.receipt.signature === signature);
+      const blocked = restrictions(context);
+      return {
+        ...initial.view,
+        ...(!blocked.free && !blocked.progression && status.receipt.generation === safety.generation
+          ? status.receipt.extra
+          : {}),
+      };
+    }
+    requireValid(
+      !status.closed &&
+        target === status.target &&
+        revision === status.revision &&
+        !record.events.some((e) => e.id === id),
+    );
+    const generation = safety.generation;
+    context.isCurrent = () => {
+      const latest = this.store.read(scope);
+      return (
+        authorized() &&
+        latest.safety.generation === generation &&
+        latest.status.revision === revision &&
+        scope.day === this.today()
+      );
+    };
+    const { view, options, item, tutor, segments } = initial;
+    if (!view.allowed.includes(type) && type !== 'close') {
+      if (view.restrictions.progression || (view.restrictions.free && ['answer', 'ask'].includes(type)))
+        return view;
+      requireValid(false);
+    }
+    if (type === 'inventory') {
+      const group = prior.current.group;
+      requireValid(
+        Array.isArray(value) &&
+          value.length <= group.length &&
+          value.every((n) => Number.isInteger(n) && n >= 1 && n <= group.length),
+        400,
+      );
+      value = value.map((n) => group[n - 1]);
+    }
+    if (type === 'answer' && options) {
+      requireValid(options.includes(value), 400);
+      context.structured = true;
+    }
+    let grant, clip, judgment;
+    if (type === 'ask') {
+      requireValid(
+        audio === undefined ||
+          (typeof audio === 'string' && audio.length <= 1500000 && /^[a-zA-Z0-9+/]+=*$/.test(audio)),
+        400,
+      );
+      grant = await askTutor(
+        context,
+        { value, audio: audio ? Buffer.from(audio, 'base64') : undefined },
+        tutor,
+      );
+    } else if (type === 'play') {
+      const index = view.audio.findIndex((a) => a.handle === value);
+      requireValid(index >= 0);
+      grant = await authorizeAction(context, { type });
+      if (grant.allowed && context.isCurrent()) {
+        const { track } = segments[index];
+        clip = track
+          ? { audio: this.track(track), contentType: 'audio/mpeg' }
+          : await playSegment(context, segments, index);
+      }
+    } else {
+      grant = await authorizeAction(context, { type, value });
+      if (grant.allowed && type === 'answer' && item.criteria && context.isCurrent()) {
+        const test = reduce({ ...prior, course }, { type, value });
+        if (test.evidence.at(-1)?.mistake === 'form')
+          judgment = await judge(context, {
+            value,
+            criteria: item.criteria,
+            situation: tutor.situation,
+          });
+      }
+    }
+    // Providers never hold the learner transaction. Recheck grant, enrollment,
+    // content and both course and learner revisions before releasing anything.
+    requireValid((await this.assignment(scope)) && authorized(), 403);
+    requireValid(
+      this.today() === scope.day && this.readCourse(scope.courseId).revision === course.revision,
+    );
+    const latest = this.store.read(scope);
+    if (latest.safety.generation !== generation) return this.view(latest, course);
+    requireValid(latest.status.revision === revision);
+    if (!grant.allowed) {
+      if (safety.generation !== generation)
+        this.store.update(scope, (r) => {
+          // A different course can commit timing samples during a decision
+          // without advancing the restriction generation. Keep those samples.
+          r.safety.generation = safety.generation;
+          r.safety.freeUntil = safety.freeUntil;
+          (r.safety.flags ??= []).push(safety.flags.at(-1));
+        });
+      return { ...this.view(record, course), ...(grant.structured ? { structured: true } : {}) };
+    }
+    if (type === 'play') {
+      return {
+        ...view,
+        ...(clip?.audio
+          ? {
+              clip: { audio: Buffer.from(clip.audio).toString('base64'), contentType: clip.contentType },
+            }
+          : {}),
+      };
+    }
+    const now = this.now();
+    const activeMs = Math.max(0, Math.min(60000, now - status.last));
+    const action =
+      ['example', 'explain'].includes(type) || (type === 'ask' && view.allowed.includes('hint'))
+        ? 'hint'
+        : ['ask', 'close'].includes(type)
+          ? 'tick'
+          : type;
+    const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs }));
+    const extra = {};
+    const saved = this.store.update(
+      scope,
+      (r) => {
+        const gate = recordCommitted(this.context(r), { type });
+        if (!gate.allowed) return;
+        if (type === 'ask' && candidate.current) extra.reply = grant.text;
+        Object.assign(r.status, {
+          progress: candidate,
+          closed: type === 'close',
+          last: now,
+          receipt: { id, signature, generation, extra },
+        });
+        rotate(r.status);
+        r.events.push({
+          id,
+          type,
+          time: now,
+          revision,
+          targetId: prior.current?.targetId,
+          itemId: prior.current?.itemId,
+        });
+      },
+      latest.status.version,
+    );
+    return { ...this.view(saved, course), ...extra };
+  }
+}

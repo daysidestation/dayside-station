@@ -14,7 +14,7 @@ function memoryLedger(start = { dayUsd: 0, monthUsd: 0 }) {
   };
 }
 
-function harness({ kept = null, synth, save, find, now, maxNewClipsPerHour, failureBackoffMs, ledger = memoryLedger(), budget, cost = 0.001 } = {}) {
+function harness({ kept = null, synth, save, find, now, maxNewClipsPerHour, failureBackoffMs, profiles, ledger = memoryLedger(), budget, cost = 0.001 } = {}) {
   const store = new Map(kept ? [[kept.text, kept.clip]] : []);
   const gateway = {
     sourceId: 'src-a',
@@ -28,7 +28,7 @@ function harness({ kept = null, synth, save, find, now, maxNewClipsPerHour, fail
   };
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
   const uc = new GetSpokenClip({
-    gateway, repository, profile: new VoiceProfile({ voice: 'v', style: 's' }), logger,
+    gateway, repository, profiles, profile: new VoiceProfile({ voice: 'v', style: 's' }), logger,
     ...(now ? { now } : {}), ...(maxNewClipsPerHour ? { maxNewClipsPerHour } : {}), ...(failureBackoffMs ? { failureBackoffMs } : {}),
     spendLedger: ledger, ...(budget ? { budget } : {}), periodOf: () => ({ day: '2026-12-09', month: '2026-12' }),
   });
@@ -163,4 +163,12 @@ describe('GetSpokenClip', () => {
     expect(() => new GetSpokenClip({ gateway: { synthesize() {} }, repository: { find() {}, save() {} }, profile: new VoiceProfile(), periodOf: () => ({}) }))
       .toThrow(/budget/);
   });
+});
+
+it('separates simultaneous language profiles for identical text', async () => {
+  const profiles = { en: new VoiceProfile({ voice: 'a' }), ko: new VoiceProfile({ voice: 'b' }) };
+  const { uc, gateway } = harness({ profiles });
+  await Promise.all(['en','ko'].map(lang => uc.execute({ text: '123', lang })));
+  expect(gateway.synthesize.mock.calls.map(([, profile]) => profile.voice)).toEqual(['a','b']);
+  await expect(uc.execute({ text: '123', lang: 'constructor' })).rejects.toThrow();
 });

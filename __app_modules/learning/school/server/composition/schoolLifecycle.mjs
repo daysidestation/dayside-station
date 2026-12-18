@@ -100,6 +100,7 @@ import { RecordPrintedActivityScan } from "../application/usecases/RecordPrinted
 import { YamlPrintedActivityStore } from "../adapters/persistence/YamlPrintedActivityStore.mjs";
 import { PRINTED_ACTIVITY_PROGRAM_ID } from "../domain/printedActivity.mjs";
 import { YamlGratitudeStore } from '../adapters/persistence/YamlGratitudeStore.mjs';
+import { GuidedLessonProgramLauncher } from '../application/GuidedLessonProgramLauncher.mjs';
 import { GratitudeProgramLauncher } from '../application/GratitudeProgramLauncher.mjs';
 import { YamlDebriefStore } from "../adapters/persistence/YamlDebriefStore.mjs";
 import { SchoolDebriefProgramLauncher } from "../application/SchoolDebriefProgramLauncher.mjs";
@@ -316,6 +317,7 @@ export async function createSchoolLifecycle({
   pianoLessonHook = null,
   flashcardStudyService = null,
   cardLadderStudyService = null,
+  guidedLessonService = null, guidedLessonGrants = null,
   rubiksCubeService = null,
   rubiksCubeGrants = null,
   // The reading shelf. `bookGrants` signs the panel's launch target; the
@@ -819,6 +821,11 @@ export async function createSchoolLifecycle({
     householdSchedule: liveCalendar.schedule, dayOffPolicy: liveCalendar.policy, timezone, clock, logger, donow,
   });
   launchers.set(SCHOOL_DEBRIEF_PROGRAM_ID, debriefLauncher);
+  if (guidedLessonService && guidedLessonGrants) {
+    launchers.set('guided-lesson', new GuidedLessonProgramLauncher({
+      service: guidedLessonService, grants: guidedLessonGrants, donow,
+    }));
+  }
   const gratitudeLauncher = new GratitudeProgramLauncher({store:stores.gratitudes,assignments:stores.assignments,grants:gratitudeGrants,timezone,clock,logger,donow});
   launchers.set('gratitude',gratitudeLauncher);
 
@@ -1582,6 +1589,7 @@ export async function createSchoolLifecycle({
       languageReelService,
       flashcardStudyService,
       pianoCourseLauncher,
+      guidedLessonService: guidedLessonGrants ? guidedLessonService : null,
       rubiksCubeService,
       rubiksCubeCourseId: RUBIKS_CUBE_COURSE_ID,
     }),

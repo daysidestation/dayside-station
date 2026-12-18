@@ -39,6 +39,7 @@ import FlashcardDeckBrowser from "./Programs/Flashcards/FlashcardDeckBrowser.jsx
 
 import { isCardLadderPolicy } from "./Programs/Flashcards/CardLadder/cardLadderMode.js";
 
+import { readGuidedLaunch, saveGuidedLaunch } from './Programs/GuidedLesson/launchStorage.js';
 import {readGratitudeLaunch,saveGratitudeLaunch} from './Programs/Gratitude/gratitudeLaunchStorage.js';
 
 import BookScanEntry from "./books/BookScanEntry.jsx";
@@ -295,9 +296,11 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   // breadcrumb all the way down to a playing track.
   const [materialPath, setMaterialPath] = useState(initialLink.materialPath);
   const { active, setActive, studyLaunch, setStudyLaunch, reelLaunch, setReelLaunch,
-    cubeLaunch, setCubeLaunch, debriefLaunch, setDebriefLaunch, gratitudeLaunch, setGratitudeLaunch,
+    guidedLaunch, setGuidedLaunch, cubeLaunch, setCubeLaunch, debriefLaunch, setDebriefLaunch, gratitudeLaunch, setGratitudeLaunch,
     bookLaunch, setBookLaunch, bankLaunch, setBankLaunch, clearActivity,
-  } = useSchoolActivityState({initialGratitude:()=>readGratitudeLaunch(urlBase)});
+  } = useSchoolActivityState({
+    initialGuided: () => initialLink.section === 'guided-lesson' && readGuidedLaunch(urlBase),
+    initialGratitude:()=>readGratitudeLaunch(urlBase)});
   const ownExit = useOwnExitRegistry();
   const flashcardStudyApi = useMemo(() => ({ open: schoolApi.flashcardOpen, review: schoolApi.flashcardReview, heartbeat: schoolApi.flashcardHeartbeat, summary: schoolApi.flashcardSummary, preview: schoolApi.flashcardPreview }), [schoolApi]);
   const [runNonce, setRunNonce] = useState(0); // Try-again remount counter   // bounded runner or shared remediation session
@@ -319,6 +322,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   const [notice, setNotice] = useState(null);
   const {materials,courses,banks,catalogLoaded,error:catalogError,retry:retryCatalog} = useSchoolCatalog({enabled:status==='ready',api:schoolApi,languageApi});
 
+  useEffect(() => saveGuidedLaunch(urlBase, guidedLaunch), [urlBase, guidedLaunch]);
   useEffect(()=>saveGratitudeLaunch(urlBase,gratitudeLaunch),[urlBase,gratitudeLaunch]);
 
   // The coin bank screen (economy slice 1, C3): `{ learnerId }`
@@ -576,6 +580,12 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
       if (!target.courseId || !target.cubeGrant || !learnerId) return false;
       setCubeLaunch({ mountRequestId: mountRequest.id, learnerId, courseId: target.courseId, cubeGrant: target.cubeGrant });
       openSection('rubiks-cube', mountRequest);
+      return true;
+    }
+    if (checked.activityId === 'guided-lesson') {
+      const learnerId = launchedLearnerId ?? target.learnerId;
+      setGuidedLaunch({mountRequestId: mountRequest.id, learnerId, courseId: target.courseId, grant: target.guidedGrant});
+      openSection('guided-lesson', mountRequest);
       return true;
     }
     if (target?.kind === 'program' && target.program === 'gratitude') {
@@ -1122,11 +1132,12 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
     else setNotice(null);
     const activityLearner = active?.descriptor?.userId ?? active?.learnerId
       ?? studyLaunch?.learnerId ?? reelLaunch?.learnerId ?? cubeLaunch?.learnerId
-      ?? debriefLaunch?.learnerId ?? gratitudeLaunch?.learnerId
+      ?? guidedLaunch?.learnerId ?? debriefLaunch?.learnerId ?? gratitudeLaunch?.learnerId
       ?? bookLaunch?.learnerId ?? bankLaunch?.learnerId ?? null;
     // Identity changes end the whole scoped workspace, including its section.
     // Watching launches would also close a legitimate claim+launch transition.
-    if ((activityLearner && activityLearner !== currentUser?.id) || active?.mode === 'remediation') goHome();
+    if (section === 'guided-lesson' && !guidedLaunch) goHome();
+    else if ((activityLearner && activityLearner !== currentUser?.id) || active?.mode === 'remediation') goHome();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- identity changes own this reset
   }, [status, currentUser?.id, isGuest]);
 
@@ -1711,6 +1722,13 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   reelGrant: reelLaunch.reelGrant,
   onExit: goHome
 }} />
+          </LocalMountCommit>
+        )}
+        {section === 'guided-lesson' && guidedLaunch && guidedLaunch.learnerId === currentUser?.id && (
+          <LocalMountCommit requestId={guidedLaunch.mountRequestId} confirm={confirmLocalMount}>
+            <SchoolActivityHost activityId="guided-lesson" renderProps={{
+              ...guidedLaunch, onExit: goHome, onComplete: goHome,
+            }} />
           </LocalMountCommit>
         )}
         {/* The debrief sits out here with the reels: the Portal mounts it from

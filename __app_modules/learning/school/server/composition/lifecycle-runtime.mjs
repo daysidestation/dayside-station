@@ -1,3 +1,4 @@
+import { createGuidedLessonRuntime } from './guidedLesson.mjs';
 /** Existing school lifecycle runtime assembly; preserves construction order. */
 import { createGratitudeRuntime } from './gratitude-runtime.mjs';
 import { declaredEntryActions as declaredEntryActions } from "../domain/reachability.mjs";
@@ -83,6 +84,7 @@ export async function createSchoolLifecycleRuntime(dependencies) {
   // Returned too: learner work renders a printed activity's solved page from
   // the same platform adapters the program prints from.
   let worksheetPlatforms = new Map();
+  const guidedLesson = createGuidedLessonRuntime(dependencies);
 try {
     const { createSchoolLifecycle } = await import("./schoolLifecycle.mjs");
     worksheetPlatforms = await buildWorksheetPlatforms({ configService, rootLogger, logger: schoolLifecycleLogger });
@@ -157,6 +159,8 @@ try {
       cardLadderStudyService: cardLadderStudy,
       rubiksCubeService,
       rubiksCubeGrants: dependencies.schoolCubeGrants,
+      guidedLessonService: guidedLesson.guidedLessonService,
+      guidedLessonGrants: guidedLesson.guidedLessonGrants,
       // The reading shelf (book-log program): grants for the panel's /act
       // target, the Books domain's resolver and repository for the shelf.
       bookGrants: dependencies.schoolBookGrants,
@@ -1124,6 +1128,7 @@ try {
     logger: rootLogger.child({ module: 'school-language-api' })
   });
   v1Routers.school.use('/sentence-ladder', sentenceLadderRouter);
+  v1Routers.school.use('/guided-lesson', guidedLesson.router);
   // Compatibility alias for deployed clients and bookmarks. No removal in
   // this migration; legacy traffic is logged by the shared router.
   v1Routers.school.use('/language', sentenceLadderRouter);

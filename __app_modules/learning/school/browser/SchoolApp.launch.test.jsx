@@ -1553,3 +1553,69 @@ describe('School surface activity lifetime', () => {
     expect(screen.getByTestId('selfservice-keypad')).toBeInTheDocument();
   });
 });
+
+it('opens a guided lesson from a keypad agenda ticket and resumes on refresh', async () => {
+  window.history.replaceState({}, '', '/screens/portal');
+  const transport = vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ stage: 'done', allowed: [], restrictions: {} }),
+  }));
+  vi.stubGlobal('fetch', transport);
+  try {
+    resolveMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        ok: true,
+        learner: 'kid1',
+        context: { learner: { id: 'kid1', displayName: 'Alpha' }, trail: [], progress: [] },
+        presentation: { status: 'ready', message: null },
+        actions: [{ kind: 'program', label: 'Open lesson', target: 'guided-lesson', role: 'primary' }],
+      },
+    });
+    actMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        outcome: 'mount',
+        sentence: 'Opening it here on the screen.',
+        mountProtocol: 1,
+        mountReceipt: 'test-opaque-receipt',
+        mountExpiresAt: new Date(Date.now() + 120000).toISOString(),
+        effect: {
+          kind: 'program',
+          program: 'guided-lesson',
+          programId: 'guided-lesson',
+          unitId: 'guided-lesson:ko',
+          learnerId: 'kid1',
+          courseId: 'ko',
+          guidedGrant: 'signed',
+        },
+      },
+    });
+    const first = render(<SchoolApp mode="locked" />);
+    await screen.findByTestId('selfservice-keypad');
+    for (const digit of '123456') {
+      const button = screen.getByRole('button', { name: digit });
+      fireEvent.pointerDown(button);
+      fireEvent.click(button);
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue lesson' }));
+    await waitFor(() => expect(actMock).toHaveBeenCalledWith({ code: '123456', action: 'program' }));
+    const check = () =>
+      expect(transport).toHaveBeenCalledWith(
+        '/api/v1/school/guided-lesson/kid1/ko/open',
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'X-School-Guided-Grant': 'signed' }),
+        }),
+      );
+    await waitFor(check);
+    first.unmount();
+    transport.mockClear();
+    render(<SchoolApp mode="locked" />);
+    await waitFor(check);
+  } finally {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+  }
+});

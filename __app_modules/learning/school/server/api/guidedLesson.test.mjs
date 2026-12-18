@@ -1,0 +1,337 @@
+import { it, expect, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fixture } from '../domain/guidedLesson/fixture.mjs';
+import { loadCourse } from '../domain/guidedLesson/course.mjs';
+import { YamlGuidedLessonStore } from '../adapters/guidedLesson/YamlGuidedLessonStore.mjs';
+import { GuidedLessonService } from '../application/GuidedLessonService.mjs';
+import { createGuidedLessonRouter } from './guidedLesson.mjs';
+
+function setup({ onTestFinished }, extra = {}) {
+  const dir = mkdtempSync(tmpdir() + '/gl-');
+  onTestFinished(() => rmSync(dir, { recursive: true }));
+  const store = new YamlGuidedLessonStore({ configService: { getUserDir: () => dir } });
+  const data = fixture();
+  const secret = data.lessons[0].journey[0].answer;
+  data.lessons[0].steps[0].examples = [{ ko: secret, gloss: 'hidden' }];
+  data.lessons[1].journey.push({
+    ...data.lessons[0].journey[0],
+    id: 'mark',
+    location: { book: 'Workbook', page: 23, exercise: 1, part: 1 },
+    answer: 'O',
+  });
+  const course = loadCourse(data);
+  const service = new GuidedLessonService({
+    store,
+    readCourse: () => course,
+    assignment: async () => ({}),
+    today: () => '2026-12-17',
+    now: () => 1000,
+    ...extra,
+  });
+  const app = express();
+  app.use((req, res, next) => {
+    req.user = { sub: req.get('actor') };
+    next();
+  });
+  app.use(
+    createGuidedLessonRouter({
+      service,
+      grants: { verify: (token, { learnerId }) => ({ ok: token === learnerId }) },
+      teacherGate: {
+        assert: ({ userId }) => {
+          if (userId !== 'adult') throw Error();
+        },
+      },
+    }),
+  );
+  const api = request(app);
+  const post = async (path, body, code = 200) =>
+    (
+      await api
+        .post('/a/test/' + path)
+        .set('X-School-Guided-Grant', 'a')
+        .send(body)
+        .expect(code)
+    ).body;
+  const action = (v, type, value, key = crypto.randomUUID(), code) =>
+    post(
+      'actions',
+      { sittingId: v.sittingId, revision: v.revision, target: v.target, type, value, key },
+      code,
+    );
+  return { api, post, action, secret, service };
+}
+it('checks launch ownership and teacher identity, forbids skipped steps and replays accepted keys', async (t) => {
+  const { api, post, action, secret } = setup(t);
+  await api.post('/b/test/open').set('X-School-Guided-Grant', 'a').expect(403);
+  await api.get('/staff/a/test?by=adult').set('actor', 'a').expect(403);
+  const open = await post('open', {});
+  await action(open, 'confirm', null, 'skip', 409);
+  const [v, retry] = await Promise.all([1, 2].map(() => action(open, 'inventory', [], 'one')));
+  expect(v).toEqual(retry);
+  await action(open, 'inventory', [], 'other', 409);
+  const hint = await action(v, 'hint');
+  const closed = await action(hint, 'close');
+  const resumed = await post('open', {});
+  expect(closed.stage).toBe('closed');
+  expect(resumed.stage).toBe('target');
+  expect(JSON.stringify([open, v, hint, closed, resumed])).not.toContain(secret);
+  const transfer = await action(resumed, 'answer', secret);
+  expect(transfer.text).toBe(secret);
+  const blocked = await action(transfer, 'confirm');
+  expect(blocked.restrictions.progression).toBe(true);
+  expect(blocked.stage).toBe('transfer');
+  const report = (await api.get('/staff/a/test').set('actor', 'adult').expect(200)).body;
+  expect(report.flags).toHaveLength(1);
+  expect(report.evidence).toHaveLength(2);
+});
+it('suppresses delayed replies after misuse and never speaks hidden examples', async (t) => {
+  let release, started;
+  const ready = new Promise((resolve) => (started = resolve));
+  const execute = vi.fn(async () => ({ audio: Buffer.from('ok'), contentType: 'audio/mpeg' }));
+  const { action, post, secret, service } = setup(t, {
+    ai: {
+      chat: () =>
+        new Promise((resolve) => {
+          started();
+          release = resolve;
+        }),
+    },
+    getSpokenClip: { execute },
+  });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const pending = action(v, 'ask', 'Please explain');
+  await ready;
+  const other = { learnerId: 'a', courseId: 'another' };
+  const open = await service.open(other);
+  const next = await service.action(other, {
+    ...open,
+    type: 'inventory',
+    value: [],
+    key: 'inventory',
+  });
+  const blocked = await service.action(other, {
+    ...next,
+    type: 'answer',
+    value: 'asdfasdf',
+    key: 'mash',
+  });
+  release('1');
+  expect(blocked.restrictions.free).toBe(true);
+  expect((await pending).reply).toBeUndefined();
+  expect(JSON.stringify(blocked)).not.toContain(secret);
+  await action(blocked, 'play', secret, 'fake', 409);
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it.runIf(process.env.GUIDED_TEST_ROOT)(
+  'composes the staged course with assignment checks, private content and a purpose-bound grant',
+  async ({ onTestFinished }) => {
+    const { createGuidedLessonRuntime } = await import('../composition/guidedLesson.mjs');
+    const dir = mkdtempSync(tmpdir() + '/gl-');
+    onTestFinished(() => rmSync(dir, { recursive: true }));
+    const courseId = 'korean-3-2-review',
+      learnerId = 'a';
+    const programs = [{ programId: 'guided-lesson', courseId }];
+    const { guidedLessonGrants, router } = createGuidedLessonRuntime(
+      {
+        mountReceiptKey: 'a'.repeat(32),
+        dataDir: process.env.GUIDED_TEST_ROOT,
+        configService: { getUserDir: () => dir },
+        schoolLifecycle: { stores: { assignments: { get: async () => ({ programs }) } } },
+      },
+      () => Date.parse('2026-12-17T12:00Z'),
+    );
+    const grant = guidedLessonGrants.issue({ learnerId, courseId, unitId: 'test' });
+    const app = express();
+    app.use(router);
+    const post = () =>
+      request(app)
+        .post('/a/' + courseId + '/open')
+        .set('X-School-Guided-Grant', grant);
+    const { body } = await post().expect(200);
+    expect(body.location.page).toBe(24);
+    expect(body.parts).toEqual([1]);
+    programs.length = 0;
+    await post().expect(403);
+  },
+);
+it('makes one scoped clip available and expires free restrictions on resume', async (t) => {
+  let time = 1000;
+  const execute = vi.fn(async () => ({
+    audio: Buffer.from('clip'),
+    contentType: 'audio/mpeg',
+    secret: 'hidden',
+  }));
+  const { action, post, api, secret } = setup(t, { now: () => time, getSpokenClip: { execute } });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const help = await action(v, 'example');
+  expect(JSON.stringify(help)).not.toContain(secret);
+  await action(help, 'answer', 'asdfasdf');
+  time += 60000;
+  const { body } = await api.get('/a/test').set('X-School-Guided-Grant', 'a').expect(200);
+  expect(body.allowed).toContain('answer');
+  expect(body.audio).toHaveLength(1);
+  const result = await action(body, 'play', body.audio[0].handle);
+  expect(JSON.stringify(result)).not.toContain('hidden');
+  expect(result.clip.audio).toBe(Buffer.from('clip').toString('base64'));
+  expect(JSON.stringify(execute.mock.calls)).not.toContain(secret);
+});
+it('keeps tutor support attached to the transfer after reload', async (t) => {
+  let time = 1000;
+  const { action, post, secret, api } = setup(t, { now: () => time });
+  const target = await action(await post('open', {}), 'inventory', []);
+  const helped = await action(target, 'ask', 'What next?');
+  expect(helped.reply).toBeTruthy();
+  expect(JSON.stringify(helped)).not.toContain(secret);
+  const transfer = await action(helped, 'answer', secret);
+  await action(transfer, 'close');
+  time += 1000;
+  const resumed = await post('open', {});
+  expect(resumed.text).toBe(secret);
+  const active = await api.get('/staff/a/test').set('actor', 'adult').expect(200);
+  expect(active.body.targets[0]).toMatchObject({ assisted: true, status: 'transfer' });
+  await action(resumed, 'confirm');
+  const { body } = await api.get('/staff/a/test').set('actor', 'adult').expect(200);
+  expect(body.targets[0].assisted).toBe(true);
+});
+
+it('skips practice choices that reveal an analogue still needed on paper', async (t) => {
+  const data = fixture();
+  const target = data.lessons[0].journey[0];
+  target.media = 'missing';
+  const secret = target.analogue.answer;
+  data.lessons[0].steps[0].items = [
+    { id: 'unsafe', prompt: 'First', answer: 'option', decoys: [secret] },
+    { id: 'safe', prompt: 'Second', answer: 'yes', decoys: ['no'] },
+  ];
+  const course = loadCourse(data);
+  const { post, api } = setup(t, { readCourse: () => course });
+  const report = await api.get('/staff/a/test').set('actor', 'adult').expect(200);
+  expect(report.body.targets[0].pendingMedia).toBe('missing');
+  const view = await post('open', {});
+  expect(JSON.stringify(view)).not.toContain(secret);
+  expect(view.prompt).toEqual(['Second']);
+  expect(view.response.with.options.sort()).toEqual(['no', 'yes']);
+});
+
+it('merges delayed misuse into the learner timing history committed by another course', async (t) => {
+  let started, finish;
+  const ready = new Promise((resolve) => (started = resolve));
+  const { api, action, post } = setup(t, {
+    decision: {
+      evaluate: () =>
+        new Promise((resolve) => {
+          started();
+          finish = resolve;
+        }),
+    },
+  });
+  const a = await action(await post('open', {}), 'inventory', []);
+  const pending = action(a, 'answer', 'review this');
+  await ready;
+  const second = async (path, body = {}) =>
+    (
+      await api
+        .post('/a/second/' + path)
+        .set('X-School-Guided-Grant', 'a')
+        .send(body)
+        .expect(200)
+    ).body;
+  const act = (view, type, value) =>
+    second('actions', { ...view, type, value, key: crypto.randomUUID() });
+  const b = await act(await second('open'), 'inventory', []);
+  const hint = await act(b, 'hint');
+  finish({ answers: { misuse: { probability: 1 } } });
+  expect((await pending).restrictions.free).toBe(true);
+  const blocked = await act(hint, 'teach');
+  expect(blocked.restrictions.progression).toBe(true);
+  expect(blocked.stage).toBe('target');
+  const { body } = await api.get('/staff/a/test').set('actor', 'adult').expect(200);
+  expect(body.flags.map((f) => f.reason)).toEqual(['misuse', 'rapid']);
+});
+
+it('rejects overlapping keys before decision work and accepts exact offline answers', async (t) => {
+  let start, finish;
+  const started = new Promise((resolve) => {
+    start = resolve;
+  });
+  const wait = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const evaluate = vi.fn(async () => {
+    start();
+    if (evaluate.mock.calls.length === 1) await wait;
+    throw Error('offline');
+  });
+  const { action, post, secret } = setup(t, { decision: { evaluate } });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const pending = action(v, 'answer', secret);
+  await started;
+  try {
+    await action(v, 'answer', secret, 'other', 409);
+  } finally {
+    finish();
+  }
+  expect((await pending).stage).toBe('transfer');
+  expect(evaluate).toHaveBeenCalledTimes(1);
+});
+
+it.runIf(process.env.GUIDED_TEST_ROOT)(
+  'keeps printed prompts and offers practice despite missing tracks',
+  async () => {
+    const { readCourse } = await import('../../cli/guidedLesson.mjs');
+    const { planDay, reduce, currentItem } = await import('../domain/guidedLesson/engine.mjs');
+    const { project } = await import('../application/guidedLesson/view.mjs');
+    const course = readCourse(process.env.GUIDED_TEST_ROOT, 'korean-3-2-review');
+    const safety = {};
+    const view = (progress) => project({ status: { progress }, safety }, course, { safety }).view;
+    let state = {};
+    const practiced = new Set();
+    for (let d = 17; d < 25; d++) {
+      state = planDay(course, state, { day: '2026-12-' + d });
+      if (d === 17)
+        for (const t of course.journey) {
+          const current = { stage: 'target', targetId: t.id, skill: t.skill };
+          expect(view({ ...state, current }).prompt, t.id).toEqual(t.prompt);
+        }
+      for (let n = 0; state.current && n < 500; n++) {
+        const { stage, skill } = state.current;
+        const item = currentItem(state);
+        if (stage === 'practice') practiced.add(skill);
+        state = reduce(
+          state,
+          stage === 'inventory'
+            ? { type: 'inventory', value: [] }
+            : ['transfer', 'meaning'].includes(stage)
+              ? { type: 'confirm' }
+              : { type: 'answer', value: item.answer ?? '우리 집이에요' },
+        );
+      }
+      expect(state.current).toBeNull();
+    }
+    expect([...practiced]).toEqual(expect.arrayContaining(['geot-gatda', 'neurago', 'kka-bwa']));
+  },
+);
+
+it('requires a correct rule choice before construction and assisted transfer', async (t) => {
+  let time = 0;
+  const { action, post, secret } = setup(t, { now: () => (time += 1000) });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const q = await action(v, 'teach');
+  expect(q).toMatchObject({
+    stage: 'checkpoint',
+    explanation: 'A worry is a possibility.',
+    response: { use: 'choice@1' },
+  });
+  await action(q, 'answer', '늦을까 봐', 'skip', 400);
+  const retry = await action(q, 'answer', 'Having extra time');
+  expect(retry.stage).toBe('checkpoint');
+  const guided = await action(retry, 'answer', 'Being late');
+  expect(guided.stage).toBe('guided');
+  expect(JSON.stringify([q, retry, guided])).not.toContain(secret);
+  expect((await action(guided, 'answer', '늦을까 봐')).text).toBe(secret);
+});

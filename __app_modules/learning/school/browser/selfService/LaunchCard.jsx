@@ -301,6 +301,7 @@ const ACTION_ICON_FALLBACK = 'forward';
  * invented for an unknown program would be worse than a plain one.
  */
 const PROGRAM_CTA = Object.freeze({
+  'guided-lesson': { icon: 'writing', label: 'Continue lesson' },
   'piano-course': { icon: 'piano', label: 'Learn at the piano' },
   'sentence-ladder': { icon: 'language', label: 'Practice sentences' },
   'language-reels': { icon: 'kind-video', label: 'Watch and listen' },

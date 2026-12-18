@@ -25,6 +25,7 @@ import { SentenceLadderProgramLauncher } from "./SentenceLadderProgramLauncher.m
 import { FlashcardProgramLauncher } from "./FlashcardProgramLauncher.mjs";
 import { StoryTimeProgramLauncher } from "./StoryTimeProgramLauncher.mjs";
 import { SchoolDebriefProgramLauncher } from "./SchoolDebriefProgramLauncher.mjs";
+import { GuidedLessonProgramLauncher } from './GuidedLessonProgramLauncher.mjs';
 import { GratitudeProgramLauncher } from "./GratitudeProgramLauncher.mjs";
 import { BookLogProgramLauncher } from "./BookLogProgramLauncher.mjs";
 import { PianoCourseProgramLauncher } from "./PianoCourseProgramLauncher.mjs";
@@ -146,7 +147,18 @@ const clock = () => new Date(AT);
  * (`Array.isArray(status.servedWork)`), and the reason an absent field is not
  * "no work today" but a launcher the board cannot hear.
  */
+function guidedLesson(done, activeMs = 60000) {
+  return new GuidedLessonProgramLauncher({
+    service: { scope: async () => ({}), report: async () => ({ done, activeMs, issues: [] }) },
+  });
+}
+
 const COVERED = {
+  GuidedLessonProgramLauncher: {
+    done: () => guidedLesson(true),
+    open: () => guidedLesson(false),
+    args: { userId: 'test-learner', programInstance: 'test-korean' },
+  },
   SentenceLadderProgramLauncher: {
     done: () => new SentenceLadderProgramLauncher({
       languageStudyService: { todayStatus: () => ({ doneToday: true, progressLabel: 'Day 4', score: null, servedWork: [{ unitId: 'sentence-ladder:test-korean', title: 'Test Korean · Day 4' }] }) },
@@ -393,4 +405,9 @@ describe('PianoCourseProgramLauncher — the excused day', () => {
     expect(status).toMatchObject({ doneToday: true, excused: true });
     expect(status.servedWork).toEqual([]);
   });
+});
+
+it('does not credit a completed guided day with zero active time', async () => {
+  const status = await guidedLesson(true, 0).status(COVERED.GuidedLessonProgramLauncher.args);
+  expect(status).toMatchObject({ doneToday: true, servedWork: [] });
 });

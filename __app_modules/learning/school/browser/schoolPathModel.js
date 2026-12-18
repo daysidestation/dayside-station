@@ -68,6 +68,7 @@ export function parseSchoolPath(urlBase) {
   if (seg[0] === 'geography') return { section: 'geography', materialPath: [] };
   if (seg[0] === 'chess') return { section: 'chess', materialPath: [] };
   if (seg[0] === 'rubiks-cube') return { section: 'rubiks-cube', materialPath: [] };
+  if (seg[0] === 'guided-lesson') return { section: 'guided-lesson', materialPath: [] };
   if (seg[0] === 'gratitude') return { section: 'gratitude', materialPath: [] };
   if (seg[0] === 'school-debrief') return { section: 'school-debrief', materialPath: [] };
   // Teacher-only entry into a stateless runner.  This is explicitly separate
@@ -111,6 +112,7 @@ function sectionPathFor(urlBase, section) {
   if (section === 'geography') return `${urlBase}/geography`;
   if (section === 'chess') return `${urlBase}/chess`;
   if (section === 'rubiks-cube') return `${urlBase}/rubiks-cube`;
+  if (section === 'guided-lesson') return urlBase + '/guided-lesson';
   if (section === 'gratitude') return `${urlBase}/gratitude`;
   if (section === 'school-debrief') return `${urlBase}/school-debrief`;
   if (section.startsWith('sentence-ladder-preview:')) return `${urlBase}/sentence-ladder-preview/${encodeURIComponent(section.slice(24))}`;

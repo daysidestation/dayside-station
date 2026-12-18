@@ -190,3 +190,27 @@ describe('printed-activity through the enrollment validator', () => {
     }));
   });
 });
+
+it('enrolls only available guided courses and preserves daily limits', async () => {
+  const validate = createSchoolProgramEnrollmentValidators({
+    guidedLessonService: {
+      readCourse(id) {
+        if (id !== 'ko') throw Error();
+        return { title: 'Korean' };
+      },
+    },
+  }).get('guided-lesson');
+  expect((await validate({ courseId: 'ko', policy: { activeMinutes: 15 } })).enrollment).toMatchObject({
+    programId: 'guided-lesson',
+    courseId: 'ko',
+    corpusId: 'ko',
+    title: 'Korean',
+    policy: { activeMinutes: 15 },
+  });
+  for (const raw of [
+    { courseId: 'missing' },
+    { courseId: 'ko', policy: { day: 'tomorrow' } },
+    { courseId: 'ko', policy: { activeMinutes: -1 } },
+  ])
+    expect((await validate(raw)).errors.length).toBeGreaterThan(0);
+});

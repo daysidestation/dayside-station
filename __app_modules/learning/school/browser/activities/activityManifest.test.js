@@ -33,3 +33,13 @@ describe('school activity navigation and authority', () => {
     expect(entry?.capabilities).toEqual(expect.any(Array));
   });
 });
+
+it('requires a granted guided agenda target and exposes no on-demand link', () => {
+  const program = 'guided-lesson',
+    target = { kind: 'program', program, courseId: 'ko' };
+  expect(validateActivityTarget(target, 'kid').ok).toBe(false);
+  expect(validateActivityTarget({ ...target, guidedGrant: 'signed' }, 'kid').ok).toBe(true);
+  expect(sectionForProgramReport({ program, instanceId: 'ko' })).toBeNull();
+  expect(programRequestForSection('program:guided-lesson:ko')).toBeNull();
+  expect(schoolPathFor('/school', 'guided-lesson')).toContain('guided-lesson');
+});

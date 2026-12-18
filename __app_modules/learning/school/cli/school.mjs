@@ -48,6 +48,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NAMESPACES = {
+  'guided-lesson': { module: './guidedLesson.mjs', blurb: 'validate, preview and audit guided course media' },
   worksheet: {
     module: './worksheet.mjs',
     blurb: 'issue and render a course lesson worksheet (the coursework path)',

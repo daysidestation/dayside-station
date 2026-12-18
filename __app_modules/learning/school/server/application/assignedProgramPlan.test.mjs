@@ -146,3 +146,33 @@ describe('appendAssignedProgramEntries — disc icons', () => {
     ]);
   });
 });
+
+it('binds a guided agenda entry, grant and served work to the same course without direct access', async () => {
+  const { GuidedLessonProgramLauncher } = await import('./GuidedLessonProgramLauncher.mjs');
+  const { IssueDirectLaunch } = await import('./usecases/IssueDirectLaunch.mjs');
+  const programId = 'guided-lesson',
+    courseId = 'ko',
+    unitId = 'guided-lesson:ko';
+  const programs = [
+    { programId, courseId },
+    { programId, courseId: 'off', enabled: false },
+  ];
+  const { entries } = appendAssignedProgramEntries(plan(), { programs });
+  expect(entries).toMatchObject([{ program: programId, programInstance: courseId, unitId }]);
+  const launcher = new GuidedLessonProgramLauncher({
+    service: {
+      scope: async () => ({}),
+      report: async () => ({ done: true, issues: [], activeMs: 63000 }),
+    },
+    grants: { issue: (scope) => scope.unitId },
+  });
+  const args = { userId: 'kid', programInstance: courseId, unitId };
+  expect(await launcher.status(args)).toMatchObject({ doneToday: true, servedWork: [{ unitId }] });
+  expect(await launcher.issueLaunchTarget(args)).toMatchObject({ courseId, guidedGrant: unitId });
+  await expect(launcher.issueLaunchTarget({ ...args, unitId: 'other' })).rejects.toThrow();
+  const direct = new IssueDirectLaunch({ launchers: new Map([[programId, launcher]]) });
+  expect(direct.available()).toEqual([]);
+  await expect(
+    direct.execute({ learnerId: 'kid', programId, instance: courseId, unitId }),
+  ).rejects.toThrow();
+});

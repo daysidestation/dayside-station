@@ -7,6 +7,7 @@
  *   provider: openai | polly
  *   voice: <the provider's voice name>
  *   style: <how to speak; providers that cannot use it ignore it>
+ *   profiles: { en: { voice, style }, ko: { voice, style } }
  *   openai: { model }            # optional
  *   polly:  { region, engine }   # optional; credentials come from secrets
  *   budgets:                     # USD; defaults 0.50/day, 5/month per account
@@ -86,10 +87,17 @@ export function createSpeechModule({
 
   const limits = config.budgets?.[gateway.account] ?? {};
   const budget = new SpeechBudget({ dailyUsd: limits.daily_usd, monthlyUsd: limits.monthly_usd });
+  const profile = new VoiceProfile(config);
+  const profiles = {
+    en: new VoiceProfile(config.profiles?.en ?? config),
+    ko: new VoiceProfile(config.profiles?.ko ?? (provider === 'polly'
+      ? { voice: 'Seoyeon' }
+      : { voice: profile.voice, style: 'Speak naturally in Korean.' })),
+  };
   const getSpokenClip = new GetSpokenClip({
     gateway,
     repository: new FileSpokenClipRepository({ root: clipRoot }),
-    profile: new VoiceProfile({ voice: config.voice ?? null, style: config.style ?? null }),
+    profile, profiles,
     spendLedger: new YamlSpeechSpendLedger({ basePath: spendPath }),
     budget,
     periodOf: periodInZone(timezone),

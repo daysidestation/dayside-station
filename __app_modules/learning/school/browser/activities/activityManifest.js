@@ -16,6 +16,7 @@ export const SCHOOL_ACTIVITIES = Object.freeze({
   'sentence-ladder': entry('Sentence Ladder', 'split', {ownsFrame:true, programId:'sentence-ladder', required:['corpusId','studyGrant'], capabilities:['audio']}),
   'language-reels': entry('Language Reels', 'media', {ownsFrame:true, programId:'language-reels', required:['reelId','reelGrant','unitId'], capabilities:['audio','video']}),
   'rubiks-cube': entry('Rubik’s Cube', 'split', {ownsFrame:true, programId:'rubiks-cube', required:['courseId','cubeGrant']}),
+  'guided-lesson': entry('Guided lesson', 'workspace', {ownsFrame:true, agendaOnly:true, programId:'guided-lesson', required:['courseId','guidedGrant']}),
   gratitude: entry('Gratitude', 'workspace', {ownsFrame:true, programId:'gratitude', required:['gratitudeGrant']}),
   'school-debrief': entry('After-school debrief', 'split', {ownsFrame:true, programId:'school-debrief', required:['debriefGrant']}),
   'book-log': entry('Reading', 'workspace', {ownsFrame:true, programId:'book-log', required:['bookGrant']}),
@@ -32,7 +33,7 @@ export function activityIdFor(id) { return SCHOOL_ACTIVITIES[aliases[id] ?? id] 
 
 export function sectionForProgramReport(report) {
   const id=activityIdFor(report?.program), activity=activityFor(id);
-  if(!activity?.available) return null;
+  if(!activity?.available || activity.agendaOnly) return null;
   if(report.program==='materials') return 'library';
   if(['quiz','flashcards','flashcard'].includes(id)) return 'banks';
   if(activity.programId) {
@@ -45,7 +46,7 @@ export function programRequestForSection(section) {
   if(typeof section!=='string' || !section.startsWith('program:')) return null;
   const match=/^program:([^:]+):(.*)$/.exec(section);
   const activity=match && activityFor(match[1]);
-  if(!activity?.available || !activity.programId) return null;
+  if(!activity?.available || activity.agendaOnly || !activity.programId) return null;
   try { return {programId:activity.programId,instanceId:decodeURIComponent(match[2]) || null}; } catch { return null; }
 }
 export function validateActivityTarget(target, learnerId=null) {

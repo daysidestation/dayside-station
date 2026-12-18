@@ -1,0 +1,291 @@
+@use "../../../../../../frontend/src/lib/theme/study-paper" as paper;
+
+.guided-lesson {
+  --ink: #{paper.$ink};
+  --teal: #{paper.$teal};
+  --line: #{paper.$line};
+  --cream: #{paper.$cream};
+  background-color: var(--cream);
+  background-image: radial-gradient(paper.$paper-dot 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: var(--ink);
+  font:
+    500 clamp(17px, 2vw, 20px)/1.45 system-ui,
+    sans-serif;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color-scheme: light;
+  text-align: left;
+  overflow-wrap: anywhere;
+  &,
+  * {
+    box-sizing: border-box;
+  }
+  .gl-wrap {
+    width: min(100%, 960px);
+    margin: auto;
+    padding: clamp(12px, 4vw, 40px);
+  }
+  fieldset {
+    min-width: 0;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  header,
+  footer,
+  .gl-row,
+  .gl-entry,
+  button {
+    display: flex;
+    align-items: center;
+    gap: 0.58em;
+    flex-wrap: wrap;
+  }
+  header {
+    margin-bottom: 1em;
+    font-size: 0.9em;
+    line-height: 1.35;
+  }
+  header strong {
+    font-size: 1.32em;
+  }
+  .gl-book {
+    color: var(--teal);
+    width: 2.25em;
+    height: 2.25em;
+  }
+  .gl-progress {
+    margin-left: auto;
+    text-align: right;
+    font-weight: bold;
+  }
+  progress {
+    display: block;
+    width: clamp(65px, 15vw, 160px);
+    height: 9px;
+    border: none;
+    border-radius: 8px;
+    overflow: hidden;
+    background: paper.$progress-track;
+    margin-top: 5px;
+    accent-color: var(--teal);
+  }
+  progress::-webkit-progress-bar {
+    background: paper.$progress-track;
+  }
+  progress::-webkit-progress-value {
+    background: var(--teal);
+    border-radius: 8px;
+  }
+  button,
+  input {
+    color: inherit;
+    background: paper.$surface;
+    border: 1.5px solid var(--line);
+    padding: 0.6em 1em;
+    border-radius: 15px;
+    font: inherit;
+    min-height: 50px;
+    max-width: 100%;
+  }
+  button {
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    font-weight: 650;
+    font-size: 0.95em;
+    letter-spacing: -0.01em;
+    box-shadow: 0 3px 0 paper.$control-shadow;
+    &:enabled:hover {
+      border-color: var(--teal);
+      background: paper.$hover;
+    }
+    &.primary,
+    &[aria-pressed='true'] {
+      background: var(--teal);
+      color: white;
+      border-color: var(--teal);
+      box-shadow: 0 3px 0 paper.$primary-shadow;
+    }
+    &.primary:hover:enabled,
+    &[aria-pressed='true']:hover:enabled {
+      background: paper.$pressed;
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.57;
+    }
+    &.gl-mic {
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+  }
+  :is(button, input):focus-visible {
+    outline: 3px solid paper.$focus;
+    outline-offset: 3px;
+  }
+  article,
+  aside {
+    padding: clamp(18px, 3vw, 34px);
+    border: 1px solid paper.$card-line;
+    border-radius: 26px;
+    background: white;
+    box-shadow: 0 5px 0 paper.$card-shadow;
+  }
+  h2 {
+    font-size: clamp(23px, 3.4vw, 33px);
+    line-height: 1.2;
+    margin: 0 0 0.8em;
+    letter-spacing: -0.035em;
+    outline: none;
+  }
+  p,
+  blockquote {
+    margin: 0.6em 0;
+  }
+  .gl-row {
+    margin-top: 0.85em;
+  }
+  article > .primary {
+    margin-top: 1em;
+  }
+  .gl-answer {
+    font-size: 1.8em;
+    font-weight: 700;
+    color: var(--teal);
+  }
+  .gl-prompt {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    flex-wrap: wrap;
+    font:
+      500 clamp(21px, 2.65vw, 28px)/1.6 'Noto Sans CJK KR',
+      system-ui,
+      sans-serif;
+    white-space: pre-wrap;
+    > span {
+      max-width: 100%;
+    }
+  }
+  .gl-entry {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .gl-entry input {
+    padding: 0.4em 0.65em;
+    background: paper.$field;
+    border-color: paper.$field-line;
+    min-width: 0;
+    width: 10.5em;
+    flex: 1 1 7em;
+  }
+  .gl-entry button {
+    font: 650 18px system-ui;
+  }
+  aside {
+    margin-top: 1.1em;
+    background: paper.$tutor;
+    border-color: paper.$tutor-line;
+  }
+  .gl-title {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    padding: 0;
+    width: 100%;
+    justify-content: flex-start;
+    font-size: 1.12em;
+    color: paper.$tutor-title;
+    min-height: 44px;
+  }
+  .gl-title span {
+    margin-left: auto;
+    font-size: 1.4em;
+  }
+  .gl-title svg {
+    color: paper.$tutor-ink;
+    background: paper.$highlight;
+    border-radius: 12px;
+    width: 40px;
+    height: 40px;
+    padding: 6px;
+  }
+  blockquote,
+  .gl-note {
+    padding: 0.55em 0.85em;
+    background: paper.$example;
+    border-radius: 14px;
+  }
+  .gl-note {
+    background: paper.$hint;
+  }
+  footer {
+    margin-top: 1em;
+    justify-content: space-between;
+  }
+  footer button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    font-size: 0.9em;
+  }
+  img {
+    max-width: 100%;
+  }
+  @media (max-width: 500px) {
+    .gl-book {
+      display: none;
+    }
+    header {
+      font-size: 14px;
+    }
+    button {
+      padding: 0.55em 0.8em;
+    }
+  }
+  @media (max-height: 550px) {
+    .gl-wrap {
+      padding: 10px 15px;
+    }
+    header {
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+    article,
+    aside {
+      padding: 16px;
+    }
+    h2 {
+      font-size: 21px;
+      margin-bottom: 12px;
+    }
+  }
+}
+.guided-lesson .gl-typed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1em;
+  .gl-prompt {
+    flex: 1 1 auto;
+  }
+  input {
+    width: 10em;
+    background: paper.$field;
+    padding: 0.4em 0.65em;
+    border-color: paper.$field-line;
+  }
+  p {
+    width: 100%;
+    margin: 0;
+  }
+  button {
+    margin-left: auto;
+  }
+}

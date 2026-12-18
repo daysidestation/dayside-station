@@ -40,11 +40,13 @@ export function createSchoolProgramEnrollmentValidators({
   languageStudyService,
   languageReelService,
   flashcardStudyService,
+  guidedLessonService,
   pianoCourseLauncher,
   rubiksCubeService,
   rubiksCubeCourseId,
 }) {
   const validators = [
+    ...(guidedLessonService ? [['guided-lesson', raw => validateGuided(raw, guidedLessonService)]] : []),
     ...(languageStudyService ? [['sentence-ladder', (raw) => languageStudyService.validateEnrollment(raw)]] : []),
     ...(languageReelService ? [['language-reels', validateLanguageReelsEnrollment]] : []),
     ...(flashcardStudyService ? [['flashcards', (raw) => validateFlashcards(raw, flashcardStudyService)]] : []),
@@ -136,3 +138,49 @@ function validateRubiksCubeEnrollment(raw, courseId) {
 }
 
 export default createSchoolProgramEnrollmentValidators;
+
+function validateGuided(raw, service) {
+  const { courseId, policy = {}, subject = 'language' } = raw ?? {};
+  if (
+    typeof courseId !== 'string' ||
+    !/^[a-z0-9][a-z0-9_-]*$/i.test(courseId) ||
+    typeof subject !== 'string' ||
+    !subject.trim()
+  )
+    return { errors: ['Invalid guided course or subject'] };
+  const { replacesUntilComplete } = raw;
+  if (replacesUntilComplete !== undefined && (!Array.isArray(replacesUntilComplete)
+    || !replacesUntilComplete.length || replacesUntilComplete.some(id =>
+      typeof id !== 'string' || !/^(flashcards|sentence-ladder):.+$/.test(id)))) {
+    return { errors: ['Expected explicit ladder unit IDs'] };
+  }
+  const limits = ['activeMinutes', 'newPerDay', 'workingSet'];
+  if (
+    !policy ||
+    typeof policy !== 'object' ||
+    Array.isArray(policy) ||
+    Object.entries(policy).some(
+      ([key, n]) => !limits.includes(key) || !Number.isSafeInteger(n) || n <= 0,
+    )
+  )
+    return { errors: ['Invalid guided lesson limits'] };
+  try {
+    const course = service.readCourse(courseId);
+    return {
+      errors: [],
+      enrollment: {
+        programId: 'guided-lesson',
+        corpusId: courseId,
+        courseId,
+        ...(replacesUntilComplete ? { replacesUntilComplete } : {}),
+        policy,
+        subject,
+        title: raw.title ? String(raw.title) : course.title,
+        ...(raw.enabled === false ? { enabled: false } : {}),
+        ...(raw.active === false ? { active: false } : {}),
+      },
+    };
+  } catch {
+    return { errors: ['Guided course unavailable'] };
+  }
+}

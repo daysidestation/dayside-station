@@ -17,6 +17,7 @@ import LanguageReelsProgram from "../Programs/LanguageReels/LanguageReelsProgram
 import FlashcardProgram from "../Programs/Flashcards/FlashcardProgram.jsx";
 import CardLadderProgram from "../Programs/Flashcards/CardLadder/CardLadderProgram.jsx";
 import RubiksCubeProgram from "../Programs/RubiksCube/RubiksCubeProgram.jsx";
+import GuidedLesson from '../Programs/GuidedLesson/GuidedLesson.jsx';
 import GratitudeProgram from "../Programs/Gratitude/GratitudeProgram.jsx";
 import SchoolDebriefProgram from "../Programs/SchoolDebrief/SchoolDebriefProgram.jsx";
 import BookShelf from "../books/BookShelf.jsx";
@@ -47,6 +48,7 @@ export const ACTIVITY_RENDERERS = Object.freeze({
   'flashcards': FlashcardProgram,
   'card-ladder': CardLadderProgram,
   'rubiks-cube': RubiksCubeProgram,
+  'guided-lesson': GuidedLesson,
   'gratitude': GratitudeProgram,
   'school-debrief': SchoolDebriefProgram,
   'book-log': BookShelf,

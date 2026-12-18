@@ -1,6 +1,6 @@
 import { useMemo, useReducer } from 'react';
 
-const slots=['active','studyLaunch','reelLaunch','cubeLaunch','debriefLaunch','gratitudeLaunch','bookLaunch','bankLaunch'];
+const slots=['active','studyLaunch','reelLaunch','cubeLaunch','guidedLaunch','debriefLaunch','gratitudeLaunch','bookLaunch','bankLaunch'];
 /** One activity owns the workspace. Cleanup of another activity cannot revoke it. */
 export function schoolActivityReducer(state, action) {
   if(action.clear) return null;
@@ -10,8 +10,10 @@ export function schoolActivityReducer(state, action) {
   if(value==null) return state?.key===action.key ? null : state;
   return {key:action.key,value};
 }
-export function useSchoolActivityState({initialGratitude=null}={}) {
+export function useSchoolActivityState({initialGuided=null,initialGratitude=null}={}) {
   const [state,dispatch]=useReducer(schoolActivityReducer,initialGratitude,value=>{
+    const guided = initialGuided?.();
+    if (guided) return {key:'guidedLaunch',value:guided};
     const initial=typeof value==='function'?value():value;
     return initial?{key:'gratitudeLaunch',value:initial}:null;
   });

@@ -34,11 +34,11 @@ import { SpeechBudget } from '../../domain/SpeechBudget.mjs';
 const errText = (err) => (err && err.message) ? err.message : String(err);
 
 export class GetSpokenClip {
-  #gateway; #repository; #profile; #logger; #now; #maxNewPerHour; #backoffMs; #budget; #ledger; #periodOf;
+  #gateway; #repository; #profile; #profiles; #logger; #now; #maxNewPerHour; #backoffMs; #budget; #ledger; #periodOf;
   /** epoch ms of each new line made in the last hour */
   #made = [];
   #blockedUntil = 0;
-  /** line text -> Promise<SpokenClip> while a synthesis is running */
+  /** profile and line text -> Promise<SpokenClip> while a synthesis is running */
   #inFlight = new Map();
 
   /**
@@ -55,7 +55,7 @@ export class GetSpokenClip {
    * @param {(epochMs: number) => {day: string, month: string}} deps.periodOf household day and month of an instant
    */
   constructor({
-    gateway, repository, profile, logger = console, now = () => Date.now(),
+    gateway, repository, profile, profiles = {}, logger = console, now = () => Date.now(),
     maxNewClipsPerHour = 120, failureBackoffMs = 30_000,
     spendLedger, budget = new SpeechBudget(), periodOf,
   } = {}) {
@@ -69,6 +69,7 @@ export class GetSpokenClip {
     this.#gateway = gateway;
     this.#repository = repository;
     this.#profile = profile;
+    this.#profiles = profiles;
     this.#logger = logger;
     this.#now = now;
     this.#maxNewPerHour = maxNewClipsPerHour;
@@ -79,19 +80,22 @@ export class GetSpokenClip {
   }
 
   /**
-   * @param {{text: string}} input
+   * @param {{text: string, lang?: string}} input
    * @returns {Promise<SpokenClip>}
    * @throws {import('../../domain/errors.mjs').InvalidSpokenLineError} a line that cannot be spoken
    * @throws {SpeechUnavailableError} the voice cannot be produced now
    */
-  async execute({ text } = {}) {
+  async execute({ text, lang } = {}) {
+    if (lang !== undefined && !Object.hasOwn(this.#profiles, lang))
+      throw new SpeechUnavailableError('Unsupported language');
+    const profile = lang === undefined ? this.#profile : this.#profiles[lang];
     const line = SpokenLine.from(text);
     const started = this.#now();
     const sourceId = this.#gateway.sourceId;
 
     let kept = null;
     try {
-      kept = await this.#repository.find(sourceId, line, this.#profile);
+      kept = await this.#repository.find(sourceId, line, profile);
     } catch (err) {
       this.#log('warn', 'speech.clip.store-unreadable', { chars: line.length, error: errText(err) });
     }
@@ -101,18 +105,19 @@ export class GetSpokenClip {
       return clip;
     }
 
-    const running = this.#inFlight.get(line.text);
+    const key = JSON.stringify([profile.voice, profile.style, line.text]);
+    const running = this.#inFlight.get(key);
     if (running) return running;
-    const made = this.#make(sourceId, line, started);
-    this.#inFlight.set(line.text, made);
+    const made = this.#make(sourceId, line, started, profile);
+    this.#inFlight.set(key, made);
     try {
       return await made;
     } finally {
-      this.#inFlight.delete(line.text);
+      this.#inFlight.delete(key);
     }
   }
 
-  async #make(sourceId, line, started) {
+  async #make(sourceId, line, started, profile) {
     const now = this.#now();
     if (now < this.#blockedUntil) {
       this.#log('debug', 'speech.clip.backing-off', { chars: line.length, retryInMs: this.#blockedUntil - now });
@@ -148,7 +153,7 @@ export class GetSpokenClip {
 
     let produced;
     try {
-      produced = await this.#gateway.synthesize(line, this.#profile);
+      produced = await this.#gateway.synthesize(line, profile);
     } catch (err) {
       this.#blockedUntil = this.#now() + this.#backoffMs;
       this.#log('warn', 'speech.clip.failed', { chars: line.length, source: sourceId, error: errText(err), ms: this.#now() - started, backoffMs: this.#backoffMs });
@@ -157,7 +162,7 @@ export class GetSpokenClip {
     const clip = new SpokenClip({ audio: produced.audio, contentType: produced.contentType, fromCache: false });
     await this.#recordSpend(account, period, costUsd, line, spent);
     try {
-      await this.#repository.save(sourceId, line, this.#profile, { audio: clip.audio, contentType: clip.contentType });
+      await this.#repository.save(sourceId, line, profile, { audio: clip.audio, contentType: clip.contentType });
     } catch (err) {
       this.#log('warn', 'speech.clip.save-failed', { chars: line.length, error: errText(err) });
     }

@@ -1,3 +1,4 @@
+import { programStatusFor } from '../domain/agenda.mjs';
 /**
  * Add durable program enrollments to a learner plan without copying their
  * underlying curriculum into School's authored catalog. The program launcher
@@ -110,6 +111,16 @@ export const programUnitId = (programId, instanceId) => `${programId}:${instance
 export function appendAssignedProgramEntries(plan, assignment) {
   if (!plan || !Array.isArray(plan.entries)) return plan;
   for (const enrollment of assignment?.programs ?? []) {
+    if (enrollment?.programId === 'guided-lesson' && enrollment.courseId &&
+        enrollment.enabled !== false && enrollment.active !== false) {
+      plan.entries.push(baseEntry({
+        unitId: programUnitId(enrollment.programId, enrollment.courseId),
+        title: enrollment.title ?? 'Guided lesson',
+        subject: enrollment.subject ?? 'language',
+        program: enrollment.programId, programInstance: enrollment.courseId,
+        schedule: enrollment.schedule, elective: enrollment.elective, icon: enrollment.icon,
+      }));
+    }
     if (enrollment?.programId === 'flashcards') {
       const deckId = enrollment.deckId ?? enrollment.corpusId;
       if (!deckId) continue;
@@ -278,3 +289,23 @@ export function projectProgramEntry(entry, status) {
 }
 
 export default appendAssignedProgramEntries;
+
+// The underlying enrollments stay intact so their progress and settings survive.
+export function guidedAgendaEntries(entries, assignment, statuses) {
+  const hidden = new Set();
+  for (const lesson of assignment?.programs ?? []) {
+    if (lesson?.programId !== 'guided-lesson' || !Array.isArray(lesson.replacesUntilComplete)) continue;
+    const entry = entries.find(e => e.program === 'guided-lesson' && e.programInstance === lesson.courseId);
+    if (!entry) continue;
+    const status = programStatusFor(statuses, entry);
+    if (!status || status.error || status.terminal || status.unknowable) {
+      hidden.add(entry.unitId);
+      continue;
+    }
+    for (const other of entries) {
+      if (other.subject === entry.subject && ['sentence-ladder', 'flashcards'].includes(other.program)
+        && lesson.replacesUntilComplete.includes(other.unitId)) hidden.add(other.unitId);
+    }
+  }
+  return entries.filter(e => !hidden.has(e.unitId));
+}

@@ -1,0 +1,156 @@
+import Button from "../../../../../../frontend/src/lib/ui/Button.jsx";
+import { useRef, useState, useEffect } from 'react';
+import { IconVolume, IconCheck } from '@tabler/icons-react';
+
+export function TextEntry({
+  topic,
+  label,
+  submit,
+  disabled,
+  focus,
+  numeric,
+  button,
+  renderField = (field) => field,
+}) {
+  const [text, set] = useState('');
+  const composing = useRef(false);
+  const field = useRef();
+  useEffect(() => {
+    const input = field.current;
+    const mark = (e) => {
+      composing.current = e.type === 'compositionstart';
+    };
+    input.addEventListener('compositionstart', mark);
+    input.addEventListener('compositionend', mark);
+    return () => {
+      input.removeEventListener('compositionstart', mark);
+      input.removeEventListener('compositionend', mark);
+    };
+  }, []);
+  const send = () => {
+    if (!disabled && text.trim() && !composing.current) {
+      submit(text);
+      set('');
+    }
+  };
+  return (
+    <>
+      {renderField(
+        <input
+          ref={field}
+          aria-label={label}
+          placeholder={label}
+          value={text}
+          lang={topic.lang}
+          autoFocus={focus}
+          inputMode={numeric ? 'numeric' : 'text'}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={disabled}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !topic.composing?.(e) && !composing.current) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />,
+      )}
+      <Button bare className="primary" disabled={disabled || !text.trim()} onClick={send}>
+        {button}
+      </Button>
+    </>
+  );
+}
+export function Typed({ view, topic, send, can }) {
+  return (
+    <div className="gl-typed">
+      <TextEntry
+        topic={topic}
+        label="Your answer"
+        renderField={(input) => <topic.Prompt view={view} input={input} />}
+        disabled={!can('answer')}
+        numeric={view.paper === 'count'}
+        focus
+        submit={(value) => send('answer', value)}
+        button={
+          <>
+            <IconCheck />
+            Check
+          </>
+        }
+      />
+    </div>
+  );
+}
+export function Choices({ options, can, send }) {
+  return (
+    <span className="gl-row">
+      {options.map((o) => (
+        <Button bare disabled={!can('answer')} key={o} onClick={() => send('answer', o)}>
+          {o}
+        </Button>
+      ))}
+    </span>
+  );
+}
+export function Construct({ options, can, send }) {
+  const [tokens, set] = useState([]);
+  return (
+    <span className="gl-row">
+      <output>{tokens.join(' ')}</output>
+      {options.map((o, i) => (
+        <Button bare key={i} disabled={!can('answer')} onClick={() => set([...tokens, o])}>
+          {o}
+        </Button>
+      ))}
+      <Button bare disabled={!tokens.length} onClick={() => set(tokens.slice(0, -1))}>
+        Undo
+      </Button>
+      <Button bare disabled={!tokens.length || !can('answer')} onClick={() => send('answer', tokens.join(' '))}>
+        Check
+      </Button>
+    </span>
+  );
+}
+export function Picture({ src, alt }) {
+  return <img src={src} alt={alt} />;
+}
+export function Listen({ view, topic, can, listen }) {
+  const clips = view.audio ?? [];
+  const synthesized = clips.filter((c) => c.lang !== 'source');
+  return (
+    <div className="gl-row">
+      {synthesized.length > 1 && (
+        <Button bare disabled={!can('play')} onClick={() => listen(synthesized)}>
+          Play both
+        </Button>
+      )}
+      {clips.map((c) => (
+        <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen([c])}>
+          <IconVolume />
+          {c.lang === 'source' ? 'Original recording' : (topic.voices?.[c.lang] ?? c.lang) + ' • synthesized'}
+        </Button>
+      ))}
+    </div>
+  );
+}
+const confirm = { oral: 'I said it', draw: 'I drew it', mark: 'I marked it', match: 'I matched it' };
+export function Paper(props) {
+  const { view, topic, can, send } = props;
+  return (
+    <>
+      {view.text ? (
+        <p lang={topic.lang} className="gl-answer">
+          {view.text}
+        </p>
+      ) : (
+        <topic.Prompt {...props} />
+      )}
+      <Button bare className="primary" disabled={!can('confirm')} onClick={() => send('confirm')}>
+        <IconCheck />
+        {confirm[view.paper] ?? 'I wrote it'}
+      </Button>
+    </>
+  );
+}

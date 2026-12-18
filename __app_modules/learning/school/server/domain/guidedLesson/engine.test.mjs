@@ -1,0 +1,241 @@
+import { it, expect } from 'vitest';
+import { planDay, reduce, currentItem } from './engine.mjs';
+const day = '2026-12-17',
+  tomorrow = '2026-12-18';
+const target = (id, exercise = 1, extra = {}) => ({
+  id,
+  skill: 's',
+  location: { book: 'Book', page: 1, exercise, part: 1 },
+  prompt: ['Try', { field: 'phrase' }],
+  answer: 'yes',
+  opensOn: day,
+  transfer: { with: { action: 'write' } },
+  analogue: { prompt: 'Other', answer: 'ok' },
+  release: { any: [{ event: 'correct' }, { all: [{ event: 'taught' }, { event: 'guidedSuccess' }] }] },
+  ...extra,
+});
+const course = {
+  journey: [target('a'), target('b'), target('c', 2)],
+  steps: [{ id: 's', checkpoint: { prompt: 'Which?', answer: 'worry', decoys: ['busy'] } }],
+};
+const start = (journey = course.journey) => planDay({ ...course, journey }, {}, { day });
+const act = (s, type, value) => reduce(s, { type, value });
+const none = (s) => act(s, 'inventory', []);
+const guide = (s) => answer(act(s, 'teach'), 'worry');
+const answer = (s, v = 'yes') => act(s, 'answer', v);
+it('checks one representative, reopens only a mismatch', () => {
+  const s = act(start(), 'inventory', ['a', 'b']);
+  expect(s.current.stage).toBe('check');
+  const retry = answer(s, 'oops');
+  expect(retry.current).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(retry.targets.b.status).toBe('reported');
+  expect(answer(s).current.targetId).toBe('c');
+  expect(answer(act(start(), 'inventory', ['a'])).current.targetId).toBe('b');
+});
+it('never unlocks from hints and persists assisted evidence across days', () => {
+  let s = none(start());
+  for (let i = 0; i < 8; i++) s = act(s, 'hint');
+  expect(() => act(s, 'confirm')).toThrow();
+  expect(answer(act(s, 'teach'), 'ok').current.stage).toBe('checkpoint');
+  expect(answer(guide(s), 'bad').current.stage).toBe('guided');
+  s = answer(guide(s), 'ok');
+  expect(s.current).toMatchObject({ stage: 'transfer', assisted: true });
+  const resumed = planDay(course, s, { day: tomorrow });
+  expect(act(resumed, 'confirm').targets.a).toMatchObject({ assisted: true, status: 'written' });
+  expect(resumed.skills).toEqual({});
+});
+it('reserves mission before deadline, after transfer, respecting release and time', () => {
+  const mission = target('m', 3, { mission: 'teacher', opensOn: tomorrow });
+  const c = { ...course, journey: [...course.journey, mission] };
+  const s = answer(none(start(c.journey)));
+  expect(s.current.assisted).toBe(false);
+  const capped = reduce(planDay(c, s, { day, activeCapMs: 10 }), { type: 'tick', activeMs: 10 });
+  expect(capped.current).toBeNull();
+  const next = planDay(c, capped, { day: tomorrow });
+  expect(next.current.stage).toBe('transfer');
+  expect(act(next, 'confirm').current.targetId).toBe('m');
+  expect(planDay(c, {}, { day: '2026-12-19' }).current.targetId).toBe('a');
+});
+it('skips unavailable media until supplied and carries help', () => {
+  const journey = [target('x', 1, { media: 'track' }), target('y', 2)];
+  const s = act(none(start(journey)), 'help');
+  expect(s.current).toBeNull();
+  expect(s.targets.x.status).toBe('pending');
+  expect(planDay({ ...course, journey }, s, { day: tomorrow }).current.targetId).toBe('y');
+  expect(planDay({ ...course, journey }, s, { day: tomorrow, media: ['track'] }).current.targetId).toBe(
+    'x',
+  );
+});
+it('deferred transfers return once after another exercise', () => {
+  const journey = [target('a'), target('c', 2), target('d', 3)];
+  const s = act(answer(none(start(journey))), 'defer');
+  expect(s.current.targetId).toBe('c');
+  const back = act(answer(none(s)), 'confirm');
+  expect(back.current).toMatchObject({ stage: 'transfer', targetId: 'a' });
+  const later = act(back, 'defer');
+  expect(later.current.targetId).toBe('d');
+  expect(planDay({ ...course, journey }, later, { day: tomorrow }).current.targetId).toBe('a');
+});
+it('uses only learner text after a meaning check', () => {
+  const s = answer(
+    none(start([target('p', 1, { answer: undefined, transfer: { with: { action: 'personal' } } })])),
+    '우리 집이에요',
+  );
+  expect(s.current.stage).toBe('meaning');
+  expect(act(s, 'confirm').current.text).toBe('우리 집이에요');
+});
+const practice = {
+  journey: [],
+  steps: [
+    {
+      id: 's',
+      items: ['one', 'two', 'three', 'four'].map((id) => ({
+        id,
+        prompt: id,
+        answer: id,
+        decoys: ['no'],
+      })),
+    },
+  ],
+};
+const pass = (s) => answer(s, currentItem(s).answer);
+it('climbs from fresh unhinted evidence only, spaces and demotes a missed review', () => {
+  const s = planDay(practice, {}, { day });
+  expect(pass(act(s, 'hint')).skills.s.rung).toBe('learn');
+  const learned = pass(s);
+  expect(learned.skills.s.rung).toBe('recognize');
+  const recognized = pass(pass(learned));
+  expect(recognized.skills.s.rung).toBe('produce');
+  expect(recognized.current).toBeNull();
+  const produced = pass(pass(planDay(practice, recognized, { day: tomorrow })));
+  expect(produced.skills.s.rung).toBe('mixed');
+  const mastered = pass(planDay(practice, produced, { day: '2026-12-19' }));
+  expect(mastered.skills.s).toMatchObject({ rung: 'mastered', dueDay: '2026-12-20' });
+  const due = planDay(practice, mastered, { day: '2026-12-20' });
+  expect(answer(due, 'no').skills.s.rung).toBe('produce');
+  expect(pass(due).skills.s.dueDay).toBe('2026-12-23');
+});
+it('resets evidence on a miss and recycles once', () => {
+  const s = pass(pass(planDay(practice, {}, { day })));
+  const miss = answer(s, 'no');
+  expect(miss.skills.s.passes).toEqual([]);
+  expect(answer(miss, 'no').current).toBeNull();
+});
+it('reserves unreleased answers from practice', () => {
+  const s = act(
+    none(planDay({ ...practice, journey: [target('a', 1, { answer: 'one' })] }, {}, { day })),
+    'help',
+  );
+  expect(currentItem(s).answer).not.toBe('one');
+});
+it('requires the reading and honors nested cross-skill gates and new skill caps', () => {
+  const reading = target('read', 1, { mission: 'teacher', transfer: { with: { action: 'oral' } } });
+  const gated = target('draw', 2, {
+    mission: 'teacher',
+    requires: {
+      all: [
+        { completedTarget: 'read' },
+        { any: [{ taught: 's' }, { independentPasses: { skill: 's', count: 2 } }] },
+      ],
+    },
+  });
+  const course = { ...practice, journey: [gated, reading] };
+  const s = act(none(planDay(course, {}, { day, newPerDay: 0 })), 'confirm');
+  expect(s.current).toBeNull();
+  const next = planDay(course, s, { day: tomorrow, newPerDay: 1 });
+  expect(pass(next).current.targetId).toBe('draw');
+});
+it('never repeats the same prompt by changing ID', () => {
+  const st = practice.steps[0];
+  const s = pass(
+    planDay(
+      { journey: [], steps: [{ ...st, items: [st.items[0], { ...st.items[0], id: 'other' }] }] },
+      {},
+      { day },
+    ),
+  );
+  expect(s.current).toBeNull();
+});
+it('keeps spacing evidence separate and counts only after a recount', () => {
+  const count = target('count', 1, {
+    transfer: { with: { action: 'count' } },
+    answer: '3',
+    tally: [1, 2],
+  });
+  let s = answer(none(start([count])), '2');
+  expect(s.current.mistake).toBe('recount');
+  expect(answer(s, '3').current.stage).toBe('transfer');
+  const spacing = answer(none(start([target('a', 1, { answer: '가 나' })])), '가나');
+  expect(spacing.current.stage).toBe('target');
+  expect(spacing.evidence.at(-1).conceptual).toBe(true);
+});
+it('keeps a checked group from releasing prerequisite work if deferred', () => {
+  const s = act(start(), 'inventory', ['a', 'b']);
+  const next = act(s, 'defer');
+  expect(next.current.targetId).toBe('c');
+  expect(next.targets.a.status).toBe('checking');
+});
+it('prevents immediate recall credit for a transferred answer', () => {
+  const s = act(
+    answer(
+      none(planDay({ ...practice, journey: [target('a', 1, { answer: 'one' })] }, {}, { day })),
+      'one',
+    ),
+    'confirm',
+  );
+  expect(currentItem(s).answer).not.toBe('one');
+});
+it('does not count a correct reported answer as an independent pass', () => {
+  const s = answer(act(start(), 'inventory', ['a']));
+  expect(s.evidence.at(-1).independent).toBe(false);
+});
+it('returns from a personal analogue to the learner’s own draft', () => {
+  const s = none(start([target('p', 1, { answer: undefined, transfer: { with: { action: 'personal' } } })]));
+  const draft = answer(guide(s), 'ok');
+  expect(draft.current.stage).toBe('target');
+  expect(answer(draft, '우리 집이에요').current.stage).toBe('meaning');
+});
+it('revalidates assisted transfers from disk by target across course revisions', () => {
+  const original = { ...course, revision: 'v1' };
+  const { course: _, ...saved } = answer(guide(none(planDay(original, {}, { day }))), 'ok');
+  const revised = {
+    ...course,
+    revision: 'v2',
+    journey: [target('a'), target('b', 1, { answer: 'changed' })],
+  };
+  const resumed = planDay(revised, saved, { day });
+  expect(resumed.current).toEqual(saved.current);
+  expect(act(resumed, 'confirm').targets.a.assisted).toBe(true);
+  const changed = planDay({ ...revised, journey: [target('a', 1, { answer: 'changed' })] }, saved, {
+    day,
+  });
+  expect(changed.current.stage).toBe('target');
+  const capped = reduce({ ...saved, course: original, activeCapMs: 5 }, { type: 'tick', activeMs: 5 });
+  expect(planDay(revised, capped, { day: tomorrow }).current).toEqual(saved.current);
+  const deferred = act({ ...saved, course: original }, 'help');
+  expect(planDay(revised, deferred, { day }).targets.a.resume).toEqual(saved.current);
+});
+it('reserves the only climbing slot for a previously missed production skill', () => {
+  const c = { journey: [], steps: [{ ...practice.steps[0], id: 'other' }, ...practice.steps] };
+  const production = { rung: 'produce', passes: [], used: {}, independentPasses: 0 };
+  const s = planDay(
+    c,
+    { skills: { s: { ...production, missed: true }, other: production } },
+    { day, workingSet: 1 },
+  );
+  expect(s.climbing).toEqual(['s']);
+  expect(pass(s).current.skill).toBe('s');
+  expect(pass(pass(s)).current).toBeNull();
+  expect(planDay(c, { ...s, current: null, climbing: ['other'] }, { day }).current.skill).toBe('other');
+});
+it('allows one due review recycle outside a full climbing set', () => {
+  const s = planDay(
+    practice,
+    { skills: { s: { rung: 'mastered', dueDay: day, passes: [], used: {}, independentPasses: 0 } } },
+    { day, workingSet: 0 },
+  );
+  const retry = answer(s, 'no');
+  expect(retry.current.rung).toBe('produce');
+  expect(pass(retry).current).toBeNull();
+  expect(pass(act(retry, 'hint')).current).toBeNull();
+});

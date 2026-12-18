@@ -60,7 +60,7 @@ import { planDailyAgenda, programStatusFor } from "../domain/agenda.mjs";
 import { collectProgramStatuses } from "./programStatusCollection.mjs";
 import { reduceSession } from "../domain/sessions/sessionEvents.mjs";
 import { pausedExceptionFor, withCurriculumExceptions } from "./curriculumExceptionProjection.mjs";
-import { appendAssignedProgramEntries, projectProgramEntry } from "./assignedProgramPlan.mjs";
+import { appendAssignedProgramEntries, guidedAgendaEntries, projectProgramEntry } from "./assignedProgramPlan.mjs";
 import { studyDayForInstant } from "../domain/studyDay.mjs";
 import { withRemediationLineage } from "./remediationDepth.mjs";
 import { NO_READ_STAGES } from "./readStages.mjs";
@@ -462,6 +462,8 @@ export class PlanProjection {
       futureDay: day == null && judgedDay > liveDay ? judgedDay : null,
       dayBypasses: this.#dayBypasses,
     }));
+
+    agendaPlan.entries = guidedAgendaEntries(agendaPlan.entries, assignment, statuses);
 
     // RAW history, never the overlaid one — see the class header, subtlety 1.
     const { sections: rawSections, dayOff } = this.#stages.stage('projection.sections', () => planDailyAgenda({

@@ -1,0 +1,90 @@
+import { it, expect } from 'vitest';
+import { loadCourse } from './course.mjs';
+import { evaluate } from './expressions.mjs';
+import { fixture } from './fixture.mjs';
+
+it('retains printed boundaries and accepts skill-only lessons', () => {
+  const data = fixture();
+  delete data.lessons[1].journey;
+  expect(loadCourse(data).journey[0].answer).toBe('잊어버릴까 봐');
+});
+it('rejects nested cross-lesson cycles', () => {
+  const data = fixture();
+  data.lessons[0].steps[0].requires = { any: [{ taught: 'later' }] };
+  data.lessons[1].steps[0].requires = ['future'];
+  expect(() => loadCourse(data)).toThrow(/cycle/);
+});
+it.each([
+  (l) => delete l.journey[0].analogue,
+  (l) => (l.adapter.use = 'korean@2'),
+  (l) => (l.adapter.with = { ignoreSpaces: 1 }),
+  (l) => (l.journey[0].response.with.field = 'other'),
+  (l) => (l.journey[0].release = { event: 'taught', scope: 'target' }),
+  (l) => (l.id = '../a'),
+  (l) => (l.steps[0].requires = { completedTarget: 'missing' }),
+])('rejects unsafe course edits %s', (edit) => {
+  const data = fixture();
+  edit(data.lessons[0]);
+  expect(() => loadCourse(data)).toThrow();
+});
+it('evaluates only bounded exact arithmetic', () => {
+  expect(evaluate('simplify(a/3 + 1/6)', { a: 1 })).toBe('1/2');
+  for (const expr of ['process.exit()', '1/0', '1+'.repeat(500) + '1', 'constructor(1)'])
+    expect(() => evaluate(expr)).toThrow();
+});
+it('requires nonempty, well-formed prerequisite predicates', () => {
+  const data = fixture();
+  data.lessons[1].steps[0].requires = { any: [[]] };
+  expect(() => loadCourse(data)).toThrow();
+});
+it('does not allow arbitrary data on assisted gates', () => {
+  const data = fixture();
+  data.lessons[0].journey[0].release.any[0].script = 'execute()';
+  expect(() => loadCourse(data)).toThrow();
+});
+it('detects invalid generator branches and rejects code in templates', () => {
+  const data = fixture();
+  const step = data.lessons[0].steps[0];
+  step.generate = { vars: { n: '1..3' }, where: ['n < 4'], prompt: '{n}', answer: '1/n' };
+  expect(() => loadCourse(data)).not.toThrow();
+  for (const prompt of ['{require("fs")}', '{n/0}', '{bad}']) {
+    step.generate.prompt = prompt;
+    expect(() => loadCourse(data)).toThrow();
+  }
+});
+it('audits required page totals against authored locations', () => {
+  const data = fixture();
+  data.course.coverage = { Workbook: { 22: 2 } };
+  expect(() => loadCourse(data)).toThrow(/coverage/);
+});
+it.each([
+  '잊어버릴까봐!',
+  '잊어버릴까 봐。'.normalize('NFD'),
+  '기억하지 못할까 봐',
+  '기억하지못할까봐?',
+])('rejects equivalent guided answers %s', (answer) => {
+  const data = fixture();
+  const t = data.lessons[0].journey[0];
+  t.accept = ['기억하지 못할까 봐'];
+  t.analogue.answer = answer;
+  expect(() => loadCourse(data)).toThrow(/analogue/);
+});
+it('rejects a fresh ID replacing another part of the same page', () => {
+  const data = fixture();
+  const journey = data.lessons[0].journey;
+  data.course.coverage = { Workbook: { 22: ['4.1', '4.2'] } };
+  journey.push({ ...journey[0], id: 'fresh', location: { ...journey[0].location, part: 1 } });
+  expect(() => loadCourse(data)).not.toThrow();
+  journey[1].location.part = 2;
+  expect(() => loadCourse(data)).toThrow(/coverage/);
+});
+
+it('allows a personal writing analogue without a canonical answer', () => {
+  const data = fixture();
+  const target = data.lessons[0].journey[0];
+  target.transfer.with.action = 'personal';
+  delete target.answer;
+  expect(() => loadCourse(data)).not.toThrow();
+  target.accept = [target.analogue.answer];
+  expect(() => loadCourse(data)).toThrow(/analogue/);
+});

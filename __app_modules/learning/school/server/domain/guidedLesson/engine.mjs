@@ -1,0 +1,468 @@
+import { createHash } from 'node:crypto';
+import { GAPS } from '../cardLadder/mastery.mjs';
+import { hashString, seededShuffle } from '../cardLadder/checkItem.mjs';
+import { addDays } from '../termVerdict.mjs';
+import { korean } from './korean.mjs';
+
+const rungs = ['learn', 'recognize', 'produce', 'mixed', 'mastered'];
+const completed = (t) => ['reported', 'written', 'oral'].includes(t?.status);
+const groupKey = ({ lessonId, location: l }) => JSON.stringify([lessonId, l.book, l.page, l.exercise]);
+const open = (s, item) => !item.opensOn || item.opensOn <= s.day;
+const target = (s, id = s.current?.targetId) => s.course.journey.find((t) => t.id === id);
+const step = (s, id = s.current?.skill) => s.course.steps.find((t) => t.id === id);
+const lesson = (s, item) => s.course.lessons?.find((l) => l.id === item.lessonId);
+const action = (t) => t.transfer.with.action;
+const mediaReady = (s, t) => !t.media || s.media.includes(t.media);
+const mission = (s, t) => s.day < (s.policy.missionBefore ?? '2026-12-19') && t.mission === 'teacher';
+
+function ready(s, req) {
+  if (!req) return true;
+  if (Array.isArray(req))
+    return req.every((skill) =>
+      ready(s, { reachedRung: { skill, rung: s.policy.requiresRung ?? 'recognize' } }),
+    );
+  if (req.all) return req.all.every((r) => ready(s, r));
+  if (req.any) return req.any.some((r) => ready(s, r));
+  if (req.completedTarget) return completed(s.targets[req.completedTarget]);
+  const [type, arg] = Object.entries(req)[0];
+  const skill = s.skills[arg.skill ?? arg];
+  if (type === 'taught') return Boolean(skill?.taught);
+  if (type === 'independentPasses') return (skill?.independentPasses ?? 0) >= arg.count;
+  return rungs.indexOf(skill?.rung) >= rungs.indexOf(arg.rung);
+}
+function released(gate, facts) {
+  if (gate.all) return gate.all.every((g) => released(g, facts));
+  if (gate.any) return gate.any.some((g) => released(g, facts));
+  return facts.includes(gate.event);
+}
+
+// Copy progress, sharing only the immutable course.
+function copy({ course, ...progress }) {
+  return { ...structuredClone(progress), course };
+}
+
+export function planDay(course, progress = {}, clock) {
+  const { day, media = [], ...settings } = clock;
+  const policy = { ...course.policy, ...progress.policy, ...settings };
+  const s = copy({
+    targets: {},
+    inventory: {},
+    skills: {},
+    evidence: [],
+    ...progress,
+    course,
+    policy,
+    day,
+    media,
+  });
+  const newDay = day !== progress.day;
+  const revised = progress.contentRevision !== course.revision;
+  s.contentRevision = course.revision;
+  s.activeCapMs = policy.activeCapMs ?? (policy.activeMinutes ?? 20) * 60000;
+  if (newDay || revised || !s.queue) {
+    s.activeMs = newDay ? 0 : (progress.activeMs ?? 0);
+    s.queue = course.journey
+      .filter((t) => open(s, t))
+      .sort((a, b) => Number(mission(s, b)) - Number(mission(s, a)))
+      .map((t) => t.id);
+    if (newDay || !s.retries) {
+      s.retries = {};
+      s.blocked = [];
+      s.seen = {};
+      s.newSkills = [];
+      s.climbing = [];
+    }
+    // The course is not persisted alongside progress. Compare each target
+    // with the content under which the learner originally earned release.
+    const fingerprints = Object.fromEntries(
+      course.journey.map((t) => [t.id, createHash('sha256').update(JSON.stringify(t)).digest('hex')]),
+    );
+    if (revised) {
+      const valid = (c) =>
+        c?.targetId &&
+        c.stage !== 'inventory' &&
+        c.stage !== 'checkpoint' &&
+        s.queue.includes(c.targetId) &&
+        fingerprints[c.targetId] === s.fingerprints?.[c.targetId];
+      for (const rec of Object.values(s.targets)) if (!valid(rec.resume)) delete rec.resume;
+      if (!valid(s.current)) s.current = null;
+      if (!valid(s.paused)) s.paused = null;
+    }
+    s.fingerprints = fingerprints;
+  }
+  s.current ??= s.paused ?? null;
+  delete s.paused;
+  for (const id of s.queue) {
+    const t = target(s, id),
+      rec = (s.targets[id] ??= {});
+    if (completed(rec)) continue;
+    if (!mediaReady(s, t)) rec.status = 'pending';
+    else if (rec.status === 'pending') rec.status = 'open';
+  }
+  // Unstarted inventory has no answer to lose. Re-plan it around returning
+  // work at the day boundary. Preserve interrupted attempts and transfers.
+  if (newDay && s.current?.stage === 'inventory') s.current = null;
+  if (newDay && s.current?.stage === 'practice' && s.queue.some((id) => eligible(s, id)))
+    s.current = null;
+  const c = s.current;
+  if (c?.targetId) {
+    const t = target(s);
+    if (
+      !mediaReady(s, t) ||
+      (c.stage !== 'transfer' &&
+        !mission(s, t) &&
+        s.queue.some((id) => mission(s, target(s, id)) && eligible(s, id)))
+    ) {
+      s.targets[t.id].resume = c;
+      s.current = null;
+    }
+  }
+  return advance(s);
+}
+
+function eligible(s, id) {
+  const t = target(s, id),
+    rec = s.targets[id];
+  return (
+    !completed(rec) &&
+    rec.status !== 'pending' &&
+    (!rec.waitUntil || rec.waitUntil <= s.day) &&
+    ready(s, t.requires)
+  );
+}
+
+function advance(s) {
+  if (s.activeMs >= s.activeCapMs) {
+    if (s.current) s.paused = s.current;
+    s.current = null;
+    return s;
+  }
+  if (s.current) return s;
+  const id = s.queue.find((key) => eligible(s, key));
+  if (!id) {
+    s.current = practice(s);
+    return s;
+  }
+  const t = target(s, id),
+    rec = s.targets[id];
+  if (rec.resume) {
+    s.current = rec.resume;
+    if (rec.status === 'help') rec.status = 'open';
+    delete rec.resume;
+    return s;
+  }
+  const group = s.queue.filter(
+    (key) => groupKey(target(s, key)) === groupKey(t) && eligible(s, key) && !s.inventory[key],
+  );
+  const stage = group.length
+    ? 'inventory'
+    : ['oral', 'draw'].includes(action(t))
+      ? 'transfer'
+      : 'target';
+  s.current = { stage, targetId: id, skill: t.skill, ...(group.length ? { group } : {}) };
+  return s;
+}
+
+function inventory(s, ids) {
+  const { group } = s.current;
+  if (!Array.isArray(ids) || ids.some((id) => !group.includes(id))) throw Error('Invalid inventory');
+  for (const id of group) {
+    const reported = ids.includes(id);
+    s.inventory[id] = { reported, day: s.day };
+    s.targets[id].status = reported ? 'reported' : 'open';
+  }
+  const id = group
+    .filter((key) => ids.includes(key) && !['oral', 'draw'].includes(action(target(s, key))))
+    .sort((a, b) => (s.targets[b].misses ?? 0) - (s.targets[a].misses ?? 0))[0];
+  s.current = null;
+  if (id) {
+    s.targets[id].status = 'checking';
+    s.current = { stage: 'check', targetId: id, skill: target(s, id).skill };
+  }
+}
+
+function postpone(s, help) {
+  const c = s.current,
+    id = c.targetId,
+    rec = s.targets[id];
+  rec.resume = c;
+  s.current = null;
+  const rest = s.queue.filter((k) => k !== id);
+  const next = rest.find((k) => eligible(s, k) && groupKey(target(s, k)) !== groupKey(target(s, id)));
+  if (help || !next || s.retries[id]) {
+    rec.waitUntil = addDays(s.day, 1);
+    if (help) rec.status = 'help';
+    return;
+  }
+  s.retries[id] = 1;
+  const last = rest.findLastIndex((k) => groupKey(target(s, k)) === groupKey(target(s, next)));
+  rest.splice(last + 1, 0, id);
+  s.queue = rest;
+}
+
+function key(text) {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{P}\p{Cf}\s]/gu, '');
+}
+export function reservedAnswers(s) {
+  return s.course.journey
+    .filter((t) => !['written', 'oral'].includes(s.targets[t.id]?.status))
+    .flatMap((t) => [t.answer, ...(t.accept ?? []), t.analogue?.answer])
+    .filter(Boolean);
+}
+
+// Short answers can occur as labels or alternatives in the printed prompt.
+// Keep isolated marks protected everywhere else, including practice choices.
+export function answerFilter(answers) {
+  const marks = new Set(),
+    words = [];
+  const compact = (value) => key(value).replace(/[^\p{L}\p{N}]/gu, '');
+  for (const value of answers.map(compact).filter(Boolean)) {
+    if (/^(?:[ox]|\d+)$/.test(value)) marks.add(value);
+    else words.push(value);
+  }
+  return (value, prompt = false) => {
+    const normalized = compact(value);
+    if (marks.has(normalized) || words.some((word) => normalized.includes(word))) return false;
+    let text = value.normalize('NFKC').toLowerCase();
+    if (prompt) text = text.replace(/\bo or x\b|\b(?:note|picture|track|conversation|set) \d+\b/g, '');
+    return !(text.match(/\b(?:[ox]|\d+)\b/g) ?? []).some((token) => marks.has(token));
+  };
+}
+
+function practice(s) {
+  const safe = answerFilter(reservedAnswers(s));
+  const recent = new Set(
+    s.course.journey
+      .filter((t) => t.answer && (s.targets[t.id]?.day === s.day || s.inventory[t.id]?.day === s.day))
+      .flatMap((t) => [t.answer, ...(t.accept ?? [])])
+      .map(key),
+  );
+  const rank = (k) => (!k ? 2 : k.rung === 'mastered' || k.missed ? 0 : 1);
+  const last = s.evidence.at(-1)?.skill;
+  const candidates = s.course.steps
+    .filter((st) => open(s, st) && ready(s, st.requires) && !s.blocked.includes(st.id))
+    .sort(
+      (a, b) =>
+        rank(s.skills[a.id]) - rank(s.skills[b.id]) || Number(a.id === last) - Number(b.id === last),
+    );
+  for (const st of candidates) {
+    const id = st.id,
+      k = s.skills[id];
+    if (k?.dueDay > s.day) continue;
+    const bucket = !k || s.newSkills.includes(id) ? s.newSkills : s.climbing;
+    const limit =
+      bucket === s.newSkills
+        ? (s.policy.newPerDay ?? s.policy.newSkillCap ?? 2)
+        : (s.policy.workingSet ?? s.policy.climbingCap ?? 4);
+    // A prior miss sets priority only. Due reviews and a single same-day
+    // retry may run without spending a slot on continued climbing.
+    const retryKey = 'skill:' + id;
+    const retry = s.retries[retryKey] === 1;
+    const needsSlot = k?.rung !== 'mastered' && !retry && !bucket.includes(id);
+    if (needsSlot && bucket.length >= limit) continue;
+    const item = st.items
+      ?.filter(
+        (i) =>
+          !recent.has(key(i.answer)) &&
+          !s.seen[id]?.includes(key(i.prompt)) &&
+          !k?.passes?.includes(key(i.prompt)) &&
+          safe(i.prompt, true) &&
+          [i.answer, i.given, i.gloss, ...(i.decoys ?? []), ...(i.accept ?? [])]
+            .filter(Boolean)
+            .every((v) => safe(v)),
+      )
+      .sort((a, b) => (k?.used?.[key(a.prompt)] ?? '').localeCompare(k?.used?.[key(b.prompt)] ?? ''))[0];
+    if (!item) continue;
+    if (needsSlot) bucket.push(id);
+    if (retry) s.retries[retryKey] = 2;
+    s.skills[id] ??= { rung: 'learn', passes: [], used: {}, independentPasses: 0 };
+    return { stage: 'practice', skill: id, itemId: item.id, rung: s.skills[id].rung };
+  }
+  return null;
+}
+
+export function currentItem(s) {
+  const c = s.current;
+  if (!c) return null;
+  if (c.stage === 'checkpoint') {
+    const question = step(s).checkpoint;
+    const options = seededShuffle([question.answer, ...question.decoys], hashString(c.targetId));
+    return { ...question, response: { use: 'choice@1', with: { options } } };
+  }
+  if (c.stage === 'guided') return { ...target(s).analogue, response: { use: 'typed@1' } };
+  if (c.stage !== 'practice') return target(s);
+  const st = step(s),
+    i = st.items.find((i) => i.id === c.itemId);
+  const response = i.response ?? st.response ?? { use: 'choice@1' };
+  if (!i.decoys?.length || ['produce', 'mastered'].includes(c.rung) || response.use === 'typed@1')
+    return { ...i, response: { use: 'typed@1' } };
+  const options = seededShuffle([i.answer, ...i.decoys], hashString([s.day, c.skill, i.id].join('|')));
+  return { ...i, response: { use: response.use, with: { options } } };
+}
+
+function recordPractice(s, item, result) {
+  const { skill: id, hinted, rung } = s.current,
+    k = s.skills[id],
+    p = key(item.prompt);
+  (s.seen[id] ??= []).push(p);
+  k.used[p] = s.day;
+  s.current = null;
+  if (hinted || result.neutral) return;
+  if (!result.correct) {
+    k.passes = [];
+    k.missed = true;
+    if (rung === 'mastered') k.rung = 'produce';
+    if (s.retries['skill:' + id]) s.blocked.push(id);
+    else s.retries['skill:' + id] = 1;
+    return;
+  }
+  k.missed = false;
+  k.taught = true;
+  if (rung !== 'learn') k.independentPasses++;
+  k.passes.push(p);
+  const config = lesson(s, step(s, id))?.ladder?.rungs;
+  const passes =
+    config?.find((r) => r.id === rung)?.climb?.passes ??
+    (['recognize', 'produce'].includes(rung) ? 2 : 1);
+  if (k.passes.length < passes) return;
+  k.passes = [];
+  k.rung = rungs[Math.min(4, rungs.indexOf(rung) + 1)];
+  if (k.rung === 'mastered') {
+    k.interval = rung === 'mastered' ? Math.min(k.interval + 1, GAPS.length - 1) : 0;
+    k.dueDay = addDays(s.day, Math.max(1, Math.round(GAPS[k.interval] * (s.policy.gapScale ?? 1))));
+  } else if (
+    config?.find((r) => r.id === k.rung)?.climb?.laterDay ??
+    ['produce', 'mixed'].includes(k.rung)
+  )
+    k.dueDay = addDays(s.day, 1);
+}
+
+export function allowedActions(s) {
+  const c = s.current;
+  if (!c) return [];
+  if (c.stage === 'inventory') return ['inventory'];
+  if (c.stage === 'practice') return ['answer', 'hint'];
+  const actions = ['defer', 'help'];
+  if (c.stage === 'transfer') return ['confirm', ...actions];
+  if (c.stage === 'meaning') return ['confirm', 'answer', ...actions];
+  if (c.stage === 'target' && target(s).analogue) {
+    const q = step(s)?.checkpoint;
+    const safe = answerFilter(reservedAnswers(s));
+    if (q && [q.prompt, q.answer, ...q.decoys].every((v) => safe(v))) actions.push('teach');
+  }
+  return ['answer', 'hint', ...actions];
+}
+
+function answer(s, { value, judgment }) {
+  const c = s.current,
+    item = currentItem(s),
+    base = c.targetId ? target(s) : step(s);
+  if (typeof value !== 'string' || !value.trim()) throw Error('Invalid answer');
+  const l = lesson(s, base);
+  const options = { ...l?.adapter?.with, ...s.policy.grading, ...item.grading };
+  const adapter = l?.adapter?.use ?? korean.use;
+  if (adapter !== korean.use) throw Error('Unsupported topic');
+  const result = korean.grade(item, value, options);
+  if (result.mistake === 'spacing' || result.mistake === 'near')
+    result.neutral = s.policy.nearMiss !== 'miss';
+  if (judgment === 'uncertain' && !result.correct) result.neutral = true;
+  if (judgment === 'pass' && result.mistake === 'form' && item.criteria) {
+    result.correct = true;
+    delete result.mistake;
+  }
+  const independent = c.stage === 'practice' && c.rung !== 'learn' && !c.hinted && !result.neutral;
+  s.evidence.push({ ...c, mistake: null, day: s.day, independent, ...result });
+  if (c.stage === 'practice') return recordPractice(s, item, result);
+  const rec = s.targets[c.targetId];
+  if (!result.correct) {
+    c.mistake = result.mistake;
+    c.assisted = true;
+    if (!result.neutral) rec.misses = (rec.misses ?? 0) + 1;
+    if (c.stage === 'check' || c.stage === 'meaning') {
+      c.stage = 'target';
+      rec.status = 'open';
+      delete c.text;
+    }
+    return;
+  }
+  if (c.stage === 'checkpoint') {
+    c.stage = 'guided';
+    delete c.mistake;
+    return;
+  }
+  if (c.stage === 'check') {
+    rec.status = 'reported';
+    s.current = null;
+    return;
+  }
+  const guided = c.stage === 'guided';
+  if (guided && (action(base) === 'personal' || !released(base.release, ['taught', 'guidedSuccess']))) {
+    c.stage = 'target';
+    c.assisted = true;
+    delete c.mistake;
+    return;
+  }
+  const variant = base.accept?.find(
+    (v) => korean.normalize(v, options) === korean.normalize(value, options),
+  );
+  const facts = guided ? ['taught', 'guidedSuccess'] : ['correct'];
+  if (!released(base.release, facts)) throw Error('Release unavailable');
+  s.current = {
+    stage: result.meaningCheck ? 'meaning' : 'transfer',
+    skill: c.skill,
+    targetId: c.targetId,
+    assisted: Boolean(guided || c.assisted || c.hinted),
+    text: guided
+      ? base.answer
+      : result.meaningCheck || judgment === 'pass'
+        ? value.trim()
+        : (variant ?? base.answer),
+  };
+}
+
+export function reduce(state, event) {
+  const s = copy(state),
+    c = s.current;
+  const { type, value, activeMs = 0 } = event;
+  if (!Number.isFinite(activeMs) || activeMs < 0) throw Error('Invalid active time');
+  s.activeMs += activeMs;
+  if (type === 'tick' || s.activeMs >= s.activeCapMs) return advance(s);
+  if (!allowedActions(s).includes(type)) throw Error('Action unavailable');
+  switch (type) {
+    case 'inventory':
+      inventory(s, value);
+      break;
+    case 'answer':
+      answer(s, event);
+      break;
+    case 'teach':
+    case 'hint':
+      c.hinted = true;
+      c.hints = (c.hints ?? 0) + 1;
+      s.evidence.push({ ...c, day: s.day, type });
+      if (type === 'teach') {
+        c.stage = 'checkpoint';
+        delete c.mistake;
+      }
+      break;
+    case 'defer':
+    case 'help':
+      postpone(s, type === 'help');
+      break;
+    case 'confirm':
+      if (c.stage === 'meaning') {
+        c.stage = 'transfer';
+        break;
+      }
+      Object.assign(s.targets[c.targetId], {
+        status: action(target(s)) === 'oral' ? 'oral' : 'written',
+        day: s.day,
+        assisted: Boolean(c.assisted),
+      });
+      s.current = null;
+  }
+  return advance(s);
+}
