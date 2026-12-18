@@ -45,6 +45,30 @@ it('Pin background work to its principal', async () => {
   expect([effect.mock.calls.length, runAssignment.mock.calls.length]).toEqual([1, 1]);
 });
 
+it('rechecks a queued job at execution and performs no store write after revocation', async () => {
+  let current = true;
+  const writeStore = vi.fn(async () => 'written');
+  const verifyWorkload = vi.fn(async () => current ? {
+    kind: 'service', principalId: 'worker', householdId: 'home', version: 4,
+  } : null);
+  const dispatch = createJobDispatch({
+    registry: { verifyWorkload },
+    householdId: 'home',
+    bindings: [{ operation: 'finance.sync', principalId: 'worker', ownerId: 'home', revision: 4,
+      personId: 'amy', credential: 'fixture' }],
+    resolveScope: () => ({ ownerId: 'home', personId: 'amy' }),
+  });
+  const queue = [];
+  const enqueue = () => queue.push(() => dispatch('finance.sync', writeStore));
+  enqueue();
+  expect(queue).toHaveLength(1);
+  expect(verifyWorkload).not.toHaveBeenCalled();
+  expect(writeStore).not.toHaveBeenCalled();
+  current = false;
+  await expect(queue.shift()()).rejects.toThrow();
+  expect(writeStore).not.toHaveBeenCalled();
+});
+
 
 it('requires current operator proof for every CLI write', async () => {
   const key = randomUUID();

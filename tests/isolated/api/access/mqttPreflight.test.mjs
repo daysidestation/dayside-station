@@ -6,6 +6,49 @@ import { provisionBroker } from '../../../../scripts/access/preflight/broker.mjs
 import { createHouseholdMqttInputs } from '#composition/access/householdMqttInputs.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { toFolderName } from '#system/utils/householdDirs.mjs';
+import { expectedHouseholdBrokerInputs, missingInputs, reconcileHouseholdBrokerInventory } from '#composition/access/brokerInventory.mjs';
+
+it('distinguishes an absent configured broker subscription from an unused broker', () => {
+  const key = JSON.stringify(['home', 'subscribe sensor']);
+  expect(missingInputs([key], [])).toEqual([key]);
+  expect(missingInputs([key], [{ householdId: 'east', operation: 'subscribe sensor' }])).toEqual([key]);
+  expect(missingInputs([key], [{ householdId: 'home', operation: 'subscribe sensor' }])).toEqual([]);
+  expect(missingInputs([], [])).toEqual([]);
+});
+
+it('derives expected broker subscription tuples from configured household inputs', () => {
+  expect(expectedHouseholdBrokerInputs({ householdId: 'home', fitness: {
+    equipment: [{ sensor: { type: 'vibration', mqtt_topic: 'fit/one' } }, { sensor: { type: 'camera', mqtt_topic: 'ignored' } }],
+    selectors: [{ mqtt_topic: 'selector/one' }],
+  }, partySelectors: [{ mqtt_topic: 'party/one' }] })).toEqual([
+    JSON.stringify(['home', 'subscribe households/home/fit/one']),
+    JSON.stringify(['home', 'subscribe households/home/selector/one']),
+    JSON.stringify(['home', 'subscribe households/home/party/one']),
+  ]);
+});
+
+it('keeps configured subscriptions opaque when setup failed or no adapter mounted them', () => {
+  const inventory = reconcileHouseholdBrokerInventory({
+    households: [{ householdId: 'home', fitness: { selectors: [{ mqtt_topic: 'fit/rider' }] } }],
+    reports: [],
+    unavailable: [{ channel: 'mqtt', householdId: 'home', reason: 'broker_authority_unavailable' }],
+  });
+  expect(inventory.mounted).toEqual([]);
+  expect(inventory.opaque).toContainEqual({ channel: 'mqtt', householdId: 'home', reason: 'broker_authority_unavailable' });
+  expect(inventory.opaque).toContainEqual({
+    channel: 'mqtt', householdId: 'home', operation: 'subscribe households/home/fit/rider',
+    reason: 'declared_subscription_missing',
+  });
+});
+
+it('does not duplicate a configured subscription already reported ungranted', () => {
+  const row = { channel: 'mqtt', householdId: 'home', operation: 'subscribe households/home/fit/rider', status: 'ungranted', reason: 'broker_input_unavailable' };
+  const inventory = reconcileHouseholdBrokerInventory({
+    households: [{ householdId: 'home', fitness: { selectors: [{ mqtt_topic: 'fit/rider' }] } }],
+    reports: [{ mounted: [], opaque: [row] }],
+  });
+  expect(inventory.opaque).toEqual([row]);
+});
 
 it('isolates identical sensor topics and closes delivery on service revocation', async () => {
   const data = mkdtempSync(join(tmpdir(), 'iam-broker-'));
