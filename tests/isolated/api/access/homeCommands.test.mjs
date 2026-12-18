@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { homeCommand, createHomeCommandRunner } from '#composition/access/homeAccess.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createHomeDashboardRouter } from '../../../../__app_modules/household/home/server/api/home-dashboard.mjs';
+import { createHomeAutomationRouter } from '../../../../__app_modules/household/home/server/api/homeAutomation.mjs';
 import { policyForHttp } from '#composition/access/routerPolicies.mjs';
 import { ToggleDashboardEntity } from '../../../../__app_modules/household/home/server/application/home-automation/usecases/ToggleDashboardEntity.mjs';
 import { ActivateDashboardScene } from '../../../../__app_modules/household/home/server/application/home-automation/usecases/ActivateDashboardScene.mjs';
@@ -38,7 +39,7 @@ it('authorizes mounted Home effects after whitelist lookup and blocks a scene-on
   const identity = { householdId: 'home', actor: { kind: 'account', id: 'alice' },
     membership: { householdId: 'home', accountId: 'alice', active: true }, session: { id: 'sid' } };
   const app = express().set('trust proxy', true);
-  app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; req.authIdentity = identity; next(); },
+  app.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = 'home'; req.authIdentity = identity; next(); },
     roomAccess({ scopedAuth: runtime, installationHousehold: 'home' }));
   const operations = {
     getConfig: {}, getState: {}, getHistory: {}, getEntities: {}, getTimeline: {}, getEntityHistory: {},
@@ -55,6 +56,9 @@ it('authorizes mounted Home effects after whitelist lookup and blocks a scene-on
   await post('scene/den').expect(403);
   expect(calls).toHaveBeenCalledTimes(1);
   expect(activateScene).not.toHaveBeenCalled();
+  sceneAllowed = true;
+  await post('scene/den').expect(200);
+  expect(activateScene).toHaveBeenCalledTimes(1);
 });
 
 it('rechecks session after an in-flight entity lookup and performs no provider effect after revocation', async () => {
@@ -78,4 +82,33 @@ it('rechecks session after an in-flight entity lookup and performs no provider e
   resolveRead({ entityId: 'switch.desk', state: 'off', attributes: {} });
   expect(await result).toBe(false);
   expect(callService).not.toHaveBeenCalled();
+});
+
+it('guards the Home Assistant generic service and both script route methods by entity', async () => {
+  const invoke = vi.fn(async input => ({ result: input }));
+  const current = true;
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'alice' }, session: { id: 'sid' } };
+  const runtime = { routes: { enabledFor: () => true, isCurrent: () => current },
+    sessionStore: { resolve: () => current },
+    accessService: { runAuthorized: async (input, effect) => {
+      if (input.action !== 'home.control' || input.resource.type !== 'entity' || input.resource.id !== 'script.den') {
+        throw Object.assign(new Error('forbidden'), { status: 403 });
+      }
+      return effect();
+    } } };
+  const app = express().set('trust proxy', true);
+  app.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = 'home'; req.authIdentity = identity; next(); },
+    roomAccess({ scopedAuth: runtime, installationHousehold: 'home' }));
+  app.use('/api/v1/home', createHomeAutomationRouter({ homeAutomationService: {},
+    callHomeAssistantService: { execute: invoke }, commandFor: req => createHomeCommandRunner(req, runtime, 'home'), logger: {} }));
+  app.use((error, _req, res, _next) => res.sendStatus(error.status ?? 500));
+  const post = (path, body) => request(app).post('/api/v1/home/' + path).set('Host', 'home.test')
+    .set('Origin', 'https://home.test').set('X-Forwarded-Proto', 'https').send(body);
+  const get = path => request(app).get('/api/v1/home/' + path).set('Host', 'home.test')
+    .set('Origin', 'https://home.test').set('X-Forwarded-Proto', 'https');
+  await post('ha/call', { domain: 'script', service: 'turn_on', data: { entity_id: 'script.den' } }).expect(200);
+  await post('ha/call', { domain: 'script', service: 'turn_on', data: { entity_id: ['script.den', 'script.other'] } }).expect(403);
+  await get('ha/script/den').expect(200);
+  await post('ha/script/den').expect(200);
+  expect(invoke).toHaveBeenCalledTimes(3);
 });

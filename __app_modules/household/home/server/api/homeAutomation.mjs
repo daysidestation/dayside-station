@@ -36,8 +36,15 @@ export function createHomeAutomationRouter(config) {
     eventAggregationService,
     callHomeAssistantService,
     readHomeAssistantEntity,
+    commandFor,
     logger = console
   } = config;
+  const commandAccess = (req, res, next) => {
+    if (!commandFor) return next();
+    req.runHomeCommand = commandFor(req);
+    if (!req.runHomeCommand) return res.sendStatus(403);
+    return next();
+  };
 
   // ===========================================================================
   // TV Control Endpoints
@@ -307,17 +314,20 @@ export function createHomeAutomationRouter(config) {
 
     logger.info?.('homeAutomation.ha.script.running', { entityId });
 
-    const useCaseResult = await callHomeAssistantService.execute({
+    const effect = () => callHomeAssistantService.execute({
       domain: 'script',
       service: 'turn_on',
       data: { entity_id: entityId },
     });
+    const useCaseResult = req.runHomeCommand
+      ? await req.runHomeCommand('entity', entityId, effect) : await effect();
+    if (useCaseResult === false) return res.sendStatus(403);
 
     res.json({ ok: true, entityId, result: useCaseResult.result });
   });
 
-  router.get('/ha/script/:scriptId', haScriptHandler);
-  router.post('/ha/script/:scriptId', haScriptHandler);
+  router.get('/ha/script/:scriptId', commandAccess, haScriptHandler);
+  router.post('/ha/script/:scriptId', commandAccess, haScriptHandler);
 
   /**
    * POST /home-automation/ha/call
@@ -328,7 +338,7 @@ export function createHomeAutomationRouter(config) {
    * Delegates to the `CallHomeAssistantService` use case (DDD layering — the
    * router does not reach into the adapter layer directly).
    */
-  router.post('/ha/call', asyncHandler(async (req, res) => {
+  router.post('/ha/call', commandAccess, asyncHandler(async (req, res) => {
     if (!callHomeAssistantService) {
       return res.status(503).json({ ok: false, error: 'Home Assistant not configured' });
     }
@@ -336,11 +346,16 @@ export function createHomeAutomationRouter(config) {
     if (!domain || !service) {
       return res.status(400).json({ ok: false, error: 'domain and service required' });
     }
-    const useCaseResult = await callHomeAssistantService.execute({
+    const entityId = data?.entity_id;
+    if (typeof entityId !== 'string' || !entityId) return res.sendStatus(403);
+    const effect = () => callHomeAssistantService.execute({
       domain,
       service,
       data: data || {},
     });
+    const useCaseResult = req.runHomeCommand
+      ? await req.runHomeCommand('entity', entityId, effect) : await effect();
+    if (useCaseResult === false) return res.sendStatus(403);
     res.json({
       ok: true,
       domain: useCaseResult.domain,

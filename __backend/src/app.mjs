@@ -3165,6 +3165,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     eventAggregationService,
     immichAdapter: contentRegistry?.get?.('immich') || null,  // gallery source for /home/photo (eink)
     artAdapter,  // ArtMode collection resolver for /home/photo?collection=<name> (eink)
+    commandFor: (rollout.required || scopedAuthRuntime)
+      ? req => createHomeCommandRunner(req, scopedAuthRuntime, householdId) : null,
     logger: rootLogger.child({ module: 'home-automation-api' })
   });
 

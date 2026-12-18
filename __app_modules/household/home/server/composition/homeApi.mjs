@@ -41,6 +41,7 @@ export function createHomeAutomationApiRouter(config) {
     eventAggregationService,
     immichAdapter,
     artAdapter,
+    commandFor,
     logger = console
   } = config;
 
@@ -91,6 +92,7 @@ export function createHomeAutomationApiRouter(config) {
     eventAggregationService,
     callHomeAssistantService,
     readHomeAssistantEntity,
+    commandFor,
     logger
   });
 }
@@ -137,6 +139,7 @@ export function createHomeDashboardApiRouter(config) {
 
   return createHomeDashboardRouter({
     projectionFor: config.projectionFor,
+    commandFor: config.commandFor,
     operations: {
       getConfig: container.getDashboardConfig(),
       getState: container.getDashboardState(),

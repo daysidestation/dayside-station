@@ -236,9 +236,13 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     if (control && (!req.secure || req.get('Origin') !== 'https://' + req.get('Host'))) return res.sendStatus(403);
     // Home dashboard writes resolve their exact configured entity/scene inside
     // the use case, then run the provider call under that resource grant.
-    if (prefix === 'home-dashboard' && req.method === 'POST'
-        && /^\/home-dashboard\/(?:toggle|scene\/[^/]+)\/?$/.test(req.path)) {
-      req.roomAdmission = 'home.command';
+    const dashboardCommand = prefix === 'home-dashboard' && req.method === 'POST'
+      && /^\/home-dashboard\/(?:toggle|scene\/[^/]+)\/?$/.test(req.path);
+    const homeAssistantCommand = prefix === 'home' && /^\/home\/ha\/(?:call|script\/[^/]+)\/?$/.test(req.path)
+      && (req.method === 'POST' || (req.method === 'GET' && req.path.includes('/script/')));
+    if (dashboardCommand || homeAssistantCommand) {
+      req.roomAdmission = dashboardCommand && /^\/home-dashboard\/scene\//.test(req.path)
+        ? 'home.scene.activate' : 'home.control';
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes ?? {}));
       return next();
     }
