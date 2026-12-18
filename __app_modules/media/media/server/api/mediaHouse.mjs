@@ -35,8 +35,8 @@
  * when its service is not wired.
  */
 import express from 'express';
-import { createHash } from 'node:crypto';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { sha256Text } from '#system/utils/sha256.mjs';
 
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
@@ -50,7 +50,7 @@ export function registryTarget({ householdId, ownerId, deviceId, requestedId }) 
 function browserDeviceId(identity) {
   const { householdId, actor, session } = identity ?? {};
   if (!householdId || actor?.kind !== 'account' || !actor.id || !session?.id) return null;
-  const digest = createHash('sha256').update([householdId, actor.id, session.id].join('\0')).digest('base64url').slice(0, 32);
+  const digest = sha256Text([householdId, actor.id, session.id].join('\0')).slice(0, 32);
   return 'browser:' + digest;
 }
 

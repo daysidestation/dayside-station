@@ -44,7 +44,7 @@ it('derives an account browser target from the verified session and rejects clie
     next();
   });
   app.use('/api/v1/media', createMediaHouseRouter({ screenRegistry: { announce } }));
-  const expectedId = 'browser:' + createHash('sha256').update(['home', 'alice', 'session-a'].join('\0')).digest('base64url').slice(0, 32);
+  const expectedId = 'browser:' + createHash('sha256').update(['home', 'alice', 'session-a'].join('\0')).digest('hex').slice(0, 32);
   const path = '/api/v1/media/screens/announce';
   await request(app).post(path).send({ id: expectedId }).expect(200);
   expect(announce).toHaveBeenCalledWith(expect.objectContaining({ id: expectedId, householdId: 'home' }));
