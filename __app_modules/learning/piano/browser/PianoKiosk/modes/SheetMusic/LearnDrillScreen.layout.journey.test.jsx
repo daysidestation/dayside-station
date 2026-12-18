@@ -80,6 +80,8 @@ describe.each([[1,'single-staff score'],[2,'two-staff score, one hand drilled (a
   const {page,errors}=await open();
   try {
    await openPassage(page);
+   // The coach's Listen first plays the bars, each held its written length: the layout is the drill's at rest.
+   await page.locator('.piano-exercise-run:not([data-listening])').waitFor({timeout:20000});
    await page.waitForTimeout(800);
    const slug=staves===1?'single':'grand';
    await page.screenshot({path:path.join(ARTIFACTS,`drill-${slug}${process.env.DRILL_LAYOUT_TAG||''}.png`)});
