@@ -9,6 +9,7 @@ import { dirname, join } from 'path';
 import { readFileSync } from 'fs';
 import { RenphoJumpropeDecoder } from "./decoders/jumprope.mjs";
 import { BleHeartRateDecoder } from "./decoders/heart_rate.mjs";
+import { PunchingBallDecoder } from "./decoders/punching_ball.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -67,7 +68,8 @@ export function devicesFromEquipment(equipment) {
 // Map device types to their decoders
 const DECODER_MAP = {
   'jumprope': RenphoJumpropeDecoder,
-  'heart_rate': BleHeartRateDecoder
+  'heart_rate': BleHeartRateDecoder,
+  'punching_ball': PunchingBallDecoder
 };
 
 function normalizeBleAddress(address) {
@@ -189,10 +191,14 @@ export class BLEManager {
     });
 
     let lastStatus = null; // Track last status to avoid spam
+    let pending = ''; // a notification line may arrive split across chunks
 
     pythonProcess.stdout.on('data', (data) => {
-      const lines = data.toString().split('\n').filter(line => line.trim());
-      
+      const text = pending + data.toString();
+      const parts = text.split('\n');
+      pending = parts.pop() || '';
+      const lines = parts.filter(line => line.trim());
+
       lines.forEach(line => {
         try {
           const message = JSON.parse(line);
@@ -225,7 +231,9 @@ export class BLEManager {
     });
 
     this.activeMonitors.set(deviceConfig.address, pythonProcess);
-    this.devices.set(deviceConfig.address, deviceConfig);
+    // The config key is the equipment id the app knows; payloads carry it
+    // instead of the hardware address.
+    this.devices.set(deviceConfig.address, { ...deviceConfig, key: deviceKey });
 
     return true;
   }
@@ -236,6 +244,7 @@ import asyncio
 import subprocess
 import sys
 import json
+import time
 from datetime import datetime
 
 try:
@@ -243,6 +252,13 @@ try:
 except ImportError:
     print(json.dumps({"error": "bleak not installed"}))
     sys.exit(1)
+
+# Reconnect backoff: a device that sleeps (drops the link by itself) is
+# looked for again at 2s, 4s, ... up to 30s, and at 2s again after a link
+# that carried data. Each device runs in its own process, so this loop never
+# holds up another sensor's scanning.
+BACKOFF_MIN_S = 2
+BACKOFF_MAX_S = 30
 
 TARGET_ADDRESS = "${deviceConfig.address}"
 CHARACTERISTIC_UUID = "${deviceConfig.characteristic}"
@@ -257,8 +273,35 @@ def clear_bluez_cache(address):
     except Exception:
         pass
 
+async def discover_target():
+    """Scan once; return (device, advertisement or None)."""
+    try:
+        found = await BleakScanner.discover(timeout=8.0, return_adv=True)
+        for address, (d, adv) in found.items():
+            if address.upper() == TARGET_ADDRESS.upper():
+                return d, adv
+        return None, None
+    except TypeError:
+        # bleak without return_adv
+        for d in await BleakScanner.discover(timeout=8.0):
+            if d.address.upper() == TARGET_ADDRESS.upper():
+                return d, None
+        return None, None
+
+def advert_fields(device, adv):
+    rssi = getattr(adv, "rssi", None) if adv is not None else getattr(device, "rssi", None)
+    manufacturer = {}
+    for company, payload in (getattr(adv, "manufacturer_data", None) or {}).items():
+        manufacturer[str(company)] = bytes(payload).hex()
+    return {
+        "name": (getattr(adv, "local_name", None) if adv is not None else None) or device.name,
+        "rssi": rssi,
+        "manufacturer_data": manufacturer,
+    }
+
 async def find_and_monitor_device():
     print(json.dumps({"status": "scanning"}), flush=True)
+    backoff = BACKOFF_MIN_S
 
     while True:
         try:
@@ -266,31 +309,32 @@ async def find_and_monitor_device():
             clear_bluez_cache(TARGET_ADDRESS)
             await asyncio.sleep(1)
 
-            device = None
-            devices = await BleakScanner.discover(timeout=10.0)
-            for d in devices:
-                if d.address.upper() == TARGET_ADDRESS.upper():
-                    device = d
-                    break
+            device, adv = await discover_target()
 
             if not device:
-                print(json.dumps({"status": "waiting", "message": "Device not found, waiting..."}), flush=True)
-                await asyncio.sleep(5)
+                print(json.dumps({"status": "waiting", "message": "Device not found, waiting...", "retry_s": backoff}), flush=True)
+                await asyncio.sleep(backoff)
+                backoff = min(BACKOFF_MAX_S, backoff * 2)
                 continue
 
-            print(json.dumps({"status": "found", "name": device.name}), flush=True)
+            print(json.dumps({"status": "found", **advert_fields(device, adv)}), flush=True)
 
             async with BleakClient(device, timeout=20.0) as client:
                 print(json.dumps({"status": "connected"}), flush=True)
+                received = {"any": False}
 
                 def notification_handler(sender, data):
+                    received["any"] = True
                     output = {
                         "type": "data",
                         "timestamp": datetime.now().isoformat(),
+                        "wall_ms": time.time() * 1000.0,
+                        "mono_ms": time.monotonic() * 1000.0,
                         "data": list(data)
                     }
                     print(json.dumps(output), flush=True)
 
+                # Notify only: nothing is ever written to the device.
                 await client.start_notify(CHARACTERISTIC_UUID, notification_handler)
                 print(json.dumps({"status": "listening"}), flush=True)
 
@@ -298,10 +342,13 @@ async def find_and_monitor_device():
                     await asyncio.sleep(1)
 
                 print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry..."}), flush=True)
+                if received["any"]:
+                    backoff = BACKOFF_MIN_S
 
         except Exception as e:
-            print(json.dumps({"status": "error", "message": str(e), "retry": True}), flush=True)
-            await asyncio.sleep(5)
+            print(json.dumps({"status": "error", "message": str(e), "retry": True, "retry_s": backoff}), flush=True)
+            await asyncio.sleep(backoff)
+            backoff = min(BACKOFF_MAX_S, backoff * 2)
             continue
 
 if __name__ == "__main__":
@@ -310,6 +357,12 @@ if __name__ == "__main__":
   }
 
   handleMessage(deviceAddress, message, decoder) {
+    if (message.status && typeof decoder?.onStatus === 'function') {
+      const statusEvent = decoder.onStatus(message);
+      const wsStatus = statusEvent && decoder.formatStatusForWebSocket(this.devices.get(deviceAddress), statusEvent);
+      if (wsStatus && this.broadcastCallback) this.broadcastCallback(wsStatus);
+    }
+
     if (message.error) {
       console.error('❌ BLE Error:', message.error);
       return;
@@ -351,14 +404,24 @@ if __name__ == "__main__":
     }
 
     if (message.type === 'data') {
-      this.handleDeviceData(deviceAddress, message.data, decoder);
+      this.handleDeviceData(deviceAddress, message.data, decoder, {
+        monoMs: message.mono_ms, wallMs: message.wall_ms,
+      });
     }
   }
 
-  handleDeviceData(deviceAddress, dataArray, decoder) {
-    const result = decoder.processPacket(dataArray);
+  handleDeviceData(deviceAddress, dataArray, decoder, meta = {}) {
+    const result = decoder.processPacket(dataArray, meta);
 
     if (!result) return;
+
+    const deviceConfig = this.devices.get(deviceAddress);
+    if (typeof decoder.describe === 'function') {
+      console.log(decoder.describe(result));
+      const wsData = decoder.formatForWebSocket(deviceConfig);
+      if (wsData && this.broadcastCallback) this.broadcastCallback(wsData);
+      return;
+    }
 
     const now = Date.now();
     const lastLog = this._lastJumpLogTime || 0;
@@ -368,7 +431,6 @@ if __name__ == "__main__":
       console.log(`[${timestamp}] Jumprope: ${result.revolutions} revolutions`);
     }
 
-    const deviceConfig = this.devices.get(deviceAddress);
     const wsData = decoder.formatForWebSocket(deviceConfig);
     if (this.broadcastCallback) {
       this.broadcastCallback(wsData);

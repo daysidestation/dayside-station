@@ -1,0 +1,203 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { PunchingBallDecoder, decodePunchFrame } from '../src/decoders/punching_ball.mjs';
+import { BLEManager, devicesFromEquipment } from '../src/ble.mjs';
+
+// Real frames captured from the ball (counter 7..11).
+const hex = (s) => s.split(' ').map((b) => parseInt(b, 16));
+const REAL = [
+  'fe 01 05 af 02 0c 64 07 d7 5a 5a',
+  'fe 01 05 af 01 60 64 08 2b 5a 5a',
+  'fe 01 05 af 01 17 64 09 e3 5a 5a',
+  'fe 01 05 af 01 47 64 0a 14 5a 5a',
+  'fe 01 05 af 02 5b 64 0b 2a 5a 5a',
+].map(hex);
+
+/** Build a valid frame for a force and counter (checksum per the protocol). */
+function frame(force, counter, battery = 0x64) {
+  const b = [0xfe, 0x01, 0x05, 0xaf, (force >> 8) & 0xff, force & 0xff, battery, counter & 0xff];
+  const cc = (b[3] + b[4] + b[5] + b[6] + b[7] + 0xaf) & 0xff;
+  return [...b, cc, 0x5a, 0x5a];
+}
+
+const meta = (monoMs, wallMs = 1_766_000_000_000 + monoMs) => ({ monoMs, wallMs });
+
+test('decodes the five real frames: force, counter, battery, checksum', () => {
+  const forces = REAL.map((f) => decodePunchFrame(f));
+  assert.deepEqual(forces.map((d) => d.force), [524, 352, 279, 327, 603]);
+  assert.deepEqual(forces.map((d) => d.hitCounter), [7, 8, 9, 10, 11]);
+  for (const d of forces) {
+    assert.equal(d.valid, true);
+    assert.equal(d.checksumOk, true);
+    assert.equal(d.batteryRaw, 100);
+    assert.equal(d.battery, 100);
+  }
+  assert.equal(forces[0].rawHex, 'fe0105af020c6407d75a5a');
+});
+
+test('a bad checksum is rejected but its details are kept', () => {
+  const bad = [...REAL[0]];
+  bad[8] = 0x00;
+  const d = decodePunchFrame(bad);
+  assert.equal(d.valid, false);
+  assert.equal(d.reason, 'checksum');
+  assert.equal(d.checksumOk, false);
+  assert.equal(d.force, 524);
+  assert.equal(d.checksum, 0x00);
+  assert.equal(d.checksumExpected, 0xd7);
+});
+
+test('wrong length, start, type or end marker is rejected', () => {
+  assert.equal(decodePunchFrame([0xfe, 0x01]).reason, 'length');
+  assert.equal(decodePunchFrame([0x00, ...REAL[0].slice(1)]).reason, 'start');
+  const wrongType = [...REAL[0]]; wrongType[3] = 0xa0;
+  assert.equal(decodePunchFrame(wrongType).reason, 'type');
+  const wrongEnd = [...REAL[0]]; wrongEnd[10] = 0x00;
+  assert.equal(decodePunchFrame(wrongEnd).reason, 'end');
+});
+
+test('a battery byte above 100 is exposed raw only', () => {
+  const d = decodePunchFrame(frame(400, 3, 0xc8));
+  assert.equal(d.valid, true);
+  assert.equal(d.batteryRaw, 200);
+  assert.equal(d.battery, null);
+});
+
+test('consecutive punches: interval from the monotonic clock, no unseen, sequence numbers', () => {
+  const dec = new PunchingBallDecoder();
+  const a = dec.processPacket(REAL[0], meta(1000));
+  const b = dec.processPacket(REAL[1], meta(1450));
+  assert.equal(a.kind, 'punch');
+  assert.equal(a.intervalMs, null);
+  assert.equal(a.unseen, 0);
+  assert.equal(b.intervalMs, 450);
+  assert.equal(b.unseen, 0);
+  assert.equal(b.counterReset, false);
+  assert.equal(b.seq, a.seq + 1);
+  assert.equal(b.receivedAtMono, 1450);
+  assert.equal(typeof b.receivedAt, 'string');
+});
+
+test('a forward counter jump is unseen punches, recorded, never an error', () => {
+  const dec = new PunchingBallDecoder();
+  dec.processPacket(frame(300, 11), meta(0));
+  const p = dec.processPacket(frame(500, 64), meta(60_000));
+  assert.equal(p.kind, 'punch');
+  assert.equal(p.unseen, 52);
+  assert.equal(p.counterReset, false);
+  assert.equal(dec.stats.unseenPunches, 52);
+  // A single dropped frame is one unseen punch.
+  const q = dec.processPacket(frame(500, 66), meta(61_000));
+  assert.equal(q.unseen, 1);
+  assert.equal(dec.stats.unseenPunches, 53);
+});
+
+test('the 8-bit counter wraps 255 -> 0 without unseen or reset', () => {
+  const dec = new PunchingBallDecoder();
+  dec.processPacket(frame(300, 254), meta(0));
+  dec.processPacket(frame(300, 255), meta(500));
+  const p = dec.processPacket(frame(300, 0), meta(1000));
+  assert.equal(p.unseen, 0);
+  assert.equal(p.counterReset, false);
+  const q = dec.processPacket(frame(300, 2), meta(1500));
+  assert.equal(q.unseen, 1);
+});
+
+test('a counter that goes backwards is a ball restart', () => {
+  const dec = new PunchingBallDecoder();
+  dec.processPacket(frame(300, 40), meta(0));
+  const p = dec.processPacket(frame(300, 1), meta(5000));
+  assert.equal(p.counterReset, true);
+  assert.equal(p.unseen, 0);
+  assert.equal(p.previousCounter, 40);
+  assert.equal(dec.stats.counterResets, 1);
+});
+
+test('a repeated counter is a duplicate notification and is not a punch', () => {
+  const dec = new PunchingBallDecoder();
+  dec.processPacket(REAL[0], meta(0));
+  const dup = dec.processPacket(REAL[0], meta(20));
+  assert.equal(dup.kind, 'duplicate');
+  assert.equal(dec.stats.duplicates, 1);
+  assert.equal(dec.stats.punches, 1);
+});
+
+test('a rejected frame is reported (kind reject) and does not move the counter', () => {
+  const dec = new PunchingBallDecoder();
+  dec.processPacket(REAL[0], meta(0));
+  const bad = [...REAL[1]]; bad[8] ^= 0xff;
+  const r = dec.processPacket(bad, meta(100));
+  assert.equal(r.kind, 'reject');
+  assert.equal(r.reason, 'checksum');
+  const next = dec.processPacket(REAL[1], meta(200));
+  assert.equal(next.unseen, 0);
+  assert.equal(dec.stats.rejected, 1);
+});
+
+test('the first punch after a reconnect is marked, and the link events are counted', () => {
+  const dec = new PunchingBallDecoder();
+  assert.equal(dec.onStatus({ status: 'connected' }).reconnect, false);
+  dec.processPacket(REAL[0], meta(0));
+  // The ball drops the link by itself a few seconds after the last punch.
+  assert.equal(dec.onStatus({ status: 'disconnected' }).event, 'disconnected');
+  assert.equal(dec.onStatus({ status: 'disconnected' }), null);
+  assert.equal(dec.onStatus({ status: 'connected' }).reconnect, true);
+  const p = dec.processPacket(REAL[1], meta(9000));
+  assert.equal(p.afterReconnect, true);
+  assert.equal(p.intervalMs, null);
+  assert.equal(dec.stats.connects, 1);
+  assert.equal(dec.stats.disconnects, 1);
+  assert.equal(dec.stats.reconnects, 1);
+});
+
+test('websocket payloads name the equipment id, never the address', () => {
+  const dec = new PunchingBallDecoder();
+  const device = { key: 'ball_1', name: 'Ball', address: 'AA:BB:CC:00:00:09', type: 'punching_ball' };
+  dec.processPacket(REAL[0], meta(0));
+  const msg = dec.formatForWebSocket(device);
+  assert.equal(msg.topic, 'fitness');
+  assert.equal(msg.source, 'fitness');
+  assert.equal(msg.type, 'ble_punching_ball');
+  assert.equal(msg.deviceId, 'ball_1');
+  assert.equal(msg.equipmentId, 'ball_1');
+  assert.equal(msg.data.event, 'punch');
+  assert.equal(msg.data.punch.force, 524);
+  assert.equal(msg.data.punch.rawHex, 'fe0105af020c6407d75a5a');
+  assert.ok(!JSON.stringify(msg).includes('AA:BB:CC'));
+  const status = dec.onStatus({ status: 'found', rssi: null, manufacturer_data: { 257: '06' }, name: 'X' });
+  const statusMsg = dec.formatStatusForWebSocket(device, status);
+  assert.equal(statusMsg.data.event, 'advertisement');
+  assert.equal(statusMsg.data.rssi, null);
+  assert.deepEqual(statusMsg.data.manufacturerData, { '0x0101': '06' });
+  assert.equal(statusMsg.data.link.connects, 0);
+  assert.ok(!JSON.stringify(statusMsg).includes('AA:BB:CC'));
+});
+
+test('ble config: a punching_ball equipment entry becomes a monitored device', () => {
+  const out = devicesFromEquipment([{ id: 'ball_1', name: 'Ball', type: 'punching_ball', ble: 'AA:BB:CC:00:00:09' }]);
+  assert.equal(out.ball_1.characteristic, PunchingBallDecoder.CHARACTERISTIC);
+  assert.equal(out.ball_1.type, 'punching_ball');
+});
+
+test('the BLE manager broadcasts punch and link events for the ball', () => {
+  const sent = [];
+  const m = new BLEManager((msg) => sent.push(msg));
+  const cfg = { key: 'ball_1', name: 'Ball', address: 'AA:BB:CC:00:00:09', type: 'punching_ball', characteristic: PunchingBallDecoder.CHARACTERISTIC };
+  m.devices.set(cfg.address, cfg);
+  const dec = new PunchingBallDecoder();
+  m.handleMessage(cfg.address, { status: 'connected' }, dec);
+  m.handleMessage(cfg.address, { type: 'data', data: REAL[0], mono_ms: 10, wall_ms: 1_766_000_000_000 }, dec);
+  m.handleMessage(cfg.address, { type: 'data', data: REAL[0], mono_ms: 20, wall_ms: 1_766_000_000_010 }, dec);
+  m.handleMessage(cfg.address, { status: 'disconnected', message: 'x' }, dec);
+  assert.deepEqual(sent.map((s) => s.data.event), ['connected', 'punch', 'duplicate', 'disconnected']);
+  assert.equal(sent[1].data.punch.receivedAtMono, 10);
+});
+
+test('the generated monitor script is valid Python and never writes to the ball', () => {
+  const m = new BLEManager(() => {});
+  const script = m.generateMonitorScript({ address: 'AA:BB:CC:00:00:09', characteristic: PunchingBallDecoder.CHARACTERISTIC, type: 'punching_ball' });
+  assert.ok(!/write_gatt_char/.test(script));
+  assert.match(script, /return_adv/);
+  execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script });
+});
