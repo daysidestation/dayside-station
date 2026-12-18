@@ -384,6 +384,31 @@ describe('Reflex Ball', () => {
     expect(keyLabels().join(' ')).not.toMatch(/Again/);
   });
 
+  // 2026-12-18: the bridge lost its device list and the screen still read
+  // "asleep". The bridge's status frames now name the break.
+  it('the Ready screen names the break: a bridge that is not watching the ball says so, and the fault is logged once', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    const status = (devices, extra = {}) => act(async () => {
+      h.ws.get('fitness')?.({ topic: 'fitness', source: 'fitness', type: 'ble_device_status', at: new Date(Date.now()).toISOString(), configSource: 'none', configPending: false, devices, bootId: 'boot-1', ...extra });
+    });
+    await status([{ equipmentId: 'rope', type: 'jumprope', state: 'scanning', restarts: 0, silentMs: 0 }], { configPending: true });
+    const line = screen.getByTestId('reflex-ball-link');
+    expect(line.textContent).toBe('The garage bridge isn\'t watching the ball.');
+    expect(line.dataset.tone).toBe('fault');
+    expect(line.dataset.link).toBe('not-watched');
+    await status([{ equipmentId: 'rope', type: 'jumprope', state: 'scanning', restarts: 0, silentMs: 0 }]);
+    expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([expect.objectContaining({ cause: 'not-watched', ballId: 'punching_ball', configPending: true })]);
+    // The bridge picks the ball back up: the line and the log say so.
+    await status([{ equipmentId: 'punching_ball', type: 'punching_ball', state: 'scanning', restarts: 0, silentMs: 0 }]);
+    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('The ball is asleep: a punch wakes it.');
+    expect(logged('fitness.reflex_ball.link.ok')).toEqual([expect.objectContaining({ cause: 'scanning', from: 'not-watched' })]);
+    // No frame for 20 s: the Ready screen's own clock notices.
+    await wait(21_000);
+    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('No word from the garage bridge.');
+  });
+
   // 2026-12-18: the ball drops its link every 7-38 s mid-combo, and the
   // frames around the drop are lost; its counter says how many hits landed.
   it('the ball dropping its link mid-round ends nothing: the round waits longer, and the lost hits count on reconnect', async () => {

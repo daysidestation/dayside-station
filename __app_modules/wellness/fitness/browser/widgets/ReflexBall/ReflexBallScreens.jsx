@@ -154,7 +154,7 @@ function PlayerChip({ player, avatarSrc, children }) {
 }
 
 /** Ready and the round: hits and the streak as painted signs, the striker, the board. */
-export function PlayScreen({ phase, player, avatarSrc, run, missed, board, guestBest, nameOf, ball, bestBeaten }) {
+export function PlayScreen({ phase, player, avatarSrc, run, missed, board, guestBest, nameOf, link, bestBeaten }) {
   const playing = phase === 'playing';
   const hits = playing ? run?.hits ?? 0 : 0;
   const streak = playing ? run?.streak ?? 0 : 0;
@@ -180,7 +180,7 @@ export function PlayScreen({ phase, player, avatarSrc, run, missed, board, guest
         ) : (
           <div className="reflex-ball__ready">
             <p className="reflex-ball__title">Punch the ball to start</p>
-            <p className="reflex-ball__ball" data-testid="reflex-ball-link" data-link={ball}>{ball === 'connected' ? 'The ball is ready.' : 'The ball is asleep: a punch wakes it.'}</p>
+            <p className="reflex-ball__ball" data-testid="reflex-ball-link" data-link={link?.cause} data-tone={link?.tone}>{link?.text}</p>
           </div>
         )}
         <p className="reflex-ball__round-best" data-testid="reflex-ball-round-best">{playing ? `Best streak this round: ${run?.best ?? 0}` : NBSP}</p>

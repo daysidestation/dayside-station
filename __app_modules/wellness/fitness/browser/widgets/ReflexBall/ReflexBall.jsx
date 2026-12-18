@@ -14,6 +14,7 @@ import {
   applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, idleState, judgeRun, punchFromPayload,
   resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
+import { ballLinkView } from '../../../shared/reflexBallLink.mjs';
 import { KeyBar, LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
 import { householdPeople, reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
 import './ReflexBall.scss';
@@ -86,6 +87,8 @@ export default function ReflexBall({ onClose }) {
   const [result, setResult] = useState(null);         // the run-over card
   const [saveStatus, setSaveStatus] = useState('idle');
   const [ball, setBall] = useState('unknown');
+  const [bridgeStatus, setBridgeStatus] = useState(null); // the garage bridge's last ble_device_status, `at` in ms
+  const [linkClock, setLinkClock] = useState(Date.now()); // the link line's own clock: runs on Ready only
   const [bestBeaten, setBestBeaten] = useState(false);
   const [override, setOverride] = useState(null);     // a grown-up's unlock: { rider, adminUserId }
   const [prompt, setPrompt] = useState(false);
@@ -96,6 +99,8 @@ export default function ReflexBall({ onClose }) {
   const phaseRef = useRef(phase);
   const overAtRef = useRef(0);
   const seenRef = useRef(new Map());                  // bootId -> last seq
+  const lastPunchAtRef = useRef(null);                // any punch frame proves the chain works
+  const linkCauseRef = useRef(null);                  // the link line's last cause, to log changes only
   const tallyRef = useRef(emptyTally());              // the minute's runs, for runs.window
   const unlockGenerationRef = useRef(0);
   const clientId = useMemo(newClientId, []);
@@ -289,6 +294,12 @@ export default function ReflexBall({ onClose }) {
 
   // ── The ball ─────────────────────────────────────────────────────────────
   const onFitness = useCallback((msg) => {
+    if (msg?.type === 'ble_device_status') {
+      const at = Date.now();
+      setBridgeStatus({ ...msg, at: Date.parse(msg.at) || at });
+      setLinkClock(at);
+      return;
+    }
     if (msg?.type !== 'ble_punching_ball') return;
     const now_ = live.current;
     if (!now_.ballId || String(msg.equipmentId ?? msg.deviceId) !== now_.ballId) return;
@@ -300,6 +311,7 @@ export default function ReflexBall({ onClose }) {
     }
     if (event !== 'punch') return;
     setBall('connected');
+    lastPunchAtRef.current = Date.now();
     const p = msg.data.punch || {};
     // A relayed frame seen twice (bootId, seq) counts once.
     const bootId = msg.bootId ?? 'boot';
@@ -345,6 +357,32 @@ export default function ReflexBall({ onClose }) {
     }, TICK_MS);
     return () => clearInterval(timer);
   }, [phase, applyEvents]);
+
+  // The link line's clock, so a bridge that stops sending is noticed. Ready
+  // only: the round's screen never re-renders for it.
+  useEffect(() => {
+    if (phase !== 'ready') return undefined;
+    setLinkClock(Date.now());
+    const timer = setInterval(() => setLinkClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  // What the Ready screen says about the ball, and where the chain broke.
+  const link = ballLinkView({ ballId, status: bridgeStatus, ballEvent: ball, lastPunchAt: lastPunchAtRef.current, now: linkClock });
+  const bridgeStatusRef = useRef(bridgeStatus);
+  bridgeStatusRef.current = bridgeStatus;
+  useEffect(() => {
+    const from = linkCauseRef.current;
+    linkCauseRef.current = link.cause;
+    if (from === link.cause) return;
+    const fromFault = from != null && from !== 'connected' && from !== 'scanning';
+    if (link.tone === 'fault') {
+      const status = bridgeStatusRef.current;
+      log.warn('fitness.reflex_ball.link.fault', { cause: link.cause, from, ballId, configSource: status?.configSource ?? null, configPending: status?.configPending ?? null });
+    } else if (fromFault) {
+      log.info('fitness.reflex_ball.link.ok', { cause: link.cause, from, ballId });
+    }
+  }, [link.cause, link.tone, ballId, log]);
 
   // Run over: back to Ready after the summary.
   useEffect(() => {
@@ -485,7 +523,7 @@ export default function ReflexBall({ onClose }) {
       <PlayScreen
         phase={phase} player={player} avatarSrc={playerFace} run={runView}
         missed={missed} board={board} guestBest={guestBest}
-        nameOf={nameOf} ball={ball} bestBeaten={bestBeaten}
+        nameOf={nameOf} link={link} bestBeaten={bestBeaten}
       />
     );
   })();
