@@ -101,4 +101,14 @@ describe('BleDeviceWatch', () => {
     expect(w.check(T + 65_000)).toEqual([{ level: 'info', event: 'fitness.ble.device_watched_again', data: { equipmentId: 'ball', afterMs: 65_000, reason: 'removed-from-config' } }]);
     expect(w.check(T + 100_000)).toEqual([]);
   });
+
+  it('a device dropped from config after its warning is closed once and not warned again before the next frame', () => {
+    let list = equipment;
+    const w = createBleDeviceWatch({ getEquipment: () => list });
+    w.observe(frame([{ equipmentId: 'rope', state: 'scanning' }]), T);
+    expect(w.check(T + 60_000).map((e) => e.event)).toEqual(['fitness.ble.device_unwatched']);
+    list = equipment.filter((e) => e.id !== 'ball');
+    expect(w.check(T + 62_000)).toEqual([{ level: 'info', event: 'fitness.ble.device_watched_again', data: { equipmentId: 'ball', afterMs: 62_000, reason: 'removed-from-config' } }]);
+    expect(w.check(T + 64_000)).toEqual([]);
+  });
 });

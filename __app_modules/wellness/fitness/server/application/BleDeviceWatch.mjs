@@ -79,6 +79,8 @@ export function createBleDeviceWatch({ getEquipment }) {
     }
 
     const ids = refreshExpected();
+    // A device dropped from config stops being watched now, not at the next frame.
+    for (const id of [...badSince.keys()]) if (!ids.has(id)) badSince.delete(id);
     for (const [id, since] of [...warned]) {
       if (!ids.has(id)) {
         out.push({ level: 'info', event: 'fitness.ble.device_watched_again', data: { equipmentId: id, afterMs: now - since, reason: 'removed-from-config' } });
