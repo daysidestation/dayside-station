@@ -72,9 +72,10 @@ export default function FingerprintManagerContainer({ onClose }) {
 
   const handleEnroll = async (args) => enroll(args);
 
-  const handleDone = async () => {
+  // The hook already shows the new print; the refresh only brings its grade.
+  const handleDone = () => {
     setEnrolling(null);
-    await refresh();
+    refresh();
   };
 
   // Confirmed delete. Keyed by finger name; the backend re-resolves it to the uuid
@@ -90,7 +91,7 @@ export default function FingerprintManagerContainer({ onClose }) {
     if (result?.success) {
       logger().info('manager.delete.done', { username, finger });
       setConfirmDelete(null);
-      await refresh();
+      refresh();
     } else {
       logger().warn('manager.delete.failed', { username, finger, error: result?.error ?? null });
       setDeleteError('Couldn’t remove that print. Try again.');
@@ -137,9 +138,12 @@ export default function FingerprintManagerContainer({ onClose }) {
           const quality = Object.fromEntries(u.fingerprints.filter((f) => f.quality).map((f) => [f.finger, f.quality]));
           const clash = u.fingerprints.find((f) => f.quality?.resembles);
           const weak = u.fingerprints.filter((f) => f.quality?.grade === 'weak').length;
-          const advice = clash
-            ? `${fingerLabel(clash.finger)} looks like ${users.find((x) => x.username === clash.quality.resembles)?.displayName || clash.quality.resembles}’s — remove it`
-            : weak ? `${weak} weak — remove and enroll again` : null;
+          const missing = u.fingerprints.find((f) => f.quality?.grade === 'missing');
+          const advice = missing
+            ? `${fingerLabel(missing.finger)} isn’t on the reader — remove it and enroll again`
+            : clash
+              ? `${fingerLabel(clash.finger)} looks like ${users.find((x) => x.username === clash.quality.resembles)?.displayName || clash.quality.resembles}’s — remove it`
+              : weak ? `${weak} weak — remove and enroll again` : null;
           return (
             <li key={u.username} className={`fp-card${count ? ' fp-card--enrolled' : ''}`}>
               <div className="fp-card__id">

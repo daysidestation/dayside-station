@@ -32,8 +32,20 @@ export function createReaderArbiter({ logger = console } = {}) {
     }
   }
 
+  // Abort the in-flight work if it is of `kind`, without taking the reader.
+  // A deleted template must stop matching at once, but a full-store identify
+  // reads the store when it starts and stays armed for minutes; cancelling it
+  // makes the scan loop re-arm against the store as it now is.
+  function cancel(kind) {
+    if (!current || current.kind !== kind) return false;
+    logger.log?.(`🔐 cancel in-flight ${kind}`);
+    current.controller.abort();
+    return true;
+  }
+
   return {
     run,
+    cancel,
     currentKind() { return current ? current.kind : null; },
   };
 }

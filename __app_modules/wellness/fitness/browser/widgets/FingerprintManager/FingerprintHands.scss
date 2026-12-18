@@ -78,7 +78,8 @@
 .fp-tip--strong { --fp-grade: #2ee06a; }
 .fp-tip--fair { --fp-grade: #fbbf24; }
 .fp-tip--weak { --fp-grade: #ff5d5d; }
-.fp-tip--strong, .fp-tip--fair, .fp-tip--weak {
+.fp-tip--missing { --fp-grade: #ff5d5d; }
+.fp-tip--strong, .fp-tip--fair, .fp-tip--weak, .fp-tip--missing {
   &.fp-tip--enrolled .fp-tip__glyph { color: var(--fp-grade); filter: none; }
 }
 

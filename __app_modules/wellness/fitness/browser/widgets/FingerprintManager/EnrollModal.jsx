@@ -21,8 +21,13 @@ function friendlyError(result) {
     .filter(Boolean).join(' ');
   const raw = rawError.toLowerCase();
   if (raw.includes('duplicate')) {
-    const who = rawError.match(/"registeredTo":"([^"]+)"/)?.[1] || 'another person';
-    return `That fingerprint is already registered to ${who}. Each finger can belong to only one person.`;
+    const who = result?.registeredTo || rawError.match(/"registeredTo":"([^"]+)"/)?.[1] || 'another person';
+    const which = result?.registeredFinger || rawError.match(/"registeredFinger":"([^"]+)"/)?.[1];
+    // Name the matched finger: it is often not the one with the same name, and
+    // removing the wrong one deletes a good print and leaves the clash.
+    return which
+      ? `That fingerprint matches ${who}’s ${fingerLabel(which).toLowerCase()}. Each finger can belong to only one person. If that print is really yours, remove ${who}’s ${fingerLabel(which).toLowerCase()} and enroll again.`
+      : `That fingerprint is already registered to ${who}. Each finger can belong to only one person.`;
   }
   if (raw.includes('low-quality')) {
     return 'The scans didn’t agree with each other, so nothing was saved. Dry the finger, press it flat and centred, or pick another finger.';

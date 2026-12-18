@@ -2,7 +2,7 @@ import express from 'express';
 import WebSocket from 'ws';
 import { spawn } from 'child_process';
 import { randomUUID, sign } from 'crypto';
-import { unlink } from 'fs/promises';
+import { unlink, readdir, stat } from 'fs/promises';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
 import { ANTPlusManager } from "./ant.mjs";
@@ -10,6 +10,7 @@ import { BLEManager } from "./ble.mjs";
 import { selectSimCandidate } from "./unlockSim.mjs";
 import { confirmUnlock } from "./unlockRule.mjs";
 import { createReaderArbiter } from "./readerArbiter.mjs";
+import { createQualityCache, templateStoreSignature } from "./fingerprintQualityCache.mjs";
 import { createContinuousScanLoop, IDENTIFY_WINDOW_S } from "./continuousScanLoop.mjs";
 import { startBtInventoryBroadcast } from "./btInventory.mjs";
 import { startRemoteInput } from "./remote-input/RemoteInputService.mjs";
@@ -94,6 +95,14 @@ function runFingerprintHelper(args, { timeoutMs = 30000, onStderr, signal } = {}
     });
   });
 }
+
+// Template quality for the fingerprint manager, recomputed only when the store
+// changes (scoring every template takes a few seconds; the manager asks on every
+// list load).
+const qualityCache = createQualityCache({
+  compute: () => runFingerprintHelper(['quality']),
+  signature: () => templateStoreSignature(FINGERPRINT_STORE, { readdir, stat }),
+});
 
 // Adapt the python identify helper to the arbiter's runScan contract. Resolves
 // to a uniform { matched, uuid?, reason? }; a preempt (aborted signal) maps to a
@@ -411,6 +420,7 @@ async function handleWebSocketMessage(data) {
         if (result?.enrolled) {
           sendBus('fitness.enroll.result', { requestId, success: true, uuid });
           console.log(`🔐 Enroll result sent (success, uuid=${uuid}) for requestId=${requestId}`);
+          qualityCache.warm();
         } else if (result?.reason === 'duplicate') {
           sendBus('fitness.enroll.result', { requestId, success: false, error: 'duplicate', matchedUuid: result.matchedUuid });
           console.log(`🔐 Enroll REJECTED (duplicate of ${result.matchedUuid}) for requestId=${requestId}`);
@@ -427,7 +437,7 @@ async function handleWebSocketMessage(data) {
       if (message.topic === 'fitness.fingerprint.quality.request') {
         const { requestId } = message;
         try {
-          const result = FINGERPRINT_SIM_ACTIVE ? { qualities: {} } : await runFingerprintHelper(['quality']);
+          const result = FINGERPRINT_SIM_ACTIVE ? { qualities: {} } : await qualityCache.get();
           if (!result?.qualities) throw new Error(result?.error || 'no qualities');
           sendBus('fitness.fingerprint.quality.result', { requestId, success: true, qualities: result.qualities });
         } catch (err) {
@@ -447,6 +457,10 @@ async function handleWebSocketMessage(data) {
           .then(() => {
             sendBus('fitness.fingerprint.delete.result', { requestId, success: true });
             console.log(`🔐 Delete result sent (removed, uuid=${uuid}) for requestId=${requestId}`);
+            // The armed full-store identify loaded the store when it started and
+            // would keep matching the deleted print for up to IDENTIFY_WINDOW_S.
+            readerArbiter.cancel('scan');
+            qualityCache.warm();
           })
           .catch((err) => {
             if (err.code === 'ENOENT') {
