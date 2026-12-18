@@ -6,6 +6,8 @@ import PropTypes from 'prop-types';
  * device with no photo on the media mount still gets a picture of itself.
  *
  * - `StepMatGlyph`: a mat seen from above with two footprints.
+ * - `PunchingBallGlyph`: a ball on a stem over a weighted base.
+ * - `glyphForEquipmentType`: the drawn glyph for an equipment type.
  * - `GenericEquipmentGlyph`: a dumbbell, the neutral "some piece of fitness
  *   equipment" mark. It replaces the generic media-mount image as the last
  *   resort, because that image is a bicycle and every non-bike device that
@@ -53,6 +55,16 @@ export function StepMatGlyph({ className = '', title }) {
   );
 }
 
+export function PunchingBallGlyph({ className = '', title }) {
+  return (
+    <svg {...svgProps({ className, title })} data-glyph="punching-ball">
+      <circle cx="12" cy="8" r="5.5" fill="currentColor" />
+      <rect x="11.1" y="13" width="1.8" height="6.4" rx="0.6" fill="currentColor" />
+      <ellipse cx="12" cy="20.4" rx="5.4" ry="1.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
 export function GenericEquipmentGlyph({ className = '', title }) {
   return (
     <svg {...svgProps({ className, title })} data-glyph="equipment">
@@ -63,8 +75,17 @@ export function GenericEquipmentGlyph({ className = '', title }) {
   );
 }
 
+const GLYPH_BY_TYPE = {
+  step_mat: StepMatGlyph,
+  pressure_mat: StepMatGlyph,
+  punching_ball: PunchingBallGlyph,
+};
+
+export const glyphForEquipmentType = (type) => GLYPH_BY_TYPE[type] || GenericEquipmentGlyph;
+
 const glyphPropTypes = { className: PropTypes.string, title: PropTypes.string };
 StepMatGlyph.propTypes = glyphPropTypes;
+PunchingBallGlyph.propTypes = glyphPropTypes;
 GenericEquipmentGlyph.propTypes = glyphPropTypes;
 
 // The <img> fallback: the dumbbell inset on a dark plate, so it fills a

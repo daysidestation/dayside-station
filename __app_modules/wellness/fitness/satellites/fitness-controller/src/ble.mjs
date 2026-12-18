@@ -10,6 +10,7 @@ import { readFileSync } from 'fs';
 import { RenphoJumpropeDecoder } from "./decoders/jumprope.mjs";
 import { BleHeartRateDecoder } from "./decoders/heart_rate.mjs";
 import { PunchingBallDecoder } from "./decoders/punching_ball.mjs";
+import { PunchingBallTelemetry } from "./punchingBallTelemetry.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -61,9 +62,15 @@ export function devicesFromEquipment(equipment) {
       name: item.name, address: item.ble, type: item.type, characteristic: item.ble_characteristic,
     });
     if (entry) out[item.id] = entry;
+    else console.warn(`⚠️  BLE equipment "${item.id}" (type ${item.type}) has an address but no decoder for its type - not monitored`);
   }
   return out;
 }
+
+// Device types whose monitor gets its own telemetry (stdout lines + store events)
+const TELEMETRY_MAP = {
+  'punching_ball': PunchingBallTelemetry
+};
 
 // Map device types to their decoders
 const DECODER_MAP = {
@@ -77,7 +84,9 @@ function normalizeBleAddress(address) {
 }
 
 export class BLEManager {
-  constructor(broadcastCallback) {
+  constructor(broadcastCallback, { logEvent = null } = {}) {
+    this.logEvent = typeof logEvent === 'function' ? logEvent : null;
+    this.telemetry = new Map(); // device address -> telemetry (types in TELEMETRY_MAP)
     this.devices = new Map(); // Map of device address -> device info
     this.activeMonitors = new Map(); // Map of device address -> python process
     this.decoders = new Map(); // Map of device address -> decoder
@@ -111,6 +120,13 @@ export class BLEManager {
     }
     const keys = Object.keys(this.knownDevices);
     console.log(`✅ BLE devices configured from ${this.deviceSource}: ${keys.join(', ') || 'none'}`);
+    for (const [key, d] of Object.entries(this.knownDevices)) {
+      console.log(`   • ${key}: type=${d.type} address=${d.address} characteristic=${d.characteristic}`);
+    }
+    this.logEvent?.('info', 'fitness.ble.devices_configured', {
+      source: this.deviceSource,
+      devices: Object.entries(this.knownDevices).map(([key, d]) => ({ key, type: d.type, address: d.address })),
+    });
     return keys;
   }
 
@@ -183,6 +199,12 @@ export class BLEManager {
 
     const decoder = new DecoderClass();
     this.decoders.set(deviceConfig.address, decoder);
+    const monitored = { ...deviceConfig, key: deviceKey };
+    const telemetry = this.createTelemetry(monitored);
+    if (telemetry) {
+      this.telemetry.set(deviceConfig.address, telemetry);
+      telemetry.onMonitorStarted();
+    }
 
     const pythonScript = this.generateMonitorScript(deviceConfig);
     
@@ -202,9 +224,9 @@ export class BLEManager {
       lines.forEach(line => {
         try {
           const message = JSON.parse(line);
-          // Only log if status changed
-          if (message.status !== lastStatus || message.type === 'data') {
-            this.handleMessage(deviceConfig.address, message, decoder);
+          // Only log if status changed (devices with telemetry see every line)
+          if (telemetry || message.status !== lastStatus || message.type === 'data') {
+            this.routeMonitorMessage(deviceConfig.address, message, decoder);
             if (message.status) lastStatus = message.status;
           }
         } catch (error) {
@@ -222,6 +244,8 @@ export class BLEManager {
 
     pythonProcess.on('close', (code) => {
       console.log(`🛑 BLE monitor for ${deviceConfig.name} stopped (code: ${code})`);
+      this.telemetry.get(deviceConfig.address)?.stop(`monitor exited (code ${code})`);
+      this.telemetry.delete(deviceConfig.address);
       const decoder = this.decoders.get(deviceConfig.address);
       if (decoder && typeof decoder.reset === 'function') {
         decoder.reset();
@@ -233,7 +257,7 @@ export class BLEManager {
     this.activeMonitors.set(deviceConfig.address, pythonProcess);
     // The config key is the equipment id the app knows; payloads carry it
     // instead of the hardware address.
-    this.devices.set(deviceConfig.address, { ...deviceConfig, key: deviceKey });
+    this.devices.set(deviceConfig.address, monitored);
 
     return true;
   }
@@ -274,14 +298,19 @@ def clear_bluez_cache(address):
         pass
 
 async def discover_target():
-    """Scan once; return (device, advertisement or None)."""
+    """Scan until the target advertises (up to 8s); return (device, advertisement or None).
+    Returns as soon as it is seen: a ball that slept wakes on a punch, and the
+    reconnect should be as quick as its first advertisement."""
+    seen = {}
+    def match(d, adv):
+        if d.address.upper() == TARGET_ADDRESS.upper():
+            seen["adv"] = adv
+            return True
+        return False
     try:
-        found = await BleakScanner.discover(timeout=8.0, return_adv=True)
-        for address, (d, adv) in found.items():
-            if address.upper() == TARGET_ADDRESS.upper():
-                return d, adv
-        return None, None
-    except TypeError:
+        d = await BleakScanner.find_device_by_filter(match, timeout=8.0)
+        return d, seen.get("adv")
+    except (TypeError, AttributeError):
         # bleak without return_adv
         for d in await BleakScanner.discover(timeout=8.0):
             if d.address.upper() == TARGET_ADDRESS.upper():
@@ -302,6 +331,7 @@ def advert_fields(device, adv):
 async def find_and_monitor_device():
     print(json.dumps({"status": "scanning"}), flush=True)
     backoff = BACKOFF_MIN_S
+    attempt = 0
 
     while True:
         try:
@@ -318,6 +348,8 @@ async def find_and_monitor_device():
                 continue
 
             print(json.dumps({"status": "found", **advert_fields(device, adv)}), flush=True)
+            attempt += 1
+            print(json.dumps({"status": "connecting", "attempt": attempt}), flush=True)
 
             async with BleakClient(device, timeout=20.0) as client:
                 print(json.dumps({"status": "connected"}), flush=True)
@@ -344,6 +376,7 @@ async def find_and_monitor_device():
                 print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry..."}), flush=True)
                 if received["any"]:
                     backoff = BACKOFF_MIN_S
+                attempt = 0
 
         except Exception as e:
             print(json.dumps({"status": "error", "message": str(e), "retry": True, "retry_s": backoff}), flush=True)
@@ -356,12 +389,27 @@ if __name__ == "__main__":
 `;
   }
 
+  /** Telemetry for a device type that has one, else null. */
+  createTelemetry(deviceConfig) {
+    const Telemetry = TELEMETRY_MAP[deviceConfig?.type];
+    return Telemetry ? new Telemetry(deviceConfig, { logEvent: this.logEvent }) : null;
+  }
+
+  /** One parsed monitor line: telemetry sees status lines first, then the usual handling. */
+  routeMonitorMessage(deviceAddress, message, decoder) {
+    const telemetry = this.telemetry.get(deviceAddress);
+    if (telemetry && message.status) telemetry.onStatus(message);
+    this.handleMessage(deviceAddress, message, decoder);
+  }
+
   handleMessage(deviceAddress, message, decoder) {
     if (message.status && typeof decoder?.onStatus === 'function') {
       const statusEvent = decoder.onStatus(message);
       const wsStatus = statusEvent && decoder.formatStatusForWebSocket(this.devices.get(deviceAddress), statusEvent);
       if (wsStatus && this.broadcastCallback) this.broadcastCallback(wsStatus);
     }
+    // A device with telemetry has already logged its status line.
+    if (message.status && this.telemetry.has(deviceAddress)) return;
 
     if (message.error) {
       console.error('❌ BLE Error:', message.error);
@@ -417,7 +465,9 @@ if __name__ == "__main__":
 
     const deviceConfig = this.devices.get(deviceAddress);
     if (typeof decoder.describe === 'function') {
-      console.log(decoder.describe(result));
+      const telemetry = this.telemetry.get(deviceAddress);
+      if (telemetry) telemetry.onResult(result);
+      else console.log(decoder.describe(result));
       const wsData = decoder.formatForWebSocket(deviceConfig);
       if (wsData && this.broadcastCallback) this.broadcastCallback(wsData);
       return;
@@ -725,6 +775,8 @@ if __name__ == "__main__":
     for (const [address, process] of this.activeMonitors) {
       process.kill();
     }
+    for (const telemetry of this.telemetry.values()) telemetry.stop('cleanup');
+    this.telemetry.clear();
     this.activeMonitors.clear();
     this.decoders.clear();
     this.devices.clear();

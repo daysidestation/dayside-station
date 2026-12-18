@@ -1,0 +1,231 @@
+@use '../../../shared/styles/zones' as zones;
+
+// Punching-ball roster card. Same dark card and grid as StepMatCard (its
+// sibling); the face is a rounded square because circles in this sidebar mean
+// heart rate and RPM. Solid fills only. Scoped under the sidebar so these
+// rules out-rank its generic card rules regardless of stylesheet order.
+.fitness-sidebar-container .fitness-sidebar-devices .fitness-device.card-horizontal.punching-ball-card {
+  --ball-state: var(--app-text-secondary, #aaaaaa);
+
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 10px;
+  row-gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  // Never dims as a whole: a resting or sleeping ball keeps its numbers readable.
+  &.inactive { opacity: 1 !important; }
+
+  &:focus-visible {
+    outline: 2px solid zones.$zone-cool;
+    outline-offset: -2px;
+  }
+
+  &.punching-ball-card--punching {
+    --ball-state: #{zones.$zone-active};
+    border-color: zones.$zone-active;
+  }
+  &.punching-ball-card--ready { --ball-state: #{zones.$zone-cool}; }
+  // Asleep / waiting: the neutral colour. A ball that sleeps between rounds
+  // is normal, not a fault.
+  &.punching-ball-card--asleep,
+  &.punching-ball-card--waiting { --ball-state: var(--app-text-secondary, #aaaaaa); }
+
+  .punching-ball-card__face {
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
+    box-sizing: border-box;
+    border-radius: var(--app-radius-lg, 12px);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--app-bg-tertiary, #252525);
+    border: 2px solid var(--ball-state);
+    color: var(--ball-state);
+  }
+
+  .punching-ball-card__glyph { display: block; width: 38px; height: 38px; }
+
+  .punching-ball-card__photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 32%;
+    display: block;
+  }
+
+  .device-info {
+    flex: 1 1 0;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-items: center;
+    row-gap: 4px;
+  }
+
+  .device-info .device-name {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .punching-ball-card__state {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 5px;
+    color: var(--ball-state);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.1;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .punching-ball-card__state-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--app-radius-full, 9999px);
+    background: currentColor;
+  }
+
+  .punching-ball-card__stats {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, auto));
+    justify-content: space-between;
+    column-gap: 10px;
+    align-items: start;
+  }
+
+  .punching-ball-card__stat {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1;
+
+    strong {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--app-text-primary, #ffffff);
+      font-variant-numeric: tabular-nums;
+    }
+
+    em {
+      margin-top: 3px;
+      font-size: 0.75rem;
+      font-style: normal;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #b8b8b8;
+    }
+  }
+
+  // Not punching: the rate is a resting zero and recedes; totals stay bright.
+  &.inactive .punching-ball-card__stat--rate strong { color: var(--app-text-secondary, #aaaaaa); }
+
+  // Last-force bar, full card width under the numbers. The tick is the peak.
+  .punching-ball-card__force {
+    flex: 0 0 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 3.2em;
+    align-items: center;
+    column-gap: 8px;
+  }
+
+  .punching-ball-card__force-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #b8b8b8;
+  }
+
+  .punching-ball-card__force-track {
+    position: relative;
+    height: 12px;
+    border-radius: var(--app-radius-full, 9999px);
+    background: var(--app-bg-tertiary, #252525);
+    overflow: hidden;
+  }
+
+  .punching-ball-card__force-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ball-state);
+    transition: width 150ms ease-out;
+  }
+
+  // The ready/asleep colour is grey: keep the bar readable as "the last punch".
+  &.punching-ball-card--ready .punching-ball-card__force-fill,
+  &.punching-ball-card--asleep .punching-ball-card__force-fill,
+  &.punching-ball-card--waiting .punching-ball-card__force-fill { background: #8a939b; }
+
+  .punching-ball-card__force-peak {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    margin-left: -3px;
+    background: var(--app-text-primary, #ffffff);
+  }
+
+  .punching-ball-card__force-value {
+    justify-self: end;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--app-text-primary, #ffffff);
+    font-variant-numeric: tabular-nums;
+  }
+
+  // No rider picked: the same solid "Who's ...?" strip as the step mat.
+  .punching-ball-card__who {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    min-height: 48px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 8px;
+    border-radius: var(--app-radius-md, 8px);
+    background: zones.$zone-cool;
+    color: #0b1a2a;
+  }
+
+  .punching-ball-card__who-text {
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .punching-ball-card__who-hint {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fitness-sidebar-container .fitness-sidebar-devices .fitness-device.card-horizontal.punching-ball-card .punching-ball-card__force-fill {
+    transition: none;
+  }
+}

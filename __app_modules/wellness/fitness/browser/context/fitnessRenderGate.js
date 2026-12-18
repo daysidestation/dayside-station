@@ -47,6 +47,7 @@ export function sensorRenderSignature(session) {
     session.userManager?.mutationVersion ?? '',
     session.zoneProfileStore?._signature ?? '',
     deviceManager._transportStalledSince ?? '',
+    session.punchingBallRevision ?? '',
     devices.size,
   ].join('|');
   for (const device of devices.values()) {

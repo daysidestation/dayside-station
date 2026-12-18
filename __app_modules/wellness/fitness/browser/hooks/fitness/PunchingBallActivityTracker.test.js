@@ -155,6 +155,26 @@ describe('PunchingBallActivityTracker', () => {
     expect(record.totals.punches).toBe(5);
   });
 
+  it('credits punches to the rider picked on the card, and restores that split', () => {
+    const tracker = new PunchingBallActivityTracker('ball');
+    tracker.ingest(punch(300, 1), { timestamp: T0 });
+    tracker.ingest(punch(500, 2, { intervalMs: 1000 }), { timestamp: T0 + 1000, assignedUserId: 'user_a' });
+    tracker.ingest(punch(700, 3, { intervalMs: 1000 }), { timestamp: T0 + 2000, assignedUserId: 'user_a' });
+    const snap = tracker.snapshot(T0 + 2000);
+    expect(snap.users).toEqual({ user_a: { punches: 2, peakForce: 700, avgForce: 600 } });
+    const restored = new PunchingBallActivityTracker('ball');
+    restored.restore(tracker.checkpoint());
+    expect(restored.snapshot(T0 + 2000).users.user_a.punches).toBe(2);
+  });
+
+  it('hands the timeline the strongest punch since the last tick, once', () => {
+    const tracker = new PunchingBallActivityTracker('ball');
+    expect(tracker.consumeTickPeak()).toBeNull();
+    feed(tracker, [300, 650, 400], [300, 300]);
+    expect(tracker.consumeTickPeak()).toBe(650);
+    expect(tracker.consumeTickPeak()).toBeNull();
+  });
+
   it('recognises punching-ball equipment entries', () => {
     expect(isPunchingBallEntry({ id: 'b', type: 'punching_ball', ble: 'x' })).toBe(true);
     expect(isPunchingBallEntry({ id: 'r', type: 'jumprope' })).toBe(false);

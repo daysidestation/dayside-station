@@ -93,6 +93,7 @@ export class TimelineRecorder {
     // Vibration trackers reference (injected via setVibrationTrackers)
     this._vibrationTrackers = null;
     this._pressureMatTrackers = null;
+    this._punchingBallTrackers = null;
 
     // Pending snapshot reference for next tick
     this._pendingSnapshotRef = null;
@@ -162,6 +163,10 @@ export class TimelineRecorder {
 
   setPressureMatTrackers(trackers) {
     this._pressureMatTrackers = trackers || null;
+  }
+
+  setPunchingBallTrackers(trackers) {
+    this._punchingBallTrackers = trackers || null;
   }
 
   /**
@@ -401,6 +406,25 @@ export class TimelineRecorder {
         assignMetric(`user:${userId}:steps_total`, totals.steps);
         assignMetric(`user:${userId}:stomps_total`, totals.stomps);
       });
+    }
+
+    // Punching balls: sampled totals, rate and the strongest punch of the
+    // tick. Every punch itself is kept in metadata.punching_balls.
+    if (this._punchingBallTrackers) {
+      const ballUserTotals = new Map();
+      this._punchingBallTrackers.forEach((tracker, equipmentId) => {
+        const snap = tracker.snapshot(timestamp);
+        const peak = tracker.consumeTickPeak();
+        if (!snap.seenThisSession) return;
+        assignMetric(`device:${equipmentId}:active`, snap.active ? 1 : 0);
+        assignMetric(`device:${equipmentId}:punches_total`, snap.sessionPunches);
+        assignMetric(`device:${equipmentId}:punches_per_minute`, snap.punchesPerMinute);
+        assignMetric(`device:${equipmentId}:force_peak`, peak);
+        Object.entries(snap.users || {}).forEach(([userId, totals]) => {
+          ballUserTotals.set(userId, (ballUserTotals.get(userId) || 0) + (totals.punches || 0));
+        });
+      });
+      ballUserTotals.forEach((punches, userId) => assignMetric(`user:${userId}:punches_total`, punches));
     }
 
     // -------------------- Activity Detection --------------------

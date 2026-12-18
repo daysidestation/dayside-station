@@ -6,12 +6,16 @@ import CircularUserAvatar from "../../components/CircularUserAvatar.jsx";
 import { resolveParticipantGovernanceStatuses } from "../../hooks/useGovernanceDisplay.js";
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
 import StepMatVitalsTile from "../../components/StepMatVitalsTile.jsx";
-import { GENERIC_EQUIPMENT_FALLBACK_SRC } from "../../shared/EquipmentGlyph.jsx";
+import { GENERIC_EQUIPMENT_FALLBACK_SRC, PunchingBallGlyph } from "../../shared/EquipmentGlyph.jsx";
 import { DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM } from "../../hooks/fitness/ParticipantRoster.js";
 import { resolveUserZone } from "./resolveUserZone.js";
 import "./FullscreenVitalsOverlay.scss";
 import { fullscreenVitalsLayout } from "./fullscreenVitalsLayout.js";
 import { isStepMatInUse } from "../../hooks/fitness/PressureMatActivityTracker.js";
+import { isPunchingBallShown } from "../../hooks/fitness/PunchingBallActivityTracker.js";
+
+// Stable empty default: a fresh {} per render would re-run every effect that lists it.
+const NO_PUNCHING_BALLS = Object.freeze({});
 
 const RPM_COLOR_MAP = {
   red: '#ff6b6b',
@@ -70,7 +74,8 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     equipment = [],
     deviceConfiguration,
     resolveDisplayZone,
-    pressureMatActivities = {}
+    pressureMatActivities = {},
+    punchingBallActivities = NO_PUNCHING_BALLS
   } = fitnessCtx || {};
 
   const cycleChallenge = fitnessCtx?.governanceState?.challenge || null;
@@ -227,7 +232,35 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       });
   }, [pressureMatActivities, equipment, fitnessCtx?.fitnessSessionInstance, timelineTicks]);
 
-  const hasItems = Boolean(hrItems.length || rpmItems.length || matItems.length);
+  // Punching balls: the same tile, shown from the first punch of the session
+  // to its end (a sleeping ball keeps its numbers), like the roster card.
+  const ballItems = useMemo(() => {
+    const session = fitnessCtx?.fitnessSessionInstance || null;
+    return Object.values(punchingBallActivities || {})
+      .filter(isPunchingBallShown)
+      .map((snapshot) => {
+        const equipmentEntry = (Array.isArray(equipment) ? equipment : [])
+          .find((entry) => String(entry?.id) === String(snapshot.equipmentId)) || null;
+        const assignedUserId = session?.getEquipmentUser?.(snapshot.equipmentId) || null;
+        const name = equipmentEntry?.name || snapshot.deviceName || 'Punching Ball';
+        const ppm = Number(snapshot.punchesPerMinute) || 0;
+        const punches = Number(snapshot.sessionPunches) || 0;
+        const peak = Number.isFinite(snapshot.peakForce) ? snapshot.peakForce : null;
+        return {
+          equipmentId: snapshot.equipmentId,
+          name,
+          avatarSrc: assignedUserId ? DaysideMediaPath(`/static/img/users/${assignedUserId}`) : null,
+          ppm,
+          punches,
+          peak,
+          isInactive: !snapshot.active,
+          ariaLabel: `${name}: ${ppm} punches per minute, ${punches} punches${peak == null ? '' : `, peak ${peak}`}`,
+        };
+      });
+  }, [punchingBallActivities, equipment, fitnessCtx?.fitnessSessionInstance]);
+
+  const equipmentTiles = matItems.length + ballItems.length;
+  const hasItems = Boolean(hrItems.length || rpmItems.length || equipmentTiles);
   useLayoutEffect(() => {
     const parent = overlayRef.current?.parentElement;
     if (!visible || !hasItems || !parent) return undefined;
@@ -245,7 +278,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     observer.observe(parent);
     return () => observer.disconnect();
   }, [visible, hasItems]);
-  const layout = fullscreenVitalsLayout({ ...parentSize, heartRates: hrItems.length, equipment: rpmItems.length + matItems.length });
+  const layout = fullscreenVitalsLayout({ ...parentSize, heartRates: hrItems.length, equipment: rpmItems.length + equipmentTiles });
 
   const handleToggleAnchor = useCallback((event) => {
     if (event) {
@@ -255,7 +288,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     setAnchor((prev) => (prev === 'right' ? 'left' : 'right'));
   }, []);
 
-  if (!visible || (!hrItems.length && !rpmItems.length && !matItems.length)) {
+  if (!visible || (!hrItems.length && !rpmItems.length && !equipmentTiles)) {
     return null;
   }
 
@@ -302,7 +335,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
           ))}
         </div>
       )}
-      {(rpmItems.length > 0 || matItems.length > 0) && <div className="fullscreen-vitals-group equipment-group">
+      {(rpmItems.length > 0 || equipmentTiles > 0) && <div className="fullscreen-vitals-group equipment-group">
       {rpmItems.length > 0 && (
         <div className={`fullscreen-vitals-group rpm-group count-${rpmItems.length}`}>
           {rpmItems.map((item) => (
@@ -324,8 +357,25 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
           ))}
         </div>
       )}
-      {matItems.length > 0 && (
-        <div className={`fullscreen-vitals-group mat-group count-${matItems.length}`}>
+      {equipmentTiles > 0 && (
+        <div className={`fullscreen-vitals-group mat-group count-${equipmentTiles}`}>
+          {ballItems.map((item) => (
+            <StepMatVitalsTile
+              key={`ball-${item.equipmentId}`}
+              className="punching-ball-tile"
+              name={item.name}
+              avatarSrc={item.avatarSrc}
+              stepsPerMinute={item.ppm}
+              sessionSteps={item.punches}
+              sessionStomps={item.peak}
+              isInactive={item.isInactive}
+              glyph={PunchingBallGlyph}
+              rateUnit="PPM"
+              totalLabel="punches"
+              secondaryLabel="peak"
+              ariaLabel={item.ariaLabel}
+            />
+          ))}
           {matItems.map((item) => (
             <StepMatVitalsTile
               key={`mat-${item.equipmentId}`}

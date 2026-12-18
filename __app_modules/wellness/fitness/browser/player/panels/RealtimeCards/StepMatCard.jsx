@@ -58,7 +58,11 @@ function WhoPrompt() {
   );
 }
 
-function UserPicker({ open, participants, currentUserId, onAssign, onClose, onRelease }) {
+/** The card's rider picker; shared by every pick-only equipment card (mat, ball). */
+export function UserPicker({
+  open, participants, currentUserId, onAssign, onClose, onRelease,
+  title = 'Who is stepping?', dialogLabel = 'Choose who is stepping', releaseLabel = 'Release mat',
+}) {
   const panelRef = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -78,10 +82,10 @@ function UserPicker({ open, participants, currentUserId, onAssign, onClose, onRe
   }, [open, onClose]);
   if (!open || typeof document === 'undefined') return null;
   return ReactDOM.createPortal(
-    <div className="cycle-swap-modal" role="dialog" aria-modal="true" aria-label="Choose who is stepping" onClick={onClose}>
+    <div className="cycle-swap-modal" role="dialog" aria-modal="true" aria-label={dialogLabel} onClick={onClose}>
       <div ref={panelRef} className="cycle-swap-modal__panel" onClick={(event) => event.stopPropagation()}>
         <div className="cycle-swap-modal__header">
-          <h2 className="cycle-swap-modal__title">Who is stepping?</h2>
+          <h2 className="cycle-swap-modal__title">{title}</h2>
           <button type="button" className="cycle-swap-modal__close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="cycle-swap-modal__body">
@@ -107,7 +111,7 @@ function UserPicker({ open, participants, currentUserId, onAssign, onClose, onRe
           </ul>
         </div>
         <div className="cycle-swap-modal__footer">
-          {onRelease ? <button type="button" className="cycle-swap-modal__cancel" onClick={() => { onRelease(); onClose(); }}>Release mat</button> : null}
+          {onRelease ? <button type="button" className="cycle-swap-modal__cancel" onClick={() => { onRelease(); onClose(); }}>{releaseLabel}</button> : null}
           {currentUserId ? <button type="button" className="cycle-swap-modal__cancel" onClick={() => { onAssign(null); onClose(); }}>Unassign</button> : null}
           <button type="button" className="cycle-swap-modal__cancel" onClick={onClose}>Cancel</button>
         </div>

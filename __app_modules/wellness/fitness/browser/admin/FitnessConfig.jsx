@@ -145,6 +145,7 @@ const EQUIPMENT_TYPE_OPTIONS = [
   { value: 'stationary_bike', label: 'Stationary Bike' },
   { value: 'jumprope', label: 'Jump Rope' },
   { value: 'punching_bag', label: 'Punching Bag' },
+  { value: 'punching_ball', label: 'Punching Ball' },
   { value: 'step_platform', label: 'Step Platform' },
   { value: 'pull_up_bar', label: 'Pull-up Bar' },
   { value: 'ab_roller', label: 'Ab Roller' },

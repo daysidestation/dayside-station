@@ -17,6 +17,7 @@ import { toLiveSeries } from "./liveSeriesKeys.js";
 import { DeviceEventRouter } from "./DeviceEventRouter.js";
 import { VibrationActivityTracker } from "./VibrationActivityTracker.js";
 import { PressureMatActivityTracker, PRESSURE_MAT_STARTUP_WINDOW_MS, isPressureMatEntry } from "./PressureMatActivityTracker.js";
+import { PunchingBallActivityTracker, isPunchingBallEntry } from "./PunchingBallActivityTracker.js";
 import { EndedDeviceHold } from "./EndedDeviceHold.js";
 import { findUnclosedMedia } from "./closeOpenMedia.js";
 import { findOpenChallenges } from "./closeOpenChallenges.js";
@@ -229,6 +230,10 @@ export class FitnessSession {
     this._vibrationTrackers = new Map(); // equipmentId -> VibrationActivityTracker
     this._pressureMatTrackers = new Map(); // equipmentId -> PressureMatActivityTracker
     this._pressureMatEquipmentByHardwareId = new Map(); // relay mat id -> equipment id
+    this._punchingBallTrackers = new Map(); // equipmentId -> PunchingBallActivityTracker
+    // Bumped on every ball payload: the render gate reads it (a ball is not a
+    // DeviceManager device, so device fields cannot carry its changes).
+    this.punchingBallRevision = 0;
     this._sessionMetadata = {};
     this._equipmentRider = new Map(); // equipmentId -> userId (current claimed rider; null/absent = unclaimed)
     // equipmentId -> { userId, sessionId } for a rider picked on an equipment
@@ -299,6 +304,7 @@ export class FitnessSession {
     // Device Event Router - central dispatcher for device data payloads
     this._deviceRouter = new DeviceEventRouter();
     this._deviceRouter.setDeviceManager(this.deviceManager);
+    this._deviceRouter.register('ble_punching_ball', (payload) => this.ingestPunchingBall(payload));
     this._deviceRouter.register('rider_select', (payload) => {
       // Physical rider selectors belong to bikes. A step mat's rider is only
       // ever the card picker's (getEquipmentRider ignores anything else).
@@ -661,7 +667,11 @@ export class FitnessSession {
 
     // Route through DeviceEventRouter for all device types
     const result = this._deviceRouter.route(payload);
-    
+
+    // A punching ball is session-tracked equipment, like a step mat: its
+    // handler returns the tracker snapshot, never a DeviceManager device.
+    if (result.handlerName === 'ble_punching_ball') return result.device;
+
     if (result.handled && result.device) {
       this.recordDeviceActivity(result.device, { rawPayload: payload });
       return result.device;
@@ -1568,6 +1578,82 @@ export class FitnessSession {
     return snapshots;
   }
 
+  /**
+   * One `ble_punching_ball` payload (a punch, a rejected or repeated frame, or
+   * a link event). Keyed by the equipment id the satellite sends.
+   */
+  ingestPunchingBall(payload, { timestamp = Date.now() } = {}) {
+    const equipmentId = String(payload?.equipmentId ?? payload?.deviceId ?? '');
+    if (!equipmentId || !payload?.data) return null;
+    let tracker = this._punchingBallTrackers.get(equipmentId);
+    if (!tracker) {
+      tracker = new PunchingBallActivityTracker(equipmentId);
+      this._punchingBallTrackers.set(equipmentId, tracker);
+      this._timelineRecorder?.setPunchingBallTrackers?.(this._punchingBallTrackers);
+      const configured = this.getEquipmentCatalog().some((e) => String(e?.id) === equipmentId && isPunchingBallEntry(e));
+      getLogger().info('fitness.punching_ball.tracker_created', { equipmentId, configured });
+    }
+    const before = tracker.snapshot(timestamp);
+    const event = payload.data.event;
+    const snapshot = tracker.ingest({ ...payload.data, bootId: payload.bootId ?? null }, {
+      timestamp,
+      deviceName: payload.deviceName || null,
+      assignedUserId: event === 'punch' ? this.getEquipmentRider(equipmentId) : null,
+    });
+    this.punchingBallRevision += 1;
+    if (event === 'punch' && snapshot.sessionPunches > before.sessionPunches) {
+      this.lastActivityTime = timestamp;
+      if (!before.seenThisSession) {
+        if (this.sessionId) this.logEvent('activity_engaged', { type: 'punching_ball', equipmentId });
+        getLogger().info('fitness.punching_ball.first_punch', {
+          equipmentId, sessionId: this.sessionId, force: snapshot.lastForce,
+          riderId: this.getEquipmentRider(equipmentId),
+        });
+      }
+    } else if (event !== 'punch' && event !== 'duplicate') {
+      const p = payload.data.punch || {};
+      // Disconnects are routine (the ball sleeps a second or three after the
+      // last punch): info, and the card stays with its last numbers.
+      getLogger()[event === 'reject' ? 'warn' : 'info']('fitness.punching_ball.link', {
+        equipmentId, event, sessionId: this.sessionId, state: snapshot.linkState,
+        punches: snapshot.sessionPunches,
+        reason: payload.data.reason ?? p.reason ?? null, reconnect: payload.data.reconnect ?? null,
+        rssi: payload.data.rssi ?? null, manufacturerData: payload.data.manufacturerData ?? null,
+        rawHex: event === 'reject' ? (p.rawHex ?? null) : undefined,
+      });
+    }
+    return snapshot;
+  }
+
+  getPunchingBallTracker(equipmentId) {
+    return this._punchingBallTrackers?.get(String(equipmentId)) || null;
+  }
+
+  getPunchingBallSnapshots(timestamp = Date.now()) {
+    const snapshots = {};
+    this._punchingBallTrackers?.forEach((tracker, equipmentId) => {
+      snapshots[equipmentId] = tracker.snapshot(timestamp);
+    });
+    return snapshots;
+  }
+
+  _restorePunchingBalls(sessionData) {
+    const saved = sessionData?.metadata?.punching_balls;
+    if (saved?.version !== 1 || !Array.isArray(saved.balls)) return;
+    saved.balls.forEach((record) => {
+      if (!record?.equipmentId) return;
+      const equipmentId = String(record.equipmentId);
+      let tracker = this._punchingBallTrackers.get(equipmentId);
+      if (!tracker) {
+        tracker = new PunchingBallActivityTracker(equipmentId);
+        this._punchingBallTrackers.set(equipmentId, tracker);
+      }
+      tracker.restore(record);
+      getLogger().info('fitness.punching_ball.restored', { equipmentId, sessionId: this.sessionId, punches: tracker.sessionPunches });
+    });
+    this._timelineRecorder?.setPunchingBallTrackers?.(this._punchingBallTrackers);
+  }
+
   disengagePressureMat(equipmentId, { reason = 'manual' } = {}) {
     const tracker = this.getPressureMatTracker(equipmentId);
     if (!tracker || !tracker.disengage()) return false;
@@ -1616,13 +1702,21 @@ export class FitnessSession {
   getEquipmentRider(equipmentId) {
     const eid = String(equipmentId);
     const rider = this._equipmentRider?.get(eid) || null;
-    if (!rider || !this._isPressureMatEquipment(eid)) return rider;
+    if (!rider || !this._isPickOnlyEquipment(eid)) return rider;
     return this._isCurrentRiderPick(eid, rider) ? rider : null;
   }
 
   _isCurrentRiderPick(equipmentId, userId) {
     const pick = this._riderPicks?.get(String(equipmentId));
     return Boolean(pick && this.sessionId && pick.sessionId === this.sessionId && pick.userId === String(userId));
+  }
+
+  /** Equipment that cannot sense who uses it: a rider counts only with an in-session card pick. */
+  _isPickOnlyEquipment(equipmentId) {
+    if (this._isPressureMatEquipment(equipmentId)) return true;
+    const eid = String(equipmentId);
+    if (this._punchingBallTrackers?.has(eid)) return true;
+    return this.getEquipmentCatalog().some((entry) => String(entry?.id) === eid && isPunchingBallEntry(entry));
   }
 
   _isPressureMatEquipment(equipmentId) {
@@ -1653,6 +1747,12 @@ export class FitnessSession {
     const result = this.setEquipmentRider(eid, userId);
     if (userId) this._riderPicks.set(eid, { userId: String(userId), sessionId: this.sessionId });
     else this._riderPicks.delete(eid);
+    if (this._punchingBallTrackers?.has(eid) || this.getEquipmentCatalog().some((e) => String(e?.id) === eid && isPunchingBallEntry(e))) {
+      getLogger().info('fitness.punching_ball.rider', {
+        action: userId ? 'picked' : 'cleared', source: 'card', equipmentId: eid,
+        userId: userId ? String(userId) : null, sessionId: this.sessionId,
+      });
+    }
     if (isMat) {
       getLogger().info('fitness.stepmat.rider', {
         action: userId ? 'picked' : 'cleared', source: 'card', equipmentId: eid,
@@ -2164,6 +2264,7 @@ export class FitnessSession {
     }
     this._timelineRecorder?.setTimeline(this.timeline);
     this._restorePressureMats(sessionData);
+    this._restorePunchingBalls(sessionData);
 
     // Restore treasureBox
     if (sessionData.treasureBox) {
@@ -2540,6 +2641,8 @@ export class FitnessSession {
     });
     this._lastStartupHeartRateAt = null;
     this._timelineRecorder.setPressureMatTrackers?.(this._pressureMatTrackers);
+    this._punchingBallTrackers.forEach((tracker) => tracker.beginSession(nowDate.getTime()));
+    this._timelineRecorder.setPunchingBallTrackers?.(this._punchingBallTrackers);
 
     this._participantRoster.reset();
     this._participantRoster.configure({
@@ -3421,6 +3524,7 @@ export class FitnessSession {
     this._userZoneProfilesCache = null;
     this._vibrationTrackers.forEach(t => t.reset());
     this._pressureMatTrackers.forEach(t => t.reset());
+    this._punchingBallTrackers.forEach(t => t.reset());
     this._sessionMetadata = {};
     // A step-mat pick belongs to the session that made it.
     this._riderPicks?.forEach((pick, equipmentId) => {
@@ -3488,6 +3592,9 @@ export class FitnessSession {
     this._pressureMatTrackers = null;
     this._pressureMatEquipmentByHardwareId.clear();
     this._pressureMatEquipmentByHardwareId = null;
+
+    this._punchingBallTrackers.clear();
+    this._punchingBallTrackers = null;
 
     // Clear rider claims
     this._equipmentRider?.clear();
@@ -4114,6 +4221,9 @@ export class FitnessSession {
                 return { ...tracker.checkpoint(), assignedUserId,
                   riderPickedInSession: assignedUserId ? this.sessionId : null };
               }) },
+            punching_balls: { version: 1, balls: [...this._punchingBallTrackers.values()]
+              .filter(tracker => tracker.sessionPunches > 0 || tracker.linkEvents.length > 0)
+              .map(tracker => tracker.checkpoint()) },
             zone_trust: this._zoneTrustSnapshot(),
           },
           voiceMemos: this.voiceMemoManager.summary,

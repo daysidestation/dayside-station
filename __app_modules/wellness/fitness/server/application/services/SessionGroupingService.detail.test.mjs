@@ -78,6 +78,22 @@ describe('SessionGroupingService.getGroupDetail', () => {
     // instantaneous untouched
     expect(detail.timeline.series['user_3:heart_rate']).toEqual([100, 100, 100, 120, 120]);
   });
+
+  it('treats a punching ball\'s punch total as cumulative, its rate as instantaneous', async () => {
+    const svcSessions = {
+      resolveHouseholdId: () => 'household',
+      listSessionsByDate: async () => [ { ...s1 }, { ...s2 } ],
+      getSession: async (id) => ({
+        timeline: id === s1.sessionId
+          ? { series: { 'device:ball:punches_total': [2, 9, 12], 'device:ball:punches_per_minute': [12, 42, 18] }, events: [], tick_count: 3, interval_seconds: 5 }
+          : { series: { 'device:ball:punches_total': [4, 7], 'device:ball:punches_per_minute': [24, 18] }, events: [], tick_count: 2, interval_seconds: 5 },
+      }),
+    };
+    const svc = new SessionGroupingService({ activityRegistry: registry, sessionService: svcSessions });
+    const detail = await svc.getGroupDetail('group:20260605162200', 'household');
+    expect(detail.timeline.series['device:ball:punches_total']).toEqual([2, 9, 12, 16, 19]);
+    expect(detail.timeline.series['device:ball:punches_per_minute']).toEqual([12, 42, 18, 24, 18]);
+  });
 });
 
 describe('SessionGroupingService.enrichSession (standalone session detail)', () => {

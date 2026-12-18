@@ -198,6 +198,39 @@ test('the generated monitor script is valid Python and never writes to the ball'
   const m = new BLEManager(() => {});
   const script = m.generateMonitorScript({ address: 'AA:BB:CC:00:00:09', characteristic: PunchingBallDecoder.CHARACTERISTIC, type: 'punching_ball' });
   assert.ok(!/write_gatt_char/.test(script));
-  assert.match(script, /return_adv/);
+  assert.match(script, /find_device_by_filter/);
+  assert.match(script, /"status": "connecting", "attempt": attempt/);
+  assert.match(script, /BACKOFF_MAX_S = 30/);
   execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script });
+});
+
+// Second live capture: the ball restarted its count (76 -> 16) after sleeping.
+const RESTART = [
+  'fe 01 05 af 01 8a 64 10 5d 5a 5a',
+  'fe 01 05 af 01 25 64 11 f9 5a 5a',
+  'fe 01 05 af 01 25 64 12 fa 5a 5a',
+  'fe 01 05 af 01 29 64 13 ff 5a 5a',
+  'fe 01 05 af 01 94 64 14 6b 5a 5a',
+  'fe 01 05 af 01 5a 64 15 32 5a 5a',
+  'fe 01 05 af 01 81 64 16 5a 5a 5a',
+].map(hex);
+
+test('real restart capture: 76 -> 16 is a counter reset, then a steady run', () => {
+  const dec = new PunchingBallDecoder();
+  dec.processPacket(frame(500, 76), meta(0));
+  const results = RESTART.map((f, i) => dec.processPacket(f, meta(10_000 + i * 700)));
+  assert.equal(results[0].counterReset, true);
+  assert.equal(results[0].previousCounter, 76);
+  assert.deepEqual(results.map((r) => r.kind), Array(7).fill('punch'));
+  assert.deepEqual(results.slice(1).map((r) => r.unseen), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(results.map((r) => r.hitCounter), [16, 17, 18, 19, 20, 21, 22]);
+  assert.deepEqual(results.map((r) => r.force), [394, 293, 293, 297, 404, 346, 385]);
+  assert.equal(dec.stats.counterResets, 1);
+});
+
+test('a checksum equal to the end marker (0x5a) parses by fixed length', () => {
+  const d = decodePunchFrame(RESTART[6]);
+  assert.equal(d.checksum, 0x5a);
+  assert.equal(d.valid, true);
+  assert.equal(d.force, 385);
 });

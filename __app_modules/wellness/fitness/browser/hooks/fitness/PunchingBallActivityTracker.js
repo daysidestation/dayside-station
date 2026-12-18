@@ -31,6 +31,13 @@ const SEEN_KEYS = 512;
 
 export const isPunchingBallEntry = (entry) => entry?.type === PUNCHING_BALL_TYPE;
 
+/**
+ * Cards (roster panel, fullscreen vitals) show a ball from its first punch of
+ * the session until the session ends. It sleeps between rounds; the card stays
+ * calm with its last numbers rather than leaving and returning.
+ */
+export const isPunchingBallShown = (snapshot) => Boolean(snapshot?.seenThisSession);
+
 const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 export class PunchingBallActivityTracker {
@@ -67,6 +74,8 @@ export class PunchingBallActivityTracker {
     this.duplicates = 0;
     this.rejects = [];
     this.linkEvents = [];
+    this.users = {};            // userId -> { punches, forceSum, peakForce } (card pick)
+    this._tickPeak = null;
     this._seen = [];
     this._seenSet = new Set();
   }
@@ -97,7 +106,7 @@ export class PunchingBallActivityTracker {
   }
 
   /** One payload `data` (plus the envelope's bootId, if any). Returns the new snapshot. */
-  ingest(data, { timestamp = Date.now(), deviceName = null } = {}) {
+  ingest(data, { timestamp = Date.now(), deviceName = null, assignedUserId = null } = {}) {
     if (!data || typeof data !== 'object') return this.snapshot(timestamp);
     if (deviceName) this.deviceName = deviceName;
     this.lastSeenAt = timestamp;
@@ -114,6 +123,15 @@ export class PunchingBallActivityTracker {
         this.forceSum += force;
         this.peakForce = this.peakForce == null ? force : Math.max(this.peakForce, force);
         this.lastForce = force;
+        this._tickPeak = this._tickPeak == null ? force : Math.max(this._tickPeak, force);
+      }
+      if (assignedUserId) {
+        const u = this.users[assignedUserId] || (this.users[assignedUserId] = { punches: 0, forceSum: 0, peakForce: null });
+        u.punches += 1;
+        if (force != null) {
+          u.forceSum += force;
+          u.peakForce = u.peakForce == null ? force : Math.max(u.peakForce, force);
+        }
       }
       if (num(p.batteryRaw) != null) this.batteryRaw = num(p.batteryRaw);
       this.battery = num(p.battery);
@@ -181,6 +199,20 @@ export class PunchingBallActivityTracker {
     return this.snapshot(timestamp);
   }
 
+  /** The strongest punch since the last call (one timeline tick), or null. */
+  consumeTickPeak() {
+    const peak = this._tickPeak;
+    this._tickPeak = null;
+    return peak;
+  }
+
+  _usersView() {
+    return Object.fromEntries(Object.entries(this.users).map(([id, u]) => [id, {
+      punches: u.punches, peakForce: u.peakForce,
+      avgForce: u.punches > 0 && u.peakForce != null ? Math.round(u.forceSum / u.punches) : null,
+    }]));
+  }
+
   _trimRate(now) {
     const cutoff = now - this.rateWindowMs;
     while (this.recentAt.length && this.recentAt[0] < cutoff) this.recentAt.shift();
@@ -220,6 +252,7 @@ export class PunchingBallActivityTracker {
       duplicates: this.duplicates,
       rssi: this.advertisement?.rssi ?? null,
       manufacturerData: this.advertisement?.manufacturerData ?? null,
+      users: this._usersView(),
     };
   }
 
@@ -237,6 +270,7 @@ export class PunchingBallActivityTracker {
         rejectedFrames: snap.rejectedFrames, duplicates: snap.duplicates,
         comboCount: snap.comboCount, longestCombo: snap.longestCombo,
       },
+      users: Object.fromEntries(Object.entries(this.users).map(([id, u]) => [id, { ...u }])),
       combos: snap.combos,
       lastPunchAt: this.lastPunchAt,
       advertisement: this.advertisement,
@@ -261,6 +295,9 @@ export class PunchingBallActivityTracker {
     this.counterResets = num(t.counterResets) || 0;
     this.rejectedFrames = num(t.rejectedFrames) || 0;
     this.duplicates = num(t.duplicates) || 0;
+    this.users = Object.fromEntries(Object.entries(record.users || {}).map(([id, u]) => [id, {
+      punches: num(u?.punches) || 0, forceSum: num(u?.forceSum) || 0, peakForce: num(u?.peakForce),
+    }]));
     this.combos = Array.isArray(record.combos) ? record.combos.filter((n) => Number.isFinite(n)) : [];
     this.runLength = 0;
     this.lastPunchAt = num(record.lastPunchAt);

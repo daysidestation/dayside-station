@@ -202,8 +202,11 @@ export class DeviceEventRouter {
         return 'ble_jumprope';
       }
       
-      // Future: other BLE device types
-      // if (payload.type === 'ble_rower') return 'ble_rower';
+      // BLE punching ball: per-punch and link events. The session registers the
+      // handler (its tracker lives with the session record, like a step mat's).
+      if (payload.type === 'ble_punching_ball' && payload.deviceId && payload.data) {
+        return 'ble_punching_ball';
+      }
     }
     
     return null;

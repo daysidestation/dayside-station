@@ -18,6 +18,11 @@ import "./StepMatVitalsTile.scss";
  * The face shows `avatarSrc` (the rider who claimed the mat, or a declared
  * equipment photo). With no source, or when the image fails, it draws the
  * step-mat glyph — never the generic equipment picture.
+ *
+ * Other pick-only equipment uses the same tile with its own words and glyph:
+ * the punching ball passes `glyph`, `rateUnit="PPM"`, `totalLabel="punches"`,
+ * `secondaryLabel="peak"` (rate = punches/min, total = punches, secondary =
+ * peak force).
  */
 const StepMatVitalsTile = ({
   name,
@@ -27,6 +32,11 @@ const StepMatVitalsTile = ({
   sessionStomps = null,
   isInactive = false,
   className = '',
+  glyph: Glyph = StepMatGlyph,
+  rateUnit = 'SPM',
+  totalLabel = 'steps',
+  secondaryLabel = 'stomps',
+  ariaLabel = null,
 }) => {
   const rate = Number.isFinite(stepsPerMinute) ? Math.round(stepsPerMinute) : 0;
   const steps = Number.isFinite(sessionSteps) ? sessionSteps : 0;
@@ -35,9 +45,9 @@ const StepMatVitalsTile = ({
   useEffect(() => { setImageFailed(false); }, [avatarSrc]);
   const showImage = Boolean(avatarSrc) && !imageFailed;
 
-  const label = stomps === null
+  const label = ariaLabel || (stomps === null
     ? `${name}: ${rate} steps per minute, ${steps} steps`
-    : `${name}: ${rate} steps per minute, ${steps} steps, ${stomps} stomps`;
+    : `${name}: ${rate} steps per minute, ${steps} steps, ${stomps} stomps`);
 
   return (
     <div
@@ -54,22 +64,22 @@ const StepMatVitalsTile = ({
             onError={() => setImageFailed(true)}
           />
         ) : (
-          <StepMatGlyph className="step-mat-tile__glyph" />
+          <Glyph className="step-mat-tile__glyph" />
         )}
         <div className="step-mat-tile__rate">
           <span className="step-mat-tile__rate-value">{rate}</span>
-          <span className="step-mat-tile__rate-unit">SPM</span>
+          <span className="step-mat-tile__rate-unit">{rateUnit}</span>
         </div>
       </div>
       <div className="step-mat-tile__totals">
         <span className="step-mat-tile__stat">
           <strong>{steps}</strong>
-          <em>steps</em>
+          <em>{totalLabel}</em>
         </span>
         {stomps === null ? null : (
           <span className="step-mat-tile__stat">
             <strong>{stomps}</strong>
-            <em>stomps</em>
+            <em>{secondaryLabel}</em>
           </span>
         )}
       </div>
@@ -85,6 +95,11 @@ StepMatVitalsTile.propTypes = {
   sessionStomps: PropTypes.number,
   isInactive: PropTypes.bool,
   className: PropTypes.string,
+  glyph: PropTypes.elementType,
+  rateUnit: PropTypes.string,
+  totalLabel: PropTypes.string,
+  secondaryLabel: PropTypes.string,
+  ariaLabel: PropTypes.string,
 };
 
 export default StepMatVitalsTile;

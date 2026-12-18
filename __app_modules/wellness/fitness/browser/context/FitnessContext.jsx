@@ -3092,6 +3092,13 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     [session, version]
   );
 
+  // Same identity rule as pressureMatActivities: one object per version.
+  const punchingBallActivities = React.useMemo(
+    () => session?.getPunchingBallSnapshots?.() || {},
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, version]
+  );
+
   // TreasureBox instance and helpers for chart live edge and responsive UI
   const treasureBoxInstance = session?.treasureBox || null;
   const getTreasureBoxLiveSnapshot = React.useCallback(() => {
@@ -3131,6 +3138,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     vibrationState: vibrationStateRef.current,
     pressureMatState: pressureMatStateRef.current,
     pressureMatActivities,
+    punchingBallActivities,
     // Bluetooth (useFitnessBluetooth). btInventory also feeds EmulatorToasts.
     btInventory,
     fitnessDevices,

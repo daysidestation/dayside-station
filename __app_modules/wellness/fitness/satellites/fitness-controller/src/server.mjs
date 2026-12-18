@@ -218,7 +218,7 @@ function logToStore(level, event, data) {
 
 // Initialize managers with broadcast callback
 const antManager = new ANTPlusManager(broadcastFitnessData, { logEvent: logToStore });
-const bleManager = new BLEManager(broadcastFitnessData);
+const bleManager = new BLEManager(broadcastFitnessData, { logEvent: logToStore });
 
 async function handleWebSocketMessage(data) {
       let message;

@@ -8,6 +8,8 @@ import { DaysideMediaPath } from '@/lib/api.mjs';
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
 import { VibrationCard } from "./RealtimeCards/VibrationCard.jsx";
 import { StepMatCard } from "./RealtimeCards/StepMatCard.jsx";
+import { PunchingBallCard } from "./RealtimeCards/PunchingBallCard.jsx";
+import { isPunchingBallShown } from "../../hooks/fitness/PunchingBallActivityTracker.js";
 import { isStepMatInUse, STEP_MAT_CARD_IDLE_MS } from "../../hooks/fitness/PressureMatActivityTracker.js";
 import { useZoneProfiles } from "../../hooks/useZoneProfiles.js";
 import { cssColorForStrap, hashColorForDevice, strapLabel } from "../../lib/strapColors.js";
@@ -116,6 +118,9 @@ const CONFIG = {
 const UI_LABELS = CONFIG.uiLabels;
 
 // Vibration device types that should render VibrationCard instead of the generic inline card
+// Stable empty default: a fresh {} per render would re-run every effect that lists it.
+const NO_PUNCHING_BALLS = Object.freeze({});
+
 const VIBRATION_DEVICE_TYPES = new Set(['vibration', 'punching_bag', 'step_platform', 'pull_up_bar']);
 
 // Zone config names its colours ('green'), and the CSS keyword is not the
@@ -155,6 +160,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     deviceOwnership,
     getDisplayName, // Phase 4 SSOT: Use this instead of hrDisplayNameMap
     pressureMatActivities = {},
+    punchingBallActivities = NO_PUNCHING_BALLS,
     assignEquipmentUser,
     disengagePressureMat,
     getParticipantTimelineSeries,
@@ -570,6 +576,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   // The sidebar's own clock (the 5s timeline tick) re-judges step-mat idleness.
   const stepMatClockTick = Number(timelineTimebase?.tickCount) || 0;
   const stepMatShownRef = React.useRef(new Set());
+  const punchingBallShownRef = React.useRef(new Set());
   useEffect(() => {
     // Phase 1 SSOT: Use activeHeartRateParticipants directly from context
     // No more inline roster-to-device derivation - that logic now lives in FitnessContext
@@ -641,11 +648,31 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
           .find((entry) => String(entry?.id) === String(snapshot.equipmentId));
         combined.push({ type: 'pressure-mat-activity', snapshot, equipment: equipmentEntry || { id: snapshot.equipmentId, name: 'Step Mat' } });
       });
+    // A punching ball shows from its first punch of the session and stays: it
+    // sleeps between rounds (drops its link), and its last numbers must stay
+    // on screen rather than the card coming and going.
+    const shownBalls = new Set();
+    Object.values(punchingBallActivities)
+      .filter((snapshot) => snapshot?.equipmentId && isPunchingBallShown(snapshot))
+      .forEach((snapshot) => {
+        shownBalls.add(String(snapshot.equipmentId));
+        const equipmentEntry = (Array.isArray(equipment) ? equipment : [])
+          .find((entry) => String(entry?.id) === String(snapshot.equipmentId));
+        combined.push({ type: 'punching-ball-activity', snapshot, equipment: equipmentEntry || { id: snapshot.equipmentId, name: snapshot.deviceName || 'Punching Ball' } });
+      });
+    const ballLogger = getLogger().child({ component: 'fitness-users' });
+    shownBalls.forEach((id) => {
+      if (!punchingBallShownRef.current.has(id)) ballLogger.info('fitness.punching_ball.card', { equipmentId: id, state: 'shown' });
+    });
+    punchingBallShownRef.current.forEach((id) => {
+      if (!shownBalls.has(id)) ballLogger.info('fitness.punching_ball.card', { equipmentId: id, state: 'hidden' });
+    });
+    punchingBallShownRef.current = shownBalls;
     combined.push(...otherDevices);
     setSortedDevices(combined);
     // resolveCanonicalUserName dropped from deps with the HR
     // comparator that used them. equipmentMap was already unused here.
-  }, [equipmentMap, equipment, activeHeartRateParticipants, contextRpmDevices, contextEquipmentDevices, pressureMatActivities, stepMatClockTick]);
+  }, [equipmentMap, equipment, activeHeartRateParticipants, contextRpmDevices, contextEquipmentDevices, pressureMatActivities, punchingBallActivities, stepMatClockTick]);
 
   // Card size by fit (riderListDensity.js). Re-picked when anything that moves
   // the list's height changes: the roster, the zone headers, the cards still in
@@ -777,7 +804,28 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
       </div>
     );
     };
-  const isPinnedEntry = (device) => device.type === 'rpm-group' || device.type === 'pressure-mat-activity';
+  const renderPunchingBall = (device) => {
+    const equipmentId = device.snapshot.equipmentId;
+    const assignedUserId = fitnessContext.fitnessSessionInstance?.getEquipmentUser?.(equipmentId) || null;
+    return (
+      <div key={`punching-ball-${equipmentId}`} className="step-mat-list-item">
+        <PunchingBallCard
+          equipment={device.equipment}
+          snapshot={device.snapshot}
+          participants={activeHeartRateParticipants || []}
+          assignedUserId={assignedUserId}
+          onAssign={(userId) => assignEquipmentUser?.(equipmentId, userId)}
+        />
+      </div>
+    );
+  };
+  const renderPinned = (device) => {
+    if (device.type === 'rpm-group') return renderRpmGroup(device);
+    if (device.type === 'punching-ball-activity') return renderPunchingBall(device);
+    return renderStepMat(device);
+  };
+  const isPinnedEntry = (device) => device.type === 'rpm-group' || device.type === 'pressure-mat-activity'
+    || device.type === 'punching-ball-activity';
   const listDevices = sortedDevices.filter((device) => !isPinnedEntry(device));
   const pinnedDevices = sortedDevices.filter(isPinnedEntry);
 
@@ -1161,7 +1209,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
       </div>
       {pinnedDevices.length > 0 && (
         <div className="fitness-devices-pinned">
-          {pinnedDevices.map((device) => (device.type === 'rpm-group' ? renderRpmGroup(device) : renderStepMat(device)))}
+          {pinnedDevices.map(renderPinned)}
         </div>
       )}
       {trustRiderId && <ZoneTrustDialog riderId={trustRiderId} onClose={closeTrustDialog} />}

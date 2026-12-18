@@ -9,6 +9,7 @@ import { PersonCard } from "./PersonCard.jsx";
 import { RpmDeviceCard } from "./RpmDeviceCard.jsx";
 import { VibrationCard } from "./VibrationCard.jsx";
 import { StepMatCard } from "./StepMatCard.jsx";
+import { PunchingBallCard } from "./PunchingBallCard.jsx";
 import { BaseRealtimeCard, StatsRow } from "./BaseRealtimeCard.jsx";
 import RpmDeviceAvatar from "./RpmDeviceAvatar.jsx";
 import VibrationActivityAvatar from "./VibrationActivityAvatar.jsx";
@@ -34,6 +35,9 @@ const CARD_REGISTRY = {
   pull_up_bar: VibrationCard,
   pressure_mat: StepMatCard,
   step_mat: StepMatCard,
+
+  // Equipment - punch-counting (BLE punching ball)
+  punching_ball: PunchingBallCard,
 };
 
 /**
@@ -81,6 +85,7 @@ export {
   getRpmZoneColor,
   VibrationCard,
   StepMatCard,
+  PunchingBallCard,
   BaseRealtimeCard,
   StatsRow
 };
@@ -96,6 +101,7 @@ export default {
   VibrationActivityAvatar,
   VibrationCard,
   StepMatCard,
+  PunchingBallCard,
   BaseRealtimeCard,
   StatsRow
 };
