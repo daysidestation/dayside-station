@@ -15,10 +15,10 @@ Code: the streak engine, anti-cheat and record codec in `__app_modules/wellness/
 - **School-day gate.** As the Skyline games: capability `fitness.reflex-ball` on the `school.day-complete` gate, fail-closed. A player whose school day is not done sees **Locked** (the reason) on Ready and Run over; punches do nothing. A **guest** has no identity, so is locked the same way. A grown-up's fingerprint (**Admin unlock**) unlocks for that player (or guest) until the player changes. If the gate closes mid-run the run ends as `stopped` (detail `locked`). Off-kiosk dev hosts (`localhost`) skip the gate.
 - **Start.** On Ready, the first punch at or above `force_floor` starts a run. Punches on the picker do nothing.
 - **Continue.** A run continues while each punch lands within `streak_window_ms` of the previous one. A punch under `force_floor` is not a punch: it neither extends nor ends the run.
-- **Missed frames.** When the ball's hit counter skips 1 to `max_missed_frames` punches and the time fits (gap ≤ window × (missed + 1)), the missed punches count toward the streak and are recorded as inferred. A larger skip ends the run as **interrupted**, not a fumble.
+- **Missed frames and link drops.** The ball drops its Bluetooth link every 7-16 s even mid-combo, and the radio loses the frames around a drop (2026-12-18: up to 4 at a time). Its hit counter is the truth: when it skips 1 to `max_missed_frames` punches and the time fits (gap ≤ window × (missed + 1)), the missed punches count toward the streak and are recorded as inferred. A link drop or reconnect decides nothing on its own; the screen's clock waits up to `resume_wait_ms` after the last punch for the next frame (showing "Waiting for the ball to catch up" once the window has passed). A larger skip ends the run as **interrupted**.
 - **End.**
-  - `fumble`: the window passed with no punch (the screen's clock allows `tick_grace_ms` of relay jitter). The run's end time is the last punch + window. The gap is checked **first**: a disconnect, reconnect or counter reset that arrives after the window had already passed is a fumble at last punch + window, not an interruption.
-  - `interrupted`: the ball disconnected mid-run, reconnected, reset its counter, or skipped too many frames, while the window was still open. The card says it is not held against the player; the run is still saved with its streak.
+  - `fumble`: no frame came that could extend the run: a punch arrived past window × (missed + 1), or the screen's clock passed `runHorizonMs` (the window, or up to `resume_wait_ms` while the ball may be reconnecting, never past window × (`max_missed_frames` + 1)) plus `tick_grace_ms`. The run's end time is the last punch + window. The gap is checked **first**: a counter reset that arrives too late is a fumble.
+  - `interrupted`: the ball reset its counter (restarted) or skipped more than `max_missed_frames`, while the gap still fit. The card says it is not held against the player; the run is still saved with its streak. (Before 2026-12-18 any disconnect or reconnect ended the run here too.)
   - `stopped`: the player pressed End run, left the game, or the Fitness session ended.
 - **Run over.** The card shows streak, best, peak force and average gap, the reason it ended, and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a run ends is ignored (it is the end of the last swing); after that a punch starts the next run straight away.
 - **Guest.** Guest runs show on screen and keep a guest best for as long as the game is open. They are never saved, never on the board, never in history.
@@ -34,9 +34,10 @@ Under the `reflex_ball` key of the Fitness config. Every key is optional; a miss
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `equipment_id` | `null` | The equipment id of the ball. When null, the first `punching_ball` equipment entry is used. |
-| `streak_window_ms` | `1000` | The most time allowed between two punches. |
+| `streak_window_ms` | `2000` | The most time allowed between two punches. Measured 2026-12-18: an adult's steady combo ran 270-2117 ms apart (was `1000`). |
 | `force_floor` | `280` | The least raw force that counts as a punch. |
-| `max_missed_frames` | `2` | The largest counter skip that still counts (when the time fits). |
+| `max_missed_frames` | `5` | The largest counter skip that still counts (when the time fits) (was `2`). |
+| `resume_wait_ms` | `6000` | How long the screen waits after the last punch for the ball to come back before calling the run over. |
 | `tick_grace_ms` | `250` | Slack for relay delay before the screen's clock calls a fumble. |
 | `summary_ms` | `6000` | How long the run-over card stays before Ready. |
 | `board_size` | `5` | Rows in today's top runs. |

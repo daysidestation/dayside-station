@@ -139,6 +139,7 @@ export function PlayScreen({ phase, player, avatarSrc, run, gapShare, windowMs, 
           testId="reflex-ball-force" label="Last punch" tone="force" share={lastForce ? lastForce / forceScale : 0}
           valueText={lastForce ?? '—'}
         />
+        {playing && gapShare <= 0 && <p className="reflex-ball__ball" data-testid="reflex-ball-waiting">Waiting for the ball to catch up…</p>}
         {!playing && <p className="reflex-ball__ball" data-testid="reflex-ball-link" data-link={ball}>{ball === 'connected' ? 'Ball ready.' : 'Ball asleep: punch to wake it.'}</p>}
       </section>
       <Board player={player} board={board} guestBest={guestBest} nameOf={nameOf} />
