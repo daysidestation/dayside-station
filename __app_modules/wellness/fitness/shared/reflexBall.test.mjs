@@ -2,9 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   REFLEX_BALL_DEFAULTS, resolveReflexBallConfig, idleState, applyPunch, applyTick, applyLink, stopRun,
   computeRunStats, judgeRun, punchFromPayload, buildRunRecord, runFromRecord, validateRunRecord, isRunVisible, RUN_SCHEMA,
-  dedupeFrame, createRehearsal, OVER_GUARD_MS,
+  dedupeFrame, createRehearsal, OVER_GUARD_MS, LINK_GRACE_MAX_MS,
 } from './reflexBall.mjs';
 import { ROUND_2026_12_18, ROUND_2026_12_18_EXPECT, roundFrames } from './fixtures/reflexBallRound20261218.mjs';
+import { RALLY_LINK_DROP_2026_12_18, RALLY_LINK_DROP_EXPECT, rallyFrames } from './fixtures/reflexBallRallyLinkDrop20261218.mjs';
 
 // Real forces from the two captures in the sensor work (decoder fixtures):
 // counters 7..11 and the 76 -> 16 restart run.
@@ -357,9 +358,9 @@ describe('run record', () => {
     const record = build();
     expect(record.schema).toBe(RUN_SCHEMA);
     expect(record.run).toMatchObject({ id: 'rb-1', streak: 4, end_reason: 'fumble', equipment_id: 'punching_ball', fitness_session_id: 's1' });
-    expect(record.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
+    expect(record.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq', 'link_grace_ms']);
     expect(record.run.punches.rows).toHaveLength(3);
-    expect(record.run.punches.rows[1]).toEqual([T0 + 900, 900, 352, 9, 1, 2]);
+    expect(record.run.punches.rows[1]).toEqual([T0 + 900, 900, 352, 9, 1, 2, 0]);
     expect(record.run.stats).toMatchObject({ peak_force: 603, inferred: 1, received: 3 });
     expect(record.run.hr.rows).toEqual([[T0, 100]]);
     expect(record.rider).toEqual({ user_id: 'player-a', selected_by: 'picker' });
@@ -403,5 +404,117 @@ describe('run record', () => {
     expect(isRunVisible({ verification: { status: 'verified', suspect: true } }, 'mark')).toBe(true);
     expect(isRunVisible({ verification: { status: 'counted', suspect: false } }, 'mark')).toBe(true);
     expect(isRunVisible({ verification: { status: 'void' } }, 'record-only')).toBe(false);
+  });
+});
+
+// 2026-12-18 18:38: a rally of 22 counted as 19 and 3. The ball's link dropped
+// after the 19th hit; the 20th hit's frame came 2.25 s after the 19th, the
+// next punch by the counter, held back while the link came back up.
+describe('a dropped link does not break a rally', () => {
+  const cfg = resolveReflexBallConfig({});
+  const P = (at, extra = {}) => ({ at: T0 + at, mono: null, localAt: T0 + at, force: 400, counter: null, unseen: 0, counterReset: false, afterReconnect: false, seq: null, ...extra });
+
+  /** The rally fed straight to the engine. `via`: 'punch' (the frame carries the drop), 'link' (only the link event does), 'none'. */
+  const liveRally = (via) => {
+    let state = idleState();
+    const events = [];
+    let dropAt = null;
+    for (const [kind, ms, force, counter] of RALLY_LINK_DROP_2026_12_18) {
+      if (kind === 'drop') {
+        dropAt = T0 + ms;
+        state = applyLink(state, { event: 'disconnected', ...(via === 'link' ? { at: dropAt } : {}) }, cfg).state;
+        continue;
+      }
+      const tick = applyTick(state, T0 + ms - 1, cfg);
+      state = tick.state; events.push(...tick.events);
+      const out = applyPunch(state, P(ms, { force, counter, afterReconnect: dropAt !== null, linkDownAt: via === 'punch' && dropAt !== null ? dropAt : null }), cfg);
+      state = out.state; events.push(...out.events);
+      dropAt = null;
+    }
+    const end = applyTick(state, state.round.lastLocalAt + cfg.round_idle_ms + cfg.link_wait_ms + cfg.tick_grace_ms + 1, cfg);
+    return { events: [...events, ...end.events], round: end.events.find((e) => e.type === 'round-ended').round };
+  };
+
+  it('the 18:38 rally stays one rally of 22, whether the drop time comes on the frame or on the link event', () => {
+    for (const via of ['punch', 'link']) {
+      const { round, events } = liveRally(via);
+      expect(round).toMatchObject({ hits: 22, bestStreak: 22, streaks: 1 });
+      expect(events.filter((e) => e.type === 'ended')).toHaveLength(1);
+      const late = round.best.punches[19];
+      expect(late).toMatchObject({ counter: 107, gapMs: 2249, linkGraceMs: 1208 });
+    }
+  });
+
+  it('without a drop time (an old bridge, an old recording) nothing changes: 19 then 3', () => {
+    expect(liveRally('none').round).toMatchObject({ hits: 22, bestStreak: 19, streaks: 2 });
+  });
+
+  it('the link being up does not count as down: a 3.5 s gap with the drop 3 s in still breaks', () => {
+    let { state } = applyPunch(idleState(), P(0), cfg);
+    state = applyLink(state, { event: 'disconnected', at: T0 + 3000 }, cfg).state;
+    const out = applyPunch(state, P(3500, { afterReconnect: true, linkDownAt: T0 + 3000 }), cfg);
+    expect(out.events.map((e) => e.type)).toEqual(['ended', 'started']);
+  });
+
+  it('the grace is capped: a drop right after the hit forgives at most LINK_GRACE_MAX_MS', () => {
+    expect(LINK_GRACE_MAX_MS).toBe(3000);
+    const start = applyPunch(idleState(), P(0), cfg).state;
+    const at = (ms) => applyPunch(start, P(ms, { afterReconnect: true, linkDownAt: T0 + 100 }), cfg).events.map((e) => e.type);
+    expect(at(cfg.streak_window_ms + LINK_GRACE_MAX_MS)).toEqual(['extended']);
+    expect(at(cfg.streak_window_ms + LINK_GRACE_MAX_MS + 1)).toEqual(['ended', 'started']);
+  });
+
+  it('a drop before the last hit grants nothing, nor one on a frame not marked after a reconnect', () => {
+    let { state } = applyPunch(idleState(), P(0), cfg);
+    state = applyLink(state, { event: 'disconnected', at: T0 + 200 }, cfg).state;
+    state = applyPunch(state, P(500, { afterReconnect: true, linkDownAt: T0 + 200 }), cfg).state;
+    // The link dropped before the hit at 500: the next gap is judged as usual.
+    expect(applyPunch(state, P(2600, { afterReconnect: true, linkDownAt: T0 + 200 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+    const fresh = applyPunch(idleState(), P(0), cfg).state;
+    expect(applyPunch(fresh, P(2600, { linkDownAt: T0 + 1000 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+  });
+
+  it('the frame\'s disconnectedAt reaches the engine; an old frame has none', () => {
+    const msg = (extra) => ({ data: { event: 'punch', punch: { force: 400, receivedAt: new Date(T0 + 2000).toISOString(), afterReconnect: true, ...extra } } });
+    expect(punchFromPayload(msg({ disconnectedAt: new Date(T0 + 900).toISOString() }), T0).linkDownAt).toBe(T0 + 900);
+    expect(punchFromPayload(msg({}), T0).linkDownAt).toBeNull();
+  });
+
+  it('the rally\'s record saves, with the grace it was given; more grace than that, or past the cap, is refused', () => {
+    const { round } = liveRally('punch');
+    const record = buildRunRecord({ id: 'rb-drop', run: round.best, round, riderId: 'player-a', config: cfg });
+    expect(record.run.punches.fields).toContain('link_grace_ms');
+    expect(validateRunRecord(record)).toBe(true);
+    const graceAt = record.run.punches.fields.indexOf('link_grace_ms');
+    const gapAt = record.run.punches.fields.indexOf('gap_ms');
+    const withRows = (edit) => {
+      const rows = record.run.punches.rows.map((row) => [...row]);
+      edit(rows);
+      return { ...record, run: { ...record.run, punches: { ...record.run.punches, rows } } };
+    };
+    // Without its grace the late hit's gap is too long.
+    expect(validateRunRecord(withRows((rows) => { rows[19][graceAt] = 0; }))).toBe(false);
+    // Grace past the cap, or longer than the gap itself, is never granted.
+    expect(validateRunRecord(withRows((rows) => { rows[19][gapAt] = 5100; rows[19][graceAt] = 3100; }))).toBe(false);
+    expect(validateRunRecord(withRows((rows) => { rows[19][gapAt] = 1500; rows[19][graceAt] = 1600; }))).toBe(false);
+    expect(validateRunRecord(withRows((rows) => { rows[19][graceAt] = -5; }))).toBe(false);
+  });
+
+  it('a record saved before the grace column still validates', () => {
+    const { state } = play([{ force: 524 }, { gap: 900, force: 352, unseen: 1 }, { gap: 300, force: 603 }]);
+    const record = buildRunRecord({ id: 'rb-old', run: { ...state.run, endedAt: state.run.lastAt + 1000, endReason: 'fumble' }, riderId: 'player-a', config });
+    const keep = record.run.punches.fields.map((f, i) => (f === 'link_grace_ms' ? -1 : i)).filter((i) => i >= 0);
+    const old = { ...record, run: { ...record.run, punches: { fields: keep.map((i) => record.run.punches.fields[i]), rows: record.run.punches.rows.map((row) => keep.map((i) => row[i])) } } };
+    expect(old.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
+    expect(validateRunRecord(old)).toBe(true);
+  });
+
+  it('a rehearsal counts the rally as live does, whichever way the drop time arrives, and never more kindly', () => {
+    const rehearse = (opts) => { const r = createRehearsal(cfg); rallyFrames({ startAt: T0, ...opts }).forEach((f) => r.frame(f)); return r.finish(); };
+    expect(rehearse({ linkFrames: true, stampDrop: true })).toMatchObject({ ...RALLY_LINK_DROP_EXPECT, frames: 22 });
+    expect(rehearse({ linkFrames: false, stampDrop: true })).toMatchObject(RALLY_LINK_DROP_EXPECT);
+    expect(rehearse({ linkFrames: true, stampDrop: false })).toMatchObject(RALLY_LINK_DROP_EXPECT);
+    // No drop time at all: as live without one, 19 then 3.
+    expect(rehearse({ linkFrames: false, stampDrop: false })).toMatchObject({ hits: 22, bestStreak: 19, rounds: 1 });
   });
 });

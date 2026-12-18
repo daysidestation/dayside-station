@@ -24,6 +24,10 @@
  * the ball counted punches we never received ("unseen") — recorded, never an
  * error (the ball counts while nobody is listening); 0 is a repeated
  * notification; a step backwards (-1..-127) is a ball restart.
+ *
+ * A punch made while the link is down reaches us only once it is back up, so
+ * the first punch after a reconnect carries `disconnectedAt`: when the latest
+ * drop since the last punch happened (the same time its link event said).
  */
 
 const FRAME_LENGTH = 11;
@@ -94,6 +98,7 @@ export class PunchingBallDecoder {
     this.lastCounter = null;
     this.lastPunchMono = null;
     this.reconnectedSinceLastPunch = false;
+    this.disconnectedAt = null;
     this.connected = false;
     this.everConnected = false;
     this.last = null;
@@ -150,9 +155,11 @@ export class PunchingBallDecoder {
       ? Math.max(0, Math.round(monoMs - this.lastPunchMono)) : null;
     this.lastCounter = frame.hitCounter;
     this.lastPunchMono = monoMs;
+    const disconnectedAt = afterReconnect ? this.disconnectedAt : null;
     this.reconnectedSinceLastPunch = false;
+    this.disconnectedAt = null;
 
-    this.last = { kind: 'punch', ...base, previousCounter, unseen, counterReset, intervalMs, afterReconnect };
+    this.last = { kind: 'punch', ...base, previousCounter, unseen, counterReset, intervalMs, afterReconnect, disconnectedAt };
     return this.last;
   }
 
@@ -161,7 +168,7 @@ export class PunchingBallDecoder {
    * ({ event, ... }) worth broadcasting, or null.
    */
   onStatus(message = {}) {
-    const at = new Date().toISOString();
+    const at = new Date(Number.isFinite(message.wall_ms) ? message.wall_ms : Date.now()).toISOString();
     switch (message.status) {
       case 'found': {
         this.advertisement = {
@@ -184,6 +191,7 @@ export class PunchingBallDecoder {
         this.connected = false;
         this.stats.disconnects += 1;
         this.reconnectedSinceLastPunch = true;
+        this.disconnectedAt = at;
         return { event: 'disconnected', at, reason: message.message || null };
       case 'error':
         this.stats.errors += 1;
@@ -191,6 +199,7 @@ export class PunchingBallDecoder {
           this.connected = false;
           this.stats.disconnects += 1;
           this.reconnectedSinceLastPunch = true;
+          this.disconnectedAt = at;
           return { event: 'disconnected', at, reason: message.message || 'error' };
         }
         return null;
@@ -239,6 +248,7 @@ export class PunchingBallDecoder {
     this.lastPunchMono = null;
     this.connected = false;
     this.reconnectedSinceLastPunch = false;
+    this.disconnectedAt = null;
     this.last = null;
   }
 }
