@@ -19,7 +19,7 @@ const gateway = ({ choice = 'frustrated', confidence = 0.8, hang = false, fail =
   }),
 });
 const logger = () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn() });
-const on = { enabled: true, everyTakes: 3, everyMinutes: 3, minTakes: 4, minConfidence: 0.6 };
+const on = { enabled: true, act: true, everyTakes: 3, everyMinutes: 3, minTakes: 4, minConfidence: 0.6 };
 const make = (gw, opts = {}) => new JudgeLearnMood({ decisionGateway: gw, config: () => on, timeoutMs: 50, scheduler: new NodeAsyncScheduler(), logger: logger(), ...opts });
 const req = (over = {}) => ({ userId: 'learner1', scoreId: 'files:x.mxl', scoreKey: 'files-x-mxl', takes, mood: null, now: at(5), dayKey: DAY,
   loadAttempt: async (id) => (id === 't5' ? { notes: [{ eventId: 'e3', expected: [52], wrong: [53], waitMs: 4100, revealed: false }], touch: { presses: 20, medianGapMs: 300, simultaneousShare: 0.1, velocityStart: 70, velocityEnd: 60 } } : null),
@@ -57,8 +57,20 @@ describe('JudgeLearnMood', () => {
     expect(opts).toEqual({ timeout: 50 });
     const [name, data] = log.info.mock.calls.find(([n]) => n === 'piano.learn.mood');
     expect(name).toBe('piano.learn.mood');
-    expect(data).toMatchObject({ learnerId: 'learner1', scoreId: 'files:x.mxl', label: 'frustrated', confidence: 0.8, acts: true, takes: 5, model: 'jev-x' });
+    expect(data).toMatchObject({ learnerId: 'learner1', scoreId: 'files:x.mxl', label: 'frustrated', confidence: 0.8, acted: true, wouldAct: true, takes: 5, model: 'jev-x' });
     expect(data.inputsDigest).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('log-only (act: false, the default): judges and logs what it would have done, but the judgement never exits', async () => {
+    const gw = gateway({ choice: 'frustrated', confidence: 0.9 });
+    const log = logger();
+    const out = await make(gw, { logger: log, config: () => ({ ...on, act: false }) }).afterTake(req());
+    expect(out).toMatchObject({ label: 'frustrated', confidence: 0.9, acts: false });
+    const [, data] = log.info.mock.calls.find(([n]) => n === 'piano.learn.mood');
+    expect(data).toMatchObject({ label: 'frustrated', acted: false, wouldAct: true });
+    // The coach state's reaction reads `acts`: a log-only judgement can never end a unit.
+    const { moodWantsWin } = await import('#shared/music/learnMood.mjs');
+    expect(moodWantsWin(out, { now: out.at, dayKey: out.dayKey })).toBe(false);
   });
 
   it('below minConfidence, or trying / flowing: kept, but does not act', async () => {

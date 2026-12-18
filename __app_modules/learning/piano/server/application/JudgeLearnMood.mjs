@@ -95,9 +95,11 @@ export class JudgeLearnMood {
         : await call;
       const answer = moodFromAnswer(res?.answers?.mood);
       if (!answer) return fallback('no-answer', { inputsDigest: digest });
-      const acts = moodActs(answer, config.minConfidence);
+      // `wouldAct`: the label and confidence call for the earlier win. `acted`: the coach will take it (`act: true`).
+      const wouldAct = moodActs(answer, config.minConfidence);
+      const acts = wouldAct && config.act;
       this.#logger.info?.('piano.learn.mood', {
-        ...facts, label: answer.label, confidence: answer.confidence, acts, inputsDigest: digest,
+        ...facts, label: answer.label, confidence: answer.confidence, acted: acts, wouldAct, inputsDigest: digest,
         probabilities: answer.probabilities, model: res?.model ?? null, inputTokens: res?.usage?.inputTokens ?? null, ms: this.#clock() - started,
       });
       return { label: answer.label, confidence: answer.confidence, at: now, dayKey, basis: takes.at(-1).id, takes: takes.length, acts };

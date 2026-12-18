@@ -20,9 +20,10 @@ describe('mood config', () => {
   it('defaults off; keeps valid numbers; falls back on junk', () => {
     expect(normalizeMoodConfig(undefined)).toEqual(MOOD_DEFAULTS);
     expect(MOOD_DEFAULTS.enabled).toBe(false);
-    expect(normalizeMoodConfig({ enabled: true, everyTakes: 5, everyMinutes: 2, minTakes: 6, minConfidence: 0.7 }))
-      .toEqual({ enabled: true, everyTakes: 5, everyMinutes: 2, minTakes: 6, minConfidence: 0.7 });
-    expect(normalizeMoodConfig({ enabled: 'yes', everyTakes: -1, everyMinutes: 'x', minTakes: 0, minConfidence: 3 })).toEqual(MOOD_DEFAULTS);
+    expect(normalizeMoodConfig({ enabled: true, act: true, everyTakes: 5, everyMinutes: 2, minTakes: 6, minConfidence: 0.7 }))
+      .toEqual({ enabled: true, act: true, everyTakes: 5, everyMinutes: 2, minTakes: 6, minConfidence: 0.7 });
+    expect(normalizeMoodConfig({ enabled: true }).act).toBe(false);
+    expect(normalizeMoodConfig({ enabled: 'yes', act: 'yes', everyTakes: -1, everyMinutes: 'x', minTakes: 0, minConfidence: 3 })).toEqual(MOOD_DEFAULTS);
     expect(MOOD_LABELS).toEqual(['trying', 'flowing', 'frustrated', 'disengaged']);
   });
 });

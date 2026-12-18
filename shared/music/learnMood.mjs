@@ -14,7 +14,8 @@ export const MOOD_LABELS = Object.freeze(['trying', 'flowing', 'frustrated', 'di
 /** The labels the coach acts on. `trying` and `flowing` change nothing. */
 export const MOOD_ACTS_ON = Object.freeze(['frustrated', 'disengaged']);
 /** Off unless the household turns it on. A judgement is asked at `minTakes` takes into a sitting, then after `everyTakes` more takes or `everyMinutes`. */
-export const MOOD_DEFAULTS = Object.freeze({ enabled: false, everyTakes: 3, everyMinutes: 3, minTakes: 4, minConfidence: 0.6 });
+/** `act: false` is log-only: the judge runs and logs, the coach never acts on it. */
+export const MOOD_DEFAULTS = Object.freeze({ enabled: false, act: false, everyTakes: 3, everyMinutes: 3, minTakes: 4, minConfidence: 0.6 });
 /** A judgement older than this no longer moves the coach. */
 export const MOOD_FRESH_MINUTES = 10;
 /** A wait at one note this long counts as a long wait. */
@@ -30,6 +31,7 @@ export function normalizeMoodConfig(raw) {
   const confidence = Number(source.minConfidence);
   return {
     enabled: source.enabled === true,
+    act: source.act === true,
     everyTakes: positiveInt(source.everyTakes, MOOD_DEFAULTS.everyTakes, 100),
     everyMinutes: Number.isFinite(source.everyMinutes) && source.everyMinutes > 0 && source.everyMinutes <= 120 ? source.everyMinutes : MOOD_DEFAULTS.everyMinutes,
     minTakes: positiveInt(source.minTakes, MOOD_DEFAULTS.minTakes, 100),
