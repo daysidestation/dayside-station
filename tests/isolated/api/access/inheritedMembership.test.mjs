@@ -18,7 +18,9 @@ it('admits a secondary household owner through the mounted membership route and 
   const catalog = createFoundationActionCatalog();
   const consume = vi.fn(() => true);
   const policy = { householdId, revision: 3, grants: [{ id: 'assign', scope: 'household', action: 'household.assign', effect: 'allow',
-    grantee: { kind: 'role', id: 'owner' }, resource: { type: 'person', id: 'member' } }] };
+    grantee: { kind: 'role', id: 'owner' }, resource: { type: 'person', id: 'member' } },
+  { id: 'assign-owner', scope: 'household', action: 'household.assign', effect: 'allow',
+    grantee: { kind: 'role', id: 'owner' }, resource: { type: 'person', id: 'owner' } }] };
   const accessService = new AccessService({ catalog, memberships: directory, policies: { read: () => policy }, clock: () => 20,
     domains: { 'one-shot': { check: () => ({ effect: 'allow', reason: 'approved', consume }) } } });
   const descriptor = catalog.action('household.assign');
