@@ -765,7 +765,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     {handPlay('lh') && rutButton(handPlay('lh'), 'one-hand', 'hand-left', 'Left hand only', 'Left hand')}
   </> : null;
   // After a same-spot repeat the card offers them too, on the tablet; the screen with no touch reaches them in its menu.
-  const spotRepeat = Boolean(result && (result.task.reason === 'same-spot' || result.task.reason === 'revealed-twice' || rootOf(result.task) !== result.task && result.task.reason === 'one-hand'));
+  const spotRepeat = Boolean(result && (['same-spot', 'revealed-twice', 'stalled-twice'].includes(result.task.reason) || rootOf(result.task) !== result.task && result.task.reason === 'one-hand'));
   const resultActions = won ? <button type="button" className="is-primary" onClick={leaveWin}>Done</button>
     : ending ? <button type="button" className="is-primary" onClick={takeWin}>One more, just for fun</button>
     : memoryMissed ? <button type="button" className="is-primary" onClick={leaveMemory}>Back</button> : result ? <>

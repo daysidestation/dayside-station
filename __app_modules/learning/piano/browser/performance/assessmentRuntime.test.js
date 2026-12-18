@@ -157,3 +157,27 @@ describe('assessment runtime', () => {
     expect(runtime.getSnapshot()).toMatchObject({ status: 'prepared', paused: false });
   });
 });
+
+describe('the stall endings', () => {
+  const two = () => createAssessmentAttempt({ expectation: compileAssessmentExpectation({ events: [
+    { id: 'a', spanId: 'measure:1', notes: [{ midi: 60, part: 'rh' }] }, { id: 'b', spanId: 'measure:1', notes: [{ midi: 62, part: 'rh' }] }] }) });
+  it('finishIncomplete marks the note the take stalled at', () => {
+    let listener;
+    const runtime = createAssessmentRuntime({ attempt: two(), now: () => 10, tickMs: 0, subscribeMidi: (next) => { listener = next; return () => {}; } });
+    runtime.start();
+    listener({ midi: 60, time: 20 });
+    runtime.finishIncomplete();
+    expect(runtime.getSnapshot().result.notes.map((note) => note.stalled === true)).toEqual([false, true]);
+  });
+  it('finishUnstarted marks the first note', () => {
+    const runtime = createAssessmentRuntime({ attempt: two(), now: () => 10, tickMs: 0 });
+    runtime.finishUnstarted({ midi: 50, time: 5 });
+    expect(runtime.getSnapshot().result.notes.map((note) => note.stalled === true)).toEqual([true, false]);
+  });
+  it('abort and timeout mark nothing', () => {
+    const runtime = createAssessmentRuntime({ attempt: two(), now: () => 10, tickMs: 0 });
+    runtime.start();
+    runtime.abort();
+    expect(runtime.getSnapshot().result.notes).toBeUndefined();
+  });
+});

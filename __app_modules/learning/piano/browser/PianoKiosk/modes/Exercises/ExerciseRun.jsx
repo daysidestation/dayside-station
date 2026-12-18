@@ -710,6 +710,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const [huntHelp, setHuntHelp] = useState(null);
   // The hesitation reveal: the event the learner paused on, shown to them (see `runtime.reveal`).
   const [revealedEventId, setRevealedEventId] = useState(null);
+  // The run-up hint: the next run-up step's keys `{ at, midis }`, lit after the reveal's wait with the run-up under way.
+  const [runUpHint, setRunUpHint] = useState(null);
   // The take's first key press (any key, a wrong one included; never a special key): the reveal waits for it.
   const [keyPressed, setKeyPressed] = useState(false);
   // How far into the run-up (`prelude`) the presses before the take starts have come: a free take starts only on its first
@@ -934,6 +936,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     setStrayPress(null);
     setHuntHelp(null);
     setRevealedEventId(null);
+    setRunUpHint(null);
     setKeyPressed(false);
     setArmedRunUp(0);
     traceEvent('piano.exercise-runtime-installed', {
@@ -1441,13 +1444,37 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     return () => globalThis.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealArmed, runtime, revealCursor, revealAfterMs]);
-  // A child who never finds the first note still gets an answer and a way forward.
+  // THE RUN-UP HINT. A pause of the same `revealAfterMs` with the run-up under way lights its NEXT step's keys (the reveal's
+  // lit, pulsing style). The run-up is ungraded, so this marks nothing assisted and leaves the run-up open; it is off when
+  // the reveal is off for this step. Only a press that moves the run-up on (`runUpAt`) restarts the wait or puts it out.
+  // A first press held tentatively (maybe the run-up's, maybe the target's) is not yet partway through anything: no hint.
+  const runUpSteps = snapshot.prelude ?? [];
+  const runUpHintArmed = keyPressed && runUpUnderway && snapshot.preludeTentative == null && Number.isFinite(revealAfterMs) && revealAfterMs > 0
+    && snapshot.matcher === 'cursor' && !snapshot.paused && ['prepared', 'running'].includes(snapshot.status) && !countingDown && !demo.active;
+  useEffect(() => {
+    if (!runUpHintArmed) return undefined;
+    const midis = runUpSteps[runUpAt]?.midis ?? [];
+    if (!midis.length) return undefined;
+    const at = runUpAt;
+    const timer = globalThis.setTimeout(() => {
+      setRunUpHint({ at, midis: [...midis].sort((a, b) => a - b) });
+      logger.info('piano.learn.run-up-hint', { step: at, midis: [...midis], waitMs: revealAfterMs });
+    }, revealAfterMs);
+    return () => globalThis.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runUpHintArmed, runtime, runUpAt, revealAfterMs]);
+  const runUpLit = runUpHintArmed && runUpHint?.at === runUpAt ? runUpHint.midis : null;
+  // A child who never finds the first note still gets an answer and a way forward. The wait counts from the last press that
+  // moved the run-up on (`armedRunUp`), never only from the first stray press: a run-up played slower than
+  // `incompleteAfterMs` in all is a child still playing, not a take never begun.
   const unarmedStray = Boolean(incompleteAfterMs) && !challenge && snapshot.status === 'prepared' && !snapshot.paused ? strayPress : null;
   useEffect(() => {
     if (!unarmedStray) return undefined;
     const timer = globalThis.setTimeout(() => runtimeRef.current?.finishUnstarted(unarmedStray), incompleteAfterMs);
     return () => globalThis.clearTimeout(timer);
-  }, [incompleteAfterMs, unarmedStray]);
+    // `armedRunUp` is the reset: run-up progress restarts the wait.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incompleteAfterMs, unarmedStray, armedRunUp]);
 
   /**
    * The three states this run cannot leave on its own. Reported through an
@@ -2116,7 +2143,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // The keyboard's hint (keyboardHintSets): the still-missing owed keys lit, the held
   // owed keys green, and the wrong key red only while it is held. The staff's red
   // (ScorePassage below) stays on `lastWrong`: "find this one" until it is played.
-  const keyboardHint = keyboardHintSets({
+  const ownHint = keyboardHintSets({
     notes: currentEvent?.notes ?? [],
     policy: keyboardHintPolicy,
     lastWrong: countingDown ? null : lastWrong,
@@ -2125,6 +2152,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     fullHints: fullKeyboardHints,
     litNotes, event: currentEvent ?? null, revealed: revealedHere,
   });
+  // The run-up hint (above) stands in for the target's hint while it shows: the run-up's next keys, lit and pulsing.
+  const keyboardHint = runUpLit ? { ...ownHint, target: runUpLit.filter((midi) => !feedbackNotes.has(midi)),
+    correct: runUpLit.filter((midi) => feedbackNotes.has(midi)), pulse: true } : ownHint;
   const targetNotes = new Map(keyboardHint.target.map((midi) => [midi, { velocity: 1 }]));
   // Green: held owed keys while the hint shows, and a key a correct press answered while it is
   // still down. Never on a take with hints off (the Silver check).
@@ -2414,7 +2444,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // The engraved passage's height at the card's width (ScorePassage): the drill fits the score card to
   // it and gives what is left to the keyboard (Exercises.scss, learn-lab with a keyboard).
   return (
-    <section className={`piano-exercise-run is-${intent} is-${phase} is-tier-${runTier}${resolveHold ? ` is-resolve-held is-resolve-${resolveHold.outcome}${resolveHold.settled ? ' is-resolve-settled' : ''}` : ''}`} data-tier={runTier} data-stage={stage} data-surface={surface} data-rails={railSlot ? 'host' : undefined} data-keyboard={keyboardFooter ? 'true' : undefined} data-rhythm={rhythmOnly ? 'true' : undefined} data-phase={phase} data-listening={demo.active ? (demonstration?.playing === false ? 'paused' : 'playing') : undefined} data-count-style={learnCued ? 'up' : undefined} data-count-band={learnCued || learnPulse ? 'true' : undefined} data-entry-shift={entryShift ? String(entryShift.beats) : undefined} data-armed={runtime && settledRuntime === runtime ? 'true' : undefined} data-attempt={runtime ? assessmentIdRef.current ?? undefined : undefined} data-expected-cursor={timeline?.expectedCursor ?? eventIndex} data-displayed-cursor={visualCursor.index} data-hunting={countingDown ? undefined : helpNow ?? undefined}
+    <section className={`piano-exercise-run is-${intent} is-${phase} is-tier-${runTier}${resolveHold ? ` is-resolve-held is-resolve-${resolveHold.outcome}${resolveHold.settled ? ' is-resolve-settled' : ''}` : ''}`} data-tier={runTier} data-stage={stage} data-surface={surface} data-rails={railSlot ? 'host' : undefined} data-keyboard={keyboardFooter ? 'true' : undefined} data-rhythm={rhythmOnly ? 'true' : undefined} data-phase={phase} data-listening={demo.active ? (demonstration?.playing === false ? 'paused' : 'playing') : undefined} data-count-style={learnCued ? 'up' : undefined} data-count-band={learnCued || learnPulse ? 'true' : undefined} data-entry-shift={entryShift ? String(entryShift.beats) : undefined} data-armed={runtime && settledRuntime === runtime ? 'true' : undefined} data-attempt={runtime ? assessmentIdRef.current ?? undefined : undefined} data-expected-cursor={timeline?.expectedCursor ?? eventIndex} data-displayed-cursor={visualCursor.index} data-hunting={countingDown ? undefined : helpNow ?? undefined} data-run-up-hint={runUpLit ? runUpLit.join(',') : undefined}
       data-beat-pulse={beatPulse ?? undefined} data-downbeat={beatPulse == null || timeline.downbeat == null ? undefined : String(timeline.downbeat)}
       data-score-fit={scoreNeed != null ? 'music' : undefined} style={scoreNeed != null ? { '--score-need': `${scoreNeed}px` } : undefined}>
       <header className="piano-exercise-run__head">

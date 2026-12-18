@@ -45,3 +45,17 @@ describe('per-note log', () => {
     expect('assisted' in finalizeAssessmentAttempt(a).result).toBe(false);
   });
 });
+
+describe('a take ended by the stall', () => {
+  it('marks the note it stalled at, and only that one', () => {
+    let a = play(make(), 64, 1500);
+    a = { ...a, stalled: true };
+    const { notes } = finalizeAssessmentAttempt(a).result;
+    expect(notes.map((note) => note.stalled === true)).toEqual([false, true, false]);
+    expect(notes[1]).toMatchObject({ eventId: 'e2', measure: 1, part: 'rh', expected: [66], wrong: [] });
+  });
+  it('a take not ended by the stall marks nothing', () => {
+    const { notes } = finalizeAssessmentAttempt(play(make(), 64, 1500)).result;
+    expect(notes.some((note) => 'stalled' in note)).toBe(false);
+  });
+});

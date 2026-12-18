@@ -274,10 +274,13 @@ export function markRevealed(attempt, eventId) {
 }
 
 // One compact row per expectation event: what was asked, what was wrongly played there, how long
-// the learner took from the previous onset to completing this one, and whether the note was shown.
+// the learner took from the previous onset to completing this one, and whether the note was shown. A take the stall
+// ended (`attempt.stalled`: the incomplete or unstarted timeout, never a take left by the menu) marks the first note it
+// never completed `stalled: true`, the note the learner froze on.
 function noteLog(attempt) {
   const rows = [];
   let previousDone = Number.isFinite(attempt.startedAt) ? attempt.startedAt : null;
+  let stallOpen = attempt.stalled === true;
   for (const event of attempt.expectation.events) {
     if (!event.notes.length) continue;
     const hitTimes = event.notes.map((note) => attempt.hits[note.id]?.time);
@@ -295,7 +298,9 @@ function noteLog(attempt) {
       wrong: attempt.wrong.filter((wrong) => wrong.eventId === event.id && Number.isFinite(wrong.midi)).map((wrong) => wrong.midi),
       waitMs,
       revealed: attempt.revealed?.[event.id] === true,
+      ...(stallOpen && done == null ? { stalled: true } : {}),
     });
+    if (done == null) stallOpen = false;
   }
   return rows;
 }

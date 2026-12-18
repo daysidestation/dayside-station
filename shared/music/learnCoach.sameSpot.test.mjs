@@ -255,3 +255,40 @@ describe('every exit offers the latest earned bronze unit (I8)', () => {
     expect(state.exits.tail.win).toMatchObject({ passageId: 'head', range: check.range });
   });
 });
+
+// SAME-NOTE FREEZE: two takes that the stall ended at the same note, with no wrong key and no reveal there.
+describe('stalled twice at the same note', () => {
+  const stallLog = (stopAt, { part } = {}) => log({ stop: stopAt }).map((note, i) => (i === stopAt ? { ...note, stalled: true, ...(part !== undefined ? { part } : {}) } : note));
+  const missAt = (notes) => ({ ...miss({ notes }), diagnostics: { expected_notes: 16, matched_notes: 5, wrong_notes: 0, missed_notes: 11 } });
+  it('→ a stalled-twice drill of that note\'s bar and hand, the note lit, no fall', () => {
+    let state = play(undefined, step, missAt(stallLog(5)));
+    state = play(state, step, missAt(stallLog(5)));
+    expect(slot(state)).toMatchObject({ reason: 'stalled-twice', label: 'This spot, slowly', range: { start: 2, end: 2 }, parts: ['lh'],
+      listenFirst: true, litNotes: [{ measure: 2, part: 'lh', midis: [65] }], parent: { key: step.key } });
+    expect(state.falls ?? {}).toEqual({});
+  });
+  it('a stall note naming no hand takes the bar\'s heavier hand', () => {
+    const a = { result: { notes: stallLog(5, { part: null }), parts: { rh: { diagnostics: { missed_notes: 1 } }, lh: { diagnostics: { missed_notes: 6 } } } } };
+    expect(repeatedSpot(a, a)).toMatchObject({ eventId: 'e5', measure: 2, part: 'lh', midis: [65], stalled: true });
+  });
+  it('stalls at different notes are no spot', () => {
+    let state = play(undefined, step, missAt(stallLog(5)));
+    state = play(state, step, missAt(stallLog(7)));
+    expect(slot(state)?.reason).not.toBe('stalled-twice');
+    expect(slot(state)?.reason).not.toBe('same-spot');
+  });
+  it('a take that stopped without the stall ending it (left via the menu) is no stall', () => {
+    let state = play(undefined, step, missAt(stallLog(5)));
+    state = play(state, step, missAt(log({ stop: 5 })));
+    expect(slot(state)?.reason).not.toBe('stalled-twice');
+  });
+  it('a third stall there after its drill today → the exit', () => {
+    let state = play(undefined, step, missAt(stallLog(5)));
+    state = play(state, step, missAt(stallLog(5)));
+    const clean = { status: 'completed', criteria: { completeness: 1, cleanliness: 1, placement: 1 }, diagnostics: { expected_notes: 4, matched_notes: 4 }, spans: {} };
+    state = play(play(state, slot(state), clean), slot(state), clean);
+    expect(slot(state).key).toBe(step.key);
+    state = play(state, step, missAt(stallLog(5)));
+    expect(state.setAside.tail).toBe(DAY);
+  });
+});
