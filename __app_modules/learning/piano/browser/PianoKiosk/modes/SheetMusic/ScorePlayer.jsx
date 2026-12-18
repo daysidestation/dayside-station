@@ -159,6 +159,8 @@ const GUIDED_PROGRESS_MS = 15000;
 // exact moment reading is being trained. Three says "you are actually stuck".
 const REVEAL_WRONG_STREAK = 3;
 
+// Guided Listen's lit keys when nothing is sounding (a stable empty set).
+const NO_PLAYBACK_KEYS = new Set();
 // Fixed near-black ink for lit noteheads (wave-2 A): every mode's cursor band
 // keeps its own accent colour, but the noteheads themselves always light this
 // same near-black so the sheet doesn't take on a per-mode tint. Struck (green
@@ -371,6 +373,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
   );
   const performAssist = performerAssist.perform;
   const performGuided = mode === 'perform' && performAssist === 'guided';
+  // The same learner's Listen shows the keyboard, each key lit while the playback sounds
+  // it, so the child sees where the notes are while hearing them.
+  const listenGuided = mode === 'listen' && performAssist === 'guided';
+  const listenGuidedRef = useRef(listenGuided); listenGuidedRef.current = listenGuided;
+  // Keys the playback is sounding (guided Listen only): note-on lights, note-off clears.
+  const [playbackKeys, setPlaybackKeys] = useState(NO_PLAYBACK_KEYS);
   const autoSize = roadmapLearn && !keyOnly && !manualSize && viewScale === 1;
   const fitForScore = autoSize && shortScoreFit && shortScoreFit.musicXml === scoreMeta.musicXml && shortScoreFit.transpose === transpose
     ? shortScoreFit : null;
@@ -586,8 +594,9 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // with — but the View-sheet toggle still overrides. kbTick forces a read of the
   // override ref after a toggle.
   const AUTO_KB = { learn: true, polish: true, perform: false, listen: false };
-  // Guided Perform is played off the lit keys: its keyboard is the point.
-  const autoKb = performGuided || (AUTO_KB[mode] ?? true);
+  // Guided Perform is played off the lit keys: its keyboard is the point. Guided Listen
+  // shows where the notes it plays are.
+  const autoKb = performGuided || listenGuided || (AUTO_KB[mode] ?? true);
   const keyboardVisible = kbOverrideRef.current[mode] ?? autoKb;
   void kbTick; // keyboardVisible re-reads the override ref whenever kbTick bumps
 
@@ -606,6 +615,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
 
   const soundingRef = useRef(new Set());
   const silence = useCallback(() => {
+    setPlaybackKeys(NO_PLAYBACK_KEYS); // whatever stops the sound puts its lit keys out
     // Nothing the kiosk sent is sounding — don't broadcast a panic that would
     // cut off notes the player is holding on the piano (e.g. switching out of Learn).
     if (!soundingRef.current.size) return;
@@ -697,6 +707,13 @@ export default function ScorePlayer({ score: scoreMeta }) {
       }
       if (e.type === 'note_on') {
         setStruck((prev) => { const n = new Set(prev); n.add(e.note); return n; }); // bouncing-ball light-up
+      }
+      if (listenGuidedRef.current && (e.type === 'note_on' || e.type === 'note_off')) {
+        setPlaybackKeys((prev) => {
+          const n = new Set(prev);
+          if (e.type === 'note_on') n.add(e.note); else n.delete(e.note);
+          return n;
+        });
       }
     },
     // Polish has no note events (silent step timeline), so onSchedule never runs
@@ -2181,13 +2198,16 @@ export default function ScorePlayer({ score: scoreMeta }) {
         transport.seek((stepTimeline[startStep]?.t ?? 0) / tempoMult);
         setRunActive(true);
         transport.play();
-        logger.info('score.transport.play', { step: startStep, mode, bpm: tempoMap[0]?.bpm, tempoMult });
+        logger.info('score.transport.play', {
+          step: startStep, mode, bpm: tempoMap[0]?.bpm, tempoMult,
+          ...(mode === 'listen' && performAssist === 'guided' ? { keyboard: true } : {}),
+        });
         tapIntent('transport-play');
       }
     }
     // NOTE: reads the live cursor via `stepRef.current` (mirrors `step`), NOT the
     // `step` closure — so `step` is deliberately OUT of the dep array.
-  }, [countIn, transport, mode, sendsAudio, silenceScheduled, flushPlaybackNow, logger, stepTimeline, tempoMap, tempoMult, parsed, tapIntent, clickLead]);
+  }, [countIn, transport, mode, sendsAudio, silenceScheduled, flushPlaybackNow, logger, stepTimeline, tempoMap, tempoMult, parsed, tapIntent, clickLead, performAssist]);
 
   // Remote-play auto-start: once the score is engraved and the transport is
   // ready, press play exactly the way a finger would (same toggleRun, same
@@ -3078,6 +3098,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
         <div className="piano-score-player__keys">
           <LiveKeyboard
             targetNotes={targetNotes}
+            loopNotes={listenGuided ? playbackKeys : null}
             dimTarget={mode === 'learn'}
             startNote={kb.startNote}
             endNote={kb.endNote}

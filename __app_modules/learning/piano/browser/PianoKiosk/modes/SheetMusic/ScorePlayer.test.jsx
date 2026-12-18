@@ -2784,6 +2784,50 @@ describe('ScorePlayer — Listen mode', () => {
     expect(h.sendPanic).toHaveBeenCalled(); // no droning chord
   });
 
+  // A learner set to `perform: guided` sees where the notes are while hearing them: Listen
+  // shows the keyboard, and each key the playback sounds lights (the machine-playback
+  // style, not the "play this next" hint) for the note's written length.
+  const playbackLit = () => [...document.querySelectorAll('.piano-score-player__keys .loop')].map((key) => Number(key.dataset.note)).sort((a, b) => a - b);
+  const twoNotes = () => {
+    h.layoutExtras = {
+      tempoEntries: [{ onsetQuarter: 0, bpm: 60 }],
+      notes: [
+        { midi: 64, staff: 0, onsetQuarter: 0, durationQuarters: 1 },
+        { midi: 40, staff: 1, onsetQuarter: 0, durationQuarters: 4 },
+      ],
+    };
+  };
+
+  it('a guided learner sees the keyboard in Listen, each sounding key lit until its note ends', async () => {
+    h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'guided' } } } };
+    twoNotes();
+    renderPlayer();
+    pickMode('Listen');
+    await act(async () => {});
+    expect(document.querySelector('.piano-score-player__keys')).not.toBeNull();
+    expect(playbackLit()).toEqual([]);
+    screen.getByRole('button', { name: 'Play' }).click();
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(100));
+    expect(playbackLit()).toEqual([40, 64]); // both sounding
+    expect(document.querySelectorAll('.piano-score-player__keys .target')).toHaveLength(0); // not the hint
+    act(() => vi.advanceTimersByTime(1100)); // the quarter (1000ms @60) has ended; the whole note sounds on
+    expect(playbackLit()).toEqual([40]);
+    act(() => vi.advanceTimersByTime(3000)); // past the whole note
+    expect(playbackLit()).toEqual([]);
+  });
+
+  it('everyone else keeps Listen as it is: no keyboard', async () => {
+    twoNotes();
+    renderPlayer();
+    pickMode('Listen');
+    await act(async () => {});
+    screen.getByRole('button', { name: 'Play' }).click();
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(100));
+    expect(document.querySelector('.piano-score-player__keys')).toBeNull();
+  });
+
   // ONE TAP TO HEAR IT (2026-11-30): children left Learn for Listen 27 times in a week, then tapped the
   // score (up to 13 times) before finding Play; median 17 s from opening a piece to hearing it.
   describe('one tap to hear it', () => {
