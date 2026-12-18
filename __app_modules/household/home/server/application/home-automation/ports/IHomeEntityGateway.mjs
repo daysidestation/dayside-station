@@ -27,7 +27,9 @@
  *   Current state of every entity. An unreachable platform throws — never an
  *   empty list, which would read as a house with nothing in it.
  *
- * listRooms(): Promise<{rooms: Array<{id, name}>, assignments: Object.<string, string>}>
+ * listRooms(entityIds = null): Promise<{rooms: Array<{id, name}>, assignments: Object.<string, string>}>
+ *   With an ID list, request only rooms assigned to those entities. An empty
+ *   list performs no provider lookup.
  *   Room data is decoration: an implementation that cannot supply it returns
  *   empty collections rather than failing the read.
  */

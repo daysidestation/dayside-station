@@ -184,9 +184,20 @@ export class HomeAssistantAdapter {
    * room data is decoration, never a reason to fail a read.
    * @returns {Promise<{areas: Array<{id: string, name: string}>, assignments: Object.<string, string>}>}
    */
-  async listAreaAssignments() {
+  async listAreaAssignments(entityIds = null) {
+    if (Array.isArray(entityIds) && !entityIds.length) return { areas: [], assignments: {} };
     try {
-      const raw = await this.#apiPost('/api/template', { template: AREA_ASSIGNMENTS_TEMPLATE });
+      const query = entityIds === null ? { template: AREA_ASSIGNMENTS_TEMPLATE } : {
+        variables: { entity_ids: entityIds },
+        template: [
+          '{%- set ns = namespace(areas={}, assignments={}) -%}',
+          '{%- for id in entity_ids -%}{%- set a = area_id(id) -%}',
+          '{%- if a -%}{%- set ns.assignments = dict(ns.assignments, **{id: a}) -%}',
+          '{%- set ns.areas = dict(ns.areas, **{a: area_name(a)}) -%}{%- endif -%}{%- endfor -%}',
+          '{{ {"areas": ns.areas, "assignments": ns.assignments} | tojson }}',
+        ].join(''),
+      };
+      const raw = await this.#apiPost('/api/template', query);
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
       const areas = Object.entries(parsed?.areas || {}).map(([id, name]) => ({ id, name: name || id }));
       return { areas, assignments: parsed?.assignments || {} };

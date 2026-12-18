@@ -36,7 +36,6 @@ export async function submitBrowserSession(path, credentials, householdId, { sig
     throw Object.assign(new Error('The credentials were not accepted.'), { status: response.status, body });
   }
 
-  announceSessionChange();
   const issued = response.headers.get('X-Dayside-Session-Id');
   const verified = await readAccessSession(signal).catch(() => null);
   signal?.throwIfAborted();
@@ -52,5 +51,6 @@ export async function submitBrowserSession(path, credentials, householdId, { sig
     });
   }
   discardBearer(storedBearer());
+  announceSessionChange();
   return identity;
 }

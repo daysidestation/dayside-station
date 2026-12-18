@@ -75,3 +75,35 @@ it('projects every dashboard path before summaries and history reads, for the cu
   householdId = 'other';
   await get('entities').expect(403);
 });
+
+import { HomeAssistantAdapter } from '../../../../__capabilities/home-control/server/adapters/homeassistant/HomeAssistantAdapter.mjs';
+import { GetHomeEntities } from '../../../../__app_modules/household/home/server/application/home-automation/usecases/GetHomeEntities.mjs';
+
+it('requests room names from the HA provider only for readable entities', async () => {
+  const candidateIds = ['light.desk', 'sensor.private_temperature', 'binary_sensor.private_motion'];
+  const httpClient = {
+    post: vi.fn(async (url, body) => {
+      expect(url).toBe('https://ha.test/api/template');
+      if (body.template.includes("map(attribute='entity_id')")) return { data: candidateIds };
+      return { data: { areas: { office: 'Office' }, assignments: { 'light.desk': 'office' } } };
+    }),
+    get: vi.fn(async () => ({ data: { entity_id: 'light.desk', state: 'on' } })),
+  };
+  const gateway = new HomeAssistantAdapter({ baseUrl: 'https://ha.test', token: 'fixture' }, { httpClient });
+  const entityGateway = new HomeAssistantEntityGateway({}, { gateway });
+  const listing = new GetHomeEntities({ entityGateway, configRepository: { load: () => ({}) }, logger: {} });
+  const run = canRead => listing.execute({ access: { canRead, canToggle: () => false } });
+  const allowed = await run(id => id === 'light.desk');
+  expect(allowed.rooms).toEqual([{ id: 'office', name: 'Office' }]);
+  expect(httpClient.get.mock.calls.map(([url]) => url)).toEqual(['https://ha.test/api/states/light.desk']);
+  const areaReads = httpClient.post.mock.calls.map(([, body]) => body).filter(body => body.template.includes('area_id('));
+  expect(areaReads).toHaveLength(1);
+  expect(areaReads[0].variables).toEqual({ entity_ids: ['light.desk'] });
+  expect(areaReads[0].template).not.toMatch(/in states|areas\(\)/);
+  httpClient.post.mockClear();
+  httpClient.get.mockClear();
+  expect((await run(() => false)).rooms).toEqual([]);
+  expect(httpClient.get).not.toHaveBeenCalled();
+  expect(httpClient.post).toHaveBeenCalledTimes(1);
+  expect(httpClient.post.mock.calls[0][1].template).not.toContain('area_id(');
+});

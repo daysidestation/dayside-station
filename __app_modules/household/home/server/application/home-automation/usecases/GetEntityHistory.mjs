@@ -124,7 +124,7 @@ export class GetEntityHistory {
       : (await this.#entityGateway.listReadings()).find(row => row.entityId === entityId);
     let admitted = false;
     if (reading) {
-      const rooms = await loadRoomContext(this.#entityGateway, catalog, this.#logger);
+      const rooms = await loadRoomContext(this.#entityGateway, catalog, this.#logger, access ? [entityId] : null);
       admitted = catalog.admits(entityId, { deviceClass: reading.deviceClass, hasRoom: rooms.hasRoom(entityId) });
     }
     if (!admitted) throw new MissingResourceError(`home entity not found: ${entityId}`, { code: 'HOME_ENTITY_NOT_FOUND' });

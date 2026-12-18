@@ -73,7 +73,8 @@ export function assertHomeAutomationGateway(obj) {
  *   Read all current entity states. Used by the concierge's friendly-name
  *   resolver to enumerate the full device surface for fuzzy matching.
  *
- * listAreaAssignments(): Promise<AreaAssignments>   (optional capability)
+ * listAreaAssignments(entityIds = null): Promise<AreaAssignments>   (optional capability)
+ *   An explicit list restricts the provider lookup to areas of those entities.
  *   The provider's rooms and which entity sits in which room. Callers must
  *   treat a missing method or an empty result as "no room data", never as an
  *   error. Returns { areas: [{ id, name }], assignments: { [entityId]: areaId } }.

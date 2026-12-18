@@ -42,7 +42,8 @@ export class GetHomeEntities {
     // Readings first: when the platform is down there is no point rendering
     // the (more expensive) room template.
     const readings = access ? await this.#readVisible(access) : await this.#entityGateway.listReadings();
-    const roomCtx = await loadRoomContext(this.#entityGateway, policy, this.#logger);
+    const roomCtx = await loadRoomContext(this.#entityGateway, policy, this.#logger,
+      access ? readings.map(reading => reading.entityId) : null);
     // The platform can add a room named like a merge at any time: warn (once
     // per load) and keep the groups apart, never fail the page over it.
     for (const shadow of mergeShadows(mosaicPolicy, roomCtx.roomNames.keys())) {

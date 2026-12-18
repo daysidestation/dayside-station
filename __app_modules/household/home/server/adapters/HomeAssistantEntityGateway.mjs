@@ -98,7 +98,15 @@ export class HomeAssistantEntityGateway extends IHomeEntityGateway {
     return readings.map(toEntityReading);
   }
 
-  async listRooms() {
+  async listRooms(entityIds = null) {
+    if (entityIds !== null) {
+      if (!entityIds.length) return { rooms: [], assignments: {} };
+      const data = await this.#gateway.listAreaAssignments?.(entityIds);
+      const assignments = Object.fromEntries(entityIds.filter(id => Object.hasOwn(data?.assignments ?? {}, id))
+        .map(id => [id, data.assignments[id]]));
+      const rooms = new Set(Object.values(assignments));
+      return { rooms: (data?.areas ?? []).filter(area => rooms.has(area.id)), assignments };
+    }
     const now = this.#now();
     if (this.#roomsCache && now < this.#roomsCache.until) return this.#roomsCache.value;
     if (typeof this.#gateway.listAreaAssignments !== 'function') {

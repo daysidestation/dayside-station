@@ -17,8 +17,8 @@ const NO_ROOMS = Object.freeze({ rooms: [], assignments: {} });
  * @returns {Promise<{roomNames: Map<string,string>, assignments: Object, overrides: Object,
  *   prefixes: Array|null, hasRoom: (entityId: string) => boolean}>}
  */
-export async function loadRoomContext(entityGateway, policy, logger) {
-  const roomData = await entityGateway.listRooms().catch((error) => {
+export async function loadRoomContext(entityGateway, policy, logger, entityIds = null) {
+  const roomData = entityIds?.length === 0 ? NO_ROOMS : await entityGateway.listRooms(entityIds).catch((error) => {
     logger.warn?.('home.entities.rooms.failed', { error: error.message });
     return NO_ROOMS;
   });
