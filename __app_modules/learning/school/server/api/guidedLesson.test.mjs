@@ -335,3 +335,11 @@ it('requires a correct rule choice before construction and assisted transfer', a
   expect(JSON.stringify([q, retry, guided])).not.toContain(secret);
   expect((await action(guided, 'answer', '늦을까 봐')).text).toBe(secret);
 });
+it('reports the course title, its lessons, the next target and each target lesson', async (t) => {
+  const { api } = setup(t);
+  const report = (await api.get('/staff/a/test').set('actor', 'adult').expect(200)).body;
+  expect(report.title).toBe('Course');
+  expect(report.lessons).toEqual([{ id: 'a', title: 'a' }, { id: 'b', title: 'b' }]);
+  expect(report.next).toBe(report.targets[0].id);
+  expect(report.targets.map((x) => x.lessonId)).toEqual(['a', 'b']);
+});

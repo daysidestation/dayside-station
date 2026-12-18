@@ -84,6 +84,9 @@ export class GuidedLessonService {
     return {
       day,
       done: !planned.current,
+      title: course.title,
+      lessons: course.lessons.map((l) => ({ id: l.id, title: l.title })),
+      next: planned.current?.targetId ?? null,
       issues: [],
       flags: safety.flags ?? [],
       activeMs: planned.activeMs,
@@ -94,6 +97,7 @@ export class GuidedLessonService {
         const active = planned.current?.targetId === t.id ? planned.current : null;
         return {
           id: t.id,
+          lessonId: t.lessonId,
           location: t.location,
           mission: t.mission,
           status: active?.stage === 'transfer' ? 'transfer' : status,
