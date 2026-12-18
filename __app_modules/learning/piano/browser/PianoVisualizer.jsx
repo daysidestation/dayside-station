@@ -27,7 +27,7 @@ import { useSessionTracking } from './useSessionTracking.js';
 import { useSpamDetection } from './useSpamDetection.js';
 import { useScreenOverlay } from "../../../../__capabilities/screen-host/browser/overlays.mjs";
 import useSchoolGameAccess from './PianoKiosk/useSchoolGameAccess.js';
-import { gamesDisabledFor } from './PianoKiosk/gameAccessPolicy.js';
+import { gamesDisabledFor, gameOfferedTo } from './PianoKiosk/gameAccessPolicy.js';
 import GameGate from './PianoKiosk/modes/Games/GameGate.jsx';
 import MatchGateContext from './PianoKiosk/modes/Games/MatchGateContext.js';
 import GameBudgetContext, { gameBudgetFrom } from './PianoKiosk/modes/Games/GameBudgetContext.js';
@@ -156,8 +156,9 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // in favour of (owner ruling, 2026-11-23). Each keeps its own key either way,
   // so a key never changes meaning with the school verdict.
   const availableSlots = useMemo(
-    () => (gamesAllowed ? slots : slots.filter((slot) => getGameEntry(slot.gameId)?.practice)),
-    [gamesAllowed, slots],
+    () => slots.filter((slot) => getGameEntry(slot.gameId)?.practice
+      || (gamesAllowed && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, slot.gameId))),
+    [gamesAllowed, slots, appConfig?.gameAccess, currentUser],
   );
   // Drawn with every key still in its place: the games dimmed under a lock, so
   // the row reads as "games are locked" rather than as one stretched key.
@@ -293,7 +294,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   }), [gameGateEnabled, requestOfficeRematch]);
   // A practice entry runs whatever the games verdict says; a game only when games are allowed.
   const activeIsPractice = Boolean(activeGameEntry?.practice);
-  const activeMayRun = gamesAllowed || activeIsPractice;
+  const activeMayRun = (gamesAllowed && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameId)) || activeIsPractice;
   const isFullscreenGame = activeMayRun && activeGameEntry?.layout === 'replace';
 
   /**

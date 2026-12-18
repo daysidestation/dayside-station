@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gamesDisabledFor } from './gameAccessPolicy.js';
+import { gamesDisabledFor, gamesOfferedTo, gameOfferedTo } from './gameAccessPolicy.js';
 
 describe('gameAccessPolicy — who is not offered games at all', () => {
   it('names the player it was given', () => {
@@ -30,5 +30,23 @@ describe('gameAccessPolicy — who is not offered games at all', () => {
   it('drops junk entries rather than guessing what they meant', () => {
     expect(gamesDisabledFor({ disabledFor: [42, null, {}, 'kid1'] }, 'kid1')).toBe(true);
     expect(gamesDisabledFor({ disabledFor: 'kid1' }, 'kid1')).toBe(false); // a string is not a list
+  });
+});
+
+describe('gameAccessPolicy — games kept for a player whose games are off (allow)', () => {
+  const access = { disabledFor: ['kid1', 'kid2'], allow: { Kid1: ['Flashcards'] } };
+  it('offers only the kept games, and games are not off', () => {
+    expect(gamesDisabledFor(access, 'kid1')).toBe(false);
+    expect([...gamesOfferedTo(access, 'kid1')]).toEqual(['flashcards']);
+    expect(gameOfferedTo(access, 'kid1', 'flashcards')).toBe(true);
+    expect(gameOfferedTo(access, 'kid1', 'tetris')).toBe(false);
+  });
+  it('a disabled player with no allow entry stays fully off', () => {
+    expect(gamesDisabledFor(access, 'kid2')).toBe(true);
+    expect(gameOfferedTo(access, 'kid2', 'flashcards')).toBe(false);
+  });
+  it('a player not in disabledFor is offered every game, allow or not', () => {
+    expect(gamesOfferedTo(access, 'kid3')).toBeNull();
+    expect(gameOfferedTo(access, 'kid3', 'tetris')).toBe(true);
   });
 });

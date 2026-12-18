@@ -26,13 +26,38 @@ function idsFrom(list) {
 }
 
 /**
- * @param {{disabledFor?: string[]}|null|undefined} gameAccess The `gameAccess` config block.
+ * Which games this player is offered. `null` means every game (the player is not
+ * in `disabledFor`). For a player in `disabledFor`, `allow: { <id>: [gameId, ...] }`
+ * names the games still offered to them (owner, 2026-12-18: games off for a
+ * player, but one game kept); with no entry the list is empty — games are off.
+ *
+ * @param {{disabledFor?: string[], allow?: Object<string, string[]>}|null|undefined} gameAccess
+ * @param {string|null|undefined} learnerId
+ * @returns {Set<string>|null}
+ */
+export function gamesOfferedTo(gameAccess, learnerId) {
+  if (typeof learnerId !== 'string' || !learnerId.trim()) return null;
+  const id = learnerId.trim().toLowerCase();
+  if (!idsFrom(gameAccess?.disabledFor).includes(id)) return null;
+  const allow = gameAccess?.allow && typeof gameAccess.allow === 'object' ? gameAccess.allow : {};
+  const key = Object.keys(allow).find((k) => k.trim().toLowerCase() === id);
+  return new Set(idsFrom(key ? allow[key] : []));
+}
+
+/** True when this game may be offered to this player (by this policy alone). */
+export function gameOfferedTo(gameAccess, learnerId, gameId) {
+  const offered = gamesOfferedTo(gameAccess, learnerId);
+  return offered === null || offered.has(String(gameId ?? '').trim().toLowerCase());
+}
+
+/**
+ * @param {{disabledFor?: string[], allow?: Object<string, string[]>}|null|undefined} gameAccess The `gameAccess` config block.
  * @param {string|null|undefined} learnerId The player being asked about.
- * @returns {boolean} True when games must not be offered to this player.
+ * @returns {boolean} True when NO game may be offered to this player.
  */
 export function gamesDisabledFor(gameAccess, learnerId) {
-  if (typeof learnerId !== 'string' || !learnerId.trim()) return false;
-  return idsFrom(gameAccess?.disabledFor).includes(learnerId.trim().toLowerCase());
+  const offered = gamesOfferedTo(gameAccess, learnerId);
+  return offered !== null && offered.size === 0;
 }
 
 export default gamesDisabledFor;

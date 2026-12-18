@@ -15,7 +15,7 @@ import { SkeletonStage } from '../../Skeleton.jsx';
 import GameBoundary from '../../../game-platform/host/GameBoundary.jsx';
 import { resolvePianoPlayerName } from '../../../game-platform/identity/playerName.js';
 import useSchoolGameAccess from '../../useSchoolGameAccess.js';
-import { gamesDisabledFor } from '../../gameAccessPolicy.js';
+import { gamesDisabledFor, gamesOfferedTo, gameOfferedTo } from '../../gameAccessPolicy.js';
 import './SchoolLock.scss';
 import useGameBudgetMeter from '../../useGameBudgetMeter.js';
 import { readKioskDeviceId } from '../../kioskDeviceIdentity.js';
@@ -163,21 +163,36 @@ export function Games() {
   }
 
   const session = earlyPass.holding ? earlyPass : null;
+  // A player with games off but some kept (`gameAccess.allow`) sees only those.
+  const offered = gamesOfferedTo(config.gameAccess, learnerId);
+  const host = <OfferedGame gameAccess={config.gameAccess} learnerId={learnerId}><GameHost earlyPass={session} /></OfferedGame>;
   return (
     <Routes>
-      <Route index element={<GamePicker ceremony={gems.ceremony} onCeremonyDone={gems.done} />} />
-      <Route path=":gameId" element={<GameHost earlyPass={session} />} />
-      <Route path=":gameId/:subRoute" element={<GameHost earlyPass={session} />} />
+      <Route index element={<GamePicker ceremony={gems.ceremony} onCeremonyDone={gems.done} offered={offered} />} />
+      <Route path=":gameId" element={host} />
+      <Route path=":gameId/:subRoute" element={host} />
     </Routes>
   );
 }
 
+/** The direct route to a game this player is not offered closes, as the tile does. */
+function OfferedGame({ gameAccess, learnerId, children }) {
+  const { gameId } = useParams();
+  if (gameOfferedTo(gameAccess, learnerId, gameId)) return children;
+  return (
+    <section className="piano-mode__placeholder piano-games__school-lock" role="status">
+      <h2>Games are off</h2>
+      <p>This game is not part of this player’s piano.</p>
+    </section>
+  );
+}
+
 /** Game picker — grid of registered game tiles; tap to enter a game (relative nav). */
-function GamePicker({ ceremony = null, onCeremonyDone }) {
+function GamePicker({ ceremony = null, onCeremonyDone, offered = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-games' }), []);
   const navigate = useNavigate();
   // Practice entries (office Sheet Music) live on the office launcher; the tablet has its own Sheet Music mode.
-  const ids = getGameIds().filter((id) => !getGameEntry(id)?.practice && !getGameEntry(id)?.menuHidden);
+  const ids = getGameIds().filter((id) => !getGameEntry(id)?.practice && !getGameEntry(id)?.menuHidden && (offered === null || offered.has(id)));
   const cols = balancedColumns(ids.length);
 
   return (
