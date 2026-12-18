@@ -2267,8 +2267,10 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // one line when it engages (per piece and learner), then its progress at most
   // every GUIDED_PROGRESS_MS (and on the first key landed).
   const guidedProgressRef = useRef(0);
+  // Logged once the score has engraved, so its steps and followed staves are real.
+  const guidedReady = performGuided && steps.length > 0;
   useEffect(() => {
-    if (!performGuided) return;
+    if (!guidedReady) return;
     guidedProgressRef.current = 0;
     logger.info('score.perform.guided.start', {
       learner: performerId ?? 'guest',
@@ -2277,7 +2279,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
       staves: handsValue === 'rh' ? 'right' : handsValue === 'lh' ? 'left' : 'both', // what is being followed
       steps: steps.length,
     });
-  }, [performGuided, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [guidedReady, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!performGuided || step === 0) return;
     const now = Date.now();

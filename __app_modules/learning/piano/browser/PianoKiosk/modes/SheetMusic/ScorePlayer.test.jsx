@@ -4899,6 +4899,7 @@ describe('ScorePlayer — guided Perform', () => {
     expect(start).toHaveLength(1);
     expect(start[0][1]).toMatchObject({ learner: 'guest', hands: 'right' });
     expect(start[0][1].score).toBeTruthy();
+    expect(start[0][1].steps).toBeGreaterThan(0); // logged once the score has engraved
     play(64); play(52); play(40);
     const progress = emitted.filter(([ev]) => ev === 'score.perform.guided.progress');
     expect(progress.length).toBeGreaterThanOrEqual(1);
