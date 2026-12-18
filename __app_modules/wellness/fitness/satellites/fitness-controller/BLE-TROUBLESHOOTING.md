@@ -44,6 +44,8 @@ sudo systemctl restart bluetooth
 
 **Now handled by the bridge:** every BlueZ await in the generated monitor has a hard timeout (scan 20 s, connect 30 s, notify 10 s, disconnect 5 s); a connected idle link prints `{"status": "alive"}` every 10 s; `BLEManager` kills (`SIGKILL`) a monitor silent for 45 s and starts a fresh one 2 s later (`fitness.ble.monitor_stalled`, `fitness.ble.monitor_restarted` in the log store), and restarts any monitor that exits on its own. Only `stopMonitoring`/`cleanup` end one for good. The ball scans continuously (0.5-1 s between scans, each returning the moment it advertises).
 
+**Same day, second failure mode:** a monitor's BlueZ client wedged so that every scan failed with `[org.bluez.Error.InProgress] Operation already in progress`, while a fresh process found the ball at once. The monitor kept printing, so the silence watchdog never fired, and repeated misses were not logged. Now each new kind of scan error gets a stdout line and a `fitness.punching_ball.scan_error` event, and after `MAX_CONSECUTIVE_ERRORS = 5` the monitor prints `{"status": "fatal"}` (`fitness.ble.monitor_wedged`) and exits 3, so the bridge restarts it on a fresh D-Bus connection.
+
 ## Multiple BleakScanner Processes
 
 **Symptom:** `find_device_by_address` returns nothing even though `bluetoothctl scan on` sees the device.

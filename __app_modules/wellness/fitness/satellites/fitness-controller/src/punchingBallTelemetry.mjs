@@ -151,14 +151,24 @@ export class PunchingBallTelemetry {
   _miss(message, reason) {
     const now = this.now();
     const retryS = message.retry_s ?? null;
-    if (!this.absence) this.absence = { since: now, misses: 0, lastRetryS: null, reportedAt: now };
+    if (!this.absence) this.absence = { since: now, misses: 0, lastRetryS: null, reportedAt: now, lastError: null };
     const a = this.absence;
     a.misses += 1;
+    // A new kind of error is always worth a line: repeats of a miss are
+    // quiet, which once hid ten minutes of failed scans.
+    let lineWritten = false;
+    if (reason === 'error' && message.message !== a.lastError) {
+      a.lastError = message.message ?? null;
+      this.log(`error: ${message.message || '?'}; next look in ${retryS ?? '?'}s`);
+      this._event('warn', 'scan_error', { retryS, error: message.message || null });
+      a.reportedAt = now;
+      lineWritten = true;
+    }
     if (a.lastRetryS == null || (retryS != null && retryS > a.lastRetryS)) {
       a.lastRetryS = retryS;
       a.reportedAt = now;
       const what = reason === 'error' ? `error: ${message.message || '?'}` : 'not found';
-      this.log(`${what}; next look in ${retryS ?? '?'}s`);
+      if (!lineWritten) this.log(`${what}; next look in ${retryS ?? '?'}s`);
       this._event('info', 'reconnect_scheduled', { retryS, reason, ...(reason === 'error' ? { error: message.message || null } : {}) });
       return;
     }
