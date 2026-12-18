@@ -32,10 +32,25 @@ function householdActions(catalog, browserCutover, householdId, services) {
   return rows;
 }
 
-export function createPolicyAdministration({ runtime, dataService, browserCutover }) {
+export function createPolicyAdministration({ runtime, dataService, browserCutover, workloads }) {
   const history = id => dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
   return createAdministration({
     ...runtime, history,
+    async enrollments(ctx) {
+      const { householdId } = ctx;
+      const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];
+      const rows = [];
+      for (const { credentialId, id, kind } of entries) {
+        if (entries.filter(row => row.credentialId === credentialId).length !== 1) continue;
+        try {
+          const record = await workloads.metadata({ ctx, householdId, credentialId });
+          rows.push({ credentialId, id: record.id, kind: record.kind, version: record.version, revoked: record.revoked });
+        } catch (error) {
+          if (error.code === 'credential_not_found') rows.push({ credentialId, id, kind, version: null, revoked: false });
+        }
+      }
+      return rows;
+    },
     current(identity) {
       const { householdId, actor, session } = identity;
       return runtime.routes.isCurrent(identity) && !runtime.eligibilityConflicts(householdId, identity.membership)

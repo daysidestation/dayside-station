@@ -3,6 +3,8 @@ import { Button, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 
+import { EnrollmentPanel } from './EnrollmentPanel.jsx';
+
 const path = 'api/v1/admin/access';
 const explain = row => row.sources.length ? row.effect + ' via ' + row.sources.join(', ') : 'No matching grant';
 
@@ -39,6 +41,8 @@ export default function AccessSettings() {
   const diff = preview?.householdId === data.householdId && preview.revision === data.revision && preview.diff;
   return <Stack>
     <Title order={2}>Household permission review · {data.householdId}</Title>
+    <EnrollmentPanel key={data.householdId} rows={data.enrollments ?? []} reload={reload}
+      submit={(operation, body) => DaysideAPI(path + '/workloads/' + operation, body, 'POST')} />
     <Text>Policy revision {data.revision}. Inherit removes the personal exception created here.</Text>
     <Text>Conditional access requires live checks such as sign-in, resource ownership and approvals.
       Unavailable means this member cannot sign in to use the operation.</Text>

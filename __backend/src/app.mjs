@@ -5581,7 +5581,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   if (scopedAuthRuntime) {
-    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
+    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover, workloads });
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
     v1Routers.admin.use('/access', mountAdministration(express.Router(), administration));
   }

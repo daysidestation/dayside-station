@@ -4,7 +4,7 @@ import { resolveGrants } from '../domain/resolveGrants.mjs';
 const denied = { status: 403 };
 const stale = { status: 409 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, enrollments = () => [], clock = Date.now }) {
   const pending = new Map();
 
   async function authorized(identity, action, effect) {
@@ -49,8 +49,8 @@ export function createAdministration({ hash, policies, directory, accessService,
   }
 
   function inspect(identity) {
-    return authorized(identity, 'admin.enter', ({ householdId, policy, members, enabled, permission, editable, delegated }) => ({
-      householdId, revision: policy.revision, services: delegated, history: history(householdId),
+    return authorized(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated }) => ({
+      householdId, enrollments: await enrollments(identity), revision: policy.revision, services: delegated, history: history(householdId),
       permissions: members.flatMap(member => enabled.map(descriptor => ({
         personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
         service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,

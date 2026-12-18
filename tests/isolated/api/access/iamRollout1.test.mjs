@@ -176,7 +176,13 @@ it('only an approved household can pair, rotate and address its own display', as
   const read = () => api.get('/display').set('Authorization', 'Bearer ' + credential);
   await read().expect(200);
   await read().set('house', 'b').expect(403);
-  await api.post('/manage/rotate').send({ credentialId, expectedVersion: 2 }).expect(200);
+  await api.post('/manage/metadata').set('house', 'b').send({ credentialId }).expect(403);
+  const stale = await api.post('/manage/rotate').send({ credentialId, expectedVersion: 1 }).expect(409);
+  expect(stale.body.credential).toBeUndefined();
+  await read().expect(200);
+  const rotated = await api.post('/manage/rotate').send({ credentialId, expectedVersion: 2 }).expect(200);
+  await api.post('/manage/revoke').send({ credentialId, expectedVersion: 3 }).expect(200);
+  await api.post('/station/redeem').send({ ...pair, claim: rotated.body.credential }).expect(401);
   await read().expect(403);
   await api.post('/station/redeem').send(pair).expect(401);
 });
