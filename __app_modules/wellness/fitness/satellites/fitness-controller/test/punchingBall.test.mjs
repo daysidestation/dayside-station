@@ -205,11 +205,11 @@ test('the generated monitor script is valid Python and never writes to the ball'
   execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script });
 });
 
-test('reconnect pacing is per type: the ball looks again within 2-3 s and keeps no BlueZ cache step', () => {
+test('reconnect pacing is per type: the ball looks again within a second and keeps no BlueZ cache step', () => {
   const m = new BLEManager(() => {});
   const ball = m.generateMonitorScript({ address: 'AA:BB:CC:00:00:09', characteristic: PunchingBallDecoder.CHARACTERISTIC, type: 'punching_ball' });
-  assert.match(ball, /^BACKOFF_MIN_S = 2$/m);
-  assert.match(ball, /^BACKOFF_MAX_S = 3$/m);
+  assert.match(ball, /^BACKOFF_MIN_S = 0\.5$/m);
+  assert.match(ball, /^BACKOFF_MAX_S = 1$/m);
   assert.match(ball, /^CLEAR_BLUEZ_CACHE = False$/m);
 });
 
