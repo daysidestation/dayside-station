@@ -230,6 +230,8 @@ export function resolvePianoConfig(raw, pianoId, context = {}) {
     // Whole-node passthrough (like videos): sheetmusic carries either the legacy
     // single `collection` or the grouped `collections` score tabs.
     sheetmusic: { ...PIANO_CONFIG_DEFAULTS.sheetmusic, ...(shared.sheetmusic || {}), ...(p.sheetmusic || {}) },
+    // Raw node; portable/mash/mashConfig.mjs validates it (missing/invalid = off).
+    mashing: p.mashing ?? shared.mashing ?? null,
     lessons: { collection: p.lessons?.collection ?? shared.lessons?.collection ?? PIANO_CONFIG_DEFAULTS.lessons.collection },
     midi: { preferredInputName: p.midi?.preferredInputName ?? shared.midi?.preferredInputName ?? null },
     keyboard: {

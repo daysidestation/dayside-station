@@ -31,6 +31,7 @@ import { usePianoScreensaver } from './PianoKiosk/usePianoScreensaverHooks.js';
 import { usePianoScreenOff } from './PianoKiosk/usePianoScreenOff.js';
 import { KIOSK_DEVICE_ID } from './PianoKiosk/kioskDeviceIdentity.js';
 import { useNoSoftKeyboard } from './PianoKiosk/useNoSoftKeyboard.js';
+import MashWatch from './PianoKiosk/MashWatch.jsx';
 import { useKioskLaunchCommand } from './PianoKiosk/useKioskLaunchCommand.js';
 import { openPianoContent, openPianoCourseLesson } from './PianoKiosk/pianoContentOpen.js';
 import { PianoPlaybackProvider } from './PianoKiosk/PianoPlaybackContext.jsx';
@@ -372,6 +373,8 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
               <ScreensaverDriver />
               <PianoFleetPublisher />
               <KioskLaunchListener />
+              {/* Key-mash watch: shell level, every screen (config `mashing:`; off when absent). */}
+              <MashWatch />
               <PianoMixProvider>
                 <PianoSoundProvider>
                   <PianoConnectionProvider>

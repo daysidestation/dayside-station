@@ -107,6 +107,9 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /speaker/repair  {deviceId}       → 202 {ok:true, episode} | 409 {ok:false, code:'busy', episode}
  *   GET    /speaker/repair?deviceId=<id>     → {ok, phase:'ok'|'recovering'|'gave-up', rung, action, steps, lastResult}
  *
+ *   Key-mash notice (the kiosk's `mashing:` config action `notify`):
+ *   POST   /mash-notify {learner, learnerName?, kind, keys, rate, burst, screen}  → {ok, sent} | 400 | 503 when no notifier is wired
+ *
  *   Game-time budget (server is the source of truth; unwired service fails open):
  *   GET    /users/:userId/game-budget                          → live balance ({enabled:false} if unwired/off)
  *   POST   /users/:userId/game-budget/session                  → open/adopt a session ({sessionId,cumulativeSeconds,...})
@@ -114,7 +117,7 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, logger = console }) {
+export function createPianoRouter({ pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
@@ -1358,6 +1361,25 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
     const result = await pianoSpeakerRepair.state(deviceId);
     if (!result.ok) return repairError(res, result);
     res.json(result);
+  }));
+
+  // ── Key-mash notice ─────────────────────────────────────────────────────────
+  // The kiosk's `notify` action. The kiosk rate-limits by cooldownMinutes; this
+  // route only shapes the message and hands it to the household notifier (the
+  // same NotificationService path every other kiosk alert uses).
+  router.post('/mash-notify', asyncHandler(async (req, res) => {
+    if (typeof sendMashNotice !== 'function') return res.status(503).json({ error: 'Notifier not configured' });
+    const b = req.body ?? {};
+    const text = (v, max = 60) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const int = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+    const learner = text(b.learnerName) || text(b.learner);
+    if (!learner || !['cluster', 'rate'].includes(b.kind)) return res.status(400).json({ error: 'learner and kind (cluster|rate) required' });
+    const screen = text(b.screen, 30);
+    const detail = b.kind === 'cluster' ? `${int(b.keys) ?? 'many'} keys at once` : `${int(b.rate) ?? 'many'} notes a second`;
+    const message = `${learner} is pounding the piano (${detail}${screen ? `, on ${screen}` : ''}). Burst number ${int(b.burst) ?? 1} this session.`;
+    const result = await sendMashNotice({ title: 'Piano key-mashing', message });
+    logger.info?.('piano.mash.notify', { learner: text(b.learner), kind: b.kind, burst: int(b.burst), sent: result?.ok === true });
+    return res.json({ ok: true, sent: result?.ok === true });
   }));
 
   // ── Always-on MIDI history (.mid per user/date) ─────────────────────────────

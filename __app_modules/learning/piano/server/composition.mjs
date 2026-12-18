@@ -26,7 +26,7 @@ import { createSheetMusicAdminService, createSheetMusicScoreSha } from './compos
 import { getPianoBridgeSupervisor } from './composition/bridge-supervisor.mjs';
 
 /** Installed Piano assembly; callers supply cross-product contracts explicitly. */
-export async function createPianoModule({configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, moodDecisionGateway = null, onEvidenceChanged = null}) {
+export async function createPianoModule({configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, moodDecisionGateway = null, onEvidenceChanged = null, sendMashNotice = null}) {
   const pianoStudioDatastore = new YamlPianoStudioDatastore({
     configService,
     userService,
@@ -259,6 +259,7 @@ export async function createPianoModule({configService, userService, rootLogger,
     exerciseBank,
     lessonSittingLog: contentServices?.lessonSittingLog ?? null,
     judgeNoteBurst,
+    sendMashNotice,
     // The score's current sha, so stale fingerings never reach the kiosk.
     sheetMusicScoreSha: createSheetMusicScoreSha({ configService }),
     logger: rootLogger.child({ module: 'piano-api' })

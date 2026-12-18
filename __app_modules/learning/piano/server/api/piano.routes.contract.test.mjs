@@ -4,7 +4,7 @@ import request from 'supertest';
 import { createPianoRouter } from './piano.mjs';
 
 const routeInventory = [
-  ['get', '/display-config'],
+  ['post', '/activity'], ['get', '/display-config'],
   ['get', '/users'],
   ['get', '/users/:userId/attempts'], ['post', '/users/:userId/attempts'],
   ['get', '/users/:userId/game-budget'], ['get', '/users/:userId/board-game-day'],
@@ -38,6 +38,7 @@ const routeInventory = [
   ['get', '/lessons/:collection'], ['get', '/lessons/:collection/:id'],
   ['get', '/courses/progress'], ['get', '/courses/:courseId/playable'], ['get', '/activity/recent'], ['get', '/activity/desk'], ['get', '/activity/desk/:userId'],
   ['post', '/speaker/repair'], ['get', '/speaker/repair'],
+  ['post', '/mash-notify'],
   ['put', '/users/:userId/history/:date/:takeId'], ['post', '/effect-audit/:runId/clip/:label'],
   ['post', '/effect-audit/:runId/manifest'],
 ];

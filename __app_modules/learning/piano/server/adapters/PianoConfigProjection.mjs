@@ -6,7 +6,7 @@ const displayFields = [
   'videos', 'music', 'playalong', 'singalong', 'karaoke', 'lessons', 'sheetmusic',
   'games', 'gameGate', 'gameLimit', 'gameAccess', 'courseAccess', 'gameAddressing',
   'boardGameFullscreen', 'inactivityMinutes', 'whoIsPlayingMinutes', 'screensaver',
-  'curfew', 'timing',
+  'curfew', 'timing', 'mashing',
 ];
 function displaySettings(config) {
   return Object.fromEntries(displayFields.filter(key => Object.hasOwn(config, key)).map(key => [key, config[key]]));
