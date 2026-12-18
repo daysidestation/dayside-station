@@ -59,7 +59,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // The nested policy and credential handlers independently check
     // grants.change, proof freshness and policy revisions before mutations.
     const administration = owner === 'access' && (
-      /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
+      action === 'household.assign' || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.
@@ -127,14 +127,15 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     }
     if (rule.deviceBinding) return authorizeDevice({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.personalBinding) return authorizePersonal({ runtime, primary, req, res, next, invoke, preview, rule });
-    if (admittedStationRequest(req)) return await currentStationRequest(req, rule.action) ? invoke() : res.sendStatus(403);
+    const assigningMembership = rule.policy.owner === 'access' && rule.action === 'household.assign';
+    if (!assigningMembership && admittedStationRequest(req)) return await currentStationRequest(req, rule.action) ? invoke() : res.sendStatus(403);
     const identity = req.authIdentity;
     if (!identity?.session || identity.actor?.kind !== 'account') return res.sendStatus(401);
     if (identity.householdId !== req.householdId) return res.sendStatus(403);
     // These checks run after the existing middleware has resolved the exact
     // person (including guardians) or station. Never infer either from a URL.
     if (rule.isPersonal) return req.personal && req.personalAdmission === rule.action ? invoke() : res.sendStatus(403);
-    if (req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
+    if (!assigningMembership && req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
     for (const input of [req.params, req.query, req.body]) {
       if (!input) continue;
       if ([input.householdId, input.homeId, input.hid, input.household].some(id =>
@@ -150,12 +151,15 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       && !!runtime.sessionStore.resolve({ householdId: req.householdId, accountId: identity.actor.id, sid: identity.session.id })
       && (!system || runtime.accessService.installationAuthority?.rolesFor(identity.actor.id)?.includes('installation-owner'));
     const ctx = { ...identity, surface: 'browser' };
-    const resource = { type: 'router', id: policy.owner, householdId: system ? null : req.householdId };
+    if (assigningMembership && (!identity.membership?.roles?.includes('owner') || typeof req.body?.personId !== 'string')) return res.sendStatus(403);
+    const resource = assigningMembership
+      ? { type: 'person', id: req.body.personId, ownerId: req.body.personId, householdId: req.householdId }
+      : { type: 'router', id: policy.owner, householdId: system ? null : req.householdId };
     try {
       if (!revalidate()) return res.sendStatus(403);
       res.set('Cache-Control', 'private, no-store');
-      if (preview) {
-        // Do not consume a one-use authorization until the handler dispatches.
+      if (preview || assigningMembership) {
+        // The membership application consumes proof when writing the validated roster.
         const decision = await runtime.accessService.authorize(ctx, action, resource);
         if (decision.effect !== 'allow') return res.sendStatus(decision.effect === 'unavailable' ? 503 : 403);
         return invoke();

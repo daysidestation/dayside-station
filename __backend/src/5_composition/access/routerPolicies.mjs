@@ -137,6 +137,9 @@ export function policyForHttp(method, path) {
   }
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
+    if (method === 'POST' && path === '/api/v1/admin/access/membership') {
+      return policy('access', 'command', { id: 'household.assign', delegated: true });
+    }
     if (group === 'access') {
       const scope = route === 'workloads' ? 'system' : 'household';
       return policy('access', kind, { action: route === 'workloads' ? 'installation.workloads' : 'access.policy',
