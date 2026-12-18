@@ -297,3 +297,43 @@ describe('the hesitation reveal', () => {
     expect(events('piano.learn.reveal')).toHaveLength(1);
   });
 });
+
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(50); });
+
+// The unstarted ending (a check that never armed) counts from the last press that moved the run-up on, never only from the
+// first stray press: a run-up played slower than `incompleteAfterMs` in all is still a child playing.
+describe('the unstarted timeout and a slow run-up', () => {
+  it('each run-up press that moves it on restarts the wait', async () => {
+    await mount({ keyboardHintPolicy: 'never', revealAfterMs: null, incompleteAfterMs: 10000 });
+    strike(60);
+    advance(8000);
+    strike(62);
+    advance(8000);
+    await settle();
+    expect(events('piano.exercise-complete')).toEqual([]);
+    PASSAGE.forEach((midi) => strike(midi));
+    advance(1000);
+    await settle();
+    expect(current.onPassed).toHaveBeenCalled();
+  });
+
+  it('a press that is no progress does not restart it', async () => {
+    await mount({ keyboardHintPolicy: 'never', revealAfterMs: null, incompleteAfterMs: 10000 });
+    strike(60);
+    advance(8000);
+    strike(50);
+    advance(2500);
+    await settle();
+    expect(events('piano.exercise-complete')).toHaveLength(1);
+  });
+
+  it('after the last progress, the full wait still ends it', async () => {
+    await mount({ keyboardHintPolicy: 'never', revealAfterMs: null, incompleteAfterMs: 10000 });
+    strike(60);
+    advance(8000);
+    strike(62);
+    advance(10500);
+    await settle();
+    expect(events('piano.exercise-complete')).toHaveLength(1);
+  });
+});

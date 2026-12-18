@@ -1441,13 +1441,17 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     return () => globalThis.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealArmed, runtime, revealCursor, revealAfterMs]);
-  // A child who never finds the first note still gets an answer and a way forward.
+  // A child who never finds the first note still gets an answer and a way forward. The wait counts from the last press that
+  // moved the run-up on (`armedRunUp`), never only from the first stray press: a run-up played slower than
+  // `incompleteAfterMs` in all is a child still playing, not a take never begun.
   const unarmedStray = Boolean(incompleteAfterMs) && !challenge && snapshot.status === 'prepared' && !snapshot.paused ? strayPress : null;
   useEffect(() => {
     if (!unarmedStray) return undefined;
     const timer = globalThis.setTimeout(() => runtimeRef.current?.finishUnstarted(unarmedStray), incompleteAfterMs);
     return () => globalThis.clearTimeout(timer);
-  }, [incompleteAfterMs, unarmedStray]);
+    // `armedRunUp` is the reset: run-up progress restarts the wait.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incompleteAfterMs, unarmedStray, armedRunUp]);
 
   /**
    * The three states this run cannot leave on its own. Reported through an
