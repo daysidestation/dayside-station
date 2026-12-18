@@ -143,6 +143,24 @@ describe('round and streak engine', () => {
     expect(applyLink(idleState(), { event: 'disconnected' }, config)).toEqual({ state: idleState(), events: [] });
   });
 
+  // 2026-12-18 18:36: every round's save came back 400. A streak that broke
+  // stayed the round's best as its un-ended self (no end reason), and the
+  // server rejects a run without one.
+  it('the round\'s best streak is the ended run, so a broken best streak saves', () => {
+    const cfg = resolveReflexBallConfig({});
+    let state = idleState();
+    const ats = [0, 500, 1000, 1500, 5000, 5400];
+    for (const [i, t] of ats.entries()) {
+      state = applyPunch(state, { at: T0 + t, mono: null, localAt: T0 + t, force: 400, counter: i + 1, unseen: 0, counterReset: false, afterReconnect: false, seq: i + 1 }, cfg).state;
+    }
+    expect(state.round.best.streak).toBe(4);
+    expect(state.round.best.endReason).toBe('fumble');
+    const done = applyTick(state, T0 + 5400 + cfg.round_idle_ms + cfg.tick_grace_ms + 1, cfg).events.find((e) => e.type === 'round-ended').round;
+    const record = buildRunRecord({ id: '3accde9e-5c59-4ac1-9b53-7e1107c6fe55', run: done.best, round: done, riderId: 'kid1', config: cfg });
+    expect(record.run.end_reason).toBe('fumble');
+    expect(validateRunRecord(record)).toBe(true);
+  });
+
   it('the real 2026-12-18 round: 108 hits by the ball\'s count, one round, best streak 17', () => {
     const cfg = resolveReflexBallConfig({});
     let state = idleState();

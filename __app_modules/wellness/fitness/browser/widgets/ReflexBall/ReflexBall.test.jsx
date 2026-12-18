@@ -36,11 +36,13 @@ vi.mock('../../lib/useGamepadKeys.js', () => ({ useGamepadKeys: () => {} }));
 
 import ReflexBall from './ReflexBall.jsx';
 import { ROUND_2026_12_18_EXPECT, roundFrames } from '../../../shared/fixtures/reflexBallRound20261218.mjs';
+import { validateRunRecord } from '../../../shared/reflexBall.mjs';
 import { manifest } from './index.jsx';
 
 const T0 = Date.parse('2026-12-17T18:00:00.000Z');
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 let posted;
+let refused;
 let board;
 let windows;
 
@@ -96,17 +98,25 @@ beforeEach(() => {
   Object.values(h.log).forEach((fn) => fn.mockClear());
   h.ctx = makeCtx();
   posted = [];
+  refused = [];
   windows = [];
   board = { best: { run_id: 'old', user_id: 'player-a', streak: 3 }, todayBest: null, today: [{ run_id: 'r9', user_id: 'player-b', streak: 7 }] };
   global.fetch = vi.fn(async (url, options) => {
     const path = String(url);
     if (path.includes('/reflex-ball/board')) return json(board);
-    if (path.includes('/reflex-ball/runs') && options?.method === 'POST') { posted.push(JSON.parse(options.body).record); return json({ created: true }, 201); }
+    // Saves go through the server's own validator, as in production: a record
+    // it would refuse comes back 400 and is never counted as posted.
+    if (path.includes('/reflex-ball/runs') && options?.method === 'POST') {
+      const { record } = JSON.parse(options.body);
+      if (!validateRunRecord(record)) { refused.push(record); return json({ error: 'invalid Reflex Ball run' }, 400); }
+      posted.push(record);
+      return json({ created: true }, 201);
+    }
     if (path.includes('/reflex-ball/scan-window')) { windows.push(JSON.parse(options.body)); return json({ open: true }); }
     return json({}, 404);
   });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); expect(refused).toEqual([]); });
 
 describe('Reflex Ball', () => {
   it('is a fullscreen fitness game', () => {
