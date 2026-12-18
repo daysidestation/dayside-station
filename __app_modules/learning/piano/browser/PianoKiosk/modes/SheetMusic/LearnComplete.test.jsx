@@ -24,4 +24,18 @@ describe('LearnComplete', () => {
     expect(screen.getByText('You played every note!')).toBeInTheDocument(); // no 🎉
     expect(screen.getByRole('button', { name: 'Polish it' }).textContent).toBe('Polish it'); // no →
   });
+
+  it('guided Perform: its own headline, Play again, no Polish, and no buttons at all without a replay', () => {
+    const onReplay = vi.fn();
+    const { unmount } = render(<LearnComplete open label="Piece complete" headline="You played the whole piece!" replayLabel="Play again" onReplay={onReplay} />);
+    expect(screen.getByRole('dialog', { name: 'Piece complete' })).toBeInTheDocument();
+    expect(screen.getByText('You played the whole piece!')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /polish/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    expect(onReplay).toHaveBeenCalled();
+    unmount();
+    render(<LearnComplete open headline="Done" note="Play the first key to go again." />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('Play the first key to go again.')).toBeInTheDocument();
+  });
 });

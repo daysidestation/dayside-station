@@ -8,16 +8,16 @@ const on = () => {};
 describe('menuChoices (the Sheet Music menu, one key per choice)', () => {
   it('every choice keeps its key whatever is enabled', () => {
     expect(MENU_KEYS.map((key) => [key.id, noteName(key.note)])).toEqual([
-      ['resume', 'C4'], ['pieces', 'D4'], ['previous', 'E4'], ['next', 'F4'], ['retry', 'G4'], ['later', 'A4'], ['leave', 'B4'], ['silver', 'C5'], ['known', 'D5'], ['rh', 'E5'], ['lh', 'F5'],
+      ['resume', 'C4'], ['pieces', 'D4'], ['previous', 'E4'], ['next', 'F4'], ['retry', 'G4'], ['later', 'A4'], ['leave', 'B4'], ['silver', 'C5'], ['known', 'D5'], ['rh', 'E5'], ['lh', 'F5'], ['perform', 'G5'],
     ]);
     const none = menuChoices({ inDrill: true, actions: {} });
     const all = menuChoices({ inDrill: true, paused: true, actions: {
       previous: { onSelect: on }, next: { onSelect: on }, retry: { onSelect: on }, later: { label: 'Skip rhythm', onSelect: on }, silver: { onSelect: on },
-      known: { onSelect: on }, rh: { onSelect: on }, lh: { onSelect: on },
+      known: { onSelect: on }, rh: { onSelect: on }, lh: { onSelect: on }, perform: { onSelect: on },
     } });
     expect(ids(none)).toEqual(ids(all));
     expect(none.map((choice) => choice.note)).toEqual(all.map((choice) => choice.note));
-    expect(none.map((choice) => choice.enabled)).toEqual([true, true, false, false, false, false, true, false, false, false, false]);
+    expect(none.map((choice) => choice.enabled)).toEqual([true, true, false, false, false, false, true, false, false, false, false, false]);
     expect(all.every((choice) => choice.enabled)).toBe(true);
     expect(all.find((choice) => choice.id === 'later').label).toBe('Skip rhythm');
   });

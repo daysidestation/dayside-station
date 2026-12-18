@@ -24,6 +24,8 @@ export const MENU_KEYS = Object.freeze([
   { id: 'known', label: 'Play one I know' },
   { id: 'rh', label: 'Right hand only' },
   { id: 'lh', label: 'Left hand only' },
+  // Last, so no choice moves: guided Perform (learnerAssist `perform: guided`), offered only to a learner set to it.
+  { id: 'perform', label: 'Play it all through' },
 ].map((key, index) => Object.freeze({ ...key, note: SELECTION_NOTES[index] })));
 
 /**

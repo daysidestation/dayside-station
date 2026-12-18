@@ -4712,3 +4712,166 @@ describe('ScorePlayer — armed endpoint picking (wave-3 F)', () => {
     expect(ticks()).toHaveLength(0);  // and no latched drag chrome
   });
 });
+
+// ── Guided Perform (learnerAssist `perform: guided`) ─────────────────────────
+// A learner who follows the keys rather than the notes plays the whole piece on
+// Learn's wait-for-correct cursor: the keyboard lights what comes next, a wrong
+// key does nothing, and nothing graded is recorded. Everyone else's Perform is
+// the bare music stand (no cursor, no keyboard, no note subscriber).
+describe('ScorePlayer — guided Perform', () => {
+  const guided = (entry = {}) => {
+    h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'guided', ...entry } } } };
+  };
+  const lit = () => [...document.querySelectorAll('.piano-score-player__keys .target')].map((key) => Number(key.dataset.note)).sort((a, b) => a - b);
+  const cursor = () => document.querySelector('.piano-score-cursor');
+  const nothingGraded = () => {
+    expect(h.recordCycle).not.toHaveBeenCalled();
+    expect(h.recordAssessmentAttempt).not.toHaveBeenCalled();
+    expect(h.recordTierBest).not.toHaveBeenCalled();
+    expect(h.recordPolishRun).not.toHaveBeenCalled();
+  };
+
+  it('lights every key of the next chord and moves the cursor only once all of them are played', async () => {
+    guided();
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    expect(h.noteCbs.size).toBe(1); // the follow matcher, and nothing else
+    expect(cursor().style.transform).toContain('translate3d(91px');
+    expect(lit()).toEqual([40, 52, 64]); // the opening chord: E4 + E3/E2
+    // The keys are lit at full strength (Learn's half shade is a hint held back).
+    expect(document.querySelector('.piano-keyboard')).not.toHaveClass('target-dim');
+    play(64);
+    expect(cursor().style.transform).toContain('translate3d(91px'); // a chord waits for all of it
+    expect(lit()).toEqual([40, 52]); // what is still owed
+    play(52); play(40);
+    expect(cursor().style.transform).toContain('translate3d(151px');
+    expect(lit()).toEqual([62]);
+    nothingGraded();
+  });
+
+  it('a wrong key neither moves the cursor nor marks anything', async () => {
+    guided();
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    for (const n of [64, 52, 40]) play(n);
+    const before = cursor().style.transform;
+    play(71); play(59); // wrong, twice
+    await act(async () => {});
+    expect(cursor().style.transform).toBe(before);
+    expect(cursor()).not.toHaveClass('is-wrong'); // no red flash on the cursor
+    expect(document.querySelector('.piano-learn-ink, .piano-score-ink, [class*="ink__note"]')).toBeNull(); // no wet ink
+    expect(document.querySelector('.piano-score-player__keys .wrong')).toBeNull();
+    expect(lit()).toEqual([62]); // still the same key, lit as before
+    play(62);
+    expect(cursor().style.transform).not.toBe(before);
+    nothingGraded();
+  });
+
+  it('plays through to the end card with no grade, and records nothing graded', async () => {
+    guided();
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    for (const n of [64, 52, 40, 62, 60, 62]) play(n);
+    const card = screen.getByRole('dialog', { name: 'Piece complete' });
+    expect(card).toHaveTextContent('You played the whole piece!');
+    expect(within(card).queryByRole('button', { name: /polish/i })).toBeNull();
+    expect(document.querySelector('.piano-score-run-summary')).toBeNull();
+    expect(document.querySelector('.piano-score-measure-grade')).toBeNull();
+    // The next pass waits at the top: the opening chord is lit again.
+    expect(lit()).toEqual([40, 52, 64]);
+    play(64); // a new pass closes the card
+    expect(screen.queryByRole('dialog', { name: 'Piece complete' })).toBeNull();
+    await act(async () => {});
+    nothingGraded();
+  });
+
+  it('a right-hand learner is lit and held to the staff they are shown', async () => {
+    guided({ hands: 'right' });
+    // NotationScore hands a right-hand learner a score with its left staff removed (scoreHands.js).
+    h.layoutExtras = { events: h.events.map((e) => ({ ...e, midis: [e.midi] })) };
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    expect(lit()).toEqual([64]);
+    play(64);
+    expect(cursor().style.transform).toContain('translate3d(151px');
+  });
+
+  it('the page follows the cursor', async () => {
+    const height = windowHeight(650);
+    guided();
+    h.layoutExtras = THREE_SYSTEMS;
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    expect(pageLabel()).toBe('Page 1 of 2');
+    for (const n of [60, 61, 62, 63]) play(n);
+    expect(cursorAt()).toBe(AT[4]);
+    expect(pageLabel()).toBe('Page 2 of 2');
+    height.mockRestore();
+  });
+
+  it('free Perform is unchanged: no cursor, no keyboard, no matcher', async () => {
+    h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'loud' }, other: { perform: 'guided' } } } };
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    expect(cursor()).toBeNull();
+    expect(document.querySelector('.piano-score-player__keys')).toBeNull();
+    expect(h.noteCbs.size).toBe(0);
+    play(64);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    nothingGraded();
+  });
+
+  it('Learn is unchanged for a guided learner: its gate still grades', async () => {
+    guided();
+    renderPlayer();
+    enterLearnGate();
+    for (const n of [64, 52, 40]) play(n);
+    expect(screen.getByText('2 / 4')).toBeTruthy();
+    play(60); // wrong in Learn still flashes
+    expect(document.querySelector('.piano-score-cursor.is-wrong')).not.toBeNull();
+  });
+});
+
+describe('ScorePlayer — guided Perform on the office screen (no touch)', () => {
+  const open = () => {
+    const published = {};
+    const keys = { input: 'keyboard-only', canListen: false, menuOpen: false, onExit: vi.fn(),
+      publishStrip: (source, entry) => { if (entry) published[source] = entry; else delete published[source]; } };
+    render(<MemoryRouter initialEntries={['/']}><LocationProbe /><KeyboardOnlyContext.Provider value={keys}>
+      <ScorePlayer score={{ id: 'files:mary.musicxml', title: 'Mary', musicXml: '<score/>' }} /></KeyboardOnlyContext.Provider></MemoryRouter>);
+    return published;
+  };
+  const choose = (published, id) => act(() => { published.score.actionsRef.current[id].onSelect(); });
+
+  it('offers no menu choice to a learner without the setting', async () => {
+    const published = open();
+    await act(async () => {});
+    expect(published.score?.actionsRef.current.perform).toBeUndefined();
+  });
+
+  it('a guided learner picks it from the menu: the score shows, the keys light, the end card names a key', async () => {
+    h.config = { ...h.config, sheetmusic: { learners: { guest: { perform: 'guided' } } } };
+    const published = open();
+    await act(async () => {});
+    expect(published.score.actionsRef.current.perform.label).toBe('Play it all through');
+    choose(published, 'perform');
+    await act(async () => {});
+    expect(document.querySelector('.piano-score-player__keyboard-cover')).toBeNull();
+    expect(document.querySelector('.piano-score-cursor')).not.toBeNull();
+    expect([...document.querySelectorAll('.piano-score-player__keys .target')].map((k) => Number(k.dataset.note)).sort((a, b) => a - b)).toEqual([40, 52, 64]);
+    expect(published.score.actionsRef.current.perform.label).toBe('Back to practice');
+    // The end card names a key, not a button.
+    for (const n of [64, 52, 40, 62, 60, 62]) play(n);
+    const card = screen.getByRole('dialog', { name: 'Piece complete' });
+    expect(within(card).queryByRole('button')).toBeNull();
+    expect(card).toHaveTextContent('Play the first key to go again.');
+    expect(h.recordAssessmentAttempt).not.toHaveBeenCalled();
+    expect(h.recordCycle).not.toHaveBeenCalled();
+  });
+});
