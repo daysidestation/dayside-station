@@ -36,7 +36,10 @@ it('uses the installed build and evidence, requires a live factor implementation
     const releaseBuild = 'd'.repeat(64);
     evidence.rehearsals['release-inventory'] = { sourceDigest, build: releaseBuild, passed: true, exitCode: 0, sourceCheckExitCode: 0 };
     recordEvidence();
+    const setNetworkRevision = revision => dataService.system.writeAtomic('config/auth', { network_access: { family: { revision } } });
+    setNetworkRevision(1);
     const receipt = surfaceId => ({ householdId: 'family', surfaceId, build: releaseBuild, sourceDigest,
+      networkPolicyRevision: 1, decisions: structuredClone(evidence.decisions),
       kind: 'installed', previewWrites: 0, positive: { action: 'read own record', status: 200 },
       denied: { action: 'read foreign record', status: 403 }, foreignEffects: 0 });
     evidence.installedReceipts = Object.fromEntries(['admin', 'auto-household', 'finance-household', 'media-playback', ...personalSurfaces]
@@ -80,6 +83,11 @@ it('uses the installed build and evidence, requires a live factor implementation
     expect((await writer.preview(auto)).blockers).toContainEqual({ code: 'observation_incomplete' });
     observed = true;
     expect((await writer.preview(auto)).ready).toBe(true);
+    setNetworkRevision(2);
+    await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }))
+      .rejects.toMatchObject({ code: 'cutover_not_ready', details: [{ code: 'rehearsal_required', id: 'installed-surface' }] });
+    for (const installed of Object.values(evidence.installedReceipts)) installed.networkPolicyRevision = 2;
+    recordEvidence();
     await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }, async () => { evidence.installedReceipts['auto-household'].build = sourceDigest; recordEvidence(); }))
       .rejects.toMatchObject({ code: 'stale_revision' });
     expect((await writer.preview(auto)).blockers).toContainEqual({ code: 'rehearsal_required', id: 'installed-surface' });

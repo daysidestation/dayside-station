@@ -48,7 +48,9 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
   if (releaseBuild !== undefined) {
     for (const surface of Object.values(surfaces)) surface.rehearsals.push('release-inventory');
   }
+  const policyRevision = id => dataService.system?.read?.('config/auth')?.network_access?.[id]?.revision ?? null;
   function scopedFacts(householdId, surfaceId, evidence) {
+    const networkPolicyRevision = policyRevision(householdId);
     const roster = scopedAuth?.memberships.read(householdId);
     const members = roster?.members ?? [];
     const conflicts = members.filter(member => scopedAuth.eligibilityConflicts(householdId, member)).map(member => member.personId);
@@ -58,7 +60,16 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     delete rehearsals['installed-surface'];
     const expected = { build: releaseBuild, sourceDigest, householdId, surfaceId };
     const receipt = evidence.installedReceipts?.[surfaceId];
-    if (matchesInstalledEvidence(expected, receipt) && receipt.foreignEffects === 0
+    if (matchesInstalledEvidence(expected, receipt)
+        && Number.isSafeInteger(networkPolicyRevision) && networkPolicyRevision >= 1
+        && receipt.networkPolicyRevision === networkPolicyRevision
+        && surfaces[surfaceId].decisions.every(id => {
+          const current = evidence.decisions?.[id];
+          const recorded = receipt.decisions?.[id];
+          return Number.isSafeInteger(current?.revision) && current.revision >= 1
+            && recorded?.revision === current.revision && recorded.choice === current.choice;
+        })
+        && receipt.foreignEffects === 0
         && observedAction(receipt.positive) && receipt.positive.status >= 200 && receipt.positive.status < 300
         && observedAction(receipt.denied) && [401, 403, 404].includes(receipt.denied.status)) {
       rehearsals['installed-surface'] = { passed: true, sourceDigest };
@@ -73,7 +84,7 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
       delete rehearsals[factorRehearsal];
     }
     return {
-      sourceDigest, surfaceCoverage: checkCoverage(), conflicts, decisions: evidence.decisions, rehearsals,
+      sourceDigest, networkPolicyRevision, surfaceCoverage: checkCoverage(), conflicts, decisions: evidence.decisions, rehearsals,
       ownerReady: members.some(member => isEligibleOwner(member) && !conflicts.includes(member.personId)
         && scopedAuth.accounts.credentialFor(member.accountId)?.passwordDigest),
       runtimeReady: Boolean(scopedAuth?.routes.enabledFor({ householdId }) && householdActive(householdId) && surfaceReady(householdId, surfaceId)),
@@ -102,7 +113,6 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
       return { ...report, coverage: { ...report.coverage, complete: false } };
     },
   };
-  const policyRevision = id => dataService.system?.read?.('config/auth')?.network_access?.[id]?.revision ?? null;
   async function readinessFor(householdId, surfaceId) {
     const evidence = evidenceFor(dataService, householdId);
     const facts = () => scopedFacts(householdId, surfaceId, evidence);
@@ -112,7 +122,7 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
       requiresCredential: checks.requiresCredential, credentialReady: checks.hasCurrentCredential, runtimeHostMapped,
     });
     const snapshot = await read(householdId, surfaceId);
-    return { ...snapshot, networkPolicyRevision: policyRevision(householdId), acceptanceSnapshot: JSON.stringify(evidence) };
+    return { ...snapshot, acceptanceSnapshot: JSON.stringify(evidence) };
   }
 
   return new AccessCutover({ store: new YamlAccessCutoverStore({ dataService }), clock, surfaces, recordAccessEvent,

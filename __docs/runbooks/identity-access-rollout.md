@@ -126,6 +126,11 @@ After exercising the actual installation, the operator records the receipt in th
 selected household's `auth/access-acceptance` record under `installedReceipts`,
 keyed by surface ID. Preserve the other acceptance fields. Record the observed
 `build`, baked `sourceDigest`, `householdId`, `surfaceId`, and `kind: installed`.
+Capture the household's current positive integer network policy revision from
+`config/auth.network_access[householdId].revision` as `networkPolicyRevision`.
+Copy the selected surface's owner decisions at rehearsal time into `decisions`,
+keyed by decision ID, with each decision's `choice` and `revision`. Repeat the
+rehearsal after a change to the network revision or a required owner decision.
 Measure `previewWrites` across the read-only preview. Record the successful
 authorized action in `positive` and the attempted unauthorized action in
 `denied`, each with an `action` description and numeric HTTP `status`. Verify the

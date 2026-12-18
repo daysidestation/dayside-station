@@ -125,9 +125,12 @@ it('requires both inventory exits for the exact installed build before per-group
   const releaseBuild = 'b'.repeat(64);
   const release = { sourceDigest, build: releaseBuild, passed: true, exitCode: 0, sourceCheckExitCode: 0 };
   const evidence = { householdId, schema: 'household-access-acceptance/v1', rehearsals: { 'release-inventory': release } };
+  let networkPolicyRevision = 1;
+  evidence.decisions = { 'lan-authority': { choice: 'scoped', revision: 1 },
+    'local-operator-proof': { choice: 'loopback-key', revision: 1 }, 'second-factor': { choice: 'required', revision: 1 } };
   const cutover = createOperatorCutover({
     configService: { getAllHouseholdIds: () => [householdId, 'east'], householdExists: () => true },
-    dataService: { household: { readStrictEntry: key => key === 'auth/access-acceptance'
+    dataService: { system: { read: () => ({ network_access: { default: { revision: networkPolicyRevision } } }) }, household: { readStrictEntry: key => key === 'auth/access-acceptance'
       ? { found: true, value: evidence } : { found: false } } },
     releaseBuild,
     build: { diagnosticIdentity: () => ({ source: 'baked-build-metadata', commit: 'c'.repeat(40), metadataSha256: sourceDigest }) },
@@ -137,10 +140,23 @@ it('requires both inventory exits for the exact installed build before per-group
   expect((await preview()).blockers).toContainEqual({ code: 'rehearsal_required', id: 'installed-surface' });
   const installedBlocker = { code: 'rehearsal_required', id: 'installed-surface' };
   const receipt = { ...release, householdId, surfaceId: 'admin', kind: 'installed', previewWrites: 0, foreignEffects: 0,
+    networkPolicyRevision, decisions: structuredClone(evidence.decisions),
     positive: { action: 'open household admin', status: 200 }, denied: { action: 'open foreign admin', status: 403 } };
   evidence.installedReceipts = { admin: receipt };
   expect((await preview()).blockers).not.toContainEqual(installedBlocker);
-  for (const invalid of [{ kind: 'synthetic' }, { householdId: 'east' }, { surfaceId: 'finance-household' },
+  networkPolicyRevision = 2;
+  expect((await preview()).blockers).toContainEqual(installedBlocker);
+  receipt.networkPolicyRevision = 2;
+  expect((await preview()).blockers).not.toContainEqual(installedBlocker);
+  evidence.decisions['second-factor'].revision++;
+  expect((await preview()).blockers).toContainEqual(installedBlocker);
+  receipt.decisions['second-factor'].revision++;
+  expect((await preview()).blockers).not.toContainEqual(installedBlocker);
+  evidence.decisions['second-factor'].choice = 'password-only';
+  expect((await preview()).blockers).toContainEqual(installedBlocker);
+  receipt.decisions['second-factor'].choice = 'password-only';
+  expect((await preview()).blockers).not.toContainEqual(installedBlocker);
+  for (const invalid of [{ networkPolicyRevision: undefined }, { decisions: {} }, { kind: 'synthetic' }, { householdId: 'east' }, { surfaceId: 'finance-household' },
     { build: sourceDigest }, { sourceDigest: releaseBuild }, { previewWrites: 1 }, { foreignEffects: null },
     { foreignEffects: 1 }, { positive: null }, { denied: { action: 'foreign admin', status: 200 } }]) {
     evidence.installedReceipts.admin = { ...receipt, ...invalid };
