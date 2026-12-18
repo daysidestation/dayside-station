@@ -179,12 +179,13 @@ export function auditEsmLinks(files, {
 } = {}) {
   const resolveModule = createModuleResolver({ projectRoot, imports, backendImports });
   const findings = [];
-  const astCache = new Map();
+  // Only each module's export NAMES are kept between files. Holding every
+  // parsed tree (as this once did) ran the full audit past a 4 GB heap and
+  // killed it, and the pre-commit hook then skipped the gate without failing.
   const exportCache = new Map();
 
   function astFor(file) {
-    if (!astCache.has(file)) astCache.set(file, parseModule(readFile(file), file));
-    return astCache.get(file);
+    return parseModule(readFile(file), file);
   }
 
   function exportsFor(file, visiting = new Set()) {
@@ -295,7 +296,13 @@ function main() {
   // their own source roots.
   const indexFiles = staged ? listIndexFiles() : [];
   const indexSet = new Set(indexFiles);
-  const indexSnapshot = staged ? readIndexFiles(indexFiles, PROJECT_ROOT) : null;
+  // Pre-read only what this gate can parse (and the package manifests); any
+  // other blob it needs is read on demand. Reading the whole index pulled every
+  // image and recording in the repo into memory.
+  const indexSnapshot = staged
+    ? readIndexFiles(indexFiles.filter((file) => SOURCE_EXTENSIONS.has(extname(file))
+      || file === 'package.json' || file === '__backend/package.json'), PROJECT_ROOT)
+    : null;
   const indexPathFor = (file) => {
     const direct = relative(PROJECT_ROOT, file);
     if (indexSet.has(direct)) return direct;

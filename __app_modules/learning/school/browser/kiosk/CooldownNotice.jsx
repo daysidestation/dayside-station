@@ -22,7 +22,7 @@ function clockTime(iso, timezone) {
 }
 
 const page = {
-  position: 'fixed', inset: 0, zIndex: 2147483647, background: '#000', color: '#f2f2f2',
+  position: 'fixed', inset: 0, zIndex: 2147483647, background: 'var(--ds-screen-background, #000)', color: 'var(--ds-text-high, #f2f2f2)',
   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
   gap: '4vh', padding: '0 5vw', textAlign: 'center', touchAction: 'none', userSelect: 'none',
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', lineHeight: 1.15,

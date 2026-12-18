@@ -18,9 +18,16 @@ cd "$repo_root"
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 
+# The subshell inherits `set -e`: a bare `"$@"; echo $?` exits on the first
+# non-zero status before the echo runs, so a FAILING gate left no .rc file and
+# was skipped as if it never ran. Every gate passed that way, whatever it found.
+# `if` suspends -e for its condition, so the status is always recorded. The
+# expected list below also fails a gate whose .rc never appeared (killed, OOM).
+expected=""
 gate() {
   name="$1"; shift
-  ( "$@" >"$logs/$name.log" 2>&1; echo $? >"$logs/$name.rc" ) &
+  expected="$expected $name"
+  ( if "$@" >"$logs/$name.log" 2>&1; then echo 0; else echo $?; fi >"$logs/$name.rc" ) &
 }
 have() { [ -f "$1" ]; }
 
@@ -35,9 +42,14 @@ have tools/scripts/check-scss-build.mjs && gate 8-scss npm run --silent check:sc
 wait
 
 failed=0
-for rc in "$logs"/*.rc; do
-  [ -e "$rc" ] || continue
-  name="$(basename "$rc" .rc)"
+for name in $expected; do
+  rc="$logs/$name.rc"
+  if [ ! -s "$rc" ]; then
+    failed=1
+    echo "── pre-commit: $name DIED without a result ──" >&2
+    cat "$logs/$name.log" >&2 2>/dev/null || true
+    continue
+  fi
   code="$(cat "$rc")"
   if [ "$code" != 0 ]; then
     failed=1
