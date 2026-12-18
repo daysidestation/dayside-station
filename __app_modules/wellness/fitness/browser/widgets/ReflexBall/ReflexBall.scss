@@ -14,6 +14,16 @@
 .reflex-ball__main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; align-content: start; gap: sgvw(.8); min-width: 0; min-block-size: 0; }
 // The count and its label are one block, centred in the room the panel has.
 .reflex-ball__count-block { display: grid; align-content: center; justify-items: center; min-block-size: 0; }
+// Playing: hits (the ball's count) and the streak side by side.
+.reflex-ball__counts {
+  display: grid; grid-template-columns: 1fr 1fr; gap: sgvw(2); min-block-size: 0;
+  .reflex-ball__count { font-size: min(#{sgvw(17)}, 45cqh); &[data-digits="3"], &[data-digits="4"] { font-size: min(#{sgvw(12)}, 45cqh); } }
+  .reflex-ball__count-block[data-missed] {
+    .reflex-ball__count { color: var(--sg-red); }
+    p.reflex-ball__count-label { color: var(--sg-red); }
+  }
+}
+.reflex-ball .skyline-menus p.reflex-ball__round-best { margin: 0; text-align: center; font-size: var(--sg-text-m); font-weight: 900; color: var(--sg-paper); }
 .reflex-ball__player {
   display: flex; align-items: center; gap: sgvw(1);
   img { width: sgvw(4.4); height: sgvw(4.4); object-fit: cover; box-shadow: sg-ring(var(--sg-ink)); }

@@ -46,9 +46,9 @@ let windows;
 function makeCtx(over = {}) {
   const riders = {};
   return {
-    // Screen-flow timings here are written against a 1 s window; the engine's
-    // own tests cover the defaults (2 s window, waiting for the ball).
-    fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, max_missed_frames: 2, resume_wait_ms: 1000 } } },
+    // Screen-flow timings here are written against a 1 s streak window and a
+    // round that ends after 1 s idle; the engine's own tests cover the defaults.
+    fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, round_idle_ms: 1000, link_wait_ms: 1000, force_floor: 280 } } },
     equipment: [{ id: 'punching_ball', type: 'punching_ball', name: 'Punching Ball' }, { id: 'bike', cadence: 7 }],
     users: [{ id: 'player-a', name: 'Player A' }, { id: 'player-b', name: 'Player B' }, { id: 'parent-a', name: 'Parent A' }],
     participantRoster: [{ id: 'player-a', name: 'Player A', heartRate: 120 }],
@@ -179,7 +179,7 @@ describe('Reflex Ball', () => {
     expect(windows[0]).toMatchObject({ open: false });
   });
 
-  it('the first punch starts a run; punches within the window extend it; the clock ends it; the run is saved with every punch', async () => {
+  it('the first hit starts a round; hits and the streak count up; stopping ends it; the best streak is saved with every punch', async () => {
     render(<ReflexBall />);
     await tap('invaders-person-player-a');
     await flush();
@@ -190,23 +190,54 @@ describe('Reflex Ball', () => {
     await punch(603, 200);
     await punch(327, 140);
     expect(screen.getByTestId('reflex-ball-count').textContent).toBe('4');
+    expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('4');
     expect(screen.getByTestId('reflex-ball-force').textContent).toContain('327');
+    expect(screen.queryByTestId('reflex-ball-gap')).toBeNull();
     await wait(1300);
     await flush();
     expect(screenOf()).toBe('over');
     expect(screen.getByTestId('reflex-ball-over-streak').textContent).toContain('4');
+    expect(screen.getByTestId('reflex-ball-over-hits').textContent).toContain('4');
     expect(screen.getByTestId('reflex-ball-over-peak').textContent).toContain('603');
     expect(screen.getByText('New best!')).toBeTruthy();
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({ schema: 'reflex-ball-run/v1', rider: { user_id: 'player-a', selected_by: 'picker' }, run: { streak: 4, end_reason: 'fumble', equipment_id: 'punching_ball', fitness_session_id: 'fs-test' } });
     expect(posted[0].run.punches.rows.map((row) => row[2])).toEqual([524, 352, 603, 327]);
+    expect(posted[0].round).toMatchObject({ hits: 4, streaks: 1 });
     expect(posted[0].run.hr.rows[0][1]).toBe(120);
-    expect(logged('fitness.reflex_ball.run.ended')[0]).toMatchObject({ playerId: 'player-a', streak: 4, reason: 'fumble', newBest: true, previousBest: 3, verdict: { status: 'counted', judged: false } });
+    expect(logged('fitness.reflex_ball.round.ended')[0]).toMatchObject({ playerId: 'player-a', hits: 4, streak: 4, reason: 'fumble', newBest: true, previousBest: 3, verdict: { status: 'counted', judged: false } });
     expect(logged('fitness.reflex_ball.best.beaten')[0]).toMatchObject({ playerId: 'player-a', streak: 4, previous: 3 });
-    // Then back to Ready on its own, the meter full and calm again.
+    // Then back to Ready on its own.
     await wait(4100);
     expect(screenOf()).toBe('ready');
-    expect(screen.getByTestId('reflex-ball-gap').getAttribute('data-tone')).toBe('ok');
+  });
+
+  // 2026-12-18: the player asked for the ball's count, no countdown, and a
+  // round that ends when they stop rather than on every slow punch.
+  it('a broken streak flashes "Missed!" and play goes on; the round keeps every hit and saves its best streak', async () => {
+    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, round_idle_ms: 3000, link_wait_ms: 1000 } } } });
+    render(<ReflexBall />);
+    await tap('invaders-person-player-a');
+    await flush();
+    await punch(500, 0);
+    await punch(500, 400);
+    await punch(500, 400);
+    await punch(500, 1500); // too slow for the streak, well inside the round
+    expect(screenOf()).toBe('playing');
+    expect(screen.getByTestId('reflex-ball-count').textContent).toBe('1');
+    expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('4');
+    expect(screen.getByTestId('reflex-ball-streak-label').textContent).toBe('Missed!');
+    expect(screen.getByTestId('reflex-ball-round-best').textContent).toContain('3');
+    await wait(950);
+    expect(screen.getByTestId('reflex-ball-streak-label').textContent).toBe('in a row');
+    await punch(500, 0);
+    await wait(3300);
+    await flush();
+    expect(screenOf()).toBe('over');
+    expect(posted).toHaveLength(1);
+    expect(posted[0].run.streak).toBe(3);
+    expect(posted[0].round).toMatchObject({ hits: 5, streaks: 2 });
+    expect(logged('fitness.reflex_ball.streak.broken', 'sampled')[0]).toMatchObject({ streak: 3, hits: 4 });
   });
 
   it('a run the server holds back as unverified is never shown as a new best', async () => {
@@ -232,7 +263,7 @@ describe('Reflex Ball', () => {
     expect(screen.getByTestId('reflex-ball-over-best').textContent).toContain('3');
   });
 
-  it('a punch after the run-over guard starts the next run straight away', async () => {
+  it('a punch after the round-over guard starts the next round straight away', async () => {
     render(<ReflexBall />);
     await tap('invaders-person-player-a');
     await flush();
@@ -353,23 +384,22 @@ describe('Reflex Ball', () => {
     expect(keyLabels().join(' ')).not.toMatch(/Again/);
   });
 
-  // 2026-12-18: the ball drops its link every 7-16 s mid-combo; the run goes
-  // on, and the punches lost around the drop count from the ball's counter.
-  it('the ball dropping its link mid-run does not end it; the next punch carries on with the lost ones counted', async () => {
-    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, max_missed_frames: 5, resume_wait_ms: 4000 } } } });
+  // 2026-12-18: the ball drops its link every 7-38 s mid-combo, and the
+  // frames around the drop are lost; its counter says how many hits landed.
+  it('the ball dropping its link mid-round ends nothing: the round waits longer, and the lost hits count on reconnect', async () => {
+    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, round_idle_ms: 1000, link_wait_ms: 3000 } } } });
     render(<ReflexBall />);
     await tap('invaders-person-player-a');
     await flush();
     await punch(524, 0);
     await punch(500, 300);
     await link('disconnected');
-    await flush();
+    await wait(2000); // past the idle limit, inside the link wait
     expect(screenOf()).toBe('playing');
-    await wait(1500);
-    expect(screen.getByTestId('reflex-ball-waiting')).toBeTruthy();
+    await link('connected');
+    await punch(480, 400, { unseen: 2, afterReconnect: true });
     expect(screenOf()).toBe('playing');
-    await punch(480, 1000, { unseen: 2, afterReconnect: true });
-    expect(screenOf()).toBe('playing');
+    expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('5');
     expect(screen.getByTestId('reflex-ball-count').textContent).toBe('5');
   });
 

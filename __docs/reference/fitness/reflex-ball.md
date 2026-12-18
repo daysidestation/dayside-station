@@ -1,8 +1,8 @@
 # Reflex Ball
 
-A high-score Fitness game on the punching ball. The player is picked first; the first punch starts a run; every punch that lands within the streak window extends it. The run ends when the window passes with no punch. Opens at `/fitness/module/reflex_ball`.
+A high-score Fitness game on the punching ball. The player is picked first; the first hit starts a **round**. The screen counts the round's **hits** (the ball's own hit counter) and the current **streak** (hits each within `streak_window_ms` of the last). A broken streak flashes "Missed!" and play goes on. The round ends when the player stops. Opens at `/fitness/module/reflex_ball`.
 
-Code: the streak engine, anti-cheat and record codec in `__app_modules/wellness/fitness/shared/reflexBall.mjs` (pure, used by the browser and the server); the widget in `browser/widgets/ReflexBall/`; the admin review in `browser/admin/ReflexBallReview.jsx`; server in `server/` (`YamlReflexBallRunDatastore`, `ReflexBallRunService`, `ReflexBallProvider`, `api/fitness.mjs`). The ball itself is described in the punching-ball sensor layer (`type: punching_ball` equipment, `ble_punching_ball` frames on the `fitness` topic).
+Code: the round/streak engine, anti-cheat and record codec in `__app_modules/wellness/fitness/shared/reflexBall.mjs` (pure, used by the browser and the server); the widget in `browser/widgets/ReflexBall/`; the admin review in `browser/admin/ReflexBallReview.jsx`; server in `server/` (`YamlReflexBallRunDatastore`, `ReflexBallRunService`, `ReflexBallProvider`, `api/fitness.mjs`). The ball itself is described in the punching-ball sensor layer (`type: punching_ball` equipment, `ble_punching_ball` frames on the `fitness` topic).
 
 ## Play contract
 
@@ -13,19 +13,19 @@ Code: the streak engine, anti-cheat and record codec in `__app_modules/wellness/
 
   Outside a window an admin's scan is ignored here (it is the app's emergency gesture), as is a scan that needs confirmation and any scan while an identity prompt is open. The game never holds an identity lock.
 - **School-day gate.** As the Skyline games: capability `fitness.reflex-ball` on the `school.day-complete` gate, fail-closed. A player whose school day is not done sees **Locked** (the reason) on Ready and Run over; punches do nothing. A **guest** has no identity, so is locked the same way. A grown-up's fingerprint (**Admin unlock**) unlocks for that player (or guest) until the player changes. If the gate closes mid-run the run ends as `stopped` (detail `locked`). Off-kiosk dev hosts (`localhost`) skip the gate.
-- **Start.** On Ready, the first punch at or above `force_floor` starts a run. Punches on the picker do nothing.
-- **Continue.** A run continues while each punch lands within `streak_window_ms` of the previous one. A punch under `force_floor` is not a punch: it neither extends nor ends the run.
-- **Missed frames and link drops.** The ball drops its Bluetooth link every 7-16 s even mid-combo, and the radio loses the frames around a drop (2026-12-18: up to 4 at a time). Its hit counter is the truth: when it skips 1 to `max_missed_frames` punches and the time fits (gap ≤ window × (missed + 1)), the missed punches count toward the streak and are recorded as inferred. A link drop or reconnect decides nothing on its own; the screen's clock waits up to `resume_wait_ms` after the last punch for the next frame (showing "Waiting for the ball to catch up" once the window has passed). A larger skip ends the run as **interrupted**.
-- **End.**
-  - `fumble`: no frame came that could extend the run: a punch arrived past window × (missed + 1), or the screen's clock passed `runHorizonMs` (the window, or up to `resume_wait_ms` while the ball may be reconnecting, never past window × (`max_missed_frames` + 1)) plus `tick_grace_ms`. The run's end time is the last punch + window. The gap is checked **first**: a counter reset that arrives too late is a fumble.
-  - `interrupted`: the ball reset its counter (restarted) or skipped more than `max_missed_frames`, while the gap still fit. The card says it is not held against the player; the run is still saved with its streak. (Before 2026-12-18 any disconnect or reconnect ended the run here too.)
-  - `stopped`: the player pressed End run, left the game, or the Fitness session ended.
-- **Run over.** The card shows streak, best, peak force and average gap, the reason it ended, and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a run ends is ignored (it is the end of the last swing); after that a punch starts the next run straight away.
+- **Start.** On Ready, the first hit starts a round. Punches on the picker do nothing.
+- **Hits are the ball's count.** Every frame the ball sends is a hit (`force_floor` is `0`: the ball's own threshold decides). When its 8-bit counter steps by more than one, the radio lost frames (around a link drop, 2026-12-18: up to 4 at a time); those hits count toward the round. A counter reset (the ball restarted) counts that one hit.
+- **Streak.** A streak goes on while each hit lands within `streak_window_ms` of the last, judged per hit: gap ÷ (lost + 1). A longer gap breaks it (`fumble`); that hit starts the next streak, the streak number flashes red "Missed!" for 0.9 s, and nothing else changes. There is no countdown on screen. Hits lost across a break count toward the round but not toward either streak.
+- **Link drops end nothing.** The ball drops its Bluetooth link every 7-38 s even mid-combo. Once it drops, the round clock waits `link_wait_ms` longer until the next hit (the first frame after a reconnect comes about 0.5 s later).
+- **End of round.** After `round_idle_ms` with no hit (plus `link_wait_ms` if the link dropped since the last hit, plus `tick_grace_ms`), or when the player presses End run, leaves, or the Fitness session ends (`stopped`).
+- **What is saved.** One record per round: its **best streak** as the run (the punches, stats and anti-cheat verdict of that streak, the heart rate in its span), plus `round: { hits, streaks, started_at, ended_at, duration_ms }`. Boards rank best streak; the index row carries `hits`.
+- **Threshold evidence (2026-12-18, one adult, 108 hits in 111 s).** Rhythm gaps 0.3-1.7 s (median 0.72 s); **none in 1.75-2.0 s**; breaks 2.0-3.8 s; stops past 4.8 s. A 2 s window splits that round into streaks of 3-17 (best 17); 6 s idle keeps it one round. Before this, a 1 s window and runs that ended on every break or link drop scored the same play as a best of 3.
+- **Round over.** The card shows hits, best streak, best ever and peak force, a line ("108 hits in 111 s, 14 streaks"), and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a round ends is ignored (it is the end of the last swing); after that a punch starts the next round straight away.
 - **Guest.** Guest runs show on screen and keep a guest best for as long as the game is open. They are never saved, never on the board, never in history.
 
 ## Screen
 
-The play screen shows the player, a very large live streak count, a **Next punch** meter that drains across the window (red in its last 30%), a **Last punch** force bar, and the board: the player's best and today's best, and today's top runs for everyone (the player's own rows in gold). Run over keeps the play screen's grid: the result, save state and tally on the left, the board on the right. Keys (a compact row, no hints): Change player, Exit; End run and Exit during a run; Retry save (only after a failed save), Change player and Exit on the run-over card; Admin unlock, Change player and Exit when locked. There is no Again key: a punch starts the next run. Keyboard and gamepad navigate the menus only.
+The play screen shows the player, two large live numbers side by side (**hits** and the **streak**, "in a row"; "Missed!" in red when it breaks), the round's best streak, a **Last punch** force bar, and the board: the player's best and today's best, and today's top runs for everyone (the player's own rows in gold). Run over keeps the play screen's grid: the result, save state and tally on the left, the board on the right. Keys (a compact row, no hints): Change player, Exit; End run and Exit during a run; Retry save (only after a failed save), Change player and Exit on the run-over card; Admin unlock, Change player and Exit when locked. There is no Again key: a punch starts the next run. Keyboard and gamepad navigate the menus only.
 
 ## Configuration
 
@@ -34,12 +34,12 @@ Under the `reflex_ball` key of the Fitness config. Every key is optional; a miss
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `equipment_id` | `null` | The equipment id of the ball. When null, the first `punching_ball` equipment entry is used. |
-| `streak_window_ms` | `2000` | The most time allowed between two punches. Measured 2026-12-18: an adult's steady combo ran 270-2117 ms apart (was `1000`). |
-| `force_floor` | `280` | The least raw force that counts as a punch. |
-| `max_missed_frames` | `5` | The largest counter skip that still counts (when the time fits) (was `2`). |
-| `resume_wait_ms` | `6000` | How long the screen waits after the last punch for the ball to come back before calling the run over. |
-| `tick_grace_ms` | `250` | Slack for relay delay before the screen's clock calls a fumble. |
-| `summary_ms` | `6000` | How long the run-over card stays before Ready. |
+| `streak_window_ms` | `2000` | The longest gap per hit that keeps a streak (was `1000` before 2026-12-18; see the threshold evidence). |
+| `force_floor` | `0` | Raw force under which a frame is not a hit. `0`: every hit the ball counts counts (was `280`). |
+| `round_idle_ms` | `6000` | No hit for this long and the round is over. |
+| `link_wait_ms` | `6000` | Extra wait once the ball's link dropped since the last hit. |
+| `tick_grace_ms` | `250` | Slack for relay delay before the screen's clock ends a round. |
+| `summary_ms` | `6000` | How long the round-over card stays before Ready. |
 | `board_size` | `5` | Rows in today's top runs. |
 | `anti_cheat.mode` | `record-only` | `record-only`: compute and save the verdict, mark nothing. `mark`: a suspect run is saved as `unverified`. |
 | `anti_cheat.min_streak` | `15` | Runs shorter than this are not judged. |

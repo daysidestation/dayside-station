@@ -1,18 +1,20 @@
-// Reflex Ball: the streak engine and the anti-cheat math. Pure: no clock, no
-// I/O. The browser runs the engine on live punches; the server recomputes the
-// verdict from a saved run's punches with its own config, so a run's status
-// never rests on what the browser claimed.
+// Reflex Ball: the round/streak engine and the anti-cheat math. Pure: no
+// clock, no I/O. The browser runs the engine on live punches; the server
+// recomputes the verdict from a saved run's punches with its own config, so a
+// run's status never rests on what the browser claimed.
 //
-// A run starts on the first punch (a valid frame at or above the force floor)
-// and goes on while each punch lands within the streak window of the previous
-// one. The ball's counter tells us about frames the radio lost: a skip of up to
-// `max_missed_frames` counts those punches when the elapsed time fits within
-// window x (skipped + 1). The ball drops its link every few seconds even
-// mid-combo, so a drop decides nothing: the next frame's counter and timing
-// do, and the screen's clock waits up to `resume_wait_ms` for it. A larger
-// skip or a ball restart (counter reset) ends the run as `interrupted`, never
-// as a fumble against the player. A pause past the window is a `fumble`; the
-// shell ending it is `stopped`.
+// The ball's hit counter is the count. A round starts on the first hit and
+// lasts until the player stops (`round_idle_ms` with no hit); its `hits` are
+// every hit the ball counted, including frames the radio lost around a link
+// drop (the counter steps by more than one). Inside a round, a streak (a
+// "run") goes on while hits keep coming within `streak_window_ms` of each
+// other, judged per hit: gap / (lost + 1). A longer gap breaks the streak (a
+// `fumble`) and the next streak starts on that hit; play never stops for it.
+// A link drop or a ball restart decides nothing. The shell ending a round
+// mid-streak is `stopped`.
+//
+// Measured 2026-12-18 (108 hits, one adult): rhythm gaps 0.3-1.7 s, none in
+// 1.75-2.0 s, breaks 2.0-3.8 s, stops past 4.8 s.
 
 export const END_REASONS = Object.freeze(['fumble', 'stopped', 'interrupted']);
 export const ANTI_CHEAT_MODES = Object.freeze(['record-only', 'mark']);
@@ -20,18 +22,17 @@ export const ANTI_CHEAT_MODES = Object.freeze(['record-only', 'mark']);
 export const REFLEX_BALL_DEFAULTS = Object.freeze({
   /** Equipment id of the ball; null = the first `punching_ball` equipment. */
   equipment_id: null,
-  /** Real play (2026-12-18): an adult's steady combo ran 270-2117 ms between punches. */
+  /** The longest gap per hit that keeps a streak: the gap in real play (2026-12-18). */
   streak_window_ms: 2000,
-  /** Raw force units: about the lightest real punch measured. */
-  force_floor: 280,
-  /** Lost frames a single gap may carry (up to 4 seen around one link drop). */
-  max_missed_frames: 5,
-  /** How long the screen waits after the last punch for the ball to come back
-   *  (silence before a drop ~2 s, a reconnect 1-2 s) before calling the run over. */
-  resume_wait_ms: 6000,
-  /** Relay jitter allowed before the screen's clock ends a run. */
+  /** Raw force units under which a frame is not a hit. 0: every hit the ball counts counts. */
+  force_floor: 0,
+  /** No hit for this long and the player has stopped: the round is over. */
+  round_idle_ms: 6000,
+  /** Extra wait once the ball's link dropped since the last hit: the hits it counted meanwhile arrive after it reconnects. */
+  link_wait_ms: 6000,
+  /** Relay jitter allowed before the screen's clock ends a round. */
   tick_grace_ms: 250,
-  /** How long the run-over summary stays before Ready. */
+  /** How long the round summary stays before Ready. */
   summary_ms: 6000,
   /** Today's top runs shown beside the count. */
   board_size: 5,
@@ -63,9 +64,9 @@ export function resolveReflexBallConfig(raw) {
     equipment_id: typeof src.equipment_id === 'string' && src.equipment_id ? src.equipment_id : null,
     streak_window_ms: positive(src.streak_window_ms, d.streak_window_ms),
     force_floor: nonNegative(src.force_floor, d.force_floor),
-    max_missed_frames: Number.isInteger(src.max_missed_frames) && src.max_missed_frames >= 0 ? src.max_missed_frames : d.max_missed_frames,
+    round_idle_ms: positive(src.round_idle_ms, d.round_idle_ms),
+    link_wait_ms: nonNegative(src.link_wait_ms, d.link_wait_ms),
     tick_grace_ms: nonNegative(src.tick_grace_ms, d.tick_grace_ms),
-    resume_wait_ms: nonNegative(src.resume_wait_ms, d.resume_wait_ms),
     summary_ms: positive(src.summary_ms, d.summary_ms),
     board_size: Number.isInteger(src.board_size) && src.board_size > 0 ? src.board_size : d.board_size,
     anti_cheat: {
@@ -82,8 +83,8 @@ export function resolveReflexBallConfig(raw) {
 
 // ── The engine ──────────────────────────────────────────────────────────────
 
-/** No run in hand. */
-export function idleState() { return { run: null }; }
+/** No round in hand. */
+export function idleState() { return { round: null, run: null }; }
 
 /**
  * A `ble_punching_ball` payload as an engine punch, or null when it is not a
@@ -102,7 +103,8 @@ export function punchFromPayload(payload, localAt) {
     localAt,
     force: p.force,
     counter: Number.isFinite(p.hitCounter) ? p.hitCounter : null,
-    unseen: Number.isFinite(p.unseen) ? p.unseen : 0,
+    // A restarted ball's counter says nothing about what was lost.
+    unseen: p.counterReset === true ? 0 : (Number.isFinite(p.unseen) ? Math.max(0, p.unseen) : 0),
     counterReset: p.counterReset === true,
     afterReconnect: p.afterReconnect === true,
     seq: Number.isFinite(p.seq) ? p.seq : null,
@@ -132,78 +134,100 @@ function endRun(run, endedAt, endReason, endDetail = null) {
   return { ...run, endedAt, endReason, endDetail };
 }
 
+function startRound(punch, run) {
+  return {
+    startedAt: punch.at, lastAt: punch.at, lastLocalAt: punch.localAt ?? punch.at,
+    hits: 1, streaks: 1, bestStreak: 1, best: run, peakForce: punch.force,
+  };
+}
+
+/** The round with `run` (in progress or just ended) weighed for its best streak. */
+function weigh(round, run) {
+  if (round.best && round.best !== run && round.best.streak >= run.streak) return round;
+  return { ...round, best: run, bestStreak: Math.max(round.bestStreak, run.streak) };
+}
+
 /**
- * One punch. Returns `{ state, events }`; events are
- * `light` (under the floor), `started`, `extended` and `ended` (with `run`).
+ * One hit. Returns `{ state, events }`; events are `light` (under the force
+ * floor), `round-started`, `started` (a streak), `extended`, and `ended` (a
+ * streak broke: `run` ended as a fumble; the hit starts the next streak).
  */
 export function applyPunch(state, punch, config) {
-  const events = [];
   if (!punch || !(punch.force >= config.force_floor)) {
     return { state, events: [{ type: 'light', force: punch?.force ?? null }] };
   }
-  const run = state.run;
-  if (run) {
-    const gap = gapBetween({ mono: run.lastMono, at: run.lastAt }, punch);
-    const unseen = Math.max(0, punch.unseen || 0);
-    let ended = null;
-    // The gap is judged first: a punch that came too late is a fumble, even
-    // when the ball also reset or reconnected in between.
-    if (gap > config.streak_window_ms * (unseen + 1)) ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
-    else if (punch.counterReset) ended = endRun(run, punch.at, 'interrupted', 'counter-reset');
-    else if (unseen > config.max_missed_frames) ended = endRun(run, punch.at, 'interrupted', 'missed-frames');
-    if (!ended) {
-      const next = {
-        ...run,
-        lastAt: punch.at,
-        lastMono: punch.mono,
-        lastLocalAt: punch.localAt ?? punch.at,
-        streak: run.streak + unseen + 1,
-        inferred: run.inferred + unseen,
-        peakForce: Math.max(run.peakForce, punch.force),
-        punches: [...run.punches, { at: punch.at, mono: punch.mono, gapMs: gap, force: punch.force, counter: punch.counter, missed: unseen, seq: punch.seq }],
-      };
-      return { state: { run: next }, events: [{ type: 'extended', run: next, gapMs: gap, missed: unseen }] };
-    }
-    events.push({ type: 'ended', run: ended });
+  const { round, run } = state;
+  if (!round || !run) {
+    const fresh = startRun(punch);
+    const nextRound = startRound(punch, fresh);
+    return { state: { round: nextRound, run: fresh }, events: [{ type: 'round-started', round: nextRound }, { type: 'started', run: fresh, round: nextRound }] };
   }
+  const gap = gapBetween({ mono: run.lastMono, at: run.lastAt }, punch);
+  const unseen = punch.unseen || 0;
+  const hits = unseen + 1;
+  const counted = {
+    ...round, lastAt: punch.at, lastLocalAt: punch.localAt ?? punch.at,
+    hits: round.hits + hits, peakForce: Math.max(round.peakForce, punch.force), linkDown: false,
+  };
+  if (gap <= config.streak_window_ms * hits) {
+    const next = {
+      ...run,
+      lastAt: punch.at,
+      lastMono: punch.mono,
+      lastLocalAt: punch.localAt ?? punch.at,
+      streak: run.streak + hits,
+      inferred: run.inferred + unseen,
+      peakForce: Math.max(run.peakForce, punch.force),
+      punches: [...run.punches, { at: punch.at, mono: punch.mono, gapMs: gap, force: punch.force, counter: punch.counter, missed: unseen, seq: punch.seq }],
+    };
+    const nextRound = weigh(counted, next);
+    return { state: { round: nextRound, run: next }, events: [{ type: 'extended', run: next, round: nextRound, gapMs: gap, missed: unseen }] };
+  }
+  // The streak broke. Lost frames across the break count as hits, but not
+  // toward either streak (when they landed is unknown).
+  const ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
   const fresh = startRun(punch);
-  events.push({ type: 'started', run: fresh });
-  return { state: { run: fresh }, events };
+  const nextRound = weigh(weigh({ ...counted, streaks: round.streaks + 1 }, ended), fresh);
+  return {
+    state: { round: nextRound, run: fresh },
+    events: [{ type: 'ended', run: ended, round: nextRound }, { type: 'started', run: fresh, round: nextRound }],
+  };
 }
 
-/**
- * How long after the last punch a frame could still extend the run: the
- * window, or longer while the ball may be reconnecting (resume_wait_ms), but
- * never past what the skip limit allows (window x (max_missed_frames + 1)).
- */
-export function runHorizonMs(config) {
-  const window = config.streak_window_ms;
-  const extendable = window * ((config.max_missed_frames ?? 0) + 1);
-  return Math.max(window, Math.min(config.resume_wait_ms ?? window, extendable));
+function endRound(state, endedAt, run) {
+  const round = weigh(state.round, run);
+  return { ...round, endedAt, best: round.best === state.run ? run : round.best };
 }
 
-/** The screen's clock: ends the run as a fumble once no frame could still extend it. */
+/** The screen's clock: once `round_idle_ms` passes with no hit, the player has stopped. */
 export function applyTick(state, nowLocal, config) {
-  const run = state.run;
-  if (!run || nowLocal - run.lastLocalAt <= runHorizonMs(config) + config.tick_grace_ms) return { state, events: [] };
-  return { state: idleState(), events: [{ type: 'ended', run: endRun(run, run.lastAt + config.streak_window_ms, 'fumble') }] };
+  const { round, run } = state;
+  const limit = config.round_idle_ms + (round?.linkDown ? config.link_wait_ms : 0) + config.tick_grace_ms;
+  if (!round || !run || nowLocal - round.lastLocalAt <= limit) return { state, events: [] };
+  const ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
+  const done = endRound(state, round.lastAt, ended);
+  return { state: idleState(), events: [{ type: 'ended', run: ended, round: done }, { type: 'round-ended', round: done }] };
 }
 
 /**
- * A link event from the ball. It decides nothing: the ball drops its link
- * every 7-16 s even mid-combo (2026-12-18), and silence before a drop is the
- * radio as often as the player. The next frame's counter says what happened,
- * and the clock (applyTick) ends the run if none comes.
+ * A link event from the ball. It ends nothing: the ball drops its link every
+ * 7-38 s even mid-combo (2026-12-18), and its counter says afterwards how many
+ * hits landed meanwhile. Once the link has dropped, the round clock waits
+ * longer until the next hit (the first frame after a reconnect comes ~0.5 s
+ * later, so reconnecting alone does not cut the wait short).
  */
-export function applyLink(state, _link, _config) {
-  return { state, events: [] };
+export function applyLink(state, link, _config) {
+  if (!state.round || link?.event !== 'disconnected') return { state, events: [] };
+  return { state: { ...state, round: { ...state.round, linkDown: true } }, events: [] };
 }
 
-/** The shell ends the run (exit, player change, session end). */
+/** The shell ends the round (exit, player change, End key, session end). */
 export function stopRun(state, at, detail = null) {
-  const run = state.run;
-  if (!run) return { state, events: [] };
-  return { state: idleState(), events: [{ type: 'ended', run: endRun(run, Math.max(at, run.lastAt), 'stopped', detail) }] };
+  const { round, run } = state;
+  if (!round || !run) return { state, events: [] };
+  const ended = endRun(run, Math.max(at, run.lastAt), 'stopped', detail);
+  const done = endRound(state, Math.max(at, round.lastAt), ended);
+  return { state: idleState(), events: [{ type: 'ended', run: ended, round: done }, { type: 'round-ended', round: done }] };
 }
 
 // ── Statistics ──────────────────────────────────────────────────────────────
@@ -321,8 +345,11 @@ export const snakeStats = (s) => ({
   force_trend: s.forceTrend, force_residual_cv: s.forceResidualCv,
 });
 
-/** An ended engine run as a `reflex-ball-run/v1` record, verdict included. */
-export function buildRunRecord({ id, run, riderId, selectedBy = 'picker', fitnessSessionId = null, equipmentId = null, hrSeries = [], config }) {
+/**
+ * A round's best streak as a `reflex-ball-run/v1` record, verdict included.
+ * `round` (optional) adds what the ball counted across the whole round.
+ */
+export function buildRunRecord({ id, run, round = null, riderId, selectedBy = 'picker', fitnessSessionId = null, equipmentId = null, hrSeries = [], config }) {
   const stats = computeRunStats(run);
   const hr = (hrSeries || []).filter((s) => Number.isFinite(s?.bpm) && s.bpm > 0);
   return {
@@ -336,11 +363,18 @@ export function buildRunRecord({ id, run, riderId, selectedBy = 'picker', fitnes
       end_detail: run.endDetail ?? null,
       fitness_session_id: fitnessSessionId,
       equipment_id: equipmentId,
-      config: { streak_window_ms: config.streak_window_ms, force_floor: config.force_floor, max_missed_frames: config.max_missed_frames },
+      config: { streak_window_ms: config.streak_window_ms, force_floor: config.force_floor, round_idle_ms: config.round_idle_ms },
       stats: snakeStats(stats),
       punches: { fields: [...PUNCH_FIELDS], rows: run.punches.map((p) => [p.at, p.gapMs, p.force, p.counter ?? null, p.missed || 0, p.seq ?? null]) },
       hr: hr.length ? { fields: [...HR_FIELDS], rows: hr.map((s) => [s.at, s.bpm]) } : null,
     },
+    round: round ? {
+      hits: round.hits,
+      streaks: round.streaks,
+      started_at: new Date(round.startedAt).toISOString(),
+      ended_at: new Date(round.endedAt ?? round.lastAt).toISOString(),
+      duration_ms: Math.max(0, Math.round((round.endedAt ?? round.lastAt) - round.startedAt)),
+    } : null,
     rider: { user_id: riderId, selected_by: selectedBy },
     verification: judgeRun(stats, hr, config.anti_cheat),
   };

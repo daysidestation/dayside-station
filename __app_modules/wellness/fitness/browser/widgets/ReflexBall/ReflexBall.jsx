@@ -23,10 +23,13 @@ import '../SkylineInvaders/SkylineInvaders.scss';
 import './ReflexBall.scss';
 
 // Reflex Ball: a high-score punching game on the punching ball. Pick the
-// player (the picker, a fingerprint, or Guest), then the first punch starts a
-// run; each punch within the streak window extends it. The run is saved with
-// every punch to the player's fitness history (never a guest's), and the
-// server recomputes its anti-cheat verdict.
+// player (the picker, a fingerprint, or Guest), then the first hit starts a
+// round. The screen shows the round's hits (the ball's own counter) and the
+// current streak (hits each within the streak window of the last); a broken
+// streak flashes and play goes on. The round ends when the player stops (or
+// presses End). Its best streak is saved with every punch to the player's
+// fitness history (never a guest's), and the server recomputes its
+// anti-cheat verdict.
 //
 // Screens: who -> (roster) -> ready -> playing -> over -> ready. A fingerprint
 // on who/roster/ready selects the player only; it never starts a run. While
@@ -42,9 +45,11 @@ const API = '/api/v1/fitness/reflex-ball';
 const MODULE_ID = 'reflex_ball';
 const IDENTITY_TOPIC = 'fitness.identity.detected';
 const TICK_MS = 50;
-// A swing that lands just after the run-over card appears is the end of the
-// last run, not the start of the next.
+// A swing that lands just after the round-over card appears is the end of the
+// last round, not the start of the next.
 const OVER_GUARD_MS = 1000;
+// How long "Missed!" shows after a streak breaks.
+const MISS_FLASH_MS = 900;
 const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
 const CAPABILITY_ID = 'fitness.reflex-ball';
 const SCAN_WINDOW_REFRESH_MS = 45_000;
@@ -80,7 +85,8 @@ export default function ReflexBall({ onClose }) {
   const [player, setPlayer] = useState(null);
   const [board, setBoard] = useState(null);
   const [guestBest, setGuestBest] = useState(null);
-  const [runView, setRunView] = useState(null);      // { streak, lastForce, lastLocalAt, peak }
+  const [runView, setRunView] = useState(null);      // { hits, streak, best, lastForce, peak }
+  const [missAt, setMissAt] = useState(0);             // when the last streak broke (the flash)
   const [now, setNow] = useState(Date.now());
   const [result, setResult] = useState(null);         // the run-over card
   const [saveStatus, setSaveStatus] = useState('idle');
@@ -208,72 +214,81 @@ export default function ReflexBall({ onClose }) {
     }
   }, [log, refreshBoard]);
 
-  const finishRun = useCallback((run, { show = true } = {}) => {
+  const finishRound = useCallback((round, { show = true } = {}) => {
     const now_ = live.current;
     const meta = runMetaRef.current || { id: newRunId(), hr: [] };
     runMetaRef.current = null;
     const who = now_.player;
     const guest = !!who?.guest;
+    const run = round.best;
     const stats = computeRunStats(run);
-    const verification = judgeRun(stats, meta.hr, now_.config.anti_cheat);
+    // The best streak's own heart-rate readings judge it.
+    const hr = meta.hr.filter((s) => s.at >= run.startedAt && s.at <= (run.endedAt ?? run.lastAt));
+    const verification = judgeRun(stats, hr, now_.config.anti_cheat);
     const previousBest = guest ? now_.guestBest : now_.board?.best?.streak ?? null;
     const counts = verification.status !== 'unverified';
     const newBest = counts && run.streak > (previousBest ?? 0);
     const best = newBest ? run.streak : previousBest;
-    log.info('fitness.reflex_ball.run.ended', {
-      runId: meta.id, playerId: guest ? null : who?.id || null, guest, streak: run.streak, reason: run.endReason, detail: run.endDetail ?? null,
-      durationMs: stats.durationMs, peakForce: stats.peakForce, avgForce: stats.avgForce, avgGapMs: stats.avgGapMs, inferred: stats.inferred,
+    log.info('fitness.reflex_ball.round.ended', {
+      runId: meta.id, playerId: guest ? null : who?.id || null, guest, hits: round.hits, streaks: round.streaks, streak: run.streak,
+      reason: run.endReason, detail: run.endDetail ?? null, roundMs: Math.max(0, (round.endedAt ?? round.lastAt) - round.startedAt),
+      durationMs: stats.durationMs, peakForce: round.peakForce, avgGapMs: stats.avgGapMs, inferred: stats.inferred,
       previousBest, newBest,
       verdict: { status: verification.status, judged: verification.judged, suspect: verification.suspect, flags: verification.flags, mode: verification.mode },
-      intervalCv: stats.intervalCv, forceTrend: stats.forceTrend, forceResidualCv: stats.forceResidualCv, hrSamples: meta.hr.length,
+      intervalCv: stats.intervalCv, forceTrend: stats.forceTrend, forceResidualCv: stats.forceResidualCv, hrSamples: hr.length,
     });
     if (guest && newBest) setGuestBest(run.streak);
     const tally = tallyRef.current;
     tally.runs += 1;
     if (guest) tally.guestRuns += 1;
     tally.bestStreak = Math.max(tally.bestStreak, run.streak);
-    tally.punches += run.punches.length;
+    tally.punches += round.hits;
     tally.reasons[run.endReason] = (tally.reasons[run.endReason] || 0) + 1;
     let record = null;
     if (!guest && who?.id) {
       record = buildRunRecord({
-        id: meta.id, run, riderId: who.id, selectedBy: who.by === 'fingerprint' ? 'fingerprint' : 'picker',
-        fitnessSessionId: now_.session?.sessionId || null, equipmentId: now_.ballId, hrSeries: meta.hr, config: now_.config,
+        id: meta.id, run, round, riderId: who.id, selectedBy: who.by === 'fingerprint' ? 'fingerprint' : 'picker',
+        fitnessSessionId: now_.session?.sessionId || null, equipmentId: now_.ballId, hrSeries: hr, config: now_.config,
       });
       void saveRecord(record);
     } else setSaveStatus('guest');
     if (!show) return;
-    setResult({ run, stats, verification, newBest, best, previousBest, guest, record, playerName: who?.name || '' });
+    setResult({ run, round, stats, verification, newBest, best, previousBest, guest, record, playerName: who?.name || '' });
     overAtRef.current = Date.now();
     goPhase('over');
   }, [goPhase, log, saveRecord]);
 
   const applyEvents = useCallback((events, { showEnd = true } = {}) => {
+    const roundOver = events.some((e) => e.type === 'round-ended');
     for (const event of events) {
-      if (event.type === 'ended') finishRun(event.run, { show: showEnd });
-      else if (event.type === 'started' || event.type === 'extended') {
-        const run = event.run;
+      if (event.type === 'round-ended') finishRound(event.round, { show: showEnd });
+      else if (event.type === 'round-started') {
+        runMetaRef.current = { id: newRunId(), hr: [], beatenLogged: false };
+        setBestBeaten(false);
+        setMissAt(0);
+        log.sampled('fitness.reflex_ball.round.started', { runId: runMetaRef.current.id, playerId: live.current.player?.guest ? null : live.current.player?.id || null, guest: !!live.current.player?.guest, force: event.round.peakForce }, { maxPerMinute: 3, aggregate: true });
+        goPhase('playing');
+      } else if (event.type === 'ended' && !roundOver) {
+        // A broken streak: a flash, and play goes on.
+        setMissAt(Date.now());
+        log.sampled('fitness.reflex_ball.streak.broken', { runId: runMetaRef.current?.id || null, streak: event.run.streak, hits: event.round?.hits ?? null }, { maxPerMinute: 6, aggregate: true });
+      } else if (event.type === 'started' || event.type === 'extended') {
+        const { run, round } = event;
         const last = run.punches[run.punches.length - 1];
-        if (event.type === 'started') {
-          runMetaRef.current = { id: newRunId(), hr: [], beatenLogged: false };
-          setBestBeaten(false);
-          log.sampled('fitness.reflex_ball.run.started', { runId: runMetaRef.current.id, playerId: live.current.player?.guest ? null : live.current.player?.id || null, guest: !!live.current.player?.guest, force: last.force }, { maxPerMinute: 3, aggregate: true });
-          goPhase('playing');
-        }
-        // The player's heart rate at each punch, when they wear a strap.
+        // The player's heart rate at each hit, when they wear a strap.
         const playerId = live.current.player?.id;
         const entry = playerId ? live.current.roster.find((item) => idOf(item) === playerId) : null;
         if (runMetaRef.current && Number.isFinite(entry?.heartRate) && entry.heartRate > 0) runMetaRef.current.hr.push({ at: last.at, bpm: Math.round(entry.heartRate) });
         const previousBest = live.current.player?.guest ? live.current.guestBest : live.current.board?.best?.streak ?? null;
-        if (previousBest != null && run.streak > previousBest && runMetaRef.current && !runMetaRef.current.beatenLogged) {
+        if (previousBest != null && round.bestStreak > previousBest && runMetaRef.current && !runMetaRef.current.beatenLogged) {
           runMetaRef.current.beatenLogged = true;
           setBestBeaten(true);
-          log.info('fitness.reflex_ball.best.beaten', { runId: runMetaRef.current.id, playerId: playerId || null, guest: !!live.current.player?.guest, streak: run.streak, previous: previousBest });
+          log.info('fitness.reflex_ball.best.beaten', { runId: runMetaRef.current.id, playerId: playerId || null, guest: !!live.current.player?.guest, streak: round.bestStreak, previous: previousBest });
         }
-        setRunView({ streak: run.streak, lastForce: last.force, lastLocalAt: run.lastLocalAt, peak: run.peakForce });
+        setRunView({ hits: round.hits, streak: run.streak, best: round.bestStreak, lastForce: last.force, peak: round.peakForce });
       }
     }
-  }, [finishRun, goPhase, log]);
+  }, [finishRound, goPhase, log]);
 
   // ── The ball ─────────────────────────────────────────────────────────────
   const onFitness = useCallback((msg) => {
@@ -281,12 +296,9 @@ export default function ReflexBall({ onClose }) {
     const now_ = live.current;
     if (!now_.ballId || String(msg.equipmentId ?? msg.deviceId) !== now_.ballId) return;
     const event = msg.data?.event;
-    if (event === 'connected') setBall('connected');
-    if (event === 'disconnected') {
-      setBall('asleep');
-      const out = applyLink(engineRef.current, { event: 'disconnected', at: Date.now() }, now_.config);
-      engineRef.current = out.state;
-      applyEvents(out.events);
+    if (event === 'connected' || event === 'disconnected') {
+      setBall(event === 'connected' ? 'connected' : 'asleep');
+      engineRef.current = applyLink(engineRef.current, { event }, now_.config).state;
       return;
     }
     if (event !== 'punch') return;
@@ -320,13 +332,11 @@ export default function ReflexBall({ onClose }) {
       log.sampled('fitness.reflex_ball.punch.light', { force: punch.force, floor: now_.config.force_floor, inRun: !!engineRef.current.run }, { maxPerMinute: 3, aggregate: true });
       return;
     }
-    // A late punch that both ends one run and starts the next: the player is
-    // already punching again, so the new run takes the screen.
-    applyEvents(out.events, { showEnd: !out.events.some((e) => e.type === 'started') });
+    applyEvents(out.events);
   }, [applyEvents, log]);
   useWebSocketSubscription('fitness', onFitness, [onFitness]);
 
-  // The run's clock: ends it once the window passes with no punch, and drains the meter.
+  // The round's clock: ends it once the player has stopped, and clears the miss flash.
   useEffect(() => {
     if (phase !== 'playing') return undefined;
     const timer = setInterval(() => {
@@ -459,8 +469,7 @@ export default function ReflexBall({ onClose }) {
   const keys = reflexControls(view);
 
   // ── Render ───────────────────────────────────────────────────────────────
-  const windowMs = config.streak_window_ms;
-  const gapShare = runView ? Math.max(0, 1 - (now - runView.lastLocalAt) / windowMs) : 1;
+  const missed = missAt > 0 && now - missAt < MISS_FLASH_MS;
   const leftShare = phase === 'over' ? Math.max(0, 1 - (now - overAtRef.current) / config.summary_ms) : 0;
   const content = (() => {
     if (phase === 'who') return <WhoScreen riders={riders} scanNote={scanNote} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
@@ -469,7 +478,7 @@ export default function ReflexBall({ onClose }) {
     if (phase === 'over' && result) {
       return (
         <RunOverScreen
-          result={result} windowMs={windowMs} saveStatus={result.guest ? 'guest' : saveStatus} leftShare={leftShare}
+          result={result} saveStatus={result.guest ? 'guest' : saveStatus} leftShare={leftShare}
           player={player} board={board} guestBest={guestBest} nameOf={nameOf}
         />
       );
@@ -477,7 +486,7 @@ export default function ReflexBall({ onClose }) {
     return (
       <PlayScreen
         phase={phase} player={player} avatarSrc={player && !player.guest ? avatarOf(player.id) : null} run={runView}
-        gapShare={gapShare} windowMs={windowMs} forceScale={forceScaleFor(runView?.peak)} board={board} guestBest={guestBest}
+        missed={missed} forceScale={forceScaleFor(runView?.peak)} board={board} guestBest={guestBest}
         nameOf={nameOf} ball={ball} bestBeaten={bestBeaten}
       />
     );
