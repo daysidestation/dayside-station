@@ -99,6 +99,11 @@ export const MAX_DRILL_DEPTH = 3;
 export const SAME_SPOT_MISSES = 2;
 /** A drill is left within this many takes of one visit that did not climb: the bars are played to the child, then the exit. */
 export const DRILL_TAKE_CAP = 5;
+/** END ON A WIN: a sitting this long (minutes of takes), or BLOWUPS_TO_WIN takes under BLOWUP_CLEANLINESS, ends the unit on a win. */
+export const SITTING_WIN_MINUTES = 10;
+export const BLOWUP_CLEANLINESS = 0.3;
+export const BLOWUPS_TO_WIN = 2;
+const SITTING_GAP_MS = 15 * 60 * 1000;
 const wholeIn = (value, fallback) => (Number.isInteger(value) && value >= 1 && value <= MAX_POLICY_PASSES ? value : fallback);
 
 /** YAML-defined certification policy, with every invalid value replaced by its default. */
@@ -1480,12 +1485,13 @@ function sameSpotAt(state, task, visit, entry, dayKey) {
  * offered: the same bars and hands as the take just missed, free, lit keys on, no parent. A review's exit is *Skip check*
  * (`review-skip`) instead: nothing is set aside, and only the review and its drills are no longer resumed.
  */
-function takeExit(plan, next, task, dayKey) {
+function takeExit(plan, next, task, dayKey, winRange = null) {
   const unit = task.passageId;
   let root = task;
   while (root.parent) root = root.parent;
-  const win = makeCoachTask(plan, { passageId: unit, skill: 'win', reason: 'win', label: 'One more, just for fun', parts: task.parts,
-    range: task.range, mode: 'free', criteria: { ...plan.criteria }, depth: 0 });
+  // The win is on `winRange` ({ passageId, range, parts }) when given: a unit the learner already knows. It is offered under the exited unit's entry.
+  const win = makeCoachTask(plan, { passageId: winRange?.passageId ?? unit, skill: 'win', reason: 'win', label: 'One more, just for fun', parts: winRange?.parts ?? task.parts,
+    range: winRange?.range ?? task.range, mode: 'free', criteria: { ...plan.criteria }, depth: 0 });
   const review = reviewRoot(task);
   if (review) next.reviewSkipped = { ...next.reviewSkipped, [unit]: dayKey };
   else if (root.rhythm) next.skippedRhythm = { ...next.skippedRhythm, [unit]: dayKey };
@@ -1497,6 +1503,44 @@ function takeExit(plan, next, task, dayKey) {
   if (next.listened?.[unit]) next.listened = { ...next.listened, [unit]: { ...next.listened[unit], misses: 0 } };
   next.exits = { ...noWins(next.exits), [unit]: { dayKey, win } };
 }
+
+/** The most recently earned bronze unit (segment) of the piece, from its `silver-check` achievements, or null. (Bronze is the child-facing name; the key stays silver.) */
+export function latestBronzeUnit(plan, state) {
+  let best = null;
+  let bestAt = '';
+  for (const segment of plan?.segments ?? []) {
+    const check = segment.tasks?.find((task) => task.assist === 'none' && task.unitKind);
+    const earned = check ? state?.achievements?.[check.key] : null;
+    if (!earned) continue;
+    const at = String(earned.at ?? earned.dayKey ?? '');
+    if (!best || at >= bestAt) { best = segment; bestAt = at; }
+  }
+  return best;
+}
+
+const tookAt = (item) => Date.parse(item?.at);
+
+/** The takes of the current sitting: today's, back from the latest while gaps are under 15 minutes, and after the last end-on-a-win. */
+function sittingTakes(evidence, dayKey, now = null) {
+  const today = (Array.isArray(evidence) ? evidence : []).filter((item) => item?.dayKey === dayKey && Number.isFinite(tookAt(item))).sort((a, b) => tookAt(a) - tookAt(b));
+  const stamp = Date.parse(now);
+  if (today.length && Number.isFinite(stamp) && stamp - tookAt(today.at(-1)) >= SITTING_GAP_MS) return [];
+  const takes = [];
+  for (let i = today.length - 1; i >= 0; i -= 1) {
+    if (i < today.length - 1 && (today[i].endedOnWin || tookAt(today[i + 1]) - tookAt(today[i]) >= SITTING_GAP_MS)) break;
+    takes.unshift(today[i]);
+  }
+  return takes;
+}
+
+/** Minutes since the first take of the current sitting (today's takes with gaps under 15 minutes), 0 when there is none. */
+export function sittingMinutes(evidence, dayKey, now) {
+  const takes = sittingTakes(evidence, dayKey, now);
+  const stamp = Date.parse(now);
+  return takes.length && Number.isFinite(stamp) ? Math.max(0, (stamp - tookAt(takes[0])) / 60000) : 0;
+}
+
+const blowupsIn = (takes) => takes.filter((item) => !item.assisted && !item.shifted && Number.isFinite(item.result?.criteria?.cleanliness) && item.result.criteria.cleanliness < BLOWUP_CLEANLINESS).length;
 
 export function applyCoachEvent(state, event, options) {
   const before = stateFor(options.plan, state);
@@ -1519,8 +1563,11 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   if (event.type === 'selection' && (task.reason === 'warm-up' || task.reason === 'hands-warm-up' || task.reason === 'win' || isMemoryTask(task))) return current;
   // The win take, whatever came of it (nothing assessable included), ends the offer and proves nothing.
   if (event.type === 'outcome' && task.reason === 'win') {
-    const entry = current.exits?.[task.passageId];
-    return entry?.win ? { ...current, revision: current.revision + 1, exits: { ...current.exits, [task.passageId]: { ...entry, win: null } } } : current;
+    // A win on a unit the learner knows sits under the entry of the unit that was exited, not its own.
+    const owner = current.exits?.[task.passageId]?.win?.key === task.key ? task.passageId
+      : Object.keys(current.exits ?? {}).find((id) => current.exits[id]?.win?.key === task.key) ?? task.passageId;
+    const entry = current.exits?.[owner];
+    return entry?.win ? { ...current, revision: current.revision + 1, exits: { ...current.exits, [owner]: { ...entry, win: null } } } : current;
   }
   if (event.type === 'selection') {
     const { [task.passageId]: _returned, ...setAside } = current.setAside ?? {};
@@ -1669,6 +1716,15 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   }
   // A drill is left only by the climb above: `ready` reads its takes across visits, so a miss could end it.
   else if (!task.parent && ready(next, task)) next[slot] = null;
+  // END ON A WIN (2026-12-17): a long or rough sitting ends on a unit the learner knows. Only a missed, unassisted take asks.
+  if (missed && !entry.assisted && !entry.shifted && budgeted && next.exits === current.exits && Number.isFinite(Date.parse(now))) {
+    if (sittingMinutes(next.evidence, dayKey, now) >= SITTING_WIN_MINUTES || blowupsIn(sittingTakes(next.evidence, dayKey, now)) >= BLOWUPS_TO_WIN) {
+      const known = latestBronzeUnit(plan, next);
+      const check = known?.tasks.find((item) => item.assist === 'none' && item.unitKind);
+      takeExit(plan, next, task, dayKey, check ? { passageId: known.id, range: check.range, parts: check.parts } : null);
+      entry.endedOnWin = true;
+    }
+  }
   // THE DRILL CAP (2026-12-17): a drill visit that has taken DRILL_TAKE_CAP takes without climbing listens, then exits on further misses.
   if (task.parent && budgeted && !heard && !task.review && visit.length >= DRILL_TAKE_CAP && next[slot]?.key === task.key && !(next.listened?.[unit]?.key === task.key && next.listened[unit].dayKey === dayKey)) {
     next.listened = { ...next.listened, [unit]: { dayKey, key: task.key, misses: 0 } };

@@ -140,7 +140,7 @@ describe('focused recovery and honest feedback', () => {
 
   it('keeps the same task after a named shifted entry: the start was wrong, not the passage', () => {
     const plan = planOf();const task = choose(plan, 'timed-50');
-    const shifted = { ...bad, criteria: { completeness: 0.25, cleanliness: 0.25, placement: 0 }, entryShift: { beats: 1, matched: 4, possible: 4 } };
+    const shifted = { ...bad, criteria: { completeness: 0.25, cleanliness: 0.35, placement: 0 }, entryShift: { beats: 1, matched: 4, possible: 4 } };
     const state = outcome(outcome(undefined, plan, task, shifted), plan, task, shifted);
     expect(projection(plan, state).goldResume).toMatchObject({ key: task.key, depth: 0 });
     // Without the shift the same two takes step down to a smaller task.
