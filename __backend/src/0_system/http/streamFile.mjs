@@ -133,6 +133,7 @@ export function streamMediaResourceWithRanges(req, res, resource, extraHeaders =
       'Content-Type': contentType,
     });
 
+    if (req.method === 'HEAD') return res.end();
     resource.open({ start, end }).pipe(res);
   } else {
     res.writeHead(200, {
@@ -142,6 +143,7 @@ export function streamMediaResourceWithRanges(req, res, resource, extraHeaders =
       'Content-Type': contentType,
     });
 
+    if (req.method === 'HEAD') return res.end();
     resource.open().pipe(res);
   }
 }

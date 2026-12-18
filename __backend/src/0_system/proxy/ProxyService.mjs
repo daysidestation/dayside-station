@@ -256,6 +256,7 @@ export class ProxyService {
     // swapped its src): nothing to fetch for, and a retry would only open
     // another upstream stream nobody reads.
     if (res.destroyed || res.writableEnded) return;
+    if (req.currentProxyPlayback && !await req.currentProxyPlayback()) return res.sendStatus(403);
     const baseUrl = adapter.getBaseUrl();
     const path = pathOverride ?? (adapter.transformPath?.(req.url) || req.url);
 
@@ -275,6 +276,10 @@ export class ProxyService {
     // Build headers
     const headers = { ...req.headers };
     delete headers.host; // Don't forward host header
+    if (req.currentProxyPlayback) {
+      delete headers.cookie;
+      delete headers.authorization;
+    }
 
     // A body the adapter rewrites must arrive as plain text: ask the upstream
     // not to compress it rather than decoding every encoding here.
@@ -322,8 +327,21 @@ export class ProxyService {
         deviceId: req.deviceId ?? null,
         elapsedMs: Date.now() - requestStartedAtMs,
       });
-      const proxyReq = this.#request(protocol, options, (proxyRes) => {
+      const proxyReq = this.#request(protocol, options, async (proxyRes) => {
+        if (req.currentProxyPlayback && !await req.currentProxyPlayback()) {
+          proxyRes.destroy();
+          res.removeListener('close', onClientClose);
+          if (!res.destroyed) res.sendStatus(403);
+          return resolve();
+        }
         const statusCode = proxyRes.statusCode;
+        if (req.directProfilePreview && statusCode >= 200 && statusCode < 300
+            && !/^video\/(?:mp4|webm|x-m4v)(?:;|$)/i.test(proxyRes.headers['content-type'] ?? '')) {
+          proxyRes.destroy();
+          res.removeListener('close', onClientClose);
+          res.sendStatus(403);
+          return resolve();
+        }
         // Stop watching the client once the upstream body is fully delivered.
         proxyRes.once('end', () => res.removeListener('close', onClientClose));
 
@@ -374,6 +392,12 @@ export class ProxyService {
         // <img>). Following it server-side keeps the response an actual image.
         const maxRedirects = adapter.getMaxRedirects?.() ?? 0;
         const isRedirect = [301, 302, 303, 307, 308].includes(statusCode);
+        if (isRedirect && req.currentProxyPlayback) {
+          proxyRes.destroy();
+          res.removeListener('close', onClientClose);
+          res.sendStatus(403);
+          return resolve();
+        }
         if (maxRedirects > 0 && isRedirect && proxyRes.headers.location) {
           proxyRes.resume(); // discard redirect body
           this.#followRedirect(
@@ -391,7 +415,7 @@ export class ProxyService {
         // naming the alternative needs a lookup (a Plex episode whose own image
         // is gone shows its season's); the miss body is dropped while it looks,
         // and a promise that names nothing answers the miss's status plainly.
-        if (statusCode >= 400 && fallbackDepth < MAX_FALLBACK_HOPS) {
+        if (statusCode >= 400 && !req.currentProxyPlayback && fallbackDepth < MAX_FALLBACK_HOPS) {
           const named = adapter.getFallbackPath?.(path, statusCode);
           if (named) {
             proxyRes.resume(); // discard the miss
@@ -481,6 +505,7 @@ export class ProxyService {
             Object.assign(responseHeaders, cacheHeaders);
           }
 
+          if (req.currentProxyPlayback) responseHeaders['cache-control'] = 'private, no-store';
           res.writeHead(statusCode, responseHeaders);
         }
         this.#meterStream(adapter, req, proxyRes, res, path, serviceName, requestStartedAtMs);
@@ -559,8 +584,12 @@ export class ProxyService {
         if (!res.headersSent) res.status(502).json({ error: 'Proxy error', service: serviceName });
         resolve();
       });
-      proxyRes.on('end', () => {
+      proxyRes.on('end', async () => {
         if (res.destroyed || res.writableEnded) return resolve();
+        if (req.currentProxyPlayback && !await req.currentProxyPlayback()) {
+          res.sendStatus(403);
+          return resolve();
+        }
         let body;
         try {
           body = Buffer.from(String(rewriter(Buffer.concat(chunks).toString('utf8'))), 'utf8');
@@ -577,6 +606,7 @@ export class ProxyService {
         const extra = adapter.getResponseHeaders?.(req.url, statusCode, responseHeaders);
         if (extra) Object.assign(responseHeaders, extra);
         responseHeaders['content-length'] = String(body.length);
+        if (req.currentProxyPlayback) responseHeaders['cache-control'] = 'private, no-store';
         res.writeHead(statusCode, responseHeaders);
         res.end(body);
         resolve();

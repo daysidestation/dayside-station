@@ -1,3 +1,4 @@
+import { PlaybackSourceContext } from '../../presentation.mjs';
 import { createContentTimeline } from '../lib/recovery/contentTimeline.js';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
@@ -66,6 +67,7 @@ export function SinglePlayer(props = {}) {
     resolveTracks = null,
     ...play
   } = props;
+  const source = React.useContext(PlaybackSourceContext);
   const resolveTracksRef = useRef(resolveTracks);
   resolveTracksRef.current = resolveTracks;
   const withTracks = (info) => {
@@ -328,6 +330,12 @@ export function SinglePlayer(props = {}) {
   const readVideoInfo = useCallback(async (isCurrent, signal) => {
     setIsReady(false);
     // Held by the intro: fetch nothing yet (re-run when the hold lifts).
+    if (source) {
+      if (source.media.contentId !== effectiveContentId) return;
+      setMediaInfo(source.media);
+      setIsReady(true);
+      return;
+    }
     if (introHoldsRequest) return;
 
     // Direct-play bypass: if the play prop already contains mediaUrl and a media format,
@@ -501,7 +509,7 @@ export function SinglePlayer(props = {}) {
   // Keep this scoped to the stable lookup inputs. The direct-media bypass and
   // presentation metadata also read values from the committed play snapshot.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
+  }, [effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest, source]);
 
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
   useEffect(() => {

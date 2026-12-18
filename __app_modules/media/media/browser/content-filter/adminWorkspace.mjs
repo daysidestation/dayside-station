@@ -14,3 +14,7 @@ export { createBleepTone } from './bleepTone.js';
 export { PREVIEW_LEAD_SEC } from './preview/previewStore.js';
 export { resolveEffectiveCues } from './contentFilter.js';
 export { reviewRows } from '../../cli/contentfilter/reviewRows.mjs';
+
+export { useFilterData } from './useFilterData.js';
+export { NamedProfileFilterContext, namedProfileSource } from './namedProfilePreview.js';
+export { PlaybackSourceContext } from '../../../../../__capabilities/playback/browser/presentation.mjs';

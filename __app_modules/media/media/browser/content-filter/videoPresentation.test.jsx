@@ -34,7 +34,7 @@ describe('installed Media playback presentation', () => {
     const { result, unmount } = renderHook(() => contract.useVideoPresentation({
       media: { assetId: 'plex:42' }, isPlex: true, getMediaEl,
     }));
-    await waitFor(() => expect(fetchFixture).toHaveBeenCalledWith(`${location.origin}/api/v1/content-filter/42?profile=family`, expect.objectContaining({ method: 'GET' })));
+    await waitFor(() => expect(fetchFixture).toHaveBeenCalledWith(`${location.origin}/api/v1/content-filter/42`, expect.objectContaining({ method: 'GET' })));
     await waitFor(() => expect(result.current.overlay).toBeTruthy());
     act(() => { el.currentTime = 2; el.dispatchEvent(new Event('timeupdate')); });
     await waitFor(() => expect(store.getLoadingSuppression()).toBe(true));

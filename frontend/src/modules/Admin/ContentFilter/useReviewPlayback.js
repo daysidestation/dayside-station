@@ -42,7 +42,8 @@ export function useReviewPlayback(ratingKey, { api = DaysideAPI, probe = default
         ratingKey: rk, mode: d.mode, reason, container: d.container, videoCodec: d.videoCodec,
         audioCodec: d.audioCodec, mime: d.mime, decideMs: Date.now() - started,
       });
-      setState({ mode: d.mode, reason, startSeconds: null });
+      setState({ mode: d.mode, reason, startSeconds: null,
+        ...(d.mode === 'direct' ? { directUrl: media.mediaUrl } : {}) });
     };
     if (!rk) { setState(PENDING); return undefined; }
     if (fellBack.has(rk)) { settle(null); return () => { alive = false; }; }

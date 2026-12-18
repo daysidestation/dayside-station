@@ -253,15 +253,32 @@ export function createContentFilterRouter({ getContentFilter, contentFilterScene
     }));
   }
 
-  router.get('/:ratingKey', asyncHandler(async (req, res) => {
-    const ratingKey = String(req.params.ratingKey).replace(/[^0-9]/g, '');
+  router.get(['/:ratingKey', '/:ratingKey/preview/:profileName'], asyncHandler(async (req, res) => {
+    const explicitPreview = req.params.profileName !== undefined;
+    const scoped = typeof req.authorizePlayback === 'function';
+    if (explicitPreview && !scoped) return res.sendStatus(403);
+    const key = String(req.params.ratingKey);
+    const ratingKey = scoped ? (/^\d+$/.test(key) && key) : key.replace(/[^0-9]/g, '');
     if (!ratingKey) return res.status(400).json({ error: 'invalid ratingKey' });
 
-    const profileName = String(req.query.profile || 'family').replace(/[^a-z0-9_-]/gi, '');
+    let profileName = req.params.profileName ?? req.query.profile;
+    let grant;
+    if (scoped) {
+      res.set('Cache-Control', 'private, no-store');
+      if (profileName !== undefined && (typeof profileName !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(profileName))) return res.sendStatus(400);
+      const item = 'plex:' + ratingKey;
+      grant = await req.authorizePlayback(explicitPreview ? item + '/profile:' + profileName : item, explicitPreview ? 'preview' : 'play');
+      if (!grant.ok || grant.ownerId !== req.householdId) return res.sendStatus(403);
+      if (!explicitPreview && profileName !== undefined && profileName !== grant.profileId) return res.sendStatus(403);
+      if (!explicitPreview) profileName = grant.profileId;
+    } else {
+      profileName = String(profileName || 'family').replace(/[^a-z0-9_-]/gi, '');
+    }
     const { edl, profile, override, certification } = await getContentFilter.execute({
       ratingKey,
       profileName,
     });
+    if (grant && !await grant.stillCurrent()) return res.sendStatus(403);
     if (!edl) return res.status(404).json({ error: 'no filter data', ratingKey });
 
     // info (not debug) so the endpoint hit is visible in prod logs — confirms the

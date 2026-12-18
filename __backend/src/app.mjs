@@ -1,3 +1,4 @@
+import { createMediaPlaybackEvaluator } from '#composition/access/mediaPlaybackEvaluator.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
@@ -903,27 +904,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }
     playbackPolicy = (req, ownerId = mediaOwner) => createPlaybackAudiencePolicy({
         ownerId,
+        authorize: accessService.authorize.bind(accessService),
         runAuthorized: accessService.runAuthorized.bind(accessService),
         participationFor: delegation.participationFor.bind(delegation),
         current: identity => identity.stationId ? req.currentMediaStation() :
           routes.isCurrent(identity) && !!authSessionStore.resolve({
             householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id,
           }),
-        evaluator: {
-          async check({ resource, audience, operation, action }) {
-            const rules = dataService.household.readStrictEntry('auth/media', ownerId).value?.rules;
-            const matches = rules?.filter(rule => rule.itemId === resource.id && rule.audience === audience
-              && rule.operations.includes(operation));
-            if (matches?.length !== 1) return null;
-            const { requirements } = matches[0];
-            if (!Array.isArray(requirements)) return null;
-            if (!requirements.length) return { effect: 'allow' };
-            return accessService.domains['state-gates']?.check({
-              action, resource: { ...resource, householdId: ownerId },
-              ctx: { gateContext: { dependentId: audience, hostId: ownerId, requirements } },
-            });
-          },
-        },
+        evaluator: createMediaPlaybackEvaluator({ ownerId, dataService, accessService, bindings: scopedAuthRuntime.bindings }),
       });
     app.use('/api/v1', installMediaRequestAccess({
       routes, runtime: scopedAuthRuntime, mediaOwner, playbackPolicy,

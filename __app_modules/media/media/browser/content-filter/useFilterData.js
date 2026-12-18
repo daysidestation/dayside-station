@@ -22,6 +22,7 @@ import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 
 async function readFilter(url, signal) {
   const response = await daysideApiResponse(url, { signal });
+  if ([401, 403].includes(response.status)) return { data: null, status: 'refused' };
   if (response.status === 404) return { data: null, status: 'none' };
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return { data: await response.json(), status: 'ready' };
@@ -30,11 +31,11 @@ async function readFilter(url, signal) {
 let _logger;
 const logger = () => (_logger ||= getChildLogger({ component: 'content-filter-data' }));
 
-export function useFilterData(contentId, { profile = 'family', enabled = true, retryDelayMs = 2000 } = {}) {
+export function useFilterData(contentId, { profile, previewProfile, enabled = true, retryDelayMs = 2000 } = {}) {
   const [state, setState] = useState({ url: null, data: null, status: 'idle' });
   const activeRead = useRef(null);
   const ratingKey = contentId ? String(contentId).replace(/^plex:/, '') : '';
-  const url = enabled && ratingKey ? filterUrl(ratingKey, profile) : null;
+  const url = enabled && ratingKey ? filterUrl(ratingKey, profile, previewProfile) : null;
 
   useEffect(() => {
     if (!url) {
@@ -88,6 +89,8 @@ export function useFilterData(contentId, { profile = 'family', enabled = true, r
   return { data: state.data, status: state.status, reload };
 }
 
-function filterUrl(ratingKey, profile) {
-  return `/api/v1/content-filter/${encodeURIComponent(ratingKey)}?profile=${encodeURIComponent(profile)}`;
+function filterUrl(ratingKey, profile, previewProfile) {
+  const path = `/api/v1/content-filter/${encodeURIComponent(ratingKey)}`;
+  if (previewProfile !== undefined) return path + '/preview/' + encodeURIComponent(previewProfile);
+  return profile ? path + '?profile=' + encodeURIComponent(profile) : path;
 }

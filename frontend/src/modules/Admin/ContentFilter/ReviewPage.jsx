@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { DaysideAPI } from '../../../lib/api.mjs';
@@ -81,7 +81,7 @@ export function ReviewPage() {
 function FilmReview({ ratingKey, rowId, owner }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const url = `${API}/${encodeURIComponent(ratingKey)}/review`;
   // A new signed-in visit needs its own HTTP read even at the same film URL.
   const { data: served, loading, error, reload: reloadResource, refresh, poll } = useApiResource(url, { label: 'review', logger, dedupe: false });
@@ -150,7 +150,9 @@ function FilmReview({ ratingKey, rowId, owner }) {
   // The stage rides in the URL (replace, so Back is unchanged): a reload opens the stage the reviewer was on.
   useEffect(() => {
     if (!data?.rows || params.get('stage') === station.scope.stage) return;
-    navigate({ pathname: location.pathname, search: `?stage=${station.scope.stage}` }, { replace: true });
+    const next = new URLSearchParams(location.search);
+    next.set('stage', station.scope.stage);
+    navigate({ pathname: location.pathname, search: next.toString() }, { replace: true });
   }, [data?.rows, station.scope.stage]); // eslint-disable-line react-hooks/exhaustive-deps
   const stage = station.scope.stage;
   // On Approve the part card is not on screen, so the keys that act on a part are off; Space still
@@ -397,7 +399,19 @@ function FilmReview({ ratingKey, rowId, owner }) {
       {wordsNotRead ? <Text size="sm" className="cf-review__unread">{wordsNotRead}</Text> : null}
       <div className="cf-review" id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(stage)}>
         <div className="cf-review__side">
-          <ReviewPlayer ratingKey={ratingKey} original={original} />
+          <details><summary>Preview a named filter profile</summary>
+            <form onSubmit={event => {
+              event.preventDefault();
+              const name = new FormData(event.currentTarget).get('profile');
+              const next = new URLSearchParams(params);
+              if (name) next.set('previewProfile', name); else next.delete('previewProfile');
+              setParams(next);
+            }}>
+              <TextInput label="Profile name" name="profile" pattern="[a-zA-Z0-9_\-]{1,80}" defaultValue={params.get('previewProfile') ?? ''} />
+              <Button type="submit">Apply</Button>
+            </form>
+          </details>
+          <ReviewPlayer ratingKey={ratingKey} original={original} previewProfile={params.get('previewProfile')} />
           <ReviewTransport original={original} onToggle={keyHandlers.playWithout} onPlayPause={keyHandlers.togglePlay} onPlayPart={keyHandlers.replay}
             onAddPart={addPart} addDisabled={Boolean(draft) || notMatched} modeDisabled={!row && !original} />
           {!data.rows.length && !draft && data.status?.next === 'add-parts' ? <Text size="xs" c="dimmed" className="cf-review__empty">{addPartsText}</Text> : null}

@@ -1,3 +1,4 @@
+import { NamedProfileFilterContext } from './namedProfilePreview.js';
 import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { useFilterData } from './useFilterData.js';
@@ -54,18 +55,20 @@ const HOLD_WINDOW_MS = 40000;
  */
 export function useMediaVideoPresentation({ media, isPlex, getMediaEl: getStreamEl, bumperHeld = false }) {
   // --- Content filter: on by default for certified titles; ?filter=0 off, ?filter=1 forced on ---
-  const search = typeof window !== 'undefined' ? window.location.search : '';
+  const preview = React.useContext(NamedProfileFilterContext);
+  const search = !preview && typeof window !== 'undefined' ? window.location.search : '';
   const forcedOff = filterMode({ search, certification: null, status: 'idle' }).reason === 'forced-off';
   const filterContentId = (isPlex && !forcedOff)
     ? (media?.assetId || media?.key || media?.plex || null)
     : null;
   // Admin review's clips (useClipStage): while one plays, the filter and the review transport act on
   // it, on the film's timeline. Everywhere else there are none and this is the stream's element.
-  const clipStage = useClipStage({ ratingKey: filterContentId ? String(filterContentId).replace(/^plex:/, '') : null, getMediaEl: getStreamEl });
+  const clipStage = useClipStage({ ratingKey: filterContentId && !preview ? String(filterContentId).replace(/^plex:/, '') : null, getMediaEl: getStreamEl });
   const getMediaEl = clipStage.getEl;
-  const { data: filterData, status: filterStatus, reload: reloadFilterData } = useFilterData(filterContentId, { enabled: !!filterContentId });
+  const ordinary = useFilterData(filterContentId, { enabled: !!filterContentId && !preview });
+  const { data: filterData, status: filterStatus, reload: reloadFilterData } = preview ?? ordinary;
   const mode = filterMode({ search, certification: filterData?.certification ?? null, status: filterStatus,
-    force: filterContentId && previewStore.isForced(filterContentId) ? 'on' : null });
+    force: preview || (filterContentId && previewStore.isForced(filterContentId)) ? 'on' : null });
   const filterEnabled = mode.enabled;
   // Unfiltered peek: ids the preview asked to play once unfiltered. useContentFilter
   // reads it each tick and removes an id once playback passes that item's out.
@@ -95,8 +98,8 @@ export function useMediaVideoPresentation({ media, isPlex, getMediaEl: getStream
     override: filterData?.override,
     part: partFromSrc(media?.mediaUrl || media?.url || getStreamEl?.()?.currentSrc),
     enabled: filterEnabled && !!filterData?.edl,
-    bypass: bypassRef.current,
-    drafts: previewDrafts,
+    bypass: preview ? null : bypassRef.current,
+    drafts: preview ? null : previewDrafts,
   });
 
   // Viewer chrome (spec §2): the opening bumper and the filter-active badge. The

@@ -318,6 +318,10 @@ GET /api/v1/content-filter/{ratingKey}?profile=family
 → { edl, profile, override }
 ```
 
+Under scoped IAM, omit `profile` to load the verified audience’s assigned profile. A supplied name must match that assignment. Admin film review offers **Preview a named filter profile** for an explicit read at `GET /api/v1/content-filter/{ratingKey}/preview/{profile}`. It requires a signed-in adult owner or admin of the media household, a `media.profile.preview` grant for the resource `plex:{ratingKey}/profile:{profile}`, and an `auth/media` rule for that resource, person and `preview` operation.
+
+Named preview supports a directly playable Plex file and its text sidecar. The media household’s `auth/media` rules bind each exact provider target (including query) to its canonical `contentId`, viewer, operations and requirements. An optional `profileId` pins the ordinary source grant to the applicable profile and defaults to `family` for provider targets. Each marked byte, range and subtitle request checks both the ordinary grant and the separate preview grant. Named review holds playback when the source requires a transcode, manifest or clip.
+
 If no EDL exists, the endpoint returns `404` with `no filter data`. The application port
 is defined by `__app_modules/media/media/server/application/content-filter/ports/IContentFilterRepository.mjs`;
 the filesystem adapter is replaceable without changing the use case.

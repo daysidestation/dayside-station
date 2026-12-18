@@ -1,3 +1,4 @@
+import { PlaybackSourceContext } from '../presentation.mjs';
 import { deliveryObservationSummary } from './lib/recovery/deliveryObservation.js';
 import { hasNoNativeTimeline, isRemoteTimeline } from './lib/remoteTimeline.js';
 import { heldQueueStart } from './lib/heldQueueStart.js';
@@ -212,6 +213,7 @@ const createDefaultPlaybackMetrics = () => ({
  * Supports composite overlays (video with audio background)
  */
 const Player = forwardRef(function Player(props, ref) {
+  const boundSource = React.useContext(PlaybackSourceContext);
   const noop = useMemo(() => () => {}, []);
   const ownRecoveryIdentityRef = useRef(null);
   if (!ownRecoveryIdentityRef.current && !props.recoveryIdentity) {
@@ -3638,7 +3640,9 @@ const Player = forwardRef(function Player(props, ref) {
   // Sidecar subtitles follow the Player's content clock; drawn only for the
   // item they belong to.
   const currentContentId = resolvedMeta ? (resolvedMeta.id ?? resolvedMeta.contentId ?? null) : null;
-  const activeSidecar = sidecarSubtitle && sidecarSubtitle.contentId === currentContentId ? sidecarSubtitle : null;
+  const selectedSidecar = sidecarSubtitle && sidecarSubtitle.contentId === currentContentId ? sidecarSubtitle : null;
+  const sidecarUrl = selectedSidecar && (boundSource ? boundSource.subtitleUrl(selectedSidecar.url) : selectedSidecar.url);
+  const activeSidecar = !boundSource ? selectedSidecar : sidecarUrl ? { ...selectedSidecar, url: sidecarUrl } : null;
   const subtitleTime = () => {
     const t = withTransport((api) => api.getCurrentTime?.());
     return Number.isFinite(t) ? t : (_getMediaElFallback()?.currentTime ?? null);

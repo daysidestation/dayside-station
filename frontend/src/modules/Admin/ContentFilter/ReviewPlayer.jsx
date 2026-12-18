@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { LoadingState } from '../../../lib/ui/index.js';
-import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
+import { PlaybackSourceContext, NamedProfileFilterContext, namedProfileSource, previewStore, useFilterData, useFilterPreview } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
 import { useReviewClips } from './useReviewClips.js';
 import { useReviewPlayback } from './useReviewPlayback.js';
 import { useDirectPlayWatch } from './useDirectPlayWatch.js';
@@ -33,7 +33,37 @@ export const REVIEW_QUALITY = Object.freeze({ maxResolution: 360, maxVideoBitrat
  * live transcode; outside every window the stream plays. A paused stream under a clip is not the
  * viewer's pause, so the Player's pause overlay stays away while a clip plays.
  */
-export function ReviewPlayer({ ratingKey, original = false }) {
+export function ReviewPlayer({ ratingKey, original = false, previewProfile = null }) {
+  return previewProfile === null ? <FilmPlayer ratingKey={ratingKey} original={original} />
+    : <NamedProfileReview key={ratingKey + '/' + previewProfile} ratingKey={ratingKey} name={previewProfile} />;
+}
+
+function NamedProfileReview({ ratingKey, name }) {
+  const filter = useFilterData('plex:' + ratingKey, { previewProfile: name });
+  if (filter.status === 'loading') return <LoadingState label="profile preview" rows={1} />;
+  if (!filter.data?.profile || !filter.data?.edl) return <p role="status">Profile preview unavailable.</p>;
+  return <NamedProfileFilterContext.Provider value={filter}>
+    <DirectProfileReview ratingKey={ratingKey} name={name} />
+  </NamedProfileFilterContext.Provider>;
+}
+
+function DirectProfileReview({ ratingKey, name }) {
+  const { mode, directUrl } = useReviewPlayback(ratingKey);
+  const source = useMemo(() => {
+    const mediaUrl = namedProfileSource(ratingKey, name, directUrl);
+    if (!mediaUrl) return null;
+    const contentId = 'plex:' + ratingKey;
+    return { media: { id: contentId, assetId: contentId, contentId, mediaUrl, mediaType: 'video', format: 'video', resume: false },
+      subtitleUrl: url => namedProfileSource(ratingKey, name, url, 'subtitle') };
+  }, [ratingKey, name, directUrl]);
+  if (mode === 'pending') return <LoadingState label="player" rows={1} />;
+  if (mode !== 'direct' || !source) return <p role="status">Named profile preview requires a directly playable Plex file.</p>;
+  return <PlaybackSourceContext.Provider value={source}><Suspense fallback={<LoadingState label="player" rows={1} />}>
+    <Player play={{ contentId: source.media.contentId, resume: false }} clear={() => {}} playerType="preview" auxiliary ignoreKeys />
+  </Suspense></PlaybackSourceContext.Provider>;
+}
+
+function FilmPlayer({ ratingKey, original }) {
   // Before the Player's first render: its filter hook reads the force while it decides.
   useState(() => { previewStore.forceFilter(ratingKey); return null; });
   useEffect(() => {

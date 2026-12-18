@@ -65,16 +65,37 @@ export function createProxyRouter(config = {}) {
   } = config;
 
   router.use(async (req, res, next) => {
-    if (!req.authorizePlayback) return next();
+    const marked = req.path.startsWith('/preview/');
+    if (!req.authorizePlayback) return marked ? res.sendStatus(403) : next();
     res.set('Cache-Control', 'private, no-store');
     if (!['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403);
+    let preview;
+    let title;
+    if (marked) {
+      const target = /^\/preview\/(\d+)\/([a-z0-9_-]{1,80})(\/plex\/(?:library\/parts\/\d+\/\d+\/file\.(?:mp4|m4v|webm)|subtitles\/(\d+)\/\d+\.vtt))$/i.exec(req.path);
+      if (!target || (target[4] && target[4] !== target[1])) return res.sendStatus(403);
+      title = 'plex:' + target[1];
+      preview = await req.authorizePlayback(title + '/profile:' + target[2], 'preview');
+      if (!preview.ok || typeof preview.stillCurrent !== 'function') return res.sendStatus(403);
+      req.url = target[3] + req.url.slice(req.path.length);
+      req.directProfilePreview = !target[4];
+    }
     // Include the complete provider target, including dynamic src and stream selectors.
     const operation = req.path.startsWith('/audio/') || req.query.stream === 'audio' ? 'audio'
       : req.path.startsWith('/plex/subtitles/') ? 'subtitle' : req.headers.range ? 'range' : 'play';
     const grant = await req.authorizePlayback(req.url, operation);
-    if (!grant.ok) return res.sendStatus(403);
+    if (!grant.ok || typeof grant.stillCurrent !== 'function') return res.sendStatus(403);
+    if (preview && (grant.contentId !== title || grant.ownerId !== preview.ownerId || grant.audience !== preview.audience)) return res.sendStatus(403);
+    req.currentProxyPlayback = preview ? async () => await preview.stillCurrent() && await grant.stillCurrent() : grant.stillCurrent;
+    if (preview && !await req.currentProxyPlayback()) return res.sendStatus(403);
     return next();
   });
+
+  async function mayDeliver(req, res) {
+    if (!req.currentProxyPlayback || await req.currentProxyPlayback()) return true;
+    res.sendStatus(403);
+    return false;
+  }
 
   router.get('/libby/cover/:cardId/:titleId', asyncHandler(async (req, res) => {
     if (!libbyCoverService) return res.status(503).json({ error: 'Libby cover proxy not configured' });
@@ -92,6 +113,7 @@ export function createProxyRouter(config = {}) {
     res.once('close', abort);
     try {
       result = await libbyCoverService.open({ cardId: req.params.cardId, titleId: req.params.titleId, signal: controller.signal });
+      if (!await mayDeliver(req, res)) return;
       if (controller.signal.aborted || res.destroyed) return;
       if (result.kind === 'gone') return res.status(410).json({ error: 'Libby loan is no longer available' });
       if (result.kind === 'credential_unavailable') return res.status(401).json({ error: 'Libby authentication unavailable' });
@@ -148,6 +170,10 @@ export function createProxyRouter(config = {}) {
         signal: controller.signal,
       });
 
+      if (!await mayDeliver(req, res)) {
+        await result.body?.cancel?.();
+        return;
+      }
       if (result.kind === 'gone') {
         return res.status(410).json({ error: 'Libby loan or stream lease is no longer available' });
       }
@@ -199,11 +225,17 @@ export function createProxyRouter(config = {}) {
     }
     const headers = { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff' };
+    if (!await mayDeliver(req, res)) return;
     if (req.method === 'HEAD') return res.set(headers).end();
     const controller = new AbortController();
     res.once('close', () => controller.abort());
     const audio = await result.open(controller.signal);
     if (!audio) return res.status(503).json({ error: 'Audio rendition capacity unavailable' });
+    if (!await mayDeliver(req, res)) {
+      controller.abort();
+      audio.destroy();
+      return;
+    }
     audio.once('error', error => {
       if (res.destroyed) return;
       if (res.headersSent) res.destroy(error);
@@ -225,6 +257,7 @@ export function createProxyRouter(config = {}) {
     const stream = req.query.stream === 'audio' ? 'audio' : undefined;
     const result = await proxyMediaService.getContentMedia(splatPath(req), stream ? { stream } : undefined);
     if (stream) return sendAudio(req, res, result);
+    if (!await mayDeliver(req, res)) return;
     if (result.kind === 'unconfigured') {
       return res.status(404).json({ error: 'Media adapter not configured' });
     }
@@ -257,6 +290,7 @@ export function createProxyRouter(config = {}) {
     if (!ids) return res.status(400).json({ error: 'ratingKey and streamId must be numeric ids' });
     if (!getSubtitleSidecar) return res.status(404).json({ error: 'Subtitle sidecar not configured' });
     const result = await getSubtitleSidecar.execute(ids);
+    if (!await mayDeliver(req, res)) return;
     if (result.kind === 'found') {
       res.set({
         'Content-Type': 'text/vtt; charset=utf-8',
@@ -280,6 +314,7 @@ export function createProxyRouter(config = {}) {
     const relativePath = splatPath(req);
     if (req.query.stream === 'audio') return sendLocalContentAudio(req, res, type, relativePath);
     const result = await proxyMediaService.getLocalContentMedia({ type, mediaRef: relativePath });
+    if (!await mayDeliver(req, res)) return;
     if (result.kind === 'unconfigured') {
       return res.status(503).json({ error: 'LocalContent adapter not configured' });
     }
@@ -323,9 +358,10 @@ export function createProxyRouter(config = {}) {
       return res.status(503).json({ error: 'rendition_failed' });
     }
     if (!resource) return res.status(404).json({ error: 'Media file not found', type, path: relativePath });
+    if (!await mayDeliver(req, res)) return;
     return streamMediaResourceWithRanges(req, res, resource, {
       // Derived and rebuilt when its mp4 changes: store, but always revalidate (ETag).
-      'Cache-Control': 'private, no-cache',
+      'Cache-Control': req.authorizePlayback ? 'private, no-store' : 'private, no-cache',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Access-Control-Allow-Origin': '*',
@@ -352,6 +388,7 @@ export function createProxyRouter(config = {}) {
 
   router.get('/komga/composite/:bookId/:page', asyncHandler(async (req, res) => {
     const result = await compositeHeroService.get({ id: req.params.bookId, page: req.params.page });
+    if (!await mayDeliver(req, res)) return;
     if (result.kind === 'invalid') {
       return res.status(400).json({ error: 'Invalid bookId or page' });
     }
@@ -383,6 +420,7 @@ export function createProxyRouter(config = {}) {
       return res.status(503).json({ error: 'RetroArch thumbnail proxy not configured' });
     }
     const result = await remoteThumbnailService.get(splatPath(req));
+    if (!await mayDeliver(req, res)) return;
     if (result.kind === 'missing_path') {
       return res.status(400).json({ error: 'No thumbnail path specified' });
     }
@@ -412,6 +450,7 @@ export function createProxyRouter(config = {}) {
   router.get('/media{/*splat}', asyncHandler(async (req, res) => {
     const relativePath = splatPath(req);
     const result = await proxyMediaService.getMediaTreeResource(relativePath);
+    if (!await mayDeliver(req, res)) return;
     if (result.kind === 'unconfigured') {
       return res.status(503).json({ error: 'Media path not configured' });
     }
@@ -437,6 +476,10 @@ export function createProxyRouter(config = {}) {
       profileName: req.query.profile ? String(req.query.profile) : undefined,
       range: req.headers.range,
     });
+    if (!await mayDeliver(req, res)) {
+      await result.body?.cancel?.();
+      return;
+    }
     if (result.kind === 'missing_source') {
       return res.status(400).json({ error: 'Missing src parameter' });
     }
@@ -456,7 +499,7 @@ export function createProxyRouter(config = {}) {
     if (result.kind === 'playlist') {
       res.set({
         'Content-Type': 'application/vnd.apple.mpegurl',
-        'Cache-Control': 'no-cache',
+        'Cache-Control': req.authorizePlayback ? 'private, no-store' : 'no-cache',
         'X-Content-Type-Options': 'nosniff',
         'Access-Control-Allow-Origin': '*',
       });

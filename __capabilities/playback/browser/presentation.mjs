@@ -1,3 +1,8 @@
+import { createContext } from 'react';
+
+// A host may supply a single admitted transport. Recovery must use the same descriptor.
+export const PlaybackSourceContext = createContext(null);
+
 /** Fixed presentation contract; configured before the first renderer mounts. */
 const noSubscription = () => () => {};
 const notSuppressed = () => false;

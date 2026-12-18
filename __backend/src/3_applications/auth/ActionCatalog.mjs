@@ -104,7 +104,7 @@ export function createFoundationActionCatalog() {
     { id: 'piano.course.list', scope: 'household', callerKinds: ['device'], surfaces: ['room'], proof: ['device'] },
     { id: 'media.screen.report', scope: 'household', ...browser },
     { id: 'media.screen.edit', scope: 'household', ...browser },
-    ...['media.screen.manage', 'media.catalog.import', 'media.household.manage'].map(id => ({
+    ...['media.screen.manage', 'media.catalog.import', 'media.household.manage', 'media.profile.preview'].map(id => ({
       id, scope: 'household', authority: 'admin', ...browser,
     })),
     { id: 'home.entity.read', scope: 'household', ...browser },

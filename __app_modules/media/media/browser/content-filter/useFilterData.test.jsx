@@ -52,7 +52,7 @@ describe('useFilterData', () => {
   it("drops the previous title's data as soon as the content id changes", async () => {
     const edlA = { edl: { cues: [{ id: 'a' }] } };
     let resolveB;
-    const f = vi.fn((url) => (url.includes('/1?')
+    const f = vi.fn((url) => (new URL(url).pathname.endsWith('/1')
       ? Promise.resolve({ ok: true, status: 200, json: async () => edlA })
       : new Promise((r) => { resolveB = r; })));
     vi.stubGlobal('fetch', f);
@@ -100,6 +100,17 @@ describe('useFilterData — reload', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith('content-filter.reload.failed', expect.objectContaining({ ratingKey: '1' }));
   });
 
+  it('clears a previously admitted profile when a refresh is refused', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ edl: { cues: [] } }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    vi.stubGlobal('fetch', fetch);
+    const { result } = renderHook(() => useFilterData('plex:1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await act(async () => { expect(await result.current.reload()).toBe(false); });
+    expect(result.current.data).toBeNull();
+    expect(result.current.status).toBe('refused');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it('publishes a confirmed missing filter without accepting it for cue replay', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json({ edl: { cues: [] } }))
