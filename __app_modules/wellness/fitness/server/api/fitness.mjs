@@ -226,6 +226,7 @@ export function createFitnessRouter(config) {
     skylineInvadersRuns = null,
     skylineInvadersProgress = null,
     reflexBallRuns = null,
+    reflexBallScanWindows = null,
     // Session lock + simulation supervision are constructed at the composition
     // root and injected here — they must NOT be module-scope in this router
     // (shared-state-across-requests bug).
@@ -440,32 +441,56 @@ export function createFitnessRouter(config) {
     }
   }));
 
+  const isGrownUp = (req) => (req.authIdentity?.membership?.roles || []).some((role) => role === 'admin' || role === 'owner');
   router.get('/reflex-ball/runs/:runId', asyncHandler(async (req, res) => {
     if (!reflexBallRuns) return reflexUnavailable(res);
-    const record = await reflexBallRuns.get(req.params.runId, req.query.household || defaultHouseholdId);
-    if (req.authIdentity?.membership && (!record?.rider?.user_id ||
+    const householdId = req.query.household || defaultHouseholdId;
+    const record = await reflexBallRuns.get(req.params.runId, householdId);
+    if (!record) return res.status(404).json({ error: 'run not found' });
+    if (isGrownUp(req)) return res.json({ record });
+    if (req.authIdentity?.membership && (!record.rider?.user_id ||
         record.rider.user_id !== req.authIdentity.membership.storageKey)) {
       return res.status(404).json({ error: 'run not found' });
     }
-    return record ? res.json({ record }) : res.status(404).json({ error: 'run not found' });
+    // Held-back and void runs are hidden from everyone but a grown-up.
+    if (typeof reflexBallRuns.isVisible === 'function' && !(await reflexBallRuns.isVisible(record, householdId))) {
+      return res.status(404).json({ error: 'run not found' });
+    }
+    return res.json({ record });
+  }));
+
+  // The picker is open on a screen: a recognised fingerprint there is a pick,
+  // never a failed scan toward the abuse lockdown (see ReflexBallScanWindows).
+  router.post('/reflex-ball/scan-window', asyncHandler(async (req, res) => {
+    if (!reflexBallScanWindows) return res.status(503).json({ error: 'Reflex Ball scan windows unavailable' });
+    const clientId = req.body?.clientId;
+    if (req.body?.open === false) {
+      reflexBallScanWindows.close({ clientId });
+      return res.json({ open: false });
+    }
+    const opened = reflexBallScanWindows.open({ clientId, householdId: req.body?.household || defaultHouseholdId });
+    if (!opened) return res.status(400).json({ error: 'clientId required' });
+    return res.json({ open: true, expiresAt: opened.expiresAt });
   }));
 
   router.get('/reflex-ball/review', asyncHandler(async (req, res) => {
     if (!reflexBallRuns) return reflexUnavailable(res);
-    return res.json({ runs: await reflexBallRuns.review(req.query.household || defaultHouseholdId) });
+    return res.json(await reflexBallRuns.review(req.query.household || defaultHouseholdId));
   }));
 
-  router.post('/reflex-ball/review/:runId/verify', asyncHandler(async (req, res) => {
+  const reviewAction = (method) => asyncHandler(async (req, res) => {
     if (!reflexBallRuns) return reflexUnavailable(res);
-    const verifiedBy = req.authIdentity?.membership?.storageKey || req.user?.sub || null;
+    const by = req.authIdentity?.membership?.storageKey || req.user?.sub || null;
     try {
-      const record = await reflexBallRuns.verify(req.params.runId, verifiedBy, req.body?.household || defaultHouseholdId);
+      const record = await reflexBallRuns[method](req.params.runId, by, req.body?.household || defaultHouseholdId);
       return res.json({ record });
     } catch (error) {
       if (error?.code === 'NOT_FOUND') return res.status(404).json({ error: error.message });
       throw error;
     }
-  }));
+  });
+  router.post('/reflex-ball/review/:runId/verify', reviewAction('verify'));
+  router.post('/reflex-ball/review/:runId/void', reviewAction('void'));
 
   // Presence gate: is the supervising adult home? Off (no HA read) unless the
   // household fitness config enables `presence_gate`. The service fails closed.

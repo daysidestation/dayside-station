@@ -21,18 +21,25 @@ const pendulum = (id, user, n = 20, start = T0) => buildRunRecord({ id, run: run
 
 const memory = () => {
   const rows = new Map();
+  let index = null;
+  const calls = { findAll: 0, findByDate: [] };
   return {
-    rows,
+    rows, calls,
+    get index() { return index; },
+    readIndex: async () => structuredClone(index),
+    writeIndex: async (next) => { index = structuredClone(next); },
     create: async (r) => { rows.set(r.run.id, structuredClone(r)); return `${r.run.id}.yml`; },
     update: async (r) => { rows.set(r.run.id, structuredClone(r)); },
     findById: async (id) => structuredClone(rows.get(id) ?? null),
-    findByDate: async (date) => [...rows.values()].filter((r) => r.run.started_at.startsWith(date)).map((r) => structuredClone(r)),
-    findAll: async () => [...rows.values()].map((r) => structuredClone(r)),
+    findByDate: async (date) => calls.findByDate.push(date) && [...rows.values()].filter((r) => r.run.started_at.startsWith(date)).map((r) => structuredClone(r)),
+    findAll: async () => (calls.findAll += 1) && [...rows.values()].map((r) => structuredClone(r)),
   };
 };
 const service = (fitnessConfig = {}, logger = { info: vi.fn(), warn: vi.fn() }) => {
   const datastore = memory();
-  return { datastore, logger, svc: new ReflexBallRunService({ datastore, loadConfig: () => ({ reflex_ball: fitnessConfig }), logger }) };
+  const cfg = { current: fitnessConfig };
+  const clock = { now: () => T0 + 3_600_000 };
+  return { datastore, logger, cfg, svc: new ReflexBallRunService({ datastore, loadConfig: () => ({ reflex_ball: cfg.current }), logger, clock }) };
 };
 
 describe('ReflexBallRunService', () => {
@@ -77,15 +84,78 @@ describe('ReflexBallRunService', () => {
   it('review lists unverified runs with their reasons; a parent verifies one and it counts', async () => {
     const { svc, logger } = service({ anti_cheat: { mode: 'mark' } });
     await svc.save(pendulum('rb-cheat', 'player-a', 40), 'home');
-    const review = await svc.review('home');
+    const review = (await svc.review('home')).runs;
     expect(review).toHaveLength(1);
     expect(review[0]).toMatchObject({ run_id: 'rb-cheat', user_id: 'player-a', streak: 40, flags: ['rhythm', 'force'] });
     expect(review[0].reasons[0]).toMatch(/rhythm too regular/);
     const verified = await svc.verify('rb-cheat', 'parent-a', 'home');
     expect(verified.verification).toMatchObject({ status: 'verified', verified_by: 'parent-a' });
-    expect(await svc.review('home')).toEqual([]);
+    expect((await svc.review('home')).runs).toEqual([]);
     expect((await svc.board({ userId: 'player-a' }, 'home')).best).toMatchObject({ run_id: 'rb-cheat', streak: 40 });
     expect(logger.info).toHaveBeenCalledWith('fitness.reflex_ball.run.verified', expect.objectContaining({ runId: 'rb-cheat', verifiedBy: 'parent-a' }));
     await expect(svc.verify('missing', 'parent-a', 'home')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('the board reads the best index and today\'s folder only, never every run file', async () => {
+    const { svc, datastore } = service();
+    await svc.save(honest('rb-old', 'player-a', 30, T0 - 5 * 86_400_000), 'home');
+    await svc.save(honest('rb-a', 'player-a', 18), 'home');
+    datastore.calls.findAll = 0;
+    datastore.calls.findByDate = [];
+    const board = await svc.board({ userId: 'player-a', since: new Date(T0 - 3_600_000).toISOString() }, 'home');
+    expect(board.best).toMatchObject({ run_id: 'rb-old', streak: 30 });
+    expect(board.today.map((r) => r.run_id)).toEqual(['rb-a']);
+    expect(datastore.calls.findAll).toBe(0);
+    expect(datastore.calls.findByDate).toEqual(['2026-12-17']);
+    expect(datastore.index.players['player-a'].map((r) => r.run_id)).toEqual(['rb-old', 'rb-a']);
+  });
+
+  it('builds the index once from the stored runs when it is missing', async () => {
+    const { svc, datastore, logger } = service();
+    datastore.rows.set('rb-x', honest('rb-x', 'player-b', 12));
+    expect((await svc.board({ userId: 'player-b' }, 'home')).best).toMatchObject({ run_id: 'rb-x' });
+    expect((await svc.board({ userId: 'player-b' }, 'home')).best).toMatchObject({ run_id: 'rb-x' });
+    expect(datastore.calls.findAll).toBe(1);
+    expect(logger.info).toHaveBeenCalledWith('fitness.reflex_ball.index.rebuilt', expect.objectContaining({ runs: 1 }));
+  });
+
+  it('profiling runs saved under record-only leave the board once the mode is mark, until a parent verifies them', async () => {
+    const { svc, cfg } = service();
+    await svc.save(honest('rb-a', 'player-a', 18), 'home');
+    await svc.save(pendulum('rb-cheat', 'player-a', 40, T0 + 60_000), 'home');
+    const since = new Date(T0 - 3_600_000).toISOString();
+    expect((await svc.board({ userId: 'player-a', since }, 'home')).best).toMatchObject({ run_id: 'rb-cheat' });
+    cfg.current = { anti_cheat: { mode: 'mark' } };
+    const marked = await svc.board({ userId: 'player-a', since }, 'home');
+    expect(marked.best).toMatchObject({ run_id: 'rb-a' });
+    expect(marked.today.map((r) => r.run_id)).toEqual(['rb-a']);
+    expect((await svc.review('home')).runs.map((r) => r.run_id)).toEqual(['rb-cheat']);
+    expect(await svc.isVisible(await svc.get('rb-cheat', 'home'), 'home')).toBe(false);
+    await svc.verify('rb-cheat', 'parent-a', 'home');
+    expect((await svc.board({ userId: 'player-a', since }, 'home')).best).toMatchObject({ run_id: 'rb-cheat' });
+  });
+
+  it('a parent can void any run: it leaves every board and the best falls back', async () => {
+    const { svc, logger } = service();
+    await svc.save(honest('rb-a', 'player-a', 18), 'home');
+    await svc.save(honest('rb-b', 'player-a', 25, T0 + 60_000), 'home');
+    const since = new Date(T0 - 3_600_000).toISOString();
+    expect((await svc.review('home')).bests.map((r) => r.run_id)).toEqual(['rb-b']);
+    const voided = await svc.void('rb-b', 'parent-a', 'home');
+    expect(voided.verification).toMatchObject({ status: 'void', voided_by: 'parent-a', previous_status: 'counted' });
+    const board = await svc.board({ userId: 'player-a', since }, 'home');
+    expect(board.best).toMatchObject({ run_id: 'rb-a' });
+    expect(board.today.map((r) => r.run_id)).toEqual(['rb-a']);
+    expect(logger.info).toHaveBeenCalledWith('fitness.reflex_ball.run.voided', expect.objectContaining({ runId: 'rb-b', voidedBy: 'parent-a' }));
+    await expect(svc.void('nope', 'parent-a', 'home')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('stores the server\'s own stats, never the client\'s', async () => {
+    const { svc, datastore } = service();
+    const record = honest('rb-a', 'player-a', 18);
+    record.run.stats = { ...record.run.stats, peak_force: 9999, interval_cv: 0.9 };
+    await svc.save(record, 'home');
+    expect(datastore.rows.get('rb-a').run.stats.peak_force).toBe(603);
+    expect(datastore.rows.get('rb-a').run.stats.interval_cv).not.toBe(0.9);
   });
 });

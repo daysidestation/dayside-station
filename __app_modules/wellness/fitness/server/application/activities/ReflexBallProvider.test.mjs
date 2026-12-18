@@ -12,4 +12,11 @@ describe('ReflexBallProvider', () => {
     expect(items.map((i) => i.meta.runId)).toEqual(['rb-1', 'rb-3']);
     expect(items[0]).toMatchObject({ participants: ['player-a'], meta: { streak: 21, endReason: 'fumble', peakForce: 603 } });
   });
+
+  it('asks the run service which runs show, so the current anti-cheat mode decides', async () => {
+    const suspect = { ...record('rb-4'), verification: { status: 'counted', suspect: true } };
+    const runService = { listVisibleByDate: async (date, householdId) => (date === '2026-12-17' && householdId === 'home' ? [record('rb-1')] : [suspect]), listByDate: async () => [record('rb-1'), suspect] };
+    const items = await new ReflexBallProvider({ runService }).loadOverlapping(...window);
+    expect(items.map((i) => i.meta.runId)).toEqual(['rb-1']);
+  });
 });

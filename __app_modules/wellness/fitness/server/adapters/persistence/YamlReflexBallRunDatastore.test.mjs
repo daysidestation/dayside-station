@@ -23,4 +23,13 @@ describe('YamlReflexBallRunDatastore', () => {
     expect(await store.findAll('home')).toHaveLength(1);
     expect(await store.findById('nope', 'home')).toBeNull();
   });
+
+  it('keeps the best index beside the date folders, and it is never read as a run', async () => {
+    expect(await store.readIndex('home')).toBeNull();
+    await store.create(record(), 'home');
+    await store.writeIndex({ schema: 'reflex-ball-index/v1', players: { 'player-a': [{ run_id: 'rb-1', streak: 3 }] } }, 'home');
+    expect(fs.existsSync(path.join(root, 'fitness/log/reflex-ball/index.yml'))).toBe(true);
+    expect(await store.readIndex('home')).toEqual({ schema: 'reflex-ball-index/v1', players: { 'player-a': [{ run_id: 'rb-1', streak: 3 }] } });
+    expect(await store.findAll('home')).toHaveLength(1);
+  });
 });

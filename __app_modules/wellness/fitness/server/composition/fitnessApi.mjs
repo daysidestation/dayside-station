@@ -4,6 +4,7 @@ import { PlaybackBudgetService } from '../application/PlaybackBudgetService.mjs'
 import { YamlPlaybackBudgetStore } from '../adapters/persistence/YamlPlaybackBudgetStore.mjs';
 import { createFitnessPlaybackBudgetsRouter } from '../api/fitnessPlaybackBudgets.mjs';
 import { composeRewardEpisodes } from './rewardEpisodes.mjs';
+import { composeReflexBallScanWindows } from './reflexBallScanWindows.mjs';
 import { RemoteButtonService } from '../application/RemoteButtonService.mjs';
 import { YamlRemoteButtonMappingRepository } from '../adapters/persistence/YamlRemoteButtonMappingRepository.mjs';
 import { createFitnessRemoteButtonsRouter } from '../api/fitnessRemoteButtons.mjs';
@@ -449,6 +450,8 @@ export function createFitnessApiRouter(config) {
   cycleRaceIndexWarmTimer.unref?.();
 
   const garageSpeakerLogger = logger?.child?.({ app: 'fitness', module: 'garage-speaker' }) ?? logger;
+  // Reflex Ball's picker: a fingerprint pick there is never a failed scan.
+  const reflexBallScanWindows = composeReflexBallScanWindows({ identityRelay, logger });
   const fitnessRouter = createFitnessRouter({
     sessionService: fitnessServices.sessionService,
     fitnessSessionOperations,
@@ -461,6 +464,7 @@ export function createFitnessApiRouter(config) {
     skylineInvadersRuns: fitnessServices.skylineInvadersRunService,
     skylineInvadersProgress: fitnessServices.skylineInvadersProgressService,
     reflexBallRuns: fitnessServices.reflexBallRunService,
+    reflexBallScanWindows: reflexBallScanWindows.windows,
     generateSessionTimelapse,
     sessionGroupingService: fitnessServices.sessionGroupingService,
     sessionLockService,

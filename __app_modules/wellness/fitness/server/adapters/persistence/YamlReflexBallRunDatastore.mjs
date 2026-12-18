@@ -2,8 +2,9 @@ import path from 'path';
 import { ensureDir, fileSignature, listDirsMatching, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
 
 // Reflex Ball runs: fitness/log/reflex-ball/<date>/<runId>.yml in the
-// household folder, one file per run (the Skyline games' layout). Parsed runs
-// are kept per file signature, as the board reads every run on each request.
+// household folder, one file per run (the Skyline games' layout), plus
+// index.yml beside the date folders: each player's top runs, so the board
+// never reads every run. Parsed runs are kept per file signature.
 const MAX_PARSED = 4_096;
 
 export class YamlReflexBallRunDatastore {
@@ -28,6 +29,14 @@ export class YamlReflexBallRunDatastore {
     saveYaml(file, record);
     this.#parsed.delete(`${file}.yml`);
     return `${file}.yml`;
+  }
+  /** The players' best index, or null when there is none yet. */
+  async readIndex(householdId) {
+    return loadYamlSafe(path.join(this._base(householdId), 'index')) || null;
+  }
+  async writeIndex(index, householdId) {
+    ensureDir(this._base(householdId));
+    saveYaml(path.join(this._base(householdId), 'index'), index);
   }
   async findById(runId, householdId) {
     for (const date of this._dates(householdId)) {

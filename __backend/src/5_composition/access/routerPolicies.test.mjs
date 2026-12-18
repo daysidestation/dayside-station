@@ -43,6 +43,8 @@ describe('HTTP router policies', () => {
     ['GET', '/api/v1/fitness/reflex-ball/board', { id: 'fitness.read', scope: 'household' }],
     ['GET', '/api/v1/fitness/reflex-ball/review', { id: 'fitness.reflex-ball.review.read', authority: 'admin' }],
     ['POST', '/api/v1/fitness/reflex-ball/review/:runId/verify', { id: 'fitness.reflex-ball.review.write', authority: 'admin' }],
+    ['POST', '/api/v1/fitness/reflex-ball/review/:runId/void', { id: 'fitness.reflex-ball.review.write', authority: 'admin' }],
+    ['POST', '/api/v1/fitness/reflex-ball/scan-window', { id: 'fitness.write', scope: 'household', delegated: true }],
     ['HEAD', '/api/v1/device/:deviceId/commands', { id: 'device.inbox.write', kind: 'command', proof: ['device'], delegated: true }],
     ['GET', '/api/v1/device/:deviceId/volume', { kind: 'data' }],
     ['GET', '/api/v1/device/:deviceId/volume/:level', { kind: 'command', delegated: true }],

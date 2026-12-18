@@ -124,6 +124,22 @@ describe('streak engine', () => {
     expect(applyLink(idleState(), { event: 'disconnected' }, config).events).toEqual([]);
   });
 
+  it('a disconnect after the window has already passed is a fumble at last punch + window, not an interruption', () => {
+    const { state } = play([{ force: 524 }, { gap: 300, force: 352 }]);
+    const out = applyLink(state, { event: 'disconnected', at: state.run.lastLocalAt + config.streak_window_ms + 1 }, config);
+    expect(out.events[0].run).toMatchObject({ streak: 2, endReason: 'fumble', endedAt: state.run.lastAt + config.streak_window_ms });
+  });
+
+  it('a late punch flagged reset or reconnect is a fumble: the gap is judged first', () => {
+    const late = play([{ force: 500 }, { gap: 300, force: 400 }, { gap: 1800, force: 394, counterReset: true }]);
+    expect(late.events.find((e) => e.type === 'ended').run).toMatchObject({ streak: 2, endReason: 'fumble' });
+    const lateReconnect = play([{ force: 500 }, { gap: 2500, force: 394, afterReconnect: true }]);
+    expect(lateReconnect.events.find((e) => e.type === 'ended').run).toMatchObject({ streak: 1, endReason: 'fumble' });
+    // In time, the reset still interrupts.
+    const inTime = play([{ force: 500 }, { gap: 700, force: 394, counterReset: true }]);
+    expect(inTime.events.find((e) => e.type === 'ended').run).toMatchObject({ endReason: 'interrupted', endDetail: 'counter-reset' });
+  });
+
   it('the clock ends a run once the window (plus relay grace) passes with no punch', () => {
     const { state } = play([{ force: 524 }, { gap: 300, force: 352 }]);
     const last = state.run.lastLocalAt;
@@ -260,9 +276,28 @@ describe('run record', () => {
     expect(validateRunRecord(null)).toBe(false);
   });
 
+  it('rejects a punch whose gap is longer than the window allows for its missed punches', () => {
+    const record = build();
+    const rows = record.run.punches.rows.map((row) => [...row]);
+    rows[1][1] = 2 * record.run.config.streak_window_ms + 1; // missed 1: at most 2 windows
+    expect(validateRunRecord({ ...record, run: { ...record.run, punches: { ...record.run.punches, rows } } })).toBe(false);
+    rows[1][1] = 2 * record.run.config.streak_window_ms;
+    expect(validateRunRecord({ ...record, run: { ...record.run, punches: { ...record.run.punches, rows } } })).toBe(true);
+  });
+
   it('an unverified run is hidden; counted and parent-verified runs show', () => {
     expect(isRunVisible({ verification: { status: 'counted' } })).toBe(true);
     expect(isRunVisible({ verification: { status: 'verified' } })).toBe(true);
     expect(isRunVisible({ verification: { status: 'unverified' } })).toBe(false);
+  });
+
+  it('visibility is decided at read time: under mark, a suspect run saved under record-only is hidden until verified; void is always hidden', () => {
+    const profiled = { verification: { status: 'counted', suspect: true } };
+    expect(isRunVisible(profiled, 'record-only')).toBe(true);
+    expect(isRunVisible(profiled)).toBe(true);
+    expect(isRunVisible(profiled, 'mark')).toBe(false);
+    expect(isRunVisible({ verification: { status: 'verified', suspect: true } }, 'mark')).toBe(true);
+    expect(isRunVisible({ verification: { status: 'counted', suspect: false } }, 'mark')).toBe(true);
+    expect(isRunVisible({ verification: { status: 'void' } }, 'record-only')).toBe(false);
   });
 });

@@ -137,9 +137,11 @@ export function applyPunch(state, punch, config) {
     const gap = gapBetween({ mono: run.lastMono, at: run.lastAt }, punch);
     const unseen = Math.max(0, punch.unseen || 0);
     let ended = null;
-    if (punch.counterReset) ended = endRun(run, punch.at, 'interrupted', 'counter-reset');
+    // The gap is judged first: a punch that came too late is a fumble, even
+    // when the ball also reset or reconnected in between.
+    if (gap > config.streak_window_ms * (unseen + 1)) ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
+    else if (punch.counterReset) ended = endRun(run, punch.at, 'interrupted', 'counter-reset');
     else if (punch.afterReconnect) ended = endRun(run, punch.at, 'interrupted', 'reconnect');
-    else if (gap > config.streak_window_ms * (unseen + 1)) ended = endRun(run, run.lastAt + config.streak_window_ms, 'fumble');
     else if (unseen > config.max_missed_frames) ended = endRun(run, punch.at, 'interrupted', 'missed-frames');
     if (!ended) {
       const next = {
@@ -168,12 +170,18 @@ export function applyTick(state, nowLocal, config) {
   return { state: idleState(), events: [{ type: 'ended', run: endRun(run, run.lastAt + config.streak_window_ms, 'fumble') }] };
 }
 
-/** A link event from the ball. Only a disconnect mid-run matters. */
+/**
+ * A link event from the ball. Only a disconnect mid-run matters: it
+ * interrupts the run, unless the window had already passed with no punch
+ * (the player had fumbled before the ball dropped out).
+ */
 export function applyLink(state, link, config) {
-  void config;
   const run = state.run;
   if (!run || link?.event !== 'disconnected') return { state, events: [] };
   const at = Number.isFinite(link.at) ? link.at : Date.parse(link.at);
+  if (Number.isFinite(at) && at - run.lastLocalAt > config.streak_window_ms) {
+    return { state: idleState(), events: [{ type: 'ended', run: endRun(run, run.lastAt + config.streak_window_ms, 'fumble') }] };
+  }
   return { state: idleState(), events: [{ type: 'ended', run: endRun(run, Number.isFinite(at) ? Math.max(at, run.lastAt) : run.lastAt, 'interrupted', 'disconnected') }] };
 }
 
@@ -293,7 +301,7 @@ const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 const PERSON_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
 export const SELECTED_BY = Object.freeze(['picker', 'fingerprint']);
 
-const snakeStats = (s) => ({
+export const snakeStats = (s) => ({
   received: s.received, inferred: s.inferred, peak_force: s.peakForce, avg_force: s.avgForce, avg_gap_ms: s.avgGapMs,
   duration_ms: s.durationMs, intervals: s.intervals, interval_cv: s.intervalCv, force_cv: s.forceCv,
   force_trend: s.forceTrend, force_residual_cv: s.forceResidualCv,
@@ -362,8 +370,22 @@ export function validateRunRecord(record) {
   if (PUNCH_FIELDS.some((f) => !table.fields.includes(f))) return false;
   const back = runFromRecord(record);
   if (back.punches.some((p) => !Number.isFinite(p.force) || !Number.isFinite(p.at) || !Number.isInteger(p.missed) || p.missed < 0)) return false;
+  // Every gap within the window for the punches it carries (the engine's own rule).
+  const windowMs = Number(run.config?.streak_window_ms);
+  if (!(windowMs > 0)) return false;
+  if (back.punches.some((p, i) => i > 0 && !(Number.isFinite(p.gapMs) && p.gapMs >= 0 && p.gapMs <= windowMs * (p.missed + 1)))) return false;
   return Number.isInteger(run.streak) && run.streak === back.streak;
 }
 
-/** Unverified runs are hidden from every board and history view. */
-export function isRunVisible(record) { return record?.verification?.status !== 'unverified'; }
+/**
+ * Whether a run shows on boards and in history, decided when it is read, under
+ * the household's current anti-cheat `mode`. Unverified and void runs never
+ * show. Under `mark`, a suspect run that no parent verified is hidden too, even
+ * one saved while the mode was record-only (profiling runs).
+ */
+export function isRunVisible(record, mode = 'record-only') {
+  const v = record?.verification || {};
+  if (v.status === 'unverified' || v.status === 'void') return false;
+  if (mode === 'mark' && v.suspect === true && v.status !== 'verified') return false;
+  return true;
+}

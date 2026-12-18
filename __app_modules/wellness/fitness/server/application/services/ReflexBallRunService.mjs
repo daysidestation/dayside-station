@@ -1,29 +1,79 @@
 import {
-  computeRunStats, hrFromRecord, isRunVisible, judgeRun, resolveReflexBallConfig, runFromRecord, validateRunRecord,
+  computeRunStats, hrFromRecord, isRunVisible, judgeRun, resolveReflexBallConfig, runFromRecord, snakeStats, validateRunRecord,
 } from '../../../shared/reflexBall.mjs';
 
 const coded = (message, code) => Object.assign(new Error(message), { code });
-const byStreak = (a, b) => (b.run.streak - a.run.streak) || (Date.parse(a.run.started_at) - Date.parse(b.run.started_at));
+const byStreak = (a, b) => (b.streak - a.streak) || (Date.parse(a.started_at) - Date.parse(b.started_at));
+const recordsByStreak = (a, b) => byStreak(row(a), row(b));
+const DAY_MS = 86_400_000;
+// Each player's top runs, kept in the index. Visibility is decided when the
+// board is read, so a few hidden runs at the top still leave a visible best.
+const INDEX_DEPTH = 20;
+const INDEX_SCHEMA = 'reflex-ball-index/v1';
 const row = (record) => ({
   run_id: record.run.id, user_id: record.rider.user_id, streak: record.run.streak,
   started_at: record.run.started_at, end_reason: record.run.end_reason, peak_force: record.run.stats?.peak_force ?? null,
 });
+const indexRow = (record) => ({ ...row(record), status: record.verification?.status ?? null, suspect: record.verification?.suspect === true });
+const asRecord = (r) => ({ verification: { status: r.status, suspect: r.suspect } });
+const publicRow = ({ status, suspect, ...rest }) => { void status; void suspect; return rest; };
 
 /**
- * Reflex Ball runs: save (the verdict recomputed here from the run's own
- * punches, with the household's config), the board (best and today's top
- * runs), and the parent review of unverified runs. Unverified runs are kept
- * with their reasons and hidden from every board and history view.
+ * Reflex Ball runs: save (stats and verdict recomputed here from the run's own
+ * punches, with the household's config), the board (each player's best from a
+ * small index, today's top runs from today's folder only), and the parent
+ * review: verify a held-back run, or void any run. What shows is decided when
+ * it is read, under the current anti-cheat mode (see isRunVisible).
  */
 export class ReflexBallRunService {
-  constructor({ datastore, loadConfig = () => null, logger = console } = {}) {
+  #queue = Promise.resolve();
+
+  constructor({ datastore, loadConfig = () => null, logger = console, clock = { now: () => Date.now() } } = {}) {
     if (!datastore) throw new Error('ReflexBallRunService requires datastore');
     this.datastore = datastore;
     this.loadConfig = loadConfig;
     this.logger = logger;
+    this.clock = clock;
   }
 
   config(householdId) { return resolveReflexBallConfig(this.loadConfig(householdId)?.reflex_ball); }
+  mode(householdId) { return this.config(householdId).anti_cheat.mode; }
+  isVisible(record, householdId) { return isRunVisible(record, this.mode(householdId)); }
+
+  /** Index writes one at a time (read, change, write). */
+  #serial(fn) {
+    const next = this.#queue.then(fn, fn);
+    this.#queue = next.catch(() => {});
+    return next;
+  }
+
+  async #index(householdId) {
+    const stored = await this.datastore.readIndex?.(householdId);
+    if (stored?.schema === INDEX_SCHEMA && stored.players) return stored;
+    // First read (or a lost index): build it once from the stored runs.
+    const all = (await this.datastore.findAll(householdId)).filter((r) => r?.run && r?.rider?.user_id);
+    const index = { schema: INDEX_SCHEMA, players: {} };
+    for (const record of all) this.#place(index, record);
+    await this.datastore.writeIndex?.(index, householdId);
+    this.logger.info?.('fitness.reflex_ball.index.rebuilt', { householdId: householdId ?? null, runs: all.length, players: Object.keys(index.players).length });
+    return index;
+  }
+
+  #place(index, record) {
+    const userId = record.rider.user_id;
+    const rows = (index.players[userId] || []).filter((r) => r.run_id !== record.run.id);
+    rows.push(indexRow(record));
+    rows.sort(byStreak);
+    index.players[userId] = rows.slice(0, INDEX_DEPTH);
+  }
+
+  #reindex(record, householdId) {
+    return this.#serial(async () => {
+      const index = await this.#index(householdId);
+      this.#place(index, record);
+      await this.datastore.writeIndex?.(index, householdId);
+    });
+  }
 
   async save(record, householdId) {
     if (!validateRunRecord(record)) throw coded('invalid Reflex Ball run', 'INVALID_RUN');
@@ -35,8 +85,10 @@ export class ReflexBallRunService {
     const config = this.config(householdId);
     const stats = computeRunStats(runFromRecord(record));
     const verification = judgeRun(stats, hrFromRecord(record), config.anti_cheat);
-    const stored = { ...record, verification };
+    // The stored stats and verdict are the server's, computed from the punches.
+    const stored = { ...record, run: { ...record.run, stats: snakeStats(stats) }, verification };
     const file = await this.datastore.create(stored, householdId);
+    await this.#reindex(stored, householdId);
     const claimed = record.verification?.status ?? null;
     const log = { runId: record.run.id, userId: record.rider.user_id, streak: record.run.streak, endReason: record.run.end_reason,
       status: verification.status, suspect: verification.suspect, flags: verification.flags, mode: verification.mode,
@@ -48,37 +100,86 @@ export class ReflexBallRunService {
 
   get(runId, householdId) { return this.datastore.findById(runId, householdId); }
   listByDate(date, householdId) { return this.datastore.findByDate(date, householdId); }
+  async listVisibleByDate(date, householdId) {
+    const mode = this.mode(householdId);
+    return (await this.datastore.findByDate(date, householdId) || []).filter((r) => r?.run && isRunVisible(r, mode));
+  }
 
-  /** The player's best ever, and the top runs since `since` (everyone), visible runs only. */
+  /** The UTC date folders from `since` to now (runs are filed by their UTC start date). */
+  #datesSince(since) {
+    const from = Date.parse(since);
+    const now = this.clock.now();
+    if (!Number.isFinite(from) || from > now) return [];
+    const dates = [];
+    for (let at = Date.parse(new Date(from).toISOString().slice(0, 10)); at <= now && dates.length < 3; at += DAY_MS) {
+      dates.push(new Date(at).toISOString().slice(0, 10));
+    }
+    return dates;
+  }
+
+  /** The player's best ever (from the index), and the top runs since `since` (everyone), visible runs only. */
   async board({ userId = null, since = null, size = null } = {}, householdId) {
     const config = this.config(householdId);
-    const visible = (await this.datastore.findAll(householdId)).filter((r) => r?.run && isRunVisible(r));
+    const mode = config.anti_cheat.mode;
     const from = Date.parse(since);
-    const today = Number.isFinite(from) ? visible.filter((r) => Date.parse(r.run.started_at) >= from).sort(byStreak) : [];
-    const mine = userId ? visible.filter((r) => r.rider?.user_id === userId).sort(byStreak) : [];
+    const todays = [];
+    for (const date of this.#datesSince(since)) todays.push(...(await this.datastore.findByDate(date, householdId) || []));
+    const today = todays
+      .filter((r) => r?.run && isRunVisible(r, mode) && Date.parse(r.run.started_at) >= from)
+      .sort(recordsByStreak);
+    let best = null;
+    if (userId) {
+      const index = await this.#serial(() => this.#index(householdId));
+      best = (index.players[userId] || []).find((r) => isRunVisible(asRecord(r), mode)) || null;
+    }
     const todayMine = today.filter((r) => r.rider?.user_id === userId);
     return {
-      best: mine[0] ? row(mine[0]) : null,
+      best: best ? publicRow(best) : null,
       todayBest: todayMine[0] ? row(todayMine[0]) : null,
       today: today.slice(0, size || config.board_size).map(row),
     };
   }
 
-  /** Unverified runs, newest first, with what flagged them. */
+  /**
+   * For a parent: the runs held back (unverified, or suspect under `mark`),
+   * newest first with what flagged them, and each player's current best (to
+   * void a bogus one). Admin only, so it may read every run.
+   */
   async review(householdId) {
-    return (await this.datastore.findAll(householdId))
-      .filter((r) => r?.verification?.status === 'unverified')
+    const mode = this.mode(householdId);
+    const runs = (await this.datastore.findAll(householdId))
+      .filter((r) => r?.run && r.verification?.status !== 'void' && !isRunVisible(r, mode))
       .sort((a, b) => Date.parse(b.run.started_at) - Date.parse(a.run.started_at))
-      .map((r) => ({ ...row(r), flags: r.verification.flags || [], reasons: r.verification.reasons || [], signals: r.verification.signals || null }));
+      .map((r) => ({ ...row(r), status: r.verification.status, flags: r.verification.flags || [], reasons: r.verification.reasons || [], signals: r.verification.signals || null }));
+    const index = await this.#serial(() => this.#index(householdId));
+    const bests = Object.values(index.players)
+      .map((rows) => rows.find((r) => isRunVisible(asRecord(r), mode)))
+      .filter(Boolean)
+      .sort(byStreak)
+      .map(publicRow);
+    return { runs, bests };
+  }
+
+  async #mark(runId, householdId, status, fields) {
+    const record = await this.datastore.findById(runId, householdId);
+    if (!record) throw coded('run not found', 'NOT_FOUND');
+    const next = { ...record, verification: { ...record.verification, status, ...fields, previous_status: record.verification?.status ?? null } };
+    await this.datastore.update(next, householdId);
+    await this.#reindex(next, householdId);
+    return { record, next };
   }
 
   /** A parent verifies a run: it counts from now on. */
   async verify(runId, verifiedBy, householdId) {
-    const record = await this.datastore.findById(runId, householdId);
-    if (!record) throw coded('run not found', 'NOT_FOUND');
-    const next = { ...record, verification: { ...record.verification, status: 'verified', verified_by: verifiedBy || null, verified_at: new Date().toISOString(), previous_status: record.verification?.status ?? null } };
-    await this.datastore.update(next, householdId);
+    const { record, next } = await this.#mark(runId, householdId, 'verified', { verified_by: verifiedBy || null, verified_at: new Date(this.clock.now()).toISOString() });
     this.logger.info?.('fitness.reflex_ball.run.verified', { runId, userId: record.rider?.user_id ?? null, streak: record.run.streak, verifiedBy: verifiedBy || null, flags: record.verification?.flags || [] });
+    return next;
+  }
+
+  /** A parent voids a run: it never counts or shows again (kept on disk). */
+  async void(runId, voidedBy, householdId) {
+    const { record, next } = await this.#mark(runId, householdId, 'void', { voided_by: voidedBy || null, voided_at: new Date(this.clock.now()).toISOString() });
+    this.logger.info?.('fitness.reflex_ball.run.voided', { runId, userId: record.rider?.user_id ?? null, streak: record.run.streak, voidedBy: voidedBy || null, previousStatus: record.verification?.status ?? null });
     return next;
   }
 }
