@@ -141,7 +141,6 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     const { createMediaHouseModule } = await import("./mediaHouse.mjs");
     return createMediaHouseModule({
       configService,
-      eventBus,
       livenessService: deviceLivenessService,
       playLedger,
       progressMemory: mediaProgressMemory,

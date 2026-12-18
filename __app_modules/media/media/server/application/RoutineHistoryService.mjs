@@ -24,6 +24,7 @@ export class RoutineHistoryService {
   #catalog;
   #screens;
   #ledger;
+  #ownsSources;
   #clock;
   #logger;
   #queue = Promise.resolve();
@@ -35,12 +36,13 @@ export class RoutineHistoryService {
    * @param {Object} [deps.screens] - ScreenRegistryService
    * @param {Object} [deps.playLedger] - PlayLedgerRecorder
    */
-  constructor({ store, catalog = null, screens = null, playLedger = null, clock = Date, logger = console }) {
+  constructor({ ownsSources = () => true, store, catalog = null, screens = null, playLedger = null, clock = Date, logger = console }) {
     if (!store) throw new TypeError('RoutineHistoryService requires store');
     this.#store = store;
     this.#catalog = catalog;
     this.#screens = screens;
     this.#ledger = playLedger;
+    this.#ownsSources = ownsSources;
     this.#clock = clock;
     this.#logger = logger;
   }
@@ -96,7 +98,7 @@ export class RoutineHistoryService {
     if (routineId) runs = runs.filter((r) => r.routine?.id === routineId);
     runs = runs.slice(0, clampLimit(limit, 50, 500));
     const names = await this.#names(householdId);
-    const plays = await this.#plays(runs);
+    const plays = this.#ownsSources(householdId) ? await this.#plays(runs) : [];
     return {
       items: runs.map((run) => ({
         ...run,

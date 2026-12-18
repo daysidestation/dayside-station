@@ -633,7 +633,7 @@ All routes use the household resolved from the request. A conflicting household 
 (they contain `:` and often `/`). Without the service wired, every route
 answers **501**.
 
-Signed-in browser playback updates the household playhead and its session-bound screen spot. A new browser session receives a new spot. The household ledger has no cross-session personal resume field. An explicit personal course-progress request can update only the signed-in member’s course record.
+Signed-in browser playback updates the household playhead and its session-bound screen spot. A new browser session receives a new spot. The household ledger has no cross-session personal resume field. A signed-in browser can update only its own member’s course record. On an enrolled Piano station, a reader posts signed card evidence to `POST /piano/activity/seat`. The current seat authorizes that member’s course read and progress for lessons returned by the course. The station shows the seated player from `GET /piano/users`. A new tap can refresh the seat before its signed expiry. Guest selections earn no personal course credit.
 
 **Ephemeral items are never remembered.** A legacy shared or pasted external video id
 (`share:<job>`, `share:pl-<id>:<i>`; `isEphemeralContentId` in
@@ -1315,7 +1315,7 @@ unique household-wide (RQ-HOUSE-06, RQ-HOUSE-08, RQ-AUTO-02). Router:
 `__backend/src/4_api/v1/routers/mediaHouse.mjs` (mounted on the media router);
 service: `__backend/src/3_applications/media/ScreenRegistryService.mjs`; rules:
 `__backend/src/2_domains/media/screenRegistry.mjs`. Every route in §2.5–2.9
-uses the resolved household. Conflicting household selectors receive **403**. Screen owners can edit their own session-bound screen. An adult household owner or administrator can manage screens, import the routine catalog and change household media lists. An unavailable service answers **501**.
+uses the resolved household. Conflicting household selectors receive **403**. Screen owners can edit their own session-bound screen. An adult household owner or administrator can manage screens, import the routine catalog and change household media lists. Each household has its own configured screens, registry, routine snapshot and routine history. The installation household also has live fleet, Home Assistant and ledger sources. Singleton playback history, suggestions and queue routes remain restricted to their configured media owner. An unavailable service answers **501**.
 
 **Screen ids** are stable; routines and the ledger use them, never names.
 
@@ -1435,6 +1435,8 @@ error; `DaysideAPI` truncates bodies). `house/useScreenRegistry.js` holds the
 list (read on mount, on tab focus, every 2 min, after every change made here,
 and when a browser's live heartbeat name differs from it) inside
 `FleetProvider`, whose rows take the registry `name`, `room` and `wasName`.
+An enrolled station uses its own `fleet:<screenId>` row. Its credential needs `room.view` on the media app and `media.registry.self` or `media.registry.announce` on its exact screen. The station’s media audience rule must permit the corresponding route and operation. Announcements also require the dedicated station origin. The scoped WebSocket accepts browser `playback_state` reports under `media.screen.report` on the authenticated browser screen. Started-by resolves these reports by household and server-issued screen id.
+
 `ClientIdentityProvider` requests `GET /screens/self` before announcing or renaming its screen. Its local client ID addresses external controls. A registry announcement uses the server-issued id in both the body and device header. Renames
 send `PATCH` and hand `NAME_TAKEN` / `ROUTINES_TARGET` back to the dialog
 (resend with the suggestion, or `confirm: true`). Screen admin

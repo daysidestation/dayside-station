@@ -977,7 +977,7 @@ export class WebSocketEventBus {
 
   #scopedInput(client, message) {
     if (!this.#live(client)) return;
-    if (message?.topic === 'media:command') {
+    if (message?.topic === 'media:command' || message?.topic === 'playback_state') {
       void this.#socketAccess.publish(client.identity, message, () => this.#live(client))
         .catch(() => this.#logger.warn?.('eventbus.media.denied'));
       return;

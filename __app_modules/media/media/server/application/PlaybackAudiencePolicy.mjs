@@ -7,17 +7,19 @@ export class PlaybackAudiencePolicy {
     Object.assign(this, { ownerId, runAuthorized, participationFor, evaluator, current, clock });
   }
 
-  async authorizePlayback({ actor, itemId, audience, operation }) {
+  async authorizePlayback({ actor, itemId, audience, operation, registryAction = null }) {
     const { ownerId } = this;
     const person = actor?.membership?.personId;
     const station = actor?.stationId;
     const shared = actor?.householdId !== ownerId;
     const play = delivery.has(operation);
+    const stationSelf = (registryAction === 'media.registry.self' && operation === 'history' && itemId === '/screens/self')
+      || (registryAction === 'media.registry.announce' && operation === 'progress' && itemId === '/screens/announce');
     if (!ownerId || !itemId || typeof itemId !== 'string' || !audience
         || audience !== (station ? 'station:' + station : person)
         || (!play && !['queue', 'history', 'progress'].includes(operation))
-        || (shared && (!play || station)) || (station && !play)) return refused;
-    const action = play ? 'media.play' : 'media.' + operation;
+        || (shared && (!play || station)) || (station && !play && !stationSelf)) return refused;
+    const action = station && stationSelf ? registryAction : play ? 'media.play' : 'media.' + operation;
     const resource = { type: 'media', householdId: actor.householdId, id: itemId };
     const input = { ctx: actor, resource, action, audience, ownerId, operation };
     try {

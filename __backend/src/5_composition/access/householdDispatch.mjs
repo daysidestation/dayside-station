@@ -1,3 +1,4 @@
+import { mediaRequestDevice } from '../../../../__app_modules/media/media/server/composition/api-runtime.mjs';
 // Legacy household writes maintain the profile/roster mirror. They cannot
 // appoint owners, create IAM memberships or reactivate removed accounts.
 const profileFields = new Set(['display_name', 'group', 'group_label']);
@@ -45,5 +46,23 @@ export function createMediaMutationRunner(req, runtime) {
       if (error.accessDecision || error.code === 'stale_revision') return false;
       throw error;
     }
+  };
+}
+
+export function installMediaRequestAccess({ routes, runtime, mediaOwner, playbackPolicy }) {
+  return (req, _res, next) => {
+    if (!routes.enabledFor(req)) return next();
+    req.mediaRequestDevice = () => mediaRequestDevice(req);
+    req.runMediaMutation = createMediaMutationRunner(req, runtime);
+    req.authorizePlayback = (itemId, operation, registryAction = null) => {
+      const stationId = req.currentMediaStation && req.screen.id;
+      const actor = stationId ? { stationId, householdId: req.householdId }
+        : { ...req.authIdentity, surface: 'browser' };
+      if (actor.householdId !== req.householdId || (!stationId && !actor.session)) return { ok: false };
+      const audience = stationId ? 'station:' + stationId : actor.membership?.personId;
+      return playbackPolicy(req, registryAction ? req.householdId : mediaOwner)
+        .authorizePlayback({ actor, itemId, operation, audience, registryAction });
+    };
+    next();
   };
 }

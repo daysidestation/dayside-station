@@ -1,3 +1,4 @@
+import { mediaRegistryRoute } from '#shared/contracts/media/registryRoutes.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 
 const browser = Object.freeze({
@@ -134,6 +135,10 @@ export function policyForHttp(method, path) {
 
   if (method === 'POST' && ['piano', 'fitness', 'school'].includes(family) && path === '/api/v1/' + family + '/activity') {
     return policy(family, 'command', { action: family + '.station-activity', credential: device, delegated: true });
+  }
+  if (family === 'media') {
+    const action = mediaRegistryRoute(method, path.slice('/api/v1/media'.length));
+    if (action) return policy('media', kind, { id: action, credential: room, delegated: true });
   }
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });

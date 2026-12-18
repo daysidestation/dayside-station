@@ -34,6 +34,7 @@ export class RoutineCatalogService {
   #snapshots;
   #history;
   #ledger;
+  #ownsSources;
   #clock;
   #ttl;
   #logger;
@@ -49,11 +50,12 @@ export class RoutineCatalogService {
    * @param {{load: Function}} [deps.history] - routine history runs (observed routines)
    * @param {{plays: Function}} [deps.playLedger] - ledger starts with routine origins (observed routines)
    */
-  constructor({ liveSources = [], snapshots = null, history = null, playLedger = null, clock = Date, cacheTtlMs = DEFAULT_CACHE_TTL_MS, logger = console } = {}) {
+  constructor({ ownsSources = () => true, liveSources = [], snapshots = null, history = null, playLedger = null, clock = Date, cacheTtlMs = DEFAULT_CACHE_TTL_MS, logger = console } = {}) {
     this.#live = liveSources;
     this.#snapshots = snapshots;
     this.#history = history;
     this.#ledger = playLedger;
+    this.#ownsSources = ownsSources;
     this.#clock = clock;
     this.#ttl = cacheTtlMs;
     this.#logger = logger;
@@ -88,7 +90,7 @@ export class RoutineCatalogService {
         this.#logger.warn?.('media.routines.history_read_failed', { error: error.message });
       }
     }
-    if (this.#ledger?.plays) {
+    if (this.#ownsSources(householdId) && this.#ledger?.plays) {
       try {
         const from = new Date(this.#clock.now() - LEDGER_OBSERVED_DAYS * 24 * 60 * 60 * 1000).toISOString();
         for (const row of (await this.#ledger.plays({ from, limit: 100000, nowEpoch: this.#clock.now() })) || []) {
@@ -130,7 +132,7 @@ export class RoutineCatalogService {
     const key = householdId ?? '';
     const cached = this.#cache.get(key);
     if (!force && cached && this.#clock.now() - cached.at < this.#ttl) return cached.value;
-    const live = await this.#readLive();
+    const live = this.#ownsSources(householdId) ? await this.#readLive() : { sources: [], routines: [], any: false };
     let routines = live.routines;
     const sources = [...live.sources];
     let snapshot = null;

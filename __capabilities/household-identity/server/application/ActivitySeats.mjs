@@ -23,6 +23,25 @@ export class ActivitySeats {
     return seatId;
   }
 
+  async pianoParticipant(seatId, screen, action, revalidate, consume = true) {
+    const seat = this.#seats.get(seatId);
+    if (!seat?.participantId || seat.activityId !== 'piano' || seat.participant.homeId !== seat.hostId
+        || !this.screens.roomView({ stationId: seat.stationId, householdId: seat.hostId, appId: 'piano' }, screen)) return null;
+    const current = () => {
+      const now = this.clock();
+      const member = this.people.activityParticipant(seat.participantId, seat.hostId, 'piano', now);
+      return now < seat.expiresAt && seat.evidenceCurrent?.() && member?.homeId === seat.hostId
+        && member.revision === seat.participant.revision && member.memberRevision === seat.participant.memberRevision;
+    };
+    if (!current()) return null;
+    const decision = await this.gate.check({ action: { id: action }, operationId: seatId, hostId: seat.hostId,
+      activityId: 'piano', stationId: seat.stationId, participantId: seat.participantId, homeId: seat.hostId });
+    if (decision?.effect !== 'allow' || !await revalidate() || !current()
+        || (decision.validUntil != null && decision.validUntil <= this.clock())
+        || (consume && decision.consume && decision.consume() !== true)) return null;
+    return seat.participantId;
+  }
+
   async recordActivity({ hostId, activityId, seatId, participantId, eventId }, screen, revalidate) {
     const seat = this.#seats.get(seatId);
     if (!seat || seat.hostId !== hostId || seat.activityId !== activityId || !valid(eventId)

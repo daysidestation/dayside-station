@@ -3,7 +3,10 @@ import { sha256Text } from '#system/utils/sha256.mjs';
 export function requestDeviceId(req) {
   const { householdId, authIdentity: identity, screen } = req;
   if (!householdId) return null;
-  if (screen) return screen.householdId === householdId ? screen.id : null;
+  if (screen) {
+    if (!screen.id || screen.householdId !== householdId) return null;
+    return screen.id.includes(':') ? screen.id : 'fleet:' + screen.id;
+  }
   if (identity?.householdId !== householdId || identity.actor?.kind !== 'account'
       || !identity.actor.id || !identity.session?.id) return null;
   return 'browser:' + sha256Text([householdId, identity.actor.id, identity.session.id].join('\0')).slice(0, 32);

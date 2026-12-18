@@ -109,6 +109,15 @@ export function createPlayRouter(config) {
         return res.status(400).json({ error: 'Invalid request: seconds < 10' });
       }
 
+      if (req.screen?.pianoCourse) {
+        if (!req.body.userId || type !== 'plex' || typeof assetId !== 'string') return res.sendStatus(403);
+        const seat = await req.pianoCourse?.(assetId.startsWith('plex:') ? assetId : 'plex:' + assetId);
+        const deviceId = req.mediaRequestDevice?.();
+        if (!deviceId || !seat || seat.storageKey !== req.body.userId
+            || (req.body.deviceId !== undefined && req.body.deviceId !== deviceId)) return res.sendStatus(403);
+        const context = { ...req.body.context, surface: 'piano', initiation: 'app', audience: [seat.storageKey] };
+        return res.json(await recordPlaybackProgress.execute({ ...req.body, context, userId: seat.storageKey, deviceId, spotDeviceId: deviceId }));
+      }
       if (req.authorizePlayback) {
         const identity = req.authIdentity;
         if (typeof assetId !== 'string' || typeof type !== 'string') return res.sendStatus(400);

@@ -47,7 +47,7 @@ import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/s
 import {createMediaPlayLedger} from "../../__app_modules/media/media/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/composition/jobs-runtime.mjs";
 import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
-import { mediaRequestDevice, createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
+import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
@@ -389,7 +389,7 @@ import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuth
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { createMediaMutationRunner } from '#composition/access/householdDispatch.mjs';
+import { installMediaRequestAccess } from '#composition/access/householdDispatch.mjs';
 import { createHomeCommandRunner, createHomeProjection } from '#composition/access/homeAccess.mjs';
 import { roomAccess, stationIngress, sharedScreenRead, validateStationOrigin } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
@@ -755,10 +755,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const mediaOwner = configService.getDefaultHouseholdId();
   let playbackPolicy;
+  let browserPlayback;
   const socketAccess = createScopedSocketAccess({
     scopedAuth: scopedAuthRuntime, domainConfig, requireIsolation: rollout.required,
     media: {
       ownerId: mediaOwner,
+      observeBrowserPlayback: row => browserPlayback?.observe(row),
       authorizePlayback: input => playbackPolicy().authorizePlayback(input),
       execute: (command, checkQueue) => createMediaQueueCommands({
         queues: mediaServices.mediaQueueService, createQueueId: crypto.randomUUID,
@@ -899,8 +901,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         id, scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'],
       });
     }
-    playbackPolicy = req => createPlaybackAudiencePolicy({
-        ownerId: mediaOwner,
+    playbackPolicy = (req, ownerId = mediaOwner) => createPlaybackAudiencePolicy({
+        ownerId,
         runAuthorized: accessService.runAuthorized.bind(accessService),
         participationFor: delegation.participationFor.bind(delegation),
         current: identity => identity.stationId ? req.currentMediaStation() :
@@ -909,7 +911,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
           }),
         evaluator: {
           async check({ resource, audience, operation, action }) {
-            const rules = dataService.household.readStrictEntry('auth/media', mediaOwner).value?.rules;
+            const rules = dataService.household.readStrictEntry('auth/media', ownerId).value?.rules;
             const matches = rules?.filter(rule => rule.itemId === resource.id && rule.audience === audience
               && rule.operations.includes(operation));
             if (matches?.length !== 1) return null;
@@ -917,27 +919,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
             if (!Array.isArray(requirements)) return null;
             if (!requirements.length) return { effect: 'allow' };
             return accessService.domains['state-gates']?.check({
-              action, resource: { ...resource, householdId: mediaOwner },
-              ctx: { gateContext: { dependentId: audience, hostId: mediaOwner, requirements } },
+              action, resource: { ...resource, householdId: ownerId },
+              ctx: { gateContext: { dependentId: audience, hostId: ownerId, requirements } },
             });
           },
         },
       });
-    app.use('/api/v1', (req, res, next) => {
-      if (!routes.enabledFor(req)) return next();
-      const policy = playbackPolicy(req);
-      req.mediaRequestDevice = () => mediaRequestDevice(req);
-      req.runMediaMutation = createMediaMutationRunner(req, scopedAuthRuntime);
-      req.authorizePlayback = (itemId, operation) => {
-        const stationId = req.currentMediaStation && req.screen.id;
-        const actor = stationId ? { stationId, householdId: req.householdId }
-          : { ...req.authIdentity, surface: 'browser' };
-        if (actor.householdId !== req.householdId || (!stationId && !actor.session)) return { ok: false };
-        const audience = stationId ? 'station:' + stationId : actor.membership?.personId;
-        return policy.authorizePlayback({ actor, itemId, operation, audience });
-      };
-      next();
-    });
+    app.use('/api/v1', installMediaRequestAccess({
+      routes, runtime: scopedAuthRuntime, mediaOwner, playbackPolicy,
+    }));
     app.use('/api/v1', roomAccess({
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir() }),
       registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
@@ -2162,6 +2152,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // A series as an occasion list, named by the agenda's own content id.
     agendaListId: (seriesId) => AgendaContentId.forSeries(seriesId).toString(),
   });
+
+  browserPlayback = mediaHouse.browserPlayback;
 
   // Livestream engine — concrete adapters composed here, injected as factories
   await installLivestream({ configService, rootLogger, eventBus, mediaBasePath, v1Routers });

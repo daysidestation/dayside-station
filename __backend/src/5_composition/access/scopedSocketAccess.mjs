@@ -1,3 +1,4 @@
+import { mediaRequestDevice } from '../../../../__app_modules/media/media/server/composition/api-runtime.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 
 import { mqttDeliveryTopics, registerMqttProjections } from './householdMqttInputs.mjs';
@@ -35,6 +36,10 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     topics.set('media:queue', ['media.queue','media.queue.live','media']);
     catalog.registerSurface({ channel:'ws', surfaceId:'browser-socket', operation:'publish media:command',
       action:'media.queue', owner:'media', kind:'command', effectTarget:'media.queue' });
+  }
+  if (media?.observeBrowserPlayback) {
+    catalog.registerSurface({ channel: 'ws', surfaceId: 'browser-socket', operation: 'publish playback_state',
+      action: 'media.screen.report', owner: 'media', kind: 'command', effectTarget: 'media.screen.report' });
   }
   registerSocketSurfaces(catalog, path, topics);
   const { sessionStore, tokenOptions, accessService, routes } = scopedAuth;
@@ -104,6 +109,18 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
   return {
     canDeliver, revisionFor,
     async publish(actor, message, live) {
+      if (message.topic === 'playback_state' && media?.observeBrowserPlayback) {
+        const { householdId } = actor;
+        const deviceId = mediaRequestDevice({ householdId, authIdentity: actor });
+        if (!deviceId || !active(actor) || !live() || message.identity?.deviceId !== deviceId
+            || (message.deviceId !== undefined && message.deviceId !== deviceId)
+            || (message.householdId !== undefined && message.householdId !== householdId)) return;
+        return accessService.runAuthorized({ ctx: actor, action: 'media.screen.report',
+          resource: { householdId, type: 'screen', id: deviceId }, revalidate: () => live() && active(actor) },
+          () => media.observeBrowserPlayback({ householdId, deviceId, state: message.state,
+            contentId: message.currentItem?.contentId ?? null, title: message.currentItem?.title ?? null,
+            origin: message.origin ?? null }));
+      }
       if (!media || message.topic !== 'media:command' || actor.householdId !== media.ownerId
           || !active(actor) || !live()) return;
       const { action, contentId } = message;
@@ -141,6 +158,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     },
     inventory(path) {
       const mounted = [{ channel:'ws', surfaceId:'browser-socket', operation:'upgrade ' + path }];
+      if (media?.observeBrowserPlayback) mounted.push({ channel: 'ws', surfaceId: 'browser-socket', operation: 'publish playback_state' });
       if (media) mounted.push({ channel:'ws', surfaceId:'browser-socket', operation:'publish media:command' });
       for (const [topic] of topics) {
         mounted.push({ channel:'ws', surfaceId:'browser-socket', operation:'subscribe ' + topic });

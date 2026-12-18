@@ -34,9 +34,8 @@ function SessionSideEffects() {
   useExternalControl(controller);
   // Lock screen / system media controls for playback here (RQ-STEER-04).
   useMediaSession(controller);
-  // Frames wait for this connection's identify (controlReady); the hook
-  // projects the identity to its wire contract fields.
-  usePlaybackStateBroadcast({ send: publish, identity, snapshot, ready: identity.controlReady === true });
+  // A scoped socket authenticates the server-issued browser screen independently of the legacy control channel.
+  usePlaybackStateBroadcast({ send: publish, identity, snapshot, ready: identity.controlReady === true || /^browser:[a-f0-9]{32}$/.test(identity.deviceId) });
   return null;
 }
 

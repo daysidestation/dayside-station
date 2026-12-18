@@ -1,5 +1,7 @@
 // @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createElement } from 'react';
+import PianoUserContext from '../../PianoUserContext.jsx';
 import { renderHook, waitFor } from '@testing-library/react';
 
 const api = vi.fn();
@@ -83,4 +85,19 @@ describe('usePianoCoursePlayable', () => {
     expect(api).toHaveBeenCalledWith('api/v1/fitness/show/12345/playable');
     expect(api).not.toHaveBeenCalledWith(expect.stringContaining('userId=guest'));
   });
+});
+
+it('reloads the course for a fresh station card and loads the uncredited course for a guest', async () => {
+  let seat = { station: true, seatRevision: 1 };
+  api.mockResolvedValue({ items: [] });
+  const wrapper = ({ children }) => createElement(PianoUserContext.Provider, { value: seat }, children);
+  const { rerender } = renderHook(user => usePianoCoursePlayable('123', user), { wrapper, initialProps: 'student' });
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+  seat = { station: true, seatRevision: 2 };
+  rerender('student');
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+  expect(api).toHaveBeenLastCalledWith('api/v1/piano/courses/123/playable?userId=student');
+  seat = { station: true, seatRevision: null };
+  rerender('guest');
+  await waitFor(() => expect(api).toHaveBeenLastCalledWith('api/v1/piano/courses/123/playable?userId=guest'));
 });

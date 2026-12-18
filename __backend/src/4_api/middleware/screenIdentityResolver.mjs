@@ -106,6 +106,10 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
           const latest = await registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
           if (!latest || latest.kind !== 'device' || latest.id !== id || latest.householdId !== householdId
               || latest.credentialId !== credentialId || latest.version !== version || !scopedAuth.routes.enabledFor(req)) return false;
+          if (screen.pianoCourse && !latest.grants.some(g => g.action === 'activity.record' && g.scope === 'resource'
+              && g.effect !== 'deny' && g.resource.type === 'app' && g.resource.id === 'piano')) return false;
+          if (screen.registryAction && !latest.grants.some(g => g.action === screen.registryAction && g.scope === 'resource'
+              && g.effect !== 'deny' && g.resource.type === 'screen' && g.resource.id === id)) return false;
           if (action === 'supervision.read' || action === 'supervision.write') return Boolean(credentialId);
           const type = screen.sharedLayout ? 'screen' : 'app';
           const target = screen.sharedLayout ? id : screen.appId;
@@ -133,6 +137,16 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if (req.user || req.authIdentity) return res.sendStatus(403);
       const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
         && g.resource.type === 'app' && g.resource.id === id);
+      const registryAction = req.method === 'GET' && req.path === '/media/screens/self' ? 'media.registry.self'
+        : req.method === 'POST' && req.path === '/media/screens/announce' ? 'media.registry.announce' : null;
+      if (registryAction) {
+        if (!granted('media') || (req.method === 'POST' && req.get('Origin') !== stationOrigin)
+            || !station.grants.some(g => g.action === registryAction && g.scope === 'resource' && g.effect !== 'deny'
+              && g.resource.type === 'screen' && g.resource.id === station.id)) return res.sendStatus(403);
+        req.screen = { id: station.id, householdId, appId: 'media', registryAction };
+        req.currentMediaStation = () => currentStationRequest(req, registryAction);
+        return admit(registryAction);
+      }
       const activity = /^\/(piano|fitness|school)\/activity(?:\/seat)?$/.exec(req.path)?.[1];
       if (activity && req.method === 'POST') {
         const canRecord = device => device?.kind === 'device' && device.id === station.id
@@ -146,6 +160,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
             const seatId = activitySeats.issueRoomSeat?.({
               hostId: householdId, stationId: station.id, activityId: activity,
             }, req.body);
+            if (seatId && activity === 'piano') activitySeats.selectPianoSeat?.(station, seatId);
             return seatId ? res.json({ seatId }) : res.sendStatus(403);
           } catch {
             return res.sendStatus(503);
@@ -167,6 +182,18 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         return admit();
       }
       if (householdId === installationHousehold) {
+        const courseRead = req.method === 'GET' && /^\/piano\/courses\/[^/]+\/playable$/.test(req.path);
+        const roster = req.method === 'GET' && req.path === '/piano/users';
+        const courseWrite = req.method === 'POST' && req.path === '/play/log';
+        if (granted('piano') && (courseRead || courseWrite || roster)) {
+          if (courseWrite && req.get('Origin') !== stationOrigin) return res.sendStatus(403);
+          const action = roster ? 'piano.shared.read' : courseRead ? 'piano.read' : 'play.write';
+          req.screen = { id: station.id, householdId, appId: 'piano', activity: true, pianoCourse: true };
+          req.pianoCourse = (contentId, consume = true) => activitySeats?.pianoCourse?.(station, req.screen,
+            courseWrite ? 'piano.course.progress' : roster ? 'piano.shared.read' : 'piano.course.read',
+            () => currentStationRequest(req, action), contentId, consume);
+          return admit(action);
+        }
         const effect = /^\/emulator\/effects\/([A-Za-z0-9._-]+)$/.exec(req.path)?.[1];
         if (effect && req.method === 'POST') {
           const authorized = principal => principal?.kind === 'device' && principal.id === station.id

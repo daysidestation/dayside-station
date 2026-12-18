@@ -15,6 +15,7 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
 import { GetPlayableUnits } from '../../../../__app_modules/learning/piano/server/application/usecases/GetPlayableUnits.mjs';
 import { withPianoRouterServices } from '../../../_lib/pianoRouterDeps.mjs';
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 
 import { createMediaHouseRouter, registryTarget } from '../../../../__app_modules/media/media/server/api/mediaHouse.mjs';
@@ -216,4 +217,177 @@ it('uses the normal browser API and player transport to keep two session spots a
     vi.unstubAllGlobals();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+it('routes an enrolled station and two households through the installed media stores and playback policy', async ({ onTestFinished }) => {
+  const { createMediaApiRuntime, createPlaybackAudiencePolicy } = await import('../../../../__app_modules/media/media/server/composition/api-runtime.mjs');
+  const { roomAccess, screenIdentityResolver } = await import('#api/middleware/screenIdentityResolver.mjs');
+  const { householdResolver } = await import('#api/middleware/householdResolver.mjs');
+  const { installMediaRequestAccess } = await import('#composition/access/householdDispatch.mjs');
+  const { ServiceCredentialRegistry } = await import('#apps/auth/ServiceCredentialRegistry.mjs');
+  const { NodeServiceCredentialSecrets, YamlServiceCredentialStore } = await import('#adapters/auth/YamlServiceCredentialStore.mjs');
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'media-registry-owners-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const configService = {
+    getDataDir: () => root, getAppConfig: () => ({}), getDefaultHouseholdId: () => 'home',
+    getHouseholdPath: (area, id = 'home') => path.join(root, id, area),
+    householdExists: id => ['home', 'east'].includes(id), getHouseholdDevices: id => ({ devices: { [id + '-tv']: { type: 'smart-tv' } } }),
+  };
+  const ledger = { plays: vi.fn(async () => []), nowPlaying: async () => [] };
+  const v1Routers = {};
+  const log = { child: () => log, info() {}, warn() {}, error() {}, debug() {} };
+  const registry = new ServiceCredentialRegistry({
+    repository: new YamlServiceCredentialStore({ householdIds: () => ['east'],
+      dataService: { household: { resolvePath: key => path.join(root, 'east', key) } } }),
+    now: Date.now, secrets: new NodeServiceCredentialSecrets(), runManagementAuthorized: (_, effect) => effect(), audit: () => {},
+  });
+  const station = 'east-tv';
+  const grants = [['room.view','app','media'], ['media.registry.self','screen',station], ['media.registry.announce','screen',station]]
+    .map(([action, type, id]) => ({ id: action, action, scope: 'resource', resource: { type, id }, grantee: { kind: 'device', id: station } }));
+  const issued = await registry.issue({ ctx: { householdId: 'east' }, householdId: 'east', credentialId: station,
+    kind: 'device', id: station, usages: ['station'], grants });
+  const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  await registry.redeemStation({ householdId: 'east', claim: issued.credential, screenId: station,
+    publicKey: keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') });
+  const { challenge } = await registry.stationChallenge({ householdId: 'east', credentialId: station });
+  const { session } = await registry.exchangeStationProof({ householdId: 'east', challenge,
+    signature: sign('sha256', Buffer.from(challenge), keys.privateKey).toString('base64') });
+  const catalog = createFoundationActionCatalog();
+  for (const id of ['media.history', 'media.progress']) catalog.registerAction({
+    id, scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'],
+  });
+  const member = householdId => ({ householdId, personId: 'member', accountId: 'member', active: true,
+    ageClass: 'adult', roles: ['admin'], revision: 1 });
+  const browserGrants = ['media.history', 'media.progress', 'media.registry.read', 'media.registry.write',
+    'media.screen.manage', 'media.catalog.import'].map(action => ({
+    action, scope: 'household', grantee: { kind: 'role', id: 'admin' }, effect: 'allow',
+  }));
+  const accessService = new AccessService({ catalog, memberships: { forAccount: member },
+    policies: { read: householdId => ({ householdId, grants: browserGrants, revision: 1 }) }, clock: Date.now, logger: {} });
+  const runtime = { catalog, accessService, routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true } };
+  let mediaHouse;
+  const { result: installed } = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
+    assemble: async () => {
+      const media = await createMediaApiRuntime({ configService, mediaProgressMemory: { listAllProgress: async () => [] },
+        contentRegistry: { get: () => null }, contentServices: {}, rootLogger: log, mediaServices: {}, playLedger: ledger, v1Routers });
+      mediaHouse = media.mediaHouse;
+      return express.Router().use('/api/v1/media', v1Routers.media);
+    },
+  });
+  const app = express().set('trust proxy', 'loopback');
+  const origin = 'https://station.test';
+  app.use(express.json());
+  app.use('/api/v1', householdResolver({ householdContext: { exists: configService.householdExists, household: id => ({ id }) }, domainConfig: { domain_mapping: { 'home.test': 'home', 'east.test': 'east', 'station.test': 'east' } } }));
+  app.use('/api/v1', (req, res, next) => {
+    if (req.get('Host') !== 'station.test') req.authIdentity = { householdId: req.householdId, actor: { kind: 'account', id: 'member' },
+      session: { id: 'sid' }, membership: member(req.householdId), evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+    next();
+  });
+  app.use('/api/v1', screenIdentityResolver(), installMediaRequestAccess({ routes: runtime.routes, runtime, mediaOwner: 'home',
+    playbackPolicy: (req, ownerId) => createPlaybackAudiencePolicy({ ownerId, runAuthorized: accessService.runAuthorized.bind(accessService),
+      current: actor => actor.stationId ? req.currentMediaStation() : true,
+      evaluator: { check: () => ({ effect: 'allow' }) } }) }),
+    roomAccess({ scopedAuth: runtime, registry, stationOrigin: origin, installationHousehold: 'home' }));
+  app.use(installed);
+  const endpoint = (method, route, host) => request(app)[method]('/api/v1/media/' + route).set('Host', host);
+  const kiosk = (method, route) => endpoint(method, route, 'station.test').set({ Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=' + session.credential });
+  await kiosk('get', 'screens/self').expect(200, { id: 'fleet:east-tv' });
+  await kiosk('post', 'screens/announce').send({ name: 'East TV', id: 'fleet:east-tv' }).expect(200);
+  await kiosk('post', 'screens/announce').send({ id: 'fleet:other' }).expect(403);
+  await kiosk('get', 'household/history').expect(403);
+  await kiosk('post', 'screens/announce').set('Origin', 'https://home.test').send({}).expect(404);
+  for (const household of ['home','east']) {
+    const host = household + '.test';
+    const routine = { id: 'automation:' + household, name: household, targets: [{ deviceId: 'fleet:' + household + '-tv', query: 'q' }], source: 'import', kind: 'automation' };
+    await endpoint('put', 'routines/catalog', host).send({ routines: [routine] }).expect(200);
+    await endpoint('post', 'screens', host).send({ name: household + '-screen' }).expect(201);
+  }
+  ledger.plays.mockClear();
+  const east = await endpoint('get', 'screens', 'east.test').expect(200);
+  expect(east.body.screens.map(row => row.id)).toContain('screen:east-screen');
+  expect(east.body.screens.map(row => row.id)).not.toContain('screen:home-screen');
+  expect((await endpoint('get', 'routines', 'east.test').expect(200)).body.routines.map(row => row.id)).toEqual(['automation:east']);
+  await endpoint('get', 'household/history', 'east.test').expect(403);
+  expect(ledger.plays).not.toHaveBeenCalled();
+  expect((await endpoint('get', 'routines', 'home.test').expect(200)).body.routines.map(row => row.id)).toEqual(['automation:home']);
+  await registry.revoke({ ctx: { householdId: 'east' }, householdId: 'east', credentialId: station, expectedVersion: 2 });
+  const announce = vi.spyOn(mediaHouse.screenRegistry, 'announce');
+  await kiosk('post', 'screens/announce').send({ id: 'fleet:east-tv' }).expect(401);
+  expect(announce).not.toHaveBeenCalled();
+});
+
+it('reads and records course progress only for the current signed Piano card and lesson', async () => {
+  const { createRoomActivities } = await import('#composition/access/roomActivities.mjs');
+  const { roomAccess, screenIdentityResolver } = await import('#api/middleware/screenIdentityResolver.mjs');
+  const { installMediaRequestAccess } = await import('#composition/access/householdDispatch.mjs');
+  const { HouseholdDelegation } = await import('../../../../__capabilities/household-identity/server/public.mjs');
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const directory = { member: (householdId, personId) => ({ householdId, personId, storageKey: 'student', active: true, revision: 1 }) };
+  const delegation = new HouseholdDelegation({ directory, store: { read: () => ({
+    revision: 1, homes: [{ householdId: 'home', personIds: ['child'] }], shares: [],
+  }) } });
+  const runtime = { directory, delegation, catalog: createFoundationActionCatalog(), routes: { enabledFor: () => true } };
+  let now = 100;
+  const activitySeats = createRoomActivities({ runtime, clock: () => now,
+    dataService: { household: { readStrictEntry: () => ({ value: { piano: { gates: [] },
+      readerKey: publicKey.export({ type: 'spki', format: 'pem' }) } }) } } });
+  const registry = { verifyStation: (id, householdId) => ['piano1', 'piano2'].includes(id) && ({
+    kind: 'device', id, householdId, version: 1, credentialId: id, grants: ['room.view','activity.record'].map(action =>
+      ({ action, scope: 'resource', resource: { type: 'app', id: 'piano' } })),
+  }) };
+  const course = { execute: vi.fn(async () => ({ ok: true, result: { items: [{ plex: '47' }] } })) };
+  const recorder = { execute: vi.fn(async () => ({ ok: true })) };
+  const app = express().set('trust proxy', 'loopback');
+  const origin = 'https://station.test';
+  app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
+  app.use('/api/v1', screenIdentityResolver(), installMediaRequestAccess({ routes: runtime.routes, runtime, mediaOwner: 'home' }),
+    roomAccess({ registry, activitySeats, stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home' }));
+  const { result: installed } = await captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
+    assemble() {
+      const routes = express.Router();
+      routes.use('/api/v1/piano', createPianoRouter(withPianoRouterServices({ pianoContainer: {
+        isCourseServiceConfigured: () => true, getPlayableUnits: () => course,
+        studioDatastore: { getRoster: () => [{ id: 'student', name: 'Student' }, { id: 'other', name: 'Other' }] },
+      } })));
+      return routes.use('/api/v1/play', createPlayRouter({ recordPlaybackProgress: recorder, logger: {} }));
+    },
+  });
+  app.use(installed);
+  const station = (method, path, id = 'piano1') => request(app)[method]('/api/v1/' + path)
+    .set({ Host: 'station.test', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=' + id });
+  const read = (userId, stationId) => station('get', 'piano/courses/42/playable', stationId).query({ userId });
+  const { buildWatchLogPayload } = await import('../../../../__app_modules/learning/piano/browser/PianoKiosk/modes/Videos/watchLog.js');
+  const write = (userId, stationId, assetId = '47') => station('post', 'play/log', stationId)
+    .send(buildWatchLogPayload({ contentId: 'plex:' + assetId, userId, seconds: 30, duration: 60, engaged: true }));
+  await read('guest').expect(200);
+  course.execute.mockClear();
+  await read('student').expect(403);
+  await write('student').expect(403);
+  const payload = JSON.stringify({ purpose: 'dayside.activity', proof: 'card', revision: 1, hostId: 'home',
+    stationId: 'piano1', activityId: 'piano', eventId: 'card-tap', participantId: 'child', expiresAt: 1000 });
+  const evidence = { payload, signature: sign(null, Buffer.from(payload), privateKey).toString('base64url') };
+  await station('post', 'piano/activity/seat', 'piano2').send(evidence).expect(403);
+  await station('post', 'piano/activity/seat').send(evidence).expect(200);
+  await station('get', 'piano/users').expect(200, { station: true, seatRevision: 1, users: [{ id: 'student', name: 'Student' }] });
+  await read('student', 'piano2').expect(403);
+  await read('other').expect(403);
+  expect(course.execute).not.toHaveBeenCalled();
+  await read('student').expect(200);
+  expect(course.execute).toHaveBeenCalledWith({ courseId: '42', userId: 'student' });
+  await write('other').expect(403);
+  await write('student', 'piano2').expect(403);
+  await write('student', 'piano1', '48').expect(403);
+  expect(recorder.execute).not.toHaveBeenCalled();
+  await write('student').expect(200);
+  expect(recorder.execute).toHaveBeenCalledWith(expect.objectContaining({ assetId: 'plex:47', userId: 'student', deviceId: 'fleet:piano1' }));
+  now = 1001;
+  await read('student').expect(403);
+  await write('student').expect(403);
+  expect(course.execute).toHaveBeenCalledTimes(1);
+  expect(recorder.execute).toHaveBeenCalledTimes(1);
+  await station('get', 'piano/users').expect(200, { station: true, seatRevision: null, users: [] });
 });

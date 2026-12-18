@@ -88,7 +88,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         if (existing && permits && existing.permits !== permits) return hold();
         if (!existing) catalog.registerProjection({
           action, id: projectionId, audience: 'actor',
-          permits: permits ?? (({ ctx, resource }) => ctx.actor?.kind === 'account' && (owner === 'calendar' || ctx.householdId === primary)
+          permits: permits ?? (({ ctx, resource }) => ctx.actor?.kind === 'account' && (owner === 'calendar' || action.startsWith('media.registry.') || ctx.householdId === primary)
             && resource.type === 'router' && resource.id === owner),
         });
         catalog.registerSurface({ ...binding, projectionId });
@@ -139,7 +139,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // These checks run after the existing middleware has resolved the exact
     // person (including guardians) or station. Never infer either from a URL.
     if (rule.isPersonal) return req.personal && req.personalAdmission === rule.action ? invoke() : res.sendStatus(403);
-    if (!scopedAdmin && req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
+    if (!scopedAdmin && req.householdId !== primary && rule.policy.owner !== 'calendar' && !rule.action.startsWith('media.registry.')) return res.sendStatus(403);
     for (const input of [req.params, req.query, req.body]) {
       if (!input) continue;
       if ([input.householdId, input.homeId, input.hid, input.household].some(id =>

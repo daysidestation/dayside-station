@@ -81,3 +81,23 @@ describe('PianoUserContext roster retry (F6)', () => {
     expect(DaysideAPI).toHaveBeenCalledTimes(5); // no further attempts
   });
 });
+
+it('follows the card reader roster and clears a station participant when the seat expires', async () => {
+  vi.useFakeTimers();
+  try {
+    window.history.replaceState({}, '', '/piano?user=alice');
+    localStorage.setItem('piano:user:test', 'alice');
+    rosterResponses = [
+      { station: true, seatRevision: 1, users: [{ id: 'kc', name: 'KC' }] },
+      { station: true, seatRevision: 2, users: [{ id: 'kc', name: 'KC' }] },
+      { station: true, seatRevision: null, users: [] },
+    ];
+    const { result } = renderHook(() => usePianoUser(), { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current).toMatchObject({ currentUser: 'kc', seatRevision: 1 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(result.current).toMatchObject({ currentUser: 'kc', seatRevision: 2 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(result.current).toMatchObject({ currentUser: 'guest', users: [], seatRevision: null });
+  } finally { vi.useRealTimers(); }
+});

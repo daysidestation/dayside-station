@@ -24,21 +24,21 @@ export class BrowserPlaybackTracker {
     this.#ttlMs = ttlMs;
   }
 
-  /** @param {{deviceId:string, state?:string, contentId?:string|null, title?:string|null, origin?:Object|null}} frame */
-  observe({ deviceId, state = null, contentId = null, title = null, origin = null } = {}) {
-    if (typeof deviceId !== 'string' || !deviceId) return;
-    this.#entries.set(deviceId, { deviceId, state, contentId, title, origin, at: this.#clock.now() });
+  /** @param {{householdId:string, deviceId:string, state?:string, contentId?:string|null, title?:string|null, origin?:Object|null}} frame */
+  observe({ householdId, deviceId, state = null, contentId = null, title = null, origin = null } = {}) {
+    if (!householdId || typeof deviceId !== 'string' || !deviceId) return;
+    this.#entries.set(JSON.stringify([householdId, deviceId]), { householdId, deviceId, state, contentId, title, origin, at: this.#clock.now() });
   }
 
-  get(deviceId) {
-    const entry = this.#entries.get(deviceId);
+  get(householdId, deviceId) {
+    const entry = this.#entries.get(JSON.stringify([householdId, deviceId]));
     if (!entry || this.#clock.now() - entry.at > this.#ttlMs) return null;
     return entry;
   }
 
   /** Browsers that report an item playing (or paused) right now. */
-  list() {
-    return [...this.#entries.values()].filter((entry) => this.get(entry.deviceId)
+  list(householdId) {
+    return [...this.#entries.values()].filter((entry) => entry.householdId === householdId && this.get(householdId, entry.deviceId)
       && entry.contentId && LIVE_STATES.has(entry.state));
   }
 }

@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { expect, it, vi } from 'vitest';
+import { AccessService } from '#apps/auth/AccessService.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { signToken } from '#system/auth/jwt.mjs';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
@@ -28,6 +29,14 @@ async function setup({ onTestFinished }, media) {
     sessionStore:{resolve}, accessService:{resolveDataContext}, policies:{ read:()=>({revision:1}) },
     routes:{now:Date.now},
   };
+  if (media?.observeBrowserPlayback) {
+    const policy = { householdId: 'home', revision: 1, grants: [{ action: 'media.screen.report',
+      scope: 'household', grantee: { kind: 'role', id: 'member' }, effect: 'allow' }] };
+    member.roles = ['member'];
+    const access = new AccessService({ catalog, policies: { read: () => policy }, memberships: { forAccount: () => member },
+      clock: Date.now, logger: {} });
+    scopedAuth.accessService.runAuthorized = access.runAuthorized.bind(access);
+  }
   const socketAccess = createScopedSocketAccess({ scopedAuth, media, domainConfig:{domain_mapping:{'home.test':'home','other.test':'other'}} });
   const server = createServer();
   const bus = new WebSocketEventBus({ socketAccess, logger:{} });
@@ -134,4 +143,39 @@ it('drops foreign and retained packets across two disposable broker namespaces',
     }
   }
   await vi.waitFor(() => expect(received.sort()).toEqual(['a:households/a/inputfalse','b:households/b/inputfalse']));
+});
+
+it('maps a browser playback broadcast to its signed-in HTTP device and household', async context => {
+  const { mediaRequestDevice } = await import('../../../../__app_modules/media/media/server/composition/api-runtime.mjs');
+  const { BrowserPlaybackTracker } = await import('../../../../__app_modules/media/media/server/application/BrowserPlaybackTracker.mjs');
+  const { ScreenPlaybackService } = await import('../../../../__app_modules/media/media/server/application/ScreenPlaybackService.mjs');
+  const { buildPlaybackStateBroadcast } = await import('../../../../shared/contracts/media/envelopes.mjs');
+  const tracker = new BrowserPlaybackTracker();
+  const observeBrowserPlayback = vi.fn(row => tracker.observe(row));
+  const { connect, resolve } = await setup(context, { observeBrowserPlayback });
+  const deviceId = mediaRequestDevice({ householdId: 'home', authIdentity: {
+    householdId: 'home', actor: { kind: 'account', id: 'adult' }, session: { id: 'sid' },
+  } });
+  const identity = { clientId: 'browser-profile', deviceId, name: 'Room', connectedAt: new Date().toISOString() };
+  const origin = { kind: 'routine', id: 'wake', name: 'Wake' };
+  const report = buildPlaybackStateBroadcast({ identity, sessionId: 'player', state: 'playing', origin,
+    currentItem: { contentId: 'plex:47', title: 'Lesson' } });
+  const socket = connect();
+  await once(socket, 'open');
+  const send = message => socket.send(JSON.stringify(message));
+  send({ ...report, deviceId: 'browser:foreign' });
+  send({ ...report, householdId: 'other' });
+  send(report);
+  await vi.waitFor(() => expect(observeBrowserPlayback).toHaveBeenCalledOnce());
+  const screens = new ScreenPlaybackService({ browserPlayback: tracker, playLedger: { plays: async () => [] } });
+  expect(await screens.startedBy({ householdId: 'home', deviceId })).toMatchObject({
+    deviceId, playing: { contentId: 'plex:47' }, startedBy: origin,
+  });
+  expect(tracker.list('other')).toEqual([]);
+  expect(tracker.get('other', deviceId)).toBeNull();
+  expect(tracker.get('home', 'browser:' + identity.clientId)).toBeNull();
+  resolve.mockReturnValue(null);
+  send(report);
+  await once(socket, 'close');
+  expect(observeBrowserPlayback).toHaveBeenCalledOnce();
 });

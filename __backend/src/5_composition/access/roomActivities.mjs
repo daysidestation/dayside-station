@@ -35,7 +35,36 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
     screens: new ScreensQueryService({ screensRepository: {} }),
   });
 
+  const pianoSeats = new Map();
+  const seatKey = credential => JSON.stringify([credential.householdId, credential.id]);
+  let seatRevision = 0;
   return {
+    selectPianoSeat(credential, seatId) {
+      if (credential.credentialId && Number.isInteger(credential.version)) {
+        pianoSeats.set(seatKey(credential), { seatId, credentialId: credential.credentialId, version: credential.version,
+          revision: ++seatRevision, lessons: new Set() });
+      }
+    },
+    async pianoCourse(credential, screen, action, revalidate, contentId, consume) {
+      const key = seatKey(credential);
+      const selected = pianoSeats.get(key);
+      if (!selected || selected.credentialId !== credential.credentialId || selected.version !== credential.version
+          || (contentId && !selected.lessons.has(contentId))) return null;
+      const personId = await seats.pianoParticipant(selected.seatId, screen, action, revalidate, consume);
+      const member = personId && runtime.directory.member(screen.householdId, personId);
+      if (pianoSeats.get(key) !== selected || !member?.active || member.householdId !== screen.householdId
+          || member.personId !== personId || !member.storageKey) return null;
+      return { storageKey: member.storageKey, revision: selected.revision, remember(items) {
+        if (pianoSeats.get(key) !== selected) return false;
+        for (const item of items ?? []) {
+          const id = item?.plex ?? item?.id;
+          if (typeof id === 'number' || typeof id === 'string') {
+            selected.lessons.add(String(id).startsWith('plex:') ? String(id) : 'plex:' + id);
+          }
+        }
+        return true;
+      } };
+    },
     recordActivity: seats.recordActivity.bind(seats),
     issueRoomSeat({ stationId, hostId, activityId }, evidence) {
       if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)

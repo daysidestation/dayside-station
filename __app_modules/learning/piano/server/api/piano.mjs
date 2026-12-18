@@ -249,6 +249,12 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
   };
 
   router.get('/users', asyncHandler(async (req, res) => {
+    if (req.screen?.pianoCourse) {
+      const seat = await req.pianoCourse?.();
+      const row = seat && (ds.getRoster() ?? []).find(user => user.id === seat.storageKey);
+      return res.set('Cache-Control', 'private, no-store').json({ station: true, seatRevision: seat?.revision ?? null,
+        users: row ? [{ id: row.id, name: row.name, group_label: row.group_label }] : [] });
+    }
     const learnerIds = await schoolLearnerIds();
     res.json({
       users: (ds.getRoster() || []).map((user) => ({
@@ -1297,7 +1303,12 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
       return res.status(503).json({ error: 'Piano course service not configured' });
     }
     const requested = req.query.userId;
-    if (requested !== undefined && requested !== 'guest') {
+    let seat;
+    if (req.screen?.pianoCourse && requested && requested !== 'guest') {
+      seat = await req.pianoCourse?.(undefined, false);
+      if (!seat || seat.storageKey !== requested) return res.sendStatus(403);
+      res.set('Cache-Control', 'private, no-store');
+    } else if (requested !== undefined && requested !== 'guest') {
       const identity = req.authIdentity;
       if (!identity?.session?.id || identity.actor?.kind !== 'account' || identity.householdId !== req.householdId
           || requested !== identity.membership?.storageKey || !identity.membership?.personId) return res.sendStatus(403);
@@ -1312,6 +1323,10 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
     });
     if (!outcome.ok && outcome.reason === 'invalid_user') {
       return res.status(400).json({ error: 'Invalid user' });
+    }
+    if (seat) {
+      const current = await req.pianoCourse();
+      if (current?.storageKey !== requested || !seat.remember(outcome.result.items)) return res.sendStatus(403);
     }
     res.json(outcome.result);
   }));

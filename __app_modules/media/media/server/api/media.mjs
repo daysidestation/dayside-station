@@ -49,6 +49,7 @@
  *                                     Reads the nightly file only; {builtAt, occasions}
  */
 import express from 'express';
+import { mediaRegistryRoute } from '#shared/contracts/media/registryRoutes.mjs';
 import { requireMediaHousehold, mediaMutation } from './mediaAccess.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
@@ -98,12 +99,14 @@ export function createMediaRouter(config) {
   router.use(requireMediaHousehold);
   router.use(async (req, res, next) => {
     // The ledger and progress files in this runtime belong to its configured media owner.
-    if (config.mediaOwner !== undefined && (!config.mediaOwner || req.householdId !== config.mediaOwner)) return res.sendStatus(403);
+    const registryAction = mediaRegistryRoute(req.method, req.path);
+    if (config.mediaOwner !== undefined && req.householdId !== config.mediaOwner
+        && (!registryAction || !req.authorizePlayback)) return res.sendStatus(403);
     if (!req.authorizePlayback) return next();
     res.set('Cache-Control', 'private, no-store');
     const queue = /^\/queue(?:\/|$)/i.test(req.path);
     const operation = queue ? 'queue' : ['GET', 'HEAD'].includes(req.method) ? 'history' : 'progress';
-    const grant = await req.authorizePlayback(req.path, operation);
+    const grant = await req.authorizePlayback(req.path, operation, registryAction);
     if (!grant.ok || !grant.ownerId || grant.ownerId !== req.householdId) return res.sendStatus(403);
     req.playbackOwner = grant.ownerId;
     if (queue) {

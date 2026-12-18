@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
+import PianoUserContext from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
 
 let _logger;
@@ -17,9 +18,9 @@ function logger() {
 export function usePianoCoursePlayable(courseId, userId) {
   const [state, setState] = useState({ data: null, loading: !!courseId, error: null });
 
-  // Guest behaves like "no user": the piano endpoint 400s unknown users
-  // (audit F5 — guests got a dead 'No lectures found'), while the fitness
-  // device-level endpoint lets them watch without per-user credit.
+  // A paired station reads its guest course through Piano. Other surfaces
+  // retain the existing device-level playable lookup for uncredited viewers.
+  const { station, seatRevision } = useContext(PianoUserContext) ?? {};
   const effectiveUserId = isPersistentUser(userId) ? userId : null;
 
   useEffect(() => {
@@ -28,10 +29,10 @@ export function usePianoCoursePlayable(courseId, userId) {
       return undefined;
     }
     let cancelled = false;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    setState({ data: null, loading: true, error: null });
 
-    const url = effectiveUserId
-      ? `api/v1/piano/courses/${courseId}/playable?userId=${encodeURIComponent(effectiveUserId)}`
+    const url = effectiveUserId || station
+      ? `api/v1/piano/courses/${courseId}/playable?userId=${encodeURIComponent(effectiveUserId || 'guest')}`
       : `api/v1/fitness/show/${courseId}/playable`;
 
     DaysideAPI(url)
@@ -43,7 +44,7 @@ export function usePianoCoursePlayable(courseId, userId) {
         logger().warn('piano.course-playable.failed', { courseId, error: err.message });
       });
     return () => { cancelled = true; };
-  }, [courseId, effectiveUserId]);
+  }, [courseId, effectiveUserId, station, seatRevision]);
 
   return {
     data: state.data,

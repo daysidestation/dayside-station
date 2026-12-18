@@ -121,10 +121,10 @@ export class ScreenPlaybackService {
     }
   }
 
-  #browserState(aliases) {
+  #browserState(aliases, householdId) {
     if (!this.#browserPlayback) return null;
     for (const id of aliases) {
-      const entry = this.#browserPlayback.get?.(id);
+      const entry = this.#browserPlayback.get?.(householdId, id);
       if (entry) return entry;
     }
     return null;
@@ -178,7 +178,7 @@ export class ScreenPlaybackService {
     const now = this.#clock.now();
     const snapshot = this.#snapshot(aliases);
     const live = await this.#nowPlaying(aliases);
-    const browser = this.#browserState(aliases);
+    const browser = this.#browserState(aliases, householdId);
     const currentId = snapshot?.currentItem?.contentId ?? live?.contentId ?? browser?.contentId ?? null;
     const rows = await this.#rows(aliases, now - STARTED_BY_LOOKBACK_MS, 500);
 
@@ -250,7 +250,7 @@ export class ScreenPlaybackService {
     } catch {
       live = [];
     }
-    const browsers = this.#browserPlayback?.list?.() ?? [];
+    const browsers = this.#browserPlayback?.list?.(householdId) ?? [];
     const ids = [...new Set([...live.map((np) => np.deviceId), ...browsers.map((b) => b.deviceId)].filter(Boolean))];
     const items = await Promise.all(ids.map((deviceId) => this.startedBy({ householdId, deviceId })));
     return { items };

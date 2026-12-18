@@ -14,6 +14,8 @@ import { resolveProfile, GUEST_PROFILE } from './pianoUser.js';
 const PianoUserContext = createContext(null);
 
 export function PianoUserProvider({ pianoId, children }) {
+  const [station, setStation] = useState(false);
+  const [seatRevision, setSeatRevision] = useState(null);
   const [users, setUsers] = useState([]);
   const [currentUser, setCurrent] = useState(null);
   const storeKey = `piano:user:${pianoId || 'default'}`;
@@ -27,11 +29,32 @@ export function PianoUserProvider({ pianoId, children }) {
     let cancelled = false;
     let timer = null;
     let attempt = 0;
+    let pollingStation = false;
     const load = () => {
       DaysideAPI('api/v1/piano/users')
-        .then((r) => { if (!cancelled) setUsers(Array.isArray(r?.users) ? r.users : []); })
+        .then((r) => {
+          if (cancelled) return;
+          const roster = Array.isArray(r?.users) ? r.users : [];
+          setUsers(roster);
+          pollingStation = r?.station === true;
+          setStation(pollingStation);
+          setSeatRevision(r?.seatRevision ?? null);
+          attempt = 0;
+          if (r?.station) {
+            setCurrent(roster[0]?.id ?? GUEST_PROFILE.id);
+            timer = setTimeout(load, 5000);
+          }
+        })
         .catch(() => {
-          if (cancelled || attempt >= RETRY_DELAYS_MS.length) return;
+          if (cancelled) return;
+          if (pollingStation) {
+            setUsers([]);
+            setCurrent(GUEST_PROFILE.id);
+            setSeatRevision(null);
+            timer = setTimeout(load, 5000);
+            return;
+          }
+          if (attempt >= RETRY_DELAYS_MS.length) return;
           const delay = RETRY_DELAYS_MS[attempt];
           attempt += 1;
           getLogger().child({ component: 'piano-user' }).warn('piano.user.roster-retry', { attempt, delay });
@@ -48,7 +71,7 @@ export function PianoUserProvider({ pianoId, children }) {
   // prompt) and must survive reloads — falling back to users[0] here would
   // silently credit the first roster user (audit F3).
   useEffect(() => {
-    if (!users.length) return;
+    if (station || !users.length) return;
     let saved = null;
     let requested = null;
     try { saved = localStorage.getItem(storeKey); } catch { /* private mode */ }
@@ -60,7 +83,7 @@ export function PianoUserProvider({ pianoId, children }) {
       if (saved && known(saved)) return saved;
       return users[0].id;
     });
-  }, [users, storeKey]);
+  }, [users, storeKey, station]);
 
   const setCurrentUser = useCallback((id) => {
     setCurrent(id);
@@ -74,8 +97,8 @@ export function PianoUserProvider({ pianoId, children }) {
   );
 
   const value = useMemo(
-    () => ({ users, currentUser, currentProfile, setCurrentUser }),
-    [users, currentUser, currentProfile, setCurrentUser],
+    () => ({ users, currentUser, currentProfile, setCurrentUser, station, seatRevision }),
+    [users, currentUser, currentProfile, setCurrentUser, station, seatRevision],
   );
   return <PianoUserContext.Provider value={value}>{children}</PianoUserContext.Provider>;
 }

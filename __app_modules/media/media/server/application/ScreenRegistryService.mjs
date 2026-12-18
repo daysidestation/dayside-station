@@ -41,6 +41,7 @@ export class ScreenRegistryService {
   #signals;
   #routines;
   #progress;
+  #ownsSources;
   #clock;
   #logger;
   /** @type {Map<string, Promise>} */
@@ -56,10 +57,11 @@ export class ScreenRegistryService {
    * @param {{targeting: Function}|null} [deps.routines] - RoutineCatalogService
    * @param {{listAllProgress: Function, updateSpots: Function}|null} [deps.progress] - spot folds on merge/unmerge
    */
-  constructor({ store, configuredScreens, signals = null, routines = null, progress = null,
+  constructor({ store, configuredScreens, ownsSources = () => true, signals = null, routines = null, progress = null,
     clock = Date, logger = console }) {
     if (!store) throw new TypeError('ScreenRegistryService requires store');
     if (typeof configuredScreens?.list !== 'function') throw new TypeError('ScreenRegistryService requires configuredScreens.list');
+    this.#ownsSources = ownsSources;
     this.#store = store;
     this.#configured = configuredScreens;
     this.#signals = signals;
@@ -89,7 +91,7 @@ export class ScreenRegistryService {
 
   async #signalMap(householdId) {
     const out = {};
-    if (this.#signals?.read) {
+    if (this.#ownsSources(householdId) && this.#signals?.read) {
       try {
         Object.assign(out, (await this.#signals.read({ householdId })) || {});
       } catch (error) {
@@ -331,7 +333,7 @@ export class ScreenRegistryService {
       await this.#store.save(result.state, householdId);
       return result;
     });
-    const folds = await this.#foldSpots(from, outcome.into);
+    const folds = this.#ownsSources(householdId) ? await this.#foldSpots(from, outcome.into) : [];
     if (folds.length) {
       await this.#write(householdId, async () => {
         await this.#store.save(recordSpotFolds(await this.#state(householdId), from, folds), householdId);
@@ -354,7 +356,7 @@ export class ScreenRegistryService {
       return undone;
     });
     let restored = 0;
-    for (const fold of result.was?.spotFolds || []) {
+    for (const fold of this.#ownsSources(householdId) ? result.was?.spotFolds || [] : []) {
       try {
         const done = await this.#progress?.updateSpots?.(fold.contentId, fold.namespaceId,
           (current) => unfoldSpot(current, alias, result.into, fold));
