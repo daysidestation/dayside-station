@@ -17,7 +17,8 @@ test.beforeAll(async () => {
 });
 
 test('persists scoped keys and coordinates renewal and revocation across two open tabs', async ({ context, page }) => {
-  let sessions = 0, active = false, revoked = false, allowReplacement = false;
+  let challenges = 0, active = false, revoked = false, allowReplacement = false;
+  let sessions = 0;
   await context.route('**/*', async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/module.js') return route.fulfill({ contentType: 'text/javascript', body: bundle });
@@ -26,8 +27,11 @@ test('persists scoped keys and coordinates renewal and revocation across two ope
     if (path.endsWith('/browser-status')) return route.fulfill({ status: active && !revoked ? 204 : 401 });
     if (path.endsWith('/redeem')) return route.fulfill({ status: allowReplacement ? 200 : 401,
       json: { credentialId: 'replacement', id: 'office', householdId: 'home' } });
-    if (path.endsWith('/challenge')) return route.fulfill({ status: revoked ? 401 : 200, json: { challenge: 'challenge' } });
+    if (path.endsWith('/challenge')) return route.fulfill({ status: revoked ? 401 : 200, json: { challenge: 'challenge-' + ++challenges } });
     if (path.endsWith('/browser-session')) {
+      if (route.request().postDataJSON().challenge === 'challenge-1') {
+        return route.fulfill({ status: 401, json: { code: 'STALE_CHALLENGE' } });
+      }
       active = true;
       sessions++;
       return route.fulfill({ status: 204 });
@@ -68,6 +72,7 @@ test('persists scoped keys and coordinates renewal and revocation across two ope
   const both = () => Promise.all([page, tab2].map(tab => tab.evaluate(() => window.renew())));
   expect(await both()).toEqual([true, true]);
   expect(sessions).toBe(1);
+  expect(challenges).toBe(2);
   expect(await page.evaluate(async () => (await fetch('/api/v1/screens/office')).status)).toBe(403);
   expect(await both()).toEqual([true, true]);
   expect(sessions).toBe(1);

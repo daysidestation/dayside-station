@@ -281,18 +281,24 @@ export class ServiceCredentialRegistry {
     return { challenge, expiresAt };
   }
 
-  async stationSession({ householdId, challenge, signature }) {
+  async stationSession(input) {
+    return (await this.exchangeStationProof(input)).session ?? null;
+  }
+
+  async exchangeStationProof({ householdId, challenge, signature }) {
     const pending = this.#challenges.get(challenge);
-    if (!pending || pending.householdId !== householdId) return null;
+    if (!pending) return { code: 'STALE_CHALLENGE' };
+    if (pending.householdId !== householdId) return { code: 'INVALID_PROOF' };
     this.#challenges.delete(challenge);
     const { credentialId, version } = pending;
     const record = await this.#read(householdId, credentialId);
-    if (!record?.stationKey || record.revoked || record.version !== version || pending.expiresAt <= this.#time()
-        || !this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return null;
+    if (!record?.stationKey || record.revoked || record.version !== version) return { code: 'INVALID_PROOF' };
+    if (pending.expiresAt <= this.#time()) return { code: 'STALE_CHALLENGE' };
+    if (!this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return { code: 'INVALID_PROOF' };
     const credential = 'dss1~' + this.#secrets.generate();
     const expiresAt = this.#time() + 300_000;
     this.#remember(this.#sessions, this.#secrets.digest(credential), { householdId, credentialId, version, expiresAt });
-    return { credential, expiresAt };
+    return { session: { credential, expiresAt } };
   }
 
   async verifyStation(credential, householdId) {

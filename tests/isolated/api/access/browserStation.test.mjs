@@ -17,10 +17,11 @@ it('requires a dedicated hostname for station cookies across ordinary HTTPS port
 });
 
 it('sets a host-only station cookie only for the exact browser origin', async () => {
-  const registry = { stationSession: vi.fn()
-    .mockResolvedValueOnce({ credential: 'opaque', expiresAt: Date.now() + 300_000 })
-    .mockResolvedValueOnce(null)
-    .mockResolvedValueOnce({ credential: 'native', expiresAt: Date.now() + 300_000 }) };
+  const registry = {
+    exchangeStationProof: vi.fn().mockResolvedValueOnce({ session: { credential: 'opaque', expiresAt: Date.now() + 300_000 } })
+      .mockResolvedValueOnce({ code: 'INVALID_PROOF' }),
+    stationSession: vi.fn().mockResolvedValue({ credential: 'native', expiresAt: Date.now() + 300_000 }),
+  };
   const app = express();
   app.use(express.json(), (req, _res, next) => {
     Object.defineProperty(req, 'secure', { configurable: true, value: true });
@@ -33,7 +34,7 @@ it('sets a host-only station cookie only for the exact browser origin', async ()
     .set('Host', 'station.test').set('Origin', origin).send({ challenge: 'c', signature: 's' });
 
   await sendBrowser('https://other.test').expect(403);
-  expect(registry.stationSession).not.toHaveBeenCalled();
+  expect(registry.exchangeStationProof).not.toHaveBeenCalled();
   const browser = await sendBrowser('https://station.test').expect(204);
   const cookie = browser.headers['set-cookie'][0];
   expect(cookie).toContain('__Host-dayside_station=opaque');
@@ -47,7 +48,7 @@ it('sets a host-only station cookie only for the exact browser origin', async ()
   expect(maxAge).toBeLessThanOrEqual(300);
   expect(browser.headers['cache-control']).toBe('no-store');
   await sendBrowser('https://station.test').expect(401);
-  expect(registry.stationSession).toHaveBeenCalledTimes(2);
+  expect(registry.exchangeStationProof).toHaveBeenCalledTimes(2);
 
   const native = await request(app).post('/api/v1/device/station/session')
     .set('Host', 'station.test').send({ challenge: 'native-c', signature: 'native-s' })
@@ -84,7 +85,7 @@ it('issues a browser cookie from a real station credential and rejects expiry, f
 
   const expiredChallenge = await challengeFor();
   now = (await registry.stationChallenge({ householdId, credentialId: 'hall' })).expiresAt;
-  await send(await signed(expiredChallenge)).expect(401);
+  await send(await signed(expiredChallenge)).expect(401, { code: 'STALE_CHALLENGE' });
   now = Date.now();
   cookieNow = now;
 

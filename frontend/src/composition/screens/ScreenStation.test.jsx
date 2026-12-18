@@ -112,3 +112,35 @@ it('closes previously visible layout content after a 403 while the station sessi
   expect(screen.queryByLabelText('One-time pairing code')).toBeNull();
   expect(check).toHaveBeenCalled();
 });
+
+it.each(['this tab', 'another tab'])('finishes a failed pairing form on focus after recovery in %s', async tab => {
+  let candidate, active;
+  vi.spyOn(window.navigator, 'locks', 'get').mockReturnValue({ request: (_name, run) => run() });
+  const storage = {
+    householdId: 'home', get: () => active, getCandidate: () => candidate,
+    putCandidate: row => { candidate = row; },
+    activateCandidate: row => { active = row; candidate = undefined; },
+  };
+  vi.spyOn(store, 'createStationKeyStore').mockReturnValue(storage);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async route => {
+    if (route.endsWith('/redeem')) throw Error('Connection lost after redemption');
+    if (route.endsWith('/challenge')) return Response.json({ challenge: 'recover' });
+    return new Response(null, { status: 204 });
+  });
+  api.DaysideAPI.mockImplementation(async () => ({ layout: active ? 'Paired room layout' : 'Clock layout' }));
+  mount();
+  await screen.findByText('Clock layout');
+  fireEvent.click(screen.getByRole('button', { name: 'Pair this screen' }));
+  fireEvent.change(screen.getByLabelText('One-time pairing code'), { target: { value: 'dlsc1~home~office~1~' + 'x'.repeat(43) } });
+  fireEvent.click(screen.getByRole('button', { name: 'Pair screen' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  if (tab === 'another tab') {
+    expect(await pairing.refreshStation({ screenId: 'office', storage })).toBe(true);
+    expect(candidate).toBeUndefined();
+  }
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByText('Paired room layout')).toBeInTheDocument();
+  expect(screen.queryByLabelText('One-time pairing code')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith('/redeem'))).toHaveLength(1);
+});

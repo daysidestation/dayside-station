@@ -1127,10 +1127,12 @@ export function stationRouter(registry, stationOrigin = null, clock = Date.now) 
   router.post('/browser-session', checkedHandler('station/browser-session', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!stationOrigin || req.get('Origin') !== stationOrigin) return res.sendStatus(403);
-    const result = await registry.stationSession({ ...req.body, householdId: req.householdId });
-    const maxAge = Math.min(300_000, Math.floor(result?.expiresAt - clock()));
-    if (!result || !Number.isFinite(maxAge) || maxAge <= 0) return res.sendStatus(401);
-    res.cookie('__Host-dayside_station', result.credential, {
+    const { session, code } = await registry.exchangeStationProof({ ...req.body, householdId: req.householdId });
+    if (code === 'STALE_CHALLENGE') return res.status(401).json({ code });
+    if (!session) return res.sendStatus(401);
+    const maxAge = Math.min(300_000, Math.floor(session.expiresAt - clock()));
+    if (!Number.isFinite(maxAge) || maxAge <= 0) return res.status(401).json({ code: 'STALE_CHALLENGE' });
+    res.cookie('__Host-dayside_station', session.credential, {
       httpOnly: true, secure: true, sameSite: 'strict', path: '/', maxAge,
     });
     return res.sendStatus(204);

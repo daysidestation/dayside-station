@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { PublicAuthContext } from '../../modules/Auth/PublicAuthContext.jsx';
 import { Button } from '../../lib/ui/Button.jsx';
 import { StationPairing } from './StationPairing.jsx';
+import { exportStationPublicKey } from './stationKey.js';
 import { createStationKeyStore } from './stationKeyStore.js';
 import { pairStation, refreshStation } from './stationPairingService.js';
 import { useScreenConfig } from './useScreenConfig.js';
@@ -40,8 +41,18 @@ export function ScreenStation({ screenId, children }) {
   const refused = credentialRefused || supervisionRefused || load.data?.pairingRequired || load.error?.body?.pairingRequired;
   const showForm = storage && (choice === 'pair' || (choice !== 'cancel' && refused));
   const previouslyPaired = useRef(false);
+  const pendingPublicKey = useRef(null);
   const latest = useRef(load);
   latest.current = load;
+
+  const ready = useCallback(() => {
+    pendingPublicKey.current = null;
+    previouslyPaired.current = true;
+    setChoice(null);
+    setCredentialRefused(false);
+    setSupervisionRefused(false);
+    latest.current.invalidate();
+  }, []);
 
   useEffect(() => {
     if (!storage) return;
@@ -51,12 +62,20 @@ export function ScreenStation({ screenId, children }) {
       checking = true;
       try {
         let revoked = false;
-        const current = await refreshStation({ storage, screenId, onCredentialRefused: () => { revoked = true; } });
+        let enrollment;
+        const current = await refreshStation({ storage, screenId,
+          onCredentialRefused: () => { revoked = true; },
+          onCurrentEnrollment: result => { enrollment = result; },
+        });
 
+        // Another tab may have promoted this form's candidate while this tab was suspended.
+        const recovered = enrollment?.activated || (pendingPublicKey.current && enrollment?.publicKey
+          && await exportStationPublicKey(enrollment.publicKey) === pendingPublicKey.current);
         if (!live) return;
         if (revoked) setCredentialRefused(true);
         if (!current && (revoked || previouslyPaired.current)) latest.current.invalidate();
-        if (current) latest.current.retry();
+        if (recovered) ready();
+        else if (current) latest.current.retry();
         previouslyPaired.current = current;
       } catch {
         if (live && previouslyPaired.current) latest.current.invalidate();
@@ -66,22 +85,18 @@ export function ScreenStation({ screenId, children }) {
     const timer = setInterval(check, 30_000);
     window.addEventListener('focus', check);
     return () => { live = false; clearInterval(timer); window.removeEventListener('focus', check); };
-  }, [storage, screenId]);
+  }, [storage, screenId, ready]);
 
-  const ready = useCallback(() => {
-    previouslyPaired.current = true;
-    setChoice(null);
-    setCredentialRefused(false);
-    setSupervisionRefused(false);
-    latest.current.invalidate();
-  }, []);
   const separateHost = url && url.hostname.replace(/\.$/, '') !== window.location.hostname.replace(/\.$/, '');
   const link = separateHost && `${origin}/screen/${encodeURIComponent(screenId)}?pair`;
   return <ScreenConfigContext.Provider value={load}>
     {children(setSupervisionRefused)}
     {(link || storage) && <aside className="screen-station-pairing">
       {link ? <a href={link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Pair this screen</a> : showForm
-        ? <StationPairing pair={claim => pairStation({ claim, screenId, storage })} onReady={ready} onCancel={() => setChoice('cancel')} />
+        ? <StationPairing pair={claim => {
+          pendingPublicKey.current = null;
+          return pairStation({ claim, screenId, storage, onRecoveryPending: key => { pendingPublicKey.current = key; } });
+        }} onReady={ready} onCancel={() => { pendingPublicKey.current = null; setChoice('cancel'); }} />
         : <Button onClick={() => setChoice('pair')}>Pair this screen</Button>}
     </aside>}
   </ScreenConfigContext.Provider>;

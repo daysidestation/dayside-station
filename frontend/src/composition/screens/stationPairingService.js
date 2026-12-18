@@ -1,6 +1,8 @@
 import { createStationKey, exportStationPublicKey, signStation } from './stationKey.js';
 
 const path = suffix => `api/v1/device/station/${suffix}`;
+const staleChallenge = error => error.status === 401 && error.code === 'STALE_CHALLENGE';
+const credentialRefused = error => error.status === 401 && !staleChallenge(error);
 const renewalInterval = 4 * 60_000; // The server issues a five-minute session.
 
 // A redirect must never forward the claim or proof to another origin.
@@ -9,17 +11,33 @@ export async function stationApi(route, body, method = 'GET') {
     method, mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
     ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw Object.assign(new Error('Station request refused'), { status: response.status });
+  if (!response.ok) {
+    const error = Object.assign(new Error('Station request refused'), { status: response.status });
+    if (route === path('browser-session') && response.status === 401 && response.headers.get('content-type')?.includes('application/json')) {
+      error.code = (await response.json()).code;
+    }
+    throw error;
+  }
   return response.status === 204 ? null : response.json();
 }
 
-async function establishSession(api, record) {
+async function proveSession(api, record) {
   const started = Date.now();
   const challenge = await api(path('challenge'), { credentialId: record.credentialId }, 'POST');
   if (!challenge?.challenge) throw new Error('Challenge refused');
   const signature = await signStation(record.privateKey, challenge.challenge);
   await api(path('browser-session'), { challenge: challenge.challenge, signature }, 'POST');
   return { ...record, renewAfter: started + renewalInterval };
+}
+
+async function establishSession(api, record) {
+  try {
+    return await proveSession(api, record);
+  } catch (error) {
+    // A suspended tab can wake after the one-use challenge expires. Retry once with a new nonce.
+    if (!staleChallenge(error)) throw error;
+    return proveSession(api, record);
+  }
 }
 
 function underLock(webLocks, screenId, run) {
@@ -29,7 +47,7 @@ function underLock(webLocks, screenId, run) {
   return webLocks.request(`dayside-station:${screenId}`, run);
 }
 
-export async function pairStation({ claim, screenId, api = stationApi, storage, webLocks = globalThis.navigator?.locks }) {
+export async function pairStation({ claim, screenId, api = stationApi, storage, webLocks = globalThis.navigator?.locks, onRecoveryPending }) {
   if (!claim?.trim() || !screenId || !storage) throw new TypeError('Pairing inputs are incomplete');
   return underLock(webLocks, screenId, async () => {
     // The public household and credential identifiers precede the version and secret in a dlsc1 claim.
@@ -47,7 +65,7 @@ export async function pairStation({ claim, screenId, api = stationApi, storage, 
         if (stored.credentialId === credentialId) return { credentialId };
         stored = null;
       } catch (error) {
-        if (error.status !== 401) throw error;
+        if (!credentialRefused(error)) throw error;
       }
     }
     if (!stored || stored.credentialId !== credentialId) {
@@ -69,37 +87,43 @@ export async function pairStation({ claim, screenId, api = stationApi, storage, 
       return { credentialId };
     } catch (error) {
       // Transport or storage failure can follow a committed redemption. Keep its recovery key.
-      if (error.status === 401) await storage.deleteCandidate();
+      if (credentialRefused(error)) await storage.deleteCandidate();
+      else onRecoveryPending?.(publicKey);
       throw error;
     }
   });
 }
 
-export async function refreshStation({ screenId, api = stationApi, storage, webLocks = globalThis.navigator?.locks, onCredentialRefused }) {
+export async function refreshStation({ screenId, api = stationApi, storage, webLocks = globalThis.navigator?.locks, onCredentialRefused, onCurrentEnrollment }) {
   return underLock(webLocks, screenId, async () => {
     const candidate = await storage.getCandidate();
     if (candidate?.credentialId) {
       try {
         await storage.activateCandidate(await establishSession(api, candidate));
+        onCurrentEnrollment?.({ activated: true, publicKey: candidate.publicKey });
         return true;
       } catch (error) {
-        if (error.status === 401) await storage.deleteCandidate();
+        if (credentialRefused(error)) await storage.deleteCandidate();
       }
     }
     const stored = await storage.get();
     if (!stored?.credentialId || !stored.privateKey || stored.privateKey.extractable) return false;
     try {
       await api(path('browser-status'), { credentialId: stored.credentialId, screenId }, 'POST');
-      if (Date.now() < stored.renewAfter) return true;
+      if (Date.now() < stored.renewAfter) {
+        onCurrentEnrollment?.({ activated: false, publicKey: stored.publicKey });
+        return true;
+      }
     } catch (error) {
       if (error.status !== 401) return false;
     }
     try {
       await storage.put(await establishSession(api, stored));
+      onCurrentEnrollment?.({ activated: false, publicKey: stored.publicKey });
       return true;
     } catch (error) {
       // Only rejection of this key's proof retires it. A missing cookie can be renewed.
-      if (error.status === 401) {
+      if (credentialRefused(error)) {
         await storage.delete();
         onCredentialRefused?.();
       }

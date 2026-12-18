@@ -134,6 +134,49 @@ describe('station browser keys', () => {
     expect(redeems).toBe(1);
   });
 
+  it.each(['redeemed candidate', 'active renewal'])('gets a fresh challenge after a suspended tab resumes during %s', async flow => {
+    const storage = memoryStore();
+    const stored = { ...await createStationKey(), screenId: 'office', credentialId: 'key', renewAfter: 0 };
+    if (flow === 'active renewal') storage.put(stored);
+    const signed = [], onCredentialRefused = vi.fn();
+    let clock = 0, challengeCount = 0, redeems = 0, expiresAt;
+    const api = async (url, body) => {
+      if (url.endsWith('/redeem')) { redeems++; return { id: 'office', householdId: 'home', credentialId: 'key' }; }
+      if (url.endsWith('/challenge')) {
+        expiresAt = clock + 60_000;
+        return { challenge: 'nonce-' + ++challengeCount, expiresAt };
+      }
+      if (url.endsWith('/browser-session')) {
+        signed.push(body.challenge);
+        if (signed.length === 1) clock += 60_001;
+        if (clock >= expiresAt) throw Object.assign(Error('expired'), { code: 'STALE_CHALLENGE', status: 401 });
+      }
+    };
+    if (flow === 'active renewal') {
+      expect(await refreshStation({ screenId: 'office', storage, webLocks, api, onCredentialRefused })).toBe(true);
+      expect(storage.get().privateKey).toBe(stored.privateKey);
+    } else await pairStation({ claim: claimFor('key'), screenId: 'office', storage, webLocks, api });
+    expect(signed).toEqual(['nonce-1', 'nonce-2']);
+    expect(storage.get().credentialId).toBe('key');
+    expect(redeems).toBe(flow === 'active renewal' ? 0 : 1);
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(storage.deleteCandidate).not.toHaveBeenCalled();
+    expect(onCredentialRefused).not.toHaveBeenCalled();
+  });
+
+  it('bounds repeated challenge expiry without discarding the registered candidate', async () => {
+    const storage = memoryStore();
+    const api = vi.fn(async url => {
+      if (url.endsWith('/redeem')) return { id: 'office', householdId: 'home', credentialId: 'key' };
+      if (url.endsWith('/challenge')) return { challenge: 'expiring' };
+      throw Object.assign(Error('expired'), { code: 'STALE_CHALLENGE', status: 401 });
+    });
+    await expect(pairStation({ claim: claimFor('key'), screenId: 'office', storage, webLocks, api })).rejects.toThrow('expired');
+    expect(api.mock.calls.filter(([url]) => url.endsWith('/challenge'))).toHaveLength(2);
+    expect(storage.getCandidate().credentialId).toBe('key');
+    expect(storage.deleteCandidate).not.toHaveBeenCalled();
+  });
+
   it('fails safely before storage or network when locks are unavailable', async () => {
     const storage = memoryStore(), api = vi.fn();
     await expect(pairStation({ claim: claimFor('new'), screenId: 'office', api, storage, webLocks: null })).rejects.toMatchObject({ code: 'LOCKS_UNAVAILABLE' });
