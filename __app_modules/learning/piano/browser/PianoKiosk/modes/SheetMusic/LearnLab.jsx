@@ -14,6 +14,7 @@ import { toRhythmMusicXml } from '../Exercises/rhythmOnly.js';
 import { entryShiftBeats } from '../../../../../../../shared/music/learnCoach.mjs';
 import { useKeyboardOnly, useKeyStrip } from './office/KeyboardOnlyContext.js';
 import { keyboardHintPolicyFor, wrongNoteGhostsFor } from './learnerAssist.js';
+import { showKeyReminder } from '../../../../../../../shared/music/keyAccidentals.mjs';
 import ProfileAvatar from '../../../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import { PosterArt } from '../../desk/PianoHomeDesk.jsx';
 import useLearnDrillFullscreen from './useLearnDrillFullscreen.js';
@@ -100,7 +101,7 @@ function learningTempoTake(rung, tempoPercent, rhythm = false) {
   return tempoPercent != null && Number.isFinite(percent) && percent < 100;
 }
 
-export default function LearnLab({ score, revision, segment, segments = {}, rung, creditRung = rung, tempo = {}, feedback = SHEET_MUSIC_DEFAULTS.learn.feedback, launchSource = 'recommended', creditEligible = true, startOnReady = false, coachingTask = null, revealAfterMs = null, readyHint = null, onReadyHintShown = null, onHoldEnd = null, holdCaption = null, assist = null, drill = null, card = null, ceremony = null, onCardDone, notice = null, extraControls = null, rutControls = null, resultLabel = null, resultActions = null, resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, onListen = null, autoListen = false, tempoChoice = null, player = null, railStart = null, railEnd = null, onStarted, onOutcome, onRecord, onClose, onChangePractice, onRungPassed, onMastered, onFinished, onUnavailable, maxCueRestarts }) {
+export default function LearnLab({ score, revision, segment, segments = {}, rung, creditRung = rung, tempo = {}, feedback = SHEET_MUSIC_DEFAULTS.learn.feedback, launchSource = 'recommended', creditEligible = true, startOnReady = false, coachingTask = null, revealAfterMs = null, readyHint = null, onReadyHintShown = null, onHoldEnd = null, holdCaption = null, assist = null, drill = null, card = null, ceremony = null, onCardDone, notice = null, extraControls = null, rutControls = null, keyCounter = null, keyFifths = 0, resultLabel = null, resultActions = null, resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, onListen = null, autoListen = false, tempoChoice = null, player = null, railStart = null, railEnd = null, onStarted, onOutcome, onRecord, onClose, onChangePractice, onRungPassed, onMastered, onFinished, onUnavailable, maxCueRestarts }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-learn-lab' }), []);
   const reactRunId = useId();
   const runIdRef = useRef(`learn-${reactRunId.replace(/[^a-z0-9_-]/gi, '')}`);
@@ -523,6 +524,7 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
       framing={`${passageName} · ${rung.label}`}
       hideNotation={fromMemory}
       fingerings={rhythm || fromMemory ? null : score?.fingerings ?? null}
+      keyReminder={rhythm || fromMemory || !keyFifths || !showKeyReminder({ setting: assist?.keyAccidentals, counter: keyCounter, check: coachingTask?.assist === 'none' }) ? null : { keyFifths }}
       ask={fromMemory ? 'Play the passage from memory, with the beat.' : rhythm ? 'Tap the rhythm on any key.' : rung.mode === 'free' ? 'Play the passage accurately.' : 'Play the passage with the beat.'}
       traceContext={{ runId: runIdRef.current, take, tempoPercent, tempoStage: stage.id, clickLevel: clickLevel.id, tempoSource: tempo.tempoSource ?? 'inferred', launchSource }} surface="learn-lab"
       exitHint={keyOnly ? 'Hold the lowest and highest keys for the menu.' : undefined}

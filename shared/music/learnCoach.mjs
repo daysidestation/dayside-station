@@ -1,6 +1,8 @@
 /** Versioned, deterministic teaching policy. No clocks, IO, MIDI or React. */
+import { countKeyAccidentals } from './keyAccidentals.mjs';
 import { freshnessOf, lapsed, normalizeFreshness, refreshed } from './learnFreshness.mjs';
 
+export { KEY_ACCIDENTALS_AFTER, keySignatureMiss } from './keyAccidentals.mjs';
 export { FRESH_INTERVALS, FRESHNESS_DEFAULTS, normalizeFreshness } from './learnFreshness.mjs';
 export const COACH_VERSION = 1;
 const PITCH = Object.freeze({ completeness: 1, cleanliness: 0.8 });
@@ -322,7 +324,7 @@ function playOrder(id, byId) {
   return unit?.kind === 'join' ? [...unit.members.flatMap((member) => playOrder(member, byId)), id] : [id];
 }
 
-export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredLadder = false, tempoMap = [], criteria = {}, certification, goldLadder, freshness, standards }) {
+export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredLadder = false, tempoMap = [], criteria = {}, certification, goldLadder, freshness, standards, keyFifths = 0 }) {
   const content = fingerprintOf(fingerprint);
   if (!scoreId || !content) throw new Error('Coaching requires a score and content fingerprint');
   const policy = normalizeCertification(certification);
@@ -333,7 +335,7 @@ export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredL
   const plan = { version: COACH_VERSION, scoreId, fingerprint: content, authoredLadder, tempoMap, criteria: { ...criteria }, certification: policy,
     goldLadder: ladderPolicy, goldTempos, freshness: normalizeFreshness(freshness),
     // The learner's practice steps (`learnerStandards`): anything but an explicit false keeps the rhythm step.
-    standards: { rhythmStep: standards?.rhythmStep !== false }, segments: [], tasks: [] };
+    standards: { rhythmStep: standards?.rhythmStep !== false }, keyFifths: Number.isInteger(keyFifths) && Math.abs(keyFifths) <= 7 ? keyFifths : 0, segments: [], tasks: [] };
   const noteStep = { track: 'silver', required: policy.silver.stepPasses, legacyRequired: LEGACY_STEP_PASSES };
   // "ALMOST ON YOUR OWN" (2026-12-02, owner): between the note steps (80% clean) and a check with no wrong key at all, one free
   // step at 95% with the notes still shown, so the jump to the check is not 80% to 100% at once. Only a unit whose Silver bar
@@ -1667,12 +1669,15 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // spot), nothing else moves. Two assists at one note send the child to that bar's drill.
   if (assisted) {
     const evidence = [...current.evidence, entry].slice(-128);
+    const keyAccidentals = countKeyAccidentals(current.keyAccidentals, result.notes, plan.keyFifths);
     const spot = spotLineage(task) || task.rhythm || task.review ? null : assistedTwiceAt(evidence, task, dayKey);
-    return { ...current, revision: current.revision + 1, evidence, [slot]: spot ? sameSpotDrill(plan, task, spot, 'revealed-twice') : task };
+    return { ...current, revision: current.revision + 1, evidence, keyAccidentals, [slot]: spot ? sameSpotDrill(plan, task, spot, 'revealed-twice') : task };
   }
   let checkCounted = false;
   const next = { ...current, revision: current.revision + 1, evidence: [...current.evidence, entry].slice(-128),
-    achievements: { ...current.achievements }, counts: { ...current.counts }, reviews: { ...current.reviews }, [slot]: task };
+    achievements: { ...current.achievements }, counts: { ...current.counts }, reviews: { ...current.reviews }, [slot]: task,
+    // Key-signature misses (F natural for F sharp), counted across days: three turn the score's reminder on.
+    keyAccidentals: countKeyAccidentals(current.keyAccidentals, result.notes, plan.keyFifths) };
   // A judged Silver check moves its unit's bar (before the achievements below read it).
   const checkTask = task.assist === 'none' && !task.review ? plan.tasks.find((item) => item.key === task.key && item.unitKind) : null;
   if (checkTask) {

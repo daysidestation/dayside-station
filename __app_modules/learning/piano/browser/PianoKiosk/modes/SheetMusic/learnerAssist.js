@@ -14,6 +14,7 @@
  *         collection: files:docs/sheet-music/<folder>  # their track: the score grid opens on this tab
  *         keyboardHints: always                         # light the next key on every take, the check included
  *         wrongNoteGhosts: false                        # no translucent notehead at the wrong pitch (on by default on free note steps)
+ *         keyAccidentals: auto                          # always | never | auto (default): a pulsing sharp/flat reminder by the notes the key signature alters, after 3 misses of that kind (never on the check)
  *         hands: right                                  # right hand only: every score opens with its left-hand staff removed (scoreHands.js)
  *
  * The rhythm step stays dark whatever is set: it is pitch-free, so there is no
@@ -23,6 +24,7 @@
  */
 
 const HINTS = new Set(['always', 'after-wrong', 'never']);
+const KEY_ACCIDENTALS = new Set(['always', 'never', 'auto']);
 const HANDS = new Set(['right', 'both']);
 
 /** The learner's entry, by trimmed, case-folded id; null when they have none. */
@@ -37,7 +39,7 @@ function entryFor(learners, userId) {
 /**
  * @param {object|null|undefined} learners `sheetmusic.learners` from piano.yml.
  * @param {string|null|undefined} userId The player.
- * @returns {{collection: string|null, keyboardHints: 'always'|'after-wrong'|'never'|null, wrongNoteGhosts: boolean|null, hands: 'right'|'both'}}
+ * @returns {{collection: string|null, keyboardHints: 'always'|'after-wrong'|'never'|null, wrongNoteGhosts: boolean|null, hands: 'right'|'both', keyAccidentals: 'always'|'never'|'auto'}}
  *   `wrongNoteGhosts` null means the learner set nothing: the step decides (wrongNoteGhostsFor).
  *   `hands` is 'both' unless the learner's entry says `hands: right`.
  */
@@ -48,6 +50,7 @@ export function resolveLearnerAssist(learners, userId) {
     keyboardHints: HINTS.has(entry?.keyboardHints) ? entry.keyboardHints : null,
     wrongNoteGhosts: typeof entry?.wrongNoteGhosts === 'boolean' ? entry.wrongNoteGhosts : null,
     hands: HANDS.has(entry?.hands) ? entry.hands : 'both',
+    keyAccidentals: KEY_ACCIDENTALS.has(entry?.keyAccidentals) ? entry.keyAccidentals : 'auto',
   };
 }
 

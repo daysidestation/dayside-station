@@ -6,12 +6,12 @@ const learners = { ' Kid ': { collection: 'files:docs/sheet-music/first-notes', 
 describe('resolveLearnerAssist', () => {
   it('finds the learner by trimmed, case-folded id', () => {
     expect(resolveLearnerAssist(learners, 'KID')).toEqual({
-      collection: 'files:docs/sheet-music/first-notes', keyboardHints: 'always', wrongNoteGhosts: true, hands: 'both',
+      collection: 'files:docs/sheet-music/first-notes', keyboardHints: 'always', wrongNoteGhosts: true, hands: 'both', keyAccidentals: 'auto',
     });
   });
 
   it('answers today\'s behaviour for anyone without an entry, and for junk', () => {
-    const none = { collection: null, keyboardHints: null, wrongNoteGhosts: null, hands: 'both' };
+    const none = { collection: null, keyboardHints: null, wrongNoteGhosts: null, hands: 'both', keyAccidentals: 'auto' };
     expect(resolveLearnerAssist(learners, 'sib')).toEqual(none);
     expect(resolveLearnerAssist(null, 'kid')).toEqual(none);
     expect(resolveLearnerAssist(learners, null)).toEqual(none);
@@ -67,5 +67,14 @@ describe('learner hands', () => {
     expect(resolveLearnerAssist({ kid: { hands: 'left' } }, 'kid').hands).toBe('both');
     expect(resolveLearnerAssist({ kid: {} }, 'kid').hands).toBe('both');
     expect(resolveLearnerAssist({}, 'kid').hands).toBe('both');
+  });
+});
+
+describe('keyAccidentals', () => {
+  it('reads always | never | auto, defaulting to auto', () => {
+    expect(resolveLearnerAssist({ kid: { keyAccidentals: 'always' } }, 'kid').keyAccidentals).toBe('always');
+    expect(resolveLearnerAssist({ kid: { keyAccidentals: 'never' } }, 'kid').keyAccidentals).toBe('never');
+    expect(resolveLearnerAssist({ kid: { keyAccidentals: 'sometimes' } }, 'kid').keyAccidentals).toBe('auto');
+    expect(resolveLearnerAssist(null, 'kid').keyAccidentals).toBe('auto');
   });
 });

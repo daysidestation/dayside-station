@@ -1,0 +1,21 @@
+// The key-signature reminder: one pulse for the whole layer, opacity only (never filter or box-shadow: a known
+// paint cost on the tablet). The glyph's strokes ride currentColor.
+.piano-key-accidental {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: 4;
+  pointer-events: none;
+  color: #1c1c1c;
+  opacity: 0.25;
+  animation: piano-key-accidental-pulse 1.6s ease-in-out infinite;
+}
+@keyframes piano-key-accidental-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.6; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .piano-key-accidental { animation: none; opacity: 0.45; }
+}

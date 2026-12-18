@@ -146,7 +146,7 @@ export function WetNoteGlyph({ x, staff, pitch, clef, type = 'quarter', dots = 0
 
 // Sharp = two verticals crossed by two rising strokes; flat = a stem with a bowl.
 // Drawn geometry rather than ♯/♭ characters, per the no-Unicode-glyph rule above.
-function accidental(alter, x, y, lineSpacing, classPrefix, className) {
+export function accidental(alter, x, y, lineSpacing, classPrefix, className) {
   const s = lineSpacing;
   const w = Math.max(1, s * 0.11);
   const common = { stroke: 'currentColor', strokeWidth: w, strokeLinecap: 'round' };

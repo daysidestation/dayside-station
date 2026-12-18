@@ -5,6 +5,7 @@ import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-nota
 import { parseMusicXml } from "../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
 import NoteHighlightLayer from '../SheetMusic/NoteHighlightLayer.jsx';
 import FingeringLayer, { stemReach } from '../SheetMusic/FingeringLayer.jsx';
+import KeyAccidentalLayer from '../SheetMusic/KeyAccidentalLayer.jsx';
 import { compileScoreExpectation } from '../../../performance/assessmentAttempt.js';
 import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter } from './scorePassageXml.js';
 import { scaleScoreTempoMap, scaledScoreBpm } from './scoreTempo.js';
@@ -157,6 +158,7 @@ export function passageCursorBounds({ noteBounds = [], staffBoxes = [], activeSt
  *   cannot serve a score passage: there the ask comes from a bank instance, here from this engraving.
  * @param {boolean} [props.windowOpen] Timed runs: the cursor is lit while the
  *   current event's window is open and dimmed between windows.
+ * @param {{keyFifths:number}|null} [props.keyReminder] Draw the pulsing key-signature accidentals (KeyAccidentalLayer) beside the noteheads the key alters.
  * @param {Object|null} [props.fingerings] The piece's Learn-file fingerings (`fingerings.measures`, keyed by the SCORE's
  *   zero-based measure index, staff 0 = rh, 1 = lh), drawn by the score view's own `FingeringLayer` over this excerpt:
  *   the engraved steps are mapped back to the score's measures and staves first, so a passage starting at bar 9 draws
@@ -166,7 +168,7 @@ export default function ScorePassage({
   musicXml, sourceId, measures = null, onExpectation, onUnrunnable, cursorIndex = 0, wrongMidi = null, showCursor = false,
   verdicts = null, windowOpen = undefined, activeParts: requestedParts = null, rangeIndices = null, tempoPercent = 100,
   keepWholePassage = false, wrongNoteGhosts = false, onNaturalHeight = null, troubleSpots = null, hideNotation = false,
-  fingerings = null, leadIn = 0, withPrelude = false,
+  fingerings = null, keyReminder = null, leadIn = 0, withPrelude = false,
 }) {
   const containerRef = useRef(null);
   const judged = verdicts instanceof Map;
@@ -470,9 +472,10 @@ export default function ScorePassage({
    * reach is the furthest engraved ink in its column out to 4.5 staff spaces past its own staff (stems, beams, tuplet
    * numerals, slurs; not the next system's staff), read on screen once per camera and scaled back to SVG units.
    */
+  const keyOn = Boolean(keyReminder);
   const [camera, setCamera] = useState(NO_CAMERA);
   useLayoutEffect(() => {
-    if (!fingerings || !layout) return;
+    if ((!fingerings && !keyOn) || !layout) return;
     const svg = containerRef.current?.querySelector('.musicxml-renderer__svg svg');
     const viewBox = svg?.getAttribute?.('viewBox') || null;
     const ctm = svg?.getScreenCTM?.();
@@ -502,9 +505,9 @@ export default function ScorePassage({
     setCamera((previous) => (previous.viewBox === viewBox && previous.unit === unit && previous.ink.length === ink.length
       && previous.staves.length === staves.length && previous.staves.every((staff, i) => staff.top === staves[i].top)
       && JSON.stringify(previous.shift) === JSON.stringify(shift) ? previous : { viewBox, unit, shift, ink, staves }));
-  }, [fingerings, layout, presentation, viewport]);
+  }, [fingerings, keyOn, layout, presentation, viewport]);
   const fingeringSteps = useMemo(() => {
-    if (!fingerings) return null;
+    if (!fingerings && !keyOn) return null;
     const { shift } = camera;
     const ux = (x) => (shift ? shift.x + (x - shift.x0) * shift.scale : x);
     const uy = (y) => (shift ? shift.y + (y - shift.y0) * shift.scale : y);
@@ -516,7 +519,7 @@ export default function ScorePassage({
         ...(Number.isFinite(note.top) ? { top: uy(note.top) } : {}),
         ...(Number.isFinite(note.bottom) ? { bottom: uy(note.bottom) } : {}) })),
     }));
-  }, [camera, excerpt.originalMeasureIndices, fingerings, focused.originalStaffIndices, layout]);
+  }, [camera, excerpt.originalMeasureIndices, fingerings, keyOn, focused.originalStaffIndices, layout]);
   const fingeringReach = useCallback((note) => {
     let { up, down } = stemReach(note);
     const head = note?.el?.getBoundingClientRect?.();
@@ -738,9 +741,13 @@ export default function ScorePassage({
       ) : focused.musicXml ? (
         <MusicXmlRenderer key={`${systemBreakBefore ?? 'auto'}:${renderScale}:${stretchLastSystem}`} musicXml={focused.musicXml} scale={renderScale} newSystemFromXML stretchLastSystem={stretchLastSystem} fillContainer presentationViewBox={presentation?.viewBox} onLayout={handleLayout} onFailed={handleEngraveFailed}>
           <NoteHighlightLayer step={currentStep} activeParts={activeParts} />
-          {fingeringSteps && !hideNotation && engravingReady && (
+          {fingeringSteps && fingerings && !hideNotation && engravingReady && (
             <FingeringLayer steps={fingeringSteps} fingerings={fingerings} lineSpacing={layout?.staffBoxes?.[0]?.lineSpacing}
               viewBox={camera.viewBox} reach={fingeringReach} />
+          )}
+          {keyReminder && fingeringSteps && !hideNotation && engravingReady && (
+            <KeyAccidentalLayer notes={fingeringSteps.flatMap((step) => step.notes)} staffBoxes={layout?.staffBoxes ?? []}
+              keyFifths={keyReminder.keyFifths} viewBox={camera.viewBox} />
           )}
         </MusicXmlRenderer>
       ) : (
