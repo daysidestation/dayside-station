@@ -45,7 +45,9 @@ export function toRhythmExpectation(expectation, { minTapMs = RHYTHM_MIN_TAP_MS 
     if (notes.length) lastTap = kept;
     events.push(kept);
   });
-  return { ...expectation, events };
+  // The pitched passage's sounding lengths (passageSounding.js) are not this take's: Listen plays the taps.
+  const { soundingEvents: _sounding, ...rest } = expectation;
+  return { ...rest, events };
 }
 
 /**

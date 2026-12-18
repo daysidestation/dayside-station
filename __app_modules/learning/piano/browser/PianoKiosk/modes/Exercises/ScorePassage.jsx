@@ -11,6 +11,7 @@ import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, keyRem
 import { scaleScoreTempoMap, scaledScoreBpm } from './scoreTempo.js';
 import { naturalPassageHeight, resolvePassageLayout, systemForStep } from './passageLayout.js';
 import { paintWrongGhost } from './scoreWrongGhost.js';
+import { soundingEvents, writtenDurations, writtenKey } from './passageSounding.js';
 
 let _logger;
 function logger() {
@@ -361,12 +362,17 @@ export default function ScorePassage({
    * (`el` rides along and is dropped by the compiler's own whitelist — the same
    * thing happens on the Sheet Music surface.)
    */
-  const notes = useMemo(() => [
+  const notes = useMemo(() => {
+    // A step's notes carry no length; the engraver's note records do. `writtenQuarters` is what Listen sounds
+    // (passageSounding.js); the take's own compile never reads it.
+    const lengths = writtenDurations(layout?.notes);
+    return [
     ...(layout?.steps ?? []).flatMap((step) => (step.notes ?? []).map((note) => ({
       ...note,
       staff: focused.originalStaffIndices?.[note.staff ?? 0] ?? note.staff,
       onsetQuarter: step.onsetQuarter ?? 0,
       measureIndex: excerpt.originalMeasureIndices[step.measure] ?? step.measure,
+      writtenQuarters: lengths.get(writtenKey(step.onsetQuarter ?? 0, note.staff ?? 0, note.midi)),
     }))),
     // A tie's held heads (never a step: nothing to strike). The compiler folds each into the
     // note that struck it, which is then held to the tie's end and marked `tied`.
@@ -376,7 +382,8 @@ export default function ScorePassage({
       onsetQuarter: tie.onsetQuarter ?? 0, durationQuarters: tie.durationQuarters ?? 0,
       measureIndex: excerpt.originalMeasureIndices[tie.measure] ?? tie.measure,
     })),
-  ], [excerpt.originalMeasureIndices, focused.originalStaffIndices, layout]);
+    ];
+  }, [excerpt.originalMeasureIndices, focused.originalStaffIndices, layout]);
 
   /** The run-up: what the piece plays before the target bars, in the same active parts (see preludeFromScore). */
   const prelude = useMemo(
@@ -399,7 +406,7 @@ export default function ScorePassage({
     // one whose every part is rests (the geometry walk does not emit those).
     if (!notes.length) return { state: 'dead', reason: 'no-engraved-notes' };
     try {
-      const expectation = compileScoreExpectation({
+      const compileArgs = {
         notes,
         measureMap: (layout.measureMap ?? []).map((measure) => ({ ...measure,
           index: excerpt.originalMeasureIndices[measure.index] ?? measure.index })),
@@ -409,7 +416,8 @@ export default function ScorePassage({
         // Lead-in bars are engraved but belong to no event: the target bars alone are judged.
         range: leadBars ? targetRange : null,
         activeParts: requestedParts,
-      });
+      };
+      const expectation = compileScoreExpectation(compileArgs);
       // A range that selected nothing playable: bars the document does not have,
       // or a passage of nothing but rests. An expectation of no notes builds an
       // attempt that is COMPLETE before the first note — a gate that opens
@@ -426,7 +434,9 @@ export default function ScorePassage({
         : 0;
       const sounding = firstSoundingOnsetQuarter(leadBars ? excerptMusicXml(musicXml, targetRange).musicXml : excerpt.musicXml);
       const passageFirstOnsetQuarter = Number.isFinite(sounding) ? sounding + leadQuarters : sounding;
-      const withFirst = Number.isFinite(passageFirstOnsetQuarter) ? { ...expectation, passageFirstOnsetQuarter } : expectation;
+      // Listen sounds each note for its written length (passageSounding.js); the take is judged on `events` as before.
+      const heard = { ...expectation, soundingEvents: soundingEvents(compileArgs) };
+      const withFirst = Number.isFinite(passageFirstOnsetQuarter) ? { ...heard, passageFirstOnsetQuarter } : heard;
       return { state: 'ready', expectation: prelude.length ? { ...withFirst, prelude } : withFirst };
     } catch (error) {
       return { state: 'dead', reason: 'expectation-uncompilable', error: error?.message ?? String(error) };
