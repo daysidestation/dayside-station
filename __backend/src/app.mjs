@@ -389,7 +389,7 @@ import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuth
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { createHomeProjection } from '#composition/access/homeAccess.mjs';
+import { createHomeCommandRunner, createHomeProjection } from '#composition/access/homeAccess.mjs';
 import { roomAccess, stationIngress, sharedScreenRead } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
@@ -3173,6 +3173,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const homeDashboardRouter = createHomeDashboardApiRouter({
     projectionFor: (rollout.required || scopedAuthRuntime)
       ? req => createHomeProjection(req, scopedAuthRuntime, householdId) : null,
+    commandFor: (rollout.required || scopedAuthRuntime)
+      ? req => createHomeCommandRunner(req, scopedAuthRuntime, householdId) : null,
     haGateway: homeAutomationAdapters.haGateway,
     configService,
     logger: rootLogger.child({ module: 'home-dashboard-api' })

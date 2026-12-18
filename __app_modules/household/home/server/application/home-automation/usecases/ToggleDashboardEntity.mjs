@@ -17,7 +17,7 @@ export class ToggleDashboardEntity {
     this.authorize = authorize;
   }
 
-  async execute({ entityId, desiredState }) {
+  async execute({ entityId, desiredState, runHomeCommand }) {
     if (!VALID_STATES.has(desiredState)) {
       throw new Error(`ToggleDashboardEntity: desiredState must be on|off|toggle, got ${desiredState}`);
     }
@@ -25,15 +25,17 @@ export class ToggleDashboardEntity {
     if (!(await this.#isAllowed(config, entityId))) {
       throw new AuthorizationError(`Entity ${entityId} is not on dashboard`, { entityId });
     }
-    if (this.authorize && await this.authorize(entityId) !== true) {
-      throw new AuthorizationError(`Entity ${entityId} is not authorized`, { entityId });
-    }
     const domain = entityId.split('.')[0];
     const service = desiredState === 'toggle' ? 'toggle'
                   : desiredState === 'on'     ? 'turn_on'
                   : 'turn_off';
     this.#logger.info?.('home.dashboard.toggle', { entityId, desiredState });
-    return this.#haGateway.callService(domain, service, { entity_id: entityId });
+    const effect = () => this.#haGateway.callService(domain, service, { entity_id: entityId });
+    if (typeof runHomeCommand === 'function') return runHomeCommand('entity', entityId, effect);
+    if (this.authorize && await this.authorize(entityId) !== true) {
+      throw new AuthorizationError(`Entity ${entityId} is not authorized`, { entityId });
+    }
+    return effect();
   }
 
   // A configured room light, or a real entity the household's entity policy

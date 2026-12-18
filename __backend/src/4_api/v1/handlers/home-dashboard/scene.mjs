@@ -16,7 +16,8 @@
 export function homeDashboardSceneHandler({ operation }) {
   return async (req, res) => {
     const { sceneId } = req.params;
-    const result = await operation.execute({ sceneId });
+    const result = await operation.execute({ sceneId, runHomeCommand: req.runHomeCommand });
+    if (result === false) return res.sendStatus(403);
     res.json(result);
   };
 }

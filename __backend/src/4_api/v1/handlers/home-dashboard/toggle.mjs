@@ -22,7 +22,8 @@ export function homeDashboardToggleHandler({ operation }) {
     const source = { ...req.query, ...req.body };
     const entityId = requireParam(source, 'entityId');
     const desiredState = requireParam(source, 'desiredState');
-    const result = await operation.execute({ entityId, desiredState });
+    const result = await operation.execute({ entityId, desiredState, runHomeCommand: req.runHomeCommand });
+    if (result === false) return res.sendStatus(403);
     res.json(result);
   };
 }

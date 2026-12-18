@@ -439,7 +439,12 @@ export function policyForHttp(method, path) {
   if (family === 'camera' && group === ':id' && route === 'event') {
     return policy(family, 'command', { action: 'camera.event', credential: service, delegated: true });
   }
-  if (family === 'home-dashboard') return policy('home', kind, { id: read ? 'home.read' : 'home.control' });
+  if (family === 'home-dashboard') {
+    if (method === 'POST' && group === 'scene' && route === ':sceneId') {
+      return policy('home', 'command', { action: 'home.scene.activate', id: 'home.scene.activate' });
+    }
+    return policy('home', kind, { id: read ? 'home.read' : 'home.control' });
+  }
   if (['camera', 'screens', 'piano'].includes(family)) {
     return policy(family, kind, { id: `${family}.${read ? 'read' : 'control'}` });
   }

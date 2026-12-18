@@ -28,12 +28,18 @@ import {
  * @param {Object} [deps.logger] - Logger
  * @returns {import('express').Router}
  */
-export function createHomeDashboardRouter({ operations, projectionFor } = {}) {
+export function createHomeDashboardRouter({ operations, projectionFor, commandFor } = {}) {
   if (!operations) {
     throw new Error('createHomeDashboardRouter: operations required');
   }
 
   const router = Router();
+  const commandAccess = (req, res, next) => {
+    if (!commandFor) return next();
+    req.runHomeCommand = commandFor(req);
+    if (!req.runHomeCommand) return res.sendStatus(403);
+    return next();
+  };
   if (projectionFor) router.use((req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method)) return next();
     res.set('Cache-Control', 'private, no-store');
@@ -45,11 +51,11 @@ export function createHomeDashboardRouter({ operations, projectionFor } = {}) {
   router.get('/config', asyncHandler(homeDashboardConfigHandler({ operation: operations.getConfig })));
   router.get('/state', asyncHandler(homeDashboardStateHandler({ operation: operations.getState })));
   router.get('/history', asyncHandler(homeDashboardHistoryHandler({ operation: operations.getHistory })));
-  router.post('/toggle', asyncHandler(homeDashboardToggleHandler({ operation: operations.toggleEntity })));
+  router.post('/toggle', commandAccess, asyncHandler(homeDashboardToggleHandler({ operation: operations.toggleEntity })));
   router.get('/entities', asyncHandler(homeDashboardEntitiesHandler({ operation: operations.getEntities })));
   router.get('/entities/:entityId/history', asyncHandler(homeDashboardEntityHistoryHandler({ operation: operations.getEntityHistory })));
   router.get('/timeline', asyncHandler(homeDashboardTimelineHandler({ operation: operations.getTimeline })));
-  router.post('/scene/:sceneId', asyncHandler(homeDashboardSceneHandler({ operation: operations.activateScene })));
+  router.post('/scene/:sceneId', commandAccess, asyncHandler(homeDashboardSceneHandler({ operation: operations.activateScene })));
 
   return router;
 }

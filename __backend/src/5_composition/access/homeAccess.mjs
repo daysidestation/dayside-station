@@ -23,8 +23,9 @@ export function createHomeCommandRunner(req, runtime, installationHousehold) {
   const current = () => runtime.routes.isCurrent(identity) && Boolean(runtime.sessionStore.resolve({
     householdId, accountId: identity.actor.id, sid: identity.session.id,
   }));
-  return async (command, effect) => {
+  return async (kind, id, effect) => {
     if (!await current()) return false;
+    const command = homeCommand(kind, id, householdId);
     return runtime.accessService.runAuthorized({ ctx: { ...identity, surface: 'browser' }, ...command,
       revalidate: current }, async () => {
       if (!await current()) return false;

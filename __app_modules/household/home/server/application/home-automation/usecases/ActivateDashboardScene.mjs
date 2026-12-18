@@ -13,14 +13,15 @@ export class ActivateDashboardScene {
     this.#logger = logger || console;
   }
 
-  async execute({ sceneId }) {
+  async execute({ sceneId, runHomeCommand }) {
     const config = await this.#configRepository.load();
     const allowed = (config.summary?.scenes || []).some(s => s.id === sceneId);
     if (!allowed) {
       throw new AuthorizationError(`Scene ${sceneId} is not on dashboard`, { sceneId });
     }
     this.#logger.info?.('home.dashboard.scene.activate', { sceneId });
-    return this.#haGateway.activateScene(sceneId);
+    const effect = () => this.#haGateway.activateScene(sceneId);
+    return typeof runHomeCommand === 'function' ? runHomeCommand('scene', sceneId, effect) : effect();
   }
 }
 export default ActivateDashboardScene;

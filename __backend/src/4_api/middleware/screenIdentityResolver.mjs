@@ -234,6 +234,14 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     const readOnly = /^\/(?:home|home-automation)\/(?:entropy|weather|status|ha\/state\/[^/]+)\/?$/i.test(req.path);
     const control = !['GET', 'HEAD'].includes(req.method) || (home && !readOnly);
     if (control && (!req.secure || req.get('Origin') !== 'https://' + req.get('Host'))) return res.sendStatus(403);
+    // Home dashboard writes resolve their exact configured entity/scene inside
+    // the use case, then run the provider call under that resource grant.
+    if (prefix === 'home-dashboard' && req.method === 'POST'
+        && /^\/home-dashboard\/(?:toggle|scene\/[^/]+)\/?$/.test(req.path)) {
+      req.roomAdmission = 'home.command';
+      admitScopedApplication(req, resolveRouteApp(req.path, appRoutes ?? {}));
+      return next();
+    }
     const domain = prefix.startsWith('home') ? 'home' : prefix;
     try {
       return await scopedAuth.accessService.runAuthorized({
