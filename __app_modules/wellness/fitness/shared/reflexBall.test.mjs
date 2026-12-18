@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   REFLEX_BALL_DEFAULTS, resolveReflexBallConfig, idleState, applyPunch, applyTick, applyLink, stopRun,
   computeRunStats, judgeRun, punchFromPayload, buildRunRecord, runFromRecord, validateRunRecord, isRunVisible, RUN_SCHEMA,
-  dedupeFrame, createRehearsal,
+  dedupeFrame, createRehearsal, OVER_GUARD_MS,
 } from './reflexBall.mjs';
 import { ROUND_2026_12_18, ROUND_2026_12_18_EXPECT, roundFrames } from './fixtures/reflexBallRound20261218.mjs';
 
@@ -188,16 +188,48 @@ describe('round and streak engine', () => {
     }
   });
 
-  it('a rehearsal waits out a link drop as the live round does: a reconnect frame 9 s on is the same round', () => {
+  describe('a rehearsal never counts more kindly than the live screen', () => {
     const cfg = resolveReflexBallConfig({});
-    const [a, b] = roundFrames({ startAt: T0 }).slice(0, 2);
-    const late = (afterReconnect) => ({ ...b, data: { ...b.data, punch: { ...b.data.punch, receivedAt: new Date(T0 + 9000).toISOString(), receivedAtMono: 9000, afterReconnect } } });
-    const across = createRehearsal(cfg);
-    across.frame(a); across.frame(late(true));
-    expect(across.finish()).toMatchObject({ frames: 2, rounds: 1, hits: 2 });
-    const idle = createRehearsal(cfg);
-    idle.frame(a); idle.frame(late(false));
-    expect(idle.finish()).toMatchObject({ frames: 2, rounds: 2, hits: 1 });
+    let seq = 0;
+    /** A punch frame `ms` after T0. */
+    const hit = (ms, { force = 400, afterReconnect = false } = {}) => {
+      seq += 1;
+      return { type: 'ble_punching_ball', bootId: 'b', data: { event: 'punch', punch: { force, receivedAt: new Date(T0 + ms).toISOString(), receivedAtMono: ms, unseen: 0, afterReconnect, seq, checksumOk: true } } };
+    };
+    /** A link frame as the decoder stamps it, `ms` after T0. */
+    const linkAt = (event, ms) => ({ type: 'ble_punching_ball', data: { event, at: new Date(T0 + ms).toISOString() } });
+    const rehearse = (frames, c = cfg) => { const r = createRehearsal(c); frames.forEach((f) => r.frame(f)); return r.finish(); };
+
+    it('a reconnect frame 9 s on with no recorded drop ends the round first: the screen heard of no drop yet', () => {
+      expect(rehearse([hit(0), hit(9000, { afterReconnect: true })])).toMatchObject({ frames: 2, rounds: 2, hits: 1, assumedDrops: 0 });
+      expect(rehearse([hit(0), hit(9000)])).toMatchObject({ frames: 2, rounds: 2, hits: 1, assumedDrops: 0 });
+    });
+
+    it('a recorded drop 3 s after the last hit makes the round wait, as live: the reconnect frame 9 s on is the same round', () => {
+      expect(rehearse([hit(0), linkAt('disconnected', 3000), linkAt('connected', 8500), hit(9000, { afterReconnect: true })]))
+        .toMatchObject({ frames: 2, rounds: 1, hits: 2, assumedDrops: 0 });
+    });
+
+    it('a drop is assumed only when the gap could not end the round anyway, and each guess is counted', () => {
+      expect(rehearse([hit(0), hit(5000, { afterReconnect: true })])).toMatchObject({ rounds: 1, hits: 2, assumedDrops: 1 });
+    });
+
+    it('a recorded drop that comes after the round already ran out rescues nothing', () => {
+      expect(rehearse([hit(0), linkAt('disconnected', 7000), hit(9000, { afterReconnect: true })]))
+        .toMatchObject({ frames: 2, rounds: 2, hits: 1, assumedDrops: 0 });
+    });
+
+    it('a punch just after a round ends is dropped, as the round-over card drops it; the next one starts round two', () => {
+      // Round one ends 6.25 s after its last hit (at 500 ms): 6750 ms.
+      const out = rehearse([hit(0), hit(500), hit(6750 + OVER_GUARD_MS - 100), hit(9000), hit(9400)]);
+      expect(out).toMatchObject({ frames: 5, guardedFrames: 1, rounds: 2, hits: 2 });
+      expect(OVER_GUARD_MS).toBe(1000);
+    });
+
+    it('frames under the force floor are counted apart', () => {
+      expect(rehearse([hit(0), hit(300, { force: 100 }), hit(600)], resolveReflexBallConfig({ force_floor: 280 })))
+        .toMatchObject({ frames: 3, lightFrames: 1, hits: 2, rounds: 1 });
+    });
   });
 
   it('stopping ends the streak as stopped and the round with it', () => {

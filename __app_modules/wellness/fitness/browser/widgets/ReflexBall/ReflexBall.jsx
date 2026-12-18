@@ -12,7 +12,7 @@ import useSkylineAccess from '../SkylineGlider/useSkylineAccess.js';
 import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
 import {
   applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, createRehearsal, dedupeFrame, idleState, judgeRun, punchFromPayload,
-  resolveReflexBallConfig, stopRun,
+  OVER_GUARD_MS, REFLEX_BALL_TICK_MS as TICK_MS, resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
 import { ballLinkView } from '../../../shared/reflexBallLink.mjs';
 import { KeyBar, LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
@@ -41,10 +41,6 @@ import './ReflexBall.scss';
 const API = '/api/v1/fitness/reflex-ball';
 const MODULE_ID = 'reflex_ball';
 const IDENTITY_TOPIC = 'fitness.identity.detected';
-const TICK_MS = 50;
-// A swing that lands just after the round-over card appears is the end of the
-// last round, not the start of the next.
-const OVER_GUARD_MS = 1000;
 // How long "Missed!" shows after a streak breaks.
 const MISS_FLASH_MS = 900;
 const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
