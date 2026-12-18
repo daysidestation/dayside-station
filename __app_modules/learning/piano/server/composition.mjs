@@ -99,7 +99,7 @@ export async function createPianoModule({configService, userService, rootLogger,
     logger: rootLogger.child({ module: 'piano-learn-segments' }),
   });
   const pianoPolishReward = new PianoPolishReward({ pieceLog: pianoPieceLog, learnSegments: pianoLearnSegments, logger: rootLogger.child({ module: 'piano-polish-reward' }) });
-  const pianoConfigProjection = new PianoConfigProjection({ configService });
+  const pianoConfigProjection = new PianoConfigProjection({ configService, logger: rootLogger.child({ module: 'piano-config' }) });
   const pianoLearnCoachService = new PianoLearnCoachService({
     datastore: pianoStudioDatastore,
     receiptStore: new YamlPianoLearnCoachStore({ usersDir: join(configService.getDataDir(), 'users') }),
