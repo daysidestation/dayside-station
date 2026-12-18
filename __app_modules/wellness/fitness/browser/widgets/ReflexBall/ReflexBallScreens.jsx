@@ -110,7 +110,7 @@ export function PlayScreen({ phase, player, avatarSrc, run, gapShare, windowMs, 
         <div className="reflex-ball__count" data-testid="reflex-ball-count" data-live={playing || undefined}>{streak}</div>
         <p className="reflex-ball__count-label">{playing ? 'in a row' : 'Punch the ball to start'}</p>
         <Bar
-          testId="reflex-ball-gap" label="Next punch" tone={gapShare < 0.3 ? 'late' : 'ok'} share={playing ? gapShare : 1}
+          testId="reflex-ball-gap" label="Next punch" tone={playing && gapShare < 0.3 ? 'late' : 'ok'} share={playing ? gapShare : 1}
           valueText={playing ? seconds(Math.max(0, gapShare) * windowMs) : seconds(windowMs)}
         />
         <Bar

@@ -149,9 +149,10 @@ describe('Reflex Ball', () => {
     expect(posted[0].run.hr.rows[0][1]).toBe(120);
     expect(logged('fitness.reflex_ball.run.ended')[0]).toMatchObject({ playerId: 'player-a', streak: 4, reason: 'fumble', newBest: true, previousBest: 3, verdict: { status: 'counted', judged: false } });
     expect(logged('fitness.reflex_ball.best.beaten')[0]).toMatchObject({ playerId: 'player-a', streak: 4, previous: 3 });
-    // Then back to Ready on its own.
+    // Then back to Ready on its own, the meter full and calm again.
     await wait(4100);
     expect(screenOf()).toBe('ready');
+    expect(screen.getByTestId('reflex-ball-gap').getAttribute('data-tone')).toBe('ok');
   });
 
   it('a run the server holds back as unverified is never shown as a new best', async () => {
