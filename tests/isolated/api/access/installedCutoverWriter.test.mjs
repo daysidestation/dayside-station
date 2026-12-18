@@ -36,9 +36,13 @@ it('uses the installed build and evidence, requires a live factor implementation
     const releaseBuild = 'd'.repeat(64);
     evidence.rehearsals['release-inventory'] = { sourceDigest, build: releaseBuild, passed: true, exitCode: 0, sourceCheckExitCode: 0 };
     recordEvidence();
-    let receiptBuild = releaseBuild;
+    const receipt = surfaceId => ({ householdId: 'family', surfaceId, build: releaseBuild, sourceDigest,
+      kind: 'installed', previewWrites: 0, positive: { action: 'read own record', status: 200 },
+      denied: { action: 'read foreign record', status: 403 }, foreignEffects: 0 });
+    evidence.installedReceipts = Object.fromEntries(['admin', 'auto-household', 'finance-household', 'media-playback', ...personalSurfaces]
+      .map(id => [id, receipt(id)]));
+    recordEvidence();
     const writer = createInstalledBrowserCutover({ configService, dataService, scopedAuth, clock, releaseBuild,
-      readVerifiedSurfaceReceipt: key => ({ ...key, build: receiptBuild, kind: 'installed', previewWrites: 0 }),
       sourceIdentity: () => ({ source: 'baked-build-metadata', commit: 'b'.repeat(40), metadataSha256: sourceDigest }),
       checkCoverage: () => ({ ok: true }),
       factorReady: input => input.householdId === 'family' && input.sourceDigest === sourceDigest
@@ -76,10 +80,11 @@ it('uses the installed build and evidence, requires a live factor implementation
     expect((await writer.preview(auto)).blockers).toContainEqual({ code: 'observation_incomplete' });
     observed = true;
     expect((await writer.preview(auto)).ready).toBe(true);
-    await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }, async () => { receiptBuild = sourceDigest; }))
+    await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }, async () => { evidence.installedReceipts['auto-household'].build = sourceDigest; recordEvidence(); }))
       .rejects.toMatchObject({ code: 'stale_revision' });
     expect((await writer.preview(auto)).blockers).toContainEqual({ code: 'rehearsal_required', id: 'installed-surface' });
-    receiptBuild = releaseBuild;
+    evidence.installedReceipts['auto-household'].build = releaseBuild;
+    recordEvidence();
     await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }, async () => { enrolled = false; }))
       .rejects.toMatchObject({ code: 'cutover_not_ready' });
     enrolled = true;

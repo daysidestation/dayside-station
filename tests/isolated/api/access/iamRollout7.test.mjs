@@ -135,6 +135,17 @@ it('requires both inventory exits for the exact installed build before per-group
   const preview = () => cutover.preview({ householdId, surfaceId: 'admin' });
   evidence.rehearsals['installed-surface'] = { ...release, householdId, surfaceId: 'admin', kind: 'installed', previewWrites: 0 };
   expect((await preview()).blockers).toContainEqual({ code: 'rehearsal_required', id: 'installed-surface' });
+  const installedBlocker = { code: 'rehearsal_required', id: 'installed-surface' };
+  const receipt = { ...release, householdId, surfaceId: 'admin', kind: 'installed', previewWrites: 0, foreignEffects: 0,
+    positive: { action: 'open household admin', status: 200 }, denied: { action: 'open foreign admin', status: 403 } };
+  evidence.installedReceipts = { admin: receipt };
+  expect((await preview()).blockers).not.toContainEqual(installedBlocker);
+  for (const invalid of [{ kind: 'synthetic' }, { householdId: 'east' }, { surfaceId: 'finance-household' },
+    { build: sourceDigest }, { sourceDigest: releaseBuild }, { previewWrites: 1 }, { foreignEffects: null },
+    { foreignEffects: 1 }, { positive: null }, { denied: { action: 'foreign admin', status: 200 } }]) {
+    evidence.installedReceipts.admin = { ...receipt, ...invalid };
+    expect((await preview()).blockers).toContainEqual(installedBlocker);
+  }
   const blocker = { code: 'rehearsal_required', id: 'release-inventory' };
   expect((await preview()).blockers).not.toContainEqual(blocker);
   for (const invalid of [{ exitCode: 2 }, { sourceCheckExitCode: 1 }, { build: sourceDigest }, { sourceDigest: releaseBuild }]) {

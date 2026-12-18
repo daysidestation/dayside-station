@@ -122,10 +122,18 @@ For a pending policy, bind verified caller and owner evidence at the real dispat
 
 ### Installed surface rehearsal evidence
 
-Activation requires a verified prior receipt for the selected household, surface,
-image build and baked source digest. The receipt must record zero preview writes.
-The operator reports `rehearsal_required` for `installed-surface` until a trusted
-reader can supply that receipt. No installed producer currently verifies the
-allowed action, denied action and zero foreign effects for each selection.
-Read-only previews remain available while activation is blocked. The disposable
-rehearsal reports `kind: synthetic`; its scenario results cannot authorize a rollout.
+After exercising the actual installation, the operator records the receipt in the
+selected household's `auth/access-acceptance` record under `installedReceipts`,
+keyed by surface ID. Preserve the other acceptance fields. Record the observed
+`build`, baked `sourceDigest`, `householdId`, `surfaceId`, and `kind: installed`.
+Measure `previewWrites` across the read-only preview. Record the successful
+authorized action in `positive` and the attempted unauthorized action in
+`denied`, each with an `action` description and numeric HTTP `status`. Verify the
+response and resulting state for each action. Measure and record `foreignEffects`
+across the probes using before/after state for the other household. Both counts
+must be zero. Omit the receipt if any measurement or outcome is unverified.
+
+Readiness trusts the operator's protected acceptance record. Preview only reads
+it and reports `rehearsal_required` for `installed-surface` until it matches.
+The disposable rehearsal reports `kind: synthetic`; never copy its results into
+an installed receipt.

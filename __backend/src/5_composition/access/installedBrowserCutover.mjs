@@ -11,6 +11,10 @@ const choices = { 'lan-authority': ['scoped'], 'local-operator-proof': ['loopbac
 const path = 'auth/access-acceptance';
 const reject = (code, details) => Object.assign(new ApplicationError('Household access cutover unavailable', { code }), { details });
 
+function observedAction(probe) {
+  return typeof probe?.action === 'string' && probe.action.trim().length > 0 && Number.isInteger(probe.status);
+}
+
 function evidenceFor(dataService, householdId) {
   const entry = dataService.household.readStrictEntry(path, householdId);
   if (!entry.found) return {};
@@ -24,7 +28,7 @@ function evidenceFor(dataService, householdId) {
 
 export function createInstalledBrowserCutover({ dataService, configService, scopedAuth, inventory, releaseBuild, checkCoverage, sourceIdentity,
   clock = Date.now, householdActive = () => true, credentialReady = () => false, runtimeHostMapped,
-  readVerifiedSurfaceReceipt = () => null, factorReady = () => false, surfaceReady = () => true, recordAccessEvent }) {
+  factorReady = () => false, surfaceReady = () => true, recordAccessEvent }) {
   const multiHousehold = configService.getAllHouseholdIds().length > 1;
   const sensitive = { decisions: [...decisions, 'second-factor'], choices: { ...choices, 'second-factor': ['required', 'password-only'] } };
   const surfaces = {
@@ -53,9 +57,10 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     const rehearsals = { ...evidence.rehearsals };
     delete rehearsals['installed-surface'];
     const expected = { build: releaseBuild, sourceDigest, householdId, surfaceId };
-    // Only a verifier of persisted positive and denied probes and zero foreign effects may supply this receipt.
-    const receipt = readVerifiedSurfaceReceipt(expected);
-    if (matchesInstalledEvidence(expected, receipt)) {
+    const receipt = evidence.installedReceipts?.[surfaceId];
+    if (matchesInstalledEvidence(expected, receipt) && receipt.foreignEffects === 0
+        && observedAction(receipt.positive) && receipt.positive.status >= 200 && receipt.positive.status < 300
+        && observedAction(receipt.denied) && [401, 403, 404].includes(receipt.denied.status)) {
       rehearsals['installed-surface'] = { passed: true, sourceDigest };
     }
     const release = rehearsals['release-inventory'];
