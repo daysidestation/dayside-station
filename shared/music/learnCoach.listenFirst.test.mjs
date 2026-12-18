@@ -60,6 +60,14 @@ describe('wantsListenFirst', () => {
     expect(wantsListenFirst([], null)).toBe(false);
   });
 
+  it('never auto-listens a check or a mastery take as a drill or a one-hand step', () => {
+    expect(wantsListenFirst([], task('right', { assist: 'none', key: 'c' }), null, null, '2026-12-17')).toBe(false);
+    expect(wantsListenFirst([], task('together', { depth: 1, assist: 'none', key: 'c' }), null, null, '2026-12-17')).toBe(false);
+    expect(wantsListenFirst([], task('left', { mastery: true, key: 'm' }), null, null, '2026-12-17')).toBe(false);
+    // The same steps without the marker are listened to on their first take.
+    expect(wantsListenFirst([], task('right', { key: 'r' }), null, null, '2026-12-17')).toBe(true);
+  });
+
   it('a take with no response median (no notes timed) is passed over for the newest one that has one', () => {
     expect(wantsListenFirst([take('together', 900), take('together', null)], task('together'))).toBe(false);
     expect(wantsListenFirst([take('together', 1500), take('together', null)], task('together'))).toBe(true);

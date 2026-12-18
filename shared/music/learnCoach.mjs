@@ -834,6 +834,8 @@ export function wantsListenFirst(evidence, task, segment = null, state = null, d
   if (!task || !(LISTEN_FIRST_SKILLS.has(task.skill) || ONE_HAND_STEPS.has(task.skill)) || task.track === 'gold' || task.review || task.rhythm) return false;
   if (segment?.certification?.[task.track === 'gold' ? 'gold' : 'silver']) return false;
   // A DRILL, and a one-hand step, are listened to on the first take of the sitting (2026-12-17): the bars are heard before they are played.
+  // Never a check or a mastery take on this path: a certificate take is played unheard unless the joined-hands rule below says so.
+  if (((task.depth ?? 0) > 0 || ONE_HAND_STEPS.has(task.skill)) && (task.assist === 'none' || task.mastery)) return false;
   const firstToday = !(Array.isArray(evidence) ? evidence : []).some((item) => task.key && item?.task?.key === task.key && !item.chosen && (!dayKey || item.dayKey === dayKey));
   if ((task.depth ?? 0) > 0 || ONE_HAND_STEPS.has(task.skill)) return firstToday;
   const joined = (Array.isArray(evidence) ? evidence : []).filter((item) => item?.task?.passageId === task.passageId
@@ -1207,10 +1209,15 @@ export function heavierHand(result, measure = null) {
   if (first[1] === 0 && second[1] === 0) return null;
   return second[1] > first[1] ? second[0] : first[0];
 }
-/** An event of the per-note log that was not played right: a wrong key struck, or not fully hit. */
-const badNote = (note) => (Array.isArray(note.wrong) ? note.wrong.length > 0 : Boolean(note.wrong)) || note.waitMs === null || note.waitMs === undefined;
-const redBars = (result) => new Set(Object.entries(result?.spans ?? {})
-  .filter(([id, span]) => missesOf(span?.diagnostics) > 0 && Number.isInteger(Number(id.replace(/^measure:/, ''))))
+/**
+ * An event of the per-note log the learner reached and did not play right: a wrong key struck there, or the note revealed.
+ * A note never reached (no hit, nothing wrong) is not a bad note: two unfinished takes do not share their unplayed tail.
+ */
+const badNote = (note) => (Array.isArray(note.wrong) ? note.wrong.length > 0 : Boolean(note.wrong)) || note.revealed === true;
+/** Coach evidence keeps only these rows of a take's note log (the attempt record keeps it whole); `[]` is a log with no spot. */
+const evidenceNotes = (notes) => (Array.isArray(notes) ? notes.filter((note) => note && badNote(note)) : undefined);
+const redBars = (result, { pitchOnly = false } = {}) => new Set(Object.entries(result?.spans ?? {})
+  .filter(([id, span]) => (pitchOnly ? span?.diagnostics?.wrong_notes ?? 0 : missesOf(span?.diagnostics)) > 0 && Number.isInteger(Number(id.replace(/^measure:/, ''))))
   .map(([id]) => Number(id.replace(/^measure:/, ''))));
 
 /** A pause this long at one note reveals it (ExerciseRun); it doubles over consecutive assisted takes of a step, then is off. */
@@ -1241,7 +1248,7 @@ export function assistedTwiceAt(evidence, task, dayKey) {
 
 /**
  * SAME SPOT TWICE (2026-12-17): two takes that failed at the same place. With the per-note log on both takes, the first
- * event wrong or missing in both (its hand is the one that carried it). Evidence saved before the log has none, so it
+ * event wrong or revealed in both (its hand is the one that carried it); a note neither take reached is no spot. Evidence saved before the log has none, so it
  * falls back to the bars: an identical, non-empty set of red bars in both, its lowest bar, the heavier hand. Never throws.
  * `prev` and `entry` are coach evidence entries; null when the spot is not the same.
  */
@@ -1257,8 +1264,10 @@ export function repeatedSpot(prev, entry) {
     const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result, hit.measure) ?? entry.task?.parts?.[0] ?? 'rh';
     return { eventId: String(hit.eventId), measure: hit.measure, part, midis: Array.isArray(hit.expected) ? [...hit.expected] : [] };
   }
-  const a = redBars(prev.result);
-  const b = redBars(entry.result);
+  // A timed take's missing notes are the beat lost, not a spot: its bars are read on wrong keys alone.
+  const pitchOnly = entry.task?.mode === 'cued';
+  const a = redBars(prev.result, { pitchOnly });
+  const b = redBars(entry.result, { pitchOnly });
   if (!a.size || a.size !== b.size || [...a].some((bar) => !b.has(bar))) return null;
   // Every bar of the take red is the passage failing, not a spot in it: the existing recovery handles that.
   const range = entry.task?.range;
@@ -1466,34 +1475,45 @@ const without = (map, id) => { if (!map?.[id]) return map; const { [id]: _gone, 
 /** Every pending win withdrawn: at most one is ever offered, and starting anything else ends it. */
 const noWins = (exits) => Object.fromEntries(Object.entries(exits ?? {}).map(([id, entry]) => [id, entry.win ? { ...entry, win: null } : entry]));
 
+/** Today's spot drills of this step (`reason` one of the two spot reasons) at that bar. */
+const spotDrillsAt = (evidence, task, dayKey, measure, reason = null) => evidence.filter((item) => !item.chosen && item.dayKey === dayKey
+  && (reason ? item.task.reason === reason : isSpotReason(item.task.reason)) && item.task.parent?.key === task.key && item.task.range?.start === measure);
+
 /**
  * The spot this miss repeats, or null: `{ spot, drilled }`. The take before is the visit's previous take, or, back from a
- * spot drill of this step today, the step's last miss before it. `drilled`: this step already gave a spot drill today, so
- * a third failure there is the exit, not another drill. Not for a drill of a spot itself, a rhythm take or a review.
+ * spot drill of this step today, the step's last miss before it. `drilled`: this step already drilled THAT bar today, so
+ * a third failure there is the exit, not another drill; a take that got past the drilled bar clean and repeats a miss
+ * elsewhere is progress, and drills the new spot. Not for a drill of a spot itself, a rhythm take or a review.
+ * A timed take whose notes went missing steps to "Without the beat" first (R1, `noBeat`): same-spot is for pitch faults.
  */
-function sameSpotAt(state, task, visit, entry, dayKey) {
+function sameSpotAt(plan, state, task, visit, entry, result, dayKey) {
   if (!dayKey || task.rhythm || task.review || spotLineage(task) || entry.shifted) return null;
+  if (task.mode === 'cued' && noBeat(plan, task, result, { evidence: state.evidence, dayKey })) return null;
   const today = state.evidence.filter((item) => !item.chosen && item.dayKey === dayKey && item.task.passageId === task.passageId);
-  const drilled = today.some((item) => isSpotReason(item.task.reason) && item.task.parent?.key === task.key);
+  const anyDrill = today.some((item) => isSpotReason(item.task.reason) && item.task.parent?.key === task.key);
   const prev = visit.length >= 2 ? visit.at(-2)
-    : drilled ? today.filter((item) => item.task.key === task.key && item !== entry).at(-1) : null;
+    : anyDrill ? today.filter((item) => item.task.key === task.key && item !== entry && !item.assisted).at(-1) : null;
   if (!prev || prev.passedCredits.includes(task.key)) return null;
   const spot = repeatedSpot(prev, entry);
-  return spot ? { spot, drilled } : null;
+  return spot ? { spot, drilled: spotDrillsAt(today, task, dayKey, spot.measure).length > 0 } : null;
 }
 
 /**
  * THE EXIT (2026-12-04): applied at once, so a child who walks away is not returned to the wall. A rhythm step (or a drill
  * of one) is passed over as *Skip rhythm* does; anything else is set aside as *Come back later* does. A drill that only
  * taps the rhythm of a timed step is that timed step's, so it sets aside. Nothing earned is touched. Then one win take is
- * offered: the same bars and hands as the take just missed, free, lit keys on, no parent. A review's exit is *Skip check*
+ * offered, free, lit keys on, no parent: the latest earned bronze unit (`latestBronzeUnit`), else the bars just missed. A review's exit is *Skip check*
  * (`review-skip`) instead: nothing is set aside, and only the review and its drills are no longer resumed.
  */
-function takeExit(plan, next, task, dayKey, winRange = null) {
+function takeExit(plan, next, task, dayKey) {
   const unit = task.passageId;
   let root = task;
   while (root.parent) root = root.parent;
-  // The win is on `winRange` ({ passageId, range, parts }) when given: a unit the learner already knows. It is offered under the exited unit's entry.
+  // Every exit's win (spec, End on a win) is the most recently earned bronze unit of the piece, its check's bars and hands,
+  // offered under the exited unit's entry; with none earned, the bars just missed.
+  const known = latestBronzeUnit(plan, next);
+  const check = known?.tasks?.find((item) => item.assist === 'none' && item.unitKind);
+  const winRange = check ? { passageId: known.id, range: check.range, parts: check.parts } : null;
   const win = makeCoachTask(plan, { passageId: winRange?.passageId ?? unit, skill: 'win', reason: 'win', label: 'One more, just for fun', parts: winRange?.parts ?? task.parts,
     range: winRange?.range ?? task.range, mode: 'free', criteria: { ...plan.criteria }, depth: 0 });
   const review = reviewRoot(task);
@@ -1577,7 +1597,8 @@ export function sittingMinutes(evidence, dayKey, now) {
   return takes.length && Number.isFinite(stamp) ? Math.max(0, (stamp - tookAt(takes[0])) / 60000) : 0;
 }
 
-const blowupsIn = (takes) => takes.filter((item) => !item.assisted && !item.shifted && Number.isFinite(item.result?.criteria?.cleanliness) && item.result.criteria.cleanliness < BLOWUP_CLEANLINESS).length;
+// A take capped on the cue judged no note: its zeros are the speed, not a blow-up.
+const blowupsIn = (takes) => takes.filter((item) => !item.assisted && !item.shifted && item.result?.cueCapped !== true && Number.isFinite(item.result?.criteria?.cleanliness) && item.result.criteria.cleanliness < BLOWUP_CLEANLINESS).length;
 
 export function applyCoachEvent(state, event, options) {
   const before = stateFor(options.plan, state);
@@ -1664,14 +1685,27 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   const assisted = result.assisted === true;
   const entry = { id: event.id, task, at: now, dayKey, eligible: assisted ? [] : eligible, passedCredits: assisted ? [] : passedCredits,
     assisted,
-    result: { criteria: result.criteria, diagnostics: result.diagnostics, spans: result.spans, parts: result.parts, notes: result.notes } };
+    // The note log keeps only its wrong or revealed rows here (the attempt record keeps it whole): the coach reads no other.
+    result: { criteria: result.criteria, diagnostics: result.diagnostics, spans: result.spans, parts: result.parts, notes: evidenceNotes(result.notes),
+      ...(result.cueCapped === true ? { cueCapped: true } : {}) } };
   // An ASSISTED take (a note was revealed) earns nothing and is not a miss: the evidence is kept (it paces the fade and finds the
   // spot), nothing else moves. Two assists at one note send the child to that bar's drill.
   if (assisted) {
     const evidence = [...current.evidence, entry].slice(-128);
     const keyAccidentals = countKeyAccidentals(current.keyAccidentals, result.notes, plan.keyFifths);
     const spot = spotLineage(task) || task.rhythm || task.review ? null : assistedTwiceAt(evidence, task, dayKey);
-    return { ...current, revision: current.revision + 1, evidence, keyAccidentals, [slot]: spot ? sameSpotDrill(plan, task, spot, 'revealed-twice') : task };
+    const next = { ...current, revision: current.revision + 1, evidence, keyAccidentals, [slot]: spot ? sameSpotDrill(plan, task, spot, 'revealed-twice') : task };
+    // The same note revealed twice again after its drill today: the drill did not carry it. Each further drill there is a
+    // fall (FALL_BUDGET), so the step and its drill cannot alternate for the rest of the sitting.
+    if (spot && dayKey && spotDrillsAt(evidence, task, dayKey, spot.measure, 'revealed-twice').length) {
+      const unit = task.passageId;
+      const prior = current.falls?.[unit]?.dayKey === dayKey ? current.falls[unit].counts : {};
+      const count = (prior[task.key] ?? 0) + 1;
+      entry.fell = true;
+      next.falls = { ...current.falls, [unit]: { dayKey, counts: { ...prior, [task.key]: count } } };
+      if (count >= FALL_BUDGET) { next[slot] = task; takeExit(plan, next, task, dayKey); }
+    }
+    return next;
   }
   let checkCounted = false;
   const next = { ...current, revision: current.revision + 1, evidence: [...current.evidence, entry].slice(-128),
@@ -1717,6 +1751,7 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // Cleared only by getting somewhere: a climb, or a step this pass has just made ready. A pass that changes neither
   // (a step already earned, one pass of two) leaves the count running.
   if (heard && ((task.parent && successful) || (!task.parent && !missed && ready(next, task) && !ready(current, task)))) next.listened = without(current.listened, unit);
+  let sameSpot = null;
   if (task.parent && successful) next[slot] = backChain(plan, task) ?? task.parent;
   // Listened to and still missing: the misses are counted in saved state (a visit ends with the day or another step).
   else if (heard && missed && !checkCounted) {
@@ -1724,10 +1759,9 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
     next.listened = { ...current.listened, [unit]: { ...heard, misses } };
     if (misses >= LISTENED_MISSES) takeExit(plan, next, task, dayKey);
   // THE SAME SPOT TWICE: a take that fails where the one before it failed changes the approach, never repeats (no fall charged).
-  } else if (missed && !checkCounted && !entry.assisted && sameSpotAt(next, task, visit, entry, dayKey)) {
-    const { spot, drilled } = sameSpotAt(next, task, visit, entry, dayKey);
-    if (drilled) takeExit(plan, next, task, dayKey);
-    else next[slot] = sameSpotDrill(plan, task, spot, 'same-spot');
+  } else if ((sameSpot = missed && !checkCounted ? sameSpotAt(plan, next, task, visit, entry, result, dayKey) : null)) {
+    if (sameSpot.drilled) takeExit(plan, next, task, dayKey);
+    else next[slot] = sameSpotDrill(plan, task, sameSpot.spot, 'same-spot');
   // A take capped on the cue is one miss enough: its restarts already spent the child's patience (three counts).
   } else if ((result.cueCapped === true && missed)
     || (visit.length >= 2 && visit.slice(-2).every((item) => !item.passedCredits.includes(task.key)))) {
@@ -1759,11 +1793,10 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // A drill is left only by the climb above: `ready` reads its takes across visits, so a miss could end it.
   else if (!task.parent && ready(next, task)) next[slot] = null;
   // END ON A WIN (2026-12-17): a long or rough sitting ends on a unit the learner knows. Only a missed, unassisted take asks.
-  if (missed && !entry.shifted && budgeted && next.exits === current.exits && Number.isFinite(Date.parse(now))) {
+  // A check the allowance counted ("Close enough: that one counts") is a pass here, never the end.
+  if (missed && !checkCounted && !entry.shifted && budgeted && next.exits === current.exits && Number.isFinite(Date.parse(now))) {
     if (sittingMinutes(next.evidence, dayKey, now) >= SITTING_WIN_MINUTES || blowupsIn(sittingTakes(next.evidence, dayKey, now)) >= BLOWUPS_TO_WIN) {
-      const known = latestBronzeUnit(plan, next);
-      const check = known?.tasks.find((item) => item.assist === 'none' && item.unitKind);
-      takeExit(plan, next, task, dayKey, check ? { passageId: known.id, range: check.range, parts: check.parts } : null);
+      takeExit(plan, next, task, dayKey);
     }
   }
   // THE DRILL CAP (2026-12-17): a drill visit that has taken DRILL_TAKE_CAP takes without climbing listens, then exits on further misses.
@@ -1841,6 +1874,8 @@ export function coachFeedback(result, task, { barLabel = defaultBarLabel, bar = 
   if (result?.status === 'completed' && !receivedInput(result)) return {
     title: 'No notes were received', detail: 'Check the piano connection, then try when you’re ready. Your progress is safe.', reason: 'no-input',
   };
+  // An ASSISTED take (a note was shown after a pause) earns nothing and is not a miss: it claims nothing, whatever was played.
+  if (result?.assisted === true) return { title: 'That one had help', detail: 'Try it on your own next.', reason: 'assisted' };
   // A due review that passed (Stage 4): the unit is fresh again. No coin, no ceremony: reviews pay nothing.
   // A review check is judged on the unit's Silver bar when one is given (`bar`), as its refresh is (`freshnessUpdate`): a take the
   // bar counts, under the allowance included, is still sharp; one it does not count is not.

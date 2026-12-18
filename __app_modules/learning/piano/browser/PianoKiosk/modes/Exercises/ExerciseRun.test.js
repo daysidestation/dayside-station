@@ -221,9 +221,11 @@ describe('a spot drill lights the spot\'s note in a one-bar take', () => {
   ];
   const expectationOf = (events) => compileAssessmentExpectation({ source: { kind: 'chart', id: 's' }, events });
   const takeOf = (events) => finalizeAssessmentAttempt(startAssessmentAttempt(createAssessmentAttempt({ expectation: expectationOf(events) }), { time: 0 })).result;
+  // A spot is a note reached and played wrong (a note never reached names none): every row carries a wrong key here.
+  const playedWrong = (result) => ({ ...result, notes: result.notes.map((note) => ({ ...note, wrong: [note.expected[0] + 1] })) });
 
   it('the same note under a different event id', () => {
-    const parent = takeOf(source);
+    const parent = playedWrong(takeOf(source));
     const prior = { task: { parts: ['lh'] }, result: parent };
     const spot = repeatedSpot(prior, { task: { parts: ['lh'] }, result: parent });
     expect(spot).toMatchObject({ measure: 1 });
@@ -243,7 +245,7 @@ describe('a spot drill lights the spot\'s note in a one-bar take', () => {
 
   it('a chord split across both hands in the parent take lights in a one-hand drill', () => {
     const split = [{ spanId: 'measure:2', notes: [{ midi: 67, part: 'rh' }, { midi: 48, part: 'lh' }] }];
-    const parent = takeOf(split);
+    const parent = playedWrong(takeOf(split));
     // The log names no single hand for the split event.
     const row = parent.notes.find((note) => note.measure === 2);
     expect(row.part).toBeNull();

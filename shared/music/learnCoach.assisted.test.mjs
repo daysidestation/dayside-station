@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { applyCoachEvent, assistedFade, assistedTwiceAt, createCoachPlan, REVEAL_AFTER_MS } from './learnCoach.mjs';
+import { applyCoachEvent, assistedFade, assistedTwiceAt, coachFeedback, createCoachPlan, FALL_BUDGET, REVEAL_AFTER_MS } from './learnCoach.mjs';
 
 const DAY = '2026-12-17';
 const plan = createCoachPlan({ scoreId: 'files:s.mxl', fingerprint: 's', certification: OLD_SILVER_POLICY, tempoMap: [{ onsetQuarter: 0, bpm: 80 }],
@@ -83,5 +83,59 @@ describe('two assists at one note', () => {
     state = play(state, step, take({ assisted: true, notes }));
     expect(slot(state)).toMatchObject({ reason: 'revealed-twice', parts: ['lh'] });
     expect(assistedTwiceAt([{ task: step, dayKey: DAY, assisted: true, result: {} }, { task: step, dayKey: DAY, assisted: true }], step, DAY)).toBeNull();
+  });
+});
+
+describe('the step and its revealed-twice drill cannot alternate all sitting (I6)', () => {
+  const passing = () => take({ pass: true });
+  const revealedAt = () => take({ assisted: true, notes: [row('e5', 3, 'lh', { revealed: true })] });
+  const cycle = (state) => {
+    // Two reveals at the note hand out the drill; the drill is played and climbs back to the step.
+    let next = play(play(state, step, revealedAt()), step, revealedAt());
+    expect(slot(next)).toMatchObject({ reason: 'revealed-twice' });
+    const drill = slot(next);
+    next = play(play(next, drill, take({ pass: true })), drill, take({ pass: true }));
+    return next;
+  };
+
+  it('the first drill at the note is free; a second at the same note the same day charges a fall', () => {
+    let state = cycle(undefined);
+    expect(state.falls ?? {}).toEqual({});
+    state = play(state, step, revealedAt());
+    expect(slot(state)).toMatchObject({ reason: 'revealed-twice' });
+    expect(state.falls.tail.counts[step.key]).toBe(1);
+  });
+
+  it('the alternation reaches the exit at the fall budget', () => {
+    let state;
+    let drills = 0;
+    for (let i = 0; i < 40 && !state?.exits?.tail; i += 1) {
+      state = play(state, step, revealedAt());
+      if (slot(state)?.reason === 'revealed-twice') {
+        drills += 1;
+        const drill = slot(state);
+        state = play(play(state, drill, passing()), drill, passing());
+      }
+    }
+    expect(state.exits?.tail).toBeDefined();
+    expect(state.setAside.tail).toBe(DAY);
+    // The first drill is free; each later one is a fall, and the budget's last fall is the exit instead of a drill.
+    expect(drills).toBe(FALL_BUDGET);
+  });
+});
+
+describe('the words for an assisted take (I2)', () => {
+  const check = plan.tasks.find((task) => task.passageId === 'tail' && task.assist === 'none' && task.unitKind);
+  const clean = take({ pass: true, assisted: true, notes: [row('e1', 0, 'rh', { revealed: true })] });
+  it('a clean assisted check claims nothing: never Silver', () => {
+    const words = coachFeedback(clean, check);
+    expect(words).toMatchObject({ reason: 'assisted', title: 'That one had help', detail: 'Try it on your own next.' });
+    expect(JSON.stringify(words)).not.toMatch(/Silver|Bronze|on your own\./);
+  });
+  it('a clean assisted practice step is not "Nice work!"', () => {
+    expect(coachFeedback(clean, step)).toMatchObject({ reason: 'assisted' });
+  });
+  it('an assisted miss says the same: it is not a miss either', () => {
+    expect(coachFeedback(take({ assisted: true }), step)).toMatchObject({ reason: 'assisted' });
   });
 });

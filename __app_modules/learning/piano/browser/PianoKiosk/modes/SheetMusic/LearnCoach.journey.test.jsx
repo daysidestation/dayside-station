@@ -346,7 +346,7 @@ describe('real Learn journey',()=>{
   }catch(error){fs.writeFileSync(path.join(ARTIFACTS,'failure.json'),JSON.stringify({errors,attempts:[...f.attempts.values()],text:await page.locator('body').innerText(),logs:await page.evaluate(()=>window.__logs)},null,2));await page.screenshot({path:path.join(ARTIFACTS,'failure.png'),fullPage:true});throw error;}finally{await page.close();}
  },90000);
  // R1: a timed take that misses on notes steps back to free play of the same bars, then returns to the timed step.
- it('a timed take lost the same way twice goes to the spot drill, not back to "Without the beat"',async()=>{
+ it('steps a lost timed take back to "Without the beat", and two clean takes return to the timed step',async()=>{
   const{page,f,errors}=await open();try{
    await openGold(page,'100%');
    // Three of the eight positions are played, on the beat: the rest are missing notes (completeness well under 0.6).
@@ -370,13 +370,30 @@ describe('real Learn journey',()=>{
    expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.trouble-spots.hold').length)).toBe(0);
    await key();await armed(page);
    await playPartial();await expect.poll(takes,{timeout:20000}).toBe(2);await cardArmed();
-   // The same red notes twice is a same-spot drill instead of the beat-free step (2026-12-17, ruling 5: change the approach, never repeat the take).
-   // The beat-free step-down for a miss that does not repeat is covered by learnCoach.regression.test.mjs.
-   await page.getByRole('button',{name:'Practice bar 1',exact:true}).waitFor({timeout:15000});
+   // (b) The way on is the no-beat step, in a child's words. On a timed take "Without the beat" keeps precedence over
+   // the same-spot drill (ruling 2026-12-17): missing notes after the beat was lost are the beat, not a spot.
+   await page.getByRole('button',{name:'Play it without the beat',exact:true}).waitFor({timeout:15000});
    await page.screenshot({path:path.join(ARTIFACTS,'no-beat-offer.png')});
    await key();await armed(page);
-   await page.locator('.piano-learn-lab__heading strong').filter({hasText:'This spot, slowly'}).waitFor({timeout:15000});
-   expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.coach.step').map(l=>l.data.skill))).not.toContain('no-beat');
+   // (a) The drill is the step named "Without the beat": free play, no count-in.
+   await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Without the beat'}).waitFor({timeout:15000});
+   // A drill is heard before its first take of the sitting (listen first, wider): end that Listen.
+   await endListen(page);await armed(page);
+   const countIns=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-countdown-started').length);
+   // (c) Two clean free takes return to the timed step it came from.
+   const runs=await count('piano.exercise-runtime-installed');
+   await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(3);
+   // A pass goes straight on to the next take of the step (no card to dismiss). The finished run keeps its
+   // data-armed through the pass hold, so wait for the next run's attempt to be armed on screen: a take
+   // played into the gap loses its first notes and never ends.
+   await expect.poll(()=>count('piano.exercise-runtime-installed'),{timeout:20000}).toBeGreaterThan(runs);
+   await armedAttempt(page);
+   await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(4);
+   await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Play at score tempo'}).waitFor({timeout:20000});
+   // No count-in ran during the no-beat takes (free play, no clock).
+   expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-countdown-started').length)).toBe(countIns);
+   const logs=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.coach.step').map(l=>l.data.skill));
+   expect(logs).toContain('no-beat');
    expect(errors).toEqual([]);
   }catch(error){fs.writeFileSync(path.join(ARTIFACTS,'failure.json'),JSON.stringify({errors,text:await page.locator('body').innerText(),logs:await page.evaluate(()=>window.__logs)},null,2));await page.screenshot({path:path.join(ARTIFACTS,'failure.png'),fullPage:true});throw error;}finally{await page.close();}
  },150000);

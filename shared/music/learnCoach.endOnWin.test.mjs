@@ -84,6 +84,29 @@ describe('end on a win', () => {
     expect(state.exits).toBeUndefined();
   });
 
+  it('a check the allowance counted after minute 10 is a pass, never the exit', () => {
+    const allowing = createCoachPlan({ scoreId: 'files:al.mxl', fingerprint: 'al', tempoMap: [{ onsetQuarter: 0, bpm: 90 }],
+      segments: [{ id: 'p1', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }] });
+    const check = allowing.tasks.find((t) => t.assist === 'none' && t.unitKind);
+    const go = (state, res, minute) => applyCoachEvent(state, { id: `al${n += 1}`, type: 'outcome', task: check, result: res }, { plan: allowing, now: at(minute), dayKey: DAY });
+    let state = go(go(go(undefined, result(0.5), 0), result(0.5), 1), result(0.5), 2);
+    state = { ...state, setAside: undefined, exits: undefined, listened: undefined, falls: undefined };
+    state = go(state, result(0.96), 11);
+    expect(state.silverBar.p1).toMatchObject({ allowed: 1 });
+    expect(state.exits?.p1).toBeUndefined();
+    expect(state.setAside?.p1).toBeUndefined();
+  });
+
+  it('takes capped on the cue are not blow-ups', () => {
+    let state = bronzeOn(undefined, 'a', 0);
+    const cued = plan.tasks.find((t) => t.passageId === 'b' && t.mode === 'cued' && !t.rhythm);
+    const capped = { ...result(0), criteria: { completeness: 0, cleanliness: 0, placement: 0 }, cueCapped: true,
+      diagnostics: { expected_notes: 16, matched_notes: 0, wrong_notes: 0, missed_notes: 16 } };
+    state = play(play(state, cued, capped, 1), cued, capped, 2);
+    expect(state.exits).toBeUndefined();
+    expect(state.evidence.at(-1).result.cueCapped).toBe(true);
+  });
+
   it('a gap of 15 minutes starts a new sitting', () => {
     let state = play(undefined, stepOf('b'), rough, 0);
     expect(sittingMinutes(state.evidence, DAY, at(5))).toBe(5);
