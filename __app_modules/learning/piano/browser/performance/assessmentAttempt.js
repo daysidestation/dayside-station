@@ -253,8 +253,42 @@ export function createAssessmentAttempt(config = {}) {
     grading: config.grading || {}, policy,
     status: 'prepared', startedAt: null, originQuarter: 0, leadInMs: 0, clock: config.clock ?? null,
     cursor: skipEmpty(expectation.events, 0), hits: {}, wrong: [], ignored: [], misses: [], lapsed: [], responses: [], closedSpans: [], musicalInput: false,
+    revealed: {},
     heldWrongLatched: false,
   };
+}
+
+/** The learner was shown this note (the coach lit it after a long wait). Otherwise a no-op. */
+export function markRevealed(attempt, eventId) {
+  if (!attempt || eventId == null) return attempt;
+  return { ...attempt, revealed: { ...(attempt.revealed || {}), [eventId]: true } };
+}
+
+// One compact row per expectation event: what was asked, what was wrongly played there, how long
+// the learner took from the previous onset to completing this one, and whether the note was shown.
+function noteLog(attempt) {
+  const rows = [];
+  let previousDone = Number.isFinite(attempt.startedAt) ? attempt.startedAt : null;
+  for (const event of attempt.expectation.events) {
+    if (!event.notes.length) continue;
+    const hitTimes = event.notes.map((note) => attempt.hits[note.id]?.time);
+    const done = hitTimes.every((time) => Number.isFinite(time)) ? Math.max(...hitTimes) : null;
+    const waitMs = done != null && previousDone != null ? Math.max(0, done - previousDone) : null;
+    if (done != null) previousDone = done;
+    const measure = /^measure:(\d+)$/.exec(String(event.spanId ?? ''));
+    const parts = new Set(event.notes.map((note) => note.part));
+    const only = parts.size === 1 ? [...parts][0] : null;
+    rows.push({
+      eventId: String(event.id),
+      measure: measure ? Number(measure[1]) : null,
+      part: only === 'rh' || only === 'lh' ? only : null,
+      expected: event.notes.map((note) => note.midi).sort((a, b) => a - b),
+      wrong: attempt.wrong.filter((wrong) => wrong.eventId === event.id && Number.isFinite(wrong.midi)).map((wrong) => wrong.midi),
+      waitMs,
+      revealed: attempt.revealed?.[event.id] === true,
+    });
+  }
+  return rows;
 }
 
 export function startAssessmentAttempt(attempt, { time, originQuarter = 0, leadInMs = 0, clock = null } = {}) {
@@ -734,6 +768,8 @@ export function finalizeAssessmentAttempt(attempt, { status = 'completed' } = {}
   const responseMedian = median(attempt.responses);
   const result = {
     status: 'completed', score, criteria, parts: partResults, spans,
+    notes: noteLog(attempt),
+    ...(Object.values(attempt.revealed || {}).some(Boolean) ? { assisted: true } : {}),
     diagnostics: { expected_notes: allNotes.length, matched_notes: allNotes.filter((note) => attempt.hits[note.id]).length, wrong_notes: attempt.wrong.length, missed_notes: allNotes.filter((note) => !attempt.hits[note.id]).length, ...(Number.isFinite(responseMedian) ? { response_median_ms: responseMedian } : {}), ...(isFractionPolicy(attempt.policy) ? offbeatDiagnostics(attempt, allNotes) : {}) },
     ...(Number.isFinite(targetBpm) ? { gates: { pace: { passed: pacePassed, actual: actualBpm, target: targetBpm } } } : {}),
     rubric: { id: attempt.requirement?.rubric?.id || 'piano-assessment-v2', version: String(attempt.requirement?.rubric?.version || '2'), weights: rubricWeights, part_weights: weights },

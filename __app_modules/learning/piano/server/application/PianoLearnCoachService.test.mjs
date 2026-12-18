@@ -190,6 +190,15 @@ describe('acknowledged piano coaching', () => {
     expect(result.state.evidence[0].passedCredits).toHaveLength(0);
   });
 
+  it('stores the per-note log and assisted flag from the saved attempt in the evidence', async () => {
+    const f = pianoCoachFixture();const s = new PianoLearnCoachService(f);
+    const notes = [{ eventId: 'e1', measure: 1, part: 'rh', expected: [60], wrong: [61], waitMs: 800, revealed: true }];
+    await s.record('learner4', SCORE, f.outcome('attempt-notes', { result: { notes, assisted: true } }));
+    const entry = (await s.get('learner4', SCORE)).state.evidence[0];
+    expect(entry.result.notes).toEqual(notes);
+    expect(entry.assisted).toBe(true);
+  });
+
   it('requires acknowledged attempt evidence before applying an outcome', async () => {
     const f = pianoCoachFixture();const s = new PianoLearnCoachService(f);const body = f.outcome('attempt-missing');f.attempts.clear();
     await expect(s.record('learner4', SCORE, body)).rejects.toMatchObject({ status: 409 });

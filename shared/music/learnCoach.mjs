@@ -1439,7 +1439,8 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   const passedCredits = [...new Set([...candidates.filter((candidate) => passedFor(result, candidate)).map((candidate) => candidate.key),
     ...(passedFor(result, task) ? [task.key] : [])])];
   const entry = { id: event.id, task, at: now, dayKey, eligible, passedCredits,
-    result: { criteria: result.criteria, diagnostics: result.diagnostics, spans: result.spans, parts: result.parts } };
+    assisted: result.assisted === true,
+    result: { criteria: result.criteria, diagnostics: result.diagnostics, spans: result.spans, parts: result.parts, notes: result.notes } };
   let checkCounted = false;
   const next = { ...current, revision: current.revision + 1, evidence: [...current.evidence, entry].slice(-128),
     achievements: { ...current.achievements }, counts: { ...current.counts }, reviews: { ...current.reviews }, [slot]: task };
