@@ -37,6 +37,20 @@ function normalizeWindows(records) {
   return [...windows.values()].sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
+export function coverageGaps(windows, start, end) {
+  const gaps = [];
+  let cursor = start;
+  for (const window of [...windows].sort((a, b) => a.start - b.start)) {
+    const left = Math.max(start, window.start);
+    const right = Math.min(end, window.end);
+    if (right <= left) continue;
+    if (left > cursor) gaps.push({ start: cursor, end: left });
+    cursor = Math.max(cursor, right);
+  }
+  if (cursor < end) gaps.push({ start: cursor, end });
+  return gaps;
+}
+
 function scopeKey(row) {
   return JSON.stringify([row.householdId ?? null, row.id, row.kind ?? null, row.transport ?? null]);
 }
@@ -60,6 +74,8 @@ export class AccessInventory {
       this.registrationSource.read({ since, until }),
     ]);
     const windows = normalizeWindows(observed.windows);
+    const gaps = coverageGaps(windows, start, end);
+    const missingMs = gaps.reduce((total, gap) => total + gap.end - gap.start, 0);
     const mappedHosts = new Set(Object.keys(registrations.domainMapping ?? {}).map(key => key.toLowerCase()));
     const hosts = new Map();
     const reasons = new Set();
@@ -135,7 +151,7 @@ export class AccessInventory {
       devices: [...devices.values()],
       callers: [...callers.values()],
       unknown,
-      coverage: { since, until, complete: reasons.size === 0, reasons: [...reasons], missingActivities },
+      coverage: { since, until, gaps, missingMs, complete: reasons.size === 0, reasons: [...reasons], missingActivities },
     };
   }
 }

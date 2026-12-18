@@ -40,3 +40,15 @@ it('passes versioned commands to an explicitly selected private operator listene
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('refuses inventory for an empty operator data root', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'empty-inventory-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const createInventory = vi.fn();
+  const status = await main(['inventory', '--since', '2026-11-26T00:00:00Z', '--until', '2026-12-03T00:00:00Z'], {
+    env: { DAYSIDE_DATA_PATH: root, DAYSIDE_LOGSTORE: 'http://logs.example' }, createInventory,
+    output: { write: vi.fn() }, errors: { write: vi.fn() },
+  });
+  expect(status).toBe(1);
+  expect(createInventory).not.toHaveBeenCalled();
+});

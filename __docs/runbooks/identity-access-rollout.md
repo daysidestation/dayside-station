@@ -51,6 +51,15 @@ node scripts/access/check-surface-coverage.mjs --inventory "$PRIVATE/mounted.jso
 node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" > "$PRIVATE/release.json"
 ```
 
+Begin collecting observation windows and timestamped activity receipts while remediation proceeds. Keep receipts for each required activity in the private evidence file. For a gap, query an archived VictoriaLogs instance with the same UTC bounds and evidence, then inspect the uncovered intervals in UTC milliseconds.
+
+```sh
+node tools/cli/identity-access.cli.mjs inventory --log-store "$ARCHIVED_LOGSTORE" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" > "$PRIVATE/archive.json"
+jq '.coverage | {gaps, missingMs, missingActivities, reasons}' "$PRIVATE/archive.json"
+```
+
+Reconcile original writer windows against the live store and rerun the release inventory over seven complete days. A single uncovered millisecond blocks promotion. Keep missing activity receipts open until the activity is observed.
+
 Stop promotion unless both the coverage check and release inventory exit zero. Record their actual results in each household’s private acceptance record under `rehearsals.release-inventory`. Use `sourceCheckExitCode` for coverage, `exitCode` for inventory, `build` for the running image digest and `sourceDigest` for the baked source digest from preview. Mark `passed` true only after both succeed on that build. A missing source digest blocks activation.
 
 Repeat the following read-only check even when promotion is blocked. It returns redacted inventory selectors and one preview per household and surface. Missing observations count as opaque. Exit 2 means at least one gate remains closed. Set `DAYSIDE_DATA_PATH` to the absolute path of the quiescent rehearsal data tree. The check compares content and filesystem metadata before and after each preview. The `previewWrites` count measures changed entries, including directory changes. It cannot detect external effects. An unreadable snapshot or symlink produces a null count and blocks readiness.
