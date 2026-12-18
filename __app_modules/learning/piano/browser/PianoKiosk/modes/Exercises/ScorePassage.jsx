@@ -96,6 +96,39 @@ export function passageCursorBounds({ noteBounds = [], staffBoxes = [], activeSt
 }
 
 /**
+ * Learn's yellow cursor around the engraved noteheads of one onset: an SVG rect
+ * inserted behind the ink, in the SVG's own coordinates (so it scales with the
+ * score), sized by passageCursorBounds. Returns the rect (the caller removes it)
+ * or null when the notes have no engraved ink yet. Shared with guided Perform
+ * (ScorePlayer), which draws the same cursor over the whole piece.
+ */
+export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs = [], windowOpen = null } = {}) {
+  const svg = notes.find((note) => note.el?.ownerSVGElement)?.el?.ownerSVGElement;
+  const matrix = svg?.getScreenCTM?.();
+  if (!matrix) return null;
+  const inverse = matrix.inverse();
+  const point = svg.createSVGPoint();
+  const noteBounds = notes.flatMap(({ el }) => {
+    const bounds = el?.getBoundingClientRect?.();
+    if (!bounds?.width || !bounds?.height) return [];
+    point.x = bounds.left; point.y = bounds.top;
+    const start = point.matrixTransform(inverse);
+    point.x = bounds.right; point.y = bounds.bottom;
+    const end = point.matrixTransform(inverse);
+    return [{ left: start.x, right: end.x, top: start.y, bottom: end.y }];
+  });
+  const cursor = passageCursorBounds({ noteBounds, staffBoxes, activeStaffs, onsetStaffs: [...new Set(notes.map((note) => note.staff ?? 0))] });
+  if (!cursor) return null;
+  const rectangle = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  rectangle.setAttribute('class', `piano-score-passage__cursor${windowOpen === true ? ' is-window-open' : windowOpen === false ? ' is-window-closed' : ''}`);
+  Object.entries(cursor).forEach(([name, value]) => rectangle.setAttribute(name, value));
+  rectangle.setAttribute('rx', 4);
+  rectangle.setAttribute('aria-hidden', 'true');
+  svg.insertBefore(rectangle, svg.firstChild);
+  return rectangle;
+}
+
+/**
  * ScorePassage — a few bars of REAL sheet music standing at the gate.
  *
  * The third material kind. `keys` synthesizes its ask and `exercise` reads one
@@ -559,39 +592,11 @@ export default function ScorePassage({
   // raw step indices, keep tied notes and selected measure ranges aligned.
   useLayoutEffect(() => {
     if (!showCursor) return undefined;
-    const notes = currentStep?.notes ?? [];
-    const svg = notes.find((note) => note.el?.ownerSVGElement)?.el?.ownerSVGElement;
-    let rectangle = null;
-    if (svg) {
-      const matrix = svg?.getScreenCTM?.();
-      if (matrix) {
-        const inverse = matrix.inverse();
-        const point = svg.createSVGPoint();
-        const noteBounds = notes.flatMap(({ el }) => {
-          const bounds = el?.getBoundingClientRect?.();
-          if (!bounds?.width || !bounds?.height) return [];
-          point.x = bounds.left; point.y = bounds.top;
-          const start = point.matrixTransform(inverse);
-          point.x = bounds.right; point.y = bounds.bottom;
-          const end = point.matrixTransform(inverse);
-          return [{ left: start.x, right: end.x, top: start.y, bottom: end.y }];
-        });
-        const cursor = passageCursorBounds({
-          noteBounds,
-          staffBoxes: layout?.staffBoxes ?? [],
-          activeStaffs: [...new Set((layout?.steps ?? []).flatMap((step) => (step.notes ?? []).map((note) => note.staff ?? 0)))],
-          onsetStaffs: [...new Set(notes.map((note) => note.staff ?? 0))],
-        });
-        if (cursor) {
-          rectangle = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          rectangle.setAttribute('class', `piano-score-passage__cursor${windowOpen === true ? ' is-window-open' : windowOpen === false ? ' is-window-closed' : ''}`);
-          Object.entries(cursor).forEach(([name, value]) => rectangle.setAttribute(name, value));
-          rectangle.setAttribute('rx', 4);
-          rectangle.setAttribute('aria-hidden', 'true');
-          svg.insertBefore(rectangle, svg.firstChild);
-        }
-      }
-    }
+    const rectangle = paintPassageCursor(currentStep?.notes ?? [], {
+      staffBoxes: layout?.staffBoxes ?? [],
+      activeStaffs: [...new Set((layout?.steps ?? []).flatMap((step) => (step.notes ?? []).map((note) => note.staff ?? 0)))],
+      windowOpen,
+    });
     return () => rectangle?.remove();
   }, [currentStep, layout?.staffBoxes, layout?.steps, showCursor, windowOpen]);
 

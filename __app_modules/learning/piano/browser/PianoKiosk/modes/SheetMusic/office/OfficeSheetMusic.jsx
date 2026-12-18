@@ -29,7 +29,7 @@ const NO_PIECES = Object.freeze([]);
 /** Where the way out (and every other navigation) is, said once at the end of the picker's footer. */
 const MENU_HINT = 'Hold the lowest and highest keys for the menu';
 /** Where the drill's actions come from, in the order they win when two name one choice. */
-const ACTION_SOURCES = ['coach', 'lab'];
+const ACTION_SOURCES = ['coach', 'lab', 'score'];
 
 /**
  * Sheet Music on the office piano screen, run entirely from the keyboard.
@@ -230,7 +230,7 @@ export default function OfficeSheetMusic({
   const takeHeld = inDrill && Object.values(published).some((entry) => entry.active === false);
   const choices = useMemo(() => {
     const actions = {};
-    for (const id of ['previous', 'next', 'retry', 'later', 'silver', 'known', 'rh', 'lh']) actions[id] = drillAction(id);
+    for (const id of ['previous', 'next', 'retry', 'later', 'silver', 'known', 'rh', 'lh', 'perform']) actions[id] = drillAction(id);
     return menuChoices({ inDrill, paused: takeHeld, actions });
   }, [inDrill, takeHeld, drillAction]);
 

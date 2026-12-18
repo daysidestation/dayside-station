@@ -32,7 +32,7 @@ import { projectLearnPassage } from './learnRoadmap.js';
 import { CustomLearnSession } from './LearnRoadmap.jsx';
 import LearnLab from './LearnLab.jsx';
 import LearnCoach from './LearnCoach.jsx';
-import { useKeyboardOnly } from './office/KeyboardOnlyContext.js';
+import { useKeyboardOnly, useKeyStrip } from './office/KeyboardOnlyContext.js';
 import useLearnCoach from './useLearnCoach.js';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { createCoachPlan } from '../../../../../../../shared/music/learnCoach.mjs';
@@ -47,7 +47,7 @@ import { railModel, letterOf } from './passageRail.js';
 import usePieceGemOffer from './usePieceGemOffer.js';
 import LearnLaunchpad from './LearnLaunchpad.jsx';
 import { buildRungLaunch, creditEligibleRung, learnLaunchpadProjection } from './learnLaunch.js';
-import ScorePassage from '../Exercises/ScorePassage.jsx';
+import ScorePassage, { paintPassageCursor } from '../Exercises/ScorePassage.jsx';
 import { learnUserLayer, resolveLearnPlan } from './resolveLearnPlan.js';
 import { buildEngravedMeasureRects, measureAtPosition, passageNumberPlacements, passageNumberHeadroom, PASSAGE_NUMBER_HALO } from './focusRangeGeometry.js';
 import { completeBarSelection, moveBarEdge, validBarRange } from './learnBarSelection.js';
@@ -178,6 +178,9 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  *            hand is simply muted (one hands model — wave-3 A: no play-along
  *            highlighting, no "your part").
  *  Perform — no awareness; config-defined pedals, a tap, a swipe or the pager turn the page.
+ *            A learner set to `perform: guided` (learnerAssist.js) gets Learn's cursor
+ *            instead: the keyboard lights the next key(s) and the cursor waits for
+ *            them, through the whole piece, with nothing graded or recorded.
  *
  * Chrome lives in a pinned bottom {@link ScoreTransportBar}; the top bar shows the
  * breadcrumb (score title). Per-notehead light-up is drawn by {@link NoteHighlightLayer}
@@ -352,6 +355,16 @@ export default function ScorePlayer({ score: scoreMeta }) {
   const [transpose, setTranspose] = useState(0); // Listen key transpose (semitones)
   // The keyboard-only office screen always opens the coached path.
   const roadmapLearn = mode === 'learn' && (Boolean(keyOnly) || config?.sheetmusic?.learn?.roadmap !== false);
+  // Guided Perform (`sheetmusic.learners.<id>.perform: guided`, learnerAssist.js): a
+  // learner who follows the keys rather than the notes plays the whole piece on
+  // Learn's wait-for-correct cursor, with the next key(s) lit and nothing graded.
+  // Everyone else's Perform is the plain music stand.
+  const { currentUser: performerId } = usePianoUser();
+  const performAssist = useMemo(
+    () => resolveLearnerAssist(config?.sheetmusic?.learners, performerId ?? 'guest').perform,
+    [config?.sheetmusic?.learners, performerId],
+  );
+  const performGuided = mode === 'perform' && performAssist === 'guided';
   const autoSize = roadmapLearn && !keyOnly && !manualSize && viewScale === 1;
   const fitForScore = autoSize && shortScoreFit && shortScoreFit.musicXml === scoreMeta.musicXml && shortScoreFit.transpose === transpose
     ? shortScoreFit : null;
@@ -503,6 +516,9 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // cursor range, never who performs the music; machine demonstration belongs
   // exclusively to Listen.
   const learnGate = mode === 'learn' && !roadmapLearn;
+  // The cursor that waits for the right key(s): Learn's gate, and guided Perform on
+  // the same matcher (it only grades and records in Learn).
+  const followGate = learnGate || performGuided;
   // The audio plane's one predicate: who actually sends notes to the piano. Every
   // flush/panic guard reads THIS, never a literal mode check (wave-3 §0).
   const sendsAudio = mode === 'listen';
@@ -564,7 +580,8 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // with — but the View-sheet toggle still overrides. kbTick forces a read of the
   // override ref after a toggle.
   const AUTO_KB = { learn: true, polish: true, perform: false, listen: false };
-  const autoKb = AUTO_KB[mode] ?? true;
+  // Guided Perform is played off the lit keys: its keyboard is the point.
+  const autoKb = performGuided || (AUTO_KB[mode] ?? true);
   const keyboardVisible = kbOverrideRef.current[mode] ?? autoKb;
   void kbTick; // keyboardVisible re-reads the override ref whenever kbTick bumps
 
@@ -1155,8 +1172,37 @@ export default function ScorePlayer({ score: scoreMeta }) {
     const previous = learnRuntimeRef.current;
     if (previous?.getSnapshot().status === 'running') previous.abort();
     previous?.dispose();
-    if (!learnGate || !learnNotes.length || !activePartIds.length) {
+    if (!followGate || !learnNotes.length || !activePartIds.length) {
       learnRuntimeRef.current = null;
+      return;
+    }
+    if (performGuided) {
+      // Guided Perform: the whole piece on the same matcher, and nothing else. No
+      // onTerminal, so no cycle, no attempt evidence and no pass or miss is ever
+      // written; the runtime only says which key comes next. A fresh lap starts at
+      // the top, so the cursor goes there with it.
+      const expectation = compileScoreExpectation({
+        notes: learnNotes,
+        source: { id: ['sheet-perform-guided', scoreMeta.id, fingerprint.contentSha256, activePartIds.join('+')].join(':'), revision: fingerprint.contentSha256 },
+        tempoMap,
+        activeParts: activePartIds,
+      });
+      const runtime = createAssessmentRuntime({
+        attempt: createAssessmentAttempt({
+          expectation,
+          matcher: 'cursor',
+          mode: 'free',
+          purpose: 'practice',
+          // The projection hook observes on Learn's clock: one monotonic domain.
+          clock: 'score-learn',
+        }),
+        now: () => performance.now(),
+        tickMs: 0,
+      });
+      learnRuntimeRef.current = runtime;
+      runtime.start({ time: performance.now(), clock: 'score-learn' });
+      setStep(0);
+      setStruck(() => new Set());
       return;
     }
     const measureRange = focus && loopOn
@@ -1231,7 +1277,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     });
     learnRuntimeRef.current = runtime;
     runtime.start({ time: performance.now(), clock: 'score-learn' });
-  }, [activePartIds, activeParts, fingerprint, focus, grandStaff, learnClick, learnGate, learnNotes, logger, loopOn, recordAssessmentAttempt, recordCycle, scoreMeta.id, tempoMap]);
+  }, [activePartIds, activeParts, fingerprint, focus, followGate, grandStaff, learnClick, learnNotes, logger, loopOn, performGuided, recordAssessmentAttempt, recordCycle, scoreMeta.id, tempoMap]);
   beginLearnLapRef.current = beginLearnLap;
 
   useEffect(() => {
@@ -1287,21 +1333,42 @@ export default function ScorePlayer({ score: scoreMeta }) {
     }
   }, [logger]);
 
+  // Guided Perform's side of the same matcher. A landed key lights its notehead as
+  // in Learn (and closes the end card, once a new pass has begun); a wrong key does
+  // nothing at all: no red, no ink, no reveal, no count. The end shows the card.
+  const onGuidedHit = useCallback((note) => {
+    setLearnDone(false);
+    setStruck((prev) => { const n = new Set(prev); n.add(note); return n; });
+    flashMatch(stepsRef.current?.[stepRef.current]?.notes?.find((n) => n.midi === note)?.el);
+  }, [flashMatch]);
+  const onGuidedComplete = useCallback(() => {
+    // Only the matcher reaching the end is the end. The projection also calls this
+    // when it finds nothing playable ahead of the cursor, which is what a score
+    // looks like while its hands are still being worked out on open.
+    if (learnRuntimeRef.current?.getSnapshot().status !== 'completed') return;
+    // Plain play history: the piece was played through. Not an attempt or a grade.
+    logger.info('score.perform.complete', { guided: true });
+    beginLearnLapRef.current?.(); // the next pass waits at the top
+    setLearnDone(true);
+    showTopRef.current();
+  }, [logger]);
+
   useLearnAssessmentProjection({
     // Every Learn configuration is driven by player input. A null range is the
-    // whole score; a focused loop wraps inside its authored bounds.
-    enabled: learnGate,
+    // whole score; a focused loop wraps inside its authored bounds. Guided
+    // Perform runs the whole score on it, linear, with its own quiet callbacks.
+    enabled: followGate,
     runtimeRef: learnRuntimeRef,
     steps,
     activeParts,
     step,
     subscribe,
     onStep: onFollowStep,
-    onHit: onFollowHit,
-    onWrong: onFollowWrong,
-    onComplete: onFollowComplete,
+    onHit: performGuided ? onGuidedHit : onFollowHit,
+    onWrong: performGuided ? undefined : onFollowWrong,
+    onComplete: performGuided ? onGuidedComplete : onFollowComplete,
     onWrap: onFollowWrap,
-    range, // wrap advancement within the practice range (null → linear)
+    range: performGuided ? null : range, // wrap advancement within the practice range (null → linear)
   });
 
   // Flush follow-timing stats when leaving Learn (and on unmount if still in it).
@@ -1844,10 +1911,15 @@ export default function ScorePlayer({ score: scoreMeta }) {
       setStep(home);
       if (home === 0) showTopRef.current();
     }
+    // Guided Perform plays the piece from the top (its lap starts there too).
+    if (id === 'perform' && performAssist === 'guided') {
+      setStep(0);
+      showTopRef.current();
+    }
     setMode(id); // keyboard visibility follows the new mode automatically (M2)
     logMode({ mode: id });
     tapIntent('mode');
-  }, [mode, flushPlaybackNow, flushFollowNow, transport, silenceScheduled, silence, sendsAudio, logMode, countIn, clearInks, tapIntent]);
+  }, [mode, flushPlaybackNow, flushFollowNow, transport, silenceScheduled, silence, sendsAudio, logMode, countIn, clearInks, tapIntent, performAssist]);
 
   // Listen tempo: clamp to a sane playable range (0.25×–2×). Timeline rescales via
   // the playTimeline memo; the transport reads the new timings on its next tick.
@@ -2271,11 +2343,15 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // bouncing-ball expected notes (an auto demo, fine to show). Learn → NOTHING
   // until a wrong attempt reveals it (reading-first; see revealKeys). Perform →
   // no keyboard (hidden entirely).
+  // Guided Perform → always the keys still owed at the cursor: every key of a
+  // chord until it is played (Learn's lit keys with nothing held back).
   const targetNotes = mode === 'polish'
     ? expectedMidisAtStep(steps[step], activeParts)
     : mode === 'learn' && revealKeys
       ? expectedMidisAtStep(steps[step], activeParts)
-      : null;
+      : performGuided
+        ? new Set([...expectedMidisAtStep(steps[step], activeParts)].filter((midi) => !struck.has(midi)))
+        : null;
 
   // Lit (green "hit") noteheads. Learn/Listen fill `struck` as notes are struck /
   // sounded (unchanged). Polish has no note_on transport events, so nothing
@@ -2290,6 +2366,9 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // the measure-grade wash (Polish) and the range tint / ticks / drag handles
   // (Learn), so it's computed whenever any of them could draw.
   const showGrades = mode === 'polish';
+  // The score's Learn overlays (staff dim, fingerings, cursor, pending/struck noteheads)
+  // draw in every mode but plain Perform, which is a bare music stand.
+  const scoreOverlays = mode !== 'perform' || performGuided;
   // Learn-only (wave-3 F): Polish lost the loop in the state matrix (Task 9), so a
   // range tint there would advertise a control Polish does not have.
   const showFocusLayer = mode === 'learn';
@@ -2297,6 +2376,20 @@ export default function ScorePlayer({ score: scoreMeta }) {
     () => ((showGrades || showFocusLayer) ? events.map((e) => ({ x: e.x, top: e.top, bottom: e.bottom })) : []),
     [showGrades, showFocusLayer, events],
   );
+
+  // Guided Perform wears Learn's own cursor: the yellow box around the current note
+  // or chord that Learn's drill draws (paintPassageCursor), not the score view's
+  // thin "you are here" band, so a child can find it from the bench. Redrawn on
+  // every step and every engrave; drawn behind the ink inside the SVG.
+  useLayoutEffect(() => {
+    if (!performGuided || !layoutFresh) return undefined;
+    const notes = (steps[step]?.notes || []).filter((note) => activeParts[note.staff]);
+    const rectangle = paintPassageCursor(notes, {
+      staffBoxes: layout.staffBoxes || [],
+      activeStaffs: parts.filter((part) => activeParts[part.staff]).map((part) => part.staff),
+    });
+    return () => rectangle?.remove();
+  }, [performGuided, layoutFresh, steps, step, activeParts, parts, layout.staffBoxes]);
 
   // Which system is the cursor on? The cursor box spans the whole grand staff, so
   // its vertical midpoint lands inside one system's band. Same rule pushInk uses —
@@ -2549,12 +2642,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // screen. A page turned by hand stays until the cursor next moves. Skipped
   // while the reported layout is stale (mid re-engrave).
   const cursorMeasure = current ? (layout.steps?.[step]?.measure ?? null) : null;
-  const followAhead = running || learnGate;
+  const followAhead = running || followGate;
   const followMeasure = paging.followMeasure;
   useEffect(() => {
-    if (mode === 'perform' || roadmapLearn || cursorMeasure == null || !layoutFresh) return;
+    if ((mode === 'perform' && !performGuided) || roadmapLearn || cursorMeasure == null || !layoutFresh) return;
     followMeasure(cursorMeasure, { ahead: followAhead });
-  }, [step, mode, roadmapLearn, cursorMeasure, layoutFresh, followAhead, followMeasure, paging.viewport]);
+  }, [step, mode, performGuided, roadmapLearn, cursorMeasure, layoutFresh, followAhead, followMeasure, paging.viewport]);
   const { systemCount } = paging;
   const inkBounds = useMemo(() => {
     if (!autoSize || layout.musicXml !== scoreMeta.musicXml || systemCount !== 1 || !paging.ink.length) return null;
@@ -2691,6 +2784,14 @@ export default function ScorePlayer({ score: scoreMeta }) {
     openLearnPassage(railTargetId);
   }, [keyOnlyReady, selectedPassageId, railTargetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The office screen's menu (no touch) offers guided Perform to a learner set to it,
+  // and the way back to practice from it. Nobody else sees the choice.
+  useKeyStrip('score', performAssist === 'guided' && keyOnly ? {
+    perform: mode === 'perform'
+      ? { label: 'Back to practice', onSelect: () => { keyOnlyOpened.current = false; onMode('learn'); } }
+      : { label: 'Play it all through', onSelect: () => onMode('perform') },
+  } : {});
+
   if (roadmapLearn && selectedPassage) return <div className="piano-score-player piano-score-player--learn-launchpad">
     <LearnCoach score={learnScore} title={meta.title} plan={coachPlan} segment={selectedPassage} coach={coach} measures={layout.measures} skipping={learnPlan.skipping} assist={learnerAssist} polish={polishAwards}
       player={learnPlayer}
@@ -2732,7 +2833,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     <div className="piano-score-player">
       {/* The office screen never shows the score view: it engraves under this cover (the passages come from
           the engraving) and opens the coach's next step the moment it can. */}
-      {keyOnly && <div className="piano-score-player__keyboard-cover" role="status">
+      {keyOnly && mode === 'learn' && <div className="piano-score-player__keyboard-cover" role="status">
         <strong>{meta.title}</strong>
         <span>{keyOnlyReady && !railTargetId ? 'This piece has no passages to practise yet.' : 'Opening your next step…'}</span>
       </div>}
@@ -2745,7 +2846,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           <img className="piano-score-splash__img" src={scoreMeta.splashImage} alt="" decoding="async" />
         </div>
       )}
-      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
+      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-cursor-step={performGuided ? step : undefined} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
         {/* A failed renderer hides its engraving host. Recover into a fresh, measurable host. */}
         <MusicXmlRenderer
           key={fitForScore?.failed ? 'recovery' : 'score'}
@@ -2762,7 +2863,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           onFailed={fitForScore?.scale > 1 ? onShortScoreFailed : undefined}
           holdExtraction={running}
         >
-          {mode !== 'perform' && layoutFresh && (
+          {scoreOverlays && layoutFresh && (
             /* container is the ELEMENT, not a ref: React commits layout effects
                bottom-up, so an ancestor's ref is not yet attached when a child's
                effect first runs. On the very first render this IS null —
@@ -2779,14 +2880,14 @@ export default function ScorePlayer({ score: scoreMeta }) {
           )}
           {/* Fingerings from the Learn file (never the score). Mounted before the
               cursor and the marks so those paint above the numbers. */}
-          {mode !== 'perform' && layoutFresh && scoreMeta.learnFile?.fingerings && (
+          {scoreOverlays && layoutFresh && scoreMeta.learnFile?.fingerings && (
             <FingeringLayer
               steps={layout.steps}
               fingerings={scoreMeta.learnFile.fingerings}
               lineSpacing={layout.staffBoxes?.[0]?.lineSpacing}
             />
           )}
-          {mode !== 'perform' && !roadmapLearn && current && layoutFresh && (
+          {scoreOverlays && !performGuided && !roadmapLearn && current && layoutFresh && (
             <div
               ref={cursorRef}
               className={`piano-score-cursor${wrong ? ' is-wrong' : ''}${jump ? ' is-jump' : ''}`}
@@ -2858,13 +2959,13 @@ export default function ScorePlayer({ score: scoreMeta }) {
               scale={scale}
             />
           )}
-          {mode !== 'perform' && !roadmapLearn && layoutFresh && (
+          {scoreOverlays && !roadmapLearn && layoutFresh && (
             <NoteHighlightLayer
               step={steps[step]}
               activeParts={activeParts}
               struck={litNotes}
               accent={NOTE_INK}
-              showPending={mode === 'learn'}
+              showPending={mode === 'learn' || performGuided}
             />
           )}
           {roadmapLearn && layoutFresh && (
@@ -2998,6 +3099,13 @@ export default function ScorePlayer({ score: scoreMeta }) {
 
       {mode === 'learn' && (
         <LearnComplete open={learnDone} onReplay={onLearnReplay} onPolish={onLearnPolish} />
+      )}
+      {/* Guided Perform's end: the same card, with no grade and no next rung. The
+          office screen has no touch, so it names the key instead of a button. */}
+      {performGuided && (
+        <LearnComplete open={learnDone} label="Piece complete" headline="You played the whole piece!" replayLabel="Play again"
+          onReplay={keyOnly ? null : onLearnReplay}
+          note={keyOnly ? 'Play the first key to go again.' : null} />
       )}
     </div>
   );
