@@ -2276,7 +2276,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
       learner: performerId ?? 'guest',
       score: scoreMeta.id,
       hands: performerAssist.hands, // the learner's setting: 'right' opens every score right hand only
-      staves: handsValue === 'rh' ? 'right' : handsValue === 'lh' ? 'left' : 'both', // what is being followed
+      staves: activePartIds, // the staves being followed (a one-hand score keeps a single staff)
       steps: steps.length,
     });
   }, [guidedReady, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
