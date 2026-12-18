@@ -389,7 +389,7 @@ import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuth
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, stationIngress, sharedScreenRead } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { householdResolver } from '#api/middleware/householdResolver.mjs';
@@ -868,6 +868,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   }));
 
+  const networkPolicy = id => dataService.system.read('config/auth')?.network_access?.[id];
+  app.use('/api/v1', sharedScreenRead({ networkPolicy, installationHousehold: configService.getDefaultHouseholdId(),
+    stationOrigin: authConfig?.station_origin, appRoutes: authConfig?.app_routes }));
+
   if (scopedAuthRuntime) {
     const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
     for (const id of ['media.play', 'media.queue', 'media.history', 'media.progress']) {
@@ -931,20 +935,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       appRoutes: authConfig?.app_routes, logger,
     }));
   }
-
-  // 3b. screenIdentityResolver: screens never sign in. A declared screen (devices.yml,
-  //     the Fleet rule `content_control || fleet === true`) sending its fleet device id
-  //     over the house network gets req.screen — never req.user. Only routes that opt in
-  //     via screenOrUserViewerFor accept it. __docs/reference/content/participant-launch.md
-  app.use('/api/v1', screenIdentityResolver({
-    scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
-    isDeclaredScreen: (id, hid) => {
-      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
-      return Boolean(device && (device.content_control || device.fleet === true));
-    },
-    logger: rootLogger.child({ module: 'auth' }),
-    observe: accessObservation?.recordStation,
-  }));
 
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
   app.use('/api/v1', permissionGate({
@@ -5368,6 +5358,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     screensLogger.info?.('screens.housekeeping.skipped', { reason: 'not the prod container', isDocker, enableScheduler });
   }
   v1Routers.screens = createScreensRouter({
+    networkPolicy,
+    installationHousehold: configService.getDefaultHouseholdId(),
     screensQueryService: new ScreensQueryService({
       screensRepository: new FilesystemScreensRepository({
         householdDir: screensHouseholdDir,

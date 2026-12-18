@@ -96,6 +96,7 @@ const browser = { callerKinds: ['account'], surfaces: ['browser'], proof: ['sess
 
 export function createFoundationActionCatalog() {
   const catalog = new ActionCatalog([
+    { id: 'room.layout.read', scope: 'household', callerKinds: ['anonymous'], surfaces: ['room'], proof: ['open'] },
     ...personalActions.map(id => ({ id, scope: 'person', relationship: 'subject', ...browser,
       surfaces: id === 'nutrition.write' ? ['browser', 'service'] : browser.surfaces })),
     ...['camera', 'home', 'screens', 'piano'].flatMap(domain => ['read', 'control'].map(operation => ({

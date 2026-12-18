@@ -6,7 +6,7 @@ import { deviceBinding, authorizeDevice, permitsDevice } from './deviceDispatch.
 import { personalBinding, authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
-import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedSharedRead, admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
@@ -111,6 +111,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
   }
 
   async function authorize(rule, req, res, next, invoke, preview = false) {
+    if (rule?.isRoom && rule.action === 'screens.read' && admittedSharedRead(req)) return invoke();
     if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
     if (rule.boundIntake) return authorizeIntake({ runtime, primary, req, res, next, invoke, preview, rule });

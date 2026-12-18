@@ -89,6 +89,7 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
       return { ...report, coverage: { ...report.coverage, complete: false } };
     },
   };
+  const policyRevision = id => dataService.system?.read?.('config/auth')?.network_access?.[id]?.revision ?? null;
   async function readinessFor(householdId, surfaceId) {
     const evidence = evidenceFor(dataService, householdId);
     const facts = () => scopedFacts(householdId, surfaceId, evidence);
@@ -98,7 +99,7 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
       requiresCredential: checks.requiresCredential, credentialReady: checks.hasCurrentCredential, runtimeHostMapped,
     });
     const snapshot = await read(householdId, surfaceId);
-    return { ...snapshot, acceptanceSnapshot: JSON.stringify(evidence) };
+    return { ...snapshot, networkPolicyRevision: policyRevision(householdId), acceptanceSnapshot: JSON.stringify(evidence) };
   }
 
   return new AccessCutover({ store: new YamlAccessCutoverStore({ dataService }), clock, surfaces, recordAccessEvent,
@@ -106,7 +107,7 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     confirmSnapshot(report, snapshot) {
       const { householdId, surfaceId } = report;
       const evidence = evidenceFor(dataService, householdId);
-      if (JSON.stringify(evidence) !== snapshot.acceptanceSnapshot) throw reject('stale_revision');
+      if (policyRevision(householdId) !== snapshot.networkPolicyRevision || JSON.stringify(evidence) !== snapshot.acceptanceSnapshot) throw reject('stale_revision');
       const current = scopedFacts(householdId, surfaceId, evidence);
       if (!current.ownerReady || !current.runtimeReady || !current.surfaceCoverage?.ok || current.conflicts.length) throw reject('cutover_not_ready');
       if (runtimeHostMapped && snapshot.observedHosts.some(host => !runtimeHostMapped(host))) {

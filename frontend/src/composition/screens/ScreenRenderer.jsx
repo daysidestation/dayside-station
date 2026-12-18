@@ -550,6 +550,11 @@ export function ScreenRenderer({ screenId: propScreenId }) {
     );
   }
 
+  if (config.networkView) return (
+    <RoomContext.Provider value={config}>
+      <div style={themeStyle}><ScreenProvider config={config.layout}><PanelRenderer /></ScreenProvider></div>
+    </RoomContext.Provider>
+  );
   return (
     <RoomContext.Provider value={config.room ?? null}>
     <ScreenDataProvider sources={config.data}>

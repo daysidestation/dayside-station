@@ -193,7 +193,7 @@ Then wait for `healthy` as in step 5. When a stable release exists, the human ca
 
 ## Room displays
 
-After first boot, edit `network_access` in `data/system/config/auth.yml` for each verified household ID. Fresh installations start with empty lists. For example, to share only the office layout at `/office` with direct clients on two approved networks, adapt these example addresses and the household ID.
+After first boot, edit `network_access` in `data/system/config/auth.yml` for each verified household ID. Fresh installations start with empty lists. For example, to share only the office layout at `/screen/office` with direct clients on two approved networks, adapt these example addresses and the household ID.
 
 ```yaml
 network_access:

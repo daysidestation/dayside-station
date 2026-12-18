@@ -7,7 +7,7 @@ export function useRoomApp(appId) {
   const room = useContext(RoomContext);
   const [decision, setDecision] = useState(null);
   useEffect(() => {
-    if (!room) return;
+    if (!room || room.networkView) return;
     const controller = new AbortController();
     const path = 'api/v1/screens/' + encodeURIComponent(room.stationId) + '/apps/' + encodeURIComponent(appId);
     const update = allowed => {
@@ -18,6 +18,7 @@ export function useRoomApp(appId) {
     () => update(false));
     return () => controller.abort();
   }, [room, appId]);
+  if (room?.networkView) return false;
   if (!room) return true;
   return decision?.room === room && decision.appId === appId ? decision.allowed : null;
 }
