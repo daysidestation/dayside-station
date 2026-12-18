@@ -81,6 +81,7 @@ config.app-local.yml
 !/tools/scripts/git-hooks/
 !/tools/scripts/git-hooks/lib/*.sh
 !tools/scripts/migrate-supervision-policy.mjs
+!tools/scripts/migrate-fitness-reflex-ball-policy.mjs
 !tools/scripts/media-gate-runner.mjs
 !tools/scripts/install-assets.mjs
 !tools/scripts/public-tree-allowlist.yml

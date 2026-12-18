@@ -2104,7 +2104,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         const eligible=result.items?.some(item=>item.decision==='granted' && item.period.startsAt<=now && (item.period.endsAt==null || item.period.endsAt>now) && (item.validUntil==null || item.validUntil>now));
         const budget=await pianoGameBudgetService.balance({learnerId:context.learnerId});return {allowed:eligible===true && (budget.enabled===false || budget.secondsLeft>0)};
       }
-      if(declaration.owner==='fitness-module' && ['fitness.skyline-glider','fitness.skyline-invaders'].includes(declaration.baselineCapability)){
+      if(declaration.owner==='fitness-module' && ['fitness.skyline-glider','fitness.skyline-invaders','fitness.reflex-ball'].includes(declaration.baselineCapability)){
         const now=Date.now(),result=await stateGatesModule.container.getCurrentEntitlements(householdId,{capabilityId:declaration.baselineCapability,subjectKind:'learner',subjectId:context.learnerId});
         return {allowed:result.items?.some(item=>item.decision==='granted' && item.period.startsAt<=now && (item.period.endsAt==null || item.period.endsAt>now) && (item.validUntil==null || item.validUntil>now))===true};
       }

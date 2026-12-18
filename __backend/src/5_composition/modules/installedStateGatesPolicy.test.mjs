@@ -15,6 +15,11 @@ describe('installed State Gates policy', () => {
     expect(INSTALLED_STATE_GATES_POLICY.entitlements['fitness.skyline-invaders']).toEqual({ gate: 'school.day-complete', failure_posture: 'fail_closed' });
   });
 
+  it('gates Reflex Ball on the same fail-closed school-day decision (revision bumped so it activates)', () => {
+    expect(INSTALLED_STATE_GATES_POLICY.policy_revision).toBeGreaterThanOrEqual(14);
+    expect(INSTALLED_STATE_GATES_POLICY.entitlements['fitness.reflex-ball']).toEqual({ gate: 'school.day-complete', failure_posture: 'fail_closed' });
+  });
+
   it('declares the school.work.complete claim and its gate', () => {
     const p = INSTALLED_STATE_GATES_POLICY;
     expect(p.claim_types['school.work.complete']).toMatchObject({
