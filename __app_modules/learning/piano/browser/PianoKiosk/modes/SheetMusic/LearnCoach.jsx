@@ -343,7 +343,8 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const showInstead = Boolean(keyOnly && !keyOnly.canListen && stuck && stuck.dayKey === coach.dayKey && stuck.key === task.key
     && task.assist !== 'none' && !task.mastery && !task.review);
   // A spot drill the coach wants heard first, on a screen whose piano cannot play it: its keys are lit instead, never nothing.
-  const litForListen = Boolean(keyOnly && !keyOnly.canListen && task?.listenFirst === true && Array.isArray(task.litNotes));
+  // The widened listen-first (drills, one-hand steps) takes the same path; never on a check, a mastery take or a review.
+  const litForListen = Boolean(keyOnly && !keyOnly.canListen && listenFirst && task && task.assist !== 'none' && !task.mastery && !task.review);
   const takeAssist = useMemo(() => (lit || showInstead || litForListen ? { ...assist, keyboardHints: 'always' } : regression ? { ...assist, regression } : assist), [assist, regression, lit, showInstead, litForListen]);
   const piece = coach.projection.piece;
   const loaded = coach.loaded !== false;

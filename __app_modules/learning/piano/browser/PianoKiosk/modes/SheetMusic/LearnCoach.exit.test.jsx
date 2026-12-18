@@ -137,7 +137,8 @@ describe('listen first at a dead end', () => {
     const props = { score: { id: 'score', musicXml: '<score />' }, plan, segment: plan.segments[0], onBack: vi.fn() };
     const { rerender } = render(<LearnCoach {...props} coach={coach} />);
     expect(h.lab.coachingTask.key).toBe(step.key);
-    expect(h.lab.autoListen).toBe(false);
+    expect(h.lab.autoListen).toBe(true);
+    act(() => h.lab.onListen({ auto: true }));
     await take(miss(1));
     rerender(<LearnCoach {...props} coach={{ ...coach, state: { ...base.state, listened: { a: { dayKey, key: step.key, misses: 0 } } } }} />);
     expect(h.lab.autoListen).toBe(true);

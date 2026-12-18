@@ -110,9 +110,9 @@ describe('join drills', () => {
   it('falls back to the generic bar drill when the misses are elsewhere', () => {
     const plan = planOf(2);
     const span = (missed) => ({ diagnostics: { expected_notes: 4, missed_notes: missed, wrong_notes: 0 } });
-    // Spread over both halves (neither carries three quarters of it): the worst bar and the way into it.
+    // Spread over both halves (neither carries three quarters of it): the worst bar alone.
     const result = { ...bad, spans: { 'measure:1': span(3), 'measure:2': span(1), 'measure:6': span(2) } };
-    expect(proj(plan, missTwice(plan, 'join:p1:p2', result)).recommended).toMatchObject({ reason: 'focus-bars', range: { start: 0, end: 1 } });
+    expect(proj(plan, missTwice(plan, 'join:p1:p2', result)).recommended).toMatchObject({ reason: 'focus-bars', range: { start: 1, end: 1 }, leadInBars: 1 });
   });
 });
 

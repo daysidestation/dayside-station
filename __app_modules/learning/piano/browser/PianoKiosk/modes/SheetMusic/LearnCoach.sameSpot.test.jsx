@@ -50,4 +50,21 @@ describe('a same-spot drill heard first', () => {
     expect(h.lab.autoListen).toBe(true);
     expect(h.lab.assist?.keyboardHints).not.toBe('always');
   });
+
+  // A both-hands miss with one hand clearly heavier and no note log: the coach drills that hand, and plays it first.
+  const handMiss = () => ({ assessmentId: `m${n += 1}`, status: 'completed', score: 0.5, verdict: { passed: false },
+    diagnostics: { expected_notes: 16, matched_notes: 10, missed_notes: 6, wrong_notes: 0 }, criteria: { completeness: 1, cleanliness: 0.5, placement: 0.9 },
+    parts: { rh: { diagnostics: { expected_notes: 8, missed_notes: 5, wrong_notes: 0 } }, lh: { diagnostics: { expected_notes: 8, missed_notes: 1, wrong_notes: 0 } } },
+    spans: {}, notes: [] });
+
+  it('keys only, no listening piano: a first-take drill lights the keys instead of doing nothing', async () => {
+    mount(false);
+    await take(handMiss());
+    if (h.lab.onResultContinue) await act(async () => { h.lab.onResultContinue(); });
+    await take(handMiss());
+    if (h.lab.onResultContinue) await act(async () => { h.lab.onResultContinue(); });
+    expect(h.lab.coachingTask).toMatchObject({ depth: 1, parts: ['rh'] });
+    expect(h.lab.autoListen).toBe(true);
+    expect(h.lab.assist.keyboardHints).toBe('always');
+  });
 });

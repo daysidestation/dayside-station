@@ -48,13 +48,13 @@ const focusOf = (spans) => {
 describe('which bar a drill goes to', () => {
   it('drills the run, not the short chord bar', () => {
     const drill = focusOf({ 'measure:9': span(7, 0, 5), 'measure:10': span(12), 'measure:11': span(12), 'measure:12': span(9, 0, 6) });
-    expect(drill).toMatchObject({ passageId: 'next', reason: 'focus-bars', range: { start: 11, end: 12 } });
+    expect(drill).toMatchObject({ passageId: 'next', reason: 'focus-bars', range: { start: 12, end: 12 }, leadInBars: 1 });
   });
 
   it('ties on total fall back to burden, then bar order', () => {
     // Equal totals (4): the shorter bar has the higher burden.
     expect(focusOf({ 'measure:9': span(8, 2, 2), 'measure:10': span(12), 'measure:11': span(12), 'measure:12': span(4, 2, 2) }).range)
-      .toEqual({ start: 11, end: 12 });
+      .toEqual({ start: 12, end: 12 });
     // Equal totals and burden: the lower measure.
     expect(focusOf({ 'measure:9': span(8, 2, 2), 'measure:10': span(12), 'measure:11': span(12), 'measure:12': span(8, 2, 2) }).range)
       .toEqual({ start: 9, end: 9 }); // bar 9 is the passage start: no bar before it

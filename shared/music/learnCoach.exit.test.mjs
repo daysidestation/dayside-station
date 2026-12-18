@@ -341,7 +341,7 @@ describe('every loop ends', () => {
   const reviewOf = (task) => ({ ...task, review: true, reason: 'freshness' });
   const certified = (plan) => bronze(plan);
   const cases = [
-    ['review check, always missed', planOf, (p) => reviewOf(checkOf(p)), {}, 10],
+    ['review check, always missed', planOf, (p) => reviewOf(checkOf(p)), {}, 8],
     ['review check, NNPP', planOf, (p) => reviewOf(checkOf(p)), { pattern: 'NNPP' }, 10],
     ['review score tempo, timing misses', planOf, (p) => reviewOf(masteryOf(p)), { miss: late }, 10],
     ['review score tempo, NNPP', planOf, (p) => reviewOf(masteryOf(p)), { miss: late, pattern: 'NNPP' }, 10],

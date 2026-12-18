@@ -53,9 +53,8 @@ describe('wantsListenFirst', () => {
 
   it('false when the newest median is 900, at depth > 0, and for the one-hand and Gold steps', () => {
     expect(wantsListenFirst([take('together', 2000), take('together', 900)], task('together'))).toBe(false);
-    expect(wantsListenFirst([], task('together', { depth: 1 }))).toBe(false);
-    expect(wantsListenFirst([take('together', 2000)], task('together', { depth: 2 }))).toBe(false);
-    for (const skill of ['right', 'left', 'hands-warm-up']) expect(wantsListenFirst([], task(skill))).toBe(false);
+    expect(wantsListenFirst([take('together', 900, 'tail', { depth: 1, key: 'd' })], task('together', { depth: 1, key: 'd' }), null, null, '2026-12-17')).toBe(true);
+    expect(wantsListenFirst([], task('hands-warm-up'))).toBe(false);
     expect(wantsListenFirst([], task('silver', { track: 'gold', mode: 'cued' }))).toBe(false);
     expect(wantsListenFirst([], task('timed-100', { track: 'gold', mode: 'cued' }))).toBe(false);
     expect(wantsListenFirst([], null)).toBe(false);
@@ -81,8 +80,8 @@ describe('projectCoach: recommended.listenFirst', () => {
   const play = (state, t, result) => applyCoachEvent(state, { id: `l${n += 1}`, type: 'outcome', task: t, result }, { plan, now: '2026-12-02T12:00:00Z', dayKey: '2026-12-02' });
   const view = (state) => projectCoach({ plan, state, dayKey: '2026-12-02' }).recommended;
 
-  it('a hand step is never listened first; the hands joining for the first time is', () => {
-    expect(view(undefined)).toMatchObject({ skill: 'right', listenFirst: false });
+  it('a one-hand step is listened first on its first take; the hands joining for the first time is', () => {
+    expect(view(undefined)).toMatchObject({ skill: 'right', listenFirst: true });
     const hands = play(play(undefined, step('right'), good(500)), step('left'), good(500));
     expect(view(hands)).toMatchObject({ skill: 'together', listenFirst: true });
   });

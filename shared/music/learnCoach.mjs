@@ -97,6 +97,8 @@ const MAX_POLICY_PASSES = 20;
 export const MAX_DRILL_DEPTH = 3;
 /** The same spot missed on this many takes in a row changes the approach (`repeatedSpot`). */
 export const SAME_SPOT_MISSES = 2;
+/** A drill is left within this many takes of one visit that did not climb: the bars are played to the child, then the exit. */
+export const DRILL_TAKE_CAP = 5;
 const wholeIn = (value, fallback) => (Number.isInteger(value) && value >= 1 && value <= MAX_POLICY_PASSES ? value : fallback);
 
 /** YAML-defined certification policy, with every invalid value replaced by its default. */
@@ -251,7 +253,7 @@ export function makeCoachTask(plan, spec) {
     // A spot drill's own fields (never inherited by a drill built from it): the bars of run-up (`leadInBars`, not the cued
     // lead-in LOOP above), the bars heard first, and the events whose keys are lit before the first take.
     ...(isSpotReason(spec.reason) ? { leadInBars: spec.leadInBars ?? 1, listenFirst: spec.listenFirst === true,
-      litNotes: Array.isArray(spec.litNotes) ? spec.litNotes : [] } : {}),
+      litNotes: Array.isArray(spec.litNotes) ? spec.litNotes : [] } : Number.isInteger(spec.leadInBars) && spec.leadInBars > 0 ? { leadInBars: spec.leadInBars } : {}),
     // The From memory step (Stage 6): notation and lit keys hidden, optional (never needed for any certificate).
     ...(spec.hideNotation === true ? { hideNotation: true, optional: true } : {}),
     // A take played at a tempo the child CHOSE: faster than its step asks, or (the rhythm step only, a
@@ -814,13 +816,17 @@ export function reviewsPlayedOn(state, dayKey) {
  */
 export const LISTEN_FIRST_MEDIAN_MS = 1200;
 const LISTEN_FIRST_SKILLS = new Set(['together', 'nearly', 'silver']);
+const ONE_HAND_STEPS = new Set(['right', 'left']);
 export function wantsListenFirst(evidence, task, segment = null, state = null, dayKey = null) {
   // NOTHING SMALLER (2026-12-04): a step the child is stuck on with no smaller one left is listened to, whatever its
   // kind (drills and Gold work too), from saved state. Never a review.
   const stuck = task ? state?.listened?.[task.passageId] : null;
   if (stuck && dayKey && stuck.dayKey === dayKey && stuck.key === task.key && !task.review) return true;
-  if (!task || !LISTEN_FIRST_SKILLS.has(task.skill) || (task.depth ?? 0) !== 0 || task.track === 'gold' || task.review) return false;
+  if (!task || !(LISTEN_FIRST_SKILLS.has(task.skill) || ONE_HAND_STEPS.has(task.skill)) || task.track === 'gold' || task.review || task.rhythm) return false;
   if (segment?.certification?.[task.track === 'gold' ? 'gold' : 'silver']) return false;
+  // A DRILL, and a one-hand step, are listened to on the first take of the sitting (2026-12-17): the bars are heard before they are played.
+  const firstToday = !(Array.isArray(evidence) ? evidence : []).some((item) => task.key && item?.task?.key === task.key && !item.chosen && (!dayKey || item.dayKey === dayKey));
+  if ((task.depth ?? 0) > 0 || ONE_HAND_STEPS.has(task.skill)) return firstToday;
   const joined = (Array.isArray(evidence) ? evidence : []).filter((item) => item?.task?.passageId === task.passageId
     && LISTEN_FIRST_SKILLS.has(item.task.skill) && (item.task.depth ?? 0) === 0);
   if (!joined.length) return true;
@@ -1278,11 +1284,19 @@ export function sameSpotDrill(plan, task, spot, reason = 'same-spot') {
  */
 const unbarred = (plan, task) => (task.unitKind || task.allowance || task.skill === 'nearly' ? { criteria: { ...plan.criteria }, unitKind: undefined, allowance: undefined } : {});
 
+/** Both hands over the same bars and one hand clearly heavier (`HAND_GAP`): that hand alone, else null. */
+function handSplit(task, result) {
+  if (task.parts.length < 2) return null;
+  const burdens = task.parts.map((part) => ({ part, burden: burdenOf(result.parts?.[part]?.diagnostics) })).sort((a, b) => b.burden - a.burden);
+  return burdens[0].burden - burdens[1].burden >= HAND_GAP ? [burdens[0].part] : null;
+}
+
 function smallerStep(plan, task, result) {
   if ((task.depth ?? 0) >= MAX_DRILL_DEPTH) return null;
   let range = { ...task.range };
   let parts = [...task.parts];
   let tempoPercent = task.tempoPercent;
+  let leadInBars = null;
   // A take that never found the cue (`cueCapped`: the count restarted to its cap) judged no note, so its zeros say the
   // speed, not the notes: it slows down like a timing miss instead of retrying the same speed (2026-12-06).
   const timingOnly = task.mode === 'cued' && (result.cueCapped === true || (result.criteria?.completeness >= task.criteria.completeness
@@ -1322,6 +1336,9 @@ function smallerStep(plan, task, result) {
     range = joinDrill.range; parts = joinDrill.parts;
   } else if (timingOnly && tempoPercent > slower[0]) {
     tempoPercent = slower.filter((value) => value < tempoPercent).at(-1) ?? slower[0];
+  } else if (handSplit(task, result)) {
+    // HANDS BEFORE BARS (2026-12-17): the heavier hand over the same bars, even when that hand's own step is earned.
+    parts = handSplit(task, result);
   } else if (range.end > range.start) {
     // An unfinished take has every unreached bar fully missed, so the place it stopped is the first gap.
     const unfinished = task.mode === 'free' && (result.criteria?.completeness ?? 1) < 1;
@@ -1334,9 +1351,8 @@ function smallerStep(plan, task, result) {
       // Ties fall to the higher burden, then the lower bar.
       .sort((a, b) => (unfinished ? 0 : (b.missed + b.wrong) - (a.missed + a.wrong) || b.burden - a.burden) || a.measure - b.measure);
     if (spans.length) {
-      const hard = spans[0].measure;
-      const linked = { start: Math.max(range.start, hard - 1), end: hard };
-      range = sameRange(linked, range) ? { start: hard, end: hard } : linked;
+      // ONE BAR (2026-12-17): the worst bar alone; the bar before it is drawn dimmed as its lead-in (`leadInBars`), never played.
+      range = { start: spans[0].measure, end: spans[0].measure }; leadInBars = 1;
     } else range = { start: range.start, end: range.start + Math.max(1, Math.ceil((range.end - range.start + 1) / 2)) - 1 };
   } else if (parts.length > 1) {
     parts.sort((a, b) => {
@@ -1355,7 +1371,7 @@ function smallerStep(plan, task, result) {
       reason: 'smaller-join', stepDown: half.id, mastery: false, completes: false });
   }
   const reason = joinDrill ? joinDrill.reason : timingOnly && tempoPercent !== task.tempoPercent ? 'slower-beat' : sameRange(range, task.range) ? 'one-hand' : 'focus-bars';
-  return makeCoachTask(plan, { ...task, ...unbarred(plan, task), range, parts, tempoPercent, required: null, assist: null, stallSeconds: null, legacyRequired: null, stepDown: null,
+  return makeCoachTask(plan, { ...task, ...unbarred(plan, task), range, parts, tempoPercent, leadInBars, required: null, assist: null, stallSeconds: null, legacyRequired: null, stepDown: null,
     label: reason === 'slower-beat' ? 'Try a little slower' : reason === 'one-hand' ? 'Practice one hand' : reason === 'seam' ? 'Practice the join' : 'Practice these bars',
     parent: task, depth: (task.depth ?? 0) + 1, reason, mastery: false, completes: false });
 }
@@ -1653,6 +1669,10 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   }
   // A drill is left only by the climb above: `ready` reads its takes across visits, so a miss could end it.
   else if (!task.parent && ready(next, task)) next[slot] = null;
+  // THE DRILL CAP (2026-12-17): a drill visit that has taken DRILL_TAKE_CAP takes without climbing listens, then exits on further misses.
+  if (task.parent && budgeted && !heard && !task.review && visit.length >= DRILL_TAKE_CAP && next[slot]?.key === task.key && !(next.listened?.[unit]?.key === task.key && next.listened[unit].dayKey === dayKey)) {
+    next.listened = { ...next.listened, [unit]: { dayKey, key: task.key, misses: 0 } };
+  }
   return next;
 }
 

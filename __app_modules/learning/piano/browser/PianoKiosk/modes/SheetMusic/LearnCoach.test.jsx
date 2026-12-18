@@ -207,10 +207,10 @@ describe('LearnCoach', () => {
   again();
   expect(h.lab.readyHint).toBeNull();
  });
- it('a hand step never auto-listens', () => {
+ it('a one-hand step auto-listens on its first take', () => {
   render(<LearnCoach {...props} coach={{ profileId: 'learner4', loaded: true, projection: projectCoach({ plan }), state: {}, saveStatus: 'saved', selectTask: vi.fn(), record: vi.fn() }} />);
   expect(h.lab.coachingTask).toMatchObject({ skill: 'right' });
-  expect(h.lab.autoListen).toBe(false);
+  expect(h.lab.autoListen).toBe(true);
  });
  it('tells the coach a step was chosen only when the take begins', () => {
   const coach = { profileId: 'learner4', loaded: true, projection: projectCoach({ plan }), state: {}, saveStatus: 'saved', selectTask: vi.fn(), record: vi.fn() };
@@ -321,11 +321,11 @@ describe('LearnCoach', () => {
   const stalled = { ...passed, verdict: { passed: false }, criteria: { completeness: .9, cleanliness: 1 },
     spans: { 'measure:0': span(0), 'measure:1': span(0), 'measure:2': span(0), 'measure:3': span(2) } };
   await outcome({ ...stalled, assessmentId: 'stall1' }); await outcome({ ...stalled, assessmentId: 'stall2' });
-  fireEvent.click(screen.getByRole('button', { name: 'Practice bars 2–3' }));
-  expect(h.lab.segment.barLabel).toBe('Bars 2–3');
+  fireEvent.click(screen.getByRole('button', { name: 'Practice bar 3' }));
+  expect(h.lab.segment.barLabel).toBe('Bar 3');
   await outcome({ ...passed, assessmentId: 'link1' }); await outcome({ ...passed, assessmentId: 'link2' });
-  expect(h.lab.card.copy.line).toBe('Next: Bars 1–3');
-  expect(h.lab.segment.barLabel).toBe('Bars 1–3');
+  expect(h.lab.card.copy.line).toBe('Next: Bars 2–3');
+  expect(h.lab.segment.barLabel).toBe('Bars 2–3');
  });
  it('words a step down by the half\'s name on the path, or its bars without one', () => {
   expect(recoveryWording({ reason: 'smaller-join', stepDown: 'join:c:d', range: { start: 8, end: 15 } }, { 'join:c:d': 'C–D' })).toEqual({ button: 'Play C–D', sentence: 'play C–D' });
@@ -353,19 +353,19 @@ describe('LearnCoach', () => {
   // The piano's onward line says it as a sentence: "play any key to try a little slower (85%)".
   expect(h.lab.resultContinueLabel).toBe('try a little slower (85%)');
  });
- it('a take that stalls in the last bar practises the way into it, then builds back a bar at a time', async () => {
+ it('a take that stalls in the last bar practises that bar alone, then builds back a bar at a time', async () => {
   render(<LearnCoach {...props} />);
   const span = (missed) => ({ diagnostics: { expected_notes: 2, missed_notes: missed, wrong_notes: 0 } });
   const stalled = { ...passed, verdict: { passed: false }, criteria: { completeness: .9, cleanliness: 1 },
     spans: { 'measure:0': span(0), 'measure:1': span(0), 'measure:2': span(0), 'measure:3': span(2) } };
   await outcome({ ...stalled, assessmentId: 'stall1' }); await outcome({ ...stalled, assessmentId: 'stall2' });
-  fireEvent.click(screen.getByRole('button', { name: 'Practice bars 3–4' }));
-  expect(h.lab.segment.barLabel).toBe('Bars 3–4');
+  fireEvent.click(screen.getByRole('button', { name: 'Practice bar 4' }));
+  expect(h.lab.segment.barLabel).toBe('Bar 4');
   await outcome({ ...passed, assessmentId: 'link1' }); await outcome({ ...passed, assessmentId: 'link2' });
   // The pass card names what follows: the next bar back, not the step the drill came from.
-  expect(h.lab.card.copy.line).toBe('Next: Bars 2–4');
-  expect(h.lab.coachingTask).toMatchObject({ reason: 'back-chain', range: { start: 1, end: 3 } });
-  expect(h.lab.segment.barLabel).toBe('Bars 2–4');
+  expect(h.lab.card.copy.line).toBe('Next: Bars 3–4');
+  expect(h.lab.coachingTask).toMatchObject({ reason: 'back-chain', range: { start: 2, end: 3 } });
+  expect(h.lab.segment.barLabel).toBe('Bars 3–4');
  });
  it('keeps the same step after a shifted entry, names it on the card, and logs the shift', async () => {
   h.log.info.mockClear();

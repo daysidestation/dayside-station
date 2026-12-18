@@ -15,7 +15,7 @@ const good = { status: 'completed', inputContractVersion: 'onsets-v1', criteria:
   diagnostics: { expected_notes: 12, matched_notes: 12, wrong_notes: 0, missed_notes: 0 }, spans: {} };
 const bad = { ...good, criteria: { completeness: 0.9, cleanliness: 0.4, placement: 0.3 },
   diagnostics: { expected_notes: 43, matched_notes: 40, wrong_notes: 20, missed_notes: 3 },
-  parts: { rh: { diagnostics: { expected_notes: 32, missed_notes: 2, wrong_notes: 8 } }, lh: { diagnostics: { expected_notes: 11, missed_notes: 1, wrong_notes: 12 } } },
+  parts: { rh: { diagnostics: { expected_notes: 32, missed_notes: 2, wrong_notes: 8 } }, lh: { diagnostics: { expected_notes: 11, missed_notes: 1, wrong_notes: 4 } } },
   spans: { 'measure:5': span(12), 'measure:6': span(12), 'measure:7': span(12, 0, 2), 'measure:8': span(7, 3, 18) } };
 
 let n = 0;
@@ -27,22 +27,16 @@ const view = (plan, state, dayKey = DAY) => projectCoach({ plan, state, dayKey }
 const check = (plan) => plan.tasks.find((t) => t.skill === 'silver' && t.passageId === 'tail');
 const atCheck = (plan) => ['right', 'left', 'together'].reduce((state, skill) =>
   play(state, plan, plan.tasks.find((t) => t.skill === skill && t.passageId === 'tail'), good), undefined);
-// Two misses on the check, then on the linked bars: the depth-2 bar alone.
-const atDepthTwo = (plan) => {
-  let state = twice(atCheck(plan), plan, check(plan), bad);
-  state = twice(state, plan, state.resume, bad);
-  return state;
-};
 
 describe('a visit to a step', () => {
   it('one miss on return from a drill keeps the step', () => {
     const plan = planOf(); const full = check(plan);
-    let state = atDepthTwo(plan);
+    let state = twice(atCheck(plan), plan, full, bad);
     const alone = state.resume;
-    expect(alone.depth).toBe(2);
+    expect(alone.depth).toBe(1);
     state = twice(state, plan, alone, bad);
     const hand = state.resume;
-    expect(hand.depth).toBe(3);
+    expect(hand.depth).toBe(2);
     state = twice(state, plan, hand, good);
     expect(state.resume.key).toBe(alone.key);
     state = play(state, plan, alone, bad);
@@ -61,7 +55,7 @@ describe('a visit to a step', () => {
   it('two misses in a visit still drill', () => {
     const plan = planOf();
     const state = twice(atCheck(plan), plan, check(plan), bad);
-    expect(state.resume).toMatchObject({ depth: 1, range: { start: 7, end: 8 } });
+    expect(state.resume).toMatchObject({ depth: 1, range: { start: 8, end: 8 }, leadInBars: 1 });
   });
 
   it.each([[['miss', 'pass', 'pass']], [['pass', 'miss', 'pass']]])('two of three in a visit still climbs: %j', (takes) => {
@@ -69,7 +63,7 @@ describe('a visit to a step', () => {
     let state = twice(atCheck(plan), plan, check(plan), bad);
     const linked = state.resume;
     for (const take of takes) state = play(state, plan, linked, take === 'pass' ? good : bad);
-    expect(state.resume).toMatchObject({ reason: 'back-chain', range: { start: 6, end: 8 } });
+    expect(state.resume).toMatchObject({ reason: 'back-chain', range: { start: 7, end: 8 } });
   });
 
   it('a miss never climbs, even with two passes behind it in the same run', () => {

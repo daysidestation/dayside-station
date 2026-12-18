@@ -21,6 +21,9 @@ const stalledAtEnd = { ...good, criteria: { completeness: 0.92, cleanliness: 0.6
   diagnostics: { expected_notes: 43, matched_notes: 40, wrong_notes: 20, missed_notes: 3 },
   parts: { rh: { diagnostics: { expected_notes: 32, missed_notes: 2, wrong_notes: 8 } }, lh: { diagnostics: { expected_notes: 11, missed_notes: 1, wrong_notes: 12 } } },
   spans: { 'measure:5': span(12), 'measure:6': span(12), 'measure:7': span(12, 0, 2), 'measure:8': span(7, 3, 18) } };
+// The same stall with both hands equally to blame: no hand to split to, so the bar is what narrows.
+const evenStall = { ...stalledAtEnd,
+  parts: { rh: { diagnostics: { expected_notes: 32, missed_notes: 1, wrong_notes: 10 } }, lh: { diagnostics: { expected_notes: 11, missed_notes: 0, wrong_notes: 5 } } } };
 // A short drill with the notes found but too many wrong ones.
 const messy = { ...good, criteria: { completeness: 1, cleanliness: 0.4 },
   diagnostics: { expected_notes: 7, matched_notes: 7, wrong_notes: 10, missed_notes: 0 },
@@ -39,22 +42,27 @@ const atCheck = (plan) => ['right', 'left', 'together'].reduce((state, skill) =>
   play(state, plan, plan.tasks.find((t) => t.skill === skill && t.passageId === 'tail'), good), undefined);
 
 describe('a passage that stalls in its last bar', () => {
-  it('practices the way into the hard bar: the bar before it and the bar itself', () => {
+  it('practices the hard bar alone, with the bar before it as its lead-in, when neither hand is clearly worse', () => {
     const plan = planOf();
-    const drill = view(plan, twice(undefined, plan, check(plan), stalledAtEnd)).recommended;
-    expect(drill).toMatchObject({ passageId: 'tail', depth: 1, reason: 'focus-bars', range: { start: 7, end: 8 }, parts: ['rh', 'lh'] });
+    const drill = view(plan, twice(undefined, plan, check(plan), evenStall)).recommended;
+    expect(drill).toMatchObject({ passageId: 'tail', depth: 1, reason: 'focus-bars', range: { start: 8, end: 8 }, parts: ['rh', 'lh'], leadInBars: 1 });
+    expect(drill.leadIn).toBeUndefined();
   });
 
-  it('narrows to the hard bar alone, then to its harder hand, when the linked bars keep missing', () => {
+  it('drills the heavier hand first over the same bars, before any narrowing', () => {
     const plan = planOf();
-    let state = twice(undefined, plan, check(plan), stalledAtEnd);
-    const linked = view(plan, state).recommended;
-    state = twice(state, plan, linked, messy);
+    const drill = view(plan, twice(undefined, plan, check(plan), stalledAtEnd)).recommended;
+    expect(drill).toMatchObject({ passageId: 'tail', depth: 1, reason: 'one-hand', range: { start: 5, end: 8 }, parts: ['lh'] });
+  });
+
+  it('narrows to the hard bar alone, then to its harder hand, when the drill keeps missing', () => {
+    const plan = planOf();
+    let state = twice(undefined, plan, check(plan), evenStall);
     const alone = view(plan, state).recommended;
-    expect(alone).toMatchObject({ depth: 2, range: { start: 8, end: 8 }, parts: ['rh', 'lh'] });
+    expect(alone).toMatchObject({ depth: 1, range: { start: 8, end: 8 }, parts: ['rh', 'lh'] });
     state = twice(state, plan, alone, messy);
     const hand = view(plan, state).recommended;
-    expect(hand).toMatchObject({ depth: 3, reason: 'one-hand', range: { start: 8, end: 8 }, parts: ['lh'] });
+    expect(hand).toMatchObject({ depth: 2, reason: 'one-hand', range: { start: 8, end: 8 }, parts: ['lh'] });
     // The bottom of the ladder repeats itself rather than recursing.
     state = twice(state, plan, hand, messy);
     expect(view(plan, state).recommended.key).toBe(hand.key);
@@ -62,13 +70,16 @@ describe('a passage that stalls in its last bar', () => {
 
   it('builds back toward the start one bar at a time, always ending on the bar it learned', () => {
     const plan = planOf(); const full = check(plan);
-    let state = twice(atCheck(plan), plan, full, stalledAtEnd);
-    const linked = view(plan, state).recommended;
-    state = twice(state, plan, linked, good);
+    let state = twice(atCheck(plan), plan, full, evenStall);
+    const bar = view(plan, state).recommended;
+    expect(bar.range).toEqual({ start: 8, end: 8 });
+    state = twice(state, plan, bar, good);
     const longer = view(plan, state).recommended;
-    expect(longer).toMatchObject({ depth: 1, reason: 'back-chain', range: { start: 6, end: 8 }, parts: ['rh', 'lh'], parent: { key: full.key } });
+    expect(longer).toMatchObject({ depth: 1, reason: 'back-chain', range: { start: 7, end: 8 }, parts: ['rh', 'lh'], parent: { key: full.key } });
     expect(longer.assist).toBeUndefined();
     state = twice(state, plan, longer, good);
+    expect(state.resume).toMatchObject({ reason: 'back-chain', range: { start: 6, end: 8 } });
+    state = twice(state, plan, state.resume, good);
     // The next bar back is the whole passage: the Silver check itself, not a copy of it.
     expect(state.resume.key).toBe(full.key);
     expect(view(plan, state).recommended.key).toBe(full.key);
@@ -76,27 +87,23 @@ describe('a passage that stalls in its last bar', () => {
 
   it('a passed one-hand or one-bar drill returns to the drill it came from before building back', () => {
     const plan = planOf();
-    let state = twice(undefined, plan, check(plan), stalledAtEnd);
-    const linked = view(plan, state).recommended;
-    state = twice(state, plan, linked, messy);
+    let state = twice(undefined, plan, check(plan), evenStall);
     const alone = view(plan, state).recommended;
     state = twice(state, plan, alone, messy);
     const hand = view(plan, state).recommended;
     state = twice(state, plan, hand, good);
     expect(view(plan, state).recommended.key).toBe(alone.key);
     state = twice(state, plan, alone, good);
-    expect(view(plan, state).recommended.key).toBe(linked.key);
-    state = twice(state, plan, linked, good);
-    expect(view(plan, state).recommended).toMatchObject({ reason: 'back-chain', range: { start: 6, end: 8 } });
+    expect(view(plan, state).recommended).toMatchObject({ reason: 'back-chain', range: { start: 7, end: 8 } });
   });
 
   it('a drill in the middle of a passage returns to the passage when passed', () => {
     const plan = planOf(); const full = check(plan);
-    const middle = { ...stalledAtEnd, criteria: { completeness: 1, cleanliness: 0.5 },
+    const middle = { ...evenStall, criteria: { completeness: 1, cleanliness: 0.5 },
       spans: { 'measure:5': span(12), 'measure:6': span(12, 0, 9), 'measure:7': span(12), 'measure:8': span(7) } };
     let state = twice(atCheck(plan), plan, full, middle);
     const drill = view(plan, state).recommended;
-    expect(drill.range).toEqual({ start: 5, end: 6 });
+    expect(drill.range).toEqual({ start: 6, end: 6 });
     state = twice(state, plan, drill, good);
     expect(view(plan, state).recommended.key).toBe(full.key);
   });
@@ -112,7 +119,7 @@ describe('a passage set aside and then chosen again', () => {
     state = select(state, plan, full);
     expect(state.setAside.tail).toBeUndefined();
     state = twice(state, plan, full, stalledAtEnd);
-    expect(view(plan, state).recommended).toMatchObject({ passageId: 'tail', depth: 1, range: { start: 7, end: 8 } });
+    expect(view(plan, state).recommended).toMatchObject({ passageId: 'tail', depth: 1, range: { start: 5, end: 8 }, parts: ['lh'] });
     expect(view(plan, state).canSetAside.tail).toBe(true);
   });
 
