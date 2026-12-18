@@ -238,4 +238,26 @@ describe('a spot drill lights the spot\'s note in a one-bar take', () => {
     expect(lit[0].notes.map((note) => note.midi)).toEqual([48]);
     expect(keyboardHintSets({ notes: lit[0].notes, policy: 'after-wrong', litNotes: drill.litNotes, event: lit[0] }).target).toEqual([48]);
   });
+
+  it('a chord split across both hands in the parent take lights in a one-hand drill', () => {
+    const split = [{ spanId: 'measure:2', notes: [{ midi: 67, part: 'rh' }, { midi: 48, part: 'lh' }] }];
+    const parent = takeOf(split);
+    // The log names no single hand for the split event.
+    const row = parent.notes.find((note) => note.measure === 2);
+    expect(row.part).toBeNull();
+    const result = { ...parent, parts: { rh: { diagnostics: { missed_notes: 0, wrong_notes: 0 } }, lh: { diagnostics: { missed_notes: 3, wrong_notes: 0 } } } };
+    const prior = { task: { parts: ['rh', 'lh'] }, result };
+    const spot = repeatedSpot(prior, { task: { parts: ['rh', 'lh'] }, result });
+    expect(spot).toMatchObject({ measure: 2, part: 'lh', midis: [48, 67] });
+    const plan = createCoachPlan({ scoreId: 's', fingerprint: 'f', segments: [{ id: 'p', inMeasure: 1, outMeasure: 2, playableParts: ['rh', 'lh'] }] });
+    const task = plan.tasks.find((item) => item.parts.length === 2);
+    const drill = sameSpotDrill(plan, task, spot, 'same-spot');
+    expect(drill.parts).toEqual(['lh']);
+    expect(drill.litNotes).toEqual([{ measure: 2, part: 'lh', midis: [48, 67] }]);
+    // The drill's own event holds only the left hand's pitch.
+    const event = expectationOf([{ spanId: 'measure:2', notes: [{ midi: 48, part: 'lh' }] }]).events[0];
+    expect(isLitEvent(event, drill.litNotes)).toBe(true);
+    expect(keyboardHintSets({ notes: event.notes, policy: 'after-wrong', litNotes: drill.litNotes, event }).target).toEqual([48]);
+    expect(isLitEvent({ spanId: 'measure:2', notes: [{ midi: 72, part: 'lh' }] }, drill.litNotes)).toBe(false);
+  });
 });

@@ -329,10 +329,14 @@ export function nextLastWrong(previous, event) {
 export function isLitEvent(event, litNotes) {
   if (!event || !Array.isArray(litNotes) || !litNotes.length) return false;
   const measure = /^measure:(\d+)$/.exec(String(event.spanId ?? ''));
-  const midis = [...new Set((event.notes ?? []).map((note) => note.midi))].sort((a, b) => a - b).join(',');
-  const parts = new Set((event.notes ?? []).map((note) => note.part));
-  return litNotes.some((lit) => measure && Number(measure[1]) === lit.measure && (lit.part == null || (parts.size === 1 && parts.has(lit.part)))
-    && [...(lit.midis ?? [])].sort((a, b) => a - b).join(',') === midis);
+  const notes = event.notes ?? [];
+  const midis = [...new Set(notes.map((note) => note.midi))];
+  if (!measure || !midis.length) return false;
+  // A one-hand drill's event holds only that hand's pitches of the spot's chord: a non-empty subset matches. The hand must
+  // agree only when both the entry and the event's notes name one.
+  const named = notes.every((note) => typeof note.part === 'string');
+  return litNotes.some((lit) => Number(measure[1]) === lit.measure && (lit.part == null || !named || notes.every((note) => note.part === lit.part))
+    && midis.every((midi) => (lit.midis ?? []).includes(midi)));
 }
 
 export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = null, held = [], hitMidis = [], fullHints = false, litNotes = null, event = null }) {
