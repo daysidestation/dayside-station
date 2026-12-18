@@ -328,7 +328,9 @@ export default function ReflexBall({ onClose }) {
     const event = msg.data?.event;
     if (event === 'connected' || event === 'disconnected') {
       setBall(event === 'connected' ? 'connected' : 'asleep');
-      engineRef.current = applyLink(engineRef.current, { event }, now_.config).state;
+      // The drop's time on the bridge's clock, as the punches carry it: the time
+      // the link stays down does not count against the rally.
+      engineRef.current = applyLink(engineRef.current, { event, at: Date.parse(msg.data.at) }, now_.config).state;
       return;
     }
     if (event !== 'punch') return;

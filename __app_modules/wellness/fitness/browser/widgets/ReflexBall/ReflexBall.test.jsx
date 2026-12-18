@@ -36,6 +36,7 @@ vi.mock('../../lib/useGamepadKeys.js', () => ({ useGamepadKeys: () => {} }));
 
 import ReflexBall from './ReflexBall.jsx';
 import { ROUND_2026_12_18_EXPECT, roundFrames } from '../../../shared/fixtures/reflexBallRound20261218.mjs';
+import { rallyFrames } from '../../../shared/fixtures/reflexBallRallyLinkDrop20261218.mjs';
 import { validateRunRecord } from '../../../shared/reflexBall.mjs';
 import { manifest } from './index.jsx';
 
@@ -517,6 +518,32 @@ describe('Reflex Ball', () => {
     expect(screenOf()).toBe('playing');
     expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('5');
     expect(screen.getByTestId('reflex-ball-count').textContent).toBe('5');
+  });
+
+  // 2026-12-18 18:38: a rally of 22 counted as 19 and 3. The link dropped
+  // after the 19th hit and the 20th hit's frame came 2.25 s after the 19th,
+  // held back while the link came back up.
+  it.each([
+    ['an older bridge: link events only', { linkFrames: true, stampDrop: false }],
+    ['a newer bridge: the outage stamped on the punch, no link events', { linkFrames: false, stampDrop: true }],
+  ])('a link drop mid-rally then the late frame is one rally, and it saves (%s)', async (_name, opts) => {
+    h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000 } } } });
+    render(<ReflexBall />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    const frames = rallyFrames({ startAt: Date.now() + 100, equipmentId: 'punching_ball', bootId: 'boot-rally', ...opts });
+    for (const frame of frames) {
+      const at = Date.parse(frame.data.punch?.receivedAt ?? frame.data.at);
+      await wait(at - Date.now());
+      await act(async () => { h.ws.get('fitness')?.({ topic: 'fitness', deviceId: 'punching_ball', ...frame }); });
+    }
+    expect(screen.getByTestId('reflex-ball-count').textContent).toBe('22');
+    expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('22');
+    await wait(13_000);
+    await flush();
+    expect(posted).toHaveLength(1);
+    expect(posted[0].run.streak).toBe(22);
+    expect(posted[0].round).toMatchObject({ hits: 22, streaks: 1 });
   });
 
   it('a counter skip of 1 counts the missed punch when the time fits', async () => {

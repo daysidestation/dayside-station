@@ -153,6 +153,41 @@ test('the first punch after a reconnect is marked, and the link events are count
   assert.equal(dec.stats.reconnects, 1);
 });
 
+// 2026-12-18 18:38: a punch made while the link is down arrives only once it
+// is back up, late. The frame says when the link dropped and came back, so
+// the game can leave the outage out of the rally's gap.
+test('the first punch after a reconnect carries when the link dropped and came back (the link events\' own times)', () => {
+  const dec = new PunchingBallDecoder();
+  dec.onStatus({ status: 'connected' });
+  const first = dec.processPacket(frame(400, 1), meta(0));
+  assert.equal(first.disconnectedAt, null);
+  assert.equal(first.reconnectedAt, null);
+  const drop = dec.onStatus({ status: 'disconnected' });
+  const up = dec.onStatus({ status: 'connected' });
+  const late = dec.processPacket(frame(400, 2), meta(2200));
+  assert.equal(late.afterReconnect, true);
+  assert.equal(late.disconnectedAt, drop.at);
+  assert.equal(late.reconnectedAt, up.at);
+  const next = dec.processPacket(frame(400, 3), meta(2600));
+  assert.equal(next.disconnectedAt, null);
+  assert.equal(next.reconnectedAt, null);
+  // Two outages before the next punch: the later one, as the link was up in between.
+  dec.onStatus({ status: 'disconnected', wall_ms: 1_766_000_003_000 });
+  dec.onStatus({ status: 'connected', wall_ms: 1_766_000_003_500 });
+  const second = dec.onStatus({ status: 'disconnected', wall_ms: 1_766_000_004_000 });
+  assert.equal(second.at, new Date(1_766_000_004_000).toISOString());
+  const secondUp = dec.onStatus({ status: 'connected', wall_ms: 1_766_000_004_900 });
+  const p4 = dec.processPacket(frame(400, 4), meta(5000));
+  assert.equal(p4.disconnectedAt, second.at);
+  assert.equal(p4.reconnectedAt, secondUp.at);
+  // An error that takes the link down counts as a drop too.
+  const err = dec.onStatus({ status: 'error', message: 'boom', wall_ms: 1_766_000_006_000 });
+  const errUp = dec.onStatus({ status: 'connected', wall_ms: 1_766_000_006_700 });
+  const p5 = dec.processPacket(frame(400, 5), meta(7000));
+  assert.equal(p5.disconnectedAt, err.at);
+  assert.equal(p5.reconnectedAt, errUp.at);
+});
+
 test('websocket payloads name the equipment id, never the address', () => {
   const dec = new PunchingBallDecoder();
   const device = { key: 'ball_1', name: 'Ball', address: 'AA:BB:CC:00:00:09', type: 'punching_ball' };

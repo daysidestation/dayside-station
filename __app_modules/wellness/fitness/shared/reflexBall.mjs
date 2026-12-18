@@ -13,8 +13,18 @@
 // A link drop or a ball restart decides nothing. The shell ending a round
 // mid-streak is `stopped`.
 //
+// A hit made while the link is down reaches the bridge only once the link is
+// back (1.2-2.1 s after the drop, 2026-12-18), so the first frame after a
+// reconnect is late. The outage (drop to reconnect), when the drop came after
+// the streak's last hit and within `streak_window_ms` of it, does not count
+// against the streak, up to `LINK_GRACE_MAX_MS`. The outage is the only time the player could not be
+// heard; with no reconnect time known, nothing is forgiven.
+//
 // Measured 2026-12-18 (108 hits, one adult): rhythm gaps 0.3-1.7 s, none in
 // 1.75-2.0 s, breaks 2.0-3.8 s, stops past 4.8 s.
+
+/** The most link-down time forgiven for one hit: a long real pause still breaks a streak. */
+export const LINK_GRACE_MAX_MS = 3000;
 
 export const END_REASONS = Object.freeze(['fumble', 'stopped', 'interrupted']);
 export const ANTI_CHEAT_MODES = Object.freeze(['record-only', 'mark']);
@@ -107,6 +117,9 @@ export function punchFromPayload(payload, localAt) {
     unseen: p.counterReset === true ? 0 : (Number.isFinite(p.unseen) ? Math.max(0, p.unseen) : 0),
     counterReset: p.counterReset === true,
     afterReconnect: p.afterReconnect === true,
+    // When the link dropped and came back before this frame (newer bridges stamp both on the frame).
+    linkDownAt: p.afterReconnect === true && Number.isFinite(Date.parse(p.disconnectedAt)) ? Date.parse(p.disconnectedAt) : null,
+    linkUpAt: p.afterReconnect === true && Number.isFinite(Date.parse(p.reconnectedAt)) ? Date.parse(p.reconnectedAt) : null,
     seq: Number.isFinite(p.seq) ? p.seq : null,
   };
 }
@@ -117,6 +130,29 @@ const gapBetween = (prev, punch) => (
     : Math.max(0, Math.round(punch.at - prev.at))
 );
 
+/**
+ * How much of a late hit's gap is forgiven: how long the link was down, from
+ * the drop to the reconnect, capped. The drop must come after the streak's
+ * last hit and within the window of it: a streak already broken by the
+ * silence heard before the drop stays broken. The two times come on the frame
+ * from newer bridges, else from the link events; all are the bridge's clock,
+ * as `at` is. Only a frame marked after a reconnect gets any, and none
+ * without a reconnect time. Returns { graceMs, downMs } (downMs: the drop's
+ * offset from the last hit, null when no grace).
+ */
+function linkGrace(round, run, punch, config) {
+  const none = { graceMs: 0, downMs: null };
+  if (!punch.afterReconnect) return none;
+  const fromFrame = Number.isFinite(punch.linkDownAt);
+  const downAt = fromFrame ? punch.linkDownAt : round.linkDownAt;
+  const upAt = fromFrame ? punch.linkUpAt : round.linkUpAt;
+  if (!Number.isFinite(downAt) || !Number.isFinite(upAt) || downAt <= run.lastAt || downAt > punch.at || upAt < downAt) return none;
+  const downMs = Math.round(downAt - run.lastAt);
+  if (downMs > config.streak_window_ms) return none;
+  const graceMs = Math.min(Math.round(Math.min(upAt, punch.at) - downAt), LINK_GRACE_MAX_MS);
+  return graceMs > 0 ? { graceMs, downMs } : none;
+}
+
 function startRun(punch) {
   return {
     startedAt: punch.at,
@@ -126,7 +162,7 @@ function startRun(punch) {
     streak: 1,
     inferred: 0,
     peakForce: punch.force,
-    punches: [{ at: punch.at, mono: punch.mono, gapMs: null, force: punch.force, counter: punch.counter, missed: 0, seq: punch.seq }],
+    punches: [{ at: punch.at, mono: punch.mono, gapMs: null, force: punch.force, counter: punch.counter, missed: 0, seq: punch.seq, linkGraceMs: 0, linkDownMs: null }],
   };
 }
 
@@ -167,9 +203,10 @@ export function applyPunch(state, punch, config) {
   const hits = unseen + 1;
   const counted = {
     ...round, lastAt: punch.at, lastLocalAt: punch.localAt ?? punch.at,
-    hits: round.hits + hits, peakForce: Math.max(round.peakForce, punch.force), linkDown: false,
+    hits: round.hits + hits, peakForce: Math.max(round.peakForce, punch.force), linkDown: false, linkDownAt: null, linkUpAt: null,
   };
-  if (gap <= config.streak_window_ms * hits) {
+  const { graceMs, downMs } = linkGrace(round, run, punch, config);
+  if (gap <= config.streak_window_ms * hits + graceMs) {
     const next = {
       ...run,
       lastAt: punch.at,
@@ -178,7 +215,7 @@ export function applyPunch(state, punch, config) {
       streak: run.streak + hits,
       inferred: run.inferred + unseen,
       peakForce: Math.max(run.peakForce, punch.force),
-      punches: [...run.punches, { at: punch.at, mono: punch.mono, gapMs: gap, force: punch.force, counter: punch.counter, missed: unseen, seq: punch.seq }],
+      punches: [...run.punches, { at: punch.at, mono: punch.mono, gapMs: gap, force: punch.force, counter: punch.counter, missed: unseen, seq: punch.seq, linkGraceMs: graceMs, linkDownMs: downMs }],
     };
     const nextRound = weigh(counted, next);
     return { state: { round: nextRound, run: next }, events: [{ type: 'extended', run: next, round: nextRound, gapMs: gap, missed: unseen }] };
@@ -217,11 +254,21 @@ export function applyTick(state, nowLocal, config) {
  * 7-38 s even mid-combo (2026-12-18), and its counter says afterwards how many
  * hits landed meanwhile. Once the link has dropped, the round clock waits
  * longer until the next hit (the first frame after a reconnect comes ~0.5 s
- * later, so reconnecting alone does not cut the wait short).
+ * later, so reconnecting alone does not cut the wait short). `link.at`, the
+ * bridge's time of the drop and of the reconnect, is kept for the next hit's
+ * link grace; the latest drop wins, since the link was up before it.
  */
 export function applyLink(state, link, _config) {
-  if (!state.round || link?.event !== 'disconnected') return { state, events: [] };
-  return { state: { ...state, round: { ...state.round, linkDown: true } }, events: [] };
+  const { round } = state;
+  if (!round) return { state, events: [] };
+  const at = Number.isFinite(link?.at) ? link.at : null;
+  if (link?.event === 'disconnected') {
+    return { state: { ...state, round: { ...round, linkDown: true, linkDownAt: at, linkUpAt: null } }, events: [] };
+  }
+  if (link?.event === 'connected' && Number.isFinite(round.linkDownAt) && at !== null && at >= round.linkDownAt) {
+    return { state: { ...state, round: { ...round, linkUpAt: at } }, events: [] };
+  }
+  return { state, events: [] };
 }
 
 /** The shell ends the round (exit, player change, End key, session end). */
@@ -311,8 +358,9 @@ export function createRehearsal(config) {
       const event = msg?.data?.event;
       if (event === 'connected' || event === 'disconnected') {
         sawLink = true;
-        tickTo(Date.parse(msg.data.at));
-        state = applyLink(state, { event }, config).state;
+        const at = Date.parse(msg.data.at);
+        tickTo(at);
+        state = applyLink(state, { event, at }, config).state;
         return;
       }
       if (!dedupeFrame(seen, msg).fresh) return;
@@ -448,7 +496,10 @@ export function judgeRun(stats, hrSeries, antiCheat) {
 // punches). Guests are never saved.
 
 export const RUN_SCHEMA = 'reflex-ball-run/v1';
-const PUNCH_FIELDS = Object.freeze(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
+const PUNCH_FIELDS = Object.freeze(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq', 'link_grace_ms', 'link_down_ms']);
+// Records saved before the link grace have no `link_grace_ms` (reads as 0) and
+// no `link_down_ms` (reads as null).
+const REQUIRED_PUNCH_FIELDS = Object.freeze(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
 const HR_FIELDS = Object.freeze(['at', 'bpm']);
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 const PERSON_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
@@ -480,7 +531,7 @@ export function buildRunRecord({ id, run, round = null, riderId, selectedBy = 'p
       equipment_id: equipmentId,
       config: { streak_window_ms: config.streak_window_ms, force_floor: config.force_floor, round_idle_ms: config.round_idle_ms },
       stats: snakeStats(stats),
-      punches: { fields: [...PUNCH_FIELDS], rows: run.punches.map((p) => [p.at, p.gapMs, p.force, p.counter ?? null, p.missed || 0, p.seq ?? null]) },
+      punches: { fields: [...PUNCH_FIELDS], rows: run.punches.map((p) => [p.at, p.gapMs, p.force, p.counter ?? null, p.missed || 0, p.seq ?? null, p.linkGraceMs || 0, p.linkDownMs ?? null]) },
       hr: hr.length ? { fields: [...HR_FIELDS], rows: hr.map((s) => [s.at, s.bpm]) } : null,
     },
     round: round ? {
@@ -502,6 +553,8 @@ export function runFromRecord(record) {
   const punches = (table?.rows || []).map((row) => ({
     at: row[idx.at], mono: null, gapMs: row[idx.gap_ms] ?? null, force: row[idx.force],
     counter: row[idx.counter] ?? null, missed: row[idx.missed] || 0, seq: row[idx.seq] ?? null,
+    linkGraceMs: idx.link_grace_ms === undefined ? 0 : (row[idx.link_grace_ms] ?? 0),
+    linkDownMs: idx.link_down_ms === undefined ? null : (row[idx.link_down_ms] ?? null),
   }));
   const inferred = punches.reduce((a, p) => a + p.missed, 0);
   return {
@@ -530,13 +583,19 @@ export function validateRunRecord(record) {
   if (typeof userId !== 'string' || !PERSON_ID.test(userId) || userId === 'guest' || userId.startsWith('device:')) return false;
   const table = run?.punches;
   if (!Array.isArray(table?.fields) || !Array.isArray(table?.rows) || !table.rows.length) return false;
-  if (PUNCH_FIELDS.some((f) => !table.fields.includes(f))) return false;
+  if (REQUIRED_PUNCH_FIELDS.some((f) => !table.fields.includes(f))) return false;
   const back = runFromRecord(record);
   if (back.punches.some((p) => !Number.isFinite(p.force) || !Number.isFinite(p.at) || !Number.isInteger(p.missed) || p.missed < 0)) return false;
-  // Every gap within the window for the punches it carries (the engine's own rule).
   const windowMs = Number(run.config?.streak_window_ms);
   if (!(windowMs > 0)) return false;
-  if (back.punches.some((p, i) => i > 0 && !(Number.isFinite(p.gapMs) && p.gapMs >= 0 && p.gapMs <= windowMs * (p.missed + 1)))) return false;
+  // Link grace: whole ms, at most the cap. Any grace needs the drop's offset
+  // from the previous hit, within the window, with the outage after it inside
+  // the gap (the engine's own rule).
+  if (back.punches.some((p) => !Number.isInteger(p.linkGraceMs) || p.linkGraceMs < 0 || p.linkGraceMs > LINK_GRACE_MAX_MS
+    || (p.linkGraceMs > 0 && !(Number.isInteger(p.linkDownMs) && p.linkDownMs > 0 && p.linkDownMs <= windowMs
+      && Number.isFinite(p.gapMs) && p.linkDownMs + p.linkGraceMs <= p.gapMs)))) return false;
+  // Every gap within the window for the punches it carries, plus its link grace.
+  if (back.punches.some((p, i) => i > 0 && !(Number.isFinite(p.gapMs) && p.gapMs >= 0 && p.gapMs <= windowMs * (p.missed + 1) + p.linkGraceMs))) return false;
   return Number.isInteger(run.streak) && run.streak === back.streak;
 }
 
