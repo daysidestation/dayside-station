@@ -10,14 +10,14 @@ const REAL_FORCES = [524, 352, 279, 327, 603, 394, 293, 293, 297, 404, 346, 385]
 // Measured rapid fire is 0.14-0.5 s apart (spec): irregular, combos and resets.
 const HONEST_GAPS = [450, 140, 220, 500, 180, 310, 160, 420, 260, 140, 380, 200, 470, 150, 330, 240, 190, 410, 280];
 
-// The rule tests below are written against a 1000 ms window and a skip limit
-// of 2; the defaults are tested on their own.
-const config = resolveReflexBallConfig({ streak_window_ms: 1000, max_missed_frames: 2, resume_wait_ms: 3000 });
+// The rule tests below are written against a 1000 ms window; the defaults
+// are tested on their own.
+const config = resolveReflexBallConfig({ streak_window_ms: 1000, round_idle_ms: 3000, link_wait_ms: 3000 });
 const T0 = 1_766_000_000_000;
 
 /** Feed punches (gap before each, force, counter step) through the engine; return final state and all events. */
-function play(steps, cfg = config) {
-  let state = idleState();
+function play(steps, cfg = config, from = idleState()) {
+  let state = from;
   const events = [];
   let at = T0;
   let mono = 10_000;
@@ -37,162 +37,165 @@ function play(steps, cfg = config) {
 }
 const honestSteps = (n = 20) => Array.from({ length: n }, (_, i) => ({ gap: i === 0 ? 0 : HONEST_GAPS[(i - 1) % HONEST_GAPS.length], force: Math.max(300, REAL_FORCES[i % REAL_FORCES.length]) }));
 
+// One adult's real round, 2026-12-18 05:44:10-05:46:01: 104 frames, 108 hits
+// by the ball's counter. [ms since the previous frame, force, lost frames
+// (counter step - 1), after a reconnect].
+const ROUND_2026_12_18 = [
+  [0,469,0,0], [1307,537,0,0], [402,313,0,0], [3239,298,0,0], [810,375,0,0], [497,340,0,0], [358,500,0,0], [3105,370,0,0],
+  [633,536,0,0], [1304,305,0,0], [717,303,0,0], [855,374,0,0], [1215,703,0,0], [406,315,0,0], [900,320,0,0], [1169,492,0,0],
+  [5220,305,1,1], [810,344,0,0], [360,311,0,0], [542,447,0,0], [538,669,0,0], [3826,362,0,0], [1171,366,0,0], [811,398,0,0],
+  [764,306,0,0], [1035,380,0,0], [359,329,0,0], [587,299,0,0], [360,561,0,0], [762,422,0,0], [405,298,0,0], [540,307,0,0],
+  [539,359,0,0], [765,281,0,0], [450,453,0,0], [675,430,0,0], [450,282,0,0], [991,643,0,0], [6029,300,1,1], [586,510,0,0],
+  [1034,305,0,0], [406,375,0,0], [675,373,0,0], [449,329,0,0], [855,811,0,0], [1487,802,0,0], [359,616,0,0], [766,305,0,0],
+  [360,323,0,0], [808,348,0,0], [407,287,0,0], [453,518,0,0], [491,324,0,0], [2882,532,0,0], [809,625,0,0], [360,398,0,0],
+  [674,671,0,0], [1126,489,0,0], [314,569,0,0], [720,479,0,0], [494,427,0,0], [3646,278,0,0], [761,325,0,0], [452,370,0,0],
+  [675,558,0,0], [584,365,0,0], [945,506,0,0], [2071,552,0,0], [540,399,0,0], [449,417,0,0], [543,1040,0,0], [855,493,0,0],
+  [899,278,0,0], [1439,341,0,0], [809,297,0,0], [450,282,0,0], [630,323,0,0], [406,466,0,0], [945,708,0,0], [1215,503,0,0],
+  [494,296,0,0], [631,522,0,0], [764,717,0,0], [2880,296,0,1], [811,379,0,0], [2429,376,0,0], [1171,281,0,0], [4814,333,2,1],
+  [541,452,0,0], [496,390,0,0], [3193,460,0,0], [947,297,0,0], [2699,518,0,0], [405,332,0,0], [542,368,0,0], [2291,323,0,0],
+  [1126,586,0,0], [629,283,0,0], [495,358,0,0], [1710,351,0,0], [450,568,0,0], [811,431,0,0], [450,627,0,0], [452,534,0,0],
+];
+
 describe('config', () => {
-  // 2026-12-18: thirty real punches from an adult were 270-2117 ms apart, and
-  // the ball's counter showed up to 4 frames lost around each link drop.
-  it('defaults: 2000 ms window, 5 lost frames, 6 s to wait for the ball, 280 raw floor, record-only anti-cheat over runs of 15', () => {
-    expect(REFLEX_BALL_DEFAULTS.streak_window_ms).toBe(2000);
-    expect(REFLEX_BALL_DEFAULTS.max_missed_frames).toBe(5);
-    expect(REFLEX_BALL_DEFAULTS.resume_wait_ms).toBe(6000);
-    expect(REFLEX_BALL_DEFAULTS.force_floor).toBe(280);
+  // 2026-12-18 (108 hits): rhythm gaps 0.3-1.7 s, none in 1.75-2.0 s, breaks
+  // 2.0-3.8 s, stops past 4.8 s; the ball drops its link every 7-38 s.
+  it('defaults: 2 s per hit keeps a streak, 6 s idle ends the round (+6 s while the link is down), no force floor, record-only anti-cheat over runs of 15', () => {
+    expect(REFLEX_BALL_DEFAULTS).toMatchObject({ streak_window_ms: 2000, round_idle_ms: 6000, link_wait_ms: 6000, force_floor: 0 });
     expect(REFLEX_BALL_DEFAULTS.anti_cheat.mode).toBe('record-only');
     expect(REFLEX_BALL_DEFAULTS.anti_cheat.min_streak).toBe(15);
   });
   it('merges household values and drops nonsense', () => {
-    const cfg = resolveReflexBallConfig({ streak_window_ms: 800, force_floor: 'x', anti_cheat: { mode: 'mark', interval_cv_min: 0.2 } });
+    const cfg = resolveReflexBallConfig({ streak_window_ms: 800, force_floor: 'x', round_idle_ms: -1, anti_cheat: { mode: 'mark', interval_cv_min: 0.2 } });
     expect(cfg.streak_window_ms).toBe(800);
-    expect(cfg.force_floor).toBe(280);
+    expect(cfg.force_floor).toBe(0);
+    expect(cfg.round_idle_ms).toBe(6000);
     expect(cfg.anti_cheat).toMatchObject({ mode: 'mark', interval_cv_min: 0.2, min_streak: 15 });
     expect(resolveReflexBallConfig({ anti_cheat: { mode: 'loud' } }).anti_cheat.mode).toBe('record-only');
   });
 });
 
-describe('streak engine', () => {
-  it('the first punch starts a run and nothing needs pressing', () => {
+describe('round and streak engine', () => {
+  it('the first hit starts a round and a streak; nothing needs pressing', () => {
     const { state, events } = play([{ force: 524 }]);
+    expect(events.map((e) => e.type)).toEqual(['round-started', 'started']);
+    expect(state.round).toMatchObject({ hits: 1, bestStreak: 1, streaks: 1 });
     expect(state.run.streak).toBe(1);
-    expect(events.map((e) => e.type)).toEqual(['started']);
   });
 
-  it('a punch within the window extends the run (real capture, 0.45 s apart)', () => {
+  it('a hit within the window extends the streak and the round', () => {
     const { state } = play([{ force: 524 }, { gap: 450, force: 352 }, { gap: 140, force: 327 }]);
     expect(state.run.streak).toBe(3);
+    expect(state.round).toMatchObject({ hits: 3, bestStreak: 3 });
     expect(state.run.punches.map((p) => p.gapMs)).toEqual([null, 450, 140]);
   });
 
-  it('a frame under the force floor is not a punch: the real 279 neither counts nor ends the run', () => {
-    const { state, events } = play([{ force: 524 }, { gap: 300, force: 279 }, { gap: 300, force: 603 }]);
-    expect(events.map((e) => e.type)).toEqual(['started', 'light', 'extended']);
-    expect(state.run.streak).toBe(2);
-    expect(state.run.punches[1].gapMs).toBe(600);
+  it('every hit the ball counts is a hit: no force floor by default (the real 278s count)', () => {
+    const { state, events } = play([{ force: 524 }, { gap: 300, force: 278 }], resolveReflexBallConfig({}));
+    expect(events.map((e) => e.type)).not.toContain('light');
+    expect(state.round.hits).toBe(2);
   });
 
-  it('a pause longer than the window ends the run as a fumble, and that punch starts the next', () => {
+  it('a household force floor still drops lighter frames', () => {
+    const cfg = resolveReflexBallConfig({ streak_window_ms: 1000, force_floor: 280 });
+    const { state, events } = play([{ force: 524 }, { gap: 300, force: 279 }, { gap: 300, force: 603 }], cfg);
+    expect(events.map((e) => e.type)).toEqual(['round-started', 'started', 'light', 'extended']);
+    expect(state.round.hits).toBe(2);
+  });
+
+  it('a gap past the window breaks the streak (a fumble) but not the round: that hit starts the next streak', () => {
     const { state, events } = play([{ force: 524 }, { gap: 400, force: 352 }, { gap: 1001, force: 603 }]);
     const ended = events.find((e) => e.type === 'ended');
-    expect(ended.run).toMatchObject({ streak: 2, endReason: 'fumble' });
-    expect(ended.run.endedAt).toBe(T0 + 400 + 1000);
+    expect(ended.run).toMatchObject({ streak: 2, endReason: 'fumble', endedAt: T0 + 400 + 1000 });
+    expect(events.map((e) => e.type)).not.toContain('round-ended');
     expect(state.run.streak).toBe(1);
+    expect(state.round).toMatchObject({ hits: 3, streaks: 2, bestStreak: 2 });
+    expect(state.round.best.streak).toBe(2);
   });
 
   it('exactly the window still counts', () => {
     expect(play([{ force: 524 }, { gap: 1000, force: 352 }]).state.run.streak).toBe(2);
   });
 
-  it('a counter skip of 1-2 counts the missed punches when the time fits', () => {
-    const one = play([{ force: 524 }, { gap: 900, force: 352, unseen: 1 }]);
-    expect(one.state.run.streak).toBe(3);
-    expect(one.state.run.punches[1]).toMatchObject({ missed: 1, gapMs: 900 });
-    const two = play([{ force: 524 }, { gap: 2900, force: 352, unseen: 2 }]);
-    expect(two.state.run.streak).toBe(4);
-    expect(two.state.run.inferred).toBe(2);
+  it('lost frames are hits: they count toward the round always, and toward the streak when the time per hit fits', () => {
+    const fits = play([{ force: 524 }, { gap: 2900, force: 352, unseen: 2 }]);
+    expect(fits.state.run).toMatchObject({ streak: 4, inferred: 2 });
+    expect(fits.state.round.hits).toBe(4);
+    const late = play([{ force: 524 }, { gap: 2001, force: 352, unseen: 1 }]);
+    expect(late.events.find((e) => e.type === 'ended').run.endReason).toBe('fumble');
+    expect(late.state.round.hits).toBe(3);
+    expect(late.state.run.streak).toBe(1);
+    // However many the counter says: it is the ball's count.
+    expect(play([{ force: 524 }, { gap: 900, force: 352, unseen: 3 }]).state.round.hits).toBe(5);
   });
 
-  it('a skip of 1 whose time does not fit (window x 2) is a fumble', () => {
-    const { events } = play([{ force: 524 }, { gap: 2001, force: 352, unseen: 1 }]);
-    expect(events.find((e) => e.type === 'ended').run.endReason).toBe('fumble');
+  it('a ball restart (counter reset) or a reconnect ends nothing; the hit is judged on its gap alone', () => {
+    const { state, events } = play([{ force: 500 }, { gap: 700, force: 394, counterReset: true }, { gap: 600, force: 400, afterReconnect: true }]);
+    expect(events.map((e) => e.type)).toEqual(['round-started', 'started', 'extended', 'extended']);
+    expect(state.round.hits).toBe(3);
   });
 
-  it('a larger skip ends the run as interrupted (never a fumble against the player)', () => {
-    const { state, events } = play([{ force: 524 }, { gap: 300, force: 352 }, { gap: 300, force: 400, unseen: 3 }]);
-    const ended = events.find((e) => e.type === 'ended');
-    expect(ended.run).toMatchObject({ streak: 2, endReason: 'interrupted', endDetail: 'missed-frames' });
-    expect(state.run.streak).toBe(1);
-  });
-
-  it('a ball counter reset mid-run (the real 76 -> 16 restart) interrupts the run', () => {
-    const { events } = play([{ force: 500 }, { gap: 700, force: 394, counterReset: true }]);
-    expect(events.find((e) => e.type === 'ended').run).toMatchObject({ endReason: 'interrupted', endDetail: 'counter-reset' });
-  });
-
-  it('a reset now carries hitCounter-1 as unseen: still interrupted, and the next run starts at 1', () => {
-    const { state, events } = play([{ force: 500 }, { gap: 300, force: 394, counterReset: true, unseen: 15 }]);
-    expect(events.find((e) => e.type === 'ended').run).toMatchObject({ streak: 1, endReason: 'interrupted', endDetail: 'counter-reset' });
-    expect(state.run.streak).toBe(1);
-  });
-
-  // The ball drops its link every 7-16 s even mid-combo, and the radio loses
-  // the frames around it; its counter says how many punches landed. A drop
-  // decides nothing: the next frame's counter and timing do.
-  it('the ball dropping its link mid-run does not end the run', () => {
+  it('the round clock: idle past round_idle_ms ends the round; the last streak is a fumble at last hit + window', () => {
     const { state } = play([{ force: 524 }, { gap: 300, force: 352 }]);
-    const out = applyLink(state, { event: 'disconnected', at: T0 + 500 }, config);
-    expect(out.events).toEqual([]);
-    expect(out.state.run.streak).toBe(2);
-    expect(applyLink(idleState(), { event: 'disconnected' }, config).events).toEqual([]);
+    const last = state.round.lastLocalAt;
+    expect(applyTick(state, last + config.round_idle_ms + config.tick_grace_ms, config).events).toEqual([]);
+    const out = applyTick(state, last + config.round_idle_ms + config.tick_grace_ms + 1, config);
+    expect(out.events.map((e) => e.type)).toEqual(['ended', 'round-ended']);
+    expect(out.events[0].run).toMatchObject({ streak: 2, endReason: 'fumble', endedAt: T0 + 300 + 1000 });
+    expect(out.events[1].round).toMatchObject({ hits: 2, bestStreak: 2 });
+    expect(out.events[1].round.best).toMatchObject({ streak: 2, endReason: 'fumble' });
+    expect(out.state).toEqual(idleState());
   });
 
-  it('a punch after a reconnect extends the run and counts the punches the counter says were lost', () => {
-    const { state, events } = play([{ force: 500 }, { gap: 600, force: 400 }, { gap: 2400, force: 394, afterReconnect: true, unseen: 2 }]);
-    expect(events.map((e) => e.type)).toEqual(['started', 'extended', 'extended']);
-    expect(state.run).toMatchObject({ streak: 5, inferred: 2 });
-  });
-
-  it('a late punch flagged reset or reconnect is a fumble: the gap is judged first', () => {
-    const late = play([{ force: 500 }, { gap: 300, force: 400 }, { gap: 1800, force: 394, counterReset: true }]);
-    expect(late.events.find((e) => e.type === 'ended').run).toMatchObject({ streak: 2, endReason: 'fumble' });
-    const lateReconnect = play([{ force: 500 }, { gap: 2500, force: 394, afterReconnect: true }]);
-    expect(lateReconnect.events.find((e) => e.type === 'ended').run).toMatchObject({ streak: 1, endReason: 'fumble' });
-    // In time, the reset still interrupts.
-    const inTime = play([{ force: 500 }, { gap: 700, force: 394, counterReset: true }]);
-    expect(inTime.events.find((e) => e.type === 'ended').run).toMatchObject({ endReason: 'interrupted', endDetail: 'counter-reset' });
-  });
-
-  it('the clock waits for the ball to come back (resume_wait_ms), then ends the run as a fumble at last punch + window', () => {
-    const { state } = play([{ force: 524 }, { gap: 300, force: 352 }]);
-    const last = state.run.lastLocalAt;
-    // Past the window, a frame with lost punches could still extend the run.
-    expect(applyTick(state, last + config.streak_window_ms + config.tick_grace_ms + 1, config).events).toEqual([]);
-    expect(applyTick(state, last + config.resume_wait_ms + config.tick_grace_ms, config).events).toEqual([]);
-    const out = applyTick(state, last + config.resume_wait_ms + config.tick_grace_ms + 1, config);
-    expect(out.events[0].run).toMatchObject({ streak: 2, endReason: 'fumble' });
-    expect(out.events[0].run.endedAt).toBe(T0 + 300 + 1000);
-  });
-
-  it('the clock never waits past what the skip limit could still extend', () => {
-    const tight = resolveReflexBallConfig({ streak_window_ms: 1000, max_missed_frames: 0, resume_wait_ms: 6000 });
-    const { state } = play([{ force: 524 }], tight);
-    const last = state.run.lastLocalAt;
-    expect(applyTick(state, last + 1000 + tight.tick_grace_ms + 1, tight).events[0].run.endReason).toBe('fumble');
-  });
-
-  // The 2026-12-18 capture (counter 14 -> 38, link drops around 21 -> 23 and
-  // 27 -> 32). Under the old rules the best run was 3.
-  it('the real capture: real pauses end runs, a link drop does not, lost punches count', () => {
-    const cfg = resolveReflexBallConfig({});
-    // [ms since the previous frame, force, counter step - 1 (lost frames), after a reconnect]
-    const capture = [
-      [0, 649, 0], [630, 329, 0], [2117, 678, 0], [1125, 329, 0], [1035, 433, 0], [270, 490, 0], [855, 595, 0], [1350, 465, 0],
-      [8010, 318, 1, true], [810, 294, 0], [1215, 314, 0], [540, 345, 0], [1125, 296, 0],
-      [3240, 346, 4, true], [675, 332, 0], [496, 280, 0], [1530, 425, 0], [899, 352, 0], [855, 350, 0], [585, 557, 0],
-    ];
-    const steps = capture.map(([gap, force, unseen, afterReconnect]) => ({ gap, force, unseen, afterReconnect: !!afterReconnect }));
-    const { state, events } = play(steps, cfg);
-    // Two real pauses end runs: 2117 ms (> 2000) and 8 s with one lost frame.
-    expect(events.filter((e) => e.type === 'ended').map((e) => e.run.streak)).toEqual([2, 6]);
-    // Across the link drop (27 -> 32), the four lost punches count: 11 frames + 4 = 16.
-    expect(state.run).toMatchObject({ streak: 16, inferred: 4 });
-  });
-
-  it('stopping ends the run as stopped', () => {
+  it('once the ball\'s link drops the clock waits link_wait_ms longer, until the next hit (a reconnect alone keeps the wait)', () => {
     const { state } = play([{ force: 524 }]);
-    expect(stopRun(state, T0 + 10, 'exit').events[0].run).toMatchObject({ endReason: 'stopped', endDetail: 'exit' });
+    const last = state.round.lastLocalAt;
+    const down = applyLink(state, { event: 'disconnected' }, config).state;
+    expect(down.round.linkDown).toBe(true);
+    const past = last + config.round_idle_ms + config.tick_grace_ms + 1;
+    expect(applyTick(down, past, config).events).toEqual([]);
+    expect(applyTick(down, past + config.link_wait_ms, config).events.map((e) => e.type)).toEqual(['ended', 'round-ended']);
+    expect(applyLink(down, { event: 'connected' }, config).state.round.linkDown).toBe(true);
+    const hit = applyPunch(down, { at: T0 + 500, mono: null, localAt: T0 + 500, force: 400, counter: null, unseen: 0, seq: 9 }, config).state;
+    expect(hit.round.linkDown).toBe(false);
+    expect(applyLink(idleState(), { event: 'disconnected' }, config)).toEqual({ state: idleState(), events: [] });
+  });
+
+  it('the real 2026-12-18 round: 108 hits by the ball\'s count, one round, best streak 17', () => {
+    const cfg = resolveReflexBallConfig({});
+    let state = idleState();
+    const events = [];
+    let at = T0;
+    for (const [i, [gap, force, unseen, afterReconnect]] of ROUND_2026_12_18.entries()) {
+      if (i > 0) {
+        // The clock runs between hits; a reconnect means the link was down.
+        if (afterReconnect) state = applyLink(state, { event: 'disconnected' }, cfg).state;
+        const tick = applyTick(state, at + gap - 1, cfg);
+        state = tick.state; events.push(...tick.events);
+        at += gap;
+      }
+      const out = applyPunch(state, { at, mono: null, localAt: at, force, counter: null, unseen, counterReset: false, afterReconnect: !!afterReconnect, seq: i + 1 }, cfg);
+      state = out.state; events.push(...out.events);
+    }
+    expect(events.filter((e) => e.type === 'round-ended')).toEqual([]);
+    expect(state.round.hits).toBe(108);
+    expect(state.round.bestStreak).toBe(17);
+    const end = applyTick(state, at + cfg.round_idle_ms + cfg.tick_grace_ms + 1, cfg).events.find((e) => e.type === 'round-ended');
+    expect(end.round).toMatchObject({ hits: 108, bestStreak: 17 });
+    expect(end.round.best.streak).toBe(17);
+  });
+
+  it('stopping ends the streak as stopped and the round with it', () => {
+    const { state } = play([{ force: 524 }]);
+    const out = stopRun(state, T0 + 10, 'exit');
+    expect(out.events[0].run).toMatchObject({ endReason: 'stopped', endDetail: 'exit' });
+    expect(out.events[1]).toMatchObject({ type: 'round-ended', round: { hits: 1 } });
     expect(stopRun(idleState(), T0, 'exit').events).toEqual([]);
   });
 
-  it('reads a ble_punching_ball payload into an engine punch', () => {
+  it('reads a ble_punching_ball payload into an engine punch; a reset frame carries no lost hits', () => {
     const punch = punchFromPayload({ data: { event: 'punch', punch: { force: 524, hitCounter: 7, receivedAt: new Date(T0).toISOString(), receivedAtMono: 1000, unseen: 0, counterReset: false, afterReconnect: false, seq: 3, checksumOk: true } } }, T0 + 40);
     expect(punch).toMatchObject({ at: T0, mono: 1000, localAt: T0 + 40, force: 524, counter: 7, seq: 3 });
+    expect(punchFromPayload({ data: { event: 'punch', punch: { force: 524, hitCounter: 16, counterReset: true, unseen: 15 } } }, T0)).toMatchObject({ unseen: 0, counterReset: true });
     expect(punchFromPayload({ data: { event: 'duplicate', punch: {} } }, T0)).toBeNull();
     expect(punchFromPayload({ data: { event: 'punch', punch: { force: 524, checksumOk: false } } }, T0)).toBeNull();
   });

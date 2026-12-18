@@ -13,6 +13,8 @@ const INDEX_SCHEMA = 'reflex-ball-index/v1';
 const row = (record) => ({
   run_id: record.run.id, user_id: record.rider.user_id, streak: record.run.streak,
   started_at: record.run.started_at, end_reason: record.run.end_reason, peak_force: record.run.stats?.peak_force ?? null,
+  // A round's hits by the ball's count (records saved since 2026-12-18).
+  hits: record.round?.hits ?? null,
 });
 const indexRow = (record) => ({ ...row(record), status: record.verification?.status ?? null, suspect: record.verification?.suspect === true });
 const asRecord = (r) => ({ verification: { status: r.status, suspect: r.suspect } });

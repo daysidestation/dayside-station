@@ -4,17 +4,13 @@ import { PixelIcon } from '../SkylineGlider/SkylinePixelIcons.jsx';
 import { PeopleTiles } from '../SkylineInvaders/InvadersMenus.jsx';
 
 // Reflex Ball's screens, in the Skyline games' look: the people picker
-// (Invaders' tiles), the play screen (count, gap meter, force bar, board)
-// shared by Ready and the run, and the run-over card (Invaders' result tally).
+// (Invaders' tiles), the play screen (hits, streak, force bar, board) shared
+// by Ready and the round, and the round-over card (Invaders' result tally).
 
 // A number and its unit never wrap apart (U+00A0 between them).
 const NBSP = '\u00a0';
 const seconds = (ms) => (Number.isFinite(ms) ? `${(ms / 1000).toFixed(2)}${NBSP}s` : '—');
-const END_LINES = Object.freeze({
-  fumble: (windowMs) => `Too slow: over ${(windowMs / 1000).toFixed(1)}${NBSP}s between punches.`,
-  interrupted: () => 'The ball dropped out. Not held against you.',
-  stopped: () => 'Run ended.',
-});
+const plural = (n, one, many) => `${n}${NBSP}${n === 1 ? one : many}`;
 const LOCK_REASONS = Object.freeze({
   incomplete: 'Finish today’s school work to unlock.',
   expired: 'Finish today’s school work to unlock.',
@@ -115,8 +111,9 @@ function Board({ player, board, guestBest, nameOf }) {
  * Ready and the run: the count, very large; the gap meter draining over the
  * streak window; the last punch's force; the board.
  */
-export function PlayScreen({ phase, player, avatarSrc, run, gapShare, windowMs, forceScale, board, guestBest, nameOf, ball, bestBeaten }) {
+export function PlayScreen({ phase, player, avatarSrc, run, missed, forceScale, board, guestBest, nameOf, ball, bestBeaten }) {
   const playing = phase === 'playing';
+  const hits = playing ? run?.hits ?? 0 : 0;
   const streak = playing ? run?.streak ?? 0 : 0;
   const lastForce = playing ? run?.lastForce ?? null : null;
   return (
@@ -127,19 +124,28 @@ export function PlayScreen({ phase, player, avatarSrc, run, gapShare, windowMs, 
           <p className="skyline-menus__kicker">{player?.name || ''}</p>
           {bestBeaten && playing && <span className="reflex-ball__tag" data-testid="reflex-ball-new-best">New best!</span>}
         </div>
-        <div className="reflex-ball__count-block">
-          <div className="reflex-ball__count" data-testid="reflex-ball-count" data-live={playing || undefined} data-digits={String(streak).length}>{streak}</div>
-          <p className="reflex-ball__count-label">{playing ? 'in a row' : 'Punch the ball to start'}</p>
-        </div>
-        <Bar
-          testId="reflex-ball-gap" label="Next punch" tone={playing && gapShare < 0.3 ? 'late' : 'ok'} share={playing ? gapShare : 1}
-          valueText={playing ? seconds(Math.max(0, gapShare) * windowMs) : seconds(windowMs)}
-        />
+        {playing ? (
+          <div className="reflex-ball__counts">
+            <div className="reflex-ball__count-block">
+              <div className="reflex-ball__count" data-testid="reflex-ball-hits" data-live data-digits={String(hits).length}>{hits}</div>
+              <p className="reflex-ball__count-label">hits</p>
+            </div>
+            <div className="reflex-ball__count-block" data-missed={missed || undefined}>
+              <div className="reflex-ball__count" data-testid="reflex-ball-count" data-live data-digits={String(streak).length}>{streak}</div>
+              <p className="reflex-ball__count-label" data-testid="reflex-ball-streak-label">{missed ? 'Missed!' : 'in a row'}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="reflex-ball__count-block">
+            <div className="reflex-ball__count" data-testid="reflex-ball-count" data-digits="1">0</div>
+            <p className="reflex-ball__count-label">Punch the ball to start</p>
+          </div>
+        )}
+        <p className="reflex-ball__round-best" data-testid="reflex-ball-round-best">{playing ? `Best streak this round: ${run?.best ?? 0}` : NBSP}</p>
         <Bar
           testId="reflex-ball-force" label="Last punch" tone="force" share={lastForce ? lastForce / forceScale : 0}
           valueText={lastForce ?? '—'}
         />
-        {playing && gapShare <= 0 && <p className="reflex-ball__ball" data-testid="reflex-ball-waiting">Waiting for the ball to catch up…</p>}
         {!playing && <p className="reflex-ball__ball" data-testid="reflex-ball-link" data-link={ball}>{ball === 'connected' ? 'Ball ready.' : 'Ball asleep: punch to wake it.'}</p>}
       </section>
       <Board player={player} board={board} guestBest={guestBest} nameOf={nameOf} />
@@ -159,27 +165,28 @@ export function LockedScreen({ player, state }) {
 }
 
 /**
- * The run is over, on the play screen's grid: what happened and the tally on
- * the left, the board (best, today's top runs) on the right. Then Ready, or
- * straight into the next run on a punch.
+ * The round is over, on the play screen's grid: the round's hits and best
+ * streak on the left, the board (best, today's top runs) on the right. Then
+ * Ready, or straight into the next round on a punch.
  */
-export function RunOverScreen({ result, windowMs, saveStatus, leftShare, player, board, guestBest, nameOf = (id) => id }) {
-  const { stats, run, newBest, best, verification, guest } = result;
+export function RunOverScreen({ result, saveStatus, leftShare, player, board, guestBest, nameOf = (id) => id }) {
+  const { run, round, newBest, best, verification, guest } = result;
   const unverified = verification?.status === 'unverified';
-  const title = newBest ? 'New best!' : run.endReason === 'interrupted' ? 'Run interrupted' : 'Run over';
+  const title = newBest ? 'New best!' : 'Round over';
   const rows = [
-    { id: 'streak', label: 'Streak', value: String(run.streak) },
-    { id: 'best', label: guest ? 'Guest best' : 'Best', value: best ?? '—' },
-    { id: 'peak', label: 'Peak force', value: stats.peakForce ?? '—' },
-    { id: 'gap', label: 'Average gap', value: seconds(stats.avgGapMs) },
+    { id: 'hits', label: 'Hits', value: String(round?.hits ?? run.streak) },
+    { id: 'streak', label: 'Best streak', value: String(run.streak) },
+    { id: 'best', label: guest ? 'Guest best' : 'Best ever', value: best ?? '—' },
+    { id: 'peak', label: 'Peak force', value: round?.peakForce ?? run.peakForce ?? '—' },
   ];
+  const line = round ? `${plural(round.hits, 'hit', 'hits')} in ${seconds(Math.max(0, (round.endedAt ?? round.lastAt) - round.startedAt)).replace(/\.\d+/, '')}, ${plural(round.streaks, 'streak', 'streaks')}.` : '';
   return (
     <div className="reflex-ball__play reflex-ball__over" data-phase="over" data-testid="reflex-ball-over" data-reason={run.endReason} data-new-best={newBest || undefined} data-save={saveStatus}>
       <section className="skyline-menus reflex-ball__main reflex-ball__over-main">
         <div className="reflex-ball__over-head">
           <p className="skyline-menus__kicker">{result.playerName}</p>
           <h1>{title}</h1>
-          <p className="reflex-ball__end-line">{END_LINES[run.endReason]?.(windowMs) || ''}</p>
+          <p className="reflex-ball__end-line">{line}</p>
           {guest && <p className="skyline-invaders__save" role="status">Guest run: not saved</p>}
           {!guest && saveStatus === 'saving' && <p className="skyline-invaders__save" role="status">Saving…</p>}
           {!guest && saveStatus === 'saved' && !unverified && <p className="skyline-invaders__save" data-tone="good" role="status">Saved</p>}
