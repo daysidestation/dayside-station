@@ -230,6 +230,76 @@ export function stopRun(state, at, detail = null) {
   return { state: idleState(), events: [{ type: 'ended', run: ended, round: done }, { type: 'round-ended', round: done }] };
 }
 
+// ── Frames and rehearsals ───────────────────────────────────────────────────
+
+/**
+ * The relay can deliver a frame twice: a (bootId, seq) equal to the last one
+ * seen counts once. A sequence that goes backwards under the same boot started
+ * over (the relay restarted): it becomes the new key, reported as `reset`.
+ */
+export function dedupeFrame(seen, msg) {
+  const seq = msg?.data?.punch?.seq;
+  if (!Number.isFinite(seq)) return { fresh: true, reset: null };
+  const bootId = msg?.bootId ?? 'boot';
+  const last = seen.get(bootId);
+  if (last === seq) return { fresh: false, reset: null };
+  seen.set(bootId, seq);
+  return { fresh: true, reset: last != null && seq < last ? { bootId, from: last, to: seq } : null };
+}
+
+/**
+ * Count recorded `ble_punching_ball` frames with the live game's own
+ * functions, in a state of its own. Time comes from the frames, so a replay
+ * sent in a burst counts the same as one played at the ball's pace.
+ *
+ * The round clock is checked just before each hit lands, as the screen's
+ * clock would have. A frame marked `afterReconnect` means the link dropped
+ * before it; the live screen hears that drop from the bridge first and its
+ * clock waits `link_wait_ms` longer, so the rehearsal applies the same drop.
+ * Recorded link frames are applied as they come.
+ */
+export function createRehearsal(config) {
+  const seen = new Map();
+  let state = idleState();
+  let frames = 0;
+  let lastAt = null;
+  const rounds = [];
+  const take = (events) => { for (const e of events) if (e.type === 'round-ended') rounds.push(e.round); };
+  return {
+    frame(msg) {
+      const event = msg?.data?.event;
+      if (event === 'connected' || event === 'disconnected') {
+        state = applyLink(state, { event }, config).state;
+        return;
+      }
+      if (!dedupeFrame(seen, msg).fresh) return;
+      const punch = punchFromPayload(msg, Date.parse(msg?.data?.punch?.receivedAt));
+      if (!punch || !Number.isFinite(punch.at)) return;
+      frames += 1;
+      if (punch.afterReconnect) state = applyLink(state, { event: 'disconnected' }, config).state;
+      if (lastAt != null) {
+        const tick = applyTick(state, punch.at - 1, config);
+        state = tick.state;
+        take(tick.events);
+      }
+      const out = applyPunch(state, punch, config);
+      state = out.state;
+      take(out.events);
+      lastAt = punch.at;
+    },
+    /** Let the round's clock run out, then report the round with the most hits. */
+    finish() {
+      if (lastAt != null) {
+        const out = applyTick(state, lastAt + config.round_idle_ms + config.link_wait_ms + config.tick_grace_ms + 1, config);
+        state = out.state;
+        take(out.events);
+      }
+      const best = rounds.reduce((a, r) => (r.hits > (a?.hits ?? -1) ? r : a), null);
+      return { frames, rounds: rounds.length, hits: best?.hits ?? 0, bestStreak: best?.bestStreak ?? 0 };
+    },
+  };
+}
+
 // ── Statistics ──────────────────────────────────────────────────────────────
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);

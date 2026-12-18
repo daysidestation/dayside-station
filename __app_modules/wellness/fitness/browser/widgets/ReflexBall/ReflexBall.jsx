@@ -11,7 +11,7 @@ import useMenuInput from '../SkylineInvaders/useMenuInput.js';
 import useSkylineAccess from '../SkylineGlider/useSkylineAccess.js';
 import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
 import {
-  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, idleState, judgeRun, punchFromPayload,
+  applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, dedupeFrame, idleState, judgeRun, punchFromPayload,
   resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
 import { ballLinkView } from '../../../shared/reflexBallLink.mjs';
@@ -315,15 +315,9 @@ export default function ReflexBall({ onClose }) {
     lastPunchAtRef.current = Date.now();
     const p = msg.data.punch || {};
     // A relayed frame seen twice (bootId, seq) counts once.
-    const bootId = msg.bootId ?? 'boot';
-    if (Number.isFinite(p.seq)) {
-      const lastSeq = seenRef.current.get(bootId);
-      if (lastSeq === p.seq) return;
-      // A sequence that goes backwards under the same boot started over (the
-      // relay restarted): take it as the new key rather than drop every frame.
-      if (lastSeq != null && p.seq < lastSeq) log.sampled('fitness.reflex_ball.seq.reset', { bootId, from: lastSeq, to: p.seq }, { maxPerMinute: 2, aggregate: true });
-      seenRef.current.set(bootId, p.seq);
-    }
+    const { fresh, reset } = dedupeFrame(seenRef.current, msg);
+    if (!fresh) return;
+    if (reset) log.sampled('fitness.reflex_ball.seq.reset', reset, { maxPerMinute: 2, aggregate: true });
     const screen = phaseRef.current;
     if (screen === 'who' || screen === 'roster') {
       log.sampled('fitness.reflex_ball.punch.ignored', { reason: 'no-player', force: p.force ?? null }, { maxPerMinute: 2, aggregate: true });

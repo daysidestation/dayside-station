@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   REFLEX_BALL_DEFAULTS, resolveReflexBallConfig, idleState, applyPunch, applyTick, applyLink, stopRun,
   computeRunStats, judgeRun, punchFromPayload, buildRunRecord, runFromRecord, validateRunRecord, isRunVisible, RUN_SCHEMA,
+  dedupeFrame, createRehearsal,
 } from './reflexBall.mjs';
+import { ROUND_2026_12_18, ROUND_2026_12_18_EXPECT, roundFrames } from './fixtures/reflexBallRound20261218.mjs';
 
 // Real forces from the two captures in the sensor work (decoder fixtures):
 // counters 7..11 and the 76 -> 16 restart run.
@@ -36,25 +38,6 @@ function play(steps, cfg = config, from = idleState()) {
   return { state, events };
 }
 const honestSteps = (n = 20) => Array.from({ length: n }, (_, i) => ({ gap: i === 0 ? 0 : HONEST_GAPS[(i - 1) % HONEST_GAPS.length], force: Math.max(300, REAL_FORCES[i % REAL_FORCES.length]) }));
-
-// One adult's real round, 2026-12-18 05:44:10-05:46:01: 104 frames, 108 hits
-// by the ball's counter. [ms since the previous frame, force, lost frames
-// (counter step - 1), after a reconnect].
-const ROUND_2026_12_18 = [
-  [0,469,0,0], [1307,537,0,0], [402,313,0,0], [3239,298,0,0], [810,375,0,0], [497,340,0,0], [358,500,0,0], [3105,370,0,0],
-  [633,536,0,0], [1304,305,0,0], [717,303,0,0], [855,374,0,0], [1215,703,0,0], [406,315,0,0], [900,320,0,0], [1169,492,0,0],
-  [5220,305,1,1], [810,344,0,0], [360,311,0,0], [542,447,0,0], [538,669,0,0], [3826,362,0,0], [1171,366,0,0], [811,398,0,0],
-  [764,306,0,0], [1035,380,0,0], [359,329,0,0], [587,299,0,0], [360,561,0,0], [762,422,0,0], [405,298,0,0], [540,307,0,0],
-  [539,359,0,0], [765,281,0,0], [450,453,0,0], [675,430,0,0], [450,282,0,0], [991,643,0,0], [6029,300,1,1], [586,510,0,0],
-  [1034,305,0,0], [406,375,0,0], [675,373,0,0], [449,329,0,0], [855,811,0,0], [1487,802,0,0], [359,616,0,0], [766,305,0,0],
-  [360,323,0,0], [808,348,0,0], [407,287,0,0], [453,518,0,0], [491,324,0,0], [2882,532,0,0], [809,625,0,0], [360,398,0,0],
-  [674,671,0,0], [1126,489,0,0], [314,569,0,0], [720,479,0,0], [494,427,0,0], [3646,278,0,0], [761,325,0,0], [452,370,0,0],
-  [675,558,0,0], [584,365,0,0], [945,506,0,0], [2071,552,0,0], [540,399,0,0], [449,417,0,0], [543,1040,0,0], [855,493,0,0],
-  [899,278,0,0], [1439,341,0,0], [809,297,0,0], [450,282,0,0], [630,323,0,0], [406,466,0,0], [945,708,0,0], [1215,503,0,0],
-  [494,296,0,0], [631,522,0,0], [764,717,0,0], [2880,296,0,1], [811,379,0,0], [2429,376,0,0], [1171,281,0,0], [4814,333,2,1],
-  [541,452,0,0], [496,390,0,0], [3193,460,0,0], [947,297,0,0], [2699,518,0,0], [405,332,0,0], [542,368,0,0], [2291,323,0,0],
-  [1126,586,0,0], [629,283,0,0], [495,358,0,0], [1710,351,0,0], [450,568,0,0], [811,431,0,0], [450,627,0,0], [452,534,0,0],
-];
 
 describe('config', () => {
   // 2026-12-18 (108 hits): rhythm gaps 0.3-1.7 s, none in 1.75-2.0 s, breaks
@@ -182,6 +165,39 @@ describe('round and streak engine', () => {
     const end = applyTick(state, at + cfg.round_idle_ms + cfg.tick_grace_ms + 1, cfg).events.find((e) => e.type === 'round-ended');
     expect(end.round).toMatchObject({ hits: 108, bestStreak: 17 });
     expect(end.round.best.streak).toBe(17);
+  });
+
+  it('dedupeFrame: a frame seen twice counts once; a backwards seq under one boot is a reset', () => {
+    const seen = new Map();
+    const f = (seq, bootId = 'b') => ({ bootId, data: { punch: { seq } } });
+    expect(dedupeFrame(seen, f(1))).toEqual({ fresh: true, reset: null });
+    expect(dedupeFrame(seen, f(1))).toEqual({ fresh: false, reset: null });
+    expect(dedupeFrame(seen, f(2))).toEqual({ fresh: true, reset: null });
+    expect(dedupeFrame(seen, f(0))).toEqual({ fresh: true, reset: { bootId: 'b', from: 2, to: 0 } });
+    expect(dedupeFrame(seen, f(0, 'other'))).toEqual({ fresh: true, reset: null });
+    expect(dedupeFrame(seen, { data: { punch: {} } })).toEqual({ fresh: true, reset: null });
+  });
+
+  it('a rehearsal of the 2026-12-18 frames counts 108 hits, best streak 17, delivered twice or not', () => {
+    const frames = roundFrames({ startAt: T0 });
+    expect(frames).toHaveLength(104);
+    for (const delivered of [frames, frames.flatMap((x) => [x, x])]) {
+      const r = createRehearsal(resolveReflexBallConfig({}));
+      delivered.forEach((frame) => r.frame(frame));
+      expect(r.finish()).toMatchObject(ROUND_2026_12_18_EXPECT);
+    }
+  });
+
+  it('a rehearsal waits out a link drop as the live round does: a reconnect frame 9 s on is the same round', () => {
+    const cfg = resolveReflexBallConfig({});
+    const [a, b] = roundFrames({ startAt: T0 }).slice(0, 2);
+    const late = (afterReconnect) => ({ ...b, data: { ...b.data, punch: { ...b.data.punch, receivedAt: new Date(T0 + 9000).toISOString(), receivedAtMono: 9000, afterReconnect } } });
+    const across = createRehearsal(cfg);
+    across.frame(a); across.frame(late(true));
+    expect(across.finish()).toMatchObject({ frames: 2, rounds: 1, hits: 2 });
+    const idle = createRehearsal(cfg);
+    idle.frame(a); idle.frame(late(false));
+    expect(idle.finish()).toMatchObject({ frames: 2, rounds: 2, hits: 1 });
   });
 
   it('stopping ends the streak as stopped and the round with it', () => {
