@@ -20,10 +20,10 @@
  *
  * Reference: __docs/reference/audio-mix.md
  */
-import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import yaml from 'js-yaml';
+import { readDirectory, readTextFromPath } from '#system/utils/FileIO.mjs';
 import { DEFAULT_CHANNEL_LEVELS } from '../../../shared/contracts/audio-mix/channels.mjs';
 import { DEFAULT_RANGE_DB, DEFAULT_STEP } from '../../../shared/contracts/audio-mix/levels.mjs';
 import { proposeScreenMix } from './importers/screens.mjs';
@@ -107,7 +107,7 @@ export function buildProposal({ screens = [], fitness = null, fitnessDevice = nu
   return proposal;
 }
 
-const readYaml = (file) => yaml.load(readFileSync(file, 'utf8'));
+const readYaml = (file) => yaml.load(readTextFromPath(file));
 
 /** @returns {number} exit code */
 export function run(argv, { write = (s) => process.stdout.write(s), writeError = (s) => process.stderr.write(s) } = {}) {
@@ -117,7 +117,7 @@ export function run(argv, { write = (s) => process.stdout.write(s), writeError =
     return 2;
   }
   const screens = o.screens
-    ? readdirSync(o.screens).filter((f) => /\.ya?ml$/.test(f)).sort()
+    ? readDirectory(o.screens).filter((f) => /\.ya?ml$/.test(f)).sort()
       .map((f) => ({ name: f.replace(/\.ya?ml$/, ''), yaml: readYaml(path.join(o.screens, f)) ?? {} }))
     : [];
   const proposal = buildProposal({
