@@ -164,8 +164,9 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         if (req.path.endsWith('/seat')) {
           try {
             if (activity === 'piano' && Number.isSafeInteger(req.body?.dismissRevision) && req.body.dismissRevision > 0
-                && Object.keys(req.body).length === 1) {
-              activitySeats.dismissPianoSeat(station, req.body.dismissRevision);
+                && typeof req.body.dismissGeneration === 'string' && req.body.dismissGeneration.length === 36
+                && Object.keys(req.body).length === 2) {
+              activitySeats.dismissPianoSeat(station, req.body.dismissRevision, req.body.dismissGeneration);
               return res.sendStatus(204);
             }
             const seatId = activitySeats.issueRoomSeat?.({

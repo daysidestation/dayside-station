@@ -1,4 +1,4 @@
-import { createPublicKey, verify } from 'node:crypto';
+import { createPublicKey, randomUUID, verify } from 'node:crypto';
 import { ActivitySeats, PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { ActivityReceipts, openReceipts } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { ScreensQueryService } from '../../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
@@ -44,13 +44,14 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
     const key = seatKey(credential);
     seats.revokeSeat(pianoSeats.get(key)?.seatId);
     pianoSeats.set(key, { seatId, credentialId: credential.credentialId, version: credential.version,
-      revision: ++seatRevision, lessons: new Set() });
+      revision: ++seatRevision, generation: randomUUID(), lessons: new Set() });
   }
   return {
-    dismissPianoSeat(credential, revision) {
+    dismissPianoSeat(credential, revision, generation) {
       const key = seatKey(credential);
       const selected = pianoSeats.get(key);
-      if (selected?.revision === revision && selected.credentialId === credential.credentialId && selected.version === credential.version) {
+      if (selected && selected.revision === revision && selected.generation === generation
+          && selected.credentialId === credential.credentialId && selected.version === credential.version) {
         seats.revokeSeat(selected.seatId);
         pianoSeats.delete(key);
       }
@@ -64,7 +65,7 @@ export function createRoomActivities({ runtime, dataService, dataDir, db, clock 
       const member = personId && runtime.directory.member(screen.householdId, personId);
       if (pianoSeats.get(key) !== selected || !member?.active || member.householdId !== screen.householdId
           || member.personId !== personId || !member.storageKey) return null;
-      return { storageKey: member.storageKey, revision: selected.revision, remember(items) {
+      return { storageKey: member.storageKey, revision: selected.revision, generation: selected.generation, remember(items) {
         if (pianoSeats.get(key) !== selected) return false;
         for (const item of items ?? []) {
           const id = item?.plex ?? item?.id;

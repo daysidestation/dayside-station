@@ -372,7 +372,10 @@ it('reads and records course progress only for the current signed Piano card and
   const evidence = { payload, signature: sign(null, Buffer.from(payload), privateKey).toString('base64url') };
   await station('post', 'piano/activity/seat', 'piano2').send(evidence).expect(403);
   const issued = await station('post', 'piano/activity/seat').send(evidence).expect(200);
-  await station('get', 'piano/users').expect(200, { station: true, seatRevision: 1, users: [{ id: 'student', name: 'Student' }] });
+  const roster = await station('get', 'piano/users').expect(200);
+  expect(roster.body).toMatchObject({ station: true, seatRevision: 1, seatGeneration: expect.any(String), users: [{ id: 'student', name: 'Student' }] });
+  const dismiss = { dismissRevision: 1, dismissGeneration: roster.body.seatGeneration };
+  expect(dismiss.dismissGeneration).not.toBe(issued.body.seatId);
   await read('student', 'piano2').expect(403);
   await read('other').expect(403);
   expect(course.execute).not.toHaveBeenCalled();
@@ -384,7 +387,7 @@ it('reads and records course progress only for the current signed Piano card and
   expect(recorder.execute).not.toHaveBeenCalled();
   await write('student').expect(200);
   expect(recorder.execute).toHaveBeenCalledWith(expect.objectContaining({ assetId: 'plex:47', userId: 'student', deviceId: 'fleet:piano1' }));
-  await station('post', 'piano/activity/seat').send({ dismissRevision: 1 }).expect(204);
+  await station('post', 'piano/activity/seat').send(dismiss).expect(204);
   await station('post', 'piano/activity/seat').send(evidence).expect(200, issued.body);
   await read('student').expect(403);
   await write('student').expect(403);
@@ -393,7 +396,7 @@ it('reads and records course progress only for the current signed Piano card and
   const second = payload.replace('card-tap', 'second-tap');
   await station('post', 'piano/activity/seat').send({ payload: second,
     signature: sign(null, Buffer.from(second), privateKey).toString('base64url') }).expect(200);
-  await station('post', 'piano/activity/seat').send({ dismissRevision: 1 }).expect(204);
+  await station('post', 'piano/activity/seat').send(dismiss).expect(204);
   await read('student').expect(200);
   await write('student').expect(200);
   now = 1001;
@@ -401,5 +404,5 @@ it('reads and records course progress only for the current signed Piano card and
   await write('student').expect(403);
   expect(course.execute).toHaveBeenCalledTimes(2);
   expect(recorder.execute).toHaveBeenCalledTimes(2);
-  await station('get', 'piano/users').expect(200, { station: true, seatRevision: null, users: [] });
+  await station('get', 'piano/users').expect(200, { station: true, seatRevision: null, seatGeneration: null, users: [] });
 });

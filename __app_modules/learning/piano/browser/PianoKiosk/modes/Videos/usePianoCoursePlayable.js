@@ -20,7 +20,7 @@ export function usePianoCoursePlayable(courseId, userId) {
 
   // A paired station reads its guest course through Piano. Other surfaces
   // retain the existing device-level playable lookup for uncredited viewers.
-  const { station, seatRevision } = useContext(PianoUserContext) ?? {};
+  const { station, seatGeneration } = useContext(PianoUserContext) ?? {};
   const effectiveUserId = isPersistentUser(userId) ? userId : null;
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function usePianoCoursePlayable(courseId, userId) {
         logger().warn('piano.course-playable.failed', { courseId, error: err.message });
       });
     return () => { cancelled = true; };
-  }, [courseId, effectiveUserId, station, seatRevision]);
+  }, [courseId, effectiveUserId, station, seatGeneration]);
 
   return {
     data: state.data,

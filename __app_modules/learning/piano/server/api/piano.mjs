@@ -253,6 +253,7 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
       const seat = await req.pianoCourse?.();
       const row = seat && (ds.getRoster() ?? []).find(user => user.id === seat.storageKey);
       return res.set('Cache-Control', 'private, no-store').json({ station: true, seatRevision: seat?.revision ?? null,
+        seatGeneration: seat?.generation ?? null,
         users: row ? [{ id: row.id, name: row.name, group_label: row.group_label }] : [] });
     }
     const learnerIds = await schoolLearnerIds();

@@ -16,6 +16,7 @@ const PianoUserContext = createContext(null);
 export function PianoUserProvider({ pianoId, children }) {
   const [station, setStation] = useState(null);
   const dismissed = useRef(null);
+  const [seatGeneration, setSeatGeneration] = useState(null);
   const [seatRevision, setSeatRevision] = useState(null);
   const [users, setUsers] = useState([]);
   const [currentUser, setCurrent] = useState(null);
@@ -40,9 +41,10 @@ export function PianoUserProvider({ pianoId, children }) {
           pollingStation = r?.station === true;
           setStation(pollingStation);
           setSeatRevision(r?.seatRevision ?? null);
+          setSeatGeneration(r?.seatGeneration ?? null);
           attempt = 0;
           if (r?.station) {
-            setCurrent(r.seatRevision && r.seatRevision !== dismissed.current ? roster[0]?.id ?? GUEST_PROFILE.id : GUEST_PROFILE.id);
+            setCurrent(r.seatGeneration && r.seatGeneration !== dismissed.current ? roster[0]?.id ?? GUEST_PROFILE.id : GUEST_PROFILE.id);
             timer = setTimeout(load, 5000);
           }
         })
@@ -52,6 +54,7 @@ export function PianoUserProvider({ pianoId, children }) {
             setUsers([]);
             setCurrent(GUEST_PROFILE.id);
             setSeatRevision(null);
+            setSeatGeneration(null);
             timer = setTimeout(load, 5000);
             return;
           }
@@ -88,17 +91,17 @@ export function PianoUserProvider({ pianoId, children }) {
 
   const setCurrentUser = useCallback((id) => {
     if (station) {
-      if (id === GUEST_PROFILE.id && seatRevision) {
-        dismissed.current = seatRevision;
-        DaysideAPI('api/v1/piano/activity/seat', { dismissRevision: seatRevision }, 'POST')
+      if (id === GUEST_PROFILE.id && seatGeneration) {
+        dismissed.current = seatGeneration;
+        DaysideAPI('api/v1/piano/activity/seat', { dismissRevision: seatRevision, dismissGeneration: seatGeneration }, 'POST')
           .catch(() => getLogger().child({ component: 'piano-user' }).warn('piano.user.seat-dismiss-failed'));
-      } else if (id !== GUEST_PROFILE.id && (!seatRevision || dismissed.current === seatRevision
+      } else if (id !== GUEST_PROFILE.id && (!seatGeneration || dismissed.current === seatGeneration
           || !users.some(user => user.id === id))) return;
     }
     setCurrent(id);
     try { localStorage.setItem(storeKey, id); } catch { /* private mode */ }
     getLogger().child({ component: 'piano-user' }).info('piano.user.select', { id });
-  }, [storeKey, station, seatRevision, users]);
+  }, [storeKey, station, seatRevision, seatGeneration, users]);
 
   const currentProfile = useMemo(
     () => resolveProfile(users, currentUser),
@@ -106,8 +109,8 @@ export function PianoUserProvider({ pianoId, children }) {
   );
 
   const value = useMemo(
-    () => ({ users, currentUser, currentProfile, setCurrentUser, station, seatRevision }),
-    [users, currentUser, currentProfile, setCurrentUser, station, seatRevision],
+    () => ({ users, currentUser, currentProfile, setCurrentUser, station, seatRevision, seatGeneration }),
+    [users, currentUser, currentProfile, setCurrentUser, station, seatRevision, seatGeneration],
   );
   return <PianoUserContext.Provider value={value}>{children}</PianoUserContext.Provider>;
 }

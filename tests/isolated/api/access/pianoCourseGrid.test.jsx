@@ -1,7 +1,7 @@
 // @vitest-environment dayside-dom
 import express from 'express';
 import request from 'supertest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
@@ -11,7 +11,7 @@ import { createListRouter } from '../../../../__capabilities/content-catalog/ser
 import { ListBrowseService } from '../../../../__capabilities/content-catalog/server/application/services/ListBrowseService.mjs';
 import { RegistryContentCatalogGateway } from '../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs';
 import { PianoConfigProjection } from '../../../../__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs';
-import PianoUserContext from '../../../../__app_modules/learning/piano/browser/PianoKiosk/PianoUserContext.jsx';
+import PianoUserContext, { PianoUserProvider, usePianoUser } from '../../../../__app_modules/learning/piano/browser/PianoKiosk/PianoUserContext.jsx';
 import CourseGrid from '../../../../__app_modules/learning/piano/browser/PianoKiosk/modes/Videos/CourseGrid.jsx';
 import { resolveCourseGroups } from '../../../../__app_modules/learning/piano/browser/PianoKiosk/modes/Videos/courseGroups.js';
 
@@ -82,3 +82,81 @@ it('opens configured course tiles as a station guest through the mounted Plex li
   const refused = await get('list/plex/81').expect(403);
   expect(refused.text).not.toContain('Withheld');
 });
+
+it('keeps a mounted kiosk on the new card after the room service restarts at the same revision', async ({ onTestFinished }) => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { createRoomActivities } = await import('#composition/access/roomActivities.mjs');
+  const { HouseholdDelegation } = await import('../../../../__capabilities/household-identity/server/public.mjs');
+  const { createPianoRouter } = await import('../../../../__app_modules/learning/piano/server/api/piano.mjs');
+  const { withPianoRouterServices } = await import('../../../_lib/pianoRouterDeps.mjs');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const people = ['alice', 'bob'];
+  const directory = { member: (householdId, personId) => ({ householdId, personId, storageKey: personId, active: true, revision: 1 }) };
+  const delegation = new HouseholdDelegation({ directory, store: { read: () => ({
+    revision: 1, homes: [{ householdId: 'home', personIds: people }], shares: [],
+  }) } });
+  const runtime = { directory, delegation, routes: { enabledFor: () => true } };
+  const station = { householdId: 'home', id: 'keyboard', kind: 'device', credentialId: 'keys', version: 2,
+    grants: ['room.view', 'activity.record'].map(action => ({ action, scope: 'resource', resource: { type: 'app', id: 'piano' } })) };
+  function startServer() {
+    const activitySeats = createRoomActivities({ runtime, clock: () => 100, dataService: { household: {
+      readStrictEntry: () => ({ value: { piano: { gates: [] }, readerKey: publicKey.export({ type: 'spki', format: 'pem' }) } }),
+    } } });
+    const app = express().set('trust proxy', 'loopback');
+    app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
+    app.use('/api/v1', roomAccess({ activitySeats, scopedAuth: runtime, registry: { verifyStation: () => station },
+      stationOrigin: 'https://station.test', installationHousehold: 'home' }));
+    app.use('/api/v1/piano', createPianoRouter(withPianoRouterServices({ pianoContainer: {
+      studioDatastore: { getRoster: () => people.map(id => ({ id, name: id })) },
+    } })));
+    return app;
+  }
+  let server = startServer();
+  const call = (method, path) => request(server)[method](path).set({
+    Host: 'station.test', Origin: 'https://station.test', 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=session',
+  });
+  const seatPath = '/api/v1/piano/activity/seat';
+  async function tap(person) {
+    const payload = JSON.stringify({ purpose: 'dayside.activity', hostId: 'home', stationId: 'keyboard', activityId: 'piano',
+      participantId: person, eventId: 'reader-' + person, proof: 'card', revision: 1, expiresAt: 1000 });
+    const issued = await call('post', seatPath).send({ payload, signature: sign(null, Buffer.from(payload), privateKey).toString('base64url') }).expect(200);
+    return issued.body.seatId;
+  }
+  const release = Promise.withResolvers();
+  const received = Promise.withResolvers();
+  const completed = Promise.withResolvers();
+  vi.stubGlobal('fetch', async (url, options) => {
+    const path = new URL(url).pathname;
+    const body = options.body && JSON.parse(options.body);
+    if (path === seatPath) {
+      received.resolve(body);
+      await release.promise;
+    }
+    const response = await call(options.method.toLowerCase(), path).send(body);
+    if (path === seatPath) completed.resolve(response.status);
+    return new Response(response.status === 204 ? null : response.text, { status: response.status });
+  });
+  onTestFinished(() => { release.resolve(); vi.unstubAllGlobals(); });
+  const firstSeat = await tap('alice');
+  const { result } = renderHook(usePianoUser, { wrapper: ({ children }) => <PianoUserProvider pianoId="keyboard">{children}</PianoUserProvider> });
+  await waitFor(() => expect(result.current.currentUser).toBe('alice'));
+  const firstGeneration = result.current.seatGeneration;
+  expect(result.current.seatRevision).toBe(1);
+  expect(firstGeneration).not.toBe(firstSeat);
+  act(() => result.current.setCurrentUser('guest'));
+  expect(await received.promise).toEqual({ dismissRevision: 1, dismissGeneration: firstGeneration });
+  expect(result.current.currentUser).toBe('guest');
+
+  server = startServer();
+  const secondSeat = await tap('bob');
+  await waitFor(() => expect(result.current.currentUser).toBe('bob'), { timeout: 8000 });
+  expect(result.current.seatRevision).toBe(1);
+  const secondGeneration = result.current.seatGeneration;
+  expect(secondGeneration).toEqual(expect.any(String));
+  expect([firstGeneration, secondSeat]).not.toContain(secondGeneration);
+  release.resolve();
+  expect(await completed.promise).toBe(204);
+  await call('post', seatPath).send({ dismissRevision: 1 }).expect(403);
+  const active = await call('get', '/api/v1/piano/users').expect(200);
+  expect(active.body).toMatchObject({ seatGeneration: secondGeneration, seatRevision: 1, users: [{ id: 'bob' }] });
+}, 15000);

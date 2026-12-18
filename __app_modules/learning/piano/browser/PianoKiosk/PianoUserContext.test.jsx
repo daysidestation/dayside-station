@@ -95,8 +95,8 @@ it('follows the card reader roster and clears a station participant when the sea
     window.history.replaceState({}, '', '/piano?user=alice');
     localStorage.setItem('piano:user:test', 'alice');
     rosterResponses = [
-      { station: true, seatRevision: 1, users: [{ id: 'kc', name: 'KC' }] },
-      { station: true, seatRevision: 2, users: [{ id: 'kc', name: 'KC' }] },
+      { station: true, seatRevision: 1, seatGeneration: 'tap-one', users: [{ id: 'kc', name: 'KC' }] },
+      { station: true, seatRevision: 2, seatGeneration: 'tap-two', users: [{ id: 'kc', name: 'KC' }] },
       { station: true, seatRevision: null, users: [] },
     ];
     const { result } = renderHook(() => usePianoUser(), { wrapper });
@@ -112,8 +112,8 @@ it('follows the card reader roster and clears a station participant when the sea
 it.each(['prompt dismissal', 'screen off'])('%s stays Guest across a stale poll until a new tap', async action => {
   vi.useFakeTimers();
   try {
-    const seat = { station: true, seatRevision: 5, users: [{ id: 'student', name: 'Student' }] };
-    rosterResponses = [seat, seat, { ...seat, seatRevision: 6 }];
+    const seat = { station: true, seatRevision: 5, seatGeneration: 'tap-five', users: [{ id: 'student', name: 'Student' }] };
+    rosterResponses = [seat, seat, { ...seat, seatRevision: 6, seatGeneration: 'tap-six' }];
     function Player() {
       const { currentUser, setCurrentUser, users } = usePianoUser();
       const screenOff = usePianoScreenOff();
@@ -129,7 +129,7 @@ it.each(['prompt dismissal', 'screen off'])('%s stays Guest across a stale poll 
       fireEvent.click(screen.getByRole('button', { name: 'Tap again to confirm' }));
     }
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/piano/activity/seat', { dismissRevision: 5 }, 'POST');
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/piano/activity/seat', { dismissRevision: 5, dismissGeneration: 'tap-five' }, 'POST');
     expect(screen.getByRole('status').textContent).toBe('guest');
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(screen.getByRole('status').textContent).toBe('student');

@@ -88,16 +88,16 @@ describe('usePianoCoursePlayable', () => {
 });
 
 it('reloads the course for a fresh station card and loads the uncredited course for a guest', async () => {
-  let seat = { station: true, seatRevision: 1 };
+  let seat = { station: true, seatRevision: 1, seatGeneration: 'old-seat' };
   api.mockResolvedValue({ items: [] });
   const wrapper = ({ children }) => createElement(PianoUserContext.Provider, { value: seat }, children);
   const { rerender } = renderHook(user => usePianoCoursePlayable('123', user), { wrapper, initialProps: 'student' });
   await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
-  seat = { station: true, seatRevision: 2 };
+  seat = { station: true, seatRevision: 1, seatGeneration: 'new-seat' };
   rerender('student');
   await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
   expect(api).toHaveBeenLastCalledWith('api/v1/piano/courses/123/playable?userId=student');
-  seat = { station: true, seatRevision: null };
+  seat = { station: true, seatRevision: null, seatGeneration: null };
   rerender('guest');
   await waitFor(() => expect(api).toHaveBeenLastCalledWith('api/v1/piano/courses/123/playable?userId=guest'));
 });
