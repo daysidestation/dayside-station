@@ -240,3 +240,14 @@ test('a scan error is logged the first time each kind appears, even at the same 
   assert.match(errorLines[1], /TimeoutError/);
   assert.equal(r.find('fitness.punching_ball.scan_error').length, 2);
 });
+
+test('continuous scanning logs the first miss once, then only still_absent every 10 minutes', () => {
+  const r = rig();
+  for (let i = 0; i < 90; i += 1) {   // 12 min of 8 s looks
+    r.advance(8_000);
+    r.tel.onStatus({ status: 'waiting', message: 'Device not seen yet, still scanning...', continuous: true });
+  }
+  assert.equal(r.lines.filter((l) => /still scanning/.test(l)).length, 1);
+  assert.equal(r.find('fitness.punching_ball.reconnect_scheduled').length, 1);
+  assert.equal(r.find('fitness.punching_ball.still_absent').length, 1);
+});
