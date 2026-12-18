@@ -1,5 +1,5 @@
 export function needsRecentProof(action) {
-  return /(?:^|[.:_-])(?:roles?|grants?|support|exports?|invite)(?:$|[.:_-])/i.test(action);
+  return /(?:^|[.:_-])(?:roles?|grants?|assign(?:ment)?|support|exports?|invite)(?:$|[.:_-])/i.test(action);
 }
 
 export function requireRecentProof(actor, action, now) {

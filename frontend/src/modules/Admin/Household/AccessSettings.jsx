@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Button, Group, Stack, Table, Text, Title } from '@mantine/core';
+import React, { useEffect, useState } from 'react';
+import { Anchor, Button, Group, MultiSelect, Select, Stack, Table, Text, Title } from '@mantine/core';
+import { Link } from 'react-router-dom';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 
@@ -13,6 +14,19 @@ export default function AccessSettings() {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [membershipBusy, setMembershipBusy] = useState(false);
+  const [personId, setPersonId] = useState('');
+  const [roles, setRoles] = useState([]);
+  const [successorId, setSuccessorId] = useState('');
+
+  const selectedMember = data?.memberships?.find(member => member.personId === personId);
+  useEffect(() => {
+    if (!data?.memberships?.length) return;
+    const member = data.memberships.find(row => row.personId === personId) ?? data.memberships[0];
+    setPersonId(member.personId);
+    setRoles([...member.roles]);
+    setSuccessorId('');
+  }, [data?.membershipRevision, data?.memberships]);
 
   async function submit(candidate) {
     setBusy(true);
@@ -36,11 +50,60 @@ export default function AccessSettings() {
     }
   }
 
+  async function submitMembership() {
+    if (!selectedMember || membershipBusy || !data.canAssignMembership) return;
+    setMembershipBusy(true);
+    setMessage('');
+    try {
+      await DaysideAPI(path + '/membership', {
+        personId, roles, expectedRevision: data.membershipRevision,
+        ...(successorId ? { successorId } : {}),
+      }, 'POST');
+      setMessage('Membership updated.');
+      await reload();
+    } catch (error) {
+      if (error.status === 409) {
+        setMessage('The membership changed. The latest roster has been loaded; review it before trying again.');
+        await reload();
+      } else setMessage('Could not update membership. Confirm owner authority and recent verification.');
+    } finally {
+      setMembershipBusy(false);
+    }
+  }
+
   if (loading) return <Text>Loading permissions…</Text>;
   if (error || !data?.permissions) return <Text>Access settings unavailable.</Text>;
   const diff = preview?.householdId === data.householdId && preview.revision === data.revision && preview.diff;
   return <Stack>
     <Title order={2}>Household permission review · {data.householdId}</Title>
+    <Group gap="md">
+      <Anchor component={Link} to="/admin/household/members">People and memberships</Anchor>
+      <Anchor component={Link} to="/admin/household/sessions">Household sessions</Anchor>
+      <Anchor component={Link} to="/settings/sessions">My signed-in devices</Anchor>
+    </Group>
+    {data.memberships?.length > 0 && <Stack gap="xs" component="section" aria-label="Household memberships">
+      <Title order={3}>Household memberships</Title>
+      <Text size="sm" c="dimmed">Role changes use the current membership revision and require a recently verified owner.</Text>
+      <Select label="Person" value={personId || null} onChange={value => {
+        const member = data.memberships.find(row => row.personId === value);
+        setPersonId(value ?? ''); setRoles(member?.roles ?? []); setSuccessorId('');
+      }} data={data.memberships.map(member => ({ value: member.personId, label: member.alias ? `${member.alias} (${member.personId})` : member.personId }))} />
+      {selectedMember && <>
+        <MultiSelect label="IAM roles" data={['member', 'admin', 'owner']} value={roles} onChange={setRoles}
+          disabled={!data.canAssignMembership || membershipBusy} />
+        {selectedMember.roles.includes('owner') && !roles.includes('owner') && <Select label="Transfer ownership to"
+          placeholder="Choose an eligible adult account" value={successorId || null} onChange={value => setSuccessorId(value ?? '')}
+          data={data.memberships.filter(member => member.personId !== personId && member.eligibleOwner)
+            .map(member => ({ value: member.personId, label: member.alias ? `${member.alias} (${member.personId})` : member.personId }))}
+          disabled={!data.canAssignMembership || membershipBusy} />}
+        <Group>
+          <Text size="xs" c="dimmed">Membership revision {data.membershipRevision}</Text>
+          <Button disabled={!data.canAssignMembership || membershipBusy
+            || (selectedMember.roles.includes('owner') && !roles.includes('owner') && !successorId)}
+            loading={membershipBusy} onClick={submitMembership}>Save membership</Button>
+        </Group>
+      </>}
+    </Stack>}
     <EnrollmentPanel key={data.householdId} rows={data.enrollments ?? []} reload={reload}
       submit={(operation, body) => DaysideAPI(path + '/workloads/' + operation, body, 'POST')} />
     <Text>Policy revision {data.revision}. Inherit removes the personal exception created here.</Text>

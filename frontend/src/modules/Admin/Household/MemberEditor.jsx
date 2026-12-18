@@ -3,7 +3,7 @@ import { SectionCard } from '../../../lib/ui/cards.jsx';
 import { useParams } from 'react-router-dom';
 import {
   Stack, Group, Text, Badge, Button, Tabs, TextInput, NumberInput, Select,
-  Paper, Alert, Divider, Anchor, MultiSelect, CopyButton,
+  Paper, Alert, Divider, Anchor, CopyButton,
   ActionIcon, Tooltip
 } from '@mantine/core';
 import {
@@ -20,8 +20,6 @@ import { useUnsavedGuard } from '../shared/useUnsavedGuard.js';
 import GuardedLink from '../shared/GuardedLink.jsx';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
-
-const AVAILABLE_ROLES = ['sysadmin', 'admin', 'parent', 'member', 'kiosk'];
 
 function MemberEditor() {
   const { username } = useParams();
@@ -402,18 +400,9 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
         {/* Auth Tab */}
         <Tabs.Panel value="auth" pt="md">
           <Stack gap="md">
-            {/* Roles Section */}
-            <SectionCard variant="form" title="Roles">
-              <MultiSelect
-                label="Assigned Roles"
-                description="Controls what this user can access"
-                data={AVAILABLE_ROLES}
-                value={getField('roles') || []}
-                onChange={(value) => updateField('roles', value)}
-                placeholder="Select roles"
-                searchable
-                clearable
-              />
+            <SectionCard variant="form" title="Access roles">
+              <Text size="sm" c="dimmed">IAM roles are changed through the revisioned household access workflow.</Text>
+              <Anchor component={GuardedLink} to="/admin/household/access">Manage household access</Anchor>
             </SectionCard>
 
             {/* Auth Status Section */}

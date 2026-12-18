@@ -4,7 +4,7 @@ import { resolveGrants } from '../domain/resolveGrants.mjs';
 const denied = { status: 403 };
 const stale = { status: 409 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, enrollments = () => [], clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, enrollments = () => [], credentialReady = () => false, hasEligibleSuccessor, transferOwnership, clock = Date.now }) {
   const pending = new Map();
 
   async function authorized(identity, action, effect) {
@@ -44,7 +44,9 @@ export function createAdministration({ hash, policies, directory, accessService,
         return effect({ householdId, policy, members, enabled, permission, editable, delegated });
       });
     } catch (error) {
-      return error.code === 'stale_revision' ? stale : denied;
+      if (error.code === 'stale_revision') return stale;
+      if (error.code === 'store_unreadable') return { status: 503 };
+      return denied;
     }
   }
 
@@ -52,8 +54,15 @@ export function createAdministration({ hash, policies, directory, accessService,
     return authorized(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated }) => {
       let roster;
       try { roster = await enrollments(identity); } catch { return { status: 503 }; }
+      const membershipRoster = directory.snapshot(householdId);
       return {
         householdId, enrollments: roster, revision: policy.revision, services: delegated, history: history(householdId),
+        membershipRevision: membershipRoster.revision,
+        canAssignMembership: identity.membership.roles.includes('owner'),
+        memberships: membershipRoster.members.filter(member => member.active).map(member => ({
+          personId: member.personId, alias: member.alias, ageClass: member.ageClass, roles: [...member.roles],
+          eligibleOwner: member.ageClass === 'adult' && Boolean(member.accountId && credentialReady(householdId, member)),
+        })),
         permissions: members.flatMap(member => enabled.map(descriptor => ({
           personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
           service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
@@ -99,8 +108,60 @@ export function createAdministration({ hash, policies, directory, accessService,
     });
   }
 
+  async function assignMembership(identity, input = {}) {
+    const { personId, roles, expectedRevision, successorId = null } = input;
+    const householdId = identity?.householdId;
+    if (!householdId || typeof personId !== 'string' || !Array.isArray(roles)
+        || !roles.every(role => typeof role === 'string') || !Number.isSafeInteger(expectedRevision)
+        || (successorId !== null && typeof successorId !== 'string')) return denied;
+    if (!identity || identity.actor?.kind !== 'account' || identity.membership?.active !== true
+        || identity.membership.ageClass !== 'adult' || identity.membership.householdId !== householdId
+        || identity.membership.accountId !== identity.actor.id || !identity.membership.roles.includes('owner')) return denied;
+    try {
+      return await accessService.runAuthorized({
+        ctx: { ...identity, surface: 'browser' }, action: 'household.assign',
+        resource: { type: 'person', id: personId, ownerId: personId, householdId },
+        revalidate: () => current(identity),
+      }, () => {
+        if (requireRecentProof(identity.session, 'household.assign', clock()) !== 'allow') return denied;
+        const roster = directory.snapshot(householdId);
+        if (!roster || roster.revision !== expectedRevision) return stale;
+        const target = roster.members.find(member => member.personId === personId && member.active);
+        if (!target || target.householdId !== householdId) return denied;
+        const nextRoles = [...new Set(roles)];
+        const allowedRole = role => ['member', 'admin', 'owner'].includes(role)
+          || /^guardian\.[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(role);
+        if (nextRoles.some(role => !allowedRole(role)) || nextRoles.includes('installation-owner')
+            || nextRoles.includes('installation-admin')) return denied;
+        if (nextRoles.some(role => ['admin', 'owner'].includes(role))
+            && (target.ageClass !== 'adult' || !target.accountId || !credentialReady(householdId, target))) return denied;
+
+        const revision = roster.revision + 1;
+        let members = roster.members.map(member => member.personId === personId
+          ? { ...member, roles: nextRoles, revision } : { ...member });
+        if (successorId !== null) {
+          const successor = members.find(member => member.personId === successorId && member.active);
+          if (!target.roles.includes('owner') || nextRoles.includes('owner') || !successor
+              || successor.ageClass !== 'adult' || !successor.accountId
+              || !credentialReady(householdId, successor)) return denied;
+          members = transferOwnership(roster.members, target, successor, revision)
+            .map(member => member.personId === personId ? { ...member, roles: nextRoles } : member);
+        }
+        if (target.roles.includes('owner') && !nextRoles.includes('owner')
+            && !hasEligibleSuccessor?.(members, personId)) return denied;
+        directory.memberships.write(householdId, { ...roster, revision, members });
+        return { revision };
+      });
+    } catch (error) {
+      if (error.code === 'stale_revision') return stale;
+      if (error.code === 'store_unreadable') return { status: 503 };
+      return denied;
+    }
+  }
+
   return {
     inspect,
+    assignMembership,
     preview: (identity, candidate, revision) => change(identity, candidate, revision),
     activate: (identity, digest, revision) => pending.has(digest)
       ? change(identity, pending.get(digest), revision, digest) : stale,

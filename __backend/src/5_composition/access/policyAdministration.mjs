@@ -1,4 +1,6 @@
 import { createAdministration } from '../../../../__capabilities/iam/server/public.mjs';
+import { hasEligibleSuccessor } from '#apps/auth/MembershipDirectory.mjs';
+import { transferHouseholdOwnership } from '#domains/access/services/OwnerSuccession.mjs';
 
 function householdActions(catalog, browserCutover, householdId, services) {
   const finance = browserCutover.surface('finance-household');
@@ -36,6 +38,11 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
   const history = id => dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
   return createAdministration({
     ...runtime, history,
+    hasEligibleSuccessor,
+    transferOwnership: transferHouseholdOwnership,
+    credentialReady(_householdId, member) {
+      return Boolean(member.accountId && runtime.accounts.credentialFor(member.accountId)?.passwordDigest);
+    },
     async enrollments(ctx) {
       const { householdId } = ctx;
       const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];

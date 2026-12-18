@@ -6,6 +6,7 @@ import { tokenResolver, SESSION_COOKIE } from '#api/middleware/tokenResolver.mjs
 import { DataServiceAuthSessionStore } from '#adapters/auth/DataServiceAuthSessionStore.mjs';
 import { AuthService } from '#apps/auth/AuthService.mjs';
 import { AccountEnrollments } from '#apps/auth/AccountEnrollments.mjs';
+import { hasEligibleSuccessor } from '#apps/auth/MembershipDirectory.mjs';
 import { signToken, verifyToken } from '#system/auth/jwt.mjs';
 
 function fixture() {
@@ -93,6 +94,12 @@ const login = (app, body = { username: 'sam', password: 'valid-password' }) => r
 const getCookie = res => res.headers['set-cookie'][0].split(';', 1)[0];
 
 describe('credential lifecycle is restricted to eligible people and the active tenant', () => {
+  it('refuses the last owner losing authority', () => {
+    const only={personId:'a',accountId:'adult-a',active:true,ageClass:'adult',roles:['owner']};
+    expect(hasEligibleSuccessor([only],'a')).toBe(false);
+    expect(hasEligibleSuccessor([only,{...only,personId:'b',accountId:'adult-b',ageClass:'child'}],'a')).toBe(false);
+    expect(hasEligibleSuccessor([only,{...only,personId:'b'}],'a')).toBe(true);
+  });
   it('issues an HttpOnly browser cookie, returns a scoped projection and revokes only its own session', async () => {
     const { makeApp } = fixture();
     const app = makeApp();
@@ -134,6 +141,24 @@ describe('credential lifecycle is restricted to eligible people and the active t
     await request(app).get(target + '/me').set('Cookie', `${SESSION_COOKIE}=${sidless}`).expect(401);
     const payload = verifyToken(response.body.token, signing.secret);
     expect(payload).toMatchObject({ sub: 'sam', hid: 'a', aid: 'shared' });
+  });
+
+  it('lists and revokes sessions only for the verified subject through my-sessions', async () => {
+    const { makeApp } = fixture();
+    const app = makeApp();
+    const first = await login(app);
+    const second = await login(app);
+    const otherAccount = await login(app, { username: 'owner', password: 'valid-password' });
+    const cookie = getCookie(first);
+    const roster = await request(app).get('/auth/my-sessions').set('Cookie', cookie).expect(200);
+    expect(roster.body.sessions.map(row => row.id)).toEqual(['session-1', 'session-2']);
+    await request(app).delete('/auth/my-sessions/session-3').set('Cookie', cookie).expect(404);
+    await request(app).get('/auth/my-sessions').set('Host', 'b.example').set('Cookie', cookie).expect(401);
+    await request(app).get('/auth/my-sessions?scope=household').set('Cookie', cookie).expect(400);
+    await request(app).delete('/auth/my-sessions/session-1').set('Cookie', cookie).expect(200);
+    await request(app).get('/auth/me').set('Cookie', cookie).expect(401);
+    await request(app).get('/auth/me').set('Cookie', getCookie(second)).expect(200);
+    expect(getCookie(otherAccount)).toContain('dayside_session=');
   });
 
   it('requires a live issuer and accepts one scoped invite through the browser endpoint', async () => {

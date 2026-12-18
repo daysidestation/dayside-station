@@ -1,4 +1,9 @@
 import { isAccessIdentifier, normalizeLoginAlias } from '#domains/access/value-objects/Membership.mjs';
+import { isEligibleOwner } from '#domains/access/services/OwnerSuccession.mjs';
+
+export function hasEligibleSuccessor(members, departingId) {
+  return (members ?? []).some(member => member.personId !== departingId && isEligibleOwner(member));
+}
 
 export class MembershipDirectory {
   constructor({ memberships, householdExists = () => true, acceptsHome = () => true }) {

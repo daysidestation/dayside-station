@@ -80,7 +80,7 @@ function AdminApp() {
             {/* Test routes - outside AdminLayout */}
             <Route path="test/combobox" element={<ComboboxTestPage />} />
 
-            <Route element={<SessionRevocationProvider><AdminLayout /></SessionRevocationProvider>}>
+            <Route element={<SessionRevocationProvider scope="household"><AdminLayout /></SessionRevocationProvider>}>
               <Route index element={<Navigate to="content/lists/menus" replace />} />
               <Route path="content/lists/:type" element={<ListsIndex />} />
               <Route path="content/lists/:type/:name" element={<ListsFolder />} />
@@ -104,7 +104,7 @@ function AdminApp() {
               <Route path="household/access" element={<AccessSettings />} />
               <Route path="household/members" element={<MembersIndex />} />
               <Route path="household/members/:username" element={<MemberEditor />} />
-              <Route path="household/sessions" element={<SessionsIndex />} />
+              <Route path="household/sessions" element={<SessionsIndex scope="household" />} />
               <Route path="household/devices" element={<DevicesIndex />} />
               <Route path="household/devices/:deviceId/console" element={<DeviceConsole />} />
               <Route path="household/devices/:deviceId" element={<DeviceEditor />} />

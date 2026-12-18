@@ -10,7 +10,10 @@ vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }
 const renderSessions = () => render(
   <MantineProvider><SessionRevocationProvider><SessionsIndex /></SessionRevocationProvider></MantineProvider>,
 );
-const sessionsRead = ['api/v1/auth/sessions', {}, 'GET', { signal: expect.any(AbortSignal) }];
+const renderHouseholdSessions = () => render(
+  <MantineProvider><SessionRevocationProvider scope="household"><SessionsIndex scope="household" /></SessionRevocationProvider></MantineProvider>,
+);
+const sessionsRead = ['api/v1/auth/my-sessions', {}, 'GET', { signal: expect.any(AbortSignal) }];
 const phone = { id: 'phone-1', username: 'Sam', userAgent: 'iPhone Safari/1' };
 const laptop = { id: 'laptop-1', username: 'Sam', userAgent: 'Linux Firefox/1' };
 
@@ -44,7 +47,7 @@ it('disables bulk sign-out during an individual revoke and re-enables it for the
   expect(bulk).toBeDisabled();
   expect(api.mock.calls).toEqual([
     sessionsRead,
-    ['api/v1/auth/sessions/phone-1', {}, 'DELETE'],
+    ['api/v1/auth/my-sessions/phone-1', {}, 'DELETE'],
   ]);
 
   completeRevoke({ revoked: true });
@@ -75,8 +78,8 @@ it('keeps the roster on refusal and supports a later sign-out attempt', async ()
   expect(await screen.findByText('Signed out everywhere else.')).toBeVisible();
   expect(api.mock.calls).toEqual([
     sessionsRead,
-    ['api/v1/auth/sessions/others', {}, 'DELETE'],
-    ['api/v1/auth/sessions/others', {}, 'DELETE'],
+    ['api/v1/auth/my-sessions/others', {}, 'DELETE'],
+    ['api/v1/auth/my-sessions/others', {}, 'DELETE'],
     sessionsRead,
   ]);
 });
@@ -93,7 +96,7 @@ it('releases the old revoke on an auth change without clearing the new revoke wh
 
   setToken('test-session-token');
   renderSessions();
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign out', exact: true }));
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Sign out', exact: true }))[0]);
   act(() => clearToken());
   const individual = await screen.findByRole('button', { name: 'Sign out', exact: true });
   expect(individual).toBeEnabled();
@@ -107,9 +110,9 @@ it('releases the old revoke on an auth change without clearing the new revoke wh
   expect(await screen.findByText('Signed out Linux · Firefox.')).toBeVisible();
   expect(api.mock.calls).toEqual([
     sessionsRead,
-    ['api/v1/auth/sessions/phone-1', {}, 'DELETE'],
+    ['api/v1/auth/my-sessions/phone-1', {}, 'DELETE'],
     sessionsRead,
-    ['api/v1/auth/sessions/laptop-1', {}, 'DELETE'],
+    ['api/v1/auth/my-sessions/laptop-1', {}, 'DELETE'],
     sessionsRead,
   ]);
 });
@@ -132,4 +135,19 @@ it('reads the new account roster without joining an old account request', async 
   expect(screen.getByRole('button', { name: 'Sign out here' })).toBeVisible();
   unmount();
   clearToken();
+});
+
+it('uses the household-scoped session authorization only in the Admin roster', async () => {
+  api.mockReset()
+    .mockResolvedValueOnce({ revocable: true, sessions: [phone, laptop] })
+    .mockResolvedValueOnce({ revoked: true })
+    .mockResolvedValueOnce({ revocable: true, sessions: [laptop] });
+  renderHouseholdSessions();
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Sign out', exact: true }))[0]);
+  await screen.findByRole('button', { name: 'Sign out 1 other' });
+  expect(api.mock.calls).toEqual([
+    ['api/v1/auth/sessions?scope=household', {}, 'GET', { signal: expect.any(AbortSignal) }],
+    ['api/v1/auth/sessions/phone-1?scope=household', {}, 'DELETE'],
+    ['api/v1/auth/sessions?scope=household', {}, 'GET', { signal: expect.any(AbortSignal) }],
+  ]);
 });

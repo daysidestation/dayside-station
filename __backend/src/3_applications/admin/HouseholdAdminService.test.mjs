@@ -81,6 +81,12 @@ describe('household', () => {
     });
   });
 
+  it('does not let a generic profile update assign IAM roles', () => {
+    writeYaml('users/learner-a/profile.yml', { version: '1.0', username: 'learner-a', roles: ['member'] });
+    service.updateMember('learner-a', { display_name: 'Owner now', roles: ['owner', 'admin'] });
+    expect(readYaml('users/learner-a/profile.yml')).toEqual({ version: '1.0', username: 'learner-a', roles: ['member'], display_name: 'Owner now' });
+  });
+
   it('leaves fields it was not given untouched', () => {
     service.updateHousehold({ name: 'Only name' });
     expect(readYaml('household/household.yml')).toMatchObject({ name: 'Only name', head: 'learner-a' });

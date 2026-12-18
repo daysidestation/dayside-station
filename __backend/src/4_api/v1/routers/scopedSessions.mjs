@@ -146,11 +146,13 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     res.json({ ok: true, revoked });
   });
 
-  const sessionScope = async (req, res, operation) => {
+  const sessionScope = async (req, res, operation, selfOnly = false) => {
     const identity = verified(req);
     if (!identity) return unauthorized(res);
-    const household = req.query.scope === 'household';
-    if (req.query.scope !== undefined && !household) return res.status(400).json({ code: 'invalid_scope' });
+    const household = !selfOnly && req.query.scope === 'household';
+    if ((selfOnly && req.query.scope !== undefined) || (req.query.scope !== undefined && !household)) {
+      return res.status(400).json({ code: 'invalid_scope' });
+    }
     const { householdId, actor, membership } = identity;
     const selector = { householdId, ...(household ? {} : { accountId: actor.id }) };
     const action = household ? 'access.sessions.manage' : 'access.sessions.self';
@@ -160,17 +162,22 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     }, () => operation(identity, selector));
   };
 
-  router.get('/sessions', (req, res) => sessionScope(req, res, (identity, scope) => {
+  const listSessions = (identity, scope, res) => {
     res.json({ sessions: (scopedAuth.accountSessions ?? sessionStore).list(scope).map(row => ({ ...row, current: row.id === identity.session.id })), revocable: true });
-  }));
-  router.delete('/sessions/:id', (req, res) => sessionScope(req, res, (identity, scope) => {
+  };
+  const revokeSession = (identity, scope, req, res) => {
     if (req.params.id === 'others') {
       return res.json(sessionStore.revokeAllExcept({ ...scope, accountId: identity.actor.id, sid: identity.session.id }));
     }
     const revoked = scopedAuth.accountSessions?.revoke(scope, req.params.id) ?? sessionStore.revoke({ ...scope, sid: req.params.id });
     if (!revoked) return res.status(404).json({ code: 'unknown_session' });
     return res.json({ revoked: true, id: req.params.id });
-  }));
+  };
+  router.get('/sessions', (req, res) => sessionScope(req, res, (identity, scope) => listSessions(identity, scope, res)));
+  router.delete('/sessions/:id', (req, res) => sessionScope(req, res, (identity, scope) => revokeSession(identity, scope, req, res)));
+  // Personal device controls are explicit and always bound to the verified subject.
+  router.get('/my-sessions', (req, res) => sessionScope(req, res, (identity, scope) => listSessions(identity, scope, res), true));
+  router.delete('/my-sessions/:id', (req, res) => sessionScope(req, res, (identity, scope) => revokeSession(identity, scope, req, res), true));
 
   router.post('/invite', async (req, res) => {
     const identity = verified(req);

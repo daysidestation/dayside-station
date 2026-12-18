@@ -1,5 +1,7 @@
-import { Button, Paper } from '@mantine/core';
+import { ActionIcon, Button, Menu, Paper } from '@mantine/core';
 import { useCallback, useContext, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { IconUserCircle } from '@tabler/icons-react';
 import { getUser } from '../../lib/auth.js';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
 import LoginScreen from './LoginScreen.jsx';
@@ -18,6 +20,17 @@ function AccessDenied({ app }) {
   return <StateMessage role="alert" state="error" title="Access denied" detail="This account does not have access to this application.">
     {app && <a href="/">Available apps</a>}
   </StateMessage>;
+}
+
+function SignedInAccountMenu() {
+  return <div style={{ position: 'fixed', top: 8, right: 8, zIndex: 1000 }}>
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target><ActionIcon variant="light" color="gray" size="lg" aria-label="Account menu"><IconUserCircle size={20} /></ActionIcon></Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item component={Link} to="/settings/sessions">Signed-in devices</Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  </div>;
 }
 
 function VerifiedSignInGate({ session, methods }) {
@@ -47,7 +60,10 @@ function ScopedGate({ app, householdId, children, renderOffline, methods }) {
   if (state === 'signed-out') return <LoginScreen onLogin={refresh} preferFactors={['admin', 'finance'].includes(app)} />;
   if (app && session.stepUpApps?.includes(app)) return <VerifiedSignInGate key={session.sessionId} session={session} methods={methods} />;
   if (state === 'denied' || (app && !session.apps.includes(app))) return <AccessDenied app={app} />;
-  return <AccessSessionContext.Provider key={scopedSessionKey(session)} value={session}>{children}</AccessSessionContext.Provider>;
+  const showAccountMenu = !['screen', 'screens', 'tv', 'room'].includes(app);
+  return <AccessSessionContext.Provider key={scopedSessionKey(session)} value={session}>
+    {showAccountMenu && <SignedInAccountMenu />}{children}
+  </AccessSessionContext.Provider>;
 }
 
 export default function AuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
@@ -61,7 +77,8 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
     const methods = context.data.factorMethods;
     if (admitted?.householdId === householdId) {
       if (app && admitted.stepUpApps?.includes(app)) return <VerifiedSignInGate key={admitted.sessionId} session={admitted} methods={methods} />;
-      return !app || admitted.apps.includes(app) ? children : <AccessDenied app={app} />;
+      if (app && !admitted.apps.includes(app)) return <AccessDenied app={app} />;
+      return <>{!['screen', 'screens', 'tv', 'room'].includes(app) && <SignedInAccountMenu />}{children}</>;
     }
     return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods}>{children}</ScopedGate>;
   }

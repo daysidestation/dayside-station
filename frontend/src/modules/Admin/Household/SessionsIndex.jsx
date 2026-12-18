@@ -5,12 +5,14 @@ import { subscribeToken } from '../../../lib/auth.js';
 import { invalidateApiResources, useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { LoadingState, ErrorState, EmptyState, SectionCard, StateMessage, createAppLogger, useRetryRegion } from '@/lib/ui';
 
-const sessionsPath = 'api/v1/auth/sessions';
+const sessionsPath = scope => scope === 'household'
+  ? 'api/v1/auth/sessions?scope=household' : 'api/v1/auth/my-sessions';
 const logger = createAppLogger('admin').child('sessions');
 const SessionRevocationContext = createContext(null);
 
 // The Admin layout owns the active command across visits to the roster.
-export function SessionRevocationProvider({ children }) {
+export function SessionRevocationProvider({ children, scope = 'self' }) {
+  const path = sessionsPath(scope);
   const pending = useRef(null);
   const [busy, setBusy] = useState(null);
   const [authVisit, setAuthVisit] = useState(0);
@@ -33,10 +35,10 @@ export function SessionRevocationProvider({ children }) {
     pending.current = operation;
     setBusy(id);
 
-    return DaysideAPI(`${sessionsPath}/${encodeURIComponent(id)}`, {}, 'DELETE')
+    return DaysideAPI(`${path.split('?')[0]}/${encodeURIComponent(id)}${path.includes('?') ? '?' + path.split('?')[1] : ''}`, {}, 'DELETE')
       .then(() => {
         logger.info('session.revoked', { id });
-        if (pending.current === operation) invalidateApiResources(path => path === sessionsPath);
+        if (pending.current === operation) invalidateApiResources(candidate => candidate === path);
       })
       .catch(err => {
         logger.warn('session.revoke_failed', { id, error: err.message });
@@ -48,7 +50,7 @@ export function SessionRevocationProvider({ children }) {
           setBusy(null);
         }
       });
-  }, []);
+  }, [path]);
 
   return <SessionRevocationContext.Provider value={{ authVisit, busy, startRevocation }}>
     {children}
@@ -88,14 +90,15 @@ const when = (iso) => {
  * and it is why losing a phone is a thing a grown-up can act on rather than a
  * reason to rotate a household secret.
  */
-export default function SessionsIndex() {
+export default function SessionsIndex({ scope = 'self' } = {}) {
   const { authVisit, busy, startRevocation } = useContext(SessionRevocationContext);
-  return <SessionRoster key={authVisit} busy={busy} startRevocation={startRevocation} />;
+  return <SessionRoster key={`${authVisit}:${scope}`} scope={scope} busy={busy} startRevocation={startRevocation} />;
 }
 
-function SessionRoster({ busy, startRevocation }) {
+function SessionRoster({ scope, busy, startRevocation }) {
   // The current-device flag belongs to the reader's authentication.
-  const { data, loading, error, reload } = useApiResource(sessionsPath, { dedupe: false, label: 'sessions', logger });
+  const path = sessionsPath(scope);
+  const { data, loading, error, reload } = useApiResource(path, { dedupe: false, label: 'sessions', logger });
   const { regionProps, retry } = useRetryRegion(reload, loading);
   const [notice, setNotice] = useState(null);
 

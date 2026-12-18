@@ -237,7 +237,9 @@ export class HouseholdAdminService {
 
     const updatedProfile = { ...profile };
     for (const [key, value] of Object.entries(body)) {
-      if (key === 'username') continue; // Cannot change username
+      // IAM authority is owned by the access membership store and the
+      // dedicated, revisioned membership endpoint. Profile writes cannot set it.
+      if (key === 'username' || key === 'roles') continue;
       updatedProfile[key] = value;
     }
 
