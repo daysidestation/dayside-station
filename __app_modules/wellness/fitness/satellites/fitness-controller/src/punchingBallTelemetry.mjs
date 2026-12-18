@@ -164,7 +164,8 @@ export class PunchingBallTelemetry {
       a.reportedAt = now;
       lineWritten = true;
     }
-    if (a.lastRetryS == null || (retryS != null && retryS > a.lastRetryS)) {
+    if (!a.reported || (retryS != null && (a.lastRetryS == null || retryS > a.lastRetryS))) {
+      a.reported = true;
       a.lastRetryS = retryS;
       a.reportedAt = now;
       const what = reason === 'error' ? `error: ${message.message || '?'}` : 'not found';
