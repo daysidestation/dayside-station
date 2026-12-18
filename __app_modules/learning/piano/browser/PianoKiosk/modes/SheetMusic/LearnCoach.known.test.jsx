@@ -37,6 +37,7 @@ const publishStrip = (source, entry) => { if (source === 'coach') strip = entry;
 const mountKeys = (coach) => render(<KeyboardOnlyContext.Provider value={{ input: 'keyboard-only', canListen: false, menuOpen: false, publishStrip }}>
   <LearnCoach score={{ id: 'score', musicXml: '<score />' }} plan={plan} segment={plan.segments[1]} onBack={vi.fn()} coach={coach} />
 </KeyboardOnlyContext.Provider>);
+const mountTablet = (coach) => render(<LearnCoach score={{ id: 'score', musicXml: '<score />' }} plan={plan} segment={plan.segments[1]} onBack={vi.fn()} coach={coach} />);
 const actions = () => strip?.actionsRef.current ?? {};
 
 describe('known material and one hand in the menu', () => {
@@ -75,9 +76,32 @@ describe('known material and one hand in the menu', () => {
     expect(h.lab.coachingTask.key).toBe(together.key);
   });
 
-  it('tablet: the entries are buttons on the result card of a same-spot repeat, not the menu', async () => {
-    mountKeys(coachOf(earnedState(), true));
-    expect(screen.queryByText('Play one I know')).toBeNull();
-    expect(h.lab.resultActions).toBeNull();
+  it('tablet: the entries are in the Learn controls when a unit is earned or both hands are in play, and absent otherwise', () => {
+    mountTablet(coachOf(earnedState(), true));
+    let labels = [...render(<div>{h.lab.extraControls}</div>).container.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual(['Play one I know', 'Right hand only', 'Left hand only']);
+    mountTablet(coachOf(undefined));
+    labels = [...render(<div>{h.lab.extraControls}</div>).container.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual(['Left hand only']);
+  });
+
+  it('tablet: the buttons are on a same-spot result card and start the take', async () => {
+    let n = 0;
+    const spotMiss = () => ({ assessmentId: `m${n += 1}`, status: 'completed', score: 0.5, verdict: { passed: false },
+      diagnostics: { expected_notes: 8, matched_notes: 6, missed_notes: 1, wrong_notes: 1 }, criteria: { completeness: 0.8, cleanliness: 0.5, placement: 0.9 },
+      parts: { rh: { diagnostics: { expected_notes: 8, missed_notes: 1, wrong_notes: 1 } } },
+      notes: [{ eventId: 'e7', measure: 2, part: 'rh', expected: [64], wrong: [65], waitMs: 400, revealed: false }] });
+    const take = () => act(async () => { h.lab.onStarted(); h.lab.onOutcome(spotMiss()); });
+    const cont = async () => { if (h.lab.onResultContinue) await act(async () => { h.lab.onResultContinue(); }); };
+    render(<LearnCoach score={{ id: 'score', musicXml: '<score />' }} plan={plan} segment={plan.segments[0]} onBack={vi.fn()} />);
+    await take(); await cont(); await take(); await cont();
+    expect(h.lab.coachingTask.reason).toBe('same-spot');
+    await take();
+    const card = render(<div>{h.lab.resultActions}</div>).container;
+    const button = card.querySelector('button[aria-label="Left hand only"]');
+    expect(button).not.toBeNull();
+    expect(button.className).toContain('piano-learn-lab__action');
+    await act(async () => { button.click(); });
+    expect(h.lab.coachingTask).toMatchObject({ reason: 'hands-warm-up', parts: ['lh'] });
   });
 });

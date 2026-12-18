@@ -740,10 +740,12 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     logger.info('piano.learn.coach.extra', { scoreId: score.id, passageId: segment.id, kind, unit: wanted.passageId, hand: wanted.parts.length === 1 ? wanted.parts[0] : null });
     begin(wanted);
   };
+  const extraButton = (wanted, kind, icon, label) => <button type="button" className="piano-learn-lab__action" aria-label={label} onClick={() => playExtra(wanted, kind)}>
+    <Icon name={icon} /><span>{label}</span></button>;
   const extraButtons = (knownPlay || handPlay('rh') || handPlay('lh')) ? <>
-    {knownPlay && <button type="button" aria-label="Play one I know" onClick={() => playExtra(knownPlay, 'known')}>Play one I know</button>}
-    {handPlay('rh') && <button type="button" aria-label="Right hand only" onClick={() => playExtra(handPlay('rh'), 'one-hand')}>Right hand only</button>}
-    {handPlay('lh') && <button type="button" aria-label="Left hand only" onClick={() => playExtra(handPlay('lh'), 'one-hand')}>Left hand only</button>}
+    {knownPlay && extraButton(knownPlay, 'known', 'play', 'Play one I know')}
+    {handPlay('rh') && extraButton(handPlay('rh'), 'one-hand', 'hand-right', 'Right hand only')}
+    {handPlay('lh') && extraButton(handPlay('lh'), 'one-hand', 'hand-left', 'Left hand only')}
   </> : null;
   // After a same-spot repeat the card offers them too, on the tablet; the screen with no touch reaches them in its menu.
   const spotRepeat = Boolean(result && (result.task.reason === 'same-spot' || result.task.reason === 'revealed-twice' || rootOf(result.task) !== result.task && result.task.reason === 'one-hand'));
@@ -925,7 +927,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
       coachingTask={task} revealAfterMs={assistedFade(coach.state?.evidence, task, coach.dayKey)} readyHint={readyHint} onReadyHintShown={() => { if (task?.key) hintSaid.current.add(task.key); }} assist={takeAssist} drill={drill} card={card} ceremony={ceremony} onCardDone={momentDone} notice={notice}
       resultLabel={won ? 'You did it. More next time.' : result?.message.title ?? null} resultActions={keyOnly ? null : resultActions} resultContinueLabel={resultContinueLabel} onResultContinue={resultContinue}
       resultOnwardNote={won ? 'One moment…' : null}
-      extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
+      extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{extraButtons}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
       onPickStep={keyOnly ? null : pickStep} onStarted={started} onOutcome={finish} onHoldEnd={endHold} holdCaption={holdWords} player={player} {...railProps}
       onListen={(meta) => { autoListened?.add(listenKey(task)); if (meta?.auto) onListen?.(task, meta); else onListen?.(task); }}
       autoListen={listenFirst && !autoListened?.has(listenKey(task))}
