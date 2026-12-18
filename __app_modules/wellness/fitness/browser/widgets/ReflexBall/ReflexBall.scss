@@ -4,16 +4,12 @@
 // screen is new: the count, two bars and the board, all solid panels laid out
 // to fit the screen, nothing see-through.
 
-.reflex-ball {
-  --rb-ok: var(--si-pass);
-  --rb-late: var(--sg-red);
-  --rb-force: var(--sg-b3);
-}
-
 // The play screen: the count on the left, the board on the right.
 .reflex-ball__play {
   display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: calc(4 * var(--sg-px));
-  block-size: 100%; min-block-size: 0;
+  // A size container filling the menu's content cell, so the count scales to
+  // the room it actually has (less on Ready, where the keys row sits below).
+  block-size: 100%; min-block-size: 0; container-type: size;
 }
 .reflex-ball__main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; align-content: start; gap: sgvw(.8); min-width: 0; }
 .reflex-ball__player {
@@ -29,7 +25,7 @@
 // The count: as large as the panel allows, read from across the room.
 .reflex-ball__count {
   align-self: center; justify-self: center; color: var(--sg-mute);
-  font-size: clamp(120px, #{sgvw(19)}, 34cqh); line-height: 1; font-variant-numeric: tabular-nums;
+  font-size: min(#{sgvw(19)}, 30cqh); line-height: 1; font-variant-numeric: tabular-nums;
   text-shadow: calc(2 * var(--sg-px)) calc(2 * var(--sg-px)) 0 var(--sg-ink);
   &[data-live] { color: var(--sg-gold); }
 }
@@ -42,10 +38,10 @@
 }
 .reflex-ball__bar-track {
   height: max(28px, #{sgvw(2)}); background: var(--sg-ink); box-shadow: sg-ring(var(--sg-ink));
-  span { display: block; height: 100%; background: var(--rb-ok); }
+  span { display: block; height: 100%; background: var(--si-pass); }
 }
-.reflex-ball__bar[data-tone="late"] .reflex-ball__bar-track span { background: var(--rb-late); }
-.reflex-ball__bar[data-tone="force"] .reflex-ball__bar-track span { background: var(--rb-force); }
+.reflex-ball__bar[data-tone="late"] .reflex-ball__bar-track span { background: var(--sg-red); }
+.reflex-ball__bar[data-tone="force"] .reflex-ball__bar-track span { background: var(--sg-b3); }
 .reflex-ball .skyline-menus p.reflex-ball__ball { margin: 0; color: var(--sg-locked); font-size: var(--sg-text-s); font-weight: 700; }
 
 // The board: the player's best, then today's top runs.
@@ -73,6 +69,12 @@ li[data-me] .reflex-ball__rank { color: var(--sg-ink); }
 
 // Run over: the Invaders tally, the reason it ended, and the bar back to Ready.
 .reflex-ball .skyline-menus p.reflex-ball__end-line { color: var(--sg-locked); font-weight: 700; }
-.reflex-ball__summary { max-width: sgvw(46); }
+.reflex-ball__over {
+  // Two columns so the whole card fits above the keys: what happened on the
+  // left, the tally on the right.
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; column-gap: sgvw(3);
+}
+.reflex-ball__over-head { min-width: 0; }
+.reflex-ball__summary { margin-top: 0; }
 .reflex-ball__over[data-new-best] h1 { color: var(--sg-gold); }
-.reflex-ball__next { margin-top: sgvw(1.6); small { font-size: var(--sg-text-s); font-weight: 700; } }
+.reflex-ball__next { margin-top: sgvw(1.2); small { font-size: var(--sg-text-s); font-weight: 700; } }

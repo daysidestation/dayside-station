@@ -137,17 +137,10 @@ export function RunOverScreen({ result, windowMs, saveStatus, leftShare }) {
   ];
   return (
     <div className="skyline-menus reflex-ball__over" data-phase="over" data-testid="reflex-ball-over" data-reason={run.endReason} data-new-best={newBest || undefined} data-save={saveStatus}>
+      <div className="reflex-ball__over-head">
       <p className="skyline-menus__kicker">{result.playerName}</p>
       <h1>{title}</h1>
       <p className="reflex-ball__end-line">{END_LINES[run.endReason]?.(windowMs) || ''}</p>
-      <dl className="skyline-menus__summary skyline-invaders__summary reflex-ball__summary">
-        {rows.map((row) => (
-          <div key={row.id} data-stat={row.id} data-testid={`reflex-ball-over-${row.id}`}>
-            <dt>{row.label}</dt>
-            <dd>{row.value}</dd>
-          </div>
-        ))}
-      </dl>
       {guest && <p className="skyline-invaders__save" role="status">Guest run: not saved</p>}
       {!guest && saveStatus === 'saving' && <p className="skyline-invaders__save" role="status">Saving…</p>}
       {!guest && saveStatus === 'saved' && !unverified && <p className="skyline-invaders__save" data-tone="good" role="status">Saved</p>}
@@ -159,6 +152,15 @@ export function RunOverScreen({ result, windowMs, saveStatus, leftShare }) {
         </div>
         <small>Punch again or wait to go on.</small>
       </div>
+      </div>
+      <dl className="skyline-menus__summary skyline-invaders__summary reflex-ball__summary">
+        {rows.map((row) => (
+          <div key={row.id} data-stat={row.id} data-testid={`reflex-ball-over-${row.id}`}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

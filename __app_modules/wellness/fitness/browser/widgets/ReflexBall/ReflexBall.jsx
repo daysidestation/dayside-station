@@ -159,7 +159,14 @@ export default function ReflexBall({ onClose }) {
       const body = await response.json().catch(() => ({}));
       const status = body?.record?.verification?.status || record.verification.status;
       log.info('fitness.reflex_ball.run.saved', { runId: record.run.id, playerId: record.rider.user_id, streak: record.run.streak, status });
-      setResult((current) => (current?.record?.run.id === record.run.id ? { ...current, verification: body?.record?.verification || current.verification } : current));
+      // The server's verdict is the one that stands: a run it holds back is
+      // hidden from the board, so it is no new best on this card either.
+      setResult((current) => {
+        if (current?.record?.run.id !== record.run.id) return current;
+        const verification = body?.record?.verification || current.verification;
+        if (verification?.status !== 'unverified') return { ...current, verification };
+        return { ...current, verification, newBest: false, best: current.previousBest };
+      });
       setSaveStatus('saved');
       void refreshBoard(live.current.player);
     } catch (error) {
@@ -197,7 +204,7 @@ export default function ReflexBall({ onClose }) {
       void saveRecord(record);
     } else setSaveStatus('guest');
     if (!show) return;
-    setResult({ run, stats, verification, newBest, best, guest, record, playerName: who?.name || '' });
+    setResult({ run, stats, verification, newBest, best, previousBest, guest, record, playerName: who?.name || '' });
     overAtRef.current = Date.now();
     goPhase('over');
   }, [goPhase, log, saveRecord]);

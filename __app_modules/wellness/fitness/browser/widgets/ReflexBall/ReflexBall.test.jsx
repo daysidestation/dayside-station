@@ -154,6 +154,29 @@ describe('Reflex Ball', () => {
     expect(screenOf()).toBe('ready');
   });
 
+  it('a run the server holds back as unverified is never shown as a new best', async () => {
+    global.fetch = vi.fn(async (url, options) => {
+      const path = String(url);
+      if (path.includes('/reflex-ball/board')) return json(board);
+      if (options?.method === 'POST') {
+        const record = JSON.parse(options.body).record;
+        posted.push(record);
+        return json({ created: true, record: { ...record, verification: { ...record.verification, status: 'unverified', suspect: true } } }, 201);
+      }
+      return json({}, 404);
+    });
+    render(<ReflexBall />);
+    await tap('invaders-person-player-a');
+    await flush();
+    for (let i = 0; i < 5; i += 1) await punch(500, i ? 300 : 0);
+    await wait(1300);
+    await flush();
+    expect(screenOf()).toBe('over');
+    expect(screen.getByTestId('reflex-ball-unverified')).toBeTruthy();
+    expect(screen.queryByText('New best!')).toBeNull();
+    expect(screen.getByTestId('reflex-ball-over-best').textContent).toContain('3');
+  });
+
   it('a punch after the run-over guard starts the next run straight away', async () => {
     render(<ReflexBall />);
     await tap('invaders-person-player-a');
