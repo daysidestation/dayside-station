@@ -57,6 +57,33 @@ budgets:                  # USD, per provider account; defaults 0.50 / 5
   polly:  { daily_usd: 0.50, monthly_usd: 5 }
 ```
 
+### A language on its own provider
+
+A profile may name its own `provider`, for example Korean through Polly
+while English stays on OpenAI:
+
+```yaml
+provider: openai
+voice: nova
+profiles:
+  ko: { provider: polly, voice: Seoyeon }   # voice optional; Polly's Korean default is Seoyeon
+polly: { engine: neural }
+budgets:
+  openai: { daily_usd: 0.50, monthly_usd: 5 }
+  polly:  { daily_usd: 0.50, monthly_usd: 5 }
+```
+
+That language's clips are made, kept and charged on that provider's
+account and budget. After a failure, only that provider backs off for 30 s;
+the other language keeps getting new clips. The 120-new-lines-an-hour cap is
+shared. `speech.enabled` lists the extra route (`routes: { ko: … }`).
+
+If the profile's provider cannot be built (missing credentials, unknown
+name), speech still starts: the language falls back to the primary provider
+with that provider's default for it (on OpenAI, the main voice told to speak
+naturally in Korean) and `speech.profile.fallback` logs `{ lang, provider,
+reason }`.
+
 Absent or `enabled: false`: the route answers 503 and screens use their own
 voice. Changing `voice`, `style`, provider or model makes new clips; old ones
 stay on disk, unused.
@@ -119,7 +146,7 @@ reaches `domain/`, `application/` or `api/`.
 
 ## Logs
 
-`speech.enabled` / `speech.disabled` (boot), `speech.clip.served`
+`speech.enabled` / `speech.disabled` / `speech.profile.fallback` (boot), `speech.clip.served`
 (`chars`, `fromCache`, `bytes`, `ms`), `speech.clip.failed`,
 `speech.clip.save-failed`, `speech.clip.store-unreadable`, `speech.budget.exhausted`, `speech.budget.nearly-spent`, `speech.budget.unreadable`, `speech.budget.record-failed`; browser
 `speech.spoken` (`outcome: played|device|silent`) and `speech.unavailable`.

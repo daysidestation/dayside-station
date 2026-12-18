@@ -172,3 +172,60 @@ it('separates simultaneous language profiles for identical text', async () => {
   expect(gateway.synthesize.mock.calls.map(([, profile]) => profile.voice)).toEqual(['a','b']);
   await expect(uc.execute({ text: '123', lang: 'constructor' })).rejects.toThrow();
 });
+
+describe('GetSpokenClip with a language on its own gateway', () => {
+  function routed({ koSynth, ledger = memoryLedger(), koBudget, now } = {}) {
+    const ko = {
+      sourceId: 'src-ko',
+      account: 'acct-ko',
+      estimateCostUsd: () => 0.002,
+      synthesize: vi.fn(koSynth ?? (async () => ({ audio: AUDIO, contentType: 'audio/mpeg' }))),
+    };
+    const profiles = { en: new VoiceProfile({ voice: 'a' }), ko: new VoiceProfile({ voice: 'Seoyeon' }) };
+    const h = harness({ profiles, ledger, now });
+    const uc = new GetSpokenClip({
+      gateway: h.gateway, repository: h.repository, profile: new VoiceProfile({ voice: 'v' }), profiles,
+      routes: { ko: { gateway: ko, ...(koBudget ? { budget: koBudget } : {}) } },
+      logger: h.logger, spendLedger: ledger, periodOf: () => ({ day: '2026-12-09', month: '2026-12' }),
+      ...(now ? { now } : {}),
+    });
+    return { ...h, uc, ko };
+  }
+
+  it('ko is made by its own gateway and kept under its source; en stays on the primary', async () => {
+    const { uc, gateway, ko, repository } = routed();
+    await uc.execute({ text: 'Hello', lang: 'en' });
+    await uc.execute({ text: '안녕', lang: 'ko' });
+    expect(gateway.synthesize).toHaveBeenCalledTimes(1);
+    expect(ko.synthesize).toHaveBeenCalledTimes(1);
+    expect(ko.synthesize.mock.calls[0][1].voice).toBe('Seoyeon');
+    expect(repository.save.mock.calls.map(([s]) => s)).toEqual(['src-a', 'src-ko']);
+    expect(repository.find.mock.calls.map(([s]) => s)).toEqual(['src-a', 'src-ko']);
+  });
+
+  it('charges each clip to the account of the gateway that made it, against that account budget', async () => {
+    const ledger = memoryLedger();
+    const { uc, ko } = routed({ ledger, koBudget: new SpeechBudget({ dailyUsd: 0, monthlyUsd: 0 }) });
+    await uc.execute({ text: 'Hello', lang: 'en' });
+    expect(ledger.record.mock.calls.map(([a]) => a)).toEqual(['acct-a']);
+    await expect(uc.execute({ text: '안녕', lang: 'ko' })).rejects.toBeInstanceOf(SpeechUnavailableError);
+    expect(ko.synthesize).not.toHaveBeenCalled();
+    expect(ledger.spent.mock.calls.map(([a]) => a)).toEqual(['acct-a', 'acct-ko']);
+  });
+
+  it('records ko spend on the ko account', async () => {
+    const ledger = memoryLedger();
+    const { uc } = routed({ ledger });
+    await uc.execute({ text: '안녕', lang: 'ko' });
+    expect(ledger.record).toHaveBeenCalledWith('acct-ko', expect.objectContaining({ usd: 0.002 }));
+  });
+
+  it('a ko gateway outage backs off ko only; English clips are still made', async () => {
+    const { uc, gateway, ko } = routed({ koSynth: async () => { throw new Error('polly down'); } });
+    await expect(uc.execute({ text: '안녕', lang: 'ko' })).rejects.toBeInstanceOf(SpeechUnavailableError);
+    await expect(uc.execute({ text: '하나', lang: 'ko' })).rejects.toBeInstanceOf(SpeechUnavailableError);
+    expect(ko.synthesize).toHaveBeenCalledTimes(1);
+    expect((await uc.execute({ text: 'Hello', lang: 'en' })).fromCache).toBe(false);
+    expect(gateway.synthesize).toHaveBeenCalledTimes(1);
+  });
+});
