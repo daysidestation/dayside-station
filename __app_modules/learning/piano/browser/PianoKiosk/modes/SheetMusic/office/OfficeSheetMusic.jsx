@@ -230,7 +230,7 @@ export default function OfficeSheetMusic({
   const takeHeld = inDrill && Object.values(published).some((entry) => entry.active === false);
   const choices = useMemo(() => {
     const actions = {};
-    for (const id of ['previous', 'next', 'retry', 'later', 'silver']) actions[id] = drillAction(id);
+    for (const id of ['previous', 'next', 'retry', 'later', 'silver', 'known', 'rh', 'lh']) actions[id] = drillAction(id);
     return menuChoices({ inDrill, paused: takeHeld, actions });
   }, [inDrill, takeHeld, drillAction]);
 

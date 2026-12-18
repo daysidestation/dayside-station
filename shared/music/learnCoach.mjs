@@ -229,12 +229,14 @@ export function coachTaskKey(task) {
   const memoryTag = task.hideNotation === true ? [['memory']] : [];
   // The win take after an exit has its own key: it is offered to end on, and proves nothing.
   const winTag = task.reason === 'win' ? [['win']] : [];
+  // A known-material take (the menu's "Play one I know") has its own key too: it replays a unit already earned and proves nothing.
+  const knownTag = task.reason === 'known' ? [['known']] : [];
   // A spot drill (one bar, one hand) has its own key too: it is practice and must never be counted as a step it resembles.
   const spotTag = isSpotReason(task.reason) ? [['same-spot']] : [];
   if (task.assist === 'none') return JSON.stringify(['silver-check', task.scoreId, task.fingerprint, task.range.start, task.range.end, partsOf(task.parts)]);
   return JSON.stringify([task.scoreId, task.fingerprint, task.range.start, task.range.end,
     partsOf(task.parts), task.mode, task.mode === 'free' ? null : task.tempoPercent, canonical(task.criteria),
-    ...(task.authoredStage != null ? [[task.authoredSeries, task.authoredStage]] : []), ...rhythmTag, ...stepDownTag, ...noBeatTag, ...warmUpTag, ...handsWarmUpTag, ...memoryTag, ...winTag, ...spotTag]);
+    ...(task.authoredStage != null ? [[task.authoredSeries, task.authoredStage]] : []), ...rhythmTag, ...stepDownTag, ...noBeatTag, ...warmUpTag, ...handsWarmUpTag, ...memoryTag, ...winTag, ...knownTag, ...spotTag]);
 }
 
 export function makeCoachTask(plan, spec) {
@@ -1520,6 +1522,37 @@ export function latestBronzeUnit(plan, state) {
   return best;
 }
 
+/** The unit the menu's "Play one I know" replays: the most recently earned bronze unit of the projection, or null. */
+export function knownUnit(projection) {
+  return latestBronzeUnit({ segments: projection?.segments ?? [] }, projection?.state) ?? null;
+}
+
+/**
+ * "Play one I know": the earned unit's own check bars and hands, played free. It proves nothing and charges nothing (no
+ * evidence, no counts, no falls; the resume slot is kept), exactly as a hands warm-up does.
+ */
+export function knownTask(plan, segment) {
+  const check = segment?.tasks?.find((task) => task.assist === 'none' && task.unitKind);
+  const range = check?.range ?? (segment ? { start: segment.inMeasure, end: segment.outMeasure } : null);
+  if (!range) return null;
+  return makeCoachTask(plan, { passageId: segment.id, skill: 'known', reason: 'known', label: 'Play one I know', parts: check?.parts ?? segment.playableParts,
+    range, mode: 'free', criteria: { ...plan.criteria }, depth: 0 });
+}
+
+/**
+ * "Right hand only" / "Left hand only": one free take of one hand of the bars being played, even when that hand's own step is
+ * earned. The same take as R5's hands warm-up (`reason: 'hands-warm-up'`), so it proves nothing and returns to the step after.
+ * Null for a unit that is not both hands, or when the bars in hand already are that one hand.
+ */
+export function oneHandTask(plan, task, hand) {
+  const segment = plan.segments.find((item) => item.id === task?.passageId);
+  if (!segment || !['rh', 'lh'].includes(hand) || !segment.playableParts.includes('rh') || !segment.playableParts.includes('lh')) return null;
+  if ((task.parts ?? []).length === 1 && task.parts[0] === hand) return null;
+  return makeCoachTask(plan, { passageId: task.passageId, skill: 'hands-warm-up', reason: 'hands-warm-up',
+    label: hand === 'rh' ? 'Right hand only' : 'Left hand only', parts: [hand], range: { ...task.range }, mode: 'free', track: 'silver', depth: 0,
+    criteria: { ...plan.criteria } });
+}
+
 const tookAt = (item) => Date.parse(item?.at);
 
 /** The takes of the current sitting: today's, back from the latest while gaps are under 15 minutes, and after the last end-on-a-win. */
@@ -1562,7 +1595,7 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // Starting a take on a passage set aside today brings it back: the learner chose
   // it, so it is coached again (smaller steps, and "come back later" once more).
   // Choosing the R4 warm-up writes nothing: it is no step to resume, and it must not overwrite the saved one.
-  if (event.type === 'selection' && (task.reason === 'warm-up' || task.reason === 'hands-warm-up' || task.reason === 'win' || isMemoryTask(task))) return current;
+  if (event.type === 'selection' && (task.reason === 'warm-up' || task.reason === 'hands-warm-up' || task.reason === 'win' || task.reason === 'known' || isMemoryTask(task))) return current;
   // The win take, whatever came of it (nothing assessable included), ends the offer and proves nothing.
   if (event.type === 'outcome' && task.reason === 'win') {
     // A win on a unit the learner knows sits under the entry of the unit that was exited, not its own.
@@ -1610,6 +1643,8 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
     const parts = partsOf([...(prior?.dayKey === (dayKey ?? null) ? prior.parts ?? [] : []), ...task.parts]);
     return { ...current, revision: current.revision + 1, handWarmups: { ...current.handWarmups, [task.passageId]: { dayKey: dayKey ?? null, parts } } };
   }
+  // A known-material take, passed or missed, writes nothing at all: no evidence, counts, falls or resume change.
+  if (task.reason === 'known') return current;
   const result = event.result;
   if (isMemoryTask(task)) return applyMemory(plan, current, task, result, { now, dayKey, legacy });
   if (chosenTempo(task)) return applyChosenTempo(current, task, result, { plan, now, dayKey, id: event.id, slot });
@@ -1790,6 +1825,7 @@ const lowerFirst = (text) => String(text).charAt(0).toLowerCase() + String(text)
 export function coachFeedback(result, task, { barLabel = defaultBarLabel, bar = null } = {}) {
   // The win take after an exit ends on the same words whatever was played.
   if (task.reason === 'win') return { title: 'You did it', detail: 'More next time.', reason: 'win' };
+  if (task.reason === 'known') return { title: 'Nice one', detail: 'Back to where you were.', reason: 'known' };
   if (result?.validity === 'invalid' || result?.status === 'error') return {
     title: 'This take could not be checked', detail: 'Your progress is safe. Try again when the music is ready.', reason: 'operational',
   };

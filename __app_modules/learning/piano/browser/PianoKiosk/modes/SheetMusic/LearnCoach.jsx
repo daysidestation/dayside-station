@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { coachFeedback, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
+import { coachFeedback, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, knownTask, knownUnit, oneHandTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
 import { currentStep, passageAccess, resolveSkipMode } from '../../../../../../../shared/music/learnSkipping.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { roundScore } from '../../../performance/timedVerdicts.js';
@@ -106,7 +106,7 @@ const rootOf = (task) => { let at = task; while (at?.parent) at = at.parent; ret
 // The day's warm-up (R4) is free play but belongs to the Gold lane: it leads into the Gold step, never back to a review.
 const inGoldLane = (task) => { for (let at = task; at; at = at.parent) if (isGoldWork(at) || at.reason === 'warm-up') return true; return false; };
 /** A warm-up: R4's free play-through before the day's first Gold step, or R5's one take of a hand before rejoining the hands. */
-const isWarmUp = (task) => task?.reason === 'warm-up' || task?.reason === 'hands-warm-up';
+const isWarmUp = (task) => task?.reason === 'warm-up' || task?.reason === 'hands-warm-up' || task?.reason === 'known';
 /** A due review (Stage 4), or a recovery drill under one. */
 const isFreshnessReview = (task) => { const root = rootOf(task); return Boolean(root?.review && root.reason === 'freshness'); };
 /** What a drill's pass card says comes next: a smaller or growing drill by its bars, otherwise its step. */
@@ -206,7 +206,7 @@ export function passageDrill(passage, task, { access = EMPTY, showLocks = false,
   // (one take of a hand before rejoining the hands) the Silver lap's.
   // The win after an exit is drawn the same way: one set of its own.
   if (isWarmUp(task) || task?.reason === 'win') steps.unshift({ id: task.key, title: task.label, display: { key: task.label, hand: null, hand_label: null, icon: null,
-    pill: task.reason === 'hands-warm-up' && (task.parts?.length ?? 0) === 1 ? HAND_PILLS[task.parts[0]] ?? null : null },
+    pill: (task.reason === 'hands-warm-up') && (task.parts?.length ?? 0) === 1 ? HAND_PILLS[task.parts[0]] ?? null : null },
     requirement: { required_passes: 1 }, pass_count: 0, passed: false, state: 'current' });
   return { projection: { id: `learn:${passage?.id}`, title: barsOf(passage), displaySingleStep: true, steps },
     stepId: steps.some((step) => step.id === current) ? current : null };
@@ -598,7 +598,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     const step = (played.depth ?? 0) === 0 && !isWarmUp(played) ? steps[index] : null;
     const upNext = task && task.key !== played.key ? task : null;
     if (!step) return { id, score: raw.score ?? null,
-      copy: { eyebrow: barsOf(segment), headline: isWarmUp(played) ? 'Warmed up' : Number.isFinite(raw.score) ? `${Math.round(raw.score * 100)}%` : 'Passed', line: upNext ? `Next: ${nextName(upNext, segment, measures)}` : 'Again' } };
+      copy: { eyebrow: barsOf(segment), headline: played.reason === 'known' ? 'Nice one' : isWarmUp(played) ? 'Warmed up' : Number.isFinite(raw.score) ? `${Math.round(raw.score * 100)}%` : 'Passed', line: upNext ? `Next: ${nextName(upNext, segment, measures)}` : 'Again' } };
     const repCount = step.requirement.required_passes;
     return { id, score: raw.score ?? null, setIndex: index + 1, setCount: steps.length, repIndex: Math.max(1, step.pass_count), repCount,
       setClear: step.passed, next: { key: step.passed && upNext ? setName(rootOf(upNext)) : step.display.key, hand: null } };
@@ -729,6 +729,24 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const openMemory = () => { logger.info('piano.learn.coach.memory.open', { scoreId: score.id, passageId: segment.id }); begin(memoryTask); };
   const memoryButton = memoryTask && task && !isMemoryTask(task) && !run ? <button type="button" className="piano-learn-lab__action" aria-label="From memory" onClick={openMemory}><span>From memory</span></button> : null;
   const takeWin = () => begin(winHere);
+  // THE WAY OUT OF A RUT (menu entries, both surfaces): replay a unit already earned, or one hand of the bars in hand, for
+  // nothing: neither is graded, counted or credited, and the child returns to the step after. Not mid-take, over a win, on
+  // the card of the exit, or on a take that is itself that same entry.
+  const extrasOpen = Boolean(task) && !celebrating && !ending && !onWin && !won && !memoryMissed && !(run && !result && !moment) && !isMemoryTask(task);
+  const knownSegment = extrasOpen && task.reason !== 'known' ? knownUnit(coach.projection) : null;
+  const knownPlay = knownSegment ? knownTask(plan, knownSegment) : null;
+  const handPlay = (hand) => (extrasOpen ? oneHandTask(plan, task, hand) : null);
+  const playExtra = (wanted, kind) => {
+    logger.info('piano.learn.coach.extra', { scoreId: score.id, passageId: segment.id, kind, unit: wanted.passageId, hand: wanted.parts.length === 1 ? wanted.parts[0] : null });
+    begin(wanted);
+  };
+  const extraButtons = (knownPlay || handPlay('rh') || handPlay('lh')) ? <>
+    {knownPlay && <button type="button" aria-label="Play one I know" onClick={() => playExtra(knownPlay, 'known')}>Play one I know</button>}
+    {handPlay('rh') && <button type="button" aria-label="Right hand only" onClick={() => playExtra(handPlay('rh'), 'one-hand')}>Right hand only</button>}
+    {handPlay('lh') && <button type="button" aria-label="Left hand only" onClick={() => playExtra(handPlay('lh'), 'one-hand')}>Left hand only</button>}
+  </> : null;
+  // After a same-spot repeat the card offers them too, on the tablet; the screen with no touch reaches them in its menu.
+  const spotRepeat = Boolean(result && (result.task.reason === 'same-spot' || result.task.reason === 'revealed-twice' || rootOf(result.task) !== result.task && result.task.reason === 'one-hand'));
   const resultActions = won ? <button type="button" className="is-primary" onClick={leaveWin}>Done</button>
     : ending ? <button type="button" className="is-primary" onClick={takeWin}>One more, just for fun</button>
     : memoryMissed ? <button type="button" className="is-primary" onClick={leaveMemory}>Back</button> : result ? <>
@@ -737,6 +755,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     {skippable && <button type="button" aria-label="Skip rhythm" onClick={skipRhythm}>Skip</button>}
     {reviewTried && <button type="button" aria-label="Skip the quick check" onClick={skipReview}>Skip</button>}
     {silverButton}
+    {spotRepeat && extraButtons}
     {laterButton}
   </> : null;
   // Any key on the piano takes the primary button, so the help the card
@@ -891,6 +910,9 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     next: nextUnit && !busy ? { label: named('Next', nextUnit), onSelect: () => goToPassage(nextUnit, 'office-strip') } : null,
     retry: result && !busy && !ending && !onWin ? { onSelect: () => begin(result.task) } : null,
     silver: busy || takeUnderway || !silverToggle ? null : { label: silverToggle.label, onSelect: silverToggle.go },
+    known: knownPlay ? { label: 'Play one I know', onSelect: () => playExtra(knownPlay, 'known') } : null,
+    rh: handPlay('rh') ? { label: 'Right hand only', onSelect: () => playExtra(handPlay('rh'), 'one-hand') } : null,
+    lh: handPlay('lh') ? { label: 'Left hand only', onSelect: () => playExtra(handPlay('lh'), 'one-hand') } : null,
     later: busy ? null : reviewTried ? { label: 'Skip check', onSelect: skipReview } : skippable ? { label: 'Skip rhythm', onSelect: skipRhythm } : rhythmStep && (task.depth ?? 0) === 0 ? null : canSetAside ? { label: 'Come back later', onSelect: comeBackLater } : null,
   });
 

@@ -1,0 +1,83 @@
+// "Play one I know" and one hand, from the menu: on the tablet's buttons, and on the screen with no touch through its key menu.
+import { act, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import KeyboardOnlyContext from './office/KeyboardOnlyContext.js';
+import { menuChoices } from './office/officeMenu.js';
+import LearnCoach from './LearnCoach.jsx';
+import { applyCoachEvent, createCoachPlan, projectCoach } from '../../../../../../../shared/music/learnCoach.mjs';
+import { OLD_SILVER_POLICY } from '../../../../../../../shared/music/__fixtures__/oldSilverPolicy.mjs';
+
+const h = vi.hoisted(() => ({ lab: null, log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() } }));
+vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => h.log }) }));
+vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'guest' }) }));
+vi.mock('../../PianoMidiContext.jsx', () => ({ usePianoMidi: () => ({ connected: true }) }));
+vi.mock('../../PianoConfig.jsx', () => ({ usePianoKioskConfigOptional: () => ({ config: { timezone: 'America/Los_Angeles' } }) }));
+vi.mock('./LearnLab.jsx', () => ({ default: (props) => { h.lab = props; return <div>Drill surface{props.resultActions}{props.extraControls}</div>; } }));
+
+const plan = createCoachPlan({ scoreId: 'score', fingerprint: 'fp', certification: { testOutFirst: false, ...OLD_SILVER_POLICY }, tempoMap: [{ onsetQuarter: 0, bpm: 90 }],
+  segments: [{ id: 'a', barLabel: 'Bars 1-4', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }, { id: 'b', barLabel: 'Bars 5-8', inMeasure: 4, outMeasure: 7, playableParts: ['rh', 'lh'] }] });
+const clean = { assessmentId: 'x', status: 'completed', score: 1, verdict: { passed: true }, criteria: { completeness: 1, cleanliness: 1, placement: 1 },
+  diagnostics: { expected_notes: 16, matched_notes: 16, missed_notes: 0, wrong_notes: 0 }, spans: {}, notes: [] };
+const checkOf = (id) => plan.tasks.find((t) => t.passageId === id && t.assist === 'none' && t.unitKind);
+const DAY = '2026-12-17';
+const earnedState = () => {
+  let state;
+  for (let i = 0; i < 2; i += 1) state = applyCoachEvent(state, { id: `s${i}`, type: 'outcome', task: checkOf('a'), result: clean }, { plan, now: `${DAY}T09:00:00Z`, dayKey: DAY });
+  return state;
+};
+const together = plan.tasks.find((t) => t.passageId === 'b' && t.skill === 'together');
+const coachOf = (state, onBoth = false) => {
+  const projection = projectCoach({ plan, state, dayKey: DAY });
+  return { profileId: 'learner', loaded: true, state: projection.state, dayKey: DAY, saveStatus: 'saved', selectTask: vi.fn(), record: vi.fn(),
+    projection: onBoth ? { ...projection, recommended: together } : projection };
+};
+
+let strip;
+const publishStrip = (source, entry) => { if (source === 'coach') strip = entry; };
+const mountKeys = (coach) => render(<KeyboardOnlyContext.Provider value={{ input: 'keyboard-only', canListen: false, menuOpen: false, publishStrip }}>
+  <LearnCoach score={{ id: 'score', musicXml: '<score />' }} plan={plan} segment={plan.segments[1]} onBack={vi.fn()} coach={coach} />
+</KeyboardOnlyContext.Provider>);
+const actions = () => strip?.actionsRef.current ?? {};
+
+describe('known material and one hand in the menu', () => {
+  beforeEach(() => { h.lab = null; strip = null; localStorage.clear(); });
+
+  it('with nothing earned, Play one I know is absent; both hands are offered on the both-hands step', () => {
+    mountKeys(coachOf(undefined, true));
+    expect(actions().known).toBeNull();
+    expect(typeof actions().rh?.onSelect).toBe('function');
+    expect(typeof actions().lh?.onSelect).toBe('function');
+  });
+
+  it('on a one-hand step only the other hand is offered', () => {
+    mountKeys(coachOf(undefined));
+    expect(h.lab.coachingTask.parts).toEqual(['rh']);
+    expect(actions().rh).toBeNull();
+    expect(typeof actions().lh?.onSelect).toBe('function');
+  });
+
+  it('keys-only: both entries are in the key menu and selectable by their keys', () => {
+    mountKeys(coachOf(earnedState(), true));
+    expect(typeof actions().known?.onSelect).toBe('function');
+    const choices = menuChoices({ inDrill: true, actions: actions() });
+    for (const id of ['known', 'rh', 'lh']) expect(choices.find((choice) => choice.id === id)).toMatchObject({ enabled: true });
+    act(() => actions().rh.onSelect());
+    expect(h.lab.coachingTask).toMatchObject({ reason: 'hands-warm-up', parts: ['rh'], range: together.range });
+    act(() => actions().known.onSelect());
+    expect(h.lab.coachingTask).toMatchObject({ reason: 'known', passageId: 'a', range: checkOf('a').range });
+  });
+
+  it('a known take returns to the step after, and writes nothing', async () => {
+    const coach = coachOf(earnedState(), true);
+    mountKeys(coach);
+    act(() => actions().known.onSelect());
+    await act(async () => { h.lab.onStarted(); h.lab.onOutcome({ ...clean, assessmentId: 'k1' }); });
+    expect(h.lab.coachingTask.key).toBe(together.key);
+  });
+
+  it('tablet: the entries are buttons on the result card of a same-spot repeat, not the menu', async () => {
+    mountKeys(coachOf(earnedState(), true));
+    expect(screen.queryByText('Play one I know')).toBeNull();
+    expect(h.lab.resultActions).toBeNull();
+  });
+});

@@ -20,6 +20,10 @@ export const MENU_KEYS = Object.freeze([
   { id: 'leave', label: 'Leave' },
   // After Leave so no existing choice moves off its key: a unit with Silver practises Silver (or goes back to Gold).
   { id: 'silver', label: 'Practice Silver' },
+  // The way out of a rut, after Silver so no choice moves: a unit already earned, or one hand of the bars in hand.
+  { id: 'known', label: 'Play one I know' },
+  { id: 'rh', label: 'Right hand only' },
+  { id: 'lh', label: 'Left hand only' },
 ].map((key, index) => Object.freeze({ ...key, note: SELECTION_NOTES[index] })));
 
 /**
