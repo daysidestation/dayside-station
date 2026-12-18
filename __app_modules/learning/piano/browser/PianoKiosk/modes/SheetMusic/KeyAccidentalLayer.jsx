@@ -1,4 +1,4 @@
-// KeyAccidentalLayer.jsx — a faint, pulsing sharp or flat beside each notehead the key signature alters.
+// KeyAccidentalLayer.jsx — a clearly visible, pulsing sharp or flat beside each notehead the key signature alters.
 //
 // A reminder, not engraving: after a learner has played the natural for the sharp (or flat) the key implies a few
 // times (shared/music/keyAccidentals.mjs), the score shows the accidental they keep leaving out. It is semi-opaque
@@ -10,6 +10,9 @@
 import './KeyAccidentalLayer.scss';
 import { accidental } from '../Composer/wetGlyphs.jsx';
 import { isKeyAltered } from '../../../../../../../shared/music/keyAccidentals.mjs';
+
+/** Engraved accidentals span about 3 staff spaces; the hand-drawn glyph spans about 1.4 of its own size. */
+const GLYPH_SCALE = 2;
 
 /**
  * @param {Object} p
@@ -28,9 +31,11 @@ export default function KeyAccidentalLayer({ notes = [], staffBoxes = [], keyFif
     const box = staffBoxes.find((b) => b.staff === note.staff && (note.system == null || b.system === note.system)) ?? staffBoxes[0];
     const spacing = box?.lineSpacing ?? 10;
     // Left of the head, past the accidental slot an engraved sharp would take, clear of the stem (stems sit right or left of the head's edge).
-    const left = note.x - (note.width ?? spacing * 1.3) / 2 - spacing * 1.1;
+    // The glyph is drawn at 2x the line spacing so it matches an engraved sharp/flat (about three staff spaces tall).
+    const size = spacing * GLYPH_SCALE;
+    const left = note.x - (note.width ?? spacing * 1.3) / 2 - spacing * 1.5;
     const y = (note.top + note.bottom) / 2;
-    glyphs.push(<g key={`${index}:${note.x}:${note.midi}`} className="piano-key-accidental__glyph">{accidental(sign, left, y, spacing, 'piano-key-accidental')}</g>);
+    glyphs.push(<g key={`${index}:${note.x}:${note.midi}`} className="piano-key-accidental__glyph">{accidental(sign, left, y, size, 'piano-key-accidental')}</g>);
   });
   if (!glyphs.length) return null;
   return (

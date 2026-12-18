@@ -121,10 +121,11 @@ export function fingeringMarks(steps, fingerings, size = 16, reach = () => ({ up
  * @param {string|null} [p.viewBox] - the engraved SVG's camera, when it has one (a Learn drill's
  *   ScorePassage fits the engraving to its stage with a viewBox): the layer takes the same one,
  *   `xMidYMid meet`, so its layout-pixel numbers land on the notes the camera shows.
+ * @param {number|null} [p.dimBefore] - score measure index: numbers over earlier bars (a drill's dimmed lead-in) are dimmed with their noteheads
  * @param {(note) => {up:number, down:number}} [p.reach] - each note's stem reach in layout pixels
  *   (default: read from the SVG on screen, which is layout pixels when the engraving is unscaled)
  */
-export default function FingeringLayer({ steps, fingerings, lineSpacing = 10, viewBox = null, reach = stemReach }) {
+export default function FingeringLayer({ steps, fingerings, lineSpacing = 10, viewBox = null, reach = stemReach, dimBefore = null }) {
   const size = Math.max(14, Math.round(lineSpacing * 1.7));
   // Stems are read from the engraved SVG, which is laid out by the time the
   // layout's steps exist (they are measured from it).
@@ -144,7 +145,7 @@ export default function FingeringLayer({ steps, fingerings, lineSpacing = 10, vi
     <svg className="piano-fingering" aria-hidden="true" style={{ '--fingering-size': `${size}px` }}
       {...(viewBox ? { viewBox, preserveAspectRatio: 'xMidYMid meet' } : {})}>
       {marks.map((m) => (
-        <text key={m.key} className={`piano-fingering__number is-${m.hand}`} x={m.x} y={m.y} textAnchor="middle">
+        <text key={m.key} className={`piano-fingering__number is-${m.hand}${Number.isInteger(dimBefore) && m.measure < dimBefore ? ' is-lead-in' : ''}`} x={m.x} y={m.y} textAnchor="middle">
           {m.finger}
         </text>
       ))}

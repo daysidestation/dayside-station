@@ -743,7 +743,7 @@ export default function ScorePassage({
           <NoteHighlightLayer step={currentStep} activeParts={activeParts} />
           {fingeringSteps && fingerings && !hideNotation && engravingReady && (
             <FingeringLayer steps={fingeringSteps} fingerings={fingerings} lineSpacing={layout?.staffBoxes?.[0]?.lineSpacing}
-              viewBox={camera.viewBox} reach={fingeringReach} />
+              viewBox={camera.viewBox} reach={fingeringReach} dimBefore={leadBars ? targetRange.start : null} />
           )}
           {keyReminder && fingeringSteps && !hideNotation && engravingReady && (
             <KeyAccidentalLayer notes={fingeringSteps.flatMap((step) => step.notes)} staffBoxes={layout?.staffBoxes ?? []}

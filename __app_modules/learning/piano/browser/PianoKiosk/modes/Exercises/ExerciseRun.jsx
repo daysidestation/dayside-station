@@ -352,7 +352,8 @@ export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = nu
     target: reveal ? owed.filter((midi) => !heldSet.has(midi) && !hitSet.has(midi)) : [],
     correct: reveal ? owed.filter((midi) => heldSet.has(midi)) : [],
     wrong: lastWrong !== null && heldSet.has(lastWrong.midi) && !owed.includes(lastWrong.midi) ? [lastWrong.midi] : [],
-    dim: !fullHints && lastWrong === null,
+    // A coach-lit note is the answer the coach chose to show: full strength, not the half shade of a hint held back.
+    dim: !fullHints && lastWrong === null && !litHere,
     pulse: revealed || (policy === 'after-wrong' && lastWrong !== null),
   };
 }

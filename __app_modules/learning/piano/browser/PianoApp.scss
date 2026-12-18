@@ -3053,6 +3053,8 @@
     stroke: #fff;
     stroke-width: 3px;
     paint-order: stroke;
+    // A drill's lead-in bar is dimmed to match its noteheads (.piano-note-lead-in, 0.35). Opacity only.
+    &.is-lead-in { opacity: 0.35; }
   }
 }
 

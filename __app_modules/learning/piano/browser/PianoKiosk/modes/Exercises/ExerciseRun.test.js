@@ -158,6 +158,8 @@ describe('keyboard hint drawing', () => {
     const event = { spanId: 'measure:3', notes: chord.map((note) => ({ ...note, part: 'rh' })) };
     const lit = [{ measure: 3, part: 'rh', midis: [69, 57, 66] }];
     expect(keyboardHintSets({ ...base, litNotes: lit, event }).target).toEqual([57, 66, 69]);
+    // A coach-lit key shows at full strength, not as the half-shade hint.
+    expect(keyboardHintSets({ ...base, litNotes: lit, event }).dim).toBe(false);
     expect(keyboardHintSets({ ...base, litNotes: [{ ...lit[0], measure: 4 }], event }).target).toEqual([]);
     expect(keyboardHintSets({ ...base, litNotes: [{ ...lit[0], part: 'lh' }], event }).target).toEqual([]);
     expect(keyboardHintSets({ ...base, policy: 'never', litNotes: lit, event }).target).toEqual([]);

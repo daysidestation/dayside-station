@@ -37,6 +37,13 @@ describe('FingeringLayer', () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 
+  it('dims the numbers over bars before dimBefore (a drill\'s lead-in) and no others', () => {
+    const { container } = render(<FingeringLayer steps={STEPS} fingerings={{ 11: { rh: TEN } }} dimBefore={12} />);
+    expect(numbers(container).every((t) => t.classList.contains('is-lead-in'))).toBe(true);
+    const { container: other } = render(<FingeringLayer steps={STEPS} fingerings={{ 11: { rh: TEN } }} dimBefore={11} />);
+    expect(numbers(other).some((t) => t.classList.contains('is-lead-in'))).toBe(false);
+  });
+
   it('draws left-hand numbers below the note', () => {
     const { container } = render(<FingeringLayer steps={STEPS} fingerings={{ 11: { lh: [5] } }} />);
     const [mark] = numbers(container);
