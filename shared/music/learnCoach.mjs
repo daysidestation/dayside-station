@@ -1180,9 +1180,14 @@ function findTheNotes(plan, task, result) {
 
 
 const missesOf = (diagnostics) => (diagnostics?.missed_notes ?? 0) + (diagnostics?.wrong_notes ?? 0);
-/** The hand carrying more of a take's errors (`parts` diagnostics); null when neither carries any. */
-function heavierHand(result) {
-  const load = ['rh', 'lh'].map((part) => [part, missesOf(result?.parts?.[part]?.diagnostics)]);
+/**
+ * The hand carrying more of a bar's errors: the bar's own span (`spans['measure:N'].parts`) when it names hands, else (evidence
+ * saved before spans carried them) the whole take's `parts`. Null when neither carries any.
+ */
+function heavierHand(result, measure = null) {
+  const own = measure != null ? result?.spans?.[`measure:${measure}`]?.parts : null;
+  const source = own && ['rh', 'lh'].some((part) => own[part]) ? own : result?.parts;
+  const load = ['rh', 'lh'].map((part) => [part, missesOf(source?.[part]?.diagnostics)]);
   const [first, second] = load;
   if (first[1] === 0 && second[1] === 0) return null;
   return second[1] > first[1] ? second[0] : first[0];
@@ -1208,7 +1213,7 @@ export function repeatedSpot(prev, entry) {
     const earlier = new Map(before.filter((note) => note && badNote(note)).map((note) => [note.eventId, note]));
     const hit = now.find((note) => note && badNote(note) && earlier.has(note.eventId) && Number.isInteger(note.measure));
     if (!hit) return null;
-    const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result) ?? entry.task?.parts?.[0] ?? 'rh';
+    const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result, hit.measure) ?? entry.task?.parts?.[0] ?? 'rh';
     return { eventId: String(hit.eventId), measure: hit.measure, part, midis: Array.isArray(hit.expected) ? [...hit.expected] : [] };
   }
   const a = redBars(prev.result);
@@ -1219,7 +1224,7 @@ export function repeatedSpot(prev, entry) {
   if (range && a.size >= range.end - range.start + 1) return null;
   const measure = Math.min(...a);
   const span = entry.result.spans?.[`measure:${measure}`];
-  const part = heavierHand(entry.result) ?? entry.task?.parts?.[0] ?? 'rh';
+  const part = heavierHand(entry.result, measure) ?? entry.task?.parts?.[0] ?? 'rh';
   return span ? { eventId: null, measure, part } : null;
 }
 

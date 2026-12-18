@@ -34,6 +34,20 @@ describe('repeatedSpot', () => {
   });
 });
 
+describe('the hand of a spot is read from that bar', () => {
+  const d = (missed) => ({ diagnostics: { expected_notes: 4, missed_notes: missed, wrong_notes: 0 } });
+  const take = (notes) => ({ task: { parts: ['rh', 'lh'] }, result: { notes,
+    parts: { rh: d(9), lh: d(1) },
+    spans: { 'measure:2': { diagnostics: { missed_notes: 3 }, parts: { rh: d(0), lh: d(3) } }, 'measure:5': { diagnostics: { missed_notes: 9 }, parts: { rh: d(9), lh: d(0) } } } } });
+  it('a split-chord spot takes the hand the bar\'s span names, not the take\'s heavier hand', () => {
+    const notes = [{ eventId: 'e2', measure: 2, part: null, expected: [48, 67], wrong: [], waitMs: null, revealed: false }];
+    expect(repeatedSpot(take(notes), take(notes))).toMatchObject({ measure: 2, part: 'lh' });
+  });
+  it('the red-bar fallback reads the lowest bar\'s span parts too', () => {
+    expect(repeatedSpot(take(undefined), take(undefined))).toMatchObject({ measure: 2, part: 'lh' });
+  });
+});
+
 describe('the same spot twice', () => {
   it('is two misses', () => expect(SAME_SPOT_MISSES).toBe(2));
 

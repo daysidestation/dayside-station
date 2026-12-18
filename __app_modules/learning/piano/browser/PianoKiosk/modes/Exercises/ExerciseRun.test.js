@@ -245,7 +245,8 @@ describe('a spot drill lights the spot\'s note in a one-bar take', () => {
     // The log names no single hand for the split event.
     const row = parent.notes.find((note) => note.measure === 2);
     expect(row.part).toBeNull();
-    const result = { ...parent, parts: { rh: { diagnostics: { missed_notes: 0, wrong_notes: 0 } }, lh: { diagnostics: { missed_notes: 3, wrong_notes: 0 } } } };
+    const handed = { rh: { diagnostics: { missed_notes: 0, wrong_notes: 0 } }, lh: { diagnostics: { missed_notes: 3, wrong_notes: 0 } } };
+    const result = { ...parent, parts: handed, spans: { ...parent.spans, 'measure:2': { ...parent.spans['measure:2'], parts: handed } } };
     const prior = { task: { parts: ['rh', 'lh'] }, result };
     const spot = repeatedSpot(prior, { task: { parts: ['rh', 'lh'] }, result });
     expect(spot).toMatchObject({ measure: 2, part: 'lh', midis: [48, 67] });
