@@ -87,7 +87,7 @@ export default function ReflexBall({ onClose }) {
   const [result, setResult] = useState(null);         // the run-over card
   const [saveStatus, setSaveStatus] = useState('idle');
   const [ball, setBall] = useState('unknown');
-  const [bridgeStatus, setBridgeStatus] = useState(null); // the garage bridge's last ble_device_status, `at` in ms
+  const [bridgeStatus, setBridgeStatus] = useState(null); // the garage bridge's last ble_device_status; `at` = when it arrived here
   const [linkClock, setLinkClock] = useState(Date.now()); // the link line's own clock: runs on Ready only
   const [bestBeaten, setBestBeaten] = useState(false);
   const [override, setOverride] = useState(null);     // a grown-up's unlock: { rider, adminUserId }
@@ -296,7 +296,8 @@ export default function ReflexBall({ onClose }) {
   const onFitness = useCallback((msg) => {
     if (msg?.type === 'ble_device_status') {
       const at = Date.now();
-      setBridgeStatus({ ...msg, at: Date.parse(msg.at) || at });
+      // Judged by when it arrives: the bridge's own clock may not match this one.
+      setBridgeStatus({ ...msg, at, sentAt: Date.parse(msg.at) || null });
       setLinkClock(at);
       return;
     }
@@ -368,21 +369,25 @@ export default function ReflexBall({ onClose }) {
   }, [phase]);
 
   // What the Ready screen says about the ball, and where the chain broke.
-  const link = ballLinkView({ ballId, status: bridgeStatus, ballEvent: ball, lastPunchAt: lastPunchAtRef.current, now: linkClock });
+  // The screen takes a fresh punch as proof the ball is heard; the log follows
+  // the bridge's reports only, so a punch never flips it fault -> ok -> fault.
+  const linkArgs = { ballId, status: bridgeStatus, ballEvent: ball, now: linkClock };
+  const link = ballLinkView({ ...linkArgs, lastPunchAt: lastPunchAtRef.current });
+  const reported = ballLinkView(linkArgs);
   const bridgeStatusRef = useRef(bridgeStatus);
   bridgeStatusRef.current = bridgeStatus;
   useEffect(() => {
     const from = linkCauseRef.current;
-    linkCauseRef.current = link.cause;
-    if (from === link.cause) return;
+    linkCauseRef.current = reported.cause;
+    if (from === reported.cause) return;
     const fromFault = from != null && from !== 'connected' && from !== 'scanning';
-    if (link.tone === 'fault') {
-      const status = bridgeStatusRef.current;
-      log.warn('fitness.reflex_ball.link.fault', { cause: link.cause, from, ballId, configSource: status?.configSource ?? null, configPending: status?.configPending ?? null });
+    const status = bridgeStatusRef.current;
+    if (reported.tone === 'fault') {
+      log.warn('fitness.reflex_ball.link.fault', { cause: reported.cause, from, ballId, configSource: status?.configSource ?? null, configPending: status?.configPending ?? null, sentAt: status?.sentAt ?? null });
     } else if (fromFault) {
-      log.info('fitness.reflex_ball.link.ok', { cause: link.cause, from, ballId });
+      log.info('fitness.reflex_ball.link.ok', { cause: reported.cause, from, ballId });
     }
-  }, [link.cause, link.tone, ballId, log]);
+  }, [reported.cause, reported.tone, ballId, log]);
 
   // Run over: back to Ready after the summary.
   useEffect(() => {

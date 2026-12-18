@@ -179,7 +179,7 @@ export function PlayScreen({ phase, player, avatarSrc, run, missed, board, guest
           </div>
         ) : (
           <div className="reflex-ball__ready">
-            <p className="reflex-ball__title">Punch the ball to start</p>
+            <p className="reflex-ball__title">{link?.tone === 'fault' ? 'Waiting for the ball' : 'Punch the ball to start'}</p>
             <p className="reflex-ball__ball" data-testid="reflex-ball-link" data-link={link?.cause} data-tone={link?.tone}>{link?.text}</p>
           </div>
         )}

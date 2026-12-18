@@ -8,6 +8,7 @@ const PUNCH_FRESH_MS = 10_000;
 const READY = { tone: 'ready', cause: 'connected', text: 'The ball is ready.' };
 const ASLEEP = { tone: 'asleep', cause: 'scanning', text: 'The ball is asleep: a punch wakes it.' };
 const FAULTS = {
+  'no-ball': 'No ball is set up for this screen.',
   'not-watched': 'The garage bridge isn\'t watching the ball.',
   stuck: 'The ball\'s link is stuck. It restarts by itself.',
   restarting: 'The ball\'s link is restarting.',
@@ -18,13 +19,14 @@ const fault = (cause) => ({ tone: 'fault', cause, text: FAULTS[cause] });
 /**
  * @param {object} args
  * @param {string|null} args.ballId the ball's equipment id
- * @param {{ at: number, devices?: Array<{ equipmentId: string, state: string }> }|null} args.status the last status frame, `at` in ms
+ * @param {{ at: number, devices?: Array<{ equipmentId: string, state: string }> }|null} args.status the last status frame, `at` = when it arrived here (ms)
  * @param {string} [args.ballEvent] the ball's last link event: 'connected', 'asleep' or 'unknown'
  * @param {number|null} [args.lastPunchAt] when the last punch arrived, ms
  * @param {number} args.now
  * @returns {{ tone: 'ready'|'asleep'|'fault', cause: string, text: string }}
  */
 export function ballLinkView({ ballId, status, ballEvent = 'unknown', lastPunchAt = null, now }) {
+  if (ballId == null || ballId === '') return fault('no-ball');
   if (lastPunchAt != null && now - lastPunchAt < PUNCH_FRESH_MS) return READY;
   if (!status) return ballEvent === 'connected' ? READY : ASLEEP;
   if (now - status.at > BRIDGE_SILENT_MS) return fault('bridge-silent');

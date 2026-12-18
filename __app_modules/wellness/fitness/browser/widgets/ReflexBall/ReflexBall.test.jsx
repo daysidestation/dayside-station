@@ -398,6 +398,9 @@ describe('Reflex Ball', () => {
     expect(line.textContent).toBe('The garage bridge isn\'t watching the ball.');
     expect(line.dataset.tone).toBe('fault');
     expect(line.dataset.link).toBe('not-watched');
+    // A punch would not be heard, so the headline stops asking for one.
+    expect(screen.queryByText('Punch the ball to start')).toBeNull();
+    expect(screen.getByText('Waiting for the ball')).toBeTruthy();
     await status([{ equipmentId: 'rope', type: 'jumprope', state: 'scanning', restarts: 0, silentMs: 0 }]);
     expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([expect.objectContaining({ cause: 'not-watched', ballId: 'punching_ball', configPending: true })]);
     // The bridge picks the ball back up: the line and the log say so.
@@ -407,6 +410,40 @@ describe('Reflex Ball', () => {
     // No frame for 20 s: the Ready screen's own clock notices.
     await wait(21_000);
     expect(screen.getByTestId('reflex-ball-link').textContent).toBe('No word from the garage bridge.');
+  });
+
+  // The bridge stamps `at` with its own clock; staleness is judged by when a
+  // report arrives here, so clock skew between the two machines reads as nothing.
+  it('a status frame whose clock is a minute off still reads normally', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    for (const skew of [-60_000, 60_000]) {
+      await act(async () => {
+        h.ws.get('fitness')?.({ topic: 'fitness', type: 'ble_device_status', at: new Date(Date.now() + skew).toISOString(), configSource: 'app-config', configPending: false, devices: [{ equipmentId: 'punching_ball', type: 'punching_ball', state: 'connected', restarts: 0, silentMs: 0 }] });
+      });
+      expect(screen.getByTestId('reflex-ball-link').textContent).toBe('The ball is ready.');
+    }
+    expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([]);
+  });
+
+  it('punches while the bridge says the link is stuck log the fault once, with no back-and-forth', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    const stuck = () => act(async () => {
+      h.ws.get('fitness')?.({ topic: 'fitness', type: 'ble_device_status', at: new Date(Date.now()).toISOString(), configSource: 'app-config', configPending: false, devices: [{ equipmentId: 'punching_ball', type: 'punching_ball', state: 'stuck', restarts: 1, silentMs: 40_000 }] });
+    });
+    await stuck();
+    await punch(524, 0);
+    await punch(500, 300);
+    await wait(1300);
+    await flush();
+    await stuck();
+    await wait(11_000);
+    await stuck();
+    expect(logged('fitness.reflex_ball.link.fault', 'warn')).toEqual([expect.objectContaining({ cause: 'stuck' })]);
+    expect(logged('fitness.reflex_ball.link.ok')).toEqual([]);
   });
 
   // 2026-12-18: the ball drops its link every 7-38 s mid-combo, and the

@@ -30,6 +30,10 @@ describe('ballLinkView', () => {
     expect(ballLinkView({ ballId: 'ball', status: status([{ equipmentId: 'ball', state: 'scanning' }]), ballEvent: 'connected', lastPunchAt: T - 1000, now: T }).tone).toBe('ready');
     expect(ballLinkView({ ballId: 'ball', status: status([{ equipmentId: 'ball', state: 'stuck' }]), lastPunchAt: T - 1000, now: T }).tone).toBe('ready');
   });
+  it('no ball set up for this screen is its own fault, status or not', () => {
+    expect(ballLinkView({ ballId: null, status: status([{ equipmentId: 'rope', state: 'scanning' }]), now: T })).toMatchObject({ tone: 'fault', cause: 'no-ball', text: 'No ball is set up for this screen.' });
+    expect(ballLinkView({ ballId: null, status: null, now: T })).toMatchObject({ tone: 'fault', cause: 'no-ball' });
+  });
   it('a numeric equipment id matches its string form', () => {
     expect(ballLinkView({ ballId: '7', status: status([{ equipmentId: 7, state: 'connected' }]), now: T }).tone).toBe('ready');
   });
