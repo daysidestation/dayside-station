@@ -326,7 +326,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const taskRef = useRef(task); taskRef.current = task;
   // LISTEN FIRST: judged for the step being played, however it was opened (the recommendation, the rail, Previous / Next).
   // Never on a unit that holds the step's certificate (a held check, a Practice Bronze replay) or a review.
-  const listenFirst = Boolean(task) && wantsListenFirst(coach.state?.evidence, task, projected, coach.state, coach.dayKey);
+  const listenFirst = Boolean(task) && (task.listenFirst === true || wantsListenFirst(coach.state?.evidence, task, projected, coach.state, coach.dayKey));
   // Once a sitting a step; a step stuck with nothing smaller is listened to once more, though it was heard before.
   const listenKey = (wanted) => { const stuck = coach.state?.listened?.[wanted.passageId];
     return `${coach.profileId}:${wanted.key}${stuck && stuck.dayKey === coach.dayKey && stuck.key === wanted.key ? `:stuck:${stuck.dayKey}` : ''}`; };
@@ -342,7 +342,9 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const stuck = task ? coach.state?.listened?.[task.passageId] : null;
   const showInstead = Boolean(keyOnly && !keyOnly.canListen && stuck && stuck.dayKey === coach.dayKey && stuck.key === task.key
     && task.assist !== 'none' && !task.mastery && !task.review);
-  const takeAssist = useMemo(() => (lit || showInstead ? { ...assist, keyboardHints: 'always' } : regression ? { ...assist, regression } : assist), [assist, regression, lit, showInstead]);
+  // A spot drill the coach wants heard first, on a screen whose piano cannot play it: its keys are lit instead, never nothing.
+  const litForListen = Boolean(keyOnly && !keyOnly.canListen && task?.listenFirst === true && Array.isArray(task.litNotes));
+  const takeAssist = useMemo(() => (lit || showInstead || litForListen ? { ...assist, keyboardHints: 'always' } : regression ? { ...assist, regression } : assist), [assist, regression, lit, showInstead, litForListen]);
   const piece = coach.projection.piece;
   const loaded = coach.loaded !== false;
 

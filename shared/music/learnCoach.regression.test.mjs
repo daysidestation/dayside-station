@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { applyCoachEvent, coachTaskKey, createCoachPlan, projectCoach, MAX_DRILL_DEPTH } from './learnCoach.mjs';
+import { applyCoachEvent as applyCoachEventRaw, coachTaskKey, createCoachPlan, projectCoach, MAX_DRILL_DEPTH } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 const DAY = '2026-12-01';
 const segments = [{ id: 'tail', inMeasure: 5, outMeasure: 8, playableParts: ['rh', 'lh'] }];

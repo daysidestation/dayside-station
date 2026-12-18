@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { applyCoachEvent, coachFeedback, coachSummary, createCoachPlan, projectCoach, wantsListenFirst, MAX_DRILL_DEPTH } from './learnCoach.mjs';
+import { applyCoachEvent as applyCoachEventRaw, coachFeedback, coachSummary, createCoachPlan, projectCoach, wantsListenFirst, MAX_DRILL_DEPTH } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 // The fall budget and the exit: a failure leads to something smaller, and a repeated failure ends.
 const DAY = '2026-12-04';

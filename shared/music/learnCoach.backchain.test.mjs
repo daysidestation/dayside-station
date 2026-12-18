@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { applyCoachEvent, createCoachPlan, projectCoach } from './learnCoach.mjs';
+import { applyCoachEvent as applyCoachEventRaw, createCoachPlan, projectCoach } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 // A four-bar passage played with both hands, the shape of the passage a learner
 // kept stalling on in its last bar (2026-11-20): the run reaches the final chord,

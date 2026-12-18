@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createCoachPlan, projectCoach, applyCoachEvent, coachFeedback, coachTaskKey, entryShiftBeats } from './learnCoach.mjs';
+import { createCoachPlan, projectCoach, applyCoachEvent as applyCoachEventRaw, coachFeedback, coachTaskKey, entryShiftBeats } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 const segments = [
   { id: 'opening', inMeasure: 0, outMeasure: 3, printedMeasures: ['1', '4'], playableParts: ['rh', 'lh'] },

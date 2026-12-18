@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyCoachEvent, createCoachPlan, MAX_DRILL_DEPTH, projectCoach } from './learnCoach.mjs';
+import { applyCoachEvent as applyCoachEventRaw, createCoachPlan, MAX_DRILL_DEPTH, projectCoach } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 // Every drill the coach can hand out must be one the server will take back: PianoLearnCoachService
 // walks the task's parent chain and answers 400 past MAX_DRILL_DEPTH + 1 entries (the client then

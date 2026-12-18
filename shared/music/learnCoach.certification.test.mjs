@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
 import stuck from './__fixtures__/learnCoachStuckLearner.json';
-import { applyCoachEvent, coachFeedback, coachSummary, coachTaskKey, createCoachPlan, normalizeCertification, passageProgress, projectCoach } from './learnCoach.mjs';
+import { applyCoachEvent as applyCoachEventRaw, coachFeedback, coachSummary, coachTaskKey, createCoachPlan, normalizeCertification, passageProgress, projectCoach } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 const DAY = '2026-11-18';
 const segments = [

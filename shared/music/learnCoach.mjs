@@ -95,6 +95,8 @@ const MAX_POLICY_PASSES = 20;
  * the hand a learner was missing.
  */
 export const MAX_DRILL_DEPTH = 3;
+/** The same spot missed on this many takes in a row changes the approach (`repeatedSpot`). */
+export const SAME_SPOT_MISSES = 2;
 const wholeIn = (value, fallback) => (Number.isInteger(value) && value >= 1 && value <= MAX_POLICY_PASSES ? value : fallback);
 
 /** YAML-defined certification policy, with every invalid value replaced by its default. */
@@ -201,6 +203,9 @@ const sameRange = (a, b) => a?.start === b?.start && a?.end === b?.end;
 const canonical = (value) => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
 
+/** The two reasons that hand out a one-bar spot drill: the same miss twice, and a revealed note twice. */
+function isSpotReason(reason) { return reason === 'same-spot' || reason === 'revealed-twice'; }
+
 export function coachTaskKey(task) {
   // The Silver check is identified without its criteria, so a policy change keeps earned Silver.
   // The rhythm rung has its own key: a pass with no pitch asked must never be credited to the real timed step.
@@ -217,10 +222,12 @@ export function coachTaskKey(task) {
   const memoryTag = task.hideNotation === true ? [['memory']] : [];
   // The win take after an exit has its own key: it is offered to end on, and proves nothing.
   const winTag = task.reason === 'win' ? [['win']] : [];
+  // A spot drill (one bar, one hand) has its own key too: it is practice and must never be counted as a step it resembles.
+  const spotTag = isSpotReason(task.reason) ? [['same-spot']] : [];
   if (task.assist === 'none') return JSON.stringify(['silver-check', task.scoreId, task.fingerprint, task.range.start, task.range.end, partsOf(task.parts)]);
   return JSON.stringify([task.scoreId, task.fingerprint, task.range.start, task.range.end,
     partsOf(task.parts), task.mode, task.mode === 'free' ? null : task.tempoPercent, canonical(task.criteria),
-    ...(task.authoredStage != null ? [[task.authoredSeries, task.authoredStage]] : []), ...rhythmTag, ...stepDownTag, ...noBeatTag, ...warmUpTag, ...handsWarmUpTag, ...memoryTag, ...winTag]);
+    ...(task.authoredStage != null ? [[task.authoredSeries, task.authoredStage]] : []), ...rhythmTag, ...stepDownTag, ...noBeatTag, ...warmUpTag, ...handsWarmUpTag, ...memoryTag, ...winTag, ...spotTag]);
 }
 
 export function makeCoachTask(plan, spec) {
@@ -241,6 +248,10 @@ export function makeCoachTask(plan, spec) {
     // The Silver check's unit size and allowance (`silverBarProgress`); never part of its key.
     ...(spec.unitKind ? { unitKind: spec.unitKind } : {}), ...(spec.allowance ? { allowance: { after: spec.allowance.after, cleanliness: spec.allowance.cleanliness } } : {}),
     ...(spec.stepDown ? { stepDown: String(spec.stepDown) } : {}), ...(spec.leadIn ? { leadIn: true } : {}),
+    // A spot drill's own fields (never inherited by a drill built from it): the bars of run-up (`leadInBars`, not the cued
+    // lead-in LOOP above), the bars heard first, and the events whose keys are lit before the first take.
+    ...(isSpotReason(spec.reason) ? { leadInBars: spec.leadInBars ?? 1, listenFirst: spec.listenFirst === true,
+      litNotes: Array.isArray(spec.litNotes) ? spec.litNotes.map(String) : [] } : {}),
     // The From memory step (Stage 6): notation and lit keys hidden, optional (never needed for any certificate).
     ...(spec.hideNotation === true ? { hideNotation: true, optional: true } : {}),
     // A take played at a tempo the child CHOSE: faster than its step asks, or (the rhythm step only, a
@@ -663,6 +674,7 @@ const goldLineage = (task) => { for (let cur = task; cur; cur = cur.parent) if (
 /** The step a task belongs to (itself, or the root a drill came from) is a review. */
 const reviewRoot = (task) => { let at = task; while (at?.parent) at = at.parent; return Boolean(at?.review); };
 /** The task or any ancestor is the no-beat step: practice at any depth, it proves nothing. */
+const spotLineage = (task) => { for (let cur = task; cur; cur = cur.parent) if (isSpotReason(cur.reason)) return true; return false; };
 const noBeatLineage = (task) => { for (let cur = task; cur; cur = cur.parent) if (cur.reason === 'no-beat') return true; return false; };
 
 /** The task or any ancestor taps the rhythm. */
@@ -988,7 +1000,7 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
   const chosenNext = win ?? drillWarmUp ?? drill ?? dueReviews[0] ?? lapNext;
   // LISTEN FIRST: the kiosk plays the bars before the child plays them (`wantsListenFirst`).
   const recommended = chosenNext
-    ? { ...chosenNext, listenFirst: wantsListenFirst(current.evidence, chosenNext, segments.find((segment) => segment.id === chosenNext.passageId), current, dayKey) }
+    ? { ...chosenNext, listenFirst: chosenNext.listenFirst === true || wantsListenFirst(current.evidence, chosenNext, segments.find((segment) => segment.id === chosenNext.passageId), current, dayKey) }
     : chosenNext;
   // The board's Review button: the first queued review, else a mastery review of a Gold unit (offered, never recommended).
   const review = dueReviews[0] ?? (reviewTask ? { ...reviewTask, review: true } : null);
@@ -1166,6 +1178,68 @@ function findTheNotes(plan, task, result) {
     label: 'Find the notes', parent, depth: Math.min(MAX_DRILL_DEPTH, depth + 1), reason: 'find-notes', mastery: false, completes: false });
 }
 
+
+const missesOf = (diagnostics) => (diagnostics?.missed_notes ?? 0) + (diagnostics?.wrong_notes ?? 0);
+/** The hand carrying more of a take's errors (`parts` diagnostics); null when neither carries any. */
+function heavierHand(result) {
+  const load = ['rh', 'lh'].map((part) => [part, missesOf(result?.parts?.[part]?.diagnostics)]);
+  const [first, second] = load;
+  if (first[1] === 0 && second[1] === 0) return null;
+  return second[1] > first[1] ? second[0] : first[0];
+}
+/** An event of the per-note log that was not played right: a wrong key struck, or not fully hit. */
+const badNote = (note) => (Array.isArray(note.wrong) ? note.wrong.length > 0 : Boolean(note.wrong)) || note.waitMs === null || note.waitMs === undefined;
+const redBars = (result) => new Set(Object.entries(result?.spans ?? {})
+  .filter(([id, span]) => missesOf(span?.diagnostics) > 0 && Number.isInteger(Number(id.replace(/^measure:/, ''))))
+  .map(([id]) => Number(id.replace(/^measure:/, ''))));
+
+/**
+ * SAME SPOT TWICE (2026-12-17): two takes that failed at the same place. With the per-note log on both takes, the first
+ * event wrong or missing in both (its hand is the one that carried it). Evidence saved before the log has none, so it
+ * falls back to the bars: an identical, non-empty set of red bars in both, its lowest bar, the heavier hand. Never throws.
+ * `prev` and `entry` are coach evidence entries; null when the spot is not the same.
+ */
+export function repeatedSpot(prev, entry) {
+  if (!prev?.result || !entry?.result || prev.assisted || entry.assisted) return null;
+  const before = Array.isArray(prev.result.notes) ? prev.result.notes : null;
+  const now = Array.isArray(entry.result.notes) ? entry.result.notes : null;
+  // A take carrying the per-note log is judged on it alone (an empty log names no spot); the red bars read only evidence without one.
+  if (before && now) {
+    const earlier = new Map(before.filter((note) => note && badNote(note)).map((note) => [note.eventId, note]));
+    const hit = now.find((note) => note && badNote(note) && earlier.has(note.eventId) && Number.isInteger(note.measure));
+    if (!hit) return null;
+    const part = hit.part ?? earlier.get(hit.eventId).part ?? heavierHand(entry.result) ?? entry.task?.parts?.[0] ?? 'rh';
+    return { eventId: String(hit.eventId), measure: hit.measure, part };
+  }
+  const a = redBars(prev.result);
+  const b = redBars(entry.result);
+  if (!a.size || a.size !== b.size || [...a].some((bar) => !b.has(bar))) return null;
+  // Every bar of the take red is the passage failing, not a spot in it: the existing recovery handles that.
+  const range = entry.task?.range;
+  if (range && a.size >= range.end - range.start + 1) return null;
+  const measure = Math.min(...a);
+  const span = entry.result.spans?.[`measure:${measure}`];
+  const part = heavierHand(entry.result) ?? entry.task?.parts?.[0] ?? 'rh';
+  return span ? { eventId: null, measure, part } : null;
+}
+
+/**
+ * The one-bar drill of a spot (`repeatedSpot`, or `reason: 'revealed-twice'`): that bar in the hand that missed it, with
+ * a bar of run-up, heard first, its note lit before the first take. At the deepest level it stands in for that drill (same
+ * parent), as `findTheNotes` does, so the chain never outgrows what the server accepts.
+ */
+export function sameSpotDrill(plan, task, spot, reason = 'same-spot') {
+  const depth = task.depth ?? 0;
+  const parent = depth >= MAX_DRILL_DEPTH ? task.parent : task;
+  const part = (task.parts ?? []).includes(spot.part) ? spot.part : (task.parts ?? [])[0] ?? spot.part;
+  const criteria = unbarred(plan, task).criteria ?? { completeness: task.criteria.completeness, cleanliness: task.criteria.cleanliness };
+  return makeCoachTask(plan, { ...task, ...unbarred(plan, task), mode: 'metronome', criteria,
+    range: { start: spot.measure, end: spot.measure }, parts: [part], required: null, assist: null, stallSeconds: null, legacyRequired: null, stepDown: null,
+    leadIn: false, tempoPercent: Math.min(task.tempoPercent ?? 60, 60), stepTempoPercent: null,
+    label: 'This spot, slowly', parent, depth: Math.min(MAX_DRILL_DEPTH, depth + 1), reason: reason ?? 'same-spot', mastery: false, completes: false,
+    leadInBars: 1, listenFirst: true, litNotes: spot.eventId != null ? [spot.eventId] : [] });
+}
+
 /**
  * A drill is practice of the notes, never the unit's Silver bar: it takes the note steps' criteria and sheds the check's unit kind.
  * A drill of "Almost on your own" (`nearly`, 95%) takes the note steps' criteria too: 95% on a bar or two rebuilds the wall the
@@ -1337,6 +1411,22 @@ const without = (map, id) => { if (!map?.[id]) return map; const { [id]: _gone, 
 const noWins = (exits) => Object.fromEntries(Object.entries(exits ?? {}).map(([id, entry]) => [id, entry.win ? { ...entry, win: null } : entry]));
 
 /**
+ * The spot this miss repeats, or null: `{ spot, drilled }`. The take before is the visit's previous take, or, back from a
+ * spot drill of this step today, the step's last miss before it. `drilled`: this step already gave a spot drill today, so
+ * a third failure there is the exit, not another drill. Not for a drill of a spot itself, a rhythm take or a review.
+ */
+function sameSpotAt(state, task, visit, entry, dayKey) {
+  if (!dayKey || task.rhythm || task.review || spotLineage(task) || entry.shifted) return null;
+  const today = state.evidence.filter((item) => !item.chosen && item.dayKey === dayKey && item.task.passageId === task.passageId);
+  const drilled = today.some((item) => isSpotReason(item.task.reason) && item.task.parent?.key === task.key);
+  const prev = visit.length >= 2 ? visit.at(-2)
+    : drilled ? today.filter((item) => item.task.key === task.key && item !== entry).at(-1) : null;
+  if (!prev || prev.passedCredits.includes(task.key)) return null;
+  const spot = repeatedSpot(prev, entry);
+  return spot ? { spot, drilled } : null;
+}
+
+/**
  * THE EXIT (2026-12-04): applied at once, so a child who walks away is not returned to the wall. A rhythm step (or a drill
  * of one) is passed over as *Skip rhythm* does; anything else is set aside as *Come back later* does. A drill that only
  * taps the rhythm of a timed step is that timed step's, so it sets aside. Nothing earned is touched. Then one win take is
@@ -1428,7 +1518,7 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   if (isMemoryTask(task)) return applyMemory(plan, current, task, result, { now, dayKey, legacy });
   if (chosenTempo(task)) return applyChosenTempo(current, task, result, { plan, now, dayKey, id: event.id, slot });
   // A step down to a join's half, or the no-beat step, is practice: it proves none of the steps it resembles (no credit, no counts).
-  const candidates = task.stepDown || noBeatLineage(task) ? [] : plan.tasks.filter((candidate) => {
+  const candidates = task.stepDown || noBeatLineage(task) || spotLineage(task) ? [] : plan.tasks.filter((candidate) => {
     if (!canProve(task, candidate)) return false;
     const segment = plan.segments.find((item) => item.id === candidate.passageId);
     if (!segment.authoredLadder || candidate.source === 'demonstration') return true;
@@ -1489,6 +1579,11 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
     const misses = (heard.misses ?? 0) + Number(!excused);
     next.listened = { ...current.listened, [unit]: { ...heard, misses } };
     if (misses >= LISTENED_MISSES) takeExit(plan, next, task, dayKey);
+  // THE SAME SPOT TWICE: a take that fails where the one before it failed changes the approach, never repeats (no fall charged).
+  } else if (missed && !checkCounted && !entry.assisted && sameSpotAt(next, task, visit, entry, dayKey)) {
+    const { spot, drilled } = sameSpotAt(next, task, visit, entry, dayKey);
+    if (drilled) takeExit(plan, next, task, dayKey);
+    else next[slot] = sameSpotDrill(plan, task, spot, 'same-spot');
   // A take capped on the cue is one miss enough: its restarts already spent the child's patience (three counts).
   } else if ((result.cueCapped === true && missed)
     || (visit.length >= 2 && visit.slice(-2).every((item) => !item.passedCredits.includes(task.key)))) {

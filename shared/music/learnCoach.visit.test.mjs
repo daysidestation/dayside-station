@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { applyCoachEvent, createCoachPlan, projectCoach, MAX_DRILL_DEPTH } from './learnCoach.mjs';
+import { applyCoachEvent as applyCoachEventRaw, createCoachPlan, projectCoach, MAX_DRILL_DEPTH } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 // "Two misses" and "two of the last three passes" are judged within one visit to a step: the unbroken run of its
 // takes today, on this unit and lane. Takes from before a drill, or from another day, do not count.

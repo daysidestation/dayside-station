@@ -326,8 +326,10 @@ export function nextLastWrong(previous, event) {
  *   is not a mistake.
  * - `dim`: the half shade, kept only before any wrong key for a learner without full hints.
  */
-export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = null, held = [], hitMidis = [], fullHints = false }) {
-  const reveal = policy === 'always' || (policy === 'after-wrong' && lastWrong !== null);
+export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = null, held = [], hitMidis = [], fullHints = false, litEventIds = null, eventId = null }) {
+  // `litEventIds`: the coach lights these events' keys before the first take (a spot drill), whatever the policy but `never`.
+  const litHere = policy !== 'never' && Array.isArray(litEventIds) && eventId != null && litEventIds.map(String).includes(String(eventId));
+  const reveal = policy === 'always' || litHere || (policy === 'after-wrong' && lastWrong !== null);
   const heldSet = new Set(held);
   const hitSet = new Set(hitMidis);
   const owed = [...new Set(notes.map((note) => note.midi))].sort((a, b) => a - b);
@@ -538,6 +540,7 @@ export function runPassed(result, { challenge = false, passScore = null } = {}) 
  *   as incomplete after this long without a newly matched note.
  * @param {'always'|'after-wrong'|'never'} [props.keyboardHintPolicy='always'] Whether
  *   the footer keyboard proactively names the target or reveals it as help.
+ * @param {string[]|null} [props.litEventIds=null] Events whose owed keys are lit before any wrong key (a coach spot drill).
  * @param {boolean} [props.fullKeyboardHints=false] Light hinted keys at full strength instead of
  *   the reading surfaces' muted half shade (a learner who is still finding the keys).
  * @param {boolean} [props.wrongNoteGhosts=false] Score passages: a wrong note also draws a
@@ -559,7 +562,7 @@ const PEDAL_CONTROLLERS = Object.freeze([64, 66, 67]);
 const NO_TARGETS = new Map();
 const NO_KEYS = Object.freeze([]);
 
-export default function ExerciseRun({ instance, score, requirement = null, practiceRequirement = null, intent = 'practice', practiceMode = 'free', programId = null, stepId = null, drillProjection = null, framing = null, bare = false, hideHeading = false, ask = null, askTuple = null, tier = null, traceContext = null, surface = 'default', scoreCursorPolicy = 'timed', scoreLayoutPolicy = 'readable-system', keyboardHintPolicy = 'always', fullKeyboardHints = false, wrongNoteGhosts = false, incompleteAfterMs = null, failurePresentation = 'host', clickGain, exitHint = 'Hold the lowest and highest keys for two seconds to leave.', paused = false, resumeDelayMs = 1000, persistInterrupted = true, persistAssessment = true, startOnReady = false, maxCueRestarts = MAX_CUE_RESTARTS, rhythmOnly = false, hideNotation = false, fingerings = null, leadInLoop = false, armSettleMs = 0, resultLabel = null, resultActions = null, resultPresentation = 'inline', resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, demonstration = null, onPhase = null, slots = null, keyboard: keyboardDrawn = true, onStarted, onExit, onPassed, onFailed, onHoldEnd, holdCaption = null, onUnavailable }) {
+export default function ExerciseRun({ instance, score, requirement = null, practiceRequirement = null, intent = 'practice', practiceMode = 'free', programId = null, stepId = null, drillProjection = null, framing = null, bare = false, hideHeading = false, ask = null, askTuple = null, tier = null, traceContext = null, surface = 'default', scoreCursorPolicy = 'timed', scoreLayoutPolicy = 'readable-system', keyboardHintPolicy = 'always', fullKeyboardHints = false, litEventIds = null, wrongNoteGhosts = false, incompleteAfterMs = null, failurePresentation = 'host', clickGain, exitHint = 'Hold the lowest and highest keys for two seconds to leave.', paused = false, resumeDelayMs = 1000, persistInterrupted = true, persistAssessment = true, startOnReady = false, maxCueRestarts = MAX_CUE_RESTARTS, rhythmOnly = false, hideNotation = false, fingerings = null, leadInLoop = false, armSettleMs = 0, resultLabel = null, resultActions = null, resultPresentation = 'inline', resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, demonstration = null, onPhase = null, slots = null, keyboard: keyboardDrawn = true, onStarted, onExit, onPassed, onFailed, onHoldEnd, holdCaption = null, onUnavailable }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-exercise-run' }), []);
   const { currentUser } = usePianoUser();
   const { activeNotes: pianoNotes } = usePianoMidiNotes();
@@ -2056,6 +2059,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     held: [...feedbackNotes.keys()],
     hitMidis: hitMidisOf(snapshot, currentEvent),
     fullHints: fullKeyboardHints,
+    litEventIds, eventId: currentEvent?.id ?? null,
   });
   const targetNotes = new Map(keyboardHint.target.map((midi) => [midi, { velocity: 1 }]));
   // Green: held owed keys while the hint shows, and a key a correct press answered while it is

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SILVER_POLICY } from './__fixtures__/oldSilverPolicy.mjs';
-import { createCoachPlan, projectCoach, applyCoachEvent, coachSummary, buildJoinTree } from './learnCoach.mjs';
+import { createCoachPlan, projectCoach, applyCoachEvent as applyCoachEventRaw, coachSummary, buildJoinTree } from './learnCoach.mjs';
+import { withNoteLog } from './__fixtures__/withNoteLog.mjs';
+const applyCoachEvent = withNoteLog(applyCoachEventRaw);
 
 const seg = (n, parts = ['rh', 'lh']) => ({ id: `p${n}`, inMeasure: (n - 1) * 4, outMeasure: n * 4 - 1, printedMeasures: [String((n - 1) * 4 + 1), String(n * 4)], playableParts: parts });
 const many = (count, parts) => Array.from({ length: count }, (_, i) => seg(i + 1, parts));

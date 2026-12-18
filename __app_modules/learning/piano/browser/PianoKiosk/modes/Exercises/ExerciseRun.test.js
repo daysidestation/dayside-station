@@ -152,6 +152,12 @@ describe('keyboard hint drawing', () => {
     expect(keyboardHintSets({ ...base, policy: 'always', lastWrong: { midi: 50, eventId: 'e' } }).dim).toBe(false);
   });
 
+  it('lights only the coach-listed events before any wrong key (a spot drill), never on a check', () => {
+    expect(keyboardHintSets({ ...base, litEventIds: ['e'], eventId: 'e' }).target).toEqual([57, 66, 69]);
+    expect(keyboardHintSets({ ...base, litEventIds: ['e'], eventId: 'other' }).target).toEqual([]);
+    expect(keyboardHintSets({ ...base, policy: 'never', litEventIds: ['e'], eventId: 'e' }).target).toEqual([]);
+  });
+
   it('never (the Silver check) lights no target and no correct key', () => {
     expect(keyboardHintSets({ ...base, policy: 'never', lastWrong: { midi: 50, eventId: 'e' }, held: [69] }))
       .toMatchObject({ target: [], correct: [], pulse: false });
