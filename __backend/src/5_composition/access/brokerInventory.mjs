@@ -18,7 +18,7 @@ export function inspectBoundBrokerInputs({ householdId, entries, sensor, selecto
   const statuses = new Map([...sensor.subscriptionStatus(), ...selector.subscriptionStatus()].map(row => [row.topic, row.status]));
   for (const [local, entry] of entries) {
     const status = closed ? 'offline' : statuses.get(local) ?? 'offline';
-    if (status === 'granted') mounted.push({ ...entry, status });
+    if (status === 'granted') mounted.push({ ...entry, householdId, status });
     else opaque.push({ ...entry, householdId, status, reason: 'broker_input_unavailable' });
   }
   return { mounted, opaque };

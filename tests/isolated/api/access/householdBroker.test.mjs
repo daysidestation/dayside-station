@@ -1,6 +1,7 @@
 import { it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createHouseholdMqttInputs } from '#composition/access/householdMqttInputs.mjs';
+import { reconcileHouseholdBrokerInventory } from '#composition/access/brokerInventory.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 
 function fixture(id = 'one') {
@@ -54,7 +55,15 @@ it('partitions identical local topics and rejects retained, foreign and revoked 
     deliver('one');
     await vi.waitFor(() => expect(f.broadcast).toHaveBeenCalledTimes(1));
     expect(f.broadcast).toHaveBeenCalledWith(expect.objectContaining({householdId:'one',topic:'rider_select'}));
-    expect(inputs.surfaceInventory().mounted[0]).toMatchObject({ operation:'subscribe households/one/buttons',status:'granted' });
+    const inventory = reconcileHouseholdBrokerInventory({
+      households: [{ householdId: 'one', fitness: f.configService.getHouseholdAppConfig('one', 'fitness') }],
+      reports: [inputs.surfaceInventory()],
+    });
+    expect(inventory).toEqual({
+      mounted: [{ surfaceId: 'household-mqtt', channel: 'mqtt', householdId: 'one',
+        operation: 'subscribe households/one/buttons', status: 'granted' }],
+      opaque: [],
+    });
     f.registry.verifyVersion.mockResolvedValue(null);
     deliver('one');
     await new Promise(resolve => setImmediate(resolve));
