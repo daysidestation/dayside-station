@@ -81,7 +81,7 @@
 // to decide backend-vs-network, which is the open question, and correlation
 // with request rows is by timestamp only, since nothing request-scoped is
 // visible at this layer.
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { monitorEventLoopDelay, PerformanceObserver, constants as perfConstants } from 'node:perf_hooks';
 
 export const EVENT_LAG = 'system.event-loop.lag';
 export const EVENT_MONITOR_STARTED = 'system.event-loop.monitor-started';
@@ -106,12 +106,50 @@ export const DEFAULT_THRESHOLD_MS = 1000;
 
 const toMs = (ns) => Math.round(ns / 1e6);
 
+/**
+ * What the process was doing while it could not run, per window: garbage
+ * collection (total, longest pause, how many were full mark-compacts) and major
+ * page faults (pages read back from disk, i.e. from swap). A stall with a long
+ * GC pause and a jump in major faults is the heap being paged back in; a stall
+ * with neither is synchronous work on the loop.
+ */
+export function createPauseProbe({ resourceUsage = () => process.resourceUsage() } = {}) {
+  let observer = null;
+  let gcMs = 0; let gcMaxMs = 0; let gcMajor = 0;
+  let faultsAt = resourceUsage().majorPageFault;
+  return {
+    start() {
+      if (observer) return;
+      try {
+        observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            gcMs += entry.duration;
+            if (entry.duration > gcMaxMs) gcMaxMs = entry.duration;
+            if (entry.detail?.kind === perfConstants.NODE_PERFORMANCE_GC_MAJOR) gcMajor += 1;
+          }
+        });
+        observer.observe({ entryTypes: ['gc'] });
+      } catch {
+        observer = null;
+      }
+    },
+    stop() { observer?.disconnect(); observer = null; },
+    take() {
+      const faults = resourceUsage().majorPageFault;
+      const out = { gcMs: Math.round(gcMs), gcMaxMs: Math.round(gcMaxMs), gcMajor, majorFaults: faults - faultsAt };
+      gcMs = 0; gcMaxMs = 0; gcMajor = 0; faultsAt = faults;
+      return out;
+    },
+  };
+}
+
 export function createEventLoopLagMonitor({
   logger,
   histogram = monitorEventLoopDelay({ resolution: DEFAULT_RESOLUTION_MS }),
   thresholdMs = DEFAULT_THRESHOLD_MS,
   intervalMs = DEFAULT_INTERVAL_MS,
   now = () => Date.now(),
+  pauseProbe = createPauseProbe(),
 } = {}) {
   let timer = null;
   let windowOpenedAt = now();
@@ -127,6 +165,7 @@ export function createEventLoopLagMonitor({
       p50Ms: toMs(histogram.percentile(50)),
       windowMs: closedAt - windowOpenedAt,
       thresholdMs,
+      ...(pauseProbe ? pauseProbe.take() : {}),
     };
     // Same escalation shape as the server.memory watchdog: always on the
     // record, loud only when it matters.
@@ -138,6 +177,7 @@ export function createEventLoopLagMonitor({
   function start() {
     if (timer) return;
     histogram.enable?.();
+    pauseProbe?.start();
     windowOpenedAt = now();
     timer = setInterval(sample, intervalMs);
     // Never keep the process alive for the sake of measuring it.
@@ -153,6 +193,7 @@ export function createEventLoopLagMonitor({
     clearInterval(timer);
     timer = null;
     histogram.disable?.();
+    pauseProbe?.stop();
   }
 
   return { sample, start, stop };
