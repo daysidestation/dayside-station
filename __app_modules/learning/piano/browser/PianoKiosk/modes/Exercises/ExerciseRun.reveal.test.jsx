@@ -195,16 +195,23 @@ beforeEach(() => {
 afterEach(() => { view?.unmount(); view = null; vi.useRealTimers(); });
 
 describe('the hesitation reveal', () => {
-  it('fires after 6 s on the very first note (nothing hit yet) and marks it revealed', async () => {
+  it('does not reveal while the take waits for its first key, even after 20 s', async () => {
     await mount({ keyboardHintPolicy: 'never' });
-    advance(5900);
+    advance(20000);
     expect(events('piano.learn.reveal')).toEqual([]);
     expect(lit()).toEqual([]);
-    advance(200);
+  });
+
+  it('a wrong first key, then 6 s: the first note is revealed and the take is assisted', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    strike(50);
+    advance(5700);
+    expect(events('piano.learn.reveal')).toEqual([]);
+    expect(lit()).toEqual([]);
+    advance(400);
     expect(events('piano.learn.reveal')).toEqual([expect.objectContaining({ waitMs: 6000 })]);
     expect(lit()).toEqual([64]);
     expect(document.querySelector('.piano-exercise-run')).toHaveAttribute('data-hunting', 'recue');
-    // The revealed note is still taken as the target's first note, and the take is assisted.
     strike(64);
     PASSAGE.slice(1).forEach((midi) => strike(midi));
     advance(1000);

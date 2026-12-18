@@ -44,6 +44,7 @@ import { askTupleFor, deriveStage } from '../../../ask/askSchema.js';
 import useRepCompletionHold, { REP_HOLD_MS } from './useRepCompletionHold.js';
 export { REP_HOLD_MS };
 import { nextHuntState, huntingArmed, NO_HUNT } from './stuckLadder.js';
+import { comboNotesForKeyboard } from '../../../game-platform/launcher/comboForKeyboard.js';
 import { useMetronomeClick } from '../SheetMusic/useMetronomeClick.js';
 import { resolveClickLead, logClickAnchored } from '../SheetMusic/clickLead.js';
 import { audioContext } from '../SheetMusic/click.js';
@@ -706,6 +707,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const [huntHelp, setHuntHelp] = useState(null);
   // The hesitation reveal: the event the learner paused on, shown to them (see `runtime.reveal`).
   const [revealedEventId, setRevealedEventId] = useState(null);
+  // The take's first key press (any key, a wrong one included; never a special key): the reveal waits for it.
+  const [keyPressed, setKeyPressed] = useState(false);
   const hintsOffRef = useRef(false);
   hintsOffRef.current = keyboardHintPolicy === 'never';
   const [strayPress, setStrayPress] = useState(null);
@@ -925,6 +928,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     setStrayPress(null);
     setHuntHelp(null);
     setRevealedEventId(null);
+    setKeyPressed(false);
     traceEvent('piano.exercise-runtime-installed', {
       matcher: next.getSnapshot().matcher,
       mode: next.getSnapshot().mode,
@@ -1408,7 +1412,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // take is then assisted. The timer restarts only when the cursor moves: a wrong key, or a special key (the menu chord, the top
   // key), is no progress and neither resets nor starts it. It runs on the check too, where it is the only hint ever shown.
   const revealCursor = snapshot.cursor ?? 0;
-  const revealArmed = Number.isFinite(revealAfterMs) && revealAfterMs > 0 && snapshot.matcher === 'cursor' && !snapshot.paused
+  const revealArmed = keyPressed && Number.isFinite(revealAfterMs) && revealAfterMs > 0 && snapshot.matcher === 'cursor' && !snapshot.paused
     && ['prepared', 'running'].includes(snapshot.status) && !countingDown && !demo.active;
   useEffect(() => {
     if (!revealArmed || !runtime) return undefined;
@@ -1795,6 +1799,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     if (exitHeld) return;
     // Resolve hold: the attempt is decided; a key still down is not an answer.
     if (resolveHeldRef.current) return;
+    // The outer keys are the menu chord and the top key, never a play: they do not start the reveal's clock.
+    const [outerLow, outerHigh] = comboNotesForKeyboard(keyboardConfig);
+    if (onsets.some((midi) => midi !== outerLow && midi !== outerHigh)) setKeyPressed(true);
     const currentState = runtime.getSnapshot();
     const timedInput = currentState.matcher === 'timed' && currentState.status === 'running';
     /**
