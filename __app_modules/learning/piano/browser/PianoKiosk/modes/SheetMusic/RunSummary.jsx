@@ -12,7 +12,8 @@ const NOTHING_LABEL = 'Nothing to grade yet';
 // its cells by the tempo band that produces them — deliberately different
 // vocabularies, because the two would otherwise read as the same claim twice and
 // the percent band is what the user actually just picked on the tempo ladder.
-const TIER_PHRASE = { slow: 'slow', medium: 'medium', full: 'full speed', overclocked: 'overclocked' };
+// 'practice': a guided learner's untimed Polish run (no tempo, so no tempo tier).
+const TIER_PHRASE = { slow: 'slow', medium: 'medium', full: 'full speed', overclocked: 'overclocked', practice: 'practice' };
 const MIXED_PHRASE = 'mixed tempo'; // a mid-run tempo change: no tier, no best
 const TIER_CELLS = [
   { tier: 'slow', label: '< 80%' },

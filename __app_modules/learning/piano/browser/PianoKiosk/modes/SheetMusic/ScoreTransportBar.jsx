@@ -381,9 +381,10 @@ export default function ScoreTransportBar({
   // pages — there is just no on-screen readout to keep in sync with them.
   // Guided Perform (owner, 2026-12-18) is the exception: it wears Polish's bar,
   // with everything timed taken out (no Play, no metronome, no tempo). The
-  // children see it as mode 'guided'.
+  // children see it as mode 'guided'. Guided Polish (same ruling day) is the same
+  // untimed bar.
   if (mode === 'perform' && !guided) return null;
-  mode = mode === 'perform' ? 'guided' : mode;
+  if (guided) mode = 'guided';
 
   // Musicians think in measures, not note-steps (audit L2): show "m 3 / 24" when a
   // measure count is available, falling back to the step readout otherwise.

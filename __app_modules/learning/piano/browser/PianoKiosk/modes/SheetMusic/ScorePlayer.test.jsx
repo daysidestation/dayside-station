@@ -4963,6 +4963,103 @@ describe('ScorePlayer — guided Perform', () => {
   });
 });
 
+// ── Guided Polish (learnerAssist `perform: guided`) ──────────────────────────
+// Owner ruling 2026-12-18: a guided learner's Polish is a repeatable final run on
+// guided Perform's screen (lit keys, Learn's cursor, nothing timed), graded step by
+// step, with Polish's own marks and end-of-run score. Practice only: it never feeds
+// the Polish gem/diamond, Learn's cycles or attempt evidence.
+describe('ScorePlayer — guided Polish', () => {
+  const guided = () => {
+    h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'guided' } } } };
+  };
+  const twoMeasures = () => {
+    h.layoutExtras = {
+      measures: [{ index: 0, number: 1, firstStep: 0, lastStep: 1 }, { index: 1, number: 2, firstStep: 2, lastStep: 3 }],
+    };
+  };
+  const lit = () => [...document.querySelectorAll('.piano-score-player__keys .target')].map((key) => Number(key.dataset.note)).sort((a, b) => a - b);
+  const at = () => Number(sheet().dataset.cursorStep);
+  const spyLogs = () => {
+    const root = getLogger();
+    const origChild = root.child.bind(root);
+    const emitted = [];
+    const spy = vi.spyOn(root, 'child').mockImplementation((ctx) => {
+      const c = origChild(ctx);
+      const orig = c.info.bind(c);
+      c.info = (ev, data, opts) => { emitted.push([ev, data]); return orig(ev, data, opts); };
+      return c;
+    });
+    return { emitted, spy };
+  };
+
+  it("wears guided Perform's screen: lit keys, a cursor that waits, no tempo, metronome or count-in", async () => {
+    guided();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    const bar = document.querySelector('.piano-score-transportbar');
+    expect(document.querySelector('.piano-score-player__keys')).not.toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Tempo' })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Metronome' })).toBeNull();
+    expect(within(bar).getByRole('button', { name: 'Advances as you play' })).toBeDisabled();
+    expect(at()).toBe(0);
+    expect(lit()).toEqual([40, 52, 64]);
+    expect(h.cursorPaints.at(-1)).toEqual([40, 52, 64]); // Learn's yellow cursor
+    play(64);
+    expect(lit()).toEqual([40, 52]);
+    play(52); play(40);
+    expect(at()).toBe(1);
+    expect(lit()).toEqual([62]);
+    expect(document.querySelector('.piano-score-countin')).toBeNull();
+  });
+
+  it('a wrong key counts as wrong without moving the cursor; the end shows the score; practice only', async () => {
+    twoMeasures();
+    guided();
+    const { emitted, spy } = spyLogs();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    expect(emitted.filter(([ev]) => ev === 'score.polish.guided.start')).toHaveLength(1);
+    play(64); play(52); play(40); // step 0 right
+    play(70); // wrong at step 1
+    expect(at()).toBe(1);
+    expect(document.querySelector('.piano-score-measure-grade--red')).not.toBeNull(); // marked at once
+    play(62); // step 1 (after a wrong: still wrong)
+    expect(at()).toBe(2);
+    play(60); play(62); // the rest right
+    await act(async () => {});
+    const summary = screen.getByRole('dialog', { name: 'Run summary' });
+    expect(summary).toHaveTextContent('75');
+    expect(summary).toHaveTextContent('practice');
+    expect(within(summary).getByLabelText('Red measures')).toHaveTextContent('1');
+    expect(within(summary).getByLabelText('Green measures')).toHaveTextContent('1');
+    const done = emitted.filter(([ev]) => ev === 'score.polish.guided.complete');
+    expect(done).toHaveLength(1);
+    expect(done[0][1]).toMatchObject({ right: 3, wrong: 1, total: 4 });
+    // Saved as a practice result, under its own bucket; nothing that feeds mastery.
+    expect(h.recordTierBest).toHaveBeenCalledWith({ bucket: 'guided-both', tier: 'practice', score: 75 });
+    await act(async () => {});
+    expect(h.recordPolishRun).not.toHaveBeenCalled();
+    expect(h.recordCycle).not.toHaveBeenCalled();
+    expect(h.recordAssessmentAttempt).not.toHaveBeenCalled();
+    // Repeatable: the next run waits at the top, ungraded.
+    expect(at()).toBe(0);
+    expect(lit()).toEqual([40, 52, 64]);
+    spy.mockRestore();
+  });
+
+  it('non-guided Polish is unchanged: timed, with tempo and metronome', async () => {
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    const bar = document.querySelector('.piano-score-transportbar');
+    expect(within(bar).getByRole('button', { name: 'Tempo' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Metronome' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Play' })).toBeEnabled();
+  });
+});
+
 describe('ScorePlayer — guided Perform on the office screen (no touch)', () => {
   const open = () => {
     const published = {};
