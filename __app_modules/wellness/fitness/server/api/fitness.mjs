@@ -225,6 +225,7 @@ export function createFitnessRouter(config) {
     skylineInvadersLevels = null,
     skylineInvadersRuns = null,
     skylineInvadersProgress = null,
+    reflexBallRuns = null,
     // Session lock + simulation supervision are constructed at the composition
     // root and injected here — they must NOT be module-scope in this router
     // (shared-state-across-requests bug).
@@ -413,6 +414,57 @@ export function createFitnessRouter(config) {
       return res.status(404).json({ error: 'run not found' });
     }
     return record ? res.json({ record }) : res.status(404).json({ error: 'run not found' });
+  }));
+
+  // Reflex Ball. Runs are saved per player (guests never reach here); the
+  // server recomputes each run's anti-cheat verdict from its own punches.
+  // Unverified runs are hidden from the board and stay listed for a parent's
+  // review (admin policy on /review, see routerPolicies).
+  const reflexUnavailable = (res) => res.status(503).json({ error: 'Reflex Ball runs unavailable' });
+  router.get('/reflex-ball/board', asyncHandler(async (req, res) => {
+    if (!reflexBallRuns) return reflexUnavailable(res);
+    const userId = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : null;
+    const since = typeof req.query.since === 'string' && req.query.since ? req.query.since : null;
+    return res.json(await reflexBallRuns.board({ userId, since }, req.query.household || defaultHouseholdId));
+  }));
+
+  router.post('/reflex-ball/runs', asyncHandler(async (req, res) => {
+    if (!reflexBallRuns) return reflexUnavailable(res);
+    try {
+      const result = await reflexBallRuns.save(req.body?.record, req.body?.household || defaultHouseholdId);
+      return res.status(result.created ? 201 : 200).json(result);
+    } catch (error) {
+      if (error?.code === 'RUN_CONFLICT') return res.status(409).json({ error: error.message });
+      if (error?.code === 'INVALID_RUN') return res.status(400).json({ error: error.message });
+      throw error;
+    }
+  }));
+
+  router.get('/reflex-ball/runs/:runId', asyncHandler(async (req, res) => {
+    if (!reflexBallRuns) return reflexUnavailable(res);
+    const record = await reflexBallRuns.get(req.params.runId, req.query.household || defaultHouseholdId);
+    if (req.authIdentity?.membership && (!record?.rider?.user_id ||
+        record.rider.user_id !== req.authIdentity.membership.storageKey)) {
+      return res.status(404).json({ error: 'run not found' });
+    }
+    return record ? res.json({ record }) : res.status(404).json({ error: 'run not found' });
+  }));
+
+  router.get('/reflex-ball/review', asyncHandler(async (req, res) => {
+    if (!reflexBallRuns) return reflexUnavailable(res);
+    return res.json({ runs: await reflexBallRuns.review(req.query.household || defaultHouseholdId) });
+  }));
+
+  router.post('/reflex-ball/review/:runId/verify', asyncHandler(async (req, res) => {
+    if (!reflexBallRuns) return reflexUnavailable(res);
+    const verifiedBy = req.authIdentity?.membership?.storageKey || req.user?.sub || null;
+    try {
+      const record = await reflexBallRuns.verify(req.params.runId, verifiedBy, req.body?.household || defaultHouseholdId);
+      return res.json({ record });
+    } catch (error) {
+      if (error?.code === 'NOT_FOUND') return res.status(404).json({ error: error.message });
+      throw error;
+    }
   }));
 
   // Presence gate: is the supervising adult home? Off (no HA read) unless the

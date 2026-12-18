@@ -32,7 +32,7 @@ export const REFLEX_BALL_DEFAULTS = Object.freeze({
     min_streak: 15,
     /** Interval coefficient of variation below this = too regular (pendulum). */
     interval_cv_min: 0.1,
-    /** Force spread around its own linear trend, as a share of the mean, below this = too smooth. */
+    /** Force spread around its own geometric trend (log residual, about a CV), below this = too smooth. */
     force_residual_cv_min: 0.05,
     /** HR must rise at least this much across the run... */
     hr_rise_min_bpm: 5,
@@ -215,7 +215,11 @@ export function computeRunStats(run) {
   const intervals = punches.slice(1).filter((p) => !p.missed).map((p) => p.gapMs).filter(Number.isFinite);
   const gapSum = punches.slice(1).reduce((a, p) => a + (p.gapMs || 0), 0);
   const avgForce = mean(forces);
-  const { slope, residualSd } = linearFit(forces);
+  // In log space: a swinging ball's force decays geometrically (each swing a
+  // share of the last), which is a straight line here. The slope is the
+  // fractional change per punch; the residual spread is how far the forces
+  // stray from that smooth curve (a real fist strays a lot).
+  const { slope, residualSd } = linearFit(forces.filter((f) => f > 0).map((f) => Math.log(f)));
   const intervalMean = mean(intervals);
   const intervalSd = stdev(intervals);
   return {
@@ -229,8 +233,8 @@ export function computeRunStats(run) {
     intervals: intervals.length,
     intervalCv: intervalMean ? round(intervalSd / intervalMean) : null,
     forceCv: avgForce ? round(stdev(forces) / avgForce) : null,
-    forceTrend: avgForce && slope !== null ? round(slope / avgForce) : null,
-    forceResidualCv: avgForce && residualSd !== null ? round(residualSd / avgForce) : null,
+    forceTrend: slope !== null ? round(Math.expm1(slope)) : null,
+    forceResidualCv: residualSd !== null ? round(residualSd) : null,
   };
 }
 
@@ -276,3 +280,90 @@ export function judgeRun(stats, hrSeries, antiCheat) {
   if (hr?.flagged) reasons.push(`heart rate flat: rose ${hr.value} bpm < ${hr.threshold}`);
   return { ...base, judged: true, signals, flags, reasons, suspect, status: suspect && ac.mode === 'mark' ? 'unverified' : 'counted' };
 }
+
+// ── The saved record ────────────────────────────────────────────────────────
+// One YAML file per run under the household's fitness log. Punches are a
+// columnar table (one row each, as the session record keeps the ball's
+// punches). Guests are never saved.
+
+export const RUN_SCHEMA = 'reflex-ball-run/v1';
+const PUNCH_FIELDS = Object.freeze(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
+const HR_FIELDS = Object.freeze(['at', 'bpm']);
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
+const PERSON_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
+export const SELECTED_BY = Object.freeze(['picker', 'fingerprint']);
+
+const snakeStats = (s) => ({
+  received: s.received, inferred: s.inferred, peak_force: s.peakForce, avg_force: s.avgForce, avg_gap_ms: s.avgGapMs,
+  duration_ms: s.durationMs, intervals: s.intervals, interval_cv: s.intervalCv, force_cv: s.forceCv,
+  force_trend: s.forceTrend, force_residual_cv: s.forceResidualCv,
+});
+
+/** An ended engine run as a `reflex-ball-run/v1` record, verdict included. */
+export function buildRunRecord({ id, run, riderId, selectedBy = 'picker', fitnessSessionId = null, equipmentId = null, hrSeries = [], config }) {
+  const stats = computeRunStats(run);
+  const hr = (hrSeries || []).filter((s) => Number.isFinite(s?.bpm) && s.bpm > 0);
+  return {
+    schema: RUN_SCHEMA,
+    run: {
+      id,
+      started_at: new Date(run.startedAt).toISOString(),
+      ended_at: new Date(run.endedAt ?? run.lastAt).toISOString(),
+      streak: run.streak,
+      end_reason: run.endReason,
+      end_detail: run.endDetail ?? null,
+      fitness_session_id: fitnessSessionId,
+      equipment_id: equipmentId,
+      config: { streak_window_ms: config.streak_window_ms, force_floor: config.force_floor, max_missed_frames: config.max_missed_frames },
+      stats: snakeStats(stats),
+      punches: { fields: [...PUNCH_FIELDS], rows: run.punches.map((p) => [p.at, p.gapMs, p.force, p.counter ?? null, p.missed || 0, p.seq ?? null]) },
+      hr: hr.length ? { fields: [...HR_FIELDS], rows: hr.map((s) => [s.at, s.bpm]) } : null,
+    },
+    rider: { user_id: riderId, selected_by: selectedBy },
+    verification: judgeRun(stats, hr, config.anti_cheat),
+  };
+}
+
+/** A saved record back as an engine run (for stats and the verdict). */
+export function runFromRecord(record) {
+  const table = record?.run?.punches;
+  const idx = Object.fromEntries((table?.fields || []).map((f, i) => [f, i]));
+  const punches = (table?.rows || []).map((row) => ({
+    at: row[idx.at], mono: null, gapMs: row[idx.gap_ms] ?? null, force: row[idx.force],
+    counter: row[idx.counter] ?? null, missed: row[idx.missed] || 0, seq: row[idx.seq] ?? null,
+  }));
+  const inferred = punches.reduce((a, p) => a + p.missed, 0);
+  return {
+    startedAt: Date.parse(record?.run?.started_at), endedAt: Date.parse(record?.run?.ended_at),
+    streak: punches.length + inferred, inferred, punches,
+    peakForce: punches.length ? Math.max(...punches.map((p) => p.force)) : null,
+    endReason: record?.run?.end_reason, endDetail: record?.run?.end_detail ?? null,
+  };
+}
+
+/** The HR series of a saved record. */
+export function hrFromRecord(record) {
+  const table = record?.run?.hr;
+  if (!table?.rows) return [];
+  const idx = Object.fromEntries((table.fields || []).map((f, i) => [f, i]));
+  return table.rows.map((row) => ({ at: row[idx.at], bpm: row[idx.bpm] }));
+}
+
+/** Structural check of a record as posted (the verdict is recomputed, never trusted). */
+export function validateRunRecord(record) {
+  const run = record?.run;
+  if (record?.schema !== RUN_SCHEMA || !RUN_ID.test(run?.id || '')) return false;
+  if (!END_REASONS.includes(run?.end_reason)) return false;
+  if (!Number.isFinite(Date.parse(run?.started_at)) || !Number.isFinite(Date.parse(run?.ended_at))) return false;
+  const userId = record?.rider?.user_id;
+  if (typeof userId !== 'string' || !PERSON_ID.test(userId) || userId === 'guest' || userId.startsWith('device:')) return false;
+  const table = run?.punches;
+  if (!Array.isArray(table?.fields) || !Array.isArray(table?.rows) || !table.rows.length) return false;
+  if (PUNCH_FIELDS.some((f) => !table.fields.includes(f))) return false;
+  const back = runFromRecord(record);
+  if (back.punches.some((p) => !Number.isFinite(p.force) || !Number.isFinite(p.at) || !Number.isInteger(p.missed) || p.missed < 0)) return false;
+  return Number.isInteger(run.streak) && run.streak === back.streak;
+}
+
+/** Unverified runs are hidden from every board and history view. */
+export function isRunVisible(record) { return record?.verification?.status !== 'unverified'; }

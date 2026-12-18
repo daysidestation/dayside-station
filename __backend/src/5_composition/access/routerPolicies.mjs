@@ -313,6 +313,10 @@ export function policyForHttp(method, path) {
         && path.endsWith('/progress/:riderId/unlock')) {
       return policy(family, kind, { action: 'fitness.unlock.' + group, authority: 'admin' });
     }
+    // Reflex Ball review: a parent lists unverified runs and verifies one.
+    if (group === 'reflex-ball' && route === 'review') {
+      return policy(family, kind, { action: 'fitness.reflex-ball.review', authority: 'admin' });
+    }
     if (path === '/api/v1/fitness/provider/webhook' && method === 'POST') {
       return policy(family, kind, { id: 'fitness.webhook', credential: service, delegated: true });
     }
@@ -322,7 +326,7 @@ export function policyForHttp(method, path) {
     if (fitnessOperations.has(group)) {
       return policy(family, kind, { action: 'fitness.operations', authority: 'admin', credential: room, delegated: true });
     }
-    if (fitnessRecords.has(group) || (group?.startsWith('skyline-') && ['runs', 'progress', 'suspensions'].includes(route))) {
+    if (fitnessRecords.has(group) || ((group?.startsWith('skyline-') || group === 'reflex-ball') && ['runs', 'progress', 'suspensions'].includes(route))) {
       const print = group === 'receipt' && detail?.startsWith('print');
       return policy(family, print ? 'command' : kind, { action: print ? 'fitness.receipt.print' : 'fitness.participant',
         scope: 'person', credential: room, delegated: true });

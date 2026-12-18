@@ -460,6 +460,7 @@ export function createFitnessApiRouter(config) {
     skylineInvadersLevels: fitnessServices.skylineInvadersLevelCatalog,
     skylineInvadersRuns: fitnessServices.skylineInvadersRunService,
     skylineInvadersProgress: fitnessServices.skylineInvadersProgressService,
+    reflexBallRuns: fitnessServices.reflexBallRunService,
     generateSessionTimelapse,
     sessionGroupingService: fitnessServices.sessionGroupingService,
     sessionLockService,

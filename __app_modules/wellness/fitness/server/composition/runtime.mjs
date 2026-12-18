@@ -16,6 +16,9 @@ import { SkylineInvadersRunService } from "../application/services/SkylineInvade
 import { SkylineInvadersProgressService } from "../application/services/SkylineInvadersProgressService.mjs";
 import { SkylineInvadersProvider } from "../application/activities/SkylineInvadersProvider.mjs";
 import { SkylineInvadersLevelCatalog } from "../adapters/SkylineInvadersLevelCatalog.mjs";
+import { YamlReflexBallRunDatastore } from "../adapters/persistence/YamlReflexBallRunDatastore.mjs";
+import { ReflexBallRunService } from "../application/services/ReflexBallRunService.mjs";
+import { ReflexBallProvider } from "../application/activities/ReflexBallProvider.mjs";
 import { SessionGroupingService } from "../application/services/SessionGroupingService.mjs";
 import { AmbientLedAdapter } from "../adapters/AmbientLedAdapter.mjs";
 import { DanceLightingController } from "../adapters/DanceLightingController.mjs";
@@ -69,10 +72,17 @@ export function createFitnessServices(config) {
   const skylineInvadersRunService = new SkylineInvadersRunService({ datastore: skylineInvadersRunStore, progress: skylineInvadersProgressService, logger });
   const skylineInvadersLevelCatalog = new SkylineInvadersLevelCatalog({ configService, logger });
 
+  const reflexBallRunService = new ReflexBallRunService({
+    datastore: new YamlReflexBallRunDatastore({ configService }),
+    loadConfig: (householdId) => loadFitnessConfig?.(householdId) ?? null,
+    logger,
+  });
+
   const activityRegistry = new ActivityRegistry()
     .register(new CycleGameProvider({ cycleRaceService }))
     .register(new SkylineGliderProvider({ runService: skylineGliderRunService }))
-    .register(new SkylineInvadersProvider({ runService: skylineInvadersRunService }));
+    .register(new SkylineInvadersProvider({ runService: skylineInvadersRunService }))
+    .register(new ReflexBallProvider({ runService: reflexBallRunService }));
   const sessionGroupingService = new SessionGroupingService({ activityRegistry, sessionService, logger });
 
   // Home automation gateway (provided by composition root)
@@ -151,6 +161,8 @@ export function createFitnessServices(config) {
     skylineInvadersRunService,
     skylineInvadersProgressService,
     skylineInvadersLevelCatalog,
+    reflexBallRunService,
+    activityRegistry,
     sessionGroupingService,
     ambientLedController,
     danceLightingController,

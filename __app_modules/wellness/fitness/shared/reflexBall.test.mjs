@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   REFLEX_BALL_DEFAULTS, resolveReflexBallConfig, idleState, applyPunch, applyTick, applyLink, stopRun,
-  computeRunStats, judgeRun, punchFromPayload,
+  computeRunStats, judgeRun, punchFromPayload, buildRunRecord, runFromRecord, validateRunRecord, isRunVisible, RUN_SCHEMA,
 } from './reflexBall.mjs';
 
 // Real forces from the two captures in the sensor work (decoder fixtures):
@@ -214,5 +214,49 @@ describe('anti-cheat', () => {
   it('no strap: the HR signal is absent, not failed', () => {
     const verdict = judgeRun(computeRunStats(play(honestSteps(20)).state.run), [], config.anti_cheat);
     expect(verdict.signals.hr).toBeNull();
+  });
+});
+
+describe('run record', () => {
+  const ended = () => {
+    const { state } = play([{ force: 524 }, { gap: 900, force: 352, unseen: 1 }, { gap: 300, force: 603 }]);
+    return { ...state.run, endedAt: state.run.lastAt + 1000, endReason: 'fumble', endDetail: null };
+  };
+  const build = (over = {}) => buildRunRecord({
+    id: 'rb-1', run: ended(), riderId: 'player-a', selectedBy: 'picker', fitnessSessionId: 's1', equipmentId: 'punching_ball',
+    hrSeries: [{ at: T0, bpm: 100 }], config, ...over,
+  });
+
+  it('stores every punch as a columnar table, the stats and the verdict', () => {
+    const record = build();
+    expect(record.schema).toBe(RUN_SCHEMA);
+    expect(record.run).toMatchObject({ id: 'rb-1', streak: 4, end_reason: 'fumble', equipment_id: 'punching_ball', fitness_session_id: 's1' });
+    expect(record.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
+    expect(record.run.punches.rows).toHaveLength(3);
+    expect(record.run.punches.rows[1]).toEqual([T0 + 900, 900, 352, 9, 1, 2]);
+    expect(record.run.stats).toMatchObject({ peak_force: 603, inferred: 1, received: 3 });
+    expect(record.run.hr.rows).toEqual([[T0, 100]]);
+    expect(record.rider).toEqual({ user_id: 'player-a', selected_by: 'picker' });
+    expect(record.verification).toMatchObject({ judged: false, status: 'counted' });
+    expect(validateRunRecord(record)).toBe(true);
+  });
+
+  it('reads back into an engine run with the same stats', () => {
+    const record = build();
+    expect(computeRunStats(runFromRecord(record))).toEqual(computeRunStats(ended()));
+  });
+
+  it('rejects a record whose streak does not match its punches, a bad id or end reason, and guests', () => {
+    expect(validateRunRecord({ ...build(), run: { ...build().run, streak: 99 } })).toBe(false);
+    expect(validateRunRecord(build({ id: '../x' }))).toBe(false);
+    expect(validateRunRecord({ ...build(), run: { ...build().run, end_reason: 'won' } })).toBe(false);
+    expect(validateRunRecord(build({ riderId: 'guest' }))).toBe(false);
+    expect(validateRunRecord(null)).toBe(false);
+  });
+
+  it('an unverified run is hidden; counted and parent-verified runs show', () => {
+    expect(isRunVisible({ verification: { status: 'counted' } })).toBe(true);
+    expect(isRunVisible({ verification: { status: 'verified' } })).toBe(true);
+    expect(isRunVisible({ verification: { status: 'unverified' } })).toBe(false);
   });
 });

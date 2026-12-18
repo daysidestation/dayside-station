@@ -31,8 +31,8 @@ export function activityBinding(path, policy) {
   }
   if (policy.owner !== 'fitness' || !path.startsWith('/api/v1/fitness/')) return false;
   const route = path.slice('/api/v1/fitness/'.length);
-  if (/^skyline-(glider|invaders)\/runs$/.test(route)) return rider;
-  if (/^skyline-(glider|invaders)\/runs\/:runId$/.test(route)) return userKey;
+  if (/^(skyline-(glider|invaders)|reflex-ball)\/runs$/.test(route)) return rider;
+  if (/^(skyline-(glider|invaders)|reflex-ball)\/runs\/:runId$/.test(route)) return userKey;
   if (route === 'school-attempts/:workSessionId/plan') return userKey;
   if (/^school-attempts\/:workSessionId\/(accept|decline|assess)$/.test(route)) return learner;
   if (route === 'skyline-glider/suspensions') return suspension;
