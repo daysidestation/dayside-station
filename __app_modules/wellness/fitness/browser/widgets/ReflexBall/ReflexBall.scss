@@ -11,7 +11,9 @@
   // the room it actually has (less on Ready, where the keys row sits below).
   block-size: 100%; min-block-size: 0; container-type: size;
 }
-.reflex-ball__main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; align-content: start; gap: sgvw(.8); min-width: 0; }
+.reflex-ball__main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; align-content: start; gap: sgvw(.8); min-width: 0; min-block-size: 0; }
+// The count and its label are one block, centred in the room the panel has.
+.reflex-ball__count-block { display: grid; align-content: center; justify-items: center; min-block-size: 0; }
 .reflex-ball__player {
   display: flex; align-items: center; gap: sgvw(1);
   img { width: sgvw(4.4); height: sgvw(4.4); object-fit: cover; box-shadow: sg-ring(var(--sg-ink)); }
@@ -24,12 +26,13 @@
 }
 // The count: as large as the panel allows, read from across the room.
 .reflex-ball__count {
-  align-self: center; justify-self: center; color: var(--sg-mute);
-  font-size: min(#{sgvw(19)}, 30cqh); line-height: 1; font-variant-numeric: tabular-nums;
+  color: var(--sg-mute);
+  font-size: min(#{sgvw(26)}, 45cqh); line-height: 1; font-variant-numeric: tabular-nums;
+  &[data-digits="3"], &[data-digits="4"] { font-size: min(#{sgvw(17)}, 45cqh); }
   text-shadow: calc(2 * var(--sg-px)) calc(2 * var(--sg-px)) 0 var(--sg-ink);
   &[data-live] { color: var(--sg-gold); }
 }
-.reflex-ball .skyline-menus p.reflex-ball__count-label { justify-self: center; margin: 0; font-size: var(--sg-text-l); font-weight: 900; color: var(--sg-paper); }
+.reflex-ball .skyline-menus p.reflex-ball__count-label { margin: sgvw(.6) 0 0; max-width: none; font-size: var(--sg-text-l); font-weight: 900; color: var(--sg-paper); white-space: nowrap; }
 
 .reflex-ball__bar { display: grid; gap: var(--sg-px); }
 .reflex-ball__bar-head {
@@ -69,12 +72,35 @@ li[data-me] .reflex-ball__rank { color: var(--sg-ink); }
 
 // Run over: the Invaders tally, the reason it ended, and the bar back to Ready.
 .reflex-ball .skyline-menus p.reflex-ball__end-line { color: var(--sg-locked); font-weight: 700; }
-.reflex-ball__over {
-  // Two columns so the whole card fits above the keys: what happened on the
-  // left, the tally on the right.
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; column-gap: sgvw(3);
+// Run over on the play grid: the result and the tally on the left, the board
+// on the right, nothing see-through and no empty half.
+.reflex-ball__over-main { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
+.reflex-ball .skyline-menus.reflex-ball__over-main p { max-width: none; }
+.reflex-ball__over-head .skyline-invaders__save { justify-self: start; width: auto; }
+// The tally fills the middle of the panel at a readable size.
+.reflex-ball__over .reflex-ball__summary {
+  align-self: center;
+  div { padding-block: sgvw(.5); }
+  dt { font-size: var(--sg-text-m); }
+  dd { font-size: var(--sg-text-xl); }
 }
-.reflex-ball__over-head { min-width: 0; }
-.reflex-ball__summary { margin-top: 0; }
 .reflex-ball__over[data-new-best] h1 { color: var(--sg-gold); }
+.reflex-ball__over h1 { white-space: nowrap; }
+.reflex-ball__summary { margin-top: 0; max-width: none; }
 .reflex-ball__next { margin-top: sgvw(1.2); small { font-size: var(--sg-text-s); font-weight: 700; } }
+
+// Keys: these screens' decisions are a compact navigation row (Invaders'
+// method/roster/sound rule), never slabs. Hints stay off.
+.reflex-ball:is([data-screen='ready'], [data-screen='over'], [data-screen='locked'], [data-screen='roster']) .skyline-invaders__keys:not(.skyline-invaders__keys--extra) {
+  display: flex; flex-wrap: wrap; gap: calc(2 * var(--sg-px));
+  .skyline-invaders__key { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .8rem; min-height: 48px; padding: .3rem 1.4rem; grid-area: auto; }
+  strong { min-height: 0; }
+  .skyline-invaders__key-icon { height: 32px; }
+  .skyline-invaders__key-hint { display: none; }
+}
+// The lock fills its panel: centred, big enough to read across the room.
+.reflex-ball .skyline-menus.reflex-ball__locked {
+  block-size: 100%; display: grid; align-content: center; justify-items: center; text-align: center; gap: sgvw(1.2);
+  h1 { font-size: var(--sg-text-xxl, var(--sg-text-xl)); }
+  p { max-width: 28em; font-size: var(--sg-text-l); }
+}

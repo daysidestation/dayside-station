@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Placeholder ids only: player-a, player-b, parent-a.
 const h = vi.hoisted(() => ({
-  ctx: null, lifecycle: null, ws: new Map(), activeLock: null,
+  ctx: null, lifecycle: null, ws: new Map(), activeLock: null, access: null, accessCalls: [], admin: null,
   log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn() },
 }));
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => h.ctx }));
@@ -13,7 +13,21 @@ vi.mock('@/lib/api.mjs', () => ({ DaysideMediaPath: (p) => p, DaysideImagePath: 
 vi.mock('@/hooks/useWebSocket.js', () => ({
   useWebSocketSubscription: (filter, callback) => { h.ws.set(String(filter), callback); },
 }));
-vi.mock('../../identity/useIdentity.js', () => ({ useIdentity: () => ({ get activeLock() { return h.activeLock; } }) }));
+vi.mock('../../identity/useIdentity.js', () => ({ useIdentity: () => ({
+  get activeLock() { return h.activeLock; },
+  registerAdmin: async () => h.admin,
+  clearUnlock: () => {},
+  unlockState: 'idle', unlockedUser: null,
+}) }));
+vi.mock('../../player/overlays/UnlockPrompt.jsx', () => ({ default: ({ open }) => (open ? <div data-testid="unlock-prompt" /> : null) }));
+// The school-day gate: the real hook reads entitlements; here each test sets the verdict.
+vi.mock('../SkylineGlider/useSkylineAccess.js', () => ({
+  default: (riderId, options) => {
+    h.accessCalls.push([riderId, options]);
+    if (!riderId || riderId === 'guest') return { riderId, status: 'locked', state: 'no_identity', unlocked: false, refresh: () => {} };
+    return { riderId, ...h.access, refresh: () => {} };
+  },
+}));
 vi.mock('../../player/useFitnessModule.js', () => {
   const useFitnessModule = () => ({ registerLifecycle: (callbacks) => { h.lifecycle = callbacks; } });
   return { default: useFitnessModule, useFitnessModule };
@@ -27,6 +41,7 @@ const T0 = Date.parse('2026-12-17T18:00:00.000Z');
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 let posted;
 let board;
+let windows;
 
 function makeCtx(over = {}) {
   const riders = {};
@@ -42,6 +57,8 @@ function makeCtx(over = {}) {
 }
 
 const logged = (name, method = 'info') => h.log[method].mock.calls.filter(([event]) => event === name).map(([, data]) => data);
+const pressKey = (position) => act(async () => { fireEvent.click(document.querySelector(`.skyline-invaders__key[data-position="${position}"]`)); });
+const keyLabels = () => [...document.querySelectorAll('.skyline-invaders__keys .skyline-invaders__key')].map((k) => k.textContent);
 const screenOf = () => document.querySelector('[data-testid="reflex-ball"]')?.getAttribute('data-screen');
 const tap = (testId) => act(async () => { fireEvent.click(screen.getByTestId(testId)); });
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
@@ -70,14 +87,19 @@ beforeEach(() => {
   vi.setSystemTime(T0);
   h.ws = new Map();
   h.activeLock = null;
+  h.access = { status: 'ready', state: 'complete', unlocked: true };
+  h.accessCalls = [];
+  h.admin = { matched: true, userId: 'parent-a' };
   Object.values(h.log).forEach((fn) => fn.mockClear());
   h.ctx = makeCtx();
   posted = [];
+  windows = [];
   board = { best: { run_id: 'old', user_id: 'player-a', streak: 3 }, todayBest: null, today: [{ run_id: 'r9', user_id: 'player-b', streak: 7 }] };
   global.fetch = vi.fn(async (url, options) => {
     const path = String(url);
     if (path.includes('/reflex-ball/board')) return json(board);
     if (path.includes('/reflex-ball/runs') && options?.method === 'POST') { posted.push(JSON.parse(options.body).record); return json({ created: true }, 201); }
+    if (path.includes('/reflex-ball/scan-window')) { windows.push(JSON.parse(options.body)); return json({ open: true }); }
     return json({}, 404);
   });
 });
@@ -191,13 +213,20 @@ describe('Reflex Ball', () => {
     expect(screenOf()).toBe('playing');
   });
 
-  it('guest runs show on screen but are never saved', async () => {
+  it('a guest is locked like an unknown player until a grown-up unlocks; guest runs then show but are never saved', async () => {
     render(<ReflexBall />);
     await tap('reflex-ball-guest');
     await flush();
     expect(logged('fitness.reflex_ball.player.selected')[0]).toMatchObject({ by: 'guest', guest: true, playerId: null });
+    expect(screenOf()).toBe('locked');
     expect(h.ctx.fitnessSessionInstance.setEquipmentUser).toHaveBeenCalledWith('punching_ball', null);
     await punch(524, 0);
+    expect(screenOf()).toBe('locked');
+    await pressKey(1); // Admin unlock: a grown-up's fingerprint
+    await flush();
+    expect(screenOf()).toBe('ready');
+    expect(logged('fitness.reflex_ball.access.override_granted')[0]).toMatchObject({ guest: true, adminUserId: 'parent-a' });
+    await punch(524, 1200);
     await punch(500, 300);
     await wait(1300);
     await flush();
@@ -206,6 +235,90 @@ describe('Reflex Ball', () => {
     expect(posted).toEqual([]);
     await wait(4100);
     expect(screen.getByTestId('reflex-ball-best').textContent).toContain('2');
+  });
+
+  it('the school-day gate: a player whose school day is not done sees the lock; punches do nothing; a grown-up unlocks', async () => {
+    h.access = { status: 'ready', state: 'incomplete', unlocked: false };
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('invaders-person-player-a');
+    await flush();
+    expect(h.accessCalls.at(-1)).toEqual(['player-a', expect.objectContaining({ capabilityId: 'fitness.reflex-ball', logScope: 'reflex_ball' })]);
+    expect(screenOf()).toBe('locked');
+    expect(screen.getByText(/Finish today’s school work/)).toBeTruthy();
+    await punch(524, 0);
+    expect(screenOf()).toBe('locked');
+    expect(logged('fitness.reflex_ball.punch.ignored', 'sampled').map((d) => d.reason)).toContain('locked');
+    h.admin = { matched: false, reason: 'not-admin' };
+    await pressKey(1);
+    await flush();
+    expect(screenOf()).toBe('locked');
+    h.admin = { matched: true, userId: 'parent-a' };
+    await pressKey(1);
+    await flush();
+    expect(screenOf()).toBe('ready');
+    // A different player asks again.
+    await pressKey(3);
+    await tap('reflex-ball-someone-else');
+    await tap('invaders-person-player-b');
+    await flush();
+    expect(screenOf()).toBe('locked');
+  });
+
+  it('keeps a scan window open on the server while the picker shows, so a pick never counts toward the lockdown', async () => {
+    const { unmount } = render(<ReflexBall />);
+    await flush();
+    expect(windows[0]).toMatchObject({ open: true });
+    const clientId = windows[0].clientId;
+    expect(clientId).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]+$/);
+    await wait(45_000);
+    expect(windows.filter((w) => w.open)).toHaveLength(2);
+    await tap('invaders-person-player-a');
+    await flush();
+    await punch(524, 0);
+    await flush();
+    expect(windows.at(-1)).toEqual({ clientId, open: false });
+    unmount();
+    await flush();
+    expect(windows.at(-1)).toEqual({ clientId, open: false });
+  });
+
+  it('a one-minute tally of runs goes to the log, and a save is acknowledged as run.save_acked', async () => {
+    render(<ReflexBall />);
+    await tap('invaders-person-player-a');
+    await flush();
+    await punch(524, 0);
+    await punch(500, 300);
+    await wait(1300);
+    await flush();
+    expect(logged('fitness.reflex_ball.run.save_acked')[0]).toMatchObject({ playerId: 'player-a', streak: 2 });
+    expect(logged('fitness.reflex_ball.run.saved')).toEqual([]);
+    await wait(60_000);
+    expect(logged('fitness.reflex_ball.runs.window')[0]).toMatchObject({ runs: 1, guestRuns: 0, bestStreak: 2, reasons: { fumble: 1 } });
+  });
+
+  it('a ball whose frame counter starts over under the same boot is heard again', async () => {
+    render(<ReflexBall />);
+    await tap('invaders-person-player-a');
+    await flush();
+    await punch(524, 0);
+    await punch(500, 300);
+    seq = 0; // the relay's sequence restarted without a new boot id
+    await punch(480, 300);
+    expect(screen.getByTestId('reflex-ball-count').textContent).toBe('3');
+  });
+
+  it('the run-over card keeps the board beside it, has no Again key, and says a punch goes again', async () => {
+    render(<ReflexBall onClose={() => {}} />);
+    await tap('invaders-person-player-a');
+    await flush();
+    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('Ball asleep: punch to wake it.');
+    await punch(524, 0);
+    await wait(1300);
+    await flush();
+    expect(screenOf()).toBe('over');
+    expect(screen.getByTestId('reflex-ball-board')).toBeTruthy();
+    expect(screen.getByText('Punch to go again.')).toBeTruthy();
+    expect(keyLabels().join(' ')).not.toMatch(/Again/);
   });
 
   it('the ball dropping its link mid-run ends it as interrupted, not a fumble', async () => {

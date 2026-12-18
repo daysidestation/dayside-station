@@ -10,11 +10,13 @@ import { listInvadersPeople, listSessionRiderIds } from '../../lib/skylineInvade
 import SkylineMenuLayout from '../SkylineGlider/SkylineMenuLayout.jsx';
 import { InvadersTouchKeys } from '../SkylineInvaders/InvadersMenus.jsx';
 import useMenuInput from '../SkylineInvaders/useMenuInput.js';
+import useSkylineAccess from '../SkylineGlider/useSkylineAccess.js';
+import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
 import {
   applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, idleState, judgeRun, punchFromPayload,
   resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
-import { PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
+import { LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
 import { reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
 import '../SkylineGlider/SkylineMenus.scss';
 import '../SkylineInvaders/SkylineInvaders.scss';
@@ -27,7 +29,12 @@ import './ReflexBall.scss';
 // server recomputes its anti-cheat verdict.
 //
 // Screens: who -> (roster) -> ready -> playing -> over -> ready. A fingerprint
-// on who/roster/ready selects the player only; it never starts a run.
+// on who/roster/ready selects the player only; it never starts a run. While
+// those screens show, the server holds a scan window open so a pick is never
+// counted as a failed scan toward the abuse lockdown.
+//
+// The school-day gate (as the Skyline games): a player whose school day is not
+// done, and any guest, sees the lock until a grown-up's fingerprint unlocks.
 // Punches come straight off the fitness topic (`ble_punching_ball` for this
 // ball), so the run is timed by the ball's own receive clock, not by renders.
 
@@ -39,6 +46,9 @@ const TICK_MS = 50;
 // last run, not the start of the next.
 const OVER_GUARD_MS = 1000;
 const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
+const CAPABILITY_ID = 'fitness.reflex-ball';
+const SCAN_WINDOW_REFRESH_MS = 45_000;
+const RUNS_WINDOW_MS = 60_000;
 const GUEST = Object.freeze({ id: null, name: 'Guest', guest: true });
 
 const newRunId = () => globalThis.crypto?.randomUUID?.() || `reflex-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
@@ -46,6 +56,8 @@ const newRunId = () => globalThis.crypto?.randomUUID?.() || `reflex-${Date.now()
 const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
 const startOfToday = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 const idOf = (entry) => entry?.id || entry?.userId || entry?.profileId || null;
+const newClientId = () => `reflex-${(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.floor(Math.random() * 1e9)}`)}`.replace(/[^A-Za-z0-9_-]/g, '');
+const emptyTally = () => ({ runs: 0, guestRuns: 0, bestStreak: 0, punches: 0, reasons: {} });
 const forceScaleFor = (peak) => Math.max(1000, Math.ceil((peak || 0) / 250) * 250);
 
 export default function ReflexBall({ onClose }) {
@@ -73,12 +85,17 @@ export default function ReflexBall({ onClose }) {
   const [saveStatus, setSaveStatus] = useState('idle');
   const [ball, setBall] = useState('unknown');
   const [bestBeaten, setBestBeaten] = useState(false);
+  const [override, setOverride] = useState(null);     // a grown-up's unlock: { rider, adminUserId }
+  const [prompt, setPrompt] = useState(false);
 
   const engineRef = useRef(idleState());
   const runMetaRef = useRef(null);                    // { id, hr: [], beatenLogged }
   const phaseRef = useRef(phase);
   const overAtRef = useRef(0);
   const seenRef = useRef(new Map());                  // bootId -> last seq
+  const tallyRef = useRef(emptyTally());              // the minute's runs, for runs.window
+  const unlockGenerationRef = useRef(0);
+  const clientId = useMemo(newClientId, []);
   const goPhase = useCallback((next) => { phaseRef.current = next; setPhase(next); }, []);
 
   const people = useMemo(() => listInvadersPeople(ctx), [ctx?.participantRoster, ctx?.users, ctx?.userCollections, ctx?.usersConfig]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -88,8 +105,18 @@ export default function ReflexBall({ onClose }) {
   const riders = riderIds.map((id) => ({ id, name: nameOf(id), avatarSrc: avatarOf(id) }));
   const everyone = people.map((person) => ({ ...person, avatarSrc: avatarOf(person.id) }));
 
+  // The school-day gate. A guest has no identity, so is locked like one.
+  const accessRider = player ? (player.guest ? 'guest' : player.id) : null;
+  const access = useSkylineAccess(accessRider, {
+    schoolLearner: player && !player.guest ? ctx?.getUserByName?.(player.id)?.schoolLearner : undefined,
+    capabilityId: CAPABILITY_ID, logScope: MODULE_ID,
+  });
+  const accessGranted = access.unlocked || (!!override && override.rider === accessRider);
+  const locked = !!player && ['ready', 'playing', 'over'].includes(phase) && !accessGranted && access.status !== 'loading';
+  const screenName = locked ? 'locked' : phase;
+
   const live = useRef({});
-  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf };
+  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf, accessGranted, accessRider };
 
   // ── Mount ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -158,7 +185,7 @@ export default function ReflexBall({ onClose }) {
       if (!response.ok) throw new Error(`save failed (${response.status})`);
       const body = await response.json().catch(() => ({}));
       const status = body?.record?.verification?.status || record.verification.status;
-      log.info('fitness.reflex_ball.run.saved', { runId: record.run.id, playerId: record.rider.user_id, streak: record.run.streak, status });
+      log.info('fitness.reflex_ball.run.save_acked', { runId: record.run.id, playerId: record.rider.user_id, streak: record.run.streak, status });
       // The server's verdict is the one that stands: a run it holds back is
       // hidden from the board, so it is no new best on this card either.
       setResult((current) => {
@@ -195,6 +222,12 @@ export default function ReflexBall({ onClose }) {
       intervalCv: stats.intervalCv, forceTrend: stats.forceTrend, forceResidualCv: stats.forceResidualCv, hrSamples: meta.hr.length,
     });
     if (guest && newBest) setGuestBest(run.streak);
+    const tally = tallyRef.current;
+    tally.runs += 1;
+    if (guest) tally.guestRuns += 1;
+    tally.bestStreak = Math.max(tally.bestStreak, run.streak);
+    tally.punches += run.punches.length;
+    tally.reasons[run.endReason] = (tally.reasons[run.endReason] || 0) + 1;
     let record = null;
     if (!guest && who?.id) {
       record = buildRunRecord({
@@ -257,12 +290,19 @@ export default function ReflexBall({ onClose }) {
     const bootId = msg.bootId ?? 'boot';
     if (Number.isFinite(p.seq)) {
       const lastSeq = seenRef.current.get(bootId);
-      if (lastSeq != null && p.seq <= lastSeq) return;
+      if (lastSeq === p.seq) return;
+      // A sequence that goes backwards under the same boot started over (the
+      // relay restarted): take it as the new key rather than drop every frame.
+      if (lastSeq != null && p.seq < lastSeq) log.sampled('fitness.reflex_ball.seq.reset', { bootId, from: lastSeq, to: p.seq }, { maxPerMinute: 2, aggregate: true });
       seenRef.current.set(bootId, p.seq);
     }
     const screen = phaseRef.current;
     if (screen === 'who' || screen === 'roster') {
       log.sampled('fitness.reflex_ball.punch.ignored', { reason: 'no-player', force: p.force ?? null }, { maxPerMinute: 2, aggregate: true });
+      return;
+    }
+    if (!now_.accessGranted) {
+      log.sampled('fitness.reflex_ball.punch.ignored', { reason: 'locked', force: p.force ?? null }, { maxPerMinute: 2, aggregate: true });
       return;
     }
     if (screen === 'over' && Date.now() - overAtRef.current < OVER_GUARD_MS) return;
@@ -303,6 +343,30 @@ export default function ReflexBall({ onClose }) {
     return () => clearInterval(timer);
   }, [phase, goPhase]);
 
+  // The scan window: held open on the server while the picker shows.
+  const pickerOpen = START_SCREENS.includes(phase);
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const send = (open) => postJson(`${API}/scan-window`, { clientId, open })
+      .then((response) => { if (!response.ok) throw new Error(`scan window ${response.status}`); })
+      .catch((error) => log.sampled('fitness.reflex_ball.scan_window.error', { open, error: error.message }, { maxPerMinute: 2, aggregate: true }));
+    void send(true);
+    const timer = setInterval(() => { void send(true); }, SCAN_WINDOW_REFRESH_MS);
+    return () => { clearInterval(timer); void send(false); };
+  }, [pickerOpen, clientId, log]);
+
+  // A minute's runs in one line: the ingest limit can drop single run.ended lines in a burst.
+  useEffect(() => {
+    const flushTally = () => {
+      const tally = tallyRef.current;
+      if (!tally.runs) return;
+      tallyRef.current = emptyTally();
+      log.info('fitness.reflex_ball.runs.window', { windowMs: RUNS_WINDOW_MS, ...tally });
+    };
+    const timer = setInterval(flushTally, RUNS_WINDOW_MS);
+    return () => { clearInterval(timer); flushTally(); };
+  }, [log]);
+
   // ── Leaving ──────────────────────────────────────────────────────────────
   const endRun = useCallback((detail) => {
     const out = stopRun(engineRef.current, Date.now(), detail);
@@ -322,8 +386,40 @@ export default function ReflexBall({ onClose }) {
     });
   }, [registerLifecycle, endRun, goPhase, log]);
 
+  // The gate closing mid-run (the school day was reopened): the run ends as stopped.
+  useEffect(() => {
+    if (locked && phase === 'playing') {
+      log.info('fitness.reflex_ball.access.revoked', { runId: runMetaRef.current?.id || null, state: access.state });
+      endRun('locked');
+    }
+  }, [locked, phase, endRun, log, access.state]);
+
+  // ── A grown-up's unlock ──────────────────────────────────────────────────
+  const cancelPrompt = useCallback(() => {
+    unlockGenerationRef.current += 1;
+    setPrompt(false);
+    live.current.identity?.clearUnlock?.();
+  }, []);
+  const requestOverride = useCallback(async () => {
+    const { accessRider: rider, player: who } = live.current;
+    if (!rider) return;
+    const generation = ++unlockGenerationRef.current;
+    setPrompt(true);
+    log.info('fitness.reflex_ball.access.override_requested', { playerId: who?.guest ? null : rider, guest: !!who?.guest });
+    const result = await live.current.identity?.registerAdmin?.(MODULE_ID);
+    if (generation !== unlockGenerationRef.current) return;
+    if (!result?.matched || !result.userId) {
+      log.info('fitness.reflex_ball.access.override_denied', { playerId: who?.guest ? null : rider, guest: !!who?.guest, reason: result?.reason || 'denied' });
+      return;   // the prompt shows the denial; Cancel or its timeout closes it
+    }
+    setOverride({ rider, adminUserId: result.userId });
+    setPrompt(false);
+    live.current.identity?.clearUnlock?.();
+    log.info('fitness.reflex_ball.access.override_granted', { playerId: who?.guest ? null : rider, guest: !!who?.guest, adminUserId: result.userId });
+  }, [log]);
+
   // ── Keys ─────────────────────────────────────────────────────────────────
-  const view = { screen: phase, canExit: !!onClose, saveStatus };
+  const view = { screen: screenName, canExit: !!onClose, saveStatus };
   const act = (action, source) => {
     if (!action) return;
     log.info('fitness.reflex_ball.control.action', { action, screen: phaseRef.current, source });
@@ -331,7 +427,7 @@ export default function ReflexBall({ onClose }) {
       case 'exit': exit(source); break;
       case 'close-roster': goPhase('who'); break;
       case 'change-player': goPhase('who'); break;
-      case 'again': goPhase('ready'); break;
+      case 'admin-unlock': void requestOverride(); break;
       case 'retry-save': if (result?.record) void saveRecord(result.record); break;
       default: break;
     }
@@ -351,7 +447,15 @@ export default function ReflexBall({ onClose }) {
   const content = (() => {
     if (phase === 'who') return <WhoScreen riders={riders} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
     if (phase === 'roster') return <RosterScreen everyone={everyone} onPick={(id) => pickPerson(id)} />;
-    if (phase === 'over' && result) return <RunOverScreen result={result} windowMs={windowMs} saveStatus={result.guest ? 'guest' : saveStatus} leftShare={leftShare} />;
+    if (locked) return <LockedScreen player={player} state={access.state} />;
+    if (phase === 'over' && result) {
+      return (
+        <RunOverScreen
+          result={result} windowMs={windowMs} saveStatus={result.guest ? 'guest' : saveStatus} leftShare={leftShare}
+          player={player} board={board} guestBest={guestBest} nameOf={nameOf}
+        />
+      );
+    }
     return (
       <PlayScreen
         phase={phase} player={player} avatarSrc={player && !player.guest ? avatarOf(player.id) : null} run={runView}
@@ -361,9 +465,9 @@ export default function ReflexBall({ onClose }) {
     );
   })();
   return (
-    <main className={`skyline-invaders reflex-ball reflex-ball--${phase}`} data-testid="reflex-ball" data-screen={phase} data-player-id={player?.id || undefined} data-guest={player?.guest || undefined}>
+    <main className={`skyline-invaders reflex-ball reflex-ball--${screenName}`} data-testid="reflex-ball" data-screen={screenName} data-player-id={player?.id || undefined} data-guest={player?.guest || undefined}>
       <section className="skyline-menu-screen skyline-invaders__menu" aria-label="Reflex Ball">
-        <SkylineMenuLayout key={phase === 'playing' || phase === 'ready' ? 'play' : phase} variant="touch" className="skyline-invaders__window"
+        <SkylineMenuLayout key={screenName === 'playing' || screenName === 'ready' ? 'play' : screenName} variant="touch" className="skyline-invaders__window"
           actions={<InvadersTouchKeys keys={keys} onPress={(position) => actRef.current(reflexAction(view, position), 'touch')} />}>
           {content}
         </SkylineMenuLayout>
@@ -374,6 +478,7 @@ export default function ReflexBall({ onClose }) {
           {onClose && <button type="button" className="skyline-invaders__round-key skyline-invaders__exit" data-testid="reflex-ball-exit" onClick={() => exit('touch')}>Exit</button>}
         </div>
       )}
+      <UnlockPrompt open={prompt} state={identity?.unlockState} unlockedUser={identity?.unlockedUser} onCancel={cancelPrompt} lockLabel="Reflex Ball" />
     </main>
   );
 }
