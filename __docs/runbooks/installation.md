@@ -86,11 +86,9 @@ By default Dayside Station is reachable on the LAN at `http://<host>:3111`. Keep
 
 > **Security: do not put Dayside Station on the internet behind a plain reverse proxy.**
 >
-> The server treats every request from a private or loopback address (10.x, 172.16–31.x, 192.168.x, 127.x, `::1`) as a system administrator, with no sign-in. On the LAN that means any device that can reach the port has full admin access. Behind a reverse proxy (Nginx Proxy Manager, Traefik, Caddy, Cloudflare Tunnel), every request arrives from the proxy's private address, so **anyone who can reach the proxy gets admin access to the house**.
+> Network location never grants membership or administrator privileges. Keep the port private and confirm it cannot be reached from the internet over IPv4 or IPv6. Docker-published ports can bypass host firewalls. On a host with a public address, publish on the LAN address only (`"<lan-ip>:3111:3111"` in Compose).
 >
-> Docker-published ports bypass host firewalls such as ufw, and a connection that goes through Docker's userland proxy (IPv6, or a hairpin connection) arrives from the bridge gateway, a 172.x address, so it is trusted too. Do not assume the port is private: **confirm** it cannot be reached from the internet over IPv4 or IPv6. On a host with a public address, publish the port on the LAN address only (`"<lan-ip>:3111:3111"` in the Compose file).
->
-> If the human wants access from outside the LAN, put an authentication layer in front that stops unauthenticated requests before they reach Dayside: a VPN such as Tailscale or WireGuard, Cloudflare Access, Authelia, or Authentik. Anyone who passes that layer is a full system administrator, so its allow-list must hold only the household's admins. Tell the human this before setting anything up, and let them choose.
+> Ask which direct LAN and VPN ranges should share room displays, which layouts to share, and which gateway or proxy addresses can mask other clients. Leave sharing disabled until these are known. For off-site access, use a VPN or an authenticated gateway.
 
 ## 4. Add the starter configuration
 
@@ -195,7 +193,19 @@ Then wait for `healthy` as in step 5. When a stable release exists, the human ca
 
 ## Room displays
 
-Any browser on the LAN can show a Dayside Station screen at a room route such as `http://<host>:3111/office`, `/tv` or `/fitness`. This is optional and not part of the install.
+After first boot, edit `network_access` in `data/system/config/auth.yml` for each verified household ID. Fresh installations start with empty lists. For example, to share only the office layout at `/office` with direct clients on two approved networks, adapt these example addresses and the household ID.
+
+```yaml
+network_access:
+  default:
+    revision: 1
+    lan: ["192.168.8.0/24"]
+    vpn: ["fd42::/64"]
+    excludedPeers: ["192.168.8.1"]
+    views: ["office"]
+```
+
+Use disjoint network CIDRs and exclude every gateway, reverse proxy or Docker bridge address that can appear as the client. Forwarded requests cannot qualify for sharing. Increment the revision whenever policy changes and restart the server. A shared display requires no device ID. Personal apps and administration still require sign-in.
 
 - **Android tablet or TV.** Build the DaysideStation Android app for the device with its start URL and install it ([Android builds](../../_extensions/dayside-android/README.md), sections Build and Add a device). Then add the device to `devices.yml` with `content_control.provider: dayside-android` (see [The `dayside-android` provider](../reference/integrations/adb.md#the-dayside-android-provider)).
 - **Mini PC.** Chromium or Firefox in kiosk mode pointed at the room route.

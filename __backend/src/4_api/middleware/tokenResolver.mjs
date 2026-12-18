@@ -46,6 +46,7 @@ function scopedUser(req, payload, sessionStore, memberships, credentialRevision)
 
 export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scopedSessions = null }) {
   return (req, res, next) => {
+    req.roles = [];
     // Header first, cookie second. A CLI or the agent mounts send a Bearer
     // token; a browser cannot attach one to an ordinary navigation or fetch
     // without carrying it in JS, which is why one sign-in never covered the
@@ -118,9 +119,7 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scope
       roles: payload.roles || []
     };
 
-    // Merge token roles into existing roles (from networkTrustResolver), deduplicated
-    const merged = new Set([...(req.roles || []), ...req.user.roles]);
-    req.roles = [...merged];
+    req.roles = [...new Set(req.user.roles)];
 
     next();
   };

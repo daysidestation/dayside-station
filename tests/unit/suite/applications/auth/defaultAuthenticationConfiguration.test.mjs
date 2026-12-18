@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { createDefaultAuthenticationConfiguration, withStateGatesAuthenticationConfiguration, withLocationAuthenticationConfiguration, LOCATION_DEVICE_ROUTES, withDeviceTrustAuthenticationConfiguration, DEVICE_TRUST_DEVICE_ROUTES, withApprovalsAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
 
 describe('createDefaultAuthenticationConfiguration', () => {
-  it('defines the default application access policy without changing its persisted shape', () => {
+  it('defines the default application access policy with room sharing disabled', () => {
     const config = createDefaultAuthenticationConfiguration('test-secret');
 
     expect(config.roles.sysadmin.apps).toEqual(['*']);
     expect(config.roles.kiosk.apps).toContain('tv');
-    expect(config.household_roles.default).toEqual(['kiosk']);
+    expect(config.household_roles).toBeUndefined();
+    expect(config.network_access.default).toEqual({ revision: 1, lan: [], vpn: [], excludedPeers: [], views: [] });
     expect(config.jwt).toEqual({
       issuer: 'dayside-station',
       expiry: '10y',

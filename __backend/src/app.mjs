@@ -613,9 +613,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // that is NOT loopback/link-local/private, which is the real client whenever
   // the proxy appends rather than replaces.
   //
-  // NOTE: networkTrustResolver grants roles by address, and it deliberately
-  // reads the socket peer rather than req.ip so this line cannot move a trust
-  // boundary. See the comment there.
+  // Network evidence uses the direct socket peer independently of req.ip.
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
   // Enable SharedArrayBuffer for TF.js WASM multi-threaded SIMD
@@ -648,9 +646,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ...shareSelfGuardedPaths(configService),
   ]);
   // Cross-site writes are refused before any body is read, and CORS answers
-  // only the configured extra origins (default none). Without these, any page
-  // a household member opened could write to the API as the LAN `sysadmin`
-  // (networkTrustResolver). __docs/reference/core/network-exposure.md.
+  // only the configured extra origins (default none).
   const crossSiteLogger = createLogger({ source: 'backend', app: 'api' }).child({ module: 'cross-site-guard' });
   let configuredOrigins = [];
   try { configuredOrigins = configService.get('http.allowed_origins') || []; } catch { configuredOrigins = []; }
@@ -858,12 +854,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }));
   }
 
-  // 2. networkTrustResolver assigns household roles for LAN requests
+  // 2. Classify direct peers without assigning roles
   app.use('/api/v1', networkTrustResolver({
-    requireIsolation: rollout.required, householdRoles: authConfig?.household_roles || {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
+    requireIsolation: rollout.required, networkAccess: authConfig?.network_access ?? {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
   }));
 
-  // 3. tokenResolver parses JWT, merges roles
+  // 3. Resolve authenticated roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }),

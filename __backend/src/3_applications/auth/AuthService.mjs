@@ -148,7 +148,7 @@ export class AuthService {
    * or claim runs. Without one, no route is mapped to an app (so the permission
    * gate treats the admin API as public) and the JWT secret is empty. Write the
    * default role map with a new signing secret. An existing configuration that
-   * lacks a piece (roles, household_roles, app_routes, or a non-empty
+   * lacks a piece (roles, network_access, app_routes, or a non-empty
    * jwt.secret) gets the default for that piece; what is present is kept.
    */
   ensureAuthenticationConfiguration() {
@@ -171,12 +171,12 @@ export class AuthService {
   /** Fill the pieces a configuration lacks from the defaults; report which. */
   #completeAuthenticationConfiguration(existing) {
     if (!existing || typeof existing !== 'object') {
-      return { configuration: this.#createAuthenticationConfiguration(), added: ['roles', 'household_roles', 'app_routes', 'jwt'] };
+      return { configuration: this.#createAuthenticationConfiguration(), added: ['roles', 'network_access', 'app_routes', 'jwt'] };
     }
     const defaults = createDefaultAuthenticationConfiguration('');
     const configuration = { ...existing };
     const added = [];
-    for (const key of ['roles', 'household_roles', 'app_routes']) {
+    for (const key of ['roles', 'network_access', 'app_routes']) {
       if (configuration[key] == null) {
         configuration[key] = defaults[key];
         added.push(key);

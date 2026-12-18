@@ -126,7 +126,7 @@ describe('AuthService', () => {
     it('leaves a complete config/auth untouched', () => {
       const complete = {
         roles: { sysadmin: { apps: ['*'] } },
-        household_roles: { default: [] },
+        network_access: { default: { revision: 2, lan: [], vpn: [], excludedPeers: [], views: [] } },
         app_routes: { admin: ['admin/*'] },
         jwt: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256', secret: 'existing-secret' },
       };
@@ -143,7 +143,8 @@ describe('AuthService', () => {
       expect(path).toBe('config/auth');
       expect(written.roles.sysadmin.apps).toEqual(['*']);
       expect(written.app_routes.admin).toContain('admin/*');
-      expect(written.household_roles).toEqual(expect.any(Object));
+      expect(written.household_roles).toBeUndefined();
+      expect(written.network_access.default.lan).toEqual([]);
       expect(written.jwt.secret.length).toBeGreaterThanOrEqual(32);
       expect(written.jwt.algorithm).toBe('HS256');
     });
@@ -162,10 +163,11 @@ describe('AuthService', () => {
       const [, written] = mockDataService.system.write.mock.calls[0];
       expect(written.roles).toEqual(authored.roles);
       expect(written.app_routes.admin).toContain('admin/*');
-      expect(written.household_roles).toEqual(expect.any(Object));
+      expect(written.household_roles).toBeUndefined();
+      expect(written.network_access.default.lan).toEqual([]);
       expect(written.jwt.secret.length).toBeGreaterThanOrEqual(32);
       expect(logger.info).toHaveBeenCalledWith('auth.configuration.repaired', {
-        added: ['household_roles', 'app_routes', 'jwt'],
+        added: ['network_access', 'app_routes', 'jwt'],
       });
     });
 

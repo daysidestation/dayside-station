@@ -135,29 +135,22 @@ describe('http.response carries the device', () => {
 });
 
 describe('trust proxy does not move the auth boundary', () => {
-  // app.mjs now sets `trust proxy`, which redefines `req.ip` as an
-  // X-Forwarded-For–derived address. networkTrustResolver grants `sysadmin` by
-  // address, so had it kept reading `req.ip`, a logging change would have
-  // silently changed who holds sysadmin. It reads the socket peer instead.
   function trustApp() {
     const app = express();
     app.set('trust proxy', 'loopback, linklocal, uniquelocal');
-    app.use(networkTrustResolver({ householdRoles: {} }));
-    app.get('/x', (req, res) => res.json({ isLocal: req.isLocal, roles: req.roles, reqIp: req.ip }));
+    app.use(networkTrustResolver({}));
+    app.get('/x', (req, res) => res.json({ isLocal: req.isLocal, roles: req.roles, network: req.network, reqIp: req.ip }));
     return app;
   }
 
   it('a forged X-Forwarded-For cannot make a caller look private', async () => {
-    // Supertest connects over loopback, which IS private — so the peer decides
-    // this is local either way. What must not happen is the FORGED value
-    // becoming the input: assert the header did not become req.ip's basis for
-    // the trust call by checking a forged PUBLIC address is equally ignored.
     const res = await request(trustApp()).get('/x').set('X-Forwarded-For', '203.0.113.7');
 
     // req.ip follows the forwarded chain (that is the point of trust proxy)...
     expect(res.body.reqIp).toBe('203.0.113.7');
     // ...but the trust decision does not.
-    expect(res.body.isLocal).toBe(true);
+    expect(res.body.network).toBeNull();
+    expect(res.body.roles).toEqual([]);
   });
 
   it('a forged private X-Forwarded-For does not grant trust either', async () => {
@@ -168,7 +161,7 @@ describe('trust proxy does not move the auth boundary', () => {
       Object.defineProperty(req, 'socket', { value: { remoteAddress: '203.0.113.7' }, configurable: true });
       next();
     });
-    app.use(networkTrustResolver({ householdRoles: {} }));
+    app.use(networkTrustResolver({}));
     app.get('/x', (req, res) => res.json({ isLocal: req.isLocal, roles: req.roles }));
 
     const res = await request(app).get('/x').set('X-Forwarded-For', '10.20.30.5');

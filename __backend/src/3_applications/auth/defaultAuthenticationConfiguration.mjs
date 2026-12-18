@@ -10,8 +10,8 @@ export function createDefaultAuthenticationConfiguration(jwtSecret) {
       member: { apps: ['fitness', 'lifelog', 'state-gates'] },
       kiosk: { apps: ['tv', 'office', 'content', 'display', 'play', 'queue', 'stream', 'canvas', 'device', 'fitness', 'finance', 'lifelog', 'state-gates'] },
     },
-    household_roles: {
-      default: ['kiosk'],
+    network_access: {
+      default: { revision: 1, lan: [], vpn: [], excludedPeers: [], views: [] },
     },
     app_routes: {
       admin: ['admin/*', 'pressure-mats/*'],

@@ -24,7 +24,7 @@ function mockReq(authHeader = null, existingRoles = []) {
 function mockRes() { return {}; }
 
 describe('tokenResolver', () => {
-  it('merges token roles into existing roles', async () => {
+  it('replaces existing roles with token roles', async () => {
     const token = signToken(
       { sub: 'user_1', hid: 'default', roles: ['parent'] },
       SECRET, { issuer: JWT_CONFIG.issuer, expiresIn: '10y', algorithm: JWT_CONFIG.algorithm }
@@ -32,29 +32,30 @@ describe('tokenResolver', () => {
     const middleware = tokenResolver({ jwtSecret: SECRET, jwtConfig: JWT_CONFIG });
     const req = mockReq(`Bearer ${token}`, ['kiosk']);
     await callNext(middleware, req, mockRes());
-    expect(req.roles).toEqual(expect.arrayContaining(['kiosk', 'parent']));
-    expect(req.user).toEqual({ sub: 'user_1', hid: 'default', sid: null, roles: ['parent'] });
+    expect(req.roles).toEqual(['parent']);
+    const { exp } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
+    expect(req.user).toEqual({ expiresAt: exp * 1000, sub: 'user_1', hid: 'default', sid: null, roles: ['parent'] });
   });
 
-  it('no-ops when no authorization header present', async () => {
+  it('clears roles when no authorization header present', async () => {
     const middleware = tokenResolver({ jwtSecret: SECRET, jwtConfig: JWT_CONFIG });
     const req = mockReq(null, ['kiosk']);
     await callNext(middleware, req, mockRes());
-    expect(req.roles).toEqual(['kiosk']);
+    expect(req.roles).toEqual([]);
     expect(req.user).toBeUndefined();
   });
 
-  it('no-ops when token is invalid', async () => {
+  it('clears roles when token is invalid', async () => {
     const middleware = tokenResolver({ jwtSecret: SECRET, jwtConfig: JWT_CONFIG });
     const req = mockReq('Bearer invalid.token.here', ['kiosk']);
     await callNext(middleware, req, mockRes());
-    expect(req.roles).toEqual(['kiosk']);
+    expect(req.roles).toEqual([]);
     expect(req.user).toBeUndefined();
   });
 
-  it('deduplicates merged roles', async () => {
+  it('deduplicates token roles', async () => {
     const token = signToken(
-      { sub: 'user_1', hid: 'default', roles: ['kiosk', 'parent'] },
+      { sub: 'user_1', hid: 'default', roles: ['kiosk', 'kiosk', 'parent'] },
       SECRET, { issuer: JWT_CONFIG.issuer, expiresIn: '10y', algorithm: JWT_CONFIG.algorithm }
     );
     const middleware = tokenResolver({ jwtSecret: SECRET, jwtConfig: JWT_CONFIG });
