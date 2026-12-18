@@ -7,7 +7,7 @@ import NoteHighlightLayer from '../SheetMusic/NoteHighlightLayer.jsx';
 import FingeringLayer, { inkReach, fingerHalfWidth, fingeringSize } from '../SheetMusic/FingeringLayer.jsx';
 import KeyAccidentalLayer, { reminderGlyphs, SLOT_CLASS } from '../SheetMusic/KeyAccidentalLayer.jsx';
 import { compileScoreExpectation } from '../../../performance/assessmentAttempt.js';
-import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, withKeyAccidentals } from './scorePassageXml.js';
+import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, keyReminderSpelling, remindedKey } from './scorePassageXml.js';
 import { scaleScoreTempoMap, scaledScoreBpm } from './scoreTempo.js';
 import { naturalPassageHeight, resolvePassageLayout, systemForStep } from './passageLayout.js';
 import { paintWrongGhost } from './scoreWrongGhost.js';
@@ -185,8 +185,8 @@ export default function ScorePassage({
   const reportedRef = useRef(null);
 
   const [renderScale, setRenderScale] = useState(1);
-  // The key the engraver's document was spelled for (withKeyAccidentals; 0 = as written): stamped on its layout.
-  const engravedFifthsRef = useRef(0);
+  // The key the engraver's document was spelled for (keyReminderSpelling; 0 = as written) and the notes it spelled: stamped on its layout.
+  const engravedFifthsRef = useRef({ fifths: 0, reminded: new Set() });
   const [systemBreakBefore, setSystemBreakBefore] = useState(null);
   // A two-system passage is engraved once more with its last system justified:
   // the second line then runs the width of the first instead of stopping halfway
@@ -242,7 +242,7 @@ export default function ScorePassage({
         setStretchLastSystem(true);
         return;
       }
-      setFitError(null); setLayout({ ...result, ink: measureInk(containerRef.current), reminderFifths: engravedFifthsRef.current }); return;
+      setFitError(null); setLayout({ ...result, ink: measureInk(containerRef.current), reminderFifths: engravedFifthsRef.current.fifths, reminded: engravedFifthsRef.current.reminded }); return;
     }
     setLayout(null);
     if (fit.nextScale != null) setRenderScale(fit.nextScale);
@@ -313,13 +313,14 @@ export default function ScorePassage({
   focusedXmlRef.current = focused.musicXml;
   /**
    * What the engraver is given. With the key reminder on, every note the key alters is written with its accidental
-   * (`withKeyAccidentals`), so the engraving makes room before it exactly as it would for a printed one, and at the
+   * (`keyReminderSpelling`), so the engraving makes room before it exactly as it would for a printed one, and at the
    * printed size; the engraved glyph is hidden and the reminder drawn in its place (below). On whenever the reminder
    * is on, not only while it pulses, so nothing moves between frames. Pitches are untouched: the same notes are asked.
    */
   const reminderFifths = keyReminder ? Math.trunc(Number(keyReminder.keyFifths)) || 0 : 0;
-  const engravedXml = useMemo(() => withKeyAccidentals(focused.musicXml, reminderFifths), [focused.musicXml, reminderFifths]);
-  engravedFifthsRef.current = reminderFifths;
+  const spelled = useMemo(() => keyReminderSpelling(focused.musicXml, reminderFifths), [focused.musicXml, reminderFifths]);
+  const engravedXml = spelled.musicXml;
+  engravedFifthsRef.current = { fifths: reminderFifths, reminded: spelled.reminded };
 
   /**
    * Every engraved note, in the shape the score compiler reads: the note as the
@@ -566,8 +567,13 @@ export default function ScorePassage({
     const fifths = layout?.reminderFifths ?? 0;
     const svg = fifths ? containerRef.current?.querySelector('.musicxml-renderer__svg svg') : null;
     if (!svg) { setReminder((previous) => (previous.length ? [] : previous)); return undefined; }
-    const glyphs = reminderGlyphs({ svg, notes: (layout.steps ?? []).flatMap((step) => step.notes ?? []), keyFifths: fifths,
-      spacing: layout.staffBoxes?.[0]?.lineSpacing ?? 10 });
+    // Only the notes spelled for the reminder: a note with an accidental of its own keeps it, solid, as engraved.
+    const barStart = new Map((layout.measureMap ?? []).map((bar) => [bar.index, bar.onsetQuarter]));
+    const reminded = layout.reminded ?? new Set();
+    const notes = (layout.steps ?? []).flatMap((step) => (step.notes ?? []).map((note) => ({ ...note, reminded: reminded.has(
+      remindedKey(step.measure, note.staff ?? 0, (step.onsetQuarter ?? 0) - (barStart.get(step.measure) ?? 0), note.midi)) })));
+    const glyphs = reminderGlyphs({ svg, notes, keyFifths: fifths, spacing: layout.staffBoxes?.[0]?.lineSpacing ?? 10,
+      isReminded: (note) => note.reminded });
     for (const glyph of glyphs) glyph.slot?.classList.add(SLOT_CLASS);
     setReminder(glyphs);
     return () => { for (const glyph of glyphs) glyph.slot?.classList.remove(SLOT_CLASS); };

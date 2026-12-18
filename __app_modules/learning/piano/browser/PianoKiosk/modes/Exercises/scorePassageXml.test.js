@@ -1,6 +1,8 @@
 // @vitest-environment dayside-dom
 import { describe, expect, it } from 'vitest';
-import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, withKeyAccidentals } from './scorePassageXml.js';
+import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, keyReminderSpelling, remindedKey } from './scorePassageXml.js';
+
+const withKeyAccidentals = (xml, fifths) => keyReminderSpelling(xml, fifths).musicXml;
 
 const measures = (count, { labels = [], prefix = '' } = {}) => Array.from({ length: count }, (_, index) => `
   <measure number="${labels[index] ?? index + 1}">
@@ -133,7 +135,7 @@ describe('firstSoundingOnsetQuarter (the passage\'s first note, both hands)', ()
   });
 });
 
-describe('withKeyAccidentals (room for the key reminder)', () => {
+describe('keyReminderSpelling (room for the key reminder)', () => {
   const doc = (fifths, notes) => `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1">
     <attributes><divisions>1</divisions><key><fifths>${fifths}</fifths></key></attributes>${notes}</measure></part></score-partwise>`;
   const note = (step, alter = null, extra = '') => `<note><pitch><step>${step}</step>${alter == null ? '' : `<alter>${alter}</alter>`}<octave>4</octave></pitch><duration>1</duration><type>quarter</type>${extra}<stem>up</stem><staff>1</staff></note>`;
@@ -143,14 +145,31 @@ describe('withKeyAccidentals (room for the key reminder)', () => {
     return at < 0 ? null : { acc: n.getElementsByTagName('accidental')[0].textContent, after: children[at - 1], before: children[at + 1] };
   });
 
-  it('writes the sharp on every note the key sharps, in schema order, and nothing else', () => {
-    const xml = withKeyAccidentals(doc(2, note('F', 1) + note('F') + note('G') + note('C', 1) + note('F', 1, '<accidental>sharp</accidental>')), 2);
-    expect(read(xml)).toEqual([
-      { acc: 'sharp', after: 'type', before: 'stem' }, null, null, { acc: 'sharp', after: 'type', before: 'stem' },
-      { acc: 'sharp', after: 'type', before: 'stem' },
-    ]);
-    // The pitches are as they were.
-    expect([...parse(xml).getElementsByTagName('alter')].map((a) => a.textContent)).toEqual(['1', '1', '1']);
+  it('writes the sharp on every note the key alone sharps, in schema order, and nothing else', () => {
+    const { musicXml: xml, reminded } = keyReminderSpelling(doc(2, note('F', 1) + note('G') + note('C', 1)), 2);
+    expect(read(xml)).toEqual([{ acc: 'sharp', after: 'type', before: 'stem' }, null, { acc: 'sharp', after: 'type', before: 'stem' }]);
+    // The pitches are as they were; the reminded notes are F sharp 4 at beat 0 and C sharp 4 at beat 2, staff 0, bar 0.
+    expect([...parse(xml).getElementsByTagName('alter')].map((a) => a.textContent)).toEqual(['1', '1']);
+    expect([...reminded]).toEqual([remindedKey(0, 0, 0, 66), remindedKey(0, 0, 2, 61)]);
+  });
+
+  it('a note with an accidental of its own is the score\'s: a written sharp, and the F sharp after an F natural in its bar', () => {
+    // F sharp (key) | F natural (written) | F sharp (written sharp) | F sharp (sharp from the bar's written one).
+    const { musicXml: xml, reminded } = keyReminderSpelling(doc(1, note('F', 1) + note('F', 0, '<accidental>natural</accidental>')
+      + note('F', 1, '<accidental>sharp</accidental>') + note('F', 1)), 1);
+    // Only the first was spelled for the reminder; the others are left exactly as written.
+    expect([...reminded]).toEqual([remindedKey(0, 0, 0, 66)]);
+    expect(read(xml).map((r) => r?.acc ?? null)).toEqual(['sharp', 'natural', 'sharp', null]);
+  });
+
+  it('the bar\'s change is per octave and staff, and ends with the bar', () => {
+    const two = `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"/></part-list><part id="P1">
+      <measure number="1"><attributes><divisions>1</divisions><key><fifths>1</fifths></key><staves>2</staves></attributes>
+      ${note('F', 0, '<accidental>natural</accidental>')}${note('F', 1).replace('<octave>4</octave>', '<octave>5</octave>')}
+      <backup><duration>2</duration></backup>${note('F', 1).replace('<staff>1</staff>', '<staff>2</staff>')}</measure>
+      <measure number="2">${note('F', 1)}</measure></part></score-partwise>`;
+    const { reminded } = keyReminderSpelling(two, 1);
+    expect([...reminded].sort()).toEqual([remindedKey(0, 0, 1, 78), remindedKey(0, 1, 0, 66), remindedKey(1, 0, 0, 66)].sort());
   });
 
   it('writes the flat in a flat key; a natural B in F major is left alone', () => {

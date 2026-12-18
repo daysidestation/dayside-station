@@ -244,39 +244,83 @@ const FLAT_STEPS = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
 // What follows <accidental> in a <note>, in schema order: a new accidental goes before the first of these.
 const AFTER_ACCIDENTAL = new Set(['time-modification', 'stem', 'notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play', 'listen']);
 
+const STEP_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** The key a reminded note is matched by: excerpt measure index, staff (0-based across parts), onset in its bar, pitch. */
+export const remindedKey = (measure, staff, at, midi) => `${measure}|${staff}|${Math.round(at * 1000) / 1000}|${midi}`;
+
 /**
- * ROOM FOR THE KEY REMINDER. Every note the key signature alters is written with its accidental (`<accidental>sharp`
- * on an F sharp in G major), the way a courtesy accidental is written. The engraver then makes room for one before
- * each of those notes exactly as it would for a printed accidental, at the size it prints them; the passage hides
- * the engraved glyph and the reminder (KeyAccidentalLayer) is drawn in its place. Pitches are not touched: only the
- * spelling the engraver shows, so what is asked and graded is the same note.
+ * ROOM FOR THE KEY REMINDER. Every note whose alteration comes from the key signature ALONE (an F sharp in G major,
+ * with no accidental written and none needed in its bar) is written with its accidental (`<accidental>sharp`), the way
+ * a courtesy accidental is written. The engraver then makes room for one before each of those notes exactly as it
+ * would for a printed accidental, at the size it prints them; the passage hides that glyph and the reminder
+ * (KeyAccidentalLayer) is drawn in its place. Pitches are not touched: only the spelling the engraver shows, so what
+ * is asked and graded is the same note.
  *
- * A note that already carries an accidental keeps it; rests, unpitched notes and notes the key leaves alone are
- * left as they are. Unreadable input is returned unchanged.
+ * A note that carries an accidental of its own is the score's: written in the document (any sharp, flat or natural),
+ * or taken from an accidental written earlier in its bar, staff and octave (the F sharps after an F natural).
+ * It is left as engraved, solid, and is not reminded. `reminded` lists the notes that were spelled for the reminder,
+ * keyed by `remindedKey`, so the passage pulses those and no others.
+ *
  * @param {string|null} musicXml
  * @param {number} keyFifths the key signature the reminder is for
- * @returns {string|null}
+ * @returns {{musicXml: string|null, reminded: Set<string>}} unreadable input comes back unchanged, with none reminded
  */
-export function withKeyAccidentals(musicXml, keyFifths) {
+export function keyReminderSpelling(musicXml, keyFifths) {
+  const reminded = new Set();
   const fifths = Math.trunc(Number(keyFifths));
-  if (typeof musicXml !== 'string' || !musicXml || !Number.isFinite(fifths) || fifths === 0) return musicXml;
+  if (typeof musicXml !== 'string' || !musicXml || !Number.isFinite(fifths) || fifths === 0) return { musicXml, reminded };
   let document;
-  try { document = new DOMParser().parseFromString(musicXml, 'application/xml'); } catch { return musicXml; }
-  if (!document || document.getElementsByTagName('parsererror').length) return musicXml;
+  try { document = new DOMParser().parseFromString(musicXml, 'application/xml'); } catch { return { musicXml, reminded }; }
+  if (!document || document.getElementsByTagName('parsererror').length) return { musicXml, reminded };
   const steps = new Set(fifths > 0 ? SHARP_STEPS.slice(0, Math.min(fifths, 7)) : FLAT_STEPS.slice(0, Math.min(-fifths, 7)));
   const alter = fifths > 0 ? 1 : -1;
   const name = fifths > 0 ? 'sharp' : 'flat';
-  let added = 0;
-  for (const note of [...document.getElementsByTagName('note')]) {
-    const pitch = directChildren(note, 'pitch')[0];
-    if (!pitch || directChildren(note, 'accidental').length) continue;
-    const step = directChildren(pitch, 'step')[0]?.textContent?.trim();
-    const written = Number(directChildren(pitch, 'alter')[0]?.textContent ?? 0);
-    if (!steps.has(step) || written !== alter) continue;
-    const accidental = document.createElementNS(note.namespaceURI, 'accidental');
-    accidental.textContent = name;
-    note.insertBefore(accidental, [...note.children].find((child) => AFTER_ACCIDENTAL.has(child.localName)) ?? null);
-    added += 1;
+  const number = (element, tag) => Number(directChildren(element, tag)[0]?.textContent);
+  let staffBase = 0;
+  for (const part of document.getElementsByTagName('part')) {
+    let divisions = 1;
+    let staves = 1;
+    directChildren(part, 'measure').forEach((measure, measureIndex) => {
+      let clock = 0;
+      let previousOnset = 0;
+      // The pitches the bar has written an accidental on (or altered off the key), per staff and octave.
+      const changed = new Map();
+      for (const node of [...measure.children]) {
+        if (node.localName === 'attributes') {
+          if (number(node, 'divisions') > 0) divisions = number(node, 'divisions');
+          if (number(node, 'staves') > 0) staves = number(node, 'staves');
+        } else if (node.localName === 'backup') {
+          clock -= number(node, 'duration') || 0;
+        } else if (node.localName === 'forward') {
+          clock += number(node, 'duration') || 0;
+        } else if (node.localName === 'note') {
+          const grace = directChildren(node, 'grace').length > 0;
+          const chord = directChildren(node, 'chord').length > 0;
+          const onset = chord ? previousOnset : clock;
+          if (!chord && !grace) { previousOnset = clock; clock += number(node, 'duration') || 0; }
+          const pitch = directChildren(node, 'pitch')[0];
+          if (!pitch) continue;
+          const step = directChildren(pitch, 'step')[0]?.textContent?.trim();
+          const octave = number(pitch, 'octave');
+          const written = Number(directChildren(pitch, 'alter')[0]?.textContent ?? 0);
+          const staff = (number(node, 'staff') || 1) - 1;
+          const slot = `${staff}|${step}${octave}`;
+          const inKey = steps.has(step) ? alter : 0;
+          // Once the bar has written an accidental on this pitch, its alteration is the bar's, not the key's alone.
+          const touched = changed.has(slot);
+          const own = directChildren(node, 'accidental').length > 0;
+          if (written !== inKey || own) changed.set(slot, written);
+          if (grace || own || touched || !steps.has(step) || written !== alter) continue;
+          const accidental = document.createElementNS(node.namespaceURI, 'accidental');
+          accidental.textContent = name;
+          node.insertBefore(accidental, [...node.children].find((child) => AFTER_ACCIDENTAL.has(child.localName)) ?? null);
+          const midi = 12 * (octave + 1) + STEP_PC[step] + written;
+          reminded.add(remindedKey(measureIndex, staffBase + staff, onset / divisions, midi));
+        }
+      }
+    });
+    staffBase += staves;
   }
-  return added ? new XMLSerializer().serializeToString(document) : musicXml;
+  return { musicXml: reminded.size ? new XMLSerializer().serializeToString(document) : musicXml, reminded };
 }

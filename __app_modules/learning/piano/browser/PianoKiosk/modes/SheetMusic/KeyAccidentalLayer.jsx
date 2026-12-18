@@ -7,7 +7,7 @@
 //
 // Size and room come from the engraving, as for a printed accidental (owner's ruling, 2026-12-18: exactly the printed
 // size, always; never shrunk, never left out). While the reminder is on, the drill writes each altered note with its
-// accidental (scorePassageXml `withKeyAccidentals`), so the engraver makes room before the note and draws the glyph
+// accidental (scorePassageXml `keyReminderSpelling`), so the engraver makes room before the note and draws the glyph
 // at its own size. That engraved glyph is the SLOT: it is hidden (`piano-key-accidental-slot`, opacity 0) and the
 // reminder is drawn on this layer with the slot's own outline, in the slot's place. A note with no slot (nothing the
 // engraver drew) takes the key signature's own glyph, moved beside its head: still the printed size.
@@ -61,14 +61,16 @@ function userBox(svg, box) {
  * @param {Array<{midi:number, el?:Element, staff?:number}>} p.notes the layout's notes
  * @param {number} p.keyFifths
  * @param {number} [p.spacing] the staff's line spacing in the SVG's units (for a note with no slot)
+ * @param {(note) => boolean} [p.isReminded] whether a note was spelled for the reminder (default: every note the key
+ *   alters). A note with an accidental of its own (written, or needed in its bar) is not, and keeps it as engraved.
  * @returns {Array<{key:string, d:string, transform:string|null, slot:Element|null}>}
  */
-export function reminderGlyphs({ svg, notes = [], keyFifths = 0, spacing = 10 }) {
+export function reminderGlyphs({ svg, notes = [], keyFifths = 0, spacing = 10, isReminded = (note) => isKeyAltered(note.midi, keyFifths) }) {
   if (!svg || !keyFifths) return [];
   const glyphs = [];
   const byEl = new Map();
   for (const note of notes) {
-    if (!note?.el || !isKeyAltered(note.midi, keyFifths)) continue;
+    if (!note?.el || !isKeyAltered(note.midi, keyFifths) || !isReminded(note)) continue;
     byEl.set(note.el, [...(byEl.get(note.el) ?? []), note]);
   }
   const keyGlyph = svg.querySelector?.('.vf-keysignature path') ?? null;

@@ -61,6 +61,15 @@ describe('reminderGlyphs: the engraved accidental is the reminder\'s size and pl
     expect(glyphs.map((g) => g.d)).toEqual(['M SHARP']);
   });
 
+  it('a note the passage did not spell for the reminder keeps its printed accidental: no glyph, nothing hidden', () => {
+    const svg = engraving();
+    const el = engravedNote(svg, { heads: [{ left: 100, right: 113, top: 110, bottom: 120 }],
+      accidentals: [{ box: { left: 84, right: 98, top: 92, bottom: 138 }, d: 'M PRINTED' }] });
+    expect(reminderGlyphs({ svg, notes: [{ midi: 66, el, reminded: false }], keyFifths: 1, isReminded: (n) => n.reminded })).toEqual([]);
+    expect(reminderGlyphs({ svg, notes: [{ midi: 66, el, reminded: true }], keyFifths: 1, isReminded: (n) => n.reminded })
+      .map((g) => g.d)).toEqual(['M PRINTED']);
+  });
+
   it('with no slot, the key signature\'s own glyph (the printed size), moved to just left of the head and level with it', () => {
     const svg = engraving();
     const el = engravedNote(svg, { heads: [{ left: 200, right: 213, top: 130, bottom: 140 }] });

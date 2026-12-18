@@ -742,6 +742,14 @@ describe('ScorePassage key reminder (room for it in the engraving)', () => {
     expect(accidentals()).toEqual(['sharp']);
   });
 
+  it('a written accidental is the score\'s: the engraver is given it as written, and nothing more', async () => {
+    const written = inG.replace('<step>F</step><alter>1</alter><octave>4</octave></pitch>', '<step>F</step><alter>1</alter><octave>4</octave></pitch><accidental>sharp</accidental>');
+    renderPassage({ musicXml: written, keyReminder: { keyFifths: 1 } });
+    await waitFor(() => expect(h.engravedXml).toBeTruthy());
+    expect(accidentals()).toEqual(['sharp']);
+    expect(h.engravedXml.match(/<accidental>/g)).toHaveLength(1);
+  });
+
   it('with it off (a check take), the document is engraved as written', async () => {
     renderPassage({ musicXml: inG, keyReminder: null });
     await waitFor(() => expect(h.engravedXml).toBeTruthy());
