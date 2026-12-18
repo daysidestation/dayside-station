@@ -465,6 +465,41 @@ function observeConcurrentHeld(attempt, input, held, index, current, baseline) {
  * target and held tentatively, to be handed back if the next press shows it was the run-up's first.
  */
 export function observeAssessment(attempt, midiOrHeldEvent) {
+  const observed = observeWithPrelude(attempt, midiOrHeldEvent);
+  const velocity = Number(midiOrHeldEvent?.velocity);
+  const time = Number(midiOrHeldEvent?.time);
+  if (attempt.status !== 'running' || !(velocity > 0) || !Number.isFinite(time) || !observed?.attempt) return observed;
+  const touches = [...(observed.attempt.touches ?? []), { t: time, v: velocity }].slice(-TOUCH_LIMIT);
+  return { ...observed, attempt: { ...observed.attempt, touches } };
+}
+
+/** The most key presses one attempt keeps for its touch summary. */
+export const TOUCH_LIMIT = 1024;
+/** Presses closer than this to the one before are "at the same time" (a chord, or mashing). */
+const SIMULTANEOUS_MS = 40;
+const round2 = (value) => Math.round(value * 100) / 100;
+const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/**
+ * How the keys were pressed, for the Learn coach's mood judge: how many presses, the median gap between them, the share
+ * of presses that came within SIMULTANEOUS_MS of the one before, and the mean velocity of the first and the last half.
+ * Null with no presses.
+ */
+export function touchSummary(touches) {
+  const list = (Array.isArray(touches) ? touches : []).filter((touch) => Number.isFinite(touch?.t) && Number.isFinite(touch?.v));
+  if (!list.length) return null;
+  const gaps = list.slice(1).map((touch, index) => Math.max(0, touch.t - list[index].t));
+  const half = Math.max(1, Math.floor(list.length / 2));
+  return {
+    presses: list.length,
+    medianGapMs: gaps.length ? Math.round(median(gaps)) : null,
+    simultaneousShare: gaps.length ? round2(gaps.filter((gap) => gap < SIMULTANEOUS_MS).length / gaps.length) : null,
+    velocityStart: Math.round(mean(list.slice(0, half).map((touch) => touch.v))),
+    velocityEnd: Math.round(mean(list.slice(-half).map((touch) => touch.v))),
+  };
+}
+
+function observeWithPrelude(attempt, midiOrHeldEvent) {
   if (!attempt.preludeOpen || attempt.status !== 'running' || attempt.matcher !== 'cursor'
     || (typeof midiOrHeldEvent === 'object' && midiOrHeldEvent?.held)) return observeCore(attempt, midiOrHeldEvent);
   const input = eventTime(attempt, midiOrHeldEvent);
@@ -838,6 +873,7 @@ export function finalizeAssessmentAttempt(attempt, { status = 'completed' } = {}
     status: 'completed', score, criteria, parts: partResults, spans,
     notes: noteLog(attempt),
     ...(Object.values(attempt.revealed || {}).some(Boolean) ? { assisted: true } : {}),
+    ...(attempt.touches?.length ? { touch: touchSummary(attempt.touches) } : {}),
     diagnostics: { expected_notes: allNotes.length, matched_notes: allNotes.filter((note) => attempt.hits[note.id]).length, wrong_notes: attempt.wrong.length, missed_notes: allNotes.filter((note) => !attempt.hits[note.id]).length, ...(Number.isFinite(responseMedian) ? { response_median_ms: responseMedian } : {}), ...(isFractionPolicy(attempt.policy) ? offbeatDiagnostics(attempt, allNotes) : {}) },
     ...(Number.isFinite(targetBpm) ? { gates: { pace: { passed: pacePassed, actual: actualBpm, target: targetBpm } } } : {}),
     rubric: { id: attempt.requirement?.rubric?.id || 'piano-assessment-v2', version: String(attempt.requirement?.rubric?.version || '2'), weights: rubricWeights, part_weights: weights },
