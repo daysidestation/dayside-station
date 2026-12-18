@@ -358,9 +358,9 @@ describe('run record', () => {
     const record = build();
     expect(record.schema).toBe(RUN_SCHEMA);
     expect(record.run).toMatchObject({ id: 'rb-1', streak: 4, end_reason: 'fumble', equipment_id: 'punching_ball', fitness_session_id: 's1' });
-    expect(record.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq', 'link_grace_ms']);
+    expect(record.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq', 'link_grace_ms', 'link_down_ms']);
     expect(record.run.punches.rows).toHaveLength(3);
-    expect(record.run.punches.rows[1]).toEqual([T0 + 900, 900, 352, 9, 1, 2, 0]);
+    expect(record.run.punches.rows[1]).toEqual([T0 + 900, 900, 352, 9, 1, 2, 0, null]);
     expect(record.run.stats).toMatchObject({ peak_force: 603, inferred: 1, received: 3 });
     expect(record.run.hr.rows).toEqual([[T0, 100]]);
     expect(record.rider).toEqual({ user_id: 'player-a', selected_by: 'picker' });
@@ -453,7 +453,8 @@ describe('a dropped link does not break a rally', () => {
       expect(round).toMatchObject({ hits: 22, bestStreak: 22, streaks: 1 });
       expect(events.filter((e) => e.type === 'ended')).toHaveLength(1);
       const late = round.best.punches[19];
-      expect(late).toMatchObject({ counter: 107, gapMs: 2249, linkGraceMs: 1098 });
+      // The drop came 1.04 s after the 19th hit: inside the window.
+      expect(late).toMatchObject({ counter: 107, gapMs: 2249, linkGraceMs: 1098, linkDownMs: 1041 });
     }
   });
 
@@ -470,6 +471,23 @@ describe('a dropped link does not break a rally', () => {
     expect(applyPunch(state, P(3000, { afterReconnect: true }), cfg).events.map((e) => e.type)).toEqual(['extended']);
     expect(applyPunch(state, P(3500, { afterReconnect: true }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
     expect(applyPunch(state, P(3500, { afterReconnect: true, linkDownAt: T0 + 100, linkUpAt: T0 + 1100 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+  });
+
+  it('a streak already broken before the drop stays broken: the heard silence before the drop must fit the window', () => {
+    // Hits at 0, 0.5 and 1.0 s; 3.5 s of heard silence; the link drops at
+    // 4.5 s and is back at 6.5 s; a frame at 7.0 s with one lost hit.
+    let state = idleState();
+    for (const ms of [0, 500, 1000]) state = applyPunch(state, P(ms), cfg).state;
+    state = applyLink(state, { event: 'disconnected', at: T0 + 4500 }, cfg).state;
+    state = applyLink(state, { event: 'connected', at: T0 + 6500 }, cfg).state;
+    expect(applyPunch(state, P(7000, { afterReconnect: true, unseen: 1 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+    expect(applyPunch(state, P(7000, { afterReconnect: true, unseen: 1, linkDownAt: T0 + 4500, linkUpAt: T0 + 6500 }), cfg).events.map((e) => e.type)).toEqual(['ended', 'started']);
+    // The same outage starting within the window is bridged.
+    let near = idleState();
+    for (const ms of [0, 500, 1000]) near = applyPunch(near, P(ms), cfg).state;
+    const out = applyPunch(near, P(4000, { afterReconnect: true, linkDownAt: T0 + 2500, linkUpAt: T0 + 3500 }), cfg);
+    expect(out.events.map((e) => e.type)).toEqual(['extended']);
+    expect(out.state.run.punches[3]).toMatchObject({ gapMs: 3000, linkGraceMs: 1000, linkDownMs: 1500 });
   });
 
   it('a long outage is forgiven at most LINK_GRACE_MAX_MS', () => {
@@ -516,15 +534,27 @@ describe('a dropped link does not break a rally', () => {
     expect(validateRunRecord(withRows((rows) => { rows[19][gapAt] = 5100; rows[19][graceAt] = 3100; }))).toBe(false);
     expect(validateRunRecord(withRows((rows) => { rows[19][gapAt] = 1500; rows[19][graceAt] = 1600; }))).toBe(false);
     expect(validateRunRecord(withRows((rows) => { rows[19][graceAt] = -5; }))).toBe(false);
+    // Grace needs the drop's offset from the previous hit, within the window and leaving room in the gap.
+    const downAt = record.run.punches.fields.indexOf('link_down_ms');
+    expect(record.run.punches.rows[19][downAt]).toBe(1041);
+    expect(validateRunRecord(withRows((rows) => { rows[19][downAt] = null; }))).toBe(false);
+    expect(validateRunRecord(withRows((rows) => { rows[19][downAt] = cfg.streak_window_ms + 1; }))).toBe(false);
+    expect(validateRunRecord(withRows((rows) => { rows[19][downAt] = 1200; }))).toBe(false); // 1200 + 1098 > 2249
+    const without = record.run.punches.fields.map((f, i) => (f === 'link_down_ms' ? -1 : i)).filter((i) => i >= 0);
+    expect(validateRunRecord({ ...record, run: { ...record.run, punches: { fields: without.map((i) => record.run.punches.fields[i]), rows: record.run.punches.rows.map((row) => without.map((i) => row[i])) } } })).toBe(false);
   });
 
-  it('a record saved before the grace column still validates', () => {
+  it('a record saved before the link columns (6 or 7 of them) still validates', () => {
     const { state } = play([{ force: 524 }, { gap: 900, force: 352, unseen: 1 }, { gap: 300, force: 603 }]);
     const record = buildRunRecord({ id: 'rb-old', run: { ...state.run, endedAt: state.run.lastAt + 1000, endReason: 'fumble' }, riderId: 'player-a', config });
-    const keep = record.run.punches.fields.map((f, i) => (f === 'link_grace_ms' ? -1 : i)).filter((i) => i >= 0);
-    const old = { ...record, run: { ...record.run, punches: { fields: keep.map((i) => record.run.punches.fields[i]), rows: record.run.punches.rows.map((row) => keep.map((i) => row[i])) } } };
-    expect(old.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
-    expect(validateRunRecord(old)).toBe(true);
+    const drop = (names) => {
+      const keep = record.run.punches.fields.map((f, i) => (names.includes(f) ? -1 : i)).filter((i) => i >= 0);
+      return { ...record, run: { ...record.run, punches: { fields: keep.map((i) => record.run.punches.fields[i]), rows: record.run.punches.rows.map((row) => keep.map((i) => row[i])) } } };
+    };
+    const six = drop(['link_grace_ms', 'link_down_ms']);
+    expect(six.run.punches.fields).toEqual(['at', 'gap_ms', 'force', 'counter', 'missed', 'seq']);
+    expect(validateRunRecord(six)).toBe(true);
+    expect(validateRunRecord(drop(['link_down_ms']))).toBe(true);
   });
 
   it('a rehearsal counts the rally as live does, whichever way the drop time arrives, and never more kindly', () => {

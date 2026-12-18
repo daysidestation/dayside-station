@@ -206,7 +206,7 @@ export class PunchingBallDecoder {
           this.stats.disconnects += 1;
           this.reconnectedSinceLastPunch = true;
           this.disconnectedAt = at;
-        this.reconnectedAt = null;
+          this.reconnectedAt = null;
           return { event: 'disconnected', at, reason: message.message || 'error' };
         }
         return null;

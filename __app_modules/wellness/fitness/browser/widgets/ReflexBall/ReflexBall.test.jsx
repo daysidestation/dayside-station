@@ -523,12 +523,15 @@ describe('Reflex Ball', () => {
   // 2026-12-18 18:38: a rally of 22 counted as 19 and 3. The link dropped
   // after the 19th hit and the 20th hit's frame came 2.25 s after the 19th,
   // held back while the link came back up.
-  it('a link drop mid-rally then the late frame is one rally, and it saves', async () => {
+  it.each([
+    ['an older bridge: link events only', { linkFrames: true, stampDrop: false }],
+    ['a newer bridge: the outage stamped on the punch, no link events', { linkFrames: false, stampDrop: true }],
+  ])('a link drop mid-rally then the late frame is one rally, and it saves (%s)', async (_name, opts) => {
     h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000 } } } });
     render(<ReflexBall />);
     await tap('reflex-ball-person-player-a');
     await flush();
-    const frames = rallyFrames({ startAt: Date.now() + 100, equipmentId: 'punching_ball', bootId: 'boot-rally', stampDrop: false });
+    const frames = rallyFrames({ startAt: Date.now() + 100, equipmentId: 'punching_ball', bootId: 'boot-rally', ...opts });
     for (const frame of frames) {
       const at = Date.parse(frame.data.punch?.receivedAt ?? frame.data.at);
       await wait(at - Date.now());
