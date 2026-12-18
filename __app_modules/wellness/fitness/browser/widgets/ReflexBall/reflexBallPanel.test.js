@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reflexControls, reflexAction, reflexMenuKey } from './reflexBallPanel.js';
+import { householdPeople, reflexControls, reflexAction, reflexMenuKey } from './reflexBallPanel.js';
 
 const labels = (view) => reflexControls(view).map((k) => `${k.position}:${k.label}`);
 
@@ -27,5 +27,19 @@ describe('Reflex Ball keys', () => {
     expect(reflexMenuKey({ screen: 'ready', canExit: true }, 'back')).toBe(3);
     expect(reflexMenuKey({ screen: 'who', canExit: true }, 'back')).toBe(6);
     expect(reflexMenuKey({ screen: 'ready', canExit: true }, 'accept')).toBeNull();
+  });
+});
+
+describe('the first screen\'s faces', () => {
+  const everyone = ['parent-a', 'kid-a', 'kid-b', 'parent-b', 'cousin', 'friend'].map((id) => ({ id, name: id }));
+  const usersConfig = { primary: [{ id: 'parent-a' }, 'kid-a', { id: 'kid-b' }], admin: ['parent-a', 'parent-b'], family: ['cousin'], friends: ['friend'] };
+
+  it('the workout\'s people first, then the household (primary, then admin), each once; family and friends wait behind Someone else', () => {
+    expect(householdPeople(usersConfig, everyone, ['kid-b', 'cousin']).map((p) => p.id)).toEqual(['kid-b', 'cousin', 'parent-a', 'kid-a', 'parent-b']);
+  });
+
+  it('with no household groups, the workout\'s people; ids nobody knows are left out', () => {
+    expect(householdPeople({}, everyone, ['kid-a', 'ghost']).map((p) => p.id)).toEqual(['kid-a']);
+    expect(householdPeople(undefined, everyone, [])).toEqual([]);
   });
 });

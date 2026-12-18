@@ -59,8 +59,8 @@ function makeCtx(over = {}) {
 }
 
 const logged = (name, method = 'info') => h.log[method].mock.calls.filter(([event]) => event === name).map(([, data]) => data);
-const pressKey = (position) => act(async () => { fireEvent.click(document.querySelector(`.skyline-invaders__key[data-position="${position}"]`)); });
-const keyLabels = () => [...document.querySelectorAll('.skyline-invaders__keys .skyline-invaders__key')].map((k) => k.textContent);
+const pressKey = (position) => act(async () => { fireEvent.click(document.querySelector(`.reflex-ball__key[data-position="${position}"]`)); });
+const keyLabels = () => [...document.querySelectorAll('.reflex-ball__keys .reflex-ball__key')].map((k) => k.textContent);
 const screenOf = () => document.querySelector('[data-testid="reflex-ball"]')?.getAttribute('data-screen');
 const tap = (testId) => act(async () => { fireEvent.click(screen.getByTestId(testId)); });
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
@@ -115,9 +115,9 @@ describe('Reflex Ball', () => {
   it('starts on the picker: the workout\'s people, Guest and Someone else; a pick goes to Ready with the board', async () => {
     render(<ReflexBall onClose={() => {}} />);
     expect(screenOf()).toBe('who');
-    expect(screen.getByText('Who’s punching?')).toBeTruthy();
+    expect(screen.getByText('Who’s playing?')).toBeTruthy();
     expect(screen.getByTestId('reflex-ball-guest')).toBeTruthy();
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     expect(screenOf()).toBe('ready');
     expect(logged('fitness.reflex_ball.player.selected')[0]).toMatchObject({ playerId: 'player-a', by: 'picker', guest: false });
@@ -181,7 +181,7 @@ describe('Reflex Ball', () => {
 
   it('the first hit starts a round; hits and the streak count up; stopping ends it; the best streak is saved with every punch', async () => {
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     expect(screenOf()).toBe('playing');
@@ -217,7 +217,7 @@ describe('Reflex Ball', () => {
   it('a broken streak flashes "Missed!" and play goes on; the round keeps every hit and saves its best streak', async () => {
     h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, round_idle_ms: 3000, link_wait_ms: 1000 } } } });
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(500, 0);
     await punch(500, 400);
@@ -252,7 +252,7 @@ describe('Reflex Ball', () => {
       return json({}, 404);
     });
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     for (let i = 0; i < 5; i += 1) await punch(500, i ? 300 : 0);
     await wait(1300);
@@ -265,7 +265,7 @@ describe('Reflex Ball', () => {
 
   it('a punch after the round-over guard starts the next round straight away', async () => {
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await wait(1300);
@@ -303,7 +303,7 @@ describe('Reflex Ball', () => {
   it('the school-day gate: a player whose school day is not done sees the lock; punches do nothing; a grown-up unlocks', async () => {
     h.access = { status: 'ready', state: 'incomplete', unlocked: false };
     render(<ReflexBall onClose={() => {}} />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     expect(h.accessCalls.at(-1)).toEqual(['player-a', expect.objectContaining({ capabilityId: 'fitness.reflex-ball', logScope: 'reflex_ball' })]);
     expect(screenOf()).toBe('locked');
@@ -322,7 +322,7 @@ describe('Reflex Ball', () => {
     // A different player asks again.
     await pressKey(3);
     await tap('reflex-ball-someone-else');
-    await tap('invaders-person-player-b');
+    await tap('reflex-ball-person-player-b');
     await flush();
     expect(screenOf()).toBe('locked');
   });
@@ -335,7 +335,7 @@ describe('Reflex Ball', () => {
     expect(clientId).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]+$/);
     await wait(45_000);
     expect(windows.filter((w) => w.open)).toHaveLength(2);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await flush();
@@ -347,7 +347,7 @@ describe('Reflex Ball', () => {
 
   it('a one-minute tally of runs goes to the log, and a save is acknowledged as run.save_acked', async () => {
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await punch(500, 300);
@@ -361,7 +361,7 @@ describe('Reflex Ball', () => {
 
   it('a ball whose frame counter starts over under the same boot is heard again', async () => {
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await punch(500, 300);
@@ -372,9 +372,9 @@ describe('Reflex Ball', () => {
 
   it('the run-over card keeps the board beside it, has no Again key, and says a punch goes again', async () => {
     render(<ReflexBall onClose={() => {}} />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
-    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('Ball asleep: punch to wake it.');
+    expect(screen.getByTestId('reflex-ball-link').textContent).toBe('The ball is asleep: a punch wakes it.');
     await punch(524, 0);
     await wait(1300);
     await flush();
@@ -389,7 +389,7 @@ describe('Reflex Ball', () => {
   it('the ball dropping its link mid-round ends nothing: the round waits longer, and the lost hits count on reconnect', async () => {
     h.ctx = makeCtx({ fitnessConfiguration: { fitness: { reflex_ball: { summary_ms: 4000, streak_window_ms: 1000, round_idle_ms: 1000, link_wait_ms: 3000 } } } });
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await punch(500, 300);
@@ -405,7 +405,7 @@ describe('Reflex Ball', () => {
 
   it('a counter skip of 1 counts the missed punch when the time fits', async () => {
     render(<ReflexBall />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await punch(500, 900, { unseen: 1 });
@@ -415,7 +415,7 @@ describe('Reflex Ball', () => {
   it('exit mid-run saves the run as stopped and closes', async () => {
     const onClose = vi.fn();
     render(<ReflexBall onClose={onClose} />);
-    await tap('invaders-person-player-a');
+    await tap('reflex-ball-person-player-a');
     await flush();
     await punch(524, 0);
     await tap('reflex-ball-exit');

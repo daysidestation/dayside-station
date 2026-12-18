@@ -25,7 +25,12 @@ Code: the round/streak engine, anti-cheat and record codec in `__app_modules/wel
 
 ## Screen
 
-The play screen shows the player, two large live numbers side by side (**hits** and the **streak**, "in a row"; "Missed!" in red when it breaks), the round's best streak, a **Last punch** force bar, and the board: the player's best and today's best, and today's top runs for everyone (the player's own rows in gold). Run over keeps the play screen's grid: the result, save state and tally on the left, the board on the right. Keys (a compact row, no hints): Change player, Exit; End run and Exit during a run; Retry save (only after a failed save), Change player and Exit on the run-over card; Admin unlock, Change player and Exit when locked. There is no Again key: a punch starts the next run. Keyboard and gamepad navigate the menus only.
+A carnival midway at night (its own look since 2026-12-18; it no longer borrows the Skyline games' 8-bit kit): tent stripes, a marquee of gold bulbs around the stage, numbers painted like sideshow signs, Roboto Condensed only. Styles in `ReflexBall.scss`, one size unit `--u` (1% of a 16:9 height; the garage kiosk is 1376x774).
+
+- **Who's playing?** The household's faces, large, in bulb rings: the workout's people first, then the `primary` and `admin` user groups (`householdPeople` in `reflexBallPanel.js`). **Play as a guest** and **Someone else** (everyone, smaller faces) are quiet text links under them, with the fingerprint line.
+- **Play.** Left, the **high striker**: each punch sends a puck up a tower towards a bell; at 900 of a fixed 1000 (the ball's raw force) the bell lights and swings. Middle, two signs: **hits** (teal) and the streak, **in a row** (red, ringed in bulbs; black with a red "Missed!" for 0.9 s when it breaks), and the round's best streak. Right, the board: the player's best and today's best, and today's top streaks (the player's rows in gold).
+- **Round over** keeps the grid: "Round over" or "New best!", a line ("108 hits in 111 s, 14 streaks."), hits, best streak, best ever and hardest punch, the save state beside the player's name, and a bar back to Ready.
+- **Keys** are pills in the top bar: Change player and Exit (red); Admin unlock (gold) when locked; Retry save after a failed save; **End round** and Exit during a round. There is no Again key: a punch starts the next round. Keyboard and gamepad navigate the menus only.
 
 ## Configuration
 

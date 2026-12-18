@@ -1,117 +1,393 @@
-@use "../SkylineGlider/skyline-kit" as *;
-// Reflex Ball, in Skyline Invaders' look (its root class carries the 8-bit
-// face, the night sky and every menu, key and person tile). Only the play
-// screen is new: the count, two bars and the board, all solid panels laid out
-// to fit the screen, nothing see-through.
+// Reflex Ball: a carnival midway at night. Tent stripes behind, a marquee of
+// gold bulbs around the stage, numbers painted like sideshow signs, and the
+// high striker (a puck that climbs to a bell) for each punch's force: the one
+// loud thing on the screen. Roboto Condensed only, heavy and italic.
+//
+// Sized for the garage kiosk (1376x774, read from across the room): one unit
+// `--u` is 1% of the height on a 16:9 screen, and shrinks with the width on a
+// narrower one.
 
-// The play screen: the count on the left, the board on the right.
+.reflex-ball {
+  --u: min(1vh, 0.5625vw);
+  --rb-sky: #241042;
+  --rb-sky-stripe: #2d1552;
+  --rb-ink: #12081f;
+  --rb-red: #e3313b;
+  --rb-red-deep: #8f1726;
+  --rb-gold: #ffc424;
+  --rb-cream: #fff2d2;
+  --rb-teal: #1fb8a2;
+  --rb-teal-deep: #0d6b5f;
+  --rb-touch: 48px;
+
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  color: var(--rb-cream);
+  font-family: 'Roboto Condensed', sans-serif;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 0%, rgb(255 196 36 / 0.16), transparent 70%),
+    repeating-linear-gradient(90deg, var(--rb-sky) 0 calc(9 * var(--u)), var(--rb-sky-stripe) calc(9 * var(--u)) calc(18 * var(--u)));
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, p, dl, dd, ol { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--rb-gold); outline-offset: 4px; }
+}
+
+// The stage: a marquee of bulbs (a dotted gold border reads as a row of lamps).
+.reflex-ball__stage {
+  position: absolute;
+  inset: calc(1.6 * var(--u));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border: calc(1.1 * var(--u)) dotted var(--rb-gold);
+  border-radius: calc(2.4 * var(--u));
+  box-shadow: 0 0 calc(2.4 * var(--u)) rgb(255 196 36 / 0.35), inset 0 0 calc(2.4 * var(--u)) rgb(255 196 36 / 0.18);
+  padding: calc(1.6 * var(--u)) calc(3.2 * var(--u)) calc(2.4 * var(--u));
+}
+
+.reflex-ball__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--u));
+  min-height: var(--rb-touch);
+}
+.reflex-ball__marquee {
+  font-size: calc(3.6 * var(--u));
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  color: var(--rb-gold);
+  text-shadow: calc(0.3 * var(--u)) calc(0.3 * var(--u)) 0 var(--rb-red-deep);
+}
+.reflex-ball__keys { display: flex; gap: calc(1.2 * var(--u)); }
+.reflex-ball__key {
+  min-height: var(--rb-touch);
+  padding: 0 calc(2.6 * var(--u));
+  border: 2px solid rgb(255 242 210 / 0.7);
+  border-radius: 999px;
+  background: rgb(18 8 31 / 0.55);
+  font-size: calc(2.6 * var(--u));
+  font-weight: 700;
+  &[data-position='1'] { border-color: var(--rb-gold); background: var(--rb-gold); color: var(--rb-ink); font-weight: 900; }
+  &[data-tone='exit'] { border-color: var(--rb-red); background: var(--rb-red); }
+  &:active { transform: scale(0.96); }
+  &:disabled { opacity: 0.4; cursor: default; }
+}
+
+.reflex-ball__body { min-height: 0; }
+
+// Painted-sign type: cream, heavy italic, a hard two-step shadow.
+.reflex-ball__title {
+  font-size: calc(8.4 * var(--u));
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  text-shadow: calc(0.5 * var(--u)) calc(0.5 * var(--u)) 0 var(--rb-red-deep), calc(1 * var(--u)) calc(1 * var(--u)) 0 var(--rb-ink);
+  &--small { font-size: calc(6 * var(--u)); }
+}
+
+// ── Who's playing ──────────────────────────────────────────────────────────
+.reflex-ball__who {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, auto) auto auto;
+  align-content: center;
+  justify-items: center;
+  gap: calc(4 * var(--u));
+  .reflex-ball__others { margin-top: calc(-2.4 * var(--u)); }
+  text-align: center;
+}
+.reflex-ball__faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: calc(3 * var(--u)) calc(3.2 * var(--u));
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.reflex-ball__face {
+  --ring: calc(23 * var(--u));
+  display: grid;
+  justify-items: center;
+  gap: calc(1.2 * var(--u));
+  padding: 0;
+  border: 0;
+  background: none;
+  &[data-size='small'] { --ring: calc(12.5 * var(--u)); strong { font-size: calc(2.4 * var(--u)); } }
+  strong { font-size: calc(4 * var(--u)); font-weight: 900; line-height: 1; }
+  &:active .reflex-ball__face-ring { transform: scale(0.95); }
+  &:focus-visible { outline: none; .reflex-ball__face-ring { border-style: solid; } }
+}
+.reflex-ball__face-ring {
+  display: block;
+  width: var(--ring);
+  height: var(--ring);
+  padding: calc(0.8 * var(--u));
+  border: calc(1 * var(--u)) dotted var(--rb-gold);
+  border-radius: 50%;
+  background: var(--rb-red);
+  box-shadow: 0 0 calc(2 * var(--u)) rgb(255 196 36 / 0.3);
+  transition: transform 120ms ease-out;
+  img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+}
+.reflex-ball__hint-row { display: grid; gap: calc(0.6 * var(--u)); justify-items: center; }
+.reflex-ball__hint { font-size: calc(2.6 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.8); }
+.reflex-ball__scan-note { font-size: calc(2.6 * var(--u)); font-weight: 900; color: var(--rb-gold); }
+// Guest and anyone else: quiet links, still a full touch target.
+.reflex-ball__others { display: flex; gap: calc(4 * var(--u)); }
+.reflex-ball__link {
+  min-height: var(--rb-touch);
+  padding: 0 calc(1.2 * var(--u));
+  border: 0;
+  background: none;
+  font-size: calc(2.6 * var(--u));
+  font-weight: 700;
+  color: rgb(255 242 210 / 0.6);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  &:active { color: var(--rb-cream); }
+}
+.reflex-ball__roster { grid-template-rows: auto minmax(0, 1fr) auto; }
+
+// ── Play: striker | signs | board ───────────────────────────────────────────
 .reflex-ball__play {
-  display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: calc(4 * var(--sg-px));
-  // A size container filling the menu's content cell, so the count scales to
-  // the room it actually has (less on Ready, where the keys row sits below).
-  block-size: 100%; min-block-size: 0; container-type: size;
+  height: 100%;
+  display: grid;
+  grid-template-columns: calc(11 * var(--u)) minmax(0, 1fr) calc(36 * var(--u));
+  gap: calc(4 * var(--u));
+  padding-top: calc(1.6 * var(--u));
 }
-.reflex-ball__main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; align-content: start; gap: sgvw(.8); min-width: 0; min-block-size: 0; }
-// The count and its label are one block, centred in the room the panel has.
-.reflex-ball__count-block { display: grid; align-content: center; justify-items: center; min-block-size: 0; }
-// Playing: hits (the ball's count) and the streak side by side.
-.reflex-ball__counts {
-  display: grid; grid-template-columns: 1fr 1fr; gap: sgvw(2); min-block-size: 0;
-  .reflex-ball__count { font-size: min(#{sgvw(17)}, 45cqh); &[data-digits="3"], &[data-digits="4"] { font-size: min(#{sgvw(12)}, 45cqh); } }
-  .reflex-ball__count-block[data-missed] {
-    .reflex-ball__count { color: var(--sg-red); }
-    p.reflex-ball__count-label { color: var(--sg-red); }
-  }
+.reflex-ball__main {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+  gap: calc(1.6 * var(--u));
+  text-align: center;
 }
-.reflex-ball .skyline-menus p.reflex-ball__round-best { margin: 0; text-align: center; font-size: var(--sg-text-m); font-weight: 900; color: var(--sg-paper); }
 .reflex-ball__player {
-  display: flex; align-items: center; gap: sgvw(1);
-  img { width: sgvw(4.4); height: sgvw(4.4); object-fit: cover; box-shadow: sg-ring(var(--sg-ink)); }
-  .skyline-menus__kicker { margin: 0; font-size: var(--sg-text-l); }
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: calc(1.4 * var(--u));
+  strong { font-size: calc(3.6 * var(--u)); font-weight: 900; }
 }
-.reflex-ball__player-icon { --sg-icon-px: calc(1.2 * var(--sg-px)); display: grid; place-items: center; }
-.reflex-ball__tag {
-  margin-left: auto; padding: sgvw(.4) sgvw(1); font-size: var(--sg-text-m); font-weight: 900;
-  color: var(--sg-ink); background: var(--sg-gold); box-shadow: sg-ring(var(--sg-ink));
+.reflex-ball__player-face {
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  padding: calc(0.4 * var(--u));
+  border: calc(0.6 * var(--u)) dotted var(--rb-gold);
+  border-radius: 50%;
+  img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 }
-// The count: as large as the panel allows, read from across the room.
-.reflex-ball__count {
-  color: var(--sg-mute);
-  font-size: min(#{sgvw(26)}, 45cqh); line-height: 1; font-variant-numeric: tabular-nums;
-  &[data-digits="3"], &[data-digits="4"] { font-size: min(#{sgvw(17)}, 45cqh); }
-  text-shadow: calc(2 * var(--sg-px)) calc(2 * var(--sg-px)) 0 var(--sg-ink);
-  &[data-live] { color: var(--sg-gold); }
+.reflex-ball__tag, .reflex-ball__save {
+  padding: calc(0.5 * var(--u)) calc(1.6 * var(--u));
+  border-radius: 999px;
+  font-size: calc(2.4 * var(--u));
+  font-weight: 900;
+  color: var(--rb-ink);
+  background: var(--rb-gold);
 }
-.reflex-ball .skyline-menus p.reflex-ball__count-label { margin: sgvw(.6) 0 0; max-width: none; font-size: var(--sg-text-l); font-weight: 900; color: var(--sg-paper); white-space: nowrap; }
+.reflex-ball__save {
+  color: var(--rb-cream);
+  background: rgb(255 242 210 / 0.15);
+  &[data-tone='good'] { color: var(--rb-ink); background: var(--rb-teal); }
+  &[data-tone='bad'] { background: var(--rb-red); }
+}
 
-.reflex-ball__bar { display: grid; gap: var(--sg-px); }
-.reflex-ball__bar-head {
-  display: flex; justify-content: space-between; align-items: baseline; font-size: var(--sg-text-m); font-weight: 900;
-  strong { color: var(--sg-gold); }
+// The two signs: hits on a teal board, the streak on a red one ringed in bulbs.
+.reflex-ball__signs {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(3 * var(--u));
 }
-.reflex-ball__bar-track {
-  height: max(28px, #{sgvw(2)}); background: var(--sg-ink); box-shadow: sg-ring(var(--sg-ink));
-  span { display: block; height: 100%; background: var(--si-pass); }
-}
-.reflex-ball__bar[data-tone="late"] .reflex-ball__bar-track span { background: var(--sg-red); }
-.reflex-ball__bar[data-tone="force"] .reflex-ball__bar-track span { background: var(--sg-b3); }
-.reflex-ball .skyline-menus p.reflex-ball__ball { margin: 0; color: var(--sg-locked); font-size: var(--sg-text-s); font-weight: 700; }
-
-// The board: the player's best, then today's top runs.
-.reflex-ball__board { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(4 * var(--sg-px)); min-width: 0; min-block-size: 0; }
-.reflex-ball__best { display: grid; justify-items: start; gap: sgvw(.4); }
-.reflex-ball__best-count { color: var(--sg-gold); font-size: var(--sg-text-xxl); line-height: 1; text-shadow: var(--sg-px) var(--sg-px) 0 var(--sg-ink); }
-.reflex-ball .skyline-menus p.reflex-ball__best-note { margin: 0; font-size: var(--sg-text-s); font-weight: 700; }
-.reflex-ball__today {
-  min-block-size: 0; overflow: hidden;
-  ol { display: grid; gap: var(--sg-px); margin: sgvw(.6) 0 0; padding: 0; list-style: none; }
-  li {
-    display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: center; gap: sgvw(.8);
-    padding: sgvw(.5) sgvw(.8); background: var(--sg-night-lift); font-size: var(--sg-text-s); font-weight: 900;
-    strong { color: var(--sg-gold); font-size: var(--sg-text-m); }
-    &[data-me] { color: var(--sg-ink); background: var(--sg-gold); strong { color: var(--sg-ink); } }
+.reflex-ball__sign {
+  min-height: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(1 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: var(--rb-teal-deep);
+  box-shadow: inset 0 0 0 calc(0.8 * var(--u)) var(--rb-teal), calc(1 * var(--u)) calc(1 * var(--u)) 0 var(--rb-ink);
+  &[data-sign='streak'] {
+    background: var(--rb-red);
+    box-shadow: inset 0 0 0 calc(0.8 * var(--u)) var(--rb-red-deep), calc(1 * var(--u)) calc(1 * var(--u)) 0 var(--rb-ink);
+    outline: calc(1 * var(--u)) dotted var(--rb-gold);
+    outline-offset: calc(0.8 * var(--u));
+  }
+  &[data-missed] {
+    background: var(--rb-ink);
+    .reflex-ball__number, .reflex-ball__sign-label { color: var(--rb-red); }
   }
 }
-.reflex-ball__rank { color: var(--sg-locked); }
-li[data-me] .reflex-ball__rank { color: var(--sg-ink); }
+.reflex-ball__number {
+  font-size: calc(34 * var(--u));
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  text-shadow: calc(0.6 * var(--u)) calc(0.6 * var(--u)) 0 var(--rb-ink);
+  &[data-digits='3'], &[data-digits='4'] { font-size: calc(24 * var(--u)); }
+}
+.reflex-ball__sign-label { font-size: calc(4 * var(--u)); font-weight: 900; }
+.reflex-ball__round-best { font-size: calc(3 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.85); }
+.reflex-ball__ready { display: grid; gap: calc(2 * var(--u)); justify-items: center; }
+.reflex-ball__ball { font-size: calc(2.8 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.75); }
+
+// The high striker: a bell, a tower of ticks, a puck the punch sends up.
+.reflex-ball__striker {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: calc(1 * var(--u));
+}
+.reflex-ball__bell {
+  width: calc(8 * var(--u));
+  height: calc(6 * var(--u));
+  border-radius: calc(4 * var(--u)) calc(4 * var(--u)) calc(1 * var(--u)) calc(1 * var(--u));
+  border: calc(0.5 * var(--u)) solid rgb(255 196 36 / 0.55);
+  background: transparent;
+  [data-rang] > & {
+    border-color: var(--rb-gold);
+    background: var(--rb-gold);
+    box-shadow: 0 0 calc(4 * var(--u)) var(--rb-gold);
+    animation: reflex-ball-ring 420ms ease-out;
+  }
+}
+.reflex-ball__tower {
+  position: relative;
+  width: calc(4.4 * var(--u));
+  height: 100%;
+  border-radius: calc(1 * var(--u));
+  background:
+    repeating-linear-gradient(0deg, transparent 0 calc(4.6 * var(--u)), rgb(255 242 210 / 0.25) calc(4.6 * var(--u)) calc(5 * var(--u))),
+    linear-gradient(0deg, var(--rb-teal-deep), var(--rb-red-deep));
+  box-shadow: 0 0 0 calc(0.5 * var(--u)) var(--rb-cream), calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 calc(0.5 * var(--u)) var(--rb-ink);
+}
+.reflex-ball__puck {
+  position: absolute;
+  left: 50%;
+  width: calc(8 * var(--u));
+  height: calc(3 * var(--u));
+  border-radius: 999px;
+  background: var(--rb-gold);
+  box-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--rb-ink);
+  transform: translate(-50%, 50%);
+  transition: bottom 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.reflex-ball__striker-value {
+  display: grid;
+  justify-items: center;
+  strong { font-size: calc(4 * var(--u)); font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
+  span { font-size: calc(2 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.75); }
+}
+@keyframes reflex-ball-ring {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-12deg) scale(1.1); }
+  60% { transform: rotate(9deg); }
+}
+
+// The board: the player's best, then today's top streaks.
+.reflex-ball__board {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto;
+  align-content: start;
+  gap: calc(2 * var(--u));
+  p { font-size: calc(2.6 * var(--u)); font-weight: 900; }
+  small { font-size: calc(2.2 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.75); }
+}
+.reflex-ball__best, .reflex-ball__today {
+  padding: calc(2 * var(--u));
+  border-radius: calc(2 * var(--u));
+  background: rgb(18 8 31 / 0.6);
+}
+.reflex-ball__best {
+  display: grid;
+  strong { font-size: calc(11 * var(--u)); font-weight: 900; font-style: italic; line-height: 1; color: var(--rb-gold); text-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--rb-red-deep); }
+}
+.reflex-ball__today {
+  min-height: 0;
+  overflow: hidden;
+  ol { display: grid; gap: calc(0.8 * var(--u)); margin-top: calc(1.2 * var(--u)); padding: 0; list-style: none; }
+  li {
+    display: grid;
+    grid-template-columns: calc(4 * var(--u)) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: calc(1.2 * var(--u));
+    padding: calc(0.6 * var(--u)) calc(1.2 * var(--u));
+    border-radius: 999px;
+    font-size: calc(2.6 * var(--u));
+    font-weight: 700;
+    background: rgb(255 242 210 / 0.08);
+    strong { font-size: calc(3 * var(--u)); font-weight: 900; color: var(--rb-gold); }
+    &[data-me] { color: var(--rb-ink); background: var(--rb-gold); strong { color: var(--rb-ink); } }
+  }
+}
+.reflex-ball__rank { font-weight: 900; color: rgb(255 242 210 / 0.6); li[data-me] & { color: var(--rb-ink); } }
 .reflex-ball__who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-// The picker: Guest is its own tile colour; the fingerprint line under the tiles.
-.reflex-ball__guest { color: var(--sg-ink); background: var(--sg-b4); }
-.reflex-ball .skyline-menus p.reflex-ball__hint { margin: sgvw(0.4) 0 sgvw(1.2); color: var(--sg-gold); font-weight: 900; }
-.reflex-ball .skyline-menus p.reflex-ball__scan-note { margin: 0 0 sgvw(1); color: var(--sg-red, #ff6b6b); font-weight: 900; }
-
-// Run over: the Invaders tally, the reason it ended, and the bar back to Ready.
-.reflex-ball .skyline-menus p.reflex-ball__end-line { color: var(--sg-locked); font-weight: 700; }
-// Run over on the play grid: the result and the tally on the left, the board
-// on the right, nothing see-through and no empty half.
-.reflex-ball__over-main { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
-.reflex-ball .skyline-menus.reflex-ball__over-main p { max-width: none; }
-.reflex-ball__over-head .skyline-invaders__save { justify-self: start; width: auto; }
-// The tally fills the middle of the panel at a readable size.
-.reflex-ball__over .reflex-ball__summary {
+// ── Round over ──────────────────────────────────────────────────────────────
+.reflex-ball__over .reflex-ball__main { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.reflex-ball__over[data-new-best] .reflex-ball__title { color: var(--rb-gold); }
+.reflex-ball__over-head { display: grid; gap: calc(1.2 * var(--u)); justify-items: center; }
+.reflex-ball__end-line { font-size: calc(3 * var(--u)); font-weight: 700; }
+.reflex-ball__tally {
   align-self: center;
-  div { padding-block: sgvw(.5); }
-  dt { font-size: var(--sg-text-m); }
-  dd { font-size: var(--sg-text-xl); }
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: calc(2 * var(--u));
+  div { display: grid; gap: calc(0.6 * var(--u)); padding: calc(2.4 * var(--u)) calc(1.6 * var(--u)); border-radius: calc(2 * var(--u)); background: rgb(18 8 31 / 0.6); }
+  dt { font-size: calc(2.4 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.8); }
+  dd { font-size: calc(11 * var(--u)); font-weight: 900; font-style: italic; line-height: 1; font-variant-numeric: tabular-nums; }
+  [data-stat='streak'] dd { color: var(--rb-gold); }
 }
-.reflex-ball__over[data-new-best] h1 { color: var(--sg-gold); }
-.reflex-ball__over h1 { white-space: nowrap; }
-.reflex-ball__summary { margin-top: 0; max-width: none; }
-.reflex-ball__next { margin-top: sgvw(1.2); small { font-size: var(--sg-text-s); font-weight: 700; } }
+.reflex-ball__next {
+  width: 100%;
+  display: grid;
+  gap: calc(0.8 * var(--u));
+  justify-items: center;
+  small { font-size: calc(2.6 * var(--u)); font-weight: 700; }
+}
+.reflex-ball__next-track {
+  width: 60%;
+  height: calc(1.2 * var(--u));
+  border-radius: 999px;
+  background: rgb(255 242 210 / 0.15);
+  overflow: hidden;
+  span { display: block; height: 100%; background: var(--rb-gold); }
+}
 
-// Keys: these screens' decisions are a compact navigation row (Invaders'
-// method/roster/sound rule), never slabs. Hints stay off.
-.reflex-ball:is([data-screen='ready'], [data-screen='over'], [data-screen='locked'], [data-screen='roster']) .skyline-invaders__keys:not(.skyline-invaders__keys--extra) {
-  display: flex; flex-wrap: wrap; gap: calc(2 * var(--sg-px));
-  .skyline-invaders__key { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .8rem; min-height: 48px; padding: .3rem 1.4rem; grid-area: auto; }
-  strong { min-height: 0; }
-  .skyline-invaders__key-icon { height: 32px; }
-  .skyline-invaders__key-hint { display: none; }
+// ── Locked ──────────────────────────────────────────────────────────────────
+.reflex-ball__locked {
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(2 * var(--u));
+  text-align: center;
+  p { max-width: 30em; font-size: calc(3.4 * var(--u)); font-weight: 700; }
 }
-// The lock fills its panel: centred, big enough to read across the room.
-.reflex-ball .skyline-menus.reflex-ball__locked {
-  block-size: 100%; display: grid; align-content: center; justify-items: center; text-align: center; gap: sgvw(1.2);
-  h1 { font-size: var(--sg-text-xxl, var(--sg-text-xl)); }
-  p { max-width: 28em; font-size: var(--sg-text-l); }
+.reflex-ball__locked-who { color: var(--rb-gold); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reflex-ball__puck { transition: none; }
+  [data-rang] > .reflex-ball__bell { animation: none; }
+  .reflex-ball__face-ring { transition: none; }
 }
