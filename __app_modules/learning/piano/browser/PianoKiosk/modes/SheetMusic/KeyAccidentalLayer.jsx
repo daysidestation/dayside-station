@@ -1,7 +1,8 @@
 // KeyAccidentalLayer.jsx — a clearly visible, pulsing sharp or flat beside each notehead the key signature alters.
 //
 // A reminder, not engraving: after a learner has played the natural for the sharp (or flat) the key implies a few
-// times (shared/music/keyAccidentals.mjs), the score shows the accidental they keep leaving out. It is semi-opaque
+// times (shared/music/keyAccidentals.mjs), the score shows the accidental they keep leaving out, for a configured
+// cool-off (`sheetmusic.keyAccidentals.minutes`; LearnLab drops it at the minute mark by the clock). It is semi-opaque
 // and breathes in OPACITY only (one @keyframes on the <svg>, so every glyph pulses in phase); never a filter, never a
 // transform animation. Mounted by the drill, never on a Silver check (LearnLab decides).
 //

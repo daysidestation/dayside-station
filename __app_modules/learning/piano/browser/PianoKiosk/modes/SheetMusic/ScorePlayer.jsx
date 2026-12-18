@@ -85,7 +85,7 @@ import StuckPrompt from './StuckPrompt.jsx';
 import { nearestEvent } from './nearestEvent.js';
 import { measureAtPoint } from './measureAtPoint.js';
 import { titleFromScoreId } from './scoreTitle.js';
-import { resolveLearnerAssist } from './learnerAssist.js';
+import { keyReminderFor, resolveLearnerAssist } from './learnerAssist.js';
 import { findWorstAssessmentSpan, tallyAssessmentGrades } from './assessmentProjections.js';
 
 // No finger-number strips for the page cut.
@@ -2439,8 +2439,10 @@ export default function ScorePlayer({ score: scoreMeta }) {
     onWarn: (detail) => logger.warn('piano.learn.standards.invalid', detail),
   }), [config, learnUserId, logger, layout.measures, layout.steps, layout.tempoEntries, parsed?.tempo, scoreFile, scoreMeta.category, scoreMeta.id, sections]);
   const coachPlan = useMemo(() => createCoachPlan({ scoreId: scoreMeta.id, fingerprint,
-    segments: learnPlan.segments, authoredLadder: learnPlan.authoredLadder, tempoMap: learnPlan.tempoMap, certification: learnPlan.certification, goldLadder: learnPlan.goldLadder, freshness: learnPlan.freshness, standards: learnPlan.standards, keyFifths: inkFifths }),
-    [scoreMeta.id, fingerprint, learnPlan, inkFifths]);
+    segments: learnPlan.segments, authoredLadder: learnPlan.authoredLadder, tempoMap: learnPlan.tempoMap, certification: learnPlan.certification, goldLadder: learnPlan.goldLadder, freshness: learnPlan.freshness, standards: learnPlan.standards, keyFifths: inkFifths,
+    // The key-signature reminder's threshold and cool-off (learnerAssist.js): on the plan, so the server folds the counter alike.
+    keyReminder: keyReminderFor(config?.sheetmusic, learnUserId ?? 'guest') }),
+    [scoreMeta.id, fingerprint, learnPlan, inkFifths, config?.sheetmusic, learnUserId]);
   const coach = useLearnCoach({ plan: coachPlan, legacy: practice ?? {} });
   // Per-learner drill help (`sheetmusic.learners.<id>`): lit keys, wrong-note ghosts. See learnerAssist.js.
   const learnerAssist = useMemo(() => resolveLearnerAssist(config?.sheetmusic?.learners, coach.profileId), [config?.sheetmusic?.learners, coach.profileId]);
