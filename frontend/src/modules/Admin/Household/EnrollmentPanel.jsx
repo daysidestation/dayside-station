@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Button } from '@mantine/core';
 
 export function EnrollmentPanel({ rows, submit, reload }) {
   const [credential, setCredential] = useState(null);
@@ -29,14 +30,14 @@ export function EnrollmentPanel({ rows, submit, reload }) {
     {rows.map(row => <div key={row.credentialId}>
       {row.id} · {row.kind} · {row.revoked ? 'Revoked' : row.version === null ? 'Unissued' : 'Version ' + row.version}
       {(row.revoked ? [] : row.version === null ? ['Issue'] : ['Rotate', 'Revoke']).map(label =>
-        <button key={label} disabled={busy || !!credential} onClick={() => change(label.toLowerCase(), row)}>
+        <Button key={label} disabled={busy || !!credential} onClick={() => change(label.toLowerCase(), row)}>
           {label} {row.id}
-        </button>)}
+        </Button>)}
     </div>)}
     {message && <p role="status">{message}</p>}
     {credential && <div role="dialog" aria-label="One-time credential">
       <p>Copy this credential before closing.</p><code>{credential}</code>
-      <button onClick={() => { setCredential(null); reload(); }}>Close</button>
+      <Button onClick={() => { setCredential(null); reload(); }}>Close</Button>
     </div>}
   </section>;
 }
