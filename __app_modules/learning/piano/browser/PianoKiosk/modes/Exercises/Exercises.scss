@@ -509,17 +509,8 @@
     pointer-events: none;
   }
 
-  .piano-score-passage__cursor {
-    fill: rgba(255, 200, 60, 0.3);
-    stroke: rgba(200, 150, 0, 0.5);
-    stroke-width: 1.5;
-    pointer-events: none;
-  }
-
-  .piano-score-passage__cursor.is-window-closed {
-    fill: rgba(255, 200, 60, 0.1);
-    stroke: rgba(200, 150, 0, 0.2);
-  }
+  // Learn's yellow cursor (.piano-score-passage__cursor) is styled at the top
+  // level, below: guided Perform draws the same one in the full score view.
 
   // Recorded verdicts on the engraved notes (timed runs). Scoped under the
   // passage AND the renderer so they outrank NoteHighlightLayer's lit ink.
@@ -1057,4 +1048,19 @@
   .piano-exercise-run.is-resolve-held {
     .exercise-note-done, .exercise-note-hit, .action-staff__note-group { transition: none; transform: none !important; }
   }
+}
+
+// Learn's yellow cursor around the current note or chord (paintPassageCursor in
+// ScorePassage.jsx). Not nested under .piano-score-passage: guided Perform draws
+// the same cursor over the whole score (ScorePlayer).
+.piano-score-passage__cursor {
+  fill: rgba(255, 200, 60, 0.3);
+  stroke: rgba(200, 150, 0, 0.5);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.piano-score-passage__cursor.is-window-closed {
+  fill: rgba(255, 200, 60, 0.1);
+  stroke: rgba(200, 150, 0, 0.2);
 }

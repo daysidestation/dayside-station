@@ -47,7 +47,7 @@ import { railModel, letterOf } from './passageRail.js';
 import usePieceGemOffer from './usePieceGemOffer.js';
 import LearnLaunchpad from './LearnLaunchpad.jsx';
 import { buildRungLaunch, creditEligibleRung, learnLaunchpadProjection } from './learnLaunch.js';
-import ScorePassage from '../Exercises/ScorePassage.jsx';
+import ScorePassage, { paintPassageCursor } from '../Exercises/ScorePassage.jsx';
 import { learnUserLayer, resolveLearnPlan } from './resolveLearnPlan.js';
 import { buildEngravedMeasureRects, measureAtPosition, passageNumberPlacements, passageNumberHeadroom, PASSAGE_NUMBER_HALO } from './focusRangeGeometry.js';
 import { completeBarSelection, moveBarEdge, validBarRange } from './learnBarSelection.js';
@@ -2377,6 +2377,20 @@ export default function ScorePlayer({ score: scoreMeta }) {
     [showGrades, showFocusLayer, events],
   );
 
+  // Guided Perform wears Learn's own cursor: the yellow box around the current note
+  // or chord that Learn's drill draws (paintPassageCursor), not the score view's
+  // thin "you are here" band, so a child can find it from the bench. Redrawn on
+  // every step and every engrave; drawn behind the ink inside the SVG.
+  useLayoutEffect(() => {
+    if (!performGuided || !layoutFresh) return undefined;
+    const notes = (steps[step]?.notes || []).filter((note) => activeParts[note.staff]);
+    const rectangle = paintPassageCursor(notes, {
+      staffBoxes: layout.staffBoxes || [],
+      activeStaffs: parts.filter((part) => activeParts[part.staff]).map((part) => part.staff),
+    });
+    return () => rectangle?.remove();
+  }, [performGuided, layoutFresh, steps, step, activeParts, parts, layout.staffBoxes]);
+
   // Which system is the cursor on? The cursor box spans the whole grand staff, so
   // its vertical midpoint lands inside one system's band. Same rule pushInk uses —
   // the wet ink and the live input must not disagree about where the cursor is.
@@ -2832,7 +2846,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           <img className="piano-score-splash__img" src={scoreMeta.splashImage} alt="" decoding="async" />
         </div>
       )}
-      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
+      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-cursor-step={performGuided ? step : undefined} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
         {/* A failed renderer hides its engraving host. Recover into a fresh, measurable host. */}
         <MusicXmlRenderer
           key={fitForScore?.failed ? 'recovery' : 'score'}
@@ -2873,7 +2887,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
               lineSpacing={layout.staffBoxes?.[0]?.lineSpacing}
             />
           )}
-          {scoreOverlays && !roadmapLearn && current && layoutFresh && (
+          {scoreOverlays && !performGuided && !roadmapLearn && current && layoutFresh && (
             <div
               ref={cursorRef}
               className={`piano-score-cursor${wrong ? ' is-wrong' : ''}${jump ? ' is-jump' : ''}`}

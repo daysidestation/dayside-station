@@ -83,6 +83,7 @@ const h = vi.hoisted(() => ({
   config: { keyboard: { startNote: 21, endNote: 108 }, sheetmusic: { learn: { roadmap: false } } },
   learnLabProps: null,
   locationSearch: '',
+  cursorPaints: [],
 }));
 
 // Derive per-onset full-staff steps from the melody events: the first pitch of
@@ -161,7 +162,11 @@ vi.mock('./useLearnCoach.js', async (original) => {
     return { ...coach, loaded: true, dayKey, state, projection: projectCoach({ plan: args.plan, state, dayKey }) };
   } };
 });
-vi.mock('../Exercises/ScorePassage.jsx', () => ({ default: ({ onExpectation }) => <button data-testid="passage-preview" onClick={() => onExpectation?.({ events: [{ notes: [60] }] })}>Music ready</button> }));
+vi.mock('../Exercises/ScorePassage.jsx', () => ({
+  default: ({ onExpectation }) => <button data-testid="passage-preview" onClick={() => onExpectation?.({ events: [{ notes: [60] }] })}>Music ready</button>,
+  // Learn's yellow cursor, as guided Perform paints it: which notes it was drawn around (jsdom has no SVG geometry).
+  paintPassageCursor: (notes) => { h.cursorPaints.push(notes.map((note) => note.midi).sort((a, b) => a - b)); return null; },
+}));
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'guest' }) }));
 vi.mock('../../PianoConfig.jsx', () => ({ usePianoKioskConfig: () => ({ config: h.config }), usePianoKioskConfigOptional: () => ({ config: h.config }) }));
 vi.mock('../../PianoBreadcrumbContext.jsx', () => ({ usePianoBreadcrumb: (crumbs) => { h.crumbs = crumbs || []; } }));
@@ -324,6 +329,7 @@ beforeEach(() => {
   h.midiNotesListeners = new Set();
   h.config = { keyboard: { startNote: 21, endNote: 108 }, sheetmusic: { learn: { roadmap: false } } };
   h.learnLabProps = null;
+  h.cursorPaints = [];
   h.coachState = null;
   h.locationSearch = '';
 });
@@ -4723,6 +4729,8 @@ describe('ScorePlayer — guided Perform', () => {
     h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'guided', ...entry } } } };
   };
   const lit = () => [...document.querySelectorAll('.piano-score-player__keys .target')].map((key) => Number(key.dataset.note)).sort((a, b) => a - b);
+  // Guided Perform draws Learn's yellow cursor into the engraved SVG (none in jsdom); the step it stands on is on the sheet.
+  const at = () => Number(sheet().dataset.cursorStep);
   const cursor = () => document.querySelector('.piano-score-cursor');
   const nothingGraded = () => {
     expect(h.recordCycle).not.toHaveBeenCalled();
@@ -4737,16 +4745,19 @@ describe('ScorePlayer — guided Perform', () => {
     enterPerform();
     await act(async () => {});
     expect(h.noteCbs.size).toBe(1); // the follow matcher, and nothing else
-    expect(cursor().style.transform).toContain('translate3d(91px');
+    expect(at()).toBe(0);
+    expect(cursor()).toBeNull(); // not the score view's thin band: Learn's yellow box
+    expect(h.cursorPaints.at(-1)).toEqual([40, 52, 64]); // drawn around the whole opening chord
     expect(lit()).toEqual([40, 52, 64]); // the opening chord: E4 + E3/E2
     // The keys are lit at full strength (Learn's half shade is a hint held back).
     expect(document.querySelector('.piano-keyboard')).not.toHaveClass('target-dim');
     play(64);
-    expect(cursor().style.transform).toContain('translate3d(91px'); // a chord waits for all of it
+    expect(at()).toBe(0); // a chord waits for all of it
     expect(lit()).toEqual([40, 52]); // what is still owed
     play(52); play(40);
-    expect(cursor().style.transform).toContain('translate3d(151px');
+    expect(at()).toBe(1);
     expect(lit()).toEqual([62]);
+    expect(h.cursorPaints.at(-1)).toEqual([62]); // and it moved with the cursor
     nothingGraded();
   });
 
@@ -4756,16 +4767,16 @@ describe('ScorePlayer — guided Perform', () => {
     enterPerform();
     await act(async () => {});
     for (const n of [64, 52, 40]) play(n);
-    const before = cursor().style.transform;
+    expect(at()).toBe(1);
     play(71); play(59); // wrong, twice
     await act(async () => {});
-    expect(cursor().style.transform).toBe(before);
-    expect(cursor()).not.toHaveClass('is-wrong'); // no red flash on the cursor
+    expect(at()).toBe(1);
+    expect(document.querySelector('.is-wrong')).toBeNull(); // no red flash
     expect(document.querySelector('.piano-learn-ink, .piano-score-ink, [class*="ink__note"]')).toBeNull(); // no wet ink
     expect(document.querySelector('.piano-score-player__keys .wrong')).toBeNull();
     expect(lit()).toEqual([62]); // still the same key, lit as before
     play(62);
-    expect(cursor().style.transform).not.toBe(before);
+    expect(at()).toBe(2);
     nothingGraded();
   });
 
@@ -4797,7 +4808,7 @@ describe('ScorePlayer — guided Perform', () => {
     await act(async () => {});
     expect(lit()).toEqual([64]);
     play(64);
-    expect(cursor().style.transform).toContain('translate3d(151px');
+    expect(at()).toBe(1);
   });
 
   it('the page follows the cursor', async () => {
@@ -4809,7 +4820,7 @@ describe('ScorePlayer — guided Perform', () => {
     await act(async () => {});
     expect(pageLabel()).toBe('Page 1 of 2');
     for (const n of [60, 61, 62, 63]) play(n);
-    expect(cursorAt()).toBe(AT[4]);
+    expect(at()).toBe(4);
     expect(pageLabel()).toBe('Page 2 of 2');
     height.mockRestore();
   });
@@ -4820,6 +4831,8 @@ describe('ScorePlayer — guided Perform', () => {
     enterPerform();
     await act(async () => {});
     expect(cursor()).toBeNull();
+    expect(sheet().dataset.cursorStep).toBeUndefined();
+    expect(h.cursorPaints).toEqual([]); // no yellow cursor in plain Perform
     expect(document.querySelector('.piano-score-player__keys')).toBeNull();
     expect(h.noteCbs.size).toBe(0);
     play(64);
@@ -4863,7 +4876,7 @@ describe('ScorePlayer — guided Perform on the office screen (no touch)', () =>
     choose(published, 'perform');
     await act(async () => {});
     expect(document.querySelector('.piano-score-player__keyboard-cover')).toBeNull();
-    expect(document.querySelector('.piano-score-cursor')).not.toBeNull();
+    expect(sheet().dataset.cursorStep).toBe('0');
     expect([...document.querySelectorAll('.piano-score-player__keys .target')].map((k) => Number(k.dataset.note)).sort((a, b) => a - b)).toEqual([40, 52, 64]);
     expect(published.score.actionsRef.current.perform.label).toBe('Back to practice');
     // The end card names a key, not a button.
