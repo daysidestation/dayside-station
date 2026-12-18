@@ -4,6 +4,8 @@
  * on one side of the screen (`side`), so it never covers the picture, with
  * one row per channel the app declares (Master is the phone's and the
  * remote's). A row's bar only shows the level; − / + and mute change it.
+ * Under a row, the content trims that apply to what is playing on that
+ * channel, each with its dB and a Reset to 0 (ContentTrimList).
  *
  * Changes made here use origin `local-touch`: the row already shows them,
  * so no toast. Keys (and gamepads, which arrive as keys): Up/Down rows,
@@ -18,6 +20,7 @@ import { useMix } from '../runtime/MixProvider.jsx';
 import { getDuckManager } from '../runtime/ducks.js';
 import { soundingChannels, subscribeSources } from '../runtime/bindSource.js';
 import { ChannelRow } from './ChannelRow.jsx';
+import { ContentTrimList } from './ContentTrimList.jsx';
 import { CloseIcon } from './channelIcons.jsx';
 import { mixPanelKeyAction } from './mixKeymap.js';
 import { markMixerPanelOpen } from './mixerPanelOpen.js';
@@ -122,8 +125,8 @@ export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 
         {channels.map((channel, i) => {
           const setting = view.channels[channel];
           return (
+            <React.Fragment key={channel}>
             <ChannelRow
-              key={channel}
               channel={channel}
               level={setting.level}
               muted={Boolean(setting.muted)}
@@ -134,6 +137,8 @@ export function ChannelMixerPanel({ open, onClose, focusChannel = null, title = 
               onStep={(dir) => apply({ channel, step: dir }, ORIGIN)}
               onToggleMute={() => apply({ channel, toggleMute: true }, ORIGIN)}
             />
+            <ContentTrimList channel={channel} />
+            </React.Fragment>
           );
         })}
       </div>

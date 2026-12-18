@@ -7,6 +7,8 @@
  * per-track volume write is put back, so the binding stays the one writer.
  * Hand the Player `startVolume` as its volume all the same (the mixed gain
  * when it mounted), so even its first write is the mix's level.
+ * `trimSelector` names the content trim the channel's volume control moves
+ * while this element is bound (audio mix useContentLevel).
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { bindSource, guardedElementSink, assetGain } from '../../../../../__capabilities/audio-mix/browser/public.js';
@@ -15,11 +17,11 @@ import { bindSource, guardedElementSink, assetGain } from '../../../../../__capa
 // starts it at the quietest audible gain instead, and the binding mutes it.
 const QUIETEST_START = 0.0001;
 
-export function usePlayerElementBinding(playerRef, assetId, { contentSelectors = [], pollMs = 250 } = {}) {
+export function usePlayerElementBinding(playerRef, assetId, { contentSelectors = [], trimSelector = null, pollMs = 250 } = {}) {
   const selectorKey = contentSelectors.join('|');
   const boundRef = useRef({ el: null, unbind: null });
-  const bindingRef = useRef({ assetId, selectorKey });
-  bindingRef.current = { assetId, selectorKey };
+  const bindingRef = useRef({ assetId, selectorKey, trimSelector });
+  bindingRef.current = { assetId, selectorKey, trimSelector };
 
   // Read once per asset (not per render): a changing value would hand the
   // Player a new play prop.
@@ -31,13 +33,13 @@ export function usePlayerElementBinding(playerRef, assetId, { contentSelectors =
   }
 
   const bindElement = useCallback((el) => {
-    const { assetId: id, selectorKey: key } = bindingRef.current;
+    const { assetId: id, selectorKey: key, trimSelector: trim } = bindingRef.current;
     if (el === boundRef.current.el) return;
     boundRef.current.unbind?.();
     boundRef.current = { el: null, unbind: null };
     if (!el || !id) return;
     const selectors = key ? key.split('|') : [];
-    boundRef.current = { el, unbind: bindSource(el, id, { contentSelectors: selectors, sink: guardedElementSink(el) }) };
+    boundRef.current = { el, unbind: bindSource(el, id, { contentSelectors: selectors, trimSelector: trim, sink: guardedElementSink(el) }) };
   }, []);
 
   useEffect(() => {
@@ -61,7 +63,7 @@ export function usePlayerElementBinding(playerRef, assetId, { contentSelectors =
       boundRef.current.unbind?.();
       boundRef.current = { el: null, unbind: null };
     };
-  }, [playerRef, assetId, selectorKey, pollMs, bindElement]);
+  }, [playerRef, assetId, selectorKey, trimSelector, pollMs, bindElement]);
 
   // The Player calls this with each element it mounts (and null on unmount).
   const onMediaRef = useCallback((el) => { if (el) bindElement(el); }, [bindElement]);

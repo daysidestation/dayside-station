@@ -732,11 +732,13 @@ export default function SkylineGlider() {
   const soundOverlay=!!controller.state.soundOverlay;
   const closeSoundSheet=source=>{log.info('skyline_glider.settings.closed',{phase:controller.state.phase,source,level:gameVolume.level,muted:gameVolume.muted,overlay:true});controller.dispatch({type:'CLOSE_SETTINGS',source})};
   const closeSoundRef=useRef(closeSoundSheet);closeSoundRef.current=closeSoundSheet;
+  // The mixer opened from the sheet holds it open (the idle close would take the mixer with it).
+  const [soundMixerOpen,setSoundMixerOpen]=useState(false);
   useEffect(()=>{
-    if(!soundOverlay)return undefined;
+    if(!soundOverlay||soundMixerOpen)return undefined;
     const timer=setTimeout(()=>closeSoundRef.current('timeout'),SOUND_OVERLAY_IDLE_MS);
     return ()=>clearTimeout(timer);
-  },[soundOverlay,gameVolume.level,gameVolume.muted]);
+  },[soundOverlay,soundMixerOpen,gameVolume.level,gameVolume.muted]);
   const openSoundSheet=()=>{
     if(soundOverlay){closeSoundSheet('touch');return}
     log.info('skyline_glider.settings.opened',{phase:controller.state.phase,source:'touch',overlay:controller.state.phase==='flight'});
@@ -744,7 +746,8 @@ export default function SkylineGlider() {
   };
   const soundSheet={level:gameVolume.level,muted:gameVolume.muted,
     onLevel:level=>{gameVolume.setLevel(level);log.info('skyline_glider.audio.level_set',{level,control:'touch'})},
-    onToggleMute:()=>{gameVolume.toggleMute();log.info('skyline_glider.audio.mute_toggled',{muted:!gameVolume.muted,source:'touch'})}};
+    onToggleMute:()=>{gameVolume.toggleMute();log.info('skyline_glider.audio.mute_toggled',{muted:!gameVolume.muted,source:'touch'})},
+    onMixerOpenChange:setSoundMixerOpen};
   const pressPanel=(position,gesture='single')=>controller.dispatch({type:'PRESS',position,gesture,source:'touch'});
   // A Bluetooth remote press: the bike button its action stands for, on this screen.
   const controllerRef=useRef(controller);controllerRef.current=controller;

@@ -3,8 +3,8 @@ import { ContentDisplayUrl } from '@/lib/api.mjs';
 import { Player as Player } from "../../../../../media/media/browser/playback.mjs";
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { snapToTouchLevel, touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel, useContentLevel, MixerHold, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useContentLevel, MixerHold, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import { UNSEEN_PLAYLIST_SELECTOR } from "../../audio/fitnessMixDeclaration.js";
 import FitnessPlaylistSelector from "./FitnessPlaylistSelector.jsx";
@@ -213,8 +213,12 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   const musicAsset = selectedPlaylistId ? `playlist:${selectedPlaylistId}` : 'playlist:none';
   // A playlist with no trim of its own takes the unseen-playlist trim (the
   // music level last set, from the legacy import).
-  const musicBinding = usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset, UNSEEN_PLAYLIST_SELECTOR] });
-  const musicChannel = useAudioChannel('music');
+  // The music row shows and moves the playlist's loudness: its own trim first.
+  const musicBinding = usePlayerElementBinding(audioPlayerRef, musicAsset, {
+    contentSelectors: [musicAsset, UNSEEN_PLAYLIST_SELECTOR],
+    trimSelector: selectedPlaylistId ? musicAsset : null,
+  });
+  const musicVolume = useContentLevel('music');
   // The video row is the loudness of the video playing (its show's trim
   // first, then the Video channel), not the channel alone.
   const videoVolume = useContentLevel('video');
@@ -364,7 +368,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
       plexId: currentTrack?.plex || null,
       mediaKey: currentTrack?.key || currentTrack?.assetId || null,
       durationSeconds,
-      musicLevel: musicChannel.level,
+      musicLevel: musicVolume.channelLevel,
       musicEnabled: Boolean(musicEnabled)
     });
 
@@ -438,12 +442,12 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   };
 
   const videoDisplayLevel = touchLevelOfLoudness(videoVolume);
-  const musicDisplayLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
+  const musicDisplayLevel = touchLevelOfLoudness(musicVolume);
 
   const handleVideoLevelSelect = (level) => { void videoVolume.set(level); };
 
   const handleMusicLevelSelect = (level) => {
-    musicChannel.set(level);
+    void musicVolume.set(level);
     getLogger().info('fitness.music.volume_select', { level, playlistId: selectedPlaylistId || null });
   };
 

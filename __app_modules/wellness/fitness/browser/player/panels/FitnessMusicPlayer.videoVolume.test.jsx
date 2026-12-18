@@ -11,7 +11,18 @@ const state = vi.hoisted(() => ({
   setSelectedPlaylistId: vi.fn(),
 }));
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => state }));
-vi.mock('../../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({ default: () => null }));
+const playerProps = vi.hoisted(() => []);
+const media = vi.hoisted(() => ({ audio: null }));
+vi.mock('../../../../../../__capabilities/playback/browser/player/Player.jsx', async () => {
+  const React = await import('react');
+  return {
+    default: React.forwardRef((props, ref) => {
+      playerProps.push(props);
+      React.useImperativeHandle(ref, () => ({ getMediaElement: () => media.audio }));
+      return null;
+    }),
+  };
+});
 vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../../../frontend/src/services/WebSocketService.js', () => {
   const wsService = { subscribe: vi.fn(() => () => {}), onStatusChange: vi.fn(() => () => {}) };
@@ -29,6 +40,8 @@ const { videoAssetOf } = await import('../../audio/videoAsset.js');
 const EPISODE = videoAssetOf({ contentId: 'plex:602095', grandparentId: 11039 });
 let logger;
 beforeEach(() => {
+  media.audio = null;
+  playerProps.length = 0;
   __resetMixStoreForTests();
   __resetBindingsForTests();
   localStorage.clear();
@@ -70,4 +83,22 @@ it('a visible Mixer button on the volume panel opens the mixer in one tap and lo
   fireEvent.click(mixer);
   expect(screen.getByTestId('channel-mixer-panel')).toBeTruthy();
   expect(logger.info).toHaveBeenCalledWith('audio-mix.mixer.opened', { channel: 'video', via: 'button' });
+});
+
+it('the music row shows and moves the playlist\'s loudness: its own trim, else the unseen-playlist trim', async () => {
+  mount({ 'playlist:*': -10 });
+  // Hand the music Player's element to the binding, as the Player does on mount.
+  media.audio = document.createElement('audio');
+  act(() => { playerProps.at(-1).onMediaRef(media.audio); });
+  // The panel re-reads the element on the next render (reopen the controls).
+  fireEvent.keyDown(document.querySelector('.music-player-info'), { key: 'Enter' });
+  fireEvent.keyDown(document.querySelector('.music-player-info'), { key: 'Enter' });
+  // Music 90 (−4 dB) − 10 = −14 dB → 65 → the 60 button (a tie snaps down).
+  expect(document.getElementById('music-volume-label').textContent).toBe('Music Volume: 60%');
+  await act(async () => { fireEvent.click(document.querySelector('[aria-labelledby="music-volume-label"] button[aria-label="50% volume"]'), { detail: 0 }); });
+  const view = getMixStore().getView();
+  expect(view.contentTrims['playlist:playlist-1']).toBeCloseTo(-16, 6);
+  expect(view.contentTrims['playlist:*']).toBe(-10);
+  expect(view.channels.music.level).toBe(90);
+  expect(document.getElementById('music-volume-label').textContent).toBe('Music Volume: 50%');
 });

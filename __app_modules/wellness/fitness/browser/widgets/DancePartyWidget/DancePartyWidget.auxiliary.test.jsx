@@ -22,7 +22,7 @@ const bindings = vi.hoisted(() => []);
 vi.mock('../../audio/usePlayerElementBinding.js', () => ({
   usePlayerElementBinding: (ref, assetId, opts) => {
     const onMediaRef = () => {};
-    bindings.push({ assetId, selectors: opts?.contentSelectors ?? [], onMediaRef });
+    bindings.push({ assetId, selectors: opts?.contentSelectors ?? [], trimSelector: opts?.trimSelector ?? null, onMediaRef });
     return { onMediaRef, startVolume: 0.25 };
   },
 }));
@@ -56,6 +56,10 @@ describe('Dance Party Players', () => {
     expect(ids).toContain('playlist:22');
     expect(ids.some((id) => id.startsWith('plex:'))).toBe(false);
     expect(bindings.find((b) => b.assetId === 'ambience_video:21').selectors).toEqual(['ambience_video:21']);
+    // Each volume strip moves what it plays: the ambience video's own trim, the playlist's (then the unseen-playlist one).
+    expect(bindings.findLast((b) => b.assetId === 'ambience_video:21').trimSelector).toBe('ambience_video:21');
+    const music = bindings.findLast((b) => b.assetId === 'playlist:22');
+    expect(music).toMatchObject({ selectors: ['playlist:22', 'playlist:*'], trimSelector: 'playlist:22' });
     // Both Players start at the mixed gain and hand their elements to the binding.
     expect(byType('video')).toMatchObject({ play: { volume: 0.25 }, onMediaRef: expect.any(Function) });
     expect(byType('audio')).toMatchObject({ play: { volume: 0.25 }, onMediaRef: expect.any(Function) });

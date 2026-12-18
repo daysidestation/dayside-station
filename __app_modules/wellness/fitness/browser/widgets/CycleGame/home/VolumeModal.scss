@@ -18,6 +18,9 @@
   .cgh-picker__bike { color: t.$cg-cyan; font-family: t.$cg-mono; letter-spacing: 0.04em; }
 }
 
+// The head's right end: the Mixer button (the visible way into the full mixer) and close.
+.cgh-volume-actions { display: inline-flex; align-items: center; gap: 10px; }
+
 // ── Master volume (lobby) — official TouchVolumeButtons bound to the fitness
 //    volume store. Styles scoped here (the sidebar's live elsewhere).
 .cgh-volume {
