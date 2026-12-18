@@ -168,14 +168,15 @@ export class PunchingBallTelemetry {
       a.lastRetryS = retryS;
       a.reportedAt = now;
       const what = reason === 'error' ? `error: ${message.message || '?'}` : 'not found';
-      if (!lineWritten) this.log(`${what}; next look in ${retryS ?? '?'}s`);
+      const next = message.continuous ? 'still scanning' : `next look in ${retryS ?? '?'}s`;
+      if (!lineWritten) this.log(`${what}; ${next}`);
       this._event('info', 'reconnect_scheduled', { retryS, reason, ...(reason === 'error' ? { error: message.message || null } : {}) });
       return;
     }
     if (now - a.reportedAt >= STILL_ABSENT_INTERVAL_MS) {
       a.reportedAt = now;
       const absentForMs = now - a.since;
-      this.log(`still absent after ${Math.round(absentForMs / 60_000)} min (${a.misses} looks, every ~${retryS}s)`);
+      this.log(`still absent after ${Math.round(absentForMs / 60_000)} min (${a.misses} looks${message.continuous ? ', scanning continuously' : `, every ~${retryS}s`})`);
       this._event('info', 'still_absent', { absentForMs, misses: a.misses, retryS });
     }
   }

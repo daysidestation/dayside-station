@@ -1,7 +1,8 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { BLEManager } from '../src/ble.mjs';
 import { PunchingBallDecoder } from '../src/decoders/punching_ball.mjs';
 
@@ -48,7 +49,8 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 test('every BlueZ await in the monitor script has a hard timeout, and a connected link sends heartbeats', () => {
   const m = new BLEManager(() => {});
   const script = m.generateMonitorScript(BALL);
-  assert.match(script, /asyncio\.wait_for\(discover_target\(\)/);
+  assert.match(script, /asyncio\.wait_for\(self\.scanner\.start\(\)/);
+  assert.match(script, /asyncio\.wait_for\(self\.scanner\.stop\(\)/);
   assert.match(script, /asyncio\.wait_for\(client\.connect\(\)/);
   assert.match(script, /asyncio\.wait_for\(client\.start_notify\(/);
   assert.match(script, /"status": "alive"/);
@@ -132,4 +134,35 @@ test('a fatal line from the monitor is reported to the log store', async () => {
   await m.startMonitoring('punching_ball');
   spawned[0].stdout.emit('data', Buffer.from('{"status": "fatal", "message": "5 errors in a row: InProgress"}\n'));
   assert.ok(events.some((e) => e.name === 'fitness.ble.monitor_wedged' && e.data.deviceId === 'punching_ball' && /InProgress/.test(e.data.message)));
+});
+
+// The cause of the InProgress wedge was starting and stopping BlueZ discovery
+// on every look. Run the real generated script against a fake bleak and count.
+const FAKE_BLEAK = fileURLToPath(new URL('./fixtures/fake_bleak', import.meta.url));
+function runScript(env, seconds) {
+  const m = new BLEManager(() => {});
+  const script = m.generateMonitorScript(BALL).replace(/^SCAN_SLICE_S = .*$/m, 'SCAN_SLICE_S = 0.05');
+  const out = spawnSync('python3', ['-c', script], {
+    env: { ...process.env, PYTHONPATH: FAKE_BLEAK, FAKE_TARGET: BALL.address, ...env },
+    timeout: seconds * 1000, encoding: 'utf8',
+  });
+  return out.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+test('while the ball is away, discovery is started once and never stopped between looks', () => {
+  const lines = runScript({}, 1.5);
+  const waits = lines.filter((l) => l.status === 'waiting');
+  assert.ok(waits.length >= 5, `looked ${waits.length} times`);
+  assert.ok(waits.every((l) => l.continuous === true));
+  assert.equal(lines.filter((l) => l.fake === 'start').length, 1);
+  assert.equal(lines.filter((l) => l.fake === 'stop').length, 0);
+});
+
+test('discovery stops only to connect, and starts again after the link ends', () => {
+  const lines = runScript({ FAKE_SEEN_AFTER_S: '0.1' }, 1.5);
+  const order = lines.map((l) => l.fake || l.status);
+  const firstFound = order.indexOf('found');
+  assert.ok(firstFound > 0, 'the ball was found');
+  assert.equal(order[firstFound - 1], 'stop', 'scan stopped right before connecting');
+  assert.ok(order.indexOf('start', firstFound) > firstFound, 'scanning resumed after the failed link');
 });
