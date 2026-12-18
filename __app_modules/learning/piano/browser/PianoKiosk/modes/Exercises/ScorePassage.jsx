@@ -103,10 +103,32 @@ export function passageCursorBounds({ noteBounds = [], staffBoxes = [], activeSt
  * or null when the notes have no engraved ink yet. Shared with guided Perform
  * (ScorePlayer), which draws the same cursor over the whole piece.
  */
+// SVG user units per layout CSS pixel. The engraver's staff boxes (osmdRender's
+// extractPerStaffGeometry) are in zoomed CSS px, but OSMD zooms through VexFlow's
+// ctx.scale, which shrinks the viewBox: user units are UNZOOMED. Read the ratio off
+// the SVG itself (viewBox width over its laid-out width) so the two can't drift.
+// eslint-disable-next-line react-refresh/only-export-components
+export function svgUnitsPerCssPx(svg) {
+  const viewWidth = svg?.viewBox?.baseVal?.width;
+  const cssWidth = svg?.width?.baseVal?.value || svg?.clientWidth;
+  return viewWidth > 0 && cssWidth > 0 ? viewWidth / cssWidth : 1;
+}
+
+// Staff boxes from zoomed CSS px into the SVG's user units (see svgUnitsPerCssPx).
+// eslint-disable-next-line react-refresh/only-export-components
+export function staffBoxesInSvgUnits(staffBoxes = [], unitsPerPx = 1) {
+  if (unitsPerPx === 1) return staffBoxes;
+  const scale = (value) => (Number.isFinite(value) ? value * unitsPerPx : value);
+  return staffBoxes.map((box) => ({ ...box, top: scale(box.top), left: scale(box.left), right: scale(box.right), lineSpacing: scale(box.lineSpacing) }));
+}
+
 export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs = [], windowOpen = null } = {}) {
   const svg = notes.find((note) => note.el?.ownerSVGElement)?.el?.ownerSVGElement;
   const matrix = svg?.getScreenCTM?.();
   if (!matrix) return null;
+  // Noteheads below go to user units through the screen CTM; the staff boxes must
+  // join them there, or every wrapped system's cursor reaches toward the one above.
+  staffBoxes = staffBoxesInSvgUnits(staffBoxes, svgUnitsPerCssPx(svg));
   const inverse = matrix.inverse();
   const point = svg.createSVGPoint();
   const noteBounds = notes.flatMap(({ el }) => {

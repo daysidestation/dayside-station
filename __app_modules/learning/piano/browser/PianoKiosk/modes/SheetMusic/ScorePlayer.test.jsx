@@ -165,7 +165,14 @@ vi.mock('./useLearnCoach.js', async (original) => {
 vi.mock('../Exercises/ScorePassage.jsx', () => ({
   default: ({ onExpectation }) => <button data-testid="passage-preview" onClick={() => onExpectation?.({ events: [{ notes: [60] }] })}>Music ready</button>,
   // Learn's yellow cursor, as guided Perform paints it: which notes it was drawn around (jsdom has no SVG geometry).
-  paintPassageCursor: (notes) => { h.cursorPaints.push(notes.map((note) => note.midi).sort((a, b) => a - b)); return null; },
+  // Learn's yellow cursor: a stand-in element, so a test can see it and its wrong state.
+  paintPassageCursor: (notes) => {
+    h.cursorPaints.push(notes.map((note) => note.midi).sort((a, b) => a - b));
+    const el = document.createElement('div');
+    el.className = 'piano-score-passage__cursor';
+    document.body.appendChild(el);
+    return el;
+  },
 }));
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'guest' }) }));
 vi.mock('../../PianoConfig.jsx', () => ({ usePianoKioskConfig: () => ({ config: h.config }), usePianoKioskConfigOptional: () => ({ config: h.config }) }));
@@ -562,9 +569,10 @@ const windowHeight = (px) => {
 };
 const pageLabel = () => screen.getByRole('list', { name: /^Page \d of \d$/ }).getAttribute('aria-label');
 const sheet = () => document.querySelector('.piano-score-player__scroll');
-// Where the cursor band is drawn: its step's x (less half its width) and its system's top.
-const cursorAt = () => document.querySelector('.piano-score-cursor').style.transform.replace('translate3d', '').replace(/px/g, '');
-const AT = ['(91, 10, 0)', '(151, 10, 0)', '(91, 310, 0)', '(151, 310, 0)', '(91, 610, 0)', '(151, 610, 0)'];
+// Which step the cursor stands on (Learn's yellow box is painted into the engraved SVG,
+// which jsdom does not have; the sheet names the step).
+const cursorAt = () => Number(sheet().dataset.cursorStep);
+const AT = [0, 1, 2, 3, 4, 5];
 
 // ── Armed endpoint picking (wave-3 F) ────────────────────────────────────────
 // The loop cluster is LoopGroup's four buttons, rendered ONLY in Learn: tap
@@ -1228,10 +1236,10 @@ describe('ScorePlayer — Learn mode chord tolerance (audit B2)', () => {
     renderPlayer();
     enterLearnGate();
     play(52); // LH note of the current onset — a correct hit, no advance, NO flash
-    expect(document.querySelector('.piano-score-cursor.is-wrong')).toBeNull();
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).toBeNull();
     expect(screen.getByText('1 / 4')).toBeTruthy();
     play(63); // a real wrong note near the melody → flash
-    expect(document.querySelector('.piano-score-cursor.is-wrong')).not.toBeNull();
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).not.toBeNull();
   });
 });
 
@@ -1243,27 +1251,23 @@ describe('ScorePlayer — stale-layout overlay guard (Task 9)', () => {
     h.layoutExtras = { scale: 1.25 };
     renderPlayer();
     await act(async () => {});
-    expect(document.querySelector('.piano-score-cursor')).toBeNull(); // stale → hidden
+    expect(document.querySelector('.piano-score-passage__cursor')).toBeNull(); // stale → hidden
 
     // Tap the Size stepper's 125% step → the mock re-fires onLayout with scale
     // 1.25, which now MATCHES the player's scale → layout is fresh → cursor appears.
     fireEvent.click(screen.getByRole('button', { name: /view options/i }));
     fireEvent.click(screen.getByRole('button', { name: '125%' }));
     await act(async () => {});
-    expect(document.querySelector('.piano-score-cursor')).not.toBeNull(); // fresh → shown
+    expect(document.querySelector('.piano-score-passage__cursor')).not.toBeNull(); // fresh → shown
   });
 
   it('shows the cursor on the initial layout (null scale/flow treated as fresh)', async () => {
     renderPlayer();
     await act(async () => {});
     // Default mock reports flow 'wrapped' (matches) and no scale (null → fresh).
-    const cursor = document.querySelector('.piano-score-cursor');
-    expect(cursor).not.toBeNull();
-    // Positioned via a compositor-path transform (not left/top): first event
-    // x=100, top=10, scale=1 → translateX = 100 - 9 = 91.
-    expect(cursor.style.transform).toBe('translate3d(91px, 10px, 0)');
-    expect(cursor.style.left).toBe('');
-    expect(cursor.style.top).toBe('');
+    // Learn's yellow box, around the first chord.
+    expect(document.querySelectorAll('.piano-score-passage__cursor')).toHaveLength(1);
+    expect(h.cursorPaints.at(-1)).toEqual([40, 52, 64]);
   });
 });
 
@@ -2784,6 +2788,50 @@ describe('ScorePlayer — Listen mode', () => {
     expect(h.sendPanic).toHaveBeenCalled(); // no droning chord
   });
 
+  // A learner set to `perform: guided` sees where the notes are while hearing them: Listen
+  // shows the keyboard, and each key the playback sounds lights (the machine-playback
+  // style, not the "play this next" hint) for the note's written length.
+  const playbackLit = () => [...document.querySelectorAll('.piano-score-player__keys .loop')].map((key) => Number(key.dataset.note)).sort((a, b) => a - b);
+  const twoNotes = () => {
+    h.layoutExtras = {
+      tempoEntries: [{ onsetQuarter: 0, bpm: 60 }],
+      notes: [
+        { midi: 64, staff: 0, onsetQuarter: 0, durationQuarters: 1 },
+        { midi: 40, staff: 1, onsetQuarter: 0, durationQuarters: 4 },
+      ],
+    };
+  };
+
+  it('a guided learner sees the keyboard in Listen, each sounding key lit until its note ends', async () => {
+    h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'guided' } } } };
+    twoNotes();
+    renderPlayer();
+    pickMode('Listen');
+    await act(async () => {});
+    expect(document.querySelector('.piano-score-player__keys')).not.toBeNull();
+    expect(playbackLit()).toEqual([]);
+    screen.getByRole('button', { name: 'Play' }).click();
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(100));
+    expect(playbackLit()).toEqual([40, 64]); // both sounding
+    expect(document.querySelectorAll('.piano-score-player__keys .target')).toHaveLength(0); // not the hint
+    act(() => vi.advanceTimersByTime(1100)); // the quarter (1000ms @60) has ended; the whole note sounds on
+    expect(playbackLit()).toEqual([40]);
+    act(() => vi.advanceTimersByTime(3000)); // past the whole note
+    expect(playbackLit()).toEqual([]);
+  });
+
+  it('everyone else keeps Listen as it is: no keyboard', async () => {
+    twoNotes();
+    renderPlayer();
+    pickMode('Listen');
+    await act(async () => {});
+    screen.getByRole('button', { name: 'Play' }).click();
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(100));
+    expect(document.querySelector('.piano-score-player__keys')).toBeNull();
+  });
+
   // ONE TAP TO HEAR IT (2026-11-30): children left Learn for Listen 27 times in a week, then tapped the
   // score (up to 13 times) before finding Play; median 17 s from opening a piece to hearing it.
   describe('one tap to hear it', () => {
@@ -3247,7 +3295,7 @@ describe('ScorePlayer — Learn state matrix (wave-3 B)', () => {
     await enterLearnFresh();
     expect(h.noteCbs.size).toBe(1);
     play(61);
-    expect(document.querySelector('.piano-score-cursor.is-wrong')).not.toBeNull();
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).not.toBeNull();
     expect(document.querySelector('.piano-learn-ink__note.is-wrong')).not.toBeNull();
     expect(pos()).toContain('m 1 / 3');
   });
@@ -3268,7 +3316,7 @@ describe('ScorePlayer — Learn state matrix (wave-3 B)', () => {
     play(64); play(40);                          // all active-staff notes of step 0
     expect(pos()).toContain('m 2 / 3');           // …advances the cursor
     play(63);                                     // a plausible wrong note flashes — the gate is armed
-    expect(document.querySelector('.piano-score-cursor.is-wrong')).not.toBeNull();
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).not.toBeNull();
   });
 
   // ── Spec 6: loop/focus is Learn-only state ──────────────────────────────────
@@ -4335,7 +4383,7 @@ describe('ScorePlayer — Learn wet ink + reveal budget (wave-3 D)', () => {
     expect(targets()).toHaveLength(0); // Learn starts un-spoiled
 
     play(63);
-    expect(document.querySelector('.piano-score-cursor.is-wrong')).not.toBeNull(); // shake still says "no"
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).not.toBeNull(); // shake still says "no"
     expect(targets()).toHaveLength(0);
     play(63);
     expect(targets()).toHaveLength(0); // two is a fumble, not stuck
@@ -4832,7 +4880,8 @@ describe('ScorePlayer — guided Perform', () => {
     await act(async () => {});
     expect(cursor()).toBeNull();
     expect(sheet().dataset.cursorStep).toBeUndefined();
-    expect(h.cursorPaints).toEqual([]); // no yellow cursor in plain Perform
+    // No yellow cursor in plain Perform (the score opens in Listen, which drew one).
+    expect(document.querySelectorAll('.piano-score-passage__cursor')).toHaveLength(0);
     expect(document.querySelector('.piano-score-player__keys')).toBeNull();
     expect(h.noteCbs.size).toBe(0);
     play(64);
@@ -4915,7 +4964,104 @@ describe('ScorePlayer — guided Perform', () => {
     for (const n of [64, 52, 40]) play(n);
     expect(screen.getByText('2 / 4')).toBeTruthy();
     play(60); // wrong in Learn still flashes
-    expect(document.querySelector('.piano-score-cursor.is-wrong')).not.toBeNull();
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).not.toBeNull();
+  });
+});
+
+// ── Guided Polish (learnerAssist `perform: guided`) ──────────────────────────
+// Owner ruling 2026-12-18: a guided learner's Polish is a repeatable final run on
+// guided Perform's screen (lit keys, Learn's cursor, nothing timed), graded step by
+// step, with Polish's own marks and end-of-run score. Practice only: it never feeds
+// the Polish gem/diamond, Learn's cycles or attempt evidence.
+describe('ScorePlayer — guided Polish', () => {
+  const guided = () => {
+    h.config = { ...h.config, sheetmusic: { ...h.config.sheetmusic, learners: { guest: { perform: 'guided' } } } };
+  };
+  const twoMeasures = () => {
+    h.layoutExtras = {
+      measures: [{ index: 0, number: 1, firstStep: 0, lastStep: 1 }, { index: 1, number: 2, firstStep: 2, lastStep: 3 }],
+    };
+  };
+  const lit = () => [...document.querySelectorAll('.piano-score-player__keys .target')].map((key) => Number(key.dataset.note)).sort((a, b) => a - b);
+  const at = () => Number(sheet().dataset.cursorStep);
+  const spyLogs = () => {
+    const root = getLogger();
+    const origChild = root.child.bind(root);
+    const emitted = [];
+    const spy = vi.spyOn(root, 'child').mockImplementation((ctx) => {
+      const c = origChild(ctx);
+      const orig = c.info.bind(c);
+      c.info = (ev, data, opts) => { emitted.push([ev, data]); return orig(ev, data, opts); };
+      return c;
+    });
+    return { emitted, spy };
+  };
+
+  it("wears guided Perform's screen: lit keys, a cursor that waits, no tempo, metronome or count-in", async () => {
+    guided();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    const bar = document.querySelector('.piano-score-transportbar');
+    expect(document.querySelector('.piano-score-player__keys')).not.toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Tempo' })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Metronome' })).toBeNull();
+    expect(within(bar).getByRole('button', { name: 'Advances as you play' })).toBeDisabled();
+    expect(at()).toBe(0);
+    expect(lit()).toEqual([40, 52, 64]);
+    expect(h.cursorPaints.at(-1)).toEqual([40, 52, 64]); // Learn's yellow cursor
+    play(64);
+    expect(lit()).toEqual([40, 52]);
+    play(52); play(40);
+    expect(at()).toBe(1);
+    expect(lit()).toEqual([62]);
+    expect(document.querySelector('.piano-score-countin')).toBeNull();
+  });
+
+  it('a wrong key counts as wrong without moving the cursor; the end shows the score; practice only', async () => {
+    twoMeasures();
+    guided();
+    const { emitted, spy } = spyLogs();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    expect(emitted.filter(([ev]) => ev === 'score.polish.guided.start')).toHaveLength(1);
+    play(64); play(52); play(40); // step 0 right
+    play(70); // wrong at step 1
+    expect(at()).toBe(1);
+    expect(document.querySelector('.piano-score-measure-grade--red')).not.toBeNull(); // marked at once
+    play(62); // step 1 (after a wrong: still wrong)
+    expect(at()).toBe(2);
+    play(60); play(62); // the rest right
+    await act(async () => {});
+    const summary = screen.getByRole('dialog', { name: 'Run summary' });
+    expect(summary).toHaveTextContent('75');
+    expect(summary).toHaveTextContent('practice');
+    expect(within(summary).getByLabelText('Red measures')).toHaveTextContent('1');
+    expect(within(summary).getByLabelText('Green measures')).toHaveTextContent('1');
+    const done = emitted.filter(([ev]) => ev === 'score.polish.guided.complete');
+    expect(done).toHaveLength(1);
+    expect(done[0][1]).toMatchObject({ right: 3, wrong: 1, total: 4 });
+    // Saved as a practice result, under its own bucket; nothing that feeds mastery.
+    expect(h.recordTierBest).toHaveBeenCalledWith({ bucket: 'guided-both', tier: 'practice', score: 75 });
+    await act(async () => {});
+    expect(h.recordPolishRun).not.toHaveBeenCalled();
+    expect(h.recordCycle).not.toHaveBeenCalled();
+    expect(h.recordAssessmentAttempt).not.toHaveBeenCalled();
+    // Repeatable: the next run waits at the top, ungraded.
+    expect(at()).toBe(0);
+    expect(lit()).toEqual([40, 52, 64]);
+    spy.mockRestore();
+  });
+
+  it('non-guided Polish is unchanged: timed, with tempo and metronome', async () => {
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    const bar = document.querySelector('.piano-score-transportbar');
+    expect(within(bar).getByRole('button', { name: 'Tempo' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Metronome' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'Play' })).toBeEnabled();
   });
 });
 
@@ -4954,5 +5100,54 @@ describe('ScorePlayer — guided Perform on the office screen (no touch)', () =>
     expect(card).toHaveTextContent('Play the first key to go again.');
     expect(h.recordAssessmentAttempt).not.toHaveBeenCalled();
     expect(h.recordCycle).not.toHaveBeenCalled();
+  });
+});
+
+
+// ── One cursor everywhere (owner, 2026-12-18) ─────────────────────────────────
+// Every Sheet Music mode wears Learn's yellow box around the current note or chord;
+// the old grey band is gone, and the brown "lit at the cursor" noteheads with it
+// where they only meant "you are here" (timed Polish, Listen).
+describe("ScorePlayer — Learn's yellow cursor in every mode", () => {
+  const band = () => document.querySelector('.piano-score-cursor');
+  const yellow = () => document.querySelectorAll('.piano-score-passage__cursor');
+
+  it.each(['Listen', 'Polish'])('%s draws the yellow cursor, not the grey band', async (label) => {
+    renderPlayer();
+    pickMode(label);
+    await act(async () => {});
+    expect(band()).toBeNull();
+    expect(yellow()).toHaveLength(1);
+    expect(h.cursorPaints.at(-1)).toEqual([40, 52, 64]);
+  });
+
+  it('Learn (gate) draws the yellow cursor, and a wrong key turns it red', async () => {
+    renderPlayer();
+    enterLearnGate();
+    await act(async () => {});
+    expect(band()).toBeNull();
+    expect(yellow()).toHaveLength(1);
+    play(63);
+    expect(document.querySelector('.piano-score-passage__cursor.is-wrong')).not.toBeNull();
+  });
+
+  it('timed Polish lights no brown noteheads at the cursor', async () => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    h.layoutExtras = {
+      notes: [{ midi: 64, staff: 0, onsetQuarter: 0, durationQuarters: 1 }],
+      steps: [{ onsetQuarter: 0, notes: [{ midi: 64, staff: 0, el }] }],
+    };
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    expect(el.classList.contains('piano-note-hit')).toBe(false);
+  });
+
+  it('plain Perform stays a bare music stand: no cursor', async () => {
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    expect(band()).toBeNull();
+    expect(yellow()).toHaveLength(0);
   });
 });

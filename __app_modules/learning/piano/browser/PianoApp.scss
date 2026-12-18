@@ -3009,27 +3009,8 @@
   .piano-learn-passage-map.is-achievement { animation: none; }
 }
 
-.piano-score-cursor {
-  position: absolute; left: 0; top: 0; // positioned via transform (compositor path); width set inline (scales with zoom)
-  // "You are here" — one neutral slate in EVERY mode. This used to carry the mode
-  // accent, which meant Learn's cursor was the same green as a correctly played
-  // note; with green now reserved for "you got it", the band must not claim it.
-  // The mode is already named in the breadcrumb, so it needs no second signal.
-  background: color-mix(in srgb, var(--cursor-band, #5b6472) 22%, transparent);
-  border-left: 3px solid var(--cursor-band, #5b6472);
-  border-radius: 3px; pointer-events: none; z-index: 5;
-  will-change: transform;
-  transition: transform 140ms ease;
-  &.is-jump { transition: none; } // system break — teleport, don't sweep diagonally
-  &.is-wrong {
-    background: rgba(255, 82, 82, 0.3); border-color: #ff5252;
-    animation: scoreCursorWrong 280ms ease;
-  }
-}
-// Shake uses the individual `translate` property (NOT `transform`) so it composes
-// on top of the positioning `transform: translate3d(...)` set inline — animating
-// `transform` here would override the inline position and jump the cursor to origin.
-@keyframes scoreCursorWrong { 0%,100% { translate: 0 0; } 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+// The score's cursor is Learn's yellow box in every mode (.piano-score-passage__cursor,
+// Exercises.scss); the old grey band is gone (owner, 2026-12-18).
 
 // Learn wet ink (wave-3 D): z5 with the cursor, mounted AFTER it in the DOM
 // so ink paints above the band; the busy/progress veils (z6/z7) stay on top.

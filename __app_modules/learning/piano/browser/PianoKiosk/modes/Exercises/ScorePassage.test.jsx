@@ -122,7 +122,7 @@ vi.mock("../../../../../../../__capabilities/music-notation/browser/renderers/Mu
   };
 });
 
-const { default: ScorePassage, fitPassageLayout, balancedSystemBreak, passageCursorBounds, systemBreakMatches, sameCamera } = await import('./ScorePassage.jsx');
+const { default: ScorePassage, fitPassageLayout, balancedSystemBreak, passageCursorBounds, systemBreakMatches, sameCamera, paintPassageCursor } = await import('./ScorePassage.jsx');
 
 const midisOf = (expectation) => expectation.events.flatMap((event) => event.notes.map((note) => note.midi));
 const measuresOf = (expectation) => expectation.events.flatMap((event) => event.notes.map((note) => note.measureIndex));
@@ -769,3 +769,45 @@ describe('ScorePassage key reminder (room for it in the engraving)', () => {
   });
 });
 
+
+
+// The yellow cursor on a wrapped line. OSMD zooms through ctx.scale, so the SVG's user
+// units are UNZOOMED while the engraver's staff boxes are zoomed CSS px. The cursor must
+// put both in one space, or a system-2 box reaches up toward system 1.
+describe('paintPassageCursor across a zoomed, wrapped score', () => {
+  // Two systems of a grand staff, in SVG user units (lineSpacing 10).
+  const USER = [
+    { system: 0, staff: 0, top: 40 }, { system: 0, staff: 1, top: 110 },
+    { system: 1, staff: 0, top: 260 }, { system: 1, staff: 1, top: 330 },
+  ];
+  const fakeSvg = (zoom) => {
+    const svg = {
+      viewBox: { baseVal: { width: 800 / zoom } }, // VexFlow: viewBox = width / zoom
+      width: { baseVal: { value: 800 } },
+      firstChild: null,
+      inserted: null,
+      // Screen = user × zoom (no offset); the inverse undoes it.
+      getScreenCTM: () => ({ inverse: () => ({ s: 1 / zoom }) }),
+      createSVGPoint: () => ({ x: 0, y: 0, matrixTransform(m) { return { x: this.x * m.s, y: this.y * m.s }; } }),
+      insertBefore(el) { this.inserted = el; },
+    };
+    return svg;
+  };
+  const noteAt = (svg, zoom, user) => ({
+    staff: 0,
+    el: { ownerSVGElement: svg, getBoundingClientRect: () => ({ left: user.left * zoom, right: user.right * zoom, top: user.top * zoom, bottom: user.bottom * zoom, width: (user.right - user.left) * zoom, height: (user.bottom - user.top) * zoom }) },
+  });
+
+  it.each([0.75, 1.25])('at zoom %s, a system-2 note keeps its cursor inside system 2', (zoom) => {
+    const svg = fakeSvg(zoom);
+    const staffBoxes = USER.map((box) => ({ ...box, left: 20 * zoom, right: 780 * zoom, top: box.top * zoom, lineSpacing: 10 * zoom }));
+    const rect = paintPassageCursor([noteAt(svg, zoom, { left: 200, right: 212, top: 270, bottom: 280 })], { staffBoxes, activeStaffs: [0, 1] });
+    expect(rect).not.toBeNull();
+    const y = Number(rect.getAttribute('y'));
+    const bottom = y + Number(rect.getAttribute('height'));
+    // System 2's band in user units: its top staff less a space, its bottom staff plus one.
+    expect(y).toBeGreaterThanOrEqual(249.5);
+    expect(y).toBeGreaterThan(110 + 40); // well clear of system 1's bottom staff
+    expect(bottom).toBeLessThanOrEqual(380.5);
+  });
+});

@@ -149,7 +149,6 @@ const MATCH_CLASS = 'piano-note-match';
 
 // The cursor band's one colour, in every mode. A cool slate: present enough to
 // track at a glance, uncommitted enough that it never reads as a verdict.
-const CURSOR_BAND = '#5b6472';
 
 // Guided Perform logs its progress at most this often (score.perform.guided.progress).
 const GUIDED_PROGRESS_MS = 15000;
@@ -159,6 +158,10 @@ const GUIDED_PROGRESS_MS = 15000;
 // exact moment reading is being trained. Three says "you are actually stuck".
 const REVEAL_WRONG_STREAK = 3;
 
+// No noteheads browned at the cursor (timed Polish, Listen): a stable empty set.
+const NO_LIT_NOTES = new Set();
+// Guided Listen's lit keys when nothing is sounding (a stable empty set).
+const NO_PLAYBACK_KEYS = new Set();
 // Fixed near-black ink for lit noteheads (wave-2 A): every mode's cursor band
 // keeps its own accent colour, but the noteheads themselves always light this
 // same near-black so the sheet doesn't take on a per-mode tint. Struck (green
@@ -371,6 +374,18 @@ export default function ScorePlayer({ score: scoreMeta }) {
   );
   const performAssist = performerAssist.perform;
   const performGuided = mode === 'perform' && performAssist === 'guided';
+  // The same learner's Polish (owner, 2026-12-18) is a repeatable final run on guided
+  // Perform's screen: lit keys, the cursor waits, nothing timed; each step is graded
+  // right or wrong and the run ends on Polish's score. Practice only: it never feeds
+  // the Polish gem/diamond, Learn's cycles or attempt evidence.
+  const polishGuided = mode === 'polish' && performAssist === 'guided';
+  const guidedRun = performGuided || polishGuided;
+  // The same learner's Listen shows the keyboard, each key lit while the playback sounds
+  // it, so the child sees where the notes are while hearing them.
+  const listenGuided = mode === 'listen' && performAssist === 'guided';
+  const listenGuidedRef = useRef(listenGuided); listenGuidedRef.current = listenGuided;
+  // Keys the playback is sounding (guided Listen only): note-on lights, note-off clears.
+  const [playbackKeys, setPlaybackKeys] = useState(NO_PLAYBACK_KEYS);
   const autoSize = roadmapLearn && !keyOnly && !manualSize && viewScale === 1;
   const fitForScore = autoSize && shortScoreFit && shortScoreFit.musicXml === scoreMeta.musicXml && shortScoreFit.transpose === transpose
     ? shortScoreFit : null;
@@ -457,8 +472,6 @@ export default function ScorePlayer({ score: scoreMeta }) {
   const showTopRef = useRef(() => pagingRef.current?.followMeasure(0));
   const maxScaleRef = useRef(Infinity);
   const onScaleStepRef = useRef(null);
-  const cursorRef = useRef(null);
-  const prevTopRef = useRef(null);
   const wrongTimer = useRef(null);
   const stepRef = useRef(0);
   stepRef.current = step;
@@ -524,7 +537,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
   const learnGate = mode === 'learn' && !roadmapLearn;
   // The cursor that waits for the right key(s): Learn's gate, and guided Perform on
   // the same matcher (it only grades and records in Learn).
-  const followGate = learnGate || performGuided;
+  const followGate = learnGate || guidedRun;
   // The audio plane's one predicate: who actually sends notes to the piano. Every
   // flush/panic guard reads THIS, never a literal mode check (wave-3 §0).
   const sendsAudio = mode === 'listen';
@@ -586,8 +599,9 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // with — but the View-sheet toggle still overrides. kbTick forces a read of the
   // override ref after a toggle.
   const AUTO_KB = { learn: true, polish: true, perform: false, listen: false };
-  // Guided Perform is played off the lit keys: its keyboard is the point.
-  const autoKb = performGuided || (AUTO_KB[mode] ?? true);
+  // Guided Perform is played off the lit keys: its keyboard is the point. Guided Listen
+  // shows where the notes it plays are.
+  const autoKb = performGuided || listenGuided || (AUTO_KB[mode] ?? true);
   const keyboardVisible = kbOverrideRef.current[mode] ?? autoKb;
   void kbTick; // keyboardVisible re-reads the override ref whenever kbTick bumps
 
@@ -606,6 +620,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
 
   const soundingRef = useRef(new Set());
   const silence = useCallback(() => {
+    setPlaybackKeys(NO_PLAYBACK_KEYS); // whatever stops the sound puts its lit keys out
     // Nothing the kiosk sent is sounding — don't broadcast a panic that would
     // cut off notes the player is holding on the piano (e.g. switching out of Learn).
     if (!soundingRef.current.size) return;
@@ -654,7 +669,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
   const transport = useScoreTransport({
     // Polish runs the silent step timeline; Listen runs
     // the note timeline; Learn's gate has no transport at all (the tracker drives).
-    timeline: mode === 'polish' || sendsAudio ? playTimeline : [],
+    timeline: (mode === 'polish' && !polishGuided) || sendsAudio ? playTimeline : [],
     tickMs: TRANSPORT_TICK_MS,
     // Polish grades its last note when the run ends: keep it open for that note's
     // whole match window (useScoreEvaluator: timingToleranceMs × 5).
@@ -697,6 +712,13 @@ export default function ScorePlayer({ score: scoreMeta }) {
       }
       if (e.type === 'note_on') {
         setStruck((prev) => { const n = new Set(prev); n.add(e.note); return n; }); // bouncing-ball light-up
+      }
+      if (listenGuidedRef.current && (e.type === 'note_on' || e.type === 'note_off')) {
+        setPlaybackKeys((prev) => {
+          const n = new Set(prev);
+          if (e.type === 'note_on') n.add(e.note); else n.delete(e.note);
+          return n;
+        });
       }
     },
     // Polish has no note events (silent step timeline), so onSchedule never runs
@@ -1182,14 +1204,14 @@ export default function ScorePlayer({ score: scoreMeta }) {
       learnRuntimeRef.current = null;
       return;
     }
-    if (performGuided) {
-      // Guided Perform: the whole piece on the same matcher, and nothing else. No
+    if (guidedRun) {
+      // Guided Perform (and guided Polish): the whole piece on the same matcher, and nothing else. No
       // onTerminal, so no cycle, no attempt evidence and no pass or miss is ever
       // written; the runtime only says which key comes next. A fresh lap starts at
       // the top, so the cursor goes there with it.
       const expectation = compileScoreExpectation({
         notes: learnNotes,
-        source: { id: ['sheet-perform-guided', scoreMeta.id, fingerprint.contentSha256, activePartIds.join('+')].join(':'), revision: fingerprint.contentSha256 },
+        source: { id: [polishGuided ? 'sheet-polish-guided' : 'sheet-perform-guided', scoreMeta.id, fingerprint.contentSha256, activePartIds.join('+')].join(':'), revision: fingerprint.contentSha256 },
         tempoMap,
         activeParts: activePartIds,
       });
@@ -1283,7 +1305,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     });
     learnRuntimeRef.current = runtime;
     runtime.start({ time: performance.now(), clock: 'score-learn' });
-  }, [activePartIds, activeParts, fingerprint, focus, followGate, grandStaff, learnClick, learnNotes, logger, loopOn, performGuided, recordAssessmentAttempt, recordCycle, scoreMeta.id, tempoMap]);
+  }, [activePartIds, activeParts, fingerprint, focus, followGate, grandStaff, learnClick, learnNotes, logger, loopOn, guidedRun, polishGuided, recordAssessmentAttempt, recordCycle, scoreMeta.id, tempoMap]);
   beginLearnLapRef.current = beginLearnLap;
 
   useEffect(() => {
@@ -1359,6 +1381,89 @@ export default function ScorePlayer({ score: scoreMeta }) {
     showTopRef.current();
   }, [logger]);
 
+  // Guided Polish's run. A step is wrong once any wrong key lands on it (the cursor
+  // still waits for the right one); a measure is red if any of its steps is wrong,
+  // else green — Polish's own marks. The end opens Polish's run summary.
+  const guidedWrongRef = useRef(new Set()); // step indices played wrong this run
+  const guidedRunDoneRef = useRef(false); // the last run ended; the next key starts a new one
+  const measureOfStep = useCallback((index) => {
+    const m = (layoutRef.current?.measures || []).find((x) => index >= x.firstStep && index <= x.lastStep);
+    return m?.index ?? stepsRef.current?.[index]?.measure ?? 0;
+  }, []);
+  const resetGuidedPolishRun = useCallback(() => {
+    guidedWrongRef.current = new Set();
+    guidedRunDoneRef.current = false;
+    setGrades({});
+    setSummaryOpen(false);
+    setSummaryRun(null);
+  }, []);
+  const logGuidedPolishStart = useCallback(() => {
+    logger.info('score.polish.guided.start', {
+      learner: performerId ?? 'guest', score: scoreMeta.id, hands: performerAssist.hands,
+      staves: activePartIds, steps: stepsRef.current?.length ?? 0,
+    });
+  }, [logger, performerId, scoreMeta.id, performerAssist.hands, activePartIds]);
+  const beginGuidedPolishIfDone = useCallback(() => {
+    if (!guidedRunDoneRef.current) return;
+    resetGuidedPolishRun();
+    logGuidedPolishStart();
+  }, [resetGuidedPolishRun, logGuidedPolishStart]);
+  const onGuidedPolishHit = useCallback((note) => {
+    beginGuidedPolishIfDone();
+    setStruck((prev) => { const n = new Set(prev); n.add(note); return n; });
+    flashMatch(stepsRef.current?.[stepRef.current]?.notes?.find((n) => n.midi === note)?.el);
+  }, [beginGuidedPolishIfDone, flashMatch]);
+  const onGuidedPolishWrong = useCallback(() => {
+    beginGuidedPolishIfDone();
+    flashWrong();
+    const at = stepRef.current;
+    guidedWrongRef.current.add(at);
+    const measure = measureOfStep(at);
+    setGrades((prev) => ({ ...prev, [measure]: { measure, grade: 'red' } }));
+  }, [beginGuidedPolishIfDone, flashWrong, measureOfStep]);
+  const onGuidedPolishStep = useCallback((next) => {
+    const from = stepRef.current;
+    const measure = measureOfStep(from);
+    if (measureOfStep(next) !== measure) {
+      setGrades((prev) => (prev[measure] ? prev : { ...prev, [measure]: { measure, grade: 'green' } }));
+    }
+    onFollowStep(next);
+  }, [measureOfStep, onFollowStep]);
+  const onGuidedPolishComplete = useCallback(() => {
+    if (learnRuntimeRef.current?.getSnapshot().status !== 'completed') return; // see onGuidedComplete
+    const all = stepsRef.current || [];
+    const graded = all.map((s, i) => i).filter((i) => (all[i]?.notes || []).some((n) => activeParts[n.staff]));
+    const wrong = graded.filter((i) => guidedWrongRef.current.has(i)).length;
+    const total = graded.length;
+    const right = total - wrong;
+    const score = total ? Math.round((right / total) * 100) : null;
+    const runGrades = {};
+    for (const i of graded) {
+      const measure = measureOfStep(i);
+      const grade = guidedWrongRef.current.has(i) ? 'red' : (runGrades[measure]?.grade ?? 'green');
+      runGrades[measure] = { measure, grade };
+    }
+    setGrades(runGrades);
+    setSummaryRun({ grades: runGrades, tier: 'practice', mixed: false, base: score, completed: true, score });
+    setSummaryOpen(true);
+    logger.info('score.polish.guided.complete', { score: scoreMeta.id, right, wrong, total });
+    // Saved as a practice result under its own bucket: never the timed tier bests,
+    // never recordPolishRun (the gem/diamond judge), never Learn's cycles.
+    if (practicePersistent && score != null) {
+      recordTierBest({ bucket: `guided-${bucketOf(grandStaff, activeParts)}`, tier: 'practice', score });
+    }
+    guidedRunDoneRef.current = true;
+    beginLearnLapRef.current?.(); // the next run waits at the top
+    showTopRef.current();
+  }, [activeParts, grandStaff, logger, measureOfStep, practicePersistent, recordTierBest, scoreMeta.id]);
+  // Entering guided Polish (and every engage per piece) starts a fresh run.
+  const polishGuidedReady = polishGuided && steps.length > 0;
+  useEffect(() => {
+    if (!polishGuidedReady) return;
+    resetGuidedPolishRun();
+    logGuidedPolishStart();
+  }, [polishGuidedReady, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useLearnAssessmentProjection({
     // Every Learn configuration is driven by player input. A null range is the
     // whole score; a focused loop wraps inside its authored bounds. Guided
@@ -1369,12 +1474,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
     activeParts,
     step,
     subscribe,
-    onStep: onFollowStep,
-    onHit: performGuided ? onGuidedHit : onFollowHit,
-    onWrong: performGuided ? undefined : onFollowWrong,
-    onComplete: performGuided ? onGuidedComplete : onFollowComplete,
+    onStep: polishGuided ? onGuidedPolishStep : onFollowStep,
+    onHit: polishGuided ? onGuidedPolishHit : performGuided ? onGuidedHit : onFollowHit,
+    onWrong: polishGuided ? onGuidedPolishWrong : performGuided ? undefined : onFollowWrong,
+    onComplete: polishGuided ? onGuidedPolishComplete : performGuided ? onGuidedComplete : onFollowComplete,
     onWrap: onFollowWrap,
-    range: performGuided ? null : range, // wrap advancement within the practice range (null → linear)
+    range: guidedRun ? null : range, // wrap advancement within the practice range (null → linear)
   });
 
   // Flush follow-timing stats when leaving Learn (and on unmount if still in it).
@@ -1918,7 +2023,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
       if (home === 0) showTopRef.current();
     }
     // Guided Perform plays the piece from the top (its lap starts there too).
-    if (id === 'perform' && performAssist === 'guided') {
+    if ((id === 'perform' || id === 'polish') && performAssist === 'guided') {
       setStep(0);
       showTopRef.current();
     }
@@ -2035,14 +2140,15 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // Guided Perform's Restart: a fresh lap from the top of the piece. Nothing timed
   // (no transport, no count-in) and nothing graded, so none of reset()'s run state.
   const onGuidedRestart = useCallback(() => {
-    logger.info('score.transport.restart', { from: stepRef.current, to: 0, mode: 'perform', guided: true });
+    logger.info('score.transport.restart', { from: stepRef.current, to: 0, mode, guided: true });
     tapIntent('restart');
     setLearnDone(false);
+    if (mode === 'polish') { resetGuidedPolishRun(); logGuidedPolishStart(); }
     beginLearnLapRef.current?.();
     setStep(0);
     setStruck(() => new Set());
     showTopRef.current();
-  }, [logger, tapIntent]);
+  }, [logger, tapIntent, mode, resetGuidedPolishRun, logGuidedPolishStart]);
   const onLearnPolish = useCallback(() => { setLearnDone(false); onMode('polish'); }, [onMode]);
 
   // Run summary "Drill worst section": set the practice range to the heaviest
@@ -2181,13 +2287,16 @@ export default function ScorePlayer({ score: scoreMeta }) {
         transport.seek((stepTimeline[startStep]?.t ?? 0) / tempoMult);
         setRunActive(true);
         transport.play();
-        logger.info('score.transport.play', { step: startStep, mode, bpm: tempoMap[0]?.bpm, tempoMult });
+        logger.info('score.transport.play', {
+          step: startStep, mode, bpm: tempoMap[0]?.bpm, tempoMult,
+          ...(mode === 'listen' && performAssist === 'guided' ? { keyboard: true } : {}),
+        });
         tapIntent('transport-play');
       }
     }
     // NOTE: reads the live cursor via `stepRef.current` (mirrors `step`), NOT the
     // `step` closure — so `step` is deliberately OUT of the dep array.
-  }, [countIn, transport, mode, sendsAudio, silenceScheduled, flushPlaybackNow, logger, stepTimeline, tempoMap, tempoMult, parsed, tapIntent, clickLead]);
+  }, [countIn, transport, mode, sendsAudio, silenceScheduled, flushPlaybackNow, logger, stepTimeline, tempoMap, tempoMult, parsed, tapIntent, clickLead, performAssist]);
 
   // Remote-play auto-start: once the score is engraved and the transport is
   // ready, press play exactly the way a finger would (same toggleRun, same
@@ -2370,18 +2479,6 @@ export default function ScorePlayer({ score: scoreMeta }) {
     });
   }, [logLoad, scoreMeta.fetchMs]);
 
-  // The band keeps its mode colour; lit NOTEHEADS get a fixed near-black ink
-  // (wave-2 A): visibly "current", nothing louder.
-  // The cursor band says "you are here" — the same thing in every mode, so it is
-  // one neutral slate rather than the mode accent. It used to be green in Learn,
-  // which is now the colour of a correctly played note; the band must not compete
-  // for that meaning. The mode is already named in the breadcrumb.
-  const cursorColor = CURSOR_BAND;
-
-  // Teleport (don't sweep diagonally) when the cursor crosses to a new system.
-  const jump = current != null && prevTopRef.current != null && Math.abs(current.top - prevTopRef.current) > 1;
-  useEffect(() => { prevTopRef.current = current?.top ?? null; }, [current]);
-
   // Keyboard target set: Listen → none (the kiosk performs the active hands —
   // wave-3 A retires play-along targets; nothing is "yours"). Polish → the
   // bouncing-ball expected notes (an auto demo, fine to show). Learn → NOTHING
@@ -2389,12 +2486,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // no keyboard (hidden entirely).
   // Guided Perform → always the keys still owed at the cursor: every key of a
   // chord until it is played (Learn's lit keys with nothing held back).
-  const targetNotes = mode === 'polish'
-    ? expectedMidisAtStep(steps[step], activeParts)
-    : mode === 'learn' && revealKeys
+  const targetNotes = guidedRun
+    ? new Set([...expectedMidisAtStep(steps[step], activeParts)].filter((midi) => !struck.has(midi)))
+    : mode === 'polish'
       ? expectedMidisAtStep(steps[step], activeParts)
-      : performGuided
-        ? new Set([...expectedMidisAtStep(steps[step], activeParts)].filter((midi) => !struck.has(midi)))
+      : mode === 'learn' && revealKeys
+        ? expectedMidisAtStep(steps[step], activeParts)
         : null;
 
   // Lit (green "hit") noteheads. Learn/Listen fill `struck` as notes are struck /
@@ -2402,8 +2499,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // would ever light — instead light every active-staff note at the current onset
   // (the bouncing ball), recomputed as `step` advances. expectedMidisAtStep
   // tolerates an undefined step.
-  const litNotes = mode === 'polish'
-    ? expectedMidisAtStep(steps[step], activeParts)
+  // One cursor everywhere (owner, 2026-12-18): Learn's yellow box says "you are
+  // here" in every mode, so timed Polish and Listen no longer brown the noteheads at
+  // the cursor (that only repeated the cursor). Where brown means "played right"
+  // (Learn, guided Perform and Polish) it stays.
+  const litNotes = (mode === 'polish' && !polishGuided) || mode === 'listen'
+    ? NO_LIT_NOTES
     : struck;
 
   // Per-step cursor boxes (same offset-space as the cursor). Shared geometry for
@@ -2421,19 +2522,28 @@ export default function ScorePlayer({ score: scoreMeta }) {
     [showGrades, showFocusLayer, events],
   );
 
-  // Guided Perform wears Learn's own cursor: the yellow box around the current note
-  // or chord that Learn's drill draws (paintPassageCursor), not the score view's
-  // thin "you are here" band, so a child can find it from the bench. Redrawn on
-  // every step and every engrave; drawn behind the ink inside the SVG.
+  // One cursor in every mode (owner, 2026-12-18): Learn's own yellow box around the
+  // current note or chord (paintPassageCursor, as Learn's drill draws it), so a child
+  // can find it from the bench. Timed Polish and Listen move it with the clock.
+  // Plain Perform is a bare music stand and has none. Redrawn on every step and
+  // every engrave; drawn behind the ink inside the SVG. A wrong key in Learn turns
+  // it red for a moment (the old band's shake carried that meaning).
+  const cursorShown = scoreOverlays && !roadmapLearn && layoutFresh;
+  const cursorRectRef = useRef(null);
   useLayoutEffect(() => {
-    if (!performGuided || !layoutFresh) return undefined;
-    const notes = (steps[step]?.notes || []).filter((note) => activeParts[note.staff]);
-    const rectangle = paintPassageCursor(notes, {
+    if (!cursorShown) return undefined;
+    const atStep = steps[step]?.notes || [];
+    const active = atStep.filter((note) => activeParts[note.staff]);
+    const rectangle = paintPassageCursor(active.length ? active : atStep, {
       staffBoxes: layout.staffBoxes || [],
       activeStaffs: parts.filter((part) => activeParts[part.staff]).map((part) => part.staff),
     });
-    return () => rectangle?.remove();
-  }, [performGuided, layoutFresh, steps, step, activeParts, parts, layout.staffBoxes]);
+    cursorRectRef.current = rectangle;
+    return () => { rectangle?.remove(); if (cursorRectRef.current === rectangle) cursorRectRef.current = null; };
+  }, [cursorShown, steps, step, activeParts, parts, layout.staffBoxes]);
+  useLayoutEffect(() => {
+    cursorRectRef.current?.classList?.toggle('is-wrong', wrong);
+  }, [wrong, step, cursorShown]);
 
   // Which system is the cursor on? The cursor box spans the whole grand staff, so
   // its vertical midpoint lands inside one system's band. Same rule pushInk uses —
@@ -2903,7 +3013,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           <img className="piano-score-splash__img" src={scoreMeta.splashImage} alt="" decoding="async" />
         </div>
       )}
-      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-cursor-step={performGuided ? step : undefined} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
+      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-cursor-step={scoreOverlays ? step : undefined} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
         {/* A failed renderer hides its engraving host. Recover into a fresh, measurable host. */}
         <MusicXmlRenderer
           key={fitForScore?.failed ? 'recovery' : 'score'}
@@ -2944,18 +3054,6 @@ export default function ScorePlayer({ score: scoreMeta }) {
               lineSpacing={layout.staffBoxes?.[0]?.lineSpacing}
               staffBoxes={layout.staffBoxes}
               onInk={setFingerInk}
-            />
-          )}
-          {scoreOverlays && !performGuided && !roadmapLearn && current && layoutFresh && (
-            <div
-              ref={cursorRef}
-              className={`piano-score-cursor${wrong ? ' is-wrong' : ''}${jump ? ' is-jump' : ''}`}
-              style={{
-                transform: `translate3d(${current.x - 9 * scale}px, ${current.top}px, 0)`,
-                width: Math.round(18 * scale),
-                height: Math.max(40 * scale, current.bottom - current.top),
-                '--cursor-color': cursorColor,
-              }}
             />
           )}
           {/* Learn only (wave-3 D) — Listen/Polish/Perform have no user-input ink.
@@ -3024,7 +3122,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
               activeParts={activeParts}
               struck={litNotes}
               accent={NOTE_INK}
-              showPending={mode === 'learn' || performGuided}
+              showPending={mode === 'learn' || guidedRun}
             />
           )}
           {roadmapLearn && layoutFresh && (
@@ -3078,6 +3176,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
         <div className="piano-score-player__keys">
           <LiveKeyboard
             targetNotes={targetNotes}
+            loopNotes={listenGuided ? playbackKeys : null}
             dimTarget={mode === 'learn'}
             startNote={kb.startNote}
             endNote={kb.endNote}
@@ -3096,11 +3195,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
         mode={mode}
         running={running}
         playLocked={learnGate}
-        guided={performGuided}
+        guided={guidedRun}
         onToggleRun={toggleRun}
-        onReset={performGuided ? onGuidedRestart : reset}
+        onReset={guidedRun ? onGuidedRestart : reset}
         ready={events.length > 0 && layoutFresh}
-        canRestart={performGuided ? step > 0 : running || step > 0 || Object.keys(grades).length > 0}
+        canRestart={guidedRun ? step > 0 || summaryOpen : running || step > 0 || Object.keys(grades).length > 0}
         step={step}
         total={events.length}
         measure={(layout.steps?.[step]?.measure ?? 0) + 1}
@@ -3135,7 +3234,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
         onToggleClick={onToggleClick}
         keyFifths={parsed?.key?.fifths}
         keyMode={parsed?.key?.mode}
-        scoreLabel={performGuided ? null : scoreLabel}
+        scoreLabel={guidedRun ? null : scoreLabel}
       />}
 
       {mode === 'polish' && (
@@ -3144,8 +3243,8 @@ export default function ScorePlayer({ score: scoreMeta }) {
           grades={grades}
           measures={layout.measures}
           onClose={onCloseSummary}
-          onReplay={onReplaySummary}
-          drillable={drillable}
+          onReplay={polishGuided ? onGuidedRestart : onReplaySummary}
+          drillable={drillable && !polishGuided}
           onDrill={onDrillWorst}
           runScore={summaryScore}
           tier={summaryRun?.tier || null}
@@ -3153,7 +3252,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           completed={!!summaryRun?.completed}
           reward={summaryRun && polishReward?.run === summaryRun ? polishReward.reward : null}
           bucket={polishBucket}
-          tierBests={practice?.polish?.[polishBucket] || {}}
+          tierBests={polishGuided ? null : practice?.polish?.[polishBucket] || {}}
         />
       )}
 
