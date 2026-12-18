@@ -1301,9 +1301,12 @@ export function sameSpotDrill(plan, task, spot, reason = 'same-spot') {
   const parent = depth >= MAX_DRILL_DEPTH ? task.parent : task;
   const part = (task.parts ?? []).includes(spot.part) ? spot.part : (task.parts ?? [])[0] ?? spot.part;
   const criteria = unbarred(plan, task).criteria ?? { completeness: task.criteria.completeness, cleanliness: task.criteria.cleanliness };
-  return makeCoachTask(plan, { ...task, ...unbarred(plan, task), mode: 'metronome', criteria,
+  // The drill keeps its step's timing (owner, 2026-12-18): an untimed Bronze/Silver step's drill stays untimed (one bar,
+  // heard first, its notes lit); only a timed step's drill gets the metronome, at 60% or slower.
+  const timed = task.mode === 'metronome' || task.mode === 'cued';
+  return makeCoachTask(plan, { ...task, ...unbarred(plan, task), mode: timed ? 'metronome' : task.mode, criteria,
     range: { start: spot.measure, end: spot.measure }, parts: [part], required: null, assist: null, stallSeconds: null, legacyRequired: null, stepDown: null,
-    leadIn: false, tempoPercent: Math.min(task.tempoPercent ?? 60, 60), stepTempoPercent: null,
+    leadIn: false, tempoPercent: timed ? Math.min(task.tempoPercent ?? 60, 60) : task.tempoPercent, stepTempoPercent: null,
     label: 'This spot, slowly', parent, depth: Math.min(MAX_DRILL_DEPTH, depth + 1), reason: reason ?? 'same-spot', mastery: false, completes: false,
     leadInBars: 1, listenFirst: true, litNotes: Array.isArray(spot.midis) && spot.midis.length ? [{ measure: spot.measure, part, midis: [...spot.midis].sort((a, b) => a - b) }] : [] });
 }

@@ -192,6 +192,20 @@ describe('timed takes: Without the beat before same-spot (I5)', () => {
     expect(slot(state)).toMatchObject({ reason: 'no-beat' });
   });
 
+  it('an untimed step\'s spot drill stays untimed: no metronome on a free step (owner, 2026-12-18)', () => {
+    const notes = [row('e1', 1, 'rh'), row('e5', 3, 'lh', { wrong: [61] })];
+    let state = play(undefined, step, miss({ notes }));
+    state = play(state, step, miss({ notes }));
+    expect(step.mode).toBe('free');
+    expect(slot(state)).toMatchObject({ reason: 'same-spot', mode: 'free' });
+    expect(sameSpotDrill(plan, step, { measure: 3, part: 'lh', midis: [60] }, 'revealed-twice')).toMatchObject({ reason: 'revealed-twice', mode: 'free' });
+  });
+
+  it('a timed step\'s spot drill keeps the metronome, at 60% or slower', () => {
+    const drill = sameSpotDrill(plan, { ...cued, tempoPercent: 100 }, { measure: 1, part: 'rh', midis: [60] }, 'same-spot');
+    expect(drill).toMatchObject({ mode: 'metronome', tempoPercent: 60 });
+  });
+
   it('a timed take with the notes there but the same wrong key twice is a pitch fault: same-spot', () => {
     let state = play(undefined, cued, timed(log({ wrongAt: [2] }), 0.9));
     state = play(state, cued, timed(log({ wrongAt: [2] }), 0.9));
