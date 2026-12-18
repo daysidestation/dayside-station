@@ -49,16 +49,20 @@ export function createAdministration({ hash, policies, directory, accessService,
   }
 
   function inspect(identity) {
-    return authorized(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated }) => ({
-      householdId, enrollments: await enrollments(identity), revision: policy.revision, services: delegated, history: history(householdId),
-      permissions: members.flatMap(member => enabled.map(descriptor => ({
-        personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
-        service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
-        ...permission(member, descriptor),
-        exceptions: policy.grants.filter(g => g.action === descriptor.id && g.grantee.kind === 'person'
-          && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
-      }))),
-    }));
+    return authorized(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated }) => {
+      let roster;
+      try { roster = await enrollments(identity); } catch { return { status: 503 }; }
+      return {
+        householdId, enrollments: roster, revision: policy.revision, services: delegated, history: history(householdId),
+        permissions: members.flatMap(member => enabled.map(descriptor => ({
+          personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
+          service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
+          ...permission(member, descriptor),
+          exceptions: policy.grants.filter(g => g.action === descriptor.id && g.grantee.kind === 'person'
+            && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
+        }))),
+      };
+    });
   }
 
   function change(identity, candidate, revision, expectedDigest) {

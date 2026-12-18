@@ -1,5 +1,7 @@
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
+import { AuthorizationError } from '#apps/common/errors/SemanticErrors.mjs';
+import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
 import { requireRecentProof } from '../../../../__capabilities/iam/server/public.mjs';
 
 export function createWorkloads({ runtime, dataService, householdIds, logger }) {
@@ -17,8 +19,8 @@ export function createWorkloads({ runtime, dataService, householdIds, logger }) 
     repository: new YamlServiceCredentialStore({ dataService, householdIds, logger }),
     secrets: new NodeServiceCredentialSecrets(), now: Date.now, logger,
     resolveMembership: member, resolveEnrollment: enrollment,
-    runManagementAuthorized({ ctx, householdId, publication }, effect) {
-      return runtime.accessService.runAuthorized({
+    async runManagementAuthorized({ ctx, householdId, publication, operation }, effect) {
+      const request = {
         ctx: { ...ctx, surface: 'browser' }, action: 'grants.change',
         resource: { type: 'policy', id: householdId, householdId },
         revalidate: () => ctx.actor?.kind === 'account' && ctx.membership?.householdId === householdId
@@ -28,7 +30,16 @@ export function createWorkloads({ runtime, dataService, householdIds, logger }) 
           && !!runtime.sessionStore.resolve({ householdId, accountId: ctx.actor.id, sid: ctx.session.id })
           && (!publication?.owner || publication.revoked ||
             member(householdId, publication.owner.personId)?.accountId === publication.owner.accountId),
-      }, effect);
+      };
+      if (operation === 'metadata') {
+        const decision = await runtime.accessService.authorize(request.ctx, request.action, request.resource);
+        if (decision.effect === 'unavailable') throw new InfrastructureError('Credential authorization unavailable');
+        if (decision.effect !== 'allow' || !request.revalidate()) {
+          throw new AuthorizationError('Credential inspection refused', { code: 'forbidden' });
+        }
+        return effect();
+      }
+      return runtime.accessService.runAuthorized(request, effect);
     },
   });
 }

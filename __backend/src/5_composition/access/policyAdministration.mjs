@@ -46,7 +46,9 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
           const record = await workloads.metadata({ ctx, householdId, credentialId });
           rows.push({ credentialId, id: record.id, kind: record.kind, version: record.version, revoked: record.revoked });
         } catch (error) {
-          if (error.code === 'credential_not_found') rows.push({ credentialId, id, kind, version: null, revoked: false });
+          if (error.code === 'forbidden') return [];
+          if (error.code !== 'credential_not_found') throw error;
+          rows.push({ credentialId, id, kind, version: null, revoked: false });
         }
       }
       return rows;

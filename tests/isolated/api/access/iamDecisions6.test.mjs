@@ -67,6 +67,7 @@ import { join } from 'node:path';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
+import { createWorkloads } from '#composition/access/workloads.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 
 it('requires explicit management authority and rejects a competing persisted revision', async () => {
@@ -97,7 +98,8 @@ it('requires explicit management authority and rejects a competing persisted rev
     };
     let finance = true;
     const browserCutover = { surface: () => ({ enabledFor: () => finance, revisionFor: () => 1 }) };
-    const api = createPolicyAdministration({ runtime, dataService, browserCutover });
+    const workloads = createWorkloads({ runtime, dataService, householdIds: () => [householdId] });
+    const api = createPolicyAdministration({ runtime, dataService, browserCutover, workloads });
     const grant = action => ({ id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
     const candidate = { householdId, personId: 'bob', action: 'finance.enter', effect: 'allow' };
     policies.activate(householdId, 0, { grants: [grant('admin.enter')] });
@@ -128,6 +130,24 @@ it('requires explicit management authority and rejects a competing persisted rev
     expect(policies.read(householdId).revision).toBe(5);
     finance = false;
     expect((await api.inspect(actor)).permissions.some(row => row.action.startsWith('finance.'))).toBe(false);
+    const declaration = { credentialId: 'screen', kind: 'device', id: 'hall' };
+    dataService.household.writeAtomic('auth/workloads', { entries: [declaration] }, householdId);
+    expect((await api.inspect(actor)).enrollments).toEqual([]);
+    policies.activate(householdId, 5, { grants });
+    const descriptor = catalog.action('grants.change');
+    runtime.accessService.catalog = { action: id => id === descriptor.id
+      ? { ...descriptor, checks: ['one-shot'] } : catalog.action(id) };
+    let remaining = 1;
+    runtime.accessService.domains['one-shot'] = { check: () => ({
+      effect: remaining ? 'allow' : 'deny', reason: 'approved', consume: () => remaining-- === 1,
+    }) };
+    expect((await api.inspect(actor)).enrollments).toEqual([{ ...declaration, version: null, revoked: false }]);
+    expect(remaining).toBe(1);
+    await runtime.accessService.runAuthorized({ ctx: { ...actor, surface: 'browser' }, action: 'grants.change',
+      resource: { type: 'policy', id: householdId, householdId } }, () => true);
+    expect(remaining).toBe(0);
+    vi.spyOn(workloads, 'metadata').mockRejectedValue(new Error('storage failure'));
+    expect(await api.inspect(actor)).toEqual({ status: 503 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
