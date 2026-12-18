@@ -12,7 +12,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 
 function staticLayout(node, depth = 0) {
   if (depth > 20 || !node || typeof node !== 'object') return false;
-  if (Array.isArray(node)) return node.every(child => staticLayout(child, depth + 1));
+  if (Array.isArray(node)) return depth === 0 && node.length === 0;
   if (Object.keys(node).some(key => !['widget', 'direction', 'children', 'grow', 'shrink'].includes(key))) return false;
   if ([node.grow, node.shrink].some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) return false;
   if ('widget' in node) return node.widget === 'clock' && !('children' in node) && !('direction' in node);
