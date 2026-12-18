@@ -117,3 +117,19 @@ test('heartbeat lines keep a monitor alive and are not routed as statuses', asyn
   assert.deepEqual(spawned[0].killed, []);
   assert.deepEqual(seen, []);
 });
+
+test('a monitor whose scans keep failing exits, so the bridge starts it with a fresh BlueZ connection', () => {
+  const m = new BLEManager(() => {});
+  const script = m.generateMonitorScript(BALL);
+  assert.match(script, /^MAX_CONSECUTIVE_ERRORS = 5$/m);
+  assert.match(script, /"status": "fatal"/);
+  assert.match(script, /sys\.exit\(3\)/);
+  execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script });
+});
+
+test('a fatal line from the monitor is reported to the log store', async () => {
+  const { m, spawned, events } = managerWithFakeSpawn({ now: () => 0 });
+  await m.startMonitoring('punching_ball');
+  spawned[0].stdout.emit('data', Buffer.from('{"status": "fatal", "message": "5 errors in a row: InProgress"}\n'));
+  assert.ok(events.some((e) => e.name === 'fitness.ble.monitor_wedged' && e.data.deviceId === 'punching_ball' && /InProgress/.test(e.data.message)));
+});

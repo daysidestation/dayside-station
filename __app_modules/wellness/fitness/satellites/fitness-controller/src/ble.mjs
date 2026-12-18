@@ -252,6 +252,11 @@ export class BLEManager {
         try {
           const message = JSON.parse(line);
           if (message.status === 'alive') return; // heartbeat: only proves the monitor is not hung
+          if (message.status === 'fatal') {
+            console.log(`⚠️  BLE monitor for ${deviceConfig.name} gave up: ${message.message}; starting a fresh one`);
+            this.logEvent?.('warn', 'fitness.ble.monitor_wedged', { deviceId: deviceKey, address: deviceConfig.address, message: message.message ?? null });
+            return;
+          }
           // Only log if status changed (devices with telemetry see every line)
           if (telemetry || message.status !== lastStatus || message.type === 'data') {
             this.routeMonitorMessage(deviceConfig.address, message, decoder);
@@ -370,6 +375,11 @@ CONNECT_TIMEOUT_S = 30
 NOTIFY_TIMEOUT_S = 10
 DISCONNECT_TIMEOUT_S = 5
 HEARTBEAT_S = 10
+# A BlueZ client can wedge: every StartDiscovery then fails (seen 2026-12-18
+# as InProgress, ten minutes of it). The monitor still prints, so the
+# silence watchdog never fires; after this many errors in a row it exits and
+# the bridge starts it again on a fresh D-Bus connection.
+MAX_CONSECUTIVE_ERRORS = 5
 
 BACKOFF_MIN_S = ${pacing.backoffMinS}
 BACKOFF_MAX_S = ${pacing.backoffMaxS}
@@ -423,6 +433,7 @@ async def find_and_monitor_device():
     print(json.dumps({"status": "scanning"}), flush=True)
     backoff = BACKOFF_MIN_S
     attempt = 0
+    errors_in_a_row = 0
 
     while True:
         try:
@@ -432,6 +443,7 @@ async def find_and_monitor_device():
                 await asyncio.sleep(1)
 
             device, adv = await asyncio.wait_for(discover_target(), timeout=DISCOVER_TIMEOUT_S)
+            errors_in_a_row = 0
 
             if not device:
                 print(json.dumps({"status": "waiting", "message": "Device not found, waiting...", "retry_s": backoff}), flush=True)
@@ -483,6 +495,10 @@ async def find_and_monitor_device():
 
         except Exception as e:
             message = str(e) or type(e).__name__
+            errors_in_a_row += 1
+            if errors_in_a_row >= MAX_CONSECUTIVE_ERRORS:
+                print(json.dumps({"status": "fatal", "message": f"{errors_in_a_row} errors in a row: {message}"}), flush=True)
+                sys.exit(3)
             print(json.dumps({"status": "error", "message": message, "retry": True, "retry_s": backoff}), flush=True)
             await asyncio.sleep(backoff)
             backoff = min(BACKOFF_MAX_S, backoff * 2)

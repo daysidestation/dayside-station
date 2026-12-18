@@ -221,3 +221,22 @@ test('equipment with a ble address but no decoder is reported, not silently drop
   }
   assert.ok(warnings.some((w) => /odd/.test(w) && /no decoder/i.test(w)));
 });
+
+// 2026-12-18: every scan failed with BlueZ InProgress for ten minutes and
+// stdout showed nothing, because a repeated miss is only logged when the
+// retry grows. A new kind of error is always logged.
+test('a scan error is logged the first time each kind appears, even at the same retry', () => {
+  const r = rig();
+  r.tel.onMonitorStarted();
+  r.tel.onStatus({ status: 'waiting', retry_s: 1 });
+  r.tel.onStatus({ status: 'waiting', retry_s: 1 });
+  const before = r.lines.length;
+  r.tel.onStatus({ status: 'error', message: '[org.bluez.Error.InProgress] Operation already in progress', retry: true, retry_s: 1 });
+  r.tel.onStatus({ status: 'error', message: '[org.bluez.Error.InProgress] Operation already in progress', retry: true, retry_s: 1 });
+  r.tel.onStatus({ status: 'error', message: 'TimeoutError', retry: true, retry_s: 1 });
+  const errorLines = r.lines.slice(before).filter((l) => /error:/.test(l));
+  assert.equal(errorLines.length, 2);
+  assert.match(errorLines[0], /InProgress/);
+  assert.match(errorLines[1], /TimeoutError/);
+  assert.equal(r.find('fitness.punching_ball.scan_error').length, 2);
+});
