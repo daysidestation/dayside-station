@@ -7,8 +7,6 @@ import { useIdentity } from '../../identity/useIdentity.js';
 import useFitnessModule from '../../player/useFitnessModule.js';
 import { isPunchingBallEntry } from '../../hooks/fitness/PunchingBallActivityTracker.js';
 import { listInvadersPeople, listSessionRiderIds } from '../../lib/skylineInvaders/people.js';
-import SkylineMenuLayout from '../SkylineGlider/SkylineMenuLayout.jsx';
-import { InvadersTouchKeys } from '../SkylineInvaders/InvadersMenus.jsx';
 import useMenuInput from '../SkylineInvaders/useMenuInput.js';
 import useSkylineAccess from '../SkylineGlider/useSkylineAccess.js';
 import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
@@ -16,10 +14,8 @@ import {
   applyLink, applyPunch, applyTick, buildRunRecord, computeRunStats, idleState, judgeRun, punchFromPayload,
   resolveReflexBallConfig, stopRun,
 } from '../../../shared/reflexBall.mjs';
-import { LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
-import { reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
-import '../SkylineGlider/SkylineMenus.scss';
-import '../SkylineInvaders/SkylineInvaders.scss';
+import { KeyBar, LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
+import { householdPeople, reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
 import './ReflexBall.scss';
 
 // Reflex Ball: a high-score punching game on the punching ball. Pick the
@@ -64,7 +60,6 @@ const startOfToday = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0,
 const idOf = (entry) => entry?.id || entry?.userId || entry?.profileId || null;
 const newClientId = () => `reflex-${(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.floor(Math.random() * 1e9)}`)}`.replace(/[^A-Za-z0-9_-]/g, '');
 const emptyTally = () => ({ runs: 0, guestRuns: 0, bestStreak: 0, punches: 0, reasons: {} });
-const forceScaleFor = (peak) => Math.max(1000, Math.ceil((peak || 0) / 250) * 250);
 
 export default function ReflexBall({ onClose }) {
   const ctx = useFitnessContext();
@@ -112,6 +107,8 @@ export default function ReflexBall({ onClose }) {
   const riderIds = listSessionRiderIds(ctx, null, []);
   const riders = riderIds.map((id) => ({ id, name: nameOf(id), avatarSrc: avatarOf(id) }));
   const everyone = people.map((person) => ({ ...person, avatarSrc: avatarOf(person.id) }));
+  // The first screen's faces: the workout's people, then the household.
+  const household = householdPeople(ctx?.usersConfig, everyone, riderIds);
 
   // The school-day gate. A guest has no identity, so is locked like one.
   const accessRider = player ? (player.guest ? 'guest' : player.id) : null;
@@ -471,40 +468,43 @@ export default function ReflexBall({ onClose }) {
   // ── Render ───────────────────────────────────────────────────────────────
   const missed = missAt > 0 && now - missAt < MISS_FLASH_MS;
   const leftShare = phase === 'over' ? Math.max(0, 1 - (now - overAtRef.current) / config.summary_ms) : 0;
+  const playerFace = player && !player.guest ? avatarOf(player.id) : null;
   const content = (() => {
-    if (phase === 'who') return <WhoScreen riders={riders} scanNote={scanNote} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
+    if (phase === 'who') return <WhoScreen people={household} scanNote={scanNote} onPick={(id) => pickPerson(id)} onGuest={() => selectPlayer(GUEST, 'guest')} onSomeoneElse={() => goPhase('roster')} />;
     if (phase === 'roster') return <RosterScreen everyone={everyone} scanNote={scanNote} onPick={(id) => pickPerson(id)} />;
     if (locked) return <LockedScreen player={player} state={access.state} />;
     if (phase === 'over' && result) {
       return (
         <RunOverScreen
           result={result} saveStatus={result.guest ? 'guest' : saveStatus} leftShare={leftShare}
-          player={player} board={board} guestBest={guestBest} nameOf={nameOf}
+          player={player} avatarSrc={playerFace} board={board} guestBest={guestBest} nameOf={nameOf}
         />
       );
     }
     return (
       <PlayScreen
-        phase={phase} player={player} avatarSrc={player && !player.guest ? avatarOf(player.id) : null} run={runView}
-        missed={missed} forceScale={forceScaleFor(runView?.peak)} board={board} guestBest={guestBest}
+        phase={phase} player={player} avatarSrc={playerFace} run={runView}
+        missed={missed} board={board} guestBest={guestBest}
         nameOf={nameOf} ball={ball} bestBeaten={bestBeaten}
       />
     );
   })();
+  // During a round the keys are End round and Exit (touch only: punches play).
+  const roundKeys = [
+    { position: 'end', label: 'End round', testId: 'reflex-ball-end', onPress: () => endRun('player') },
+    ...(onClose ? [{ position: 6, label: 'Exit', testId: 'reflex-ball-exit', onPress: () => exit('touch') }] : []),
+  ];
   return (
-    <main className={`skyline-invaders reflex-ball reflex-ball--${screenName}`} data-testid="reflex-ball" data-screen={screenName} data-player-id={player?.id || undefined} data-guest={player?.guest || undefined}>
-      <section className="skyline-menu-screen skyline-invaders__menu" aria-label="Reflex Ball">
-        <SkylineMenuLayout key={screenName === 'playing' || screenName === 'ready' ? 'play' : screenName} variant="touch" className="skyline-invaders__window"
-          actions={<InvadersTouchKeys keys={keys} onPress={(position) => actRef.current(reflexAction(view, position), 'touch')} />}>
-          {content}
-        </SkylineMenuLayout>
-      </section>
-      {phase === 'playing' && (
-        <div className="skyline-invaders__round-keys" role="group" aria-label="Run">
-          <button type="button" className="skyline-invaders__round-key" data-testid="reflex-ball-end" onClick={() => endRun('player')}>End run</button>
-          {onClose && <button type="button" className="skyline-invaders__round-key skyline-invaders__exit" data-testid="reflex-ball-exit" onClick={() => exit('touch')}>Exit</button>}
-        </div>
-      )}
+    <main className="reflex-ball" data-testid="reflex-ball" data-screen={screenName} data-player-id={player?.id || undefined} data-guest={player?.guest || undefined}>
+      <div className="reflex-ball__stage">
+        <header className="reflex-ball__bar">
+          <p className="reflex-ball__marquee" aria-label="Reflex Ball">Reflex Ball</p>
+          {phase === 'playing'
+            ? <KeyBar keys={roundKeys} onPress={(position) => roundKeys.find((k) => k.position === position)?.onPress()} />
+            : <KeyBar keys={keys} onPress={(position) => actRef.current(reflexAction(view, position), 'touch')} />}
+        </header>
+        <div className="reflex-ball__body" key={screenName === 'playing' || screenName === 'ready' ? 'play' : screenName}>{content}</div>
+      </div>
       <UnlockPrompt open={prompt} state={identity?.unlockState} unlockedUser={identity?.unlockedUser} onCancel={cancelPrompt} lockLabel="Reflex Ball" />
     </main>
   );

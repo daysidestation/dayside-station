@@ -1,13 +1,13 @@
-// Reflex Ball's touch keys, in Skyline Invaders' positions (InvadersTouchKeys):
-// 1-4 are the screen's decisions, 6 is Exit. Pure. Punches drive the game
-// itself; the keys only move between screens.
-//   who      people are tiles (and Guest, Someone else)        6 exit
+// Reflex Ball's keys (the top bar's pills), by position: 1 is the screen's
+// main decision, 3 goes back or changes player, 6 is Exit. Pure. Punches drive
+// the game itself; the keys only move between screens.
+//   who      faces (and the Guest / Someone else links)        6 exit
 //   roster   3 back                                             6 exit
 //   ready    3 change player                                    6 exit
 //   locked   1 admin unlock  3 change player                    6 exit
-//   playing  (no keys: the round keys End run / Exit sit on the screen)
+//   playing  (the widget's own End run / Exit)
 //   over     (1 retry save, only when the save failed)  3 change player  6 exit
-// No Again key: on the run-over card a punch starts the next run.
+// No Again key: on the round-over card a punch starts the next round.
 // Keyboard and gamepad: accept = 1, back = 3 (Exit on the who screen, the first one).
 
 const key = (position, label, hint, icon, action) => ({ position, label, hint, icon, action });
@@ -41,4 +41,19 @@ export function reflexMenuKey(view, action) {
   if (action === 'accept') return positions.includes(1) ? 1 : null;
   if (action === 'back') return positions.includes(3) ? 3 : positions.includes(6) ? 6 : null;
   return null;
+}
+
+const groupIds = (usersConfig, group) => (Array.isArray(usersConfig?.[group]) ? usersConfig[group] : [])
+  .map((entry) => (typeof entry === 'string' ? entry : entry?.id || entry?.profileId || null))
+  .filter(Boolean).map(String);
+
+/**
+ * The first screen's faces: the workout's people, then the household (the
+ * `primary` group, then `admin`), each once, as `everyone`'s entries. With no
+ * household groups set up, the workout's people. Pure.
+ */
+export function householdPeople(usersConfig, everyone = [], riderIds = []) {
+  const byId = new Map(everyone.map((person) => [person.id, person]));
+  const ids = [...new Set([...riderIds.map(String), ...groupIds(usersConfig, 'primary'), ...groupIds(usersConfig, 'admin')])];
+  return ids.map((id) => byId.get(id)).filter(Boolean);
 }
