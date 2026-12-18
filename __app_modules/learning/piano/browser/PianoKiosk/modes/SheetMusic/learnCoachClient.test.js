@@ -258,6 +258,17 @@ describe('serializeCoachPlan carries the freshness policy', () => {
   });
 });
 
+describe('serializeCoachPlan carries the key signature', () => {
+  it('posts keyFifths, so the server counts key-signature misses against the same key', async () => {
+    const { createCoachPlan } = await import('../../../../../../../shared/music/learnCoach.mjs');
+    const { serializeCoachPlan: serialize } = await import('./learnCoachClient.js');
+    const plan = createCoachPlan({ scoreId: 'files:t.mxl', fingerprint: 'f', keyFifths: 1,
+      segments: [{ id: 'a', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }] });
+    expect(serialize(plan).keyFifths).toBe(1);
+    expect(createCoachPlan(serialize(plan)).keyFifths).toBe(1);
+  });
+});
+
 describe('a queued review skip', () => {
   it('is kept across a reload like the other events, and saved once online', async () => {
     let offline = true; const h = setup({ intercept: async (path, options) => { if (offline && path.endsWith('/coach') && options.method === 'POST') throw new Error('offline'); } });

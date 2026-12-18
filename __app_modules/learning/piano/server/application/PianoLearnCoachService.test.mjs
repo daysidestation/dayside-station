@@ -30,6 +30,23 @@ describe('acknowledged piano coaching', () => {
     expect(record.learn.revision).toBe('old');
   });
 
+  it('counts key-signature misses from the posted plan across takes, persists the counter and returns it', async () => {
+    const f = pianoCoachFixture();
+    const plan = createCoachPlan({ scoreId: f.plan.scoreId, fingerprint: 'content-a', keyFifths: 1, tempoMap: [{ onsetQuarter: 0, bpm: 100 }], certification: OLD_SILVER_POLICY,
+      segments: [{ id: 'opening', inMeasure: 0, outMeasure: 3, printedMeasures: [1, 4], playableParts: ['rh', 'lh'] }] });
+    const service = new PianoLearnCoachService(f);
+    const row = (n) => ({ eventId: `event-${n}`, measure: 1, part: 'rh', expected: [66], wrong: [65], waitMs: 50, revealed: false });
+    const miss = { criteria: { completeness: 1, cleanliness: 0.5, placement: 1 }, verdict: { passed: false }, diagnostics: { expected_notes: 10, matched_notes: 9, wrong_notes: 1, missed_notes: 0 } };
+    let response;
+    for (const n of [1, 2, 3]) {
+      const body = f.outcome(`key-miss-${n}`, { task: plan.tasks[0], result: { ...miss, notes: [row(n)] } });
+      response = await service.record('learner4', SCORE, { ...body, plan });
+      if (n < 3) expect(response.state.keyAccidentals).toEqual({ misses: n, on: false });
+    }
+    expect(response.state.keyAccidentals).toEqual({ misses: 3, on: true });
+    expect(f.records.get(`learner4/${SCORE}`).learnCoach.keyAccidentals).toEqual({ misses: 3, on: true });
+  });
+
   describe('mastery summary', () => {
     const silverTask = (f) => f.plan.tasks.find((task) => task.skill === 'silver');
     const withLog = (f) => { const info = []; return { info, service: new PianoLearnCoachService({ ...f, logger: { info: (name, data) => info.push([name, data]), warn() {} } }) }; };
