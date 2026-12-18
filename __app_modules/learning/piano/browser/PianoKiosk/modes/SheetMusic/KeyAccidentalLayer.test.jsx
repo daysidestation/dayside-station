@@ -25,4 +25,22 @@ describe('KeyAccidentalLayer', () => {
     cleanup();
     expect(render(<KeyAccidentalLayer notes={[note(67, 100)]} staffBoxes={BOXES} keyFifths={1} />).container.firstChild).toBeNull();
   });
+  // The glyph's horizontal reach, stroke caps included (strokeLinecap round adds half the stroke width at each end).
+  const reach = (container) => {
+    const lines = [...container.querySelectorAll('line')];
+    const half = Number(lines[0].getAttribute('stroke-width')) / 2;
+    const xs = lines.flatMap((l) => [Number(l.getAttribute('x1')), Number(l.getAttribute('x2'))]);
+    return { left: Math.min(...xs) - half, right: Math.max(...xs) + half };
+  };
+  it('the sharp sits just left of its own head: clear of the head (and a down stem on its left edge), no further left than its width', () => {
+    const { container } = render(<KeyAccidentalLayer notes={[note(66, 100)]} staffBoxes={BOXES} keyFifths={1} />);
+    const { left, right } = reach(container);
+    const headLeft = 100 - 13 / 2;
+    // A gap of about a quarter space between the glyph and the head.
+    expect(right).toBeLessThanOrEqual(headLeft - 2);
+    expect(right).toBeGreaterThanOrEqual(headLeft - 4);
+    // Its own width (about 1.5 spaces at twice the line spacing) and no more: a neighbour a little over two spaces back is not reached.
+    expect(right - left).toBeGreaterThan(13);
+    expect(left).toBeGreaterThan(headLeft - 4 - 18);
+  });
 });
