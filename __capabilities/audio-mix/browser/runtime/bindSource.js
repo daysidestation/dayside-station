@@ -36,7 +36,7 @@ let undeclaredLogged = new Set();
  * every channel the app has. A media element counts while it plays; a cue
  * (transient) never counts.
  */
-let sources = new Map(); // token -> { assetId, target, transient }
+let sources = new Map(); // token -> { assetId, target, transient, contentSelectors, trimSelector, sourceTrimDb }
 let sourceListeners = new Set();
 const notifySources = () => sourceListeners.forEach((fn) => { try { fn(); } catch { /* a listener must not break binding */ } });
 
@@ -49,12 +49,41 @@ function addSource(entry) {
 
 /** A renderer that sounds an asset without binding an element (a game engine reading assetGain). */
 export function registerSource(assetId) {
-  return addSource({ assetId, target: null, transient: false });
+  return addSource({ assetId, target: null, transient: false, contentSelectors: [], trimSelector: null, sourceTrimDb: 0 });
 }
 
 export function subscribeSources(fn) {
   sourceListeners.add(fn);
   return () => sourceListeners.delete(fn);
+}
+
+/*
+ * The content a channel's volume control moves: the newest bound source on
+ * that channel that names a `trimSelector` (a source opts in; one that does
+ * not is moved by its channel alone). Cached by value, so a React store
+ * snapshot stays the same object while nothing changed.
+ */
+let contentCache = new Map(); // channel -> { key, value }
+
+/**
+ * @returns {{assetId: string, contentSelectors: string[], trimSelector: string, sourceTrimDb: number}|null}
+ */
+export function controlledContent(channel) {
+  let found = null;
+  for (const entry of sources.values()) {
+    if (entry.transient || !entry.trimSelector) continue;
+    const asset = resolveBoundAsset(entry.assetId);
+    if (asset.kind !== 'channel' || asset.channel !== channel) continue;
+    found = entry; // Map order: the last one is the newest
+  }
+  const value = found
+    ? { assetId: found.assetId, contentSelectors: [...found.contentSelectors], trimSelector: found.trimSelector, sourceTrimDb: found.sourceTrimDb }
+    : null;
+  const key = value ? JSON.stringify(value) : '';
+  const cached = contentCache.get(channel);
+  if (cached && cached.key === key) return cached.value;
+  contentCache.set(channel, { key, value });
+  return value;
 }
 
 /** The channels with a source sounding now (bound and, for a media element, playing). */
@@ -72,6 +101,7 @@ export function soundingChannels() {
 export function __resetBindingsForTests() {
   sources = new Map();
   sourceListeners = new Set();
+  contentCache = new Map();
   bindings = new WeakMap();
   unknownLogged = new Set();
   undeclaredLogged = new Set();
@@ -105,9 +135,11 @@ export function isAssetDeclared(assetId) {
  *   transient: a one-shot (a cue); it is not listed as a sounding source
  *   sourceTrimDb: a trim on this one binding only (a hand-off's one-video level), added to the
  *   asset and content trims; it follows the dials like any trim
+ *   trimSelector: the content trim the channel's volume control moves while this source is
+ *   bound (controlledContent); without one the control moves the channel
  * @returns {() => void} unbind
  */
-export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false } = {}) {
+export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false, trimSelector = null } = {}) {
   const ownTrimDb = Number.isFinite(Number(sourceTrimDb)) ? Number(sourceTrimDb) : 0;
   const store = getMixStore();
   const ducks = getDuckManager();
@@ -142,7 +174,12 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
   };
 
   const offs = [store.subscribe(apply), ducks.subscribe(apply), sourceDucks.subscribe(apply)];
-  offs.push(addSource({ assetId, target, transient: Boolean(transient) }));
+  offs.push(addSource({
+    assetId, target, transient: Boolean(transient),
+    contentSelectors: Array.isArray(contentSelectors) ? contentSelectors : [],
+    trimSelector: typeof trimSelector === 'string' && trimSelector ? trimSelector : null,
+    sourceTrimDb: ownTrimDb,
+  }));
 
   const unbind = () => {
     if (!live) return;

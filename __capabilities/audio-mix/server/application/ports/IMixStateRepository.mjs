@@ -26,6 +26,12 @@ export class IMixStateRepository {
    * @returns {Promise<{added: number, replaced?: number, removed?: number}>}
    */
   async mergeContentTrims(_entries, _opts) { throw new Error('IMixStateRepository.mergeContentTrims must be implemented'); }
+
+  /**
+   * Set one content trim (clamped), overwriting it.
+   * @returns {Promise<{ok: true, previous: number|null, db: number} | {ok: false, code: string}>}
+   */
+  async setContentTrim(_selector, _db) { throw new Error('IMixStateRepository.setContentTrim must be implemented'); }
 }
 
 export default IMixStateRepository;

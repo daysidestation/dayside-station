@@ -95,3 +95,13 @@ export function legacyVolumeToMix(value) {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_CHANNEL_LEVELS.master;
   return { channel: 'master', level: snapLevel(n) };
 }
+
+/** Longest content-trim selector a client may send. */
+export const CONTENT_TRIM_SELECTOR_MAX = 200;
+
+/** Whether `{ selector, db }` is a content-trim value (a non-empty selector, a finite dB). */
+export function isContentTrimValue(value) {
+  return value !== null && typeof value === 'object'
+    && typeof value.selector === 'string' && value.selector.length > 0 && value.selector.length <= CONTENT_TRIM_SELECTOR_MAX
+    && typeof value.db === 'number' && Number.isFinite(value.db);
+}

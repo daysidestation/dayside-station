@@ -14,7 +14,8 @@
  * is held back from the control until it is released: a short Enter then
  * activates the control on keyup, a held Enter opens the mixer instead.
  * Only a gamepad press, which a host loop may already have applied, is put
- * back. There is no visible button for any of it.
+ * back. The hold is a shortcut only — a finger held on a strip moves it —
+ * so a control also shows a MixerButton, the visible way in.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

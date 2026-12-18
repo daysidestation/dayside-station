@@ -87,7 +87,7 @@ audio:
 ## State (written only by the capability)
 
 - `household/state/audio-mix/devices/<deviceId>.yml`: the Device Mix. It holds every channel, the declared channels, the revision, `migrated`, `imported` (`{ version, channels }`: the import version and the channel values that import wrote), and when and by whom it was last updated.
-- `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide, are imported at migration, and are never learned from a dial.
+- `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide and are imported at migration. A screen's in-context volume control of what is playing writes one (`PUT …/mix/content-trim`, see Browser); no channel dial ever learns one.
 
 Mix state exists only for device ids in `devices.yml`. Any other id answers `404 DEVICE_NOT_FOUND` and writes nothing. A device in `devices.yml` has a mix only when its entry has a `mix:` block or a running app has declared a surface on it (`PUT …/mix/surface`, which creates it). Any other device (a speaker, a phone, a scanner) answers `404 NO_MIX` and writes nothing; the phone then keeps the session volume path for it.
 
@@ -101,6 +101,7 @@ All routes are under `/api/v1/device`.
 | `PUT /:deviceId/mix` | Body `{ channel, level? \| step?, muted? \| toggleMute?, origin, revision? }` → `{ ok, appliedAs }`. Refusals: 400 `INVALID_VALUE`, 404, 409 `MIX_LOCKED`, 422 `UNKNOWN_CHANNEL` / `CHANNEL_NOT_DECLARED`. |
 | `PUT /:deviceId/mix/surface` | `{ app, channels }`: the running app declares its channels. Returns the view. |
 | `POST /:deviceId/mix/import` | `{ channels, contentTrims, version?, replaces? }`: the legacy import, once per `version` (default 1). Returns `{ ok, seeded, view }`. A newer version over an older import is a repair: it replaces a channel or a content trim only while it still holds a value the older import wrote (`replaces: { channels: {<ch>: [{level, muted?}]}, contentTrims: {<selector>: [dB]} }`, plus the mix's own `imported` record), removes such a trim when the new import has none for it, and keeps anything changed since. |
+| `PUT /:deviceId/mix/content-trim` | `{ selector, db, origin? }` (origin defaults to `local-touch`): sets one content trim, clamped to [−60, +12], whatever it held. Returns `{ ok, selector, db, previous, view }`; broadcasts a `change` with `kind: 'content-trim'` (no channel, so no toast) and logs `audio-mix.content-trim.changed {selector, db, previous, origin}`. Refusals: 400 `INVALID_VALUE`, 404 `DEVICE_NOT_FOUND` / `NO_MIX`. |
 | `PUT /:deviceId/session/mix` | The phone's command path: `config { setting: 'mix' }` to the screen, acked by outcome. If the screen is offline the server applies the change directly. |
 
 - Every change broadcasts `device-mix:<deviceId>` with `{ type: 'mix-changed', mix, change }`.
@@ -115,7 +116,8 @@ An app mounts `MixProvider` (from `__capabilities/audio-mix/browser/public.js`) 
 - It binds every source with `bindSource(el | gainNode, assetId)` or plays cues with `playCue(assetId, { src })`.
 - It never writes `volume` itself.
 - Authored dips use `duckChannel(channel, factor)` or `duckSource(el, factor)`. Both are relative factors.
-- `ChannelMixerPanel` is the on-screen mixer. It has level buttons, no sliders, and works with D-pad/gamepad.
+- A source that a volume control should move by its content binds with `trimSelector` (the content trim the control writes, for example `plex:show:<id>`). `useContentLevel(channel)` then shows the EFFECTIVE level of that source (channel × asset trim × content trim, on the household curve) and moving it writes the content trim first, raising or lowering the channel only past the trim's range, so up is always louder. Level 0 is the channel's mute. With no such source it is the channel's control. Each move logs `audio-mix.content-level.changed` with the level it lands on.
+- `ChannelMixerPanel` is the on-screen mixer. It has level buttons, no sliders, and works with D-pad/gamepad. An inline volume control shows a `MixerButton` (a labelled 44px button) as the visible way into it; `MixerHold` (a long press) is only a shortcut. Opening logs `audio-mix.mixer.opened {channel, via}`.
 - `VolumeChangeToast` is the standard change notice. `MixProvider` renders it in a corner.
 - Remote receivers answer `config mix|volume` with `handleMixConfig`.
 

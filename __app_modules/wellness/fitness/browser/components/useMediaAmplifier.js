@@ -52,10 +52,11 @@ const buildAmplifier = (element) => {
 
 /**
  * @param {HTMLMediaElement|null} mediaElement
- * @param {{assetId: string, contentSelectors?: string[], sourceTrimDb?: number}} opts
+ * @param {{assetId: string, contentSelectors?: string[], sourceTrimDb?: number, trimSelector?: string|null}} opts
  *   sourceTrimDb: this video's own trim (a hand-off's one-video level, audio/handoffLevel.js)
+ *   trimSelector: the content trim the in-player volume control moves (audio/videoAsset.js)
  */
-export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', contentSelectors = [], sourceTrimDb = 0 } = {}) => {
+export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', contentSelectors = [], sourceTrimDb = 0, trimSelector = null } = {}) => {
   const selectorKey = contentSelectors.join('|');
   useEffect(() => {
     if (!mediaElement) return undefined;
@@ -65,9 +66,9 @@ export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', cont
 
     const selectors = selectorKey ? selectorKey.split('|') : [];
     const unbind = amp
-      ? bindSource(amp.gainNode, assetId, { contentSelectors: selectors, sourceTrimDb })
-      : bindSource(mediaElement, assetId, { contentSelectors: selectors, sourceTrimDb, sink: guardedElementSink(mediaElement) });
-    logger().debug('media_amplifier.bound', { assetId, selectors, sourceTrimDb, mode: amp ? 'web-audio' : 'element' });
+      ? bindSource(amp.gainNode, assetId, { contentSelectors: selectors, sourceTrimDb, trimSelector })
+      : bindSource(mediaElement, assetId, { contentSelectors: selectors, sourceTrimDb, trimSelector, sink: guardedElementSink(mediaElement) });
+    logger().debug('media_amplifier.bound', { assetId, selectors, sourceTrimDb, trimSelector, mode: amp ? 'web-audio' : 'element' });
 
     // Browsers start a context suspended until a gesture; play is one.
     const handlePlay = () => { if (amp?.context.state === 'suspended') amp.context.resume(); };
@@ -76,7 +77,7 @@ export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', cont
       mediaElement.removeEventListener('play', handlePlay);
       unbind();
     };
-  }, [mediaElement, assetId, selectorKey, sourceTrimDb]);
+  }, [mediaElement, assetId, selectorKey, sourceTrimDb, trimSelector]);
 
   // The graph lives as long as the element (a MediaElementSource can be made
   // once per element), so it is torn down only when the element goes.

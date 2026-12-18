@@ -1,0 +1,30 @@
+/*
+ * The way into the mixer from an inline volume control: small, labelled,
+ * a 44px touch target, quiet next to the control it sits by. Opaque, no
+ * animation.
+ */
+.mixer-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  border: 2px solid #3b4352;
+  background: #1c2129;
+  color: #dfe4ec;
+  font: 600 16px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mixer-button:focus-visible { outline: 3px solid #6aa6ff; outline-offset: 2px; }
+.mixer-button:active { background: #2a313c; }
+.mixer-button[aria-expanded="true"] { border-color: #6aa6ff; }
+
+.mixer-button__icon { width: 20px; height: 20px; flex: 0 0 auto; }

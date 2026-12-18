@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 const ctx = { value: {} };
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => ctx.value }));
-// The Video row is the screen's Video channel in the audio mix.
+// The Video row is the loudness of the video playing (audio mix useContentLevel).
 const video = vi.hoisted(() => ({ set: null }));
 vi.mock('../../../../../../__capabilities/audio-mix/browser/public.js', async (importOriginal) => ({
   ...(await importOriginal()),
   useAudioChannel: () => ({ level: 50, muted: false, set: video.set, step: () => {}, toggleMute: () => {} }),
+  useContentLevel: () => ({ level: 50, audible: true, muted: false, channelLevel: 50, content: null, set: video.set }),
 }));
 vi.mock('@/modules/Feedback/FeedbackOverlay.jsx', () => ({ default: ({ open, onClose }) => open ? <div role="dialog" aria-label="Feedback"><button onClick={onClose}>Close feedback</button></div> : null }));
 import FitnessSidebarMenu from './FitnessSidebarMenu.jsx';
@@ -63,15 +64,18 @@ describe('Settings primary controls and interaction', () => {
     fireEvent.click(container.querySelector('.sidebar-menu-content'));
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
-  it('Up/Down walk the stack in visual order; the volume strip is one stop', () => {
+  it('Up/Down walk the stack in visual order; the volume strip is one stop, its Mixer button another', () => {
     render(<FitnessSidebarMenu {...props()} />);
     const close = screen.getByRole('button', { name: 'Close settings' });
     fireEvent.keyDown(close, { key: 'ArrowUp' });
     expect(document.activeElement.closest('.touch-volume')).toBeTruthy();
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mixer' }));
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Background music' }));
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Treasure Box' }));
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
@@ -190,5 +194,17 @@ describe('Settings primary controls and interaction', () => {
     fireEvent.scroll(container.querySelector('.sidebar-menu-content'));
     act(() => vi.advanceTimersByTime(4000)); expect(p.onClose).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1001)); expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
+  it('the volume row has a visible Mixer button (44px) that opens the mixer in one tap and keeps the menu open', () => {
+    vi.useFakeTimers();
+    const p = props(); render(<FitnessSidebarMenu {...p} />);
+    const row = screen.getByRole('group', { name: 'Video volume' }).closest('.touch-volume-item');
+    const mixer = screen.getByRole('button', { name: 'Mixer' });
+    expect(row.contains(mixer)).toBe(true);
+    expect(mixer.className).toContain('mixer-button');
+    fireEvent.click(mixer);
+    expect(screen.getByTestId('channel-mixer-panel')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(6000));
+    expect(p.onClose).not.toHaveBeenCalled();
   });
 });

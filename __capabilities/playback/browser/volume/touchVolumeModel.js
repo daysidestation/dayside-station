@@ -10,6 +10,16 @@ export const snapToTouchLevel = (percent) => {
   ), TOUCH_VOLUME_LEVELS[0]);
 };
 
+/**
+ * The strip position of an effective loudness (audio mix useContentLevel):
+ * snapped to a button, and never "off" while it is audible — a source too
+ * quiet for the curve still lights the lowest button.
+ */
+export const touchLevelOfLoudness = ({ level, audible } = {}) => {
+  if (!audible) return 0;
+  return Math.max(TOUCH_VOLUME_LEVELS[1], snapToTouchLevel(level));
+};
+
 export const linearVolumeFromLevel = (level) => {
   if (!Number.isFinite(level)) return 0;
   return Math.min(1, Math.max(0, level / 100));

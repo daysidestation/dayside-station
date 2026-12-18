@@ -251,6 +251,52 @@ describe('MixProvider', () => {
     expect(getMixStore().getPending()).toEqual({});
   });
 
+  it('setContentTrim lays the trim over the view at once, PUTs it, and takes the answered view', async () => {
+    const put = deferred();
+    const body = vi.fn(() => put.promise);
+    routeApi({
+      'GET api/v1/device/screen-a/mix': async () => serverView(5, {}, { contentTrims: { 'plex:show:9': -19.1 } }),
+      'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5, {}, { contentTrims: { 'plex:show:9': -19.1 } }),
+      'PUT api/v1/device/screen-a/mix/content-trim': body,
+    });
+    render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+    await flush();
+    let ack;
+    let done;
+    act(() => { done = captured.setContentTrim('plex:show:9', 2.5).then((r) => { ack = r; }); });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(2.5);
+    expect(body).toHaveBeenCalledWith({ selector: 'plex:show:9', db: 2.5, origin: 'local-touch' });
+    // A frame from before the write must not take the trim back while it is in flight.
+    await act(async () => { deliver({ topic: 'device-mix:screen-a', mix: serverView(5, {}, { contentTrims: { 'plex:show:9': -19.1 } }) }); });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(2.5);
+    await act(async () => { put.resolve({ ok: true, selector: 'plex:show:9', db: 2.5, previous: -19.1, view: serverView(5, {}, { contentTrims: { 'plex:show:9': 2.5 } }) }); await done; });
+    expect(ack).toEqual({ ok: true, selector: 'plex:show:9', db: 2.5, previous: -19.1 });
+    expect(getMixStore().getPendingTrims()).toEqual({});
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(2.5);
+  });
+
+  it('a refused content trim is dropped and the mix re-read; with no deviceId it applies locally', async () => {
+    routeApi({
+      'GET api/v1/device/screen-a/mix': async () => serverView(5, {}, { contentTrims: { 'plex:show:9': -19.1 } }),
+      'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5, {}, { contentTrims: { 'plex:show:9': -19.1 } }),
+      'PUT api/v1/device/screen-a/mix/content-trim': async () => { throw Object.assign(new Error('HTTP 404'), { status: 404, body: { ok: false, code: 'NO_MIX' } }); },
+    });
+    const { unmount } = render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+    await flush();
+    let ack;
+    await act(async () => { ack = await captured.setContentTrim('plex:show:9', 0); });
+    await flush();
+    expect(ack).toEqual({ ok: false, code: 'NO_MIX' });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(-19.1);
+    unmount();
+
+    __resetMixStoreForTests();
+    render(<MixProvider app="app-b" declaration={DECL}><Probe /></MixProvider>);
+    await act(async () => { ack = await captured.setContentTrim('plex:show:9', -3); });
+    expect(ack).toMatchObject({ ok: true, db: -3 });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(-3);
+  });
+
   it('a device with no mix yet (NO_MIX) declares its surface, which gives it one', async () => {
     const declared = vi.fn(async () => serverView(1, { music: 35 }));
     routeApi({

@@ -114,4 +114,20 @@ describe('YamlMixStateRepository', () => {
     writeFileSync(join(base, 'content-trims.yml'), 'a: -1\nb: -7\n');
     expect(await repo.loadContentTrims()).toEqual({ a: -1, b: -7 });
   });
+  it('content trims: setContentTrim writes one selector (clamped) and answers the previous value', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    await repo.mergeContentTrims({ 'plex:show:9': -19.1, 'plex:1': -2 });
+    expect(await repo.setContentTrim('plex:show:9', 3.25)).toEqual({ ok: true, previous: -19.1, db: 3.25 });
+    expect(await repo.setContentTrim('plex:show:8', 40)).toEqual({ ok: true, previous: null, db: 12 });
+    expect(await repo.loadContentTrims()).toEqual({ 'plex:show:9': 3.25, 'plex:1': -2, 'plex:show:8': 12 });
+  });
+
+  it('content trims: setContentTrim never overwrites an unreadable file', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn() };
+    mkdirSync(base, { recursive: true });
+    writeFileSync(join(base, 'content-trims.yml'), 'a: [unclosed\n');
+    const repo = new YamlMixStateRepository({ basePath: base, logger });
+    expect(await repo.setContentTrim('plex:show:9', 0)).toEqual({ ok: false, code: 'TRIMS_UNREADABLE' });
+    expect(readFileSync(join(base, 'content-trims.yml'), 'utf8')).toBe('a: [unclosed\n');
+  });
 });

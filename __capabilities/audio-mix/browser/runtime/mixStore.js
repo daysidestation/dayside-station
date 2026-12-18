@@ -5,7 +5,8 @@
  *
  *   base     the server's view (master + declared channels, revision, locks,
  *            content trims) with a revision per channel;
- *   pending  local changes not yet confirmed, one absolute value per channel.
+ *   pending  local changes not yet confirmed, one absolute value per channel,
+ *            and content trims set here not yet confirmed, one per selector.
  *
  * `getView()` is base with pending laid on top. A local change never moves
  * the server revision, so every server frame newer than the last one taken
@@ -38,6 +39,7 @@ function createMixStore() {
   let fade = 1;
   let last = null;
   let pending = {};
+  let pendingTrims = {}; // selector -> { db, state }
   let seq = 0;
   let effective = null;
   // Locks the screen holds itself (a screen whose config fixes its Master),
@@ -47,16 +49,24 @@ function createMixStore() {
 
   const allLocks = () => [...new Set([...(base?.locks ?? []), ...localLocks])];
 
+  const withTrims = (view) => {
+    const sels = Object.keys(pendingTrims);
+    if (!sels.length) return view;
+    const contentTrims = { ...(view.contentTrims ?? {}) };
+    for (const sel of sels) contentTrims[sel] = pendingTrims[sel].db;
+    return { ...view, contentTrims };
+  };
+
   const recompute = () => {
     if (!base) { effective = null; return; }
     const keys = Object.keys(pending);
-    if (!keys.length && !localLocks.length) { effective = base; return; }
+    if (!keys.length && !localLocks.length) { effective = withTrims(base); return; }
     const channels = { ...base.channels };
     for (const c of keys) channels[c] = { level: pending[c].level, muted: pending[c].muted };
-    if (!localLocks.length) { effective = { ...base, channels }; return; }
+    if (!localLocks.length) { effective = withTrims({ ...base, channels }); return; }
     const locks = allLocks();
     if (locks.includes('master') && channels.master) channels.master = { level: 100, muted: false };
-    effective = { ...base, channels, locks };
+    effective = withTrims({ ...base, channels, locks });
   };
 
   const emit = () => {
@@ -101,6 +111,7 @@ function createMixStore() {
       channelRev = {};
       serverRevision = null;
       pending = {};
+      pendingTrims = {};
       last = null;
       emit();
     },
@@ -170,6 +181,34 @@ function createMixStore() {
     },
 
     getPending: () => pending,
+
+    /** A content trim set here, laid over the view until the server answers. */
+    setTrimLocal(selector, db) {
+      if (!base) base = { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
+      const entry = { db, state: 'new' };
+      pendingTrims = { ...pendingTrims, [selector]: entry };
+      emit();
+      return entry;
+    },
+
+    getPendingTrims: () => pendingTrims,
+
+    /** Drop a pending trim once settled, unless a newer one replaced it. */
+    clearPendingTrim(selector, entry) {
+      if (!pendingTrims[selector] || (entry && pendingTrims[selector] !== entry)) return;
+      const { [selector]: _, ...rest } = pendingTrims;
+      pendingTrims = rest;
+      emit();
+    },
+
+    /** Local-only mode: the pending trim is the mix. */
+    commitTrimLocal(selector, entry) {
+      if (!base || !pendingTrims[selector] || (entry && pendingTrims[selector] !== entry)) return;
+      const { [selector]: e, ...rest } = pendingTrims;
+      pendingTrims = rest;
+      base = { ...base, contentTrims: { ...(base.contentTrims ?? {}), [selector]: e.db } };
+      emit();
+    },
 
     /** Drop a channel's pending value once settled, unless a newer one replaced it. */
     clearPending(channel, entry) {

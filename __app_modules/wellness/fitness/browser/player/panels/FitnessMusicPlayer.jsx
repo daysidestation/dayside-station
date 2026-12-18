@@ -3,8 +3,8 @@ import { ContentDisplayUrl } from '@/lib/api.mjs';
 import { Player as Player } from "../../../../../media/media/browser/playback.mjs";
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel, MixerHold } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { snapToTouchLevel, touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useAudioChannel, useContentLevel, MixerHold, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import { UNSEEN_PLAYLIST_SELECTOR } from "../../audio/fitnessMixDeclaration.js";
 import FitnessPlaylistSelector from "./FitnessPlaylistSelector.jsx";
@@ -215,7 +215,9 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   // music level last set, from the legacy import).
   const musicBinding = usePlayerElementBinding(audioPlayerRef, musicAsset, { contentSelectors: [musicAsset, UNSEEN_PLAYLIST_SELECTOR] });
   const musicChannel = useAudioChannel('music');
-  const videoChannel = useAudioChannel('video');
+  // The video row is the loudness of the video playing (its show's trim
+  // first, then the Video channel), not the channel alone.
+  const videoVolume = useContentLevel('video');
 
   const handlePlayerError = useCallback((err) => {
     setPlayerError(err);
@@ -435,10 +437,10 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
     }
   };
 
-  const videoDisplayLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
+  const videoDisplayLevel = touchLevelOfLoudness(videoVolume);
   const musicDisplayLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
 
-  const handleVideoLevelSelect = (level) => { videoChannel.set(level); };
+  const handleVideoLevelSelect = (level) => { void videoVolume.set(level); };
 
   const handleMusicLevelSelect = (level) => {
     musicChannel.set(level);
@@ -463,7 +465,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   // interaction inside the expanded panel resets the timer.
   const INACTIVITY_MS = 15_000;
   const inactivityTimerRef = useRef(null);
-  // A long press on a volume row opens the mixer; the controls stay open under it.
+  // The Mixer button (or a long press on a volume row) opens the mixer; the controls stay open under it.
   const mixerOpenRef = useRef(false);
   const scheduleCollapse = useCallback(() => {
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
@@ -675,9 +677,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
             <div className="expanded-section">
               {isVideoAvailable && (
                 <div className="mix-row">
-                  <label id="video-volume-label" className="mix-label">Video Volume: {videoDisplayLevel}%
-
-                  </label>
+                  <label id="video-volume-label" className="mix-label">Video Volume: {videoDisplayLevel}%</label>
                   <div className="mix-controls">
                     <MixerHold channel="video" onOpenChange={handleMixerOpenChange}>
                     <TouchVolumeButtons
@@ -691,9 +691,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
                 </div>
               )}
               <div className="mix-row">
-                <label id="music-volume-label" className="mix-label">Music Volume: {musicDisplayLevel}%
-
-                </label>
+                <label id="music-volume-label" className="mix-label">Music Volume: {musicDisplayLevel}%</label>
                 <div className="mix-controls">
             <MixerHold channel="music" onOpenChange={handleMixerOpenChange}>
             <TouchVolumeButtons
@@ -704,6 +702,10 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
             />
             </MixerHold>
                 </div>
+              </div>
+              {/* The visible way into the full mixer (a press on a strip cannot double as a hold). */}
+              <div className="mix-mixer-row">
+                <MixerButton channel={isVideoAvailable ? 'video' : 'music'} onOpenChange={handleMixerOpenChange} />
               </div>
             </div>
             <div className="expanded-section">

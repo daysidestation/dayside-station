@@ -11,6 +11,7 @@ function app(overrides = {}) {
     applyMixCommand: vi.fn(async () => ({ ok: true, appliedAs: { channel: 'master', level: 75, muted: false, revision: 2 } })),
     seedDeviceMix: vi.fn(async () => ({ ok: true, seeded: true, view: VIEW })),
     declareSurface: vi.fn(async () => ({ ok: true, view: VIEW })),
+    setContentTrim: vi.fn(async ({ selector, db }) => ({ ok: true, selector, db, previous: -19.1, view: VIEW })),
     ...overrides,
   };
   const a = express();
@@ -124,5 +125,18 @@ describe('mix router', () => {
     expect(deps.declareSurface).toHaveBeenCalledWith({ deviceId: 'screen-a', app: 'app-a', channels: ['video'] });
     expect((await request(a).put('/api/v1/device/screen-a/mix/surface').send({ channels: ['video'] })).status).toBe(400);
     expect((await request(a).put('/api/v1/device/screen-a/mix/surface').send({ app: 'app-a', channels: 'video' })).status).toBe(400);
+  });
+  it('PUT content-trim sets one content trim (origin local-touch by default) and answers the view', async () => {
+    const { a, deps } = app();
+    const r = await request(a).put('/api/v1/device/screen-a/mix/content-trim').send({ selector: 'plex:show:9', db: 1.5 });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ ok: true, selector: 'plex:show:9', db: 1.5, previous: -19.1, view: VIEW });
+    expect(deps.setContentTrim).toHaveBeenCalledWith({ deviceId: 'screen-a', selector: 'plex:show:9', db: 1.5, origin: 'local-touch' });
+    for (const bad of [{ db: 1 }, { selector: '', db: 1 }, { selector: 'x', db: 'loud' }, { selector: 'x' }, { selector: 'x', db: 1, origin: 'system' }]) {
+      const res = await request(a).put('/api/v1/device/screen-a/mix/content-trim').send(bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+    }
+    const nf = app({ setContentTrim: vi.fn(async () => ({ ok: false, code: 'NO_MIX' })) });
+    expect((await request(nf.a).put('/api/v1/device/speaker-a/mix/content-trim').send({ selector: 'x', db: 0 })).status).toBe(404);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * ChannelMixerPanel: the on-screen mixer (spec §5h), an escalation from an
- * inline volume control (MixerHold: a long press). Compact: a narrow panel
+ * inline volume control (MixerButton, or MixerHold: a long press). Compact: a narrow panel
  * on one side of the screen (`side`), so it never covers the picture, with
  * one row per channel the app declares (Master is the phone's and the
  * remote's). A row's bar only shows the level; − / + and mute change it.
