@@ -80,6 +80,8 @@ const armed=async(page)=>{await page.locator('.piano-exercise-run[data-armed="tr
 const armedAttempt=async(page)=>{const attempt=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-runtime-installed').at(-1)?.data.assessmentId);
  await page.locator(`.piano-exercise-run[data-armed="true"][data-attempt="${attempt}"]`).waitFor({timeout:15000});};
 // Open the passage (a tap on the path's target token, the one with the play disc), then tap a set of the drill to run that step.
+// A one-hand step and a drill are heard before their first take of the sitting (2026-12-17, listen first wider): end that Listen.
+const endListen=async(page)=>{if(await page.locator('.piano-exercise-run[data-listening]').count()){await page.getByRole('button',{name:'Stop',exact:true}).click();await page.locator('.piano-exercise-run:not([data-listening])').waitFor({timeout:15000});await page.waitForTimeout(800);}};
 const openPassage=async(page)=>{await page.locator('.piano-passage-path__token[data-target]').click({timeout:30000});await armed(page);};
 const openStep=async(page,step)=>{await openPassage(page);await page.locator('button.drill-cluster').and(page.getByRole('button',{name:STEP_NAMES[step],exact:true})).click();await page.locator('.piano-learn-lab__heading strong').filter({hasText:STEP_NAMES[step]}).waitFor();await armed(page);};
 // The Gold lap's steps are drawn only once the passage is Bronze (laps): earn it with a clean check, land back on the
@@ -112,7 +114,7 @@ describe('real Learn journey',()=>{
  const cleanTake=[[60,48],[62,50],[64,52],[65,53],[60,48],[62,50],[64,52],[65,53]].flatMap(([r,l])=>[[r],[r,l],[l],[]]);
  it('lands on the drill surface with the passage contained and nothing to scroll',async()=>{
   const{page,f,errors}=await open();try{
-   await openPassage(page);await page.screenshot({path:path.join(ARTIFACTS,'drill-open.png')});
+   await openPassage(page);await endListen(page);await page.screenshot({path:path.join(ARTIFACTS,'drill-open.png')});
    expect(await page.locator('.piano-learn-lab__heading strong').innerText()).toBe('Find the right-hand notes');
    expect(await page.locator('.piano-learn-lab__heading .piano-learn-lab__bars').innerText()).toBe('Bars 1–2');
    expect(await page.getByRole('button',{name:'Start practice'}).count()).toBe(0);
@@ -344,7 +346,7 @@ describe('real Learn journey',()=>{
   }catch(error){fs.writeFileSync(path.join(ARTIFACTS,'failure.json'),JSON.stringify({errors,attempts:[...f.attempts.values()],text:await page.locator('body').innerText(),logs:await page.evaluate(()=>window.__logs)},null,2));await page.screenshot({path:path.join(ARTIFACTS,'failure.png'),fullPage:true});throw error;}finally{await page.close();}
  },90000);
  // R1: a timed take that misses on notes steps back to free play of the same bars, then returns to the timed step.
- it('steps a lost timed take back to "Without the beat", and two clean takes return to the timed step',async()=>{
+ it('a timed take lost the same way twice goes to the spot drill, not back to "Without the beat"',async()=>{
   const{page,f,errors}=await open();try{
    await openGold(page,'100%');
    // Three of the eight positions are played, on the beat: the rest are missing notes (completeness well under 0.6).
@@ -368,27 +370,13 @@ describe('real Learn journey',()=>{
    expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.trouble-spots.hold').length)).toBe(0);
    await key();await armed(page);
    await playPartial();await expect.poll(takes,{timeout:20000}).toBe(2);await cardArmed();
-   // (b) The way on is the no-beat step, in a child's words.
-   await page.getByRole('button',{name:'Play it without the beat',exact:true}).waitFor({timeout:15000});
+   // The same red notes twice is a same-spot drill instead of the beat-free step (2026-12-17, ruling 5: change the approach, never repeat the take).
+   // The beat-free step-down for a miss that does not repeat is covered by learnCoach.regression.test.mjs.
+   await page.getByRole('button',{name:'Practice bar 1',exact:true}).waitFor({timeout:15000});
    await page.screenshot({path:path.join(ARTIFACTS,'no-beat-offer.png')});
    await key();await armed(page);
-   // (a) The drill is the step named "Without the beat": free play, no count-in.
-   await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Without the beat'}).waitFor({timeout:15000});
-   const countIns=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-countdown-started').length);
-   // (c) Two clean free takes return to the timed step it came from.
-   const runs=await count('piano.exercise-runtime-installed');
-   await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(3);
-   // A pass goes straight on to the next take of the step (no card to dismiss). The finished run keeps its
-   // data-armed through the pass hold, so wait for the next run's attempt to be armed on screen: a take
-   // played into the gap loses its first notes and never ends.
-   await expect.poll(()=>count('piano.exercise-runtime-installed'),{timeout:20000}).toBeGreaterThan(runs);
-   await armedAttempt(page);
-   await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(4);
-   await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Play at score tempo'}).waitFor({timeout:20000});
-   // No count-in ran during the no-beat takes (free play, no clock).
-   expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-countdown-started').length)).toBe(countIns);
-   const logs=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.coach.step').map(l=>l.data.skill));
-   expect(logs).toContain('no-beat');
+   await page.locator('.piano-learn-lab__heading strong').filter({hasText:'This spot, slowly'}).waitFor({timeout:15000});
+   expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.coach.step').map(l=>l.data.skill))).not.toContain('no-beat');
    expect(errors).toEqual([]);
   }catch(error){fs.writeFileSync(path.join(ARTIFACTS,'failure.json'),JSON.stringify({errors,text:await page.locator('body').innerText(),logs:await page.evaluate(()=>window.__logs)},null,2));await page.screenshot({path:path.join(ARTIFACTS,'failure.png'),fullPage:true});throw error;}finally{await page.close();}
  },150000);
@@ -432,7 +420,7 @@ describe('real Learn journey',()=>{
   }finally{await page.close();}
  },60000);
  it('demonstrates only the chosen hands without creating an assessment and returns to the drill',async()=>{
-  const{page,f,errors}=await open();try{await openPassage(page);await click(page,'Listen');
+  const{page,f,errors}=await open();try{await openPassage(page);await endListen(page);await page.evaluate(()=>{window.__audio=[];});await click(page,'Listen');
    // Listen plays inside the drill: Pause and Stop in the header, the run underneath it.
    await page.getByRole('button',{name:'Stop',exact:true}).waitFor();await page.screenshot({path:path.join(ARTIFACTS,'listen.png')});
    await page.locator('.piano-exercise-run:not([data-listening])').waitFor({timeout:15000});

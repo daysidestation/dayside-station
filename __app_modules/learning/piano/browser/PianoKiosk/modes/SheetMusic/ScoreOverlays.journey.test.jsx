@@ -186,6 +186,8 @@ describe('the extras drawn on the engraving stay whole',()=>{
    await page.locator('.piano-passage-path__token').nth(tile).click({timeout:30000});
    await page.locator('.piano-passage-path__token[data-target]').click({timeout:30000});
    await page.locator('.piano-exercise-run[data-armed="true"]').waitFor({timeout:15000});await page.waitForTimeout(800);
+   // A one-hand step is heard before its first take of the sitting (2026-12-17, listen first wider): end the Listen, the steps are drawn after it.
+   if(await page.locator('.piano-exercise-run[data-listening]').count()){await page.getByRole('button',{name:'Stop',exact:true}).click();await page.locator('.piano-exercise-run:not([data-listening])').waitFor();await page.waitForTimeout(800);}
    // The drill screen's path: the open unit is selected (ringed) and, on the first passage, also the larger next token.
    expect(await pathOverlaps(page)).toEqual([]);
    // Two rails (2026-11-24): the coach rail rings the open unit's own coin and names the level once (the ladder's word);

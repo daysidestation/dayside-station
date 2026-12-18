@@ -77,14 +77,19 @@ describe('known material and one hand in the menu', () => {
   });
 
   it('tablet: the entries are in the Learn controls when a unit is earned or both hands are in play, and absent otherwise', () => {
+    // The band is for a learner in a rut: a missed take of this unit today. A fresh step has none (the score keeps its share).
+    const stuck = (state) => applyCoachEvent(state, { id: 'rut', type: 'outcome', task: together, result: { ...clean, assessmentId: 'rut', score: 0.3, verdict: { passed: false },
+      criteria: { completeness: 0.5, cleanliness: 0.5, placement: 0.5 }, diagnostics: { expected_notes: 16, matched_notes: 8, missed_notes: 4, wrong_notes: 4 } } }, { plan, now: `${DAY}T09:30:00Z`, dayKey: DAY });
     mountTablet(coachOf(earnedState(), true));
+    expect(h.lab.rutControls).toBeNull();
+    mountTablet(coachOf(stuck(earnedState()), true));
     const row = () => [...render(<div>{h.lab.rutControls}</div>).container.querySelectorAll('button')];
     let labels = row().map((b) => b.getAttribute('aria-label'));
     expect(labels).toEqual(['Play one I know', 'Right hand only', 'Left hand only']);
     expect(row().map((b) => b.textContent.trim())).toEqual(['One I know', 'Right hand', 'Left hand']);
     // The controls row holds nothing of them.
     expect(render(<div>{h.lab.extraControls}</div>).container.querySelectorAll('button[aria-label="Play one I know"]')).toHaveLength(0);
-    mountTablet(coachOf(undefined));
+    mountTablet(coachOf(stuck(undefined)));
     labels = row().map((b) => b.getAttribute('aria-label'));
     expect(labels).toEqual(['Left hand only']);
   });
@@ -107,5 +112,18 @@ describe('known material and one hand in the menu', () => {
     expect(button.className).toContain('piano-learn-lab__action');
     await act(async () => { button.click(); });
     expect(h.lab.coachingTask).toMatchObject({ reason: 'hands-warm-up', parts: ['lh'] });
+  });
+});
+
+describe('the win on a known unit, offered on the unit that exited', () => {
+  it('the exited unit shows the win the coach put on the earned unit, not its own next step', () => {
+    let state = earnedState();
+    const blown = { ...clean, assessmentId: 'bl', score: 0.1, verdict: { passed: false }, criteria: { completeness: 1, cleanliness: 0.1, placement: 1 } };
+    const stepB = plan.tasks.find((t) => t.passageId === 'b' && t.parts.length === 2 && t.mode === 'free' && !t.assist);
+    for (let i = 0; i < 2; i += 1) state = applyCoachEvent(state, { id: `b${i}`, type: 'outcome', task: stepB, result: { ...blown, assessmentId: `bl${i}` } }, { plan, now: `${DAY}T09:0${i + 1}:00Z`, dayKey: DAY });
+    const coach = coachOf(state);
+    expect(coach.projection.recommended).toMatchObject({ reason: 'win', passageId: 'a' });
+    mountTablet(coach);
+    expect(h.lab.coachingTask).toMatchObject({ reason: 'win', passageId: 'a' });
   });
 });

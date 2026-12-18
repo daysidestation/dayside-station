@@ -315,7 +315,11 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // coach's own recommended non-Gold step here (a held unit's clean check): that check is how Gold opens (2026-12-01).
   const recommendedHere = recommended && !isGoldWork(recommended) ? recommended : null;
   // THE EXIT: the win the coach still offers here comes before everything, the Gold lane and a Silver replay included.
-  const winHere = recommended?.reason === 'win' ? recommended : null;
+  // The win may sit on another, already known unit (END ON A WIN): `recommended` is filtered to this unit above, so the win is
+  // read from the projection, and belongs here when this unit is where it was exited (its own entry) or the win's own unit.
+  const projectedWin = coach.projection.recommended?.reason === 'win' ? coach.projection.recommended : null;
+  const winHere = projectedWin && (projectedWin.passageId === segment.id || coach.state?.exits?.[segment.id]?.win?.key === projectedWin.key)
+    ? (recommended?.key === projectedWin.key ? recommended : allowed(projectedWin)) : null;
   // Read when a held take's wait ends, which can be after a win has arrived.
   const winRef = useRef(winHere); winRef.current = winHere;
   const winAtStart = useRef(null); // the win already offered when the take on screen began, if any
@@ -747,6 +751,10 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     {handPlay('rh') && extraButton(handPlay('rh'), 'one-hand', 'hand-right', 'Right hand only')}
     {handPlay('lh') && extraButton(handPlay('lh'), 'one-hand', 'hand-left', 'Left hand only')}
   </> : null;
+  // The band is for a learner who is stuck: a missed, unassisted take of this unit today. A fresh step has no band, so the score
+  // keeps its full share of the canvas (the 70% layout guard); the key menu offers the entries at any time.
+  const inRut = (coach.state?.evidence ?? []).some((item) => item.dayKey === coach.dayKey && item.task?.passageId === segment.id
+    && !item.chosen && !item.assisted && !(item.passedCredits ?? []).includes(item.task.key));
   // The tablet's own compact row under the controls (LearnLab `rutControls`): icon and a short word, wrapping, never in the controls row.
   const rutButton = (wanted, kind, icon, label, short) => <button type="button" className="piano-learn-lab__action" aria-label={label} onClick={() => playExtra(wanted, kind)}>
     <Icon name={icon} /><span>{short}</span></button>;
@@ -935,7 +943,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
       coachingTask={task} revealAfterMs={assistedFade(coach.state?.evidence, task, coach.dayKey)} readyHint={readyHint} onReadyHintShown={() => { if (task?.key) hintSaid.current.add(task.key); }} assist={takeAssist} keyCounter={coach.state?.keyAccidentals ?? null} keyFifths={plan.keyFifths ?? 0} drill={drill} card={card} ceremony={ceremony} onCardDone={momentDone} notice={notice}
       resultLabel={won ? 'You did it. More next time.' : result?.message.title ?? null} resultActions={keyOnly ? null : resultActions} resultContinueLabel={resultContinueLabel} onResultContinue={resultContinue}
       resultOnwardNote={won ? 'One moment…' : null}
-      rutControls={keyOnly || result ? null : rutButtons} extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
+      rutControls={keyOnly || result || !inRut ? null : rutButtons} extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
       onPickStep={keyOnly ? null : pickStep} onStarted={started} onOutcome={finish} onHoldEnd={endHold} holdCaption={holdWords} player={player} {...railProps}
       onListen={(meta) => { autoListened?.add(listenKey(task)); if (meta?.auto) onListen?.(task, meta); else onListen?.(task); }}
       autoListen={listenFirst && !autoListened?.has(listenKey(task))}

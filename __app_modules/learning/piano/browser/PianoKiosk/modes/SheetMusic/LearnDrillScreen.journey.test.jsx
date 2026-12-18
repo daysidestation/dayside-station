@@ -344,7 +344,12 @@ describe('the drill screen: header, tempo, volume, Listen, result',()=>{
    // A pedal is any key: it takes the card's way on, and the band boxes still hold.
    await page.evaluate(()=>window.__cc(64,127));await page.evaluate(()=>window.__cc(64,0));
    await expect.poll(async()=>(await logged(page,'piano.exercise-retry')).map(d=>d.via)).toEqual(['pedal']);
-   await armed(page);expect(await bands(page)).toEqual(ready);
+   await armed(page);
+   // After a miss the way out of a rut is offered before the next take: a full-size band under the header that takes its height from
+   // the score alone (Task 7 ruling, 2026-12-17). Every other band holds exactly.
+   const retry=await bands(page);const rut=await boxOf(page,'.piano-learn-lab__rut-controls');
+   expect({...retry,score:null}).toEqual({...ready,score:null});
+   expect(retry.score[1]-ready.score[1]).toBeGreaterThanOrEqual(rut[3]-2);expect(retry.score[3]).toBeLessThan(ready.score[3]);
    // A pedal also starts the armed take, and is never a note.
    await page.evaluate(()=>window.__cc(66,127));
    await expect.poll(async()=>(await logged(page,'piano.exercise-countdown-started')).at(-1)?.reason).toBe('pedal');
