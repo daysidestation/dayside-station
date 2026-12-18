@@ -695,7 +695,7 @@ const slotOf = (task) => (isGoldWork(task) || goldLineage(task) ? 'goldResume' :
  */
 function visitOf(evidence, task, dayKey) {
   const lane = slotOf(task);
-  const takes = evidence.filter((item) => !item.chosen && item.task.passageId === task.passageId && slotOf(item.task) === lane);
+  const takes = evidence.filter((item) => !item.chosen && !item.assisted && item.task.passageId === task.passageId && slotOf(item.task) === lane);
   let start = takes.length;
   while (start > 0 && takes[start - 1].task.key === task.key && takes[start - 1].dayKey === dayKey) start -= 1;
   return takes.slice(start);
@@ -703,13 +703,13 @@ function visitOf(evidence, task, dayKey) {
 
 /** A unit waiting on its Silver bar is never walled on a check: two checks missed in a row today offer "come back later". */
 function checksMissedTwiceToday(state, segment, dayKey) {
-  const recent = state.evidence.filter((item) => item.task.passageId === segment.id && item.task.assist === 'none' && !item.task.review).slice(-2);
+  const recent = state.evidence.filter((item) => item.task.passageId === segment.id && item.task.assist === 'none' && !item.task.review && !item.assisted).slice(-2);
   return Boolean(dayKey) && recent.length === 2 && recent.every((item) => item.dayKey === dayKey && !item.passedCredits.includes(item.task.key));
 }
 
 function missedTwice(state, segment) {
   // No-beat takes are Gold practice, not Silver misses: leave them out so they never offer "come back later".
-  const recent = state.evidence.filter((item) => item.task.passageId === segment.id && !isGoldWork(item.task) && !noBeatLineage(item.task)).slice(-2);
+  const recent = state.evidence.filter((item) => item.task.passageId === segment.id && !isGoldWork(item.task) && !noBeatLineage(item.task) && !item.assisted).slice(-2);
   return recent.length === 2 && recent.every((item) => !item.passedCredits.includes(item.task.key));
 }
 
@@ -1184,7 +1184,7 @@ const missesOf = (diagnostics) => (diagnostics?.missed_notes ?? 0) + (diagnostic
  * The hand carrying more of a bar's errors: the bar's own span (`spans['measure:N'].parts`) when it names hands, else (evidence
  * saved before spans carried them) the whole take's `parts`. Null when neither carries any.
  */
-function heavierHand(result, measure = null) {
+export function heavierHand(result, measure = null) {
   const own = measure != null ? result?.spans?.[`measure:${measure}`]?.parts : null;
   const source = own && ['rh', 'lh'].some((part) => own[part]) ? own : result?.parts;
   const load = ['rh', 'lh'].map((part) => [part, missesOf(source?.[part]?.diagnostics)]);
@@ -1197,6 +1197,32 @@ const badNote = (note) => (Array.isArray(note.wrong) ? note.wrong.length > 0 : B
 const redBars = (result) => new Set(Object.entries(result?.spans ?? {})
   .filter(([id, span]) => missesOf(span?.diagnostics) > 0 && Number.isInteger(Number(id.replace(/^measure:/, ''))))
   .map(([id]) => Number(id.replace(/^measure:/, ''))));
+
+/** A pause this long at one note reveals it (ExerciseRun); it doubles over consecutive assisted takes of a step, then is off. */
+export const REVEAL_AFTER_MS = 6000;
+const assistedToday = (evidence, task, dayKey) => (Array.isArray(evidence) ? evidence : [])
+  .filter((item) => item?.task?.key === task?.key && !item.chosen && Boolean(dayKey) && item.dayKey === dayKey);
+
+/** The wait before a pause reveals a note on this step: 6 s, 12 s, then null (off) after two consecutive assisted takes today. */
+export function assistedFade(evidence, task, dayKey) {
+  const takes = assistedToday(evidence, task, dayKey);
+  let run = 0;
+  while (run < takes.length && takes[takes.length - 1 - run].assisted) run += 1;
+  return run >= 2 ? null : REVEAL_AFTER_MS * 2 ** run;
+}
+
+/** The note two assisted takes of this step today both revealed, as a spot `{ eventId, measure, part, midis }`, or null. */
+export function assistedTwiceAt(evidence, task, dayKey) {
+  const takes = assistedToday(evidence, task, dayKey).filter((item) => item.assisted);
+  const revealedOf = (item) => (Array.isArray(item.result?.notes) ? item.result.notes.filter((note) => note?.revealed) : []);
+  const last = takes.at(-1);
+  if (!last || takes.length < 2) return null;
+  const earlier = new Set(takes.slice(0, -1).flatMap((item) => revealedOf(item).map((note) => String(note.eventId))));
+  const hit = revealedOf(last).find((note) => earlier.has(String(note.eventId)) && Number.isInteger(note.measure));
+  if (!hit) return null;
+  const part = hit.part ?? heavierHand(last.result, hit.measure) ?? last.task?.parts?.[0] ?? 'rh';
+  return { eventId: String(hit.eventId), measure: hit.measure, part, midis: Array.isArray(hit.expected) ? [...hit.expected] : [] };
+}
 
 /**
  * SAME SPOT TWICE (2026-12-17): two takes that failed at the same place. With the per-note log on both takes, the first
@@ -1533,9 +1559,17 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   const eligible = [...new Set([...candidates.map((candidate) => candidate.key), task.key])];
   const passedCredits = [...new Set([...candidates.filter((candidate) => passedFor(result, candidate)).map((candidate) => candidate.key),
     ...(passedFor(result, task) ? [task.key] : [])])];
-  const entry = { id: event.id, task, at: now, dayKey, eligible, passedCredits,
-    assisted: result.assisted === true,
+  const assisted = result.assisted === true;
+  const entry = { id: event.id, task, at: now, dayKey, eligible: assisted ? [] : eligible, passedCredits: assisted ? [] : passedCredits,
+    assisted,
     result: { criteria: result.criteria, diagnostics: result.diagnostics, spans: result.spans, parts: result.parts, notes: result.notes } };
+  // An ASSISTED take (a note was revealed) earns nothing and is not a miss: the evidence is kept (it paces the fade and finds the
+  // spot), nothing else moves. Two assists at one note send the child to that bar's drill.
+  if (assisted) {
+    const evidence = [...current.evidence, entry].slice(-128);
+    const spot = spotLineage(task) || task.rhythm || task.review ? null : assistedTwiceAt(evidence, task, dayKey);
+    return { ...current, revision: current.revision + 1, evidence, [slot]: spot ? sameSpotDrill(plan, task, spot, 'revealed-twice') : task };
+  }
   let checkCounted = false;
   const next = { ...current, revision: current.revision + 1, evidence: [...current.evidence, entry].slice(-128),
     achievements: { ...current.achievements }, counts: { ...current.counts }, reviews: { ...current.reviews }, [slot]: task };

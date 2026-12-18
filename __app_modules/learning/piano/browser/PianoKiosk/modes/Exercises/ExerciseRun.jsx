@@ -339,11 +339,11 @@ export function isLitEvent(event, litNotes) {
     && midis.every((midi) => (lit.midis ?? []).includes(midi)));
 }
 
-export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = null, held = [], hitMidis = [], fullHints = false, litNotes = null, event = null }) {
+export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = null, held = [], hitMidis = [], fullHints = false, litNotes = null, event = null, revealed = false }) {
   // `litNotes` ({ measure, part, midis }): the coach lights a matching event's keys before the first take (a spot drill), whatever
   // the policy but `never`. Matched by bar, hand and pitches: event ids are numbered within a take's own range.
   const litHere = policy !== 'never' && isLitEvent(event, litNotes);
-  const reveal = policy === 'always' || litHere || (policy === 'after-wrong' && lastWrong !== null);
+  const reveal = revealed || policy === 'always' || litHere || (policy === 'after-wrong' && lastWrong !== null);
   const heldSet = new Set(held);
   const hitSet = new Set(hitMidis);
   const owed = [...new Set(notes.map((note) => note.midi))].sort((a, b) => a - b);
@@ -352,7 +352,7 @@ export function keyboardHintSets({ notes = [], policy = 'always', lastWrong = nu
     correct: reveal ? owed.filter((midi) => heldSet.has(midi)) : [],
     wrong: lastWrong !== null && heldSet.has(lastWrong.midi) && !owed.includes(lastWrong.midi) ? [lastWrong.midi] : [],
     dim: !fullHints && lastWrong === null,
-    pulse: policy === 'after-wrong' && lastWrong !== null,
+    pulse: revealed || (policy === 'after-wrong' && lastWrong !== null),
   };
 }
 
@@ -576,7 +576,7 @@ const PEDAL_CONTROLLERS = Object.freeze([64, 66, 67]);
 const NO_TARGETS = new Map();
 const NO_KEYS = Object.freeze([]);
 
-export default function ExerciseRun({ instance, score, requirement = null, practiceRequirement = null, intent = 'practice', practiceMode = 'free', programId = null, stepId = null, drillProjection = null, framing = null, bare = false, hideHeading = false, ask = null, askTuple = null, tier = null, traceContext = null, surface = 'default', scoreCursorPolicy = 'timed', scoreLayoutPolicy = 'readable-system', keyboardHintPolicy = 'always', fullKeyboardHints = false, litNotes = null, wrongNoteGhosts = false, incompleteAfterMs = null, failurePresentation = 'host', clickGain, exitHint = 'Hold the lowest and highest keys for two seconds to leave.', paused = false, resumeDelayMs = 1000, persistInterrupted = true, persistAssessment = true, startOnReady = false, maxCueRestarts = MAX_CUE_RESTARTS, rhythmOnly = false, hideNotation = false, fingerings = null, leadInLoop = false, armSettleMs = 0, resultLabel = null, resultActions = null, resultPresentation = 'inline', resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, demonstration = null, onPhase = null, slots = null, keyboard: keyboardDrawn = true, onStarted, onExit, onPassed, onFailed, onHoldEnd, holdCaption = null, onUnavailable }) {
+export default function ExerciseRun({ instance, score, requirement = null, practiceRequirement = null, intent = 'practice', practiceMode = 'free', programId = null, stepId = null, drillProjection = null, framing = null, bare = false, hideHeading = false, ask = null, askTuple = null, tier = null, traceContext = null, surface = 'default', scoreCursorPolicy = 'timed', scoreLayoutPolicy = 'readable-system', keyboardHintPolicy = 'always', fullKeyboardHints = false, litNotes = null, revealAfterMs = null, wrongNoteGhosts = false, incompleteAfterMs = null, failurePresentation = 'host', clickGain, exitHint = 'Hold the lowest and highest keys for two seconds to leave.', paused = false, resumeDelayMs = 1000, persistInterrupted = true, persistAssessment = true, startOnReady = false, maxCueRestarts = MAX_CUE_RESTARTS, rhythmOnly = false, hideNotation = false, fingerings = null, leadInLoop = false, armSettleMs = 0, resultLabel = null, resultActions = null, resultPresentation = 'inline', resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, demonstration = null, onPhase = null, slots = null, keyboard: keyboardDrawn = true, onStarted, onExit, onPassed, onFailed, onHoldEnd, holdCaption = null, onUnavailable }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-exercise-run' }), []);
   const { currentUser } = usePianoUser();
   const { activeNotes: pianoNotes } = usePianoMidiNotes();
@@ -704,6 +704,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // reads. See stuckLadder.js for what the rungs are and why.
   const huntRef = useRef(NO_HUNT);
   const [huntHelp, setHuntHelp] = useState(null);
+  // The hesitation reveal: the event the learner paused on, shown to them (see `runtime.reveal`).
+  const [revealedEventId, setRevealedEventId] = useState(null);
   const hintsOffRef = useRef(false);
   hintsOffRef.current = keyboardHintPolicy === 'never';
   const [strayPress, setStrayPress] = useState(null);
@@ -922,6 +924,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     huntRef.current = NO_HUNT;
     setStrayPress(null);
     setHuntHelp(null);
+    setRevealedEventId(null);
     traceEvent('piano.exercise-runtime-installed', {
       matcher: next.getSnapshot().matcher,
       mode: next.getSnapshot().mode,
@@ -1401,6 +1404,25 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     }, incompleteAfterMs);
     return () => globalThis.clearTimeout(timer);
   }, [incompleteAfterMs, incompleteArmed, logger, matchedNotes, subject]);
+  // THE HESITATION REVEAL. A pause of `revealAfterMs` on one note shows that note (keys lit and pulsing, named), and the
+  // take is then assisted. The timer restarts only when the cursor moves: a wrong key, or a special key (the menu chord, the top
+  // key), is no progress and neither resets nor starts it. It runs on the check too, where it is the only hint ever shown.
+  const revealCursor = snapshot.cursor ?? 0;
+  const revealArmed = Number.isFinite(revealAfterMs) && revealAfterMs > 0 && snapshot.matcher === 'cursor' && !snapshot.paused
+    && ['prepared', 'running'].includes(snapshot.status) && !countingDown && !demo.active;
+  useEffect(() => {
+    if (!revealArmed || !runtime) return undefined;
+    const target = (snapshot.expectation?.events ?? [])[revealCursor];
+    if (!target || !target.notes?.length || snapshot.revealed?.[target.id]) return undefined;
+    const timer = globalThis.setTimeout(() => {
+      runtime.reveal(target.id);
+      setRevealedEventId(target.id);
+      const measure = /^measure:(\d+)$/.exec(String(target.spanId ?? ''));
+      logger.info('piano.learn.reveal', { eventId: String(target.id), measure: measure ? Number(measure[1]) : null, waitMs: revealAfterMs });
+    }, revealAfterMs);
+    return () => globalThis.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealArmed, runtime, revealCursor, revealAfterMs]);
   // A child who never finds the first note still gets an answer and a way forward.
   const unarmedStray = Boolean(incompleteAfterMs) && !challenge && snapshot.status === 'prepared' && !snapshot.paused ? strayPress : null;
   useEffect(() => {
@@ -2051,6 +2073,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // the object would "work" by truthiness and rot the moment either side
   // changes. The keyboard footer wants the pitch itself.
   const isWrong = !countingDown && lastWrong !== null;
+  // The paused-on note stays shown while the cursor is still on it; the same `recue` pulse and labels as the wrong-key hunt.
+  const revealedHere = revealedEventId != null && String(revealedEventId) === String(askEvents[Math.min(visualCursor.index, askEvents.length - 1)]?.id ?? '');
+  const helpNow = huntHelp ?? (revealedHere ? 'recue' : null);
   const passed = runPassed(result, { challenge, passScore: runRequirement?.passScore });
   // A timed run that failed on TIMING says so, in the child's terms. Anything
   // else (a missing or wrong note) keeps the copy below.
@@ -2073,7 +2098,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     held: [...feedbackNotes.keys()],
     hitMidis: hitMidisOf(snapshot, currentEvent),
     fullHints: fullKeyboardHints,
-    litNotes, event: currentEvent ?? null,
+    litNotes, event: currentEvent ?? null, revealed: revealedHere,
   });
   const targetNotes = new Map(keyboardHint.target.map((midi) => [midi, { velocity: 1 }]));
   // Green: held owed keys while the hint shows, and a key a correct press answered while it is
@@ -2133,10 +2158,10 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * something less useful, so the help costs no layout and moves nothing under
    * the child's hands at the moment they are struggling.
    */
-  const huntNames = huntHelp === 'reveal'
+  const huntNames = helpNow === 'reveal'
     ? (currentEvent?.notes ?? []).map((note) => getNoteName(note.midi, accidental).replace(/-?\d+$/, ''))
     : [];
-  const huntLabels = huntKeyLabels({ help: huntHelp, notes: currentEvent?.notes ?? [], target: keyboardHint.target, accidental });
+  const huntLabels = huntKeyLabels({ help: helpNow, notes: currentEvent?.notes ?? [], target: keyboardHint.target, accidental });
   const huntSentence = huntNames.length
     ? `Look for ${huntNames.length > 1 ? `${huntNames.slice(0, -1).join(', ')} and ${huntNames.at(-1)}` : huntNames[0]} — the key that is lit up.`
     : null;
@@ -2364,7 +2389,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // The engraved passage's height at the card's width (ScorePassage): the drill fits the score card to
   // it and gives what is left to the keyboard (Exercises.scss, learn-lab with a keyboard).
   return (
-    <section className={`piano-exercise-run is-${intent} is-${phase} is-tier-${runTier}${resolveHold ? ` is-resolve-held is-resolve-${resolveHold.outcome}${resolveHold.settled ? ' is-resolve-settled' : ''}` : ''}`} data-tier={runTier} data-stage={stage} data-surface={surface} data-rails={railSlot ? 'host' : undefined} data-keyboard={keyboardFooter ? 'true' : undefined} data-rhythm={rhythmOnly ? 'true' : undefined} data-phase={phase} data-listening={demo.active ? (demonstration?.playing === false ? 'paused' : 'playing') : undefined} data-count-style={learnCued ? 'up' : undefined} data-count-band={learnCued || learnPulse ? 'true' : undefined} data-entry-shift={entryShift ? String(entryShift.beats) : undefined} data-armed={runtime && settledRuntime === runtime ? 'true' : undefined} data-attempt={runtime ? assessmentIdRef.current ?? undefined : undefined} data-expected-cursor={timeline?.expectedCursor ?? eventIndex} data-displayed-cursor={visualCursor.index} data-hunting={countingDown ? undefined : huntHelp ?? undefined}
+    <section className={`piano-exercise-run is-${intent} is-${phase} is-tier-${runTier}${resolveHold ? ` is-resolve-held is-resolve-${resolveHold.outcome}${resolveHold.settled ? ' is-resolve-settled' : ''}` : ''}`} data-tier={runTier} data-stage={stage} data-surface={surface} data-rails={railSlot ? 'host' : undefined} data-keyboard={keyboardFooter ? 'true' : undefined} data-rhythm={rhythmOnly ? 'true' : undefined} data-phase={phase} data-listening={demo.active ? (demonstration?.playing === false ? 'paused' : 'playing') : undefined} data-count-style={learnCued ? 'up' : undefined} data-count-band={learnCued || learnPulse ? 'true' : undefined} data-entry-shift={entryShift ? String(entryShift.beats) : undefined} data-armed={runtime && settledRuntime === runtime ? 'true' : undefined} data-attempt={runtime ? assessmentIdRef.current ?? undefined : undefined} data-expected-cursor={timeline?.expectedCursor ?? eventIndex} data-displayed-cursor={visualCursor.index} data-hunting={countingDown ? undefined : helpNow ?? undefined}
       data-beat-pulse={beatPulse ?? undefined} data-downbeat={beatPulse == null || timeline.downbeat == null ? undefined : String(timeline.downbeat)}
       data-score-fit={scoreNeed != null ? 'music' : undefined} style={scoreNeed != null ? { '--score-need': `${scoreNeed}px` } : undefined}>
       <header className="piano-exercise-run__head">

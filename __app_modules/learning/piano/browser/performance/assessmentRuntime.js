@@ -3,6 +3,7 @@ import {
   advanceAssessment,
   createAssessmentAttempt,
   finalizeAssessmentAttempt,
+  markRevealed,
   observeAssessment,
   startAssessmentAttempt, recordStrayPress } from './assessmentAttempt.js';
 
@@ -127,6 +128,15 @@ export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi,
       return state;
     },
     observe,
+    /**
+     * Show the learner this note (a hesitation reveal): the take becomes assisted. A run-up still open is closed, so the
+     * revealed note is graded as the target's, never swallowed as a lookalike of the run-up.
+     */
+    reveal(eventId) {
+      if (disposed || !['prepared', 'running'].includes(state.status) || eventId == null) return state;
+      publish({ ...markRevealed(state, eventId), preludeOpen: false, preludeTentative: null }, [], { immediate: true });
+      return state;
+    },
     tick,
     reset(options = {}) {
       disconnect();
