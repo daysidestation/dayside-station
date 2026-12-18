@@ -119,3 +119,13 @@ Run `node scripts/access/rehearse-installed.mjs` in the isolated Linux test chec
 - CLI and job declarations live in `workloadPolicies.mjs`. Local shell access alone does not establish operator authentication. A scheduled job needs the installed delegated dispatcher. Unavailable scheduler or broker evidence remains opaque.
 
 For a pending policy, bind verified caller and owner evidence at the real dispatch point, test an allowed request and a wrong-owner or revoked request, and repeat the installed inventory. Do not add a grant to clear an inventory warning.
+
+### Installed surface rehearsal evidence
+
+Activation requires a verified prior receipt for the selected household, surface,
+image build and baked source digest. The receipt must record zero preview writes.
+The operator reports `rehearsal_required` for `installed-surface` until a trusted
+reader can supply that receipt. No installed producer currently verifies the
+allowed action, denied action and zero foreign effects for each selection.
+Read-only previews remain available while activation is blocked. The disposable
+rehearsal reports `kind: synthetic`; its scenario results cannot authorize a rollout.

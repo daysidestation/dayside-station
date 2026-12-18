@@ -79,11 +79,11 @@ export async function rehearse({ build, households, surfaces }, { operator, obse
           || !['observe', 'enforce', 'closed'].includes(report.mode)) throw new Error('Invalid operator preview');
       operations.push({
         householdId, surfaceId, mode: report.mode, revision: report.revision,
-        previewWrites,
+        build: report.releaseBuild, sourceDigest: report.sourceDigest, previewWrites,
         blockers: report.blockers.map(({ code }) => /^[a-z_]{1,80}$/.test(code) ? code : 'unknown'),
         buildMatches: report.releaseBuild === build,
         ready: release.ready && report.releaseBuild === build && report.ready === true && !report.blockers.length
-          && report.productionWrites === 0 && previewWrites === 0,
+          && /^[a-f0-9]{64}$/.test(report.sourceDigest ?? '') && report.productionWrites === 0 && previewWrites === 0,
       });
     }
   }

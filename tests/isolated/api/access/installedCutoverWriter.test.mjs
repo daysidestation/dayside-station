@@ -33,7 +33,12 @@ it('uses the installed build and evidence, requires a live factor implementation
     const scopedAuth = { memberships: { read: () => ({ members: [owner] }) }, eligibilityConflicts: () => false,
       accounts: { credentialFor: () => enrolled ? { passwordDigest: 'synthetic' } : null }, routes: { enabledFor: () => true } };
     const clock = () => Date.parse('2026-12-04T12:30:00Z');
-    const writer = createInstalledBrowserCutover({ configService, dataService, scopedAuth, clock,
+    const releaseBuild = 'd'.repeat(64);
+    evidence.rehearsals['release-inventory'] = { sourceDigest, build: releaseBuild, passed: true, exitCode: 0, sourceCheckExitCode: 0 };
+    recordEvidence();
+    let receiptBuild = releaseBuild;
+    const writer = createInstalledBrowserCutover({ configService, dataService, scopedAuth, clock, releaseBuild,
+      readVerifiedSurfaceReceipt: key => ({ ...key, build: receiptBuild, kind: 'installed', previewWrites: 0 }),
       sourceIdentity: () => ({ source: 'baked-build-metadata', commit: 'b'.repeat(40), metadataSha256: sourceDigest }),
       checkCoverage: () => ({ ok: true }),
       factorReady: input => input.householdId === 'family' && input.sourceDigest === sourceDigest
@@ -71,6 +76,10 @@ it('uses the installed build and evidence, requires a live factor implementation
     expect((await writer.preview(auto)).blockers).toContainEqual({ code: 'observation_incomplete' });
     observed = true;
     expect((await writer.preview(auto)).ready).toBe(true);
+    await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }, async () => { receiptBuild = sourceDigest; }))
+      .rejects.toMatchObject({ code: 'stale_revision' });
+    expect((await writer.preview(auto)).blockers).toContainEqual({ code: 'rehearsal_required', id: 'installed-surface' });
+    receiptBuild = releaseBuild;
     await expect(writer.activate({ ...auto, sourceDigest, expectedRevision: 0 }, async () => { enrolled = false; }))
       .rejects.toMatchObject({ code: 'cutover_not_ready' });
     enrolled = true;

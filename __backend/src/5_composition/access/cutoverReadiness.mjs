@@ -1,3 +1,14 @@
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+
+const digest = /^[a-f0-9]{64}$/;
+
+export function matchesInstalledEvidence(expected, receipt) {
+  return receipt?.kind === 'installed' && receipt.previewWrites === 0
+    && [expected?.build, expected?.sourceDigest].every(value => typeof value === 'string' && digest.test(value))
+    && [expected.householdId, expected.surfaceId].every(isAccessIdentifier)
+    && ['build', 'sourceDigest', 'householdId', 'surfaceId'].every(key => expected[key] === receipt[key]);
+}
+
 const observationLengthMs = 7 * 86_400_000;
 const minuteMs = 60_000;
 

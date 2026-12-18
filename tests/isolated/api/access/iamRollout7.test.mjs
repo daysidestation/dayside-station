@@ -8,6 +8,17 @@ import { join } from 'node:path';
 import { rehearse } from '#composition/access/operatorCutover.mjs';
 import { snapshotAccessData } from '../../../../tools/cli/_accessSnapshot.mjs';
 
+import { matchesInstalledEvidence } from '#composition/access/cutoverReadiness.mjs';
+
+it('rejects synthetic and stale evidence', () => {
+  const key={build:'a'.repeat(64),sourceDigest:'b'.repeat(64),householdId:'home',surfaceId:'admin'}
+  const receipt={...key,kind:'installed',previewWrites:0}
+  expect(matchesInstalledEvidence(key,receipt)).toBe(true)
+  for (const changed of [{kind:'synthetic'},{build:'c'.repeat(64)},{previewWrites:null},{previewWrites:1},{surfaceId:'finance-household'},
+    {householdId:'east'},{sourceDigest:'c'.repeat(64)}])
+    expect(matchesInstalledEvidence(key,{...receipt,...changed})).toBe(false)
+})
+
 it('Prove installed acceptance', async () => {
   const child = spawn(process.execPath, ['scripts/access/rehearse-installed.mjs'], {
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -18,7 +29,7 @@ it('Prove installed acceptance', async () => {
   const result = JSON.parse(output);
   // An empty seven-day observation history must block this fresh installation.
   expect(exit).toBe(2);
-  expect(result).toMatchObject({ promotion: 'blocked', rehearsalExit: 2, importExit: 0,
+  expect(result).toMatchObject({ kind: 'synthetic', promotion: 'blocked', rehearsalExit: 2, importExit: 0,
     restartVerified: true, anonymousChangedEntries: 0,
     rollback: { exit: 1, refusal: { status: 409, code: 'cutover_not_ready' } },
     beforeRestart: { revision: 0, mode: 'observe', ownerReady: true },
@@ -77,7 +88,7 @@ it('rejects incomplete, mismatched or writing previews', async ({ onTestFinished
     calls.push(command);
     if (command === 'surface-inventory') return runtime;
     if (mutate) await writeFile(file, String(++writes));
-    return { ...input, revision: 1, mode: 'observe', releaseBuild: build, ready: true,
+    return { ...input, revision: 1, mode: 'observe', releaseBuild: build, sourceDigest: 'c'.repeat(64), ready: true,
       blockers: [], productionWrites: 0, conflicts: ['private'] };
   };
   const observed = { coverage: { complete: true }, callers: [], unknown: [] };
@@ -122,6 +133,8 @@ it('requires both inventory exits for the exact installed build before per-group
     build: { diagnosticIdentity: () => ({ source: 'baked-build-metadata', commit: 'c'.repeat(40), metadataSha256: sourceDigest }) },
   });
   const preview = () => cutover.preview({ householdId, surfaceId: 'admin' });
+  evidence.rehearsals['installed-surface'] = { ...release, householdId, surfaceId: 'admin', kind: 'installed', previewWrites: 0 };
+  expect((await preview()).blockers).toContainEqual({ code: 'rehearsal_required', id: 'installed-surface' });
   const blocker = { code: 'rehearsal_required', id: 'release-inventory' };
   expect((await preview()).blockers).not.toContainEqual(blocker);
   for (const invalid of [{ exitCode: 2 }, { sourceCheckExitCode: 1 }, { build: sourceDigest }, { sourceDigest: releaseBuild }]) {

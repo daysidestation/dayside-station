@@ -4,7 +4,7 @@ import { AccessCutover } from '#apps/auth/AccessCutover.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { isEligibleOwner } from '#domains/access/services/OwnerSuccession.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
-import { createInventoryCutoverReadiness } from './cutoverReadiness.mjs';
+import { createInventoryCutoverReadiness, matchesInstalledEvidence } from './cutoverReadiness.mjs';
 
 const decisions = ['lan-authority', 'local-operator-proof'];
 const choices = { 'lan-authority': ['scoped'], 'local-operator-proof': ['loopback-key'] };
@@ -24,7 +24,7 @@ function evidenceFor(dataService, householdId) {
 
 export function createInstalledBrowserCutover({ dataService, configService, scopedAuth, inventory, releaseBuild, checkCoverage, sourceIdentity,
   clock = Date.now, householdActive = () => true, credentialReady = () => false, runtimeHostMapped,
-  factorReady = () => false, surfaceReady = () => true, recordAccessEvent }) {
+  readVerifiedSurfaceReceipt = () => null, factorReady = () => false, surfaceReady = () => true, recordAccessEvent }) {
   const multiHousehold = configService.getAllHouseholdIds().length > 1;
   const sensitive = { decisions: [...decisions, 'second-factor'], choices: { ...choices, 'second-factor': ['required', 'password-only'] } };
   const surfaces = {
@@ -40,6 +40,7 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     'auto-household': { decisions, choices, rehearsals: ['browser-owner', 'auto-household'], affected: ['auto-household'] },
     'media-playback': { decisions, choices, rehearsals: ['browser-owner', 'media-playback'], affected: ['media-playback'] },
   };
+  for (const surface of Object.values(surfaces)) surface.rehearsals.push('installed-surface');
   if (releaseBuild !== undefined) {
     for (const surface of Object.values(surfaces)) surface.rehearsals.push('release-inventory');
   }
@@ -50,6 +51,13 @@ export function createInstalledBrowserCutover({ dataService, configService, scop
     const build = sourceIdentity();
     const sourceDigest = build?.source === 'baked-build-metadata' && /^[a-f0-9]{40}$/.test(build.commit ?? '') ? build.metadataSha256 : null;
     const rehearsals = { ...evidence.rehearsals };
+    delete rehearsals['installed-surface'];
+    const expected = { build: releaseBuild, sourceDigest, householdId, surfaceId };
+    // Only a verifier of persisted positive and denied probes and zero foreign effects may supply this receipt.
+    const receipt = readVerifiedSurfaceReceipt(expected);
+    if (matchesInstalledEvidence(expected, receipt)) {
+      rehearsals['installed-surface'] = { passed: true, sourceDigest };
+    }
     const release = rehearsals['release-inventory'];
     if (!releaseBuild || release?.exitCode !== 0 || release.build !== releaseBuild || release.sourceCheckExitCode !== 0) {
       delete rehearsals['release-inventory'];

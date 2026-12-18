@@ -39,7 +39,7 @@ async function installed() {
   let runtime, claim;
   const cli = (...args) => command(env, 'tools/cli/identity-access.cli.mjs', ...args);
   const data = () => snapshotAccessData(env.DAYSIDE_DATA_PATH);
-  const result = { promotion: 'blocked' };
+  const result = { kind: 'synthetic', promotion: 'blocked' };
   const state = () => {
     const preview = cli('preview', ...admin).value;
     if (!preview) throw new Error('Preview unavailable');
@@ -135,7 +135,7 @@ try {
   // The synthetic environment has no seven-day observation history.
   process.exitCode = process.argv[2] === '--verify-scenarios' && result.scenariosPassed ? 0 : 2;
 } catch {
-  console.log(JSON.stringify({ promotion: 'blocked', error: 'incomplete_installed_rehearsal' }));
+  console.log(JSON.stringify({ kind: 'synthetic', promotion: 'blocked', error: 'incomplete_installed_rehearsal' }));
   process.exitCode = 1;
 } finally {
   rmSync(root, { recursive: true, force: true });
