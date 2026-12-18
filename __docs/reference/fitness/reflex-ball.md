@@ -148,12 +148,14 @@ Every 5 s the bridge sends one `ble_device_status` message on the `fitness` topi
 
 ### Server warnings
 
-`BleDeviceWatch` (wired in `server/composition/ble-watch-runtime.mjs`) reads these frames against the Fitness config's equipment entries that have a `ble:` address, and checks every 15 s. It warns once per episode and closes each episode with one `info`:
+`BleDeviceWatch` (wired in `server/composition/ble-watch-runtime.mjs`) reads these frames against the Fitness config's equipment entries that have a `ble:` address and a type the bridge has a decoder for (`BLE_WATCHED_TYPES`: `punching_ball`, `jumprope`, `heart_rate`, kept in step with the bridge's `DECODER_MAP` by a test), and checks every 15 s. It warns once per episode and closes each episode with one `info`:
 
 | Event | Level | When | Fields |
 |-------|-------|------|--------|
 | `fitness.ble.device_unwatched` | warn | a configured device has been missing from the reports, `not-watched`, `stuck` or `restarting` for 60 s | equipmentId, state, forMs, configSource, configPending |
 | `fitness.ble.device_watched_again` | info | that device reads `connected` or `scanning` again, or was removed from the config (`reason: removed-from-config`) | equipmentId, afterMs, reason |
+| `fitness.ble.device_restarting` | warn | the device's `restarts` count rose by 3 or more within 5 minutes, even if each restart recovered (a monitor that keeps dying alternates `scanning` and `restarting` and never stays bad for 60 s). A count that goes down (the bridge rebooted) starts a fresh baseline | equipmentId, restarts, addedRestarts, windowMs |
+| `fitness.ble.device_steady` | info | 5 minutes with no new restarts after a `device_restarting`, or the device was removed from the config (`reason: removed-from-config`) | equipmentId, restarts, steadyMs, reason |
 | `fitness.ble.bridge_silent` | warn | no status frame for 90 s; it stands for every device, so no device warnings are raised meanwhile | silentMs |
 | `fitness.ble.bridge_back` | info | the first frame after a `bridge_silent` | silentMs |
 
@@ -168,7 +170,7 @@ The screen logs a change of cause, judged from the bridge's reports only (a punc
 | `fitness.reflex_ball.link.fault` | warn | cause (one of the four faults or `no-ball`), from, ballId, configSource, configPending, sentAt (the frame's own `at`) |
 | `fitness.reflex_ball.link.ok` | info | cause (`connected` or `scanning`), from (the fault it left), ballId |
 
-A fault that reaches the server shows up twice: `link.fault` from the kiosk at once, and `fitness.ble.device_unwatched` from the server a minute later. `bridge-silent` on the kiosk with no `bridge_silent` on the server points at the relay between server and kiosk.
+A fault that reaches the server shows up twice: `link.fault` from the kiosk at once, and `fitness.ble.device_unwatched` from the server a minute later. `bridge-silent` on the kiosk with no `bridge_silent` on the server points at the relay between server and kiosk only when it lasts more than about 90 s: a shorter bridge outage (a bridge restart, say) also gives that pair, because the server waits 90 s before it calls the bridge silent.
 
 ### Checking the counting end to end
 

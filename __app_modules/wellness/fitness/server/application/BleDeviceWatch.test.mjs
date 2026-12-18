@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { createBleDeviceWatch } from './BleDeviceWatch.mjs';
+import { readFileSync } from 'node:fs';
+import { createBleDeviceWatch, BLE_WATCHED_TYPES } from './BleDeviceWatch.mjs';
 
 const T = Date.parse('2026-12-18T06:05:00Z');
-const equipment = [{ id: 'ball', ble: 'D9:D7:00:00:00:01' }, { id: 'rope', ble: 'AA:BB:CC:00:00:01' }, { id: 'bike', cadence: 7 }];
+const equipment = [{ id: 'ball', type: 'punching_ball', ble: '00:11:22:00:00:01' }, { id: 'rope', type: 'jumprope', ble: '00:11:22:00:00:02' }, { id: 'bike', cadence: 7 }];
 const frame = (devices, extra = {}) => ({ type: 'ble_device_status', configSource: 'local-file', configPending: true, devices, ...extra });
 const both = (ball, rope = 'scanning') => frame([{ equipmentId: 'ball', state: ball }, { equipmentId: 'rope', state: rope }]);
 
@@ -110,5 +111,70 @@ describe('BleDeviceWatch', () => {
     list = equipment.filter((e) => e.id !== 'ball');
     expect(w.check(T + 62_000)).toEqual([{ level: 'info', event: 'fitness.ble.device_watched_again', data: { equipmentId: 'ball', afterMs: 62_000, reason: 'removed-from-config' } }]);
     expect(w.check(T + 64_000)).toEqual([]);
+  });
+
+  it('only expects equipment whose type the bridge has a decoder for', () => {
+    const w = createBleDeviceWatch({ getEquipment: () => [...equipment, { id: 'mystery', type: 'smart_kettle', ble: '00:11:22:00:00:09' }] });
+    w.observe(both('connected'), T);
+    w.observe(both('connected'), T + 80_000);
+    expect(w.check(T + 80_000)).toEqual([]);
+  });
+
+  it('the watched types match the bridge decoder list', () => {
+    const src = readFileSync(new URL('../../satellites/fitness-controller/src/ble.mjs', import.meta.url), 'utf8');
+    const block = src.match(/const DECODER_MAP = \{([^}]*)\}/)[1];
+    const keys = [...block.matchAll(/'([^']+)'\s*:/g)].map((m) => m[1]);
+    expect([...BLE_WATCHED_TYPES].sort()).toEqual(keys.sort());
+  });
+
+  describe('a monitor that keeps restarting', () => {
+    const withRestarts = (ball, restarts) => frame([{ equipmentId: 'ball', state: ball, restarts }, { equipmentId: 'rope', state: 'scanning', restarts: 0 }]);
+
+    it('warns once when the restart count rises by 3 within 5 minutes, even though each restart recovers', () => {
+      const w = createBleDeviceWatch({ getEquipment: () => equipment });
+      w.observe(withRestarts('scanning', 0), T);
+      w.observe(withRestarts('restarting', 1), T + 30_000);
+      w.observe(withRestarts('scanning', 1), T + 35_000);
+      w.observe(withRestarts('restarting', 2), T + 70_000);
+      w.observe(withRestarts('scanning', 2), T + 75_000);
+      expect(w.check(T + 75_000)).toEqual([]);
+      w.observe(withRestarts('restarting', 3), T + 110_000);
+      w.observe(withRestarts('scanning', 3), T + 115_000);
+      expect(w.check(T + 115_000)).toEqual([{ level: 'warn', event: 'fitness.ble.device_restarting', data: { equipmentId: 'ball', restarts: 3, addedRestarts: 3, windowMs: 115_000 } }]);
+      w.observe(withRestarts('restarting', 4), T + 150_000);
+      expect(w.check(T + 150_000)).toEqual([]);
+    });
+
+    it('clears with device_steady after 5 minutes with no new restarts', () => {
+      const w = createBleDeviceWatch({ getEquipment: () => equipment });
+      w.observe(withRestarts('scanning', 0), T);
+      for (let i = 1; i <= 3; i++) w.observe(withRestarts('scanning', i), T + i * 20_000);
+      expect(w.check(T + 60_000).map((e) => e.event)).toEqual(['fitness.ble.device_restarting']);
+      for (let t = 65_000; t < 360_000; t += 5_000) w.observe(withRestarts('connected', 3), T + t);
+      expect(w.check(T + 355_000)).toEqual([]);
+      w.observe(withRestarts('connected', 3), T + 360_000);
+      expect(w.check(T + 360_000)).toEqual([{ level: 'info', event: 'fitness.ble.device_steady', data: { equipmentId: 'ball', restarts: 3, steadyMs: 300_000 } }]);
+      expect(w.check(T + 365_000)).toEqual([]);
+    });
+
+    it('restarts spread over more than 5 minutes never warn', () => {
+      const w = createBleDeviceWatch({ getEquipment: () => equipment });
+      w.observe(withRestarts('scanning', 0), T);
+      for (let i = 1; i <= 6; i++) {
+        w.observe(withRestarts('scanning', i), T + i * 160_000);
+        expect(w.check(T + i * 160_000)).toEqual([]);
+      }
+    });
+
+    it('a counter that drops (the bridge rebooted) is a fresh baseline, never a warning', () => {
+      const w = createBleDeviceWatch({ getEquipment: () => equipment });
+      w.observe(withRestarts('scanning', 9), T); // first sight: a high count is history, not news
+      expect(w.check(T)).toEqual([]);
+      w.observe(withRestarts('scanning', 0), T + 10_000);
+      w.observe(withRestarts('scanning', 2), T + 20_000);
+      expect(w.check(T + 20_000)).toEqual([]);
+      w.observe(withRestarts('scanning', 3), T + 30_000);
+      expect(w.check(T + 30_000)).toEqual([{ level: 'warn', event: 'fitness.ble.device_restarting', data: { equipmentId: 'ball', restarts: 3, addedRestarts: 3, windowMs: 20_000 } }]);
+    });
   });
 });

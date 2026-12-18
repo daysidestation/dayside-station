@@ -3,7 +3,7 @@ import { registerFitnessBleWatchRuntime } from './ble-watch-runtime.mjs';
 
 const T = Date.parse('2026-12-18T06:05:00Z');
 
-function rig({ equipment = [{ id: 'ball', ble: 'D9:D7:00:00:00:01' }], logger } = {}) {
+function rig({ equipment = [{ id: 'ball', type: 'punching_ball', ble: '00:11:22:00:00:01' }], logger } = {}) {
   let clock = T;
   let tick = null;
   const handlers = {};
