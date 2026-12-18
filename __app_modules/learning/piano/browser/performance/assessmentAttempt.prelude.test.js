@@ -46,6 +46,20 @@ describe('ungraded prelude', () => {
     expect(done.status).toBe('completed');
   });
 
+  it('G A C: the real first note stays a hit, the stray A is forgiven, C is a hit', () => {
+    const done = playAll(make([G, A, G, B], [G, HIGH_C]), [G, A, HIGH_C]);
+    expect(done.wrong).toHaveLength(0);
+    expect(done.status).toBe('completed');
+    expect(Object.keys(done.hits)).toHaveLength(2);
+  });
+
+  it('start exactly at the target, an ordinary mistake, then continue: the first note stays a hit', () => {
+    const done = playAll(make([G, A, G, B], [G, HIGH_C, E]), [G, D, HIGH_C, E]);
+    expect(done.wrong.map((w) => w.midi)).toEqual([D]);
+    expect(Object.keys(done.hits)).toHaveLength(3);
+    expect(done.status).toBe('completed');
+  });
+
   it('a wrong note that follows neither is wrong', () => {
     const state = playAll(make([C, D], [E]), [C, BFLAT]);
     expect(state.wrong).toHaveLength(1);

@@ -171,13 +171,13 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
   // be told from those judged on the strict curve. Null when not applied.
   const placementShare = requirement.policy?.placementFullCreditShare ?? null;
   const partsKey = (rung.effectiveParts ?? []).join('\u0000');
-  // (`leadIn: true` is the older cued lead-in LOOP, not a bar count, so only a number counts here.)
-  const leadInBars = typeof coachingTask?.leadIn === 'number' ? coachingTask.leadIn : ((coachingTask?.depth ?? 0) > 0 ? 1 : 0);
+  // (`leadIn: true` is the separate cued lead-in LOOP; the bar count is `leadInBars`.)
+  const leadInBars = coachingTask?.leadInBars ?? ((coachingTask?.depth ?? 0) > 0 ? 1 : 0);
   const baseRunScore = useMemo(() => ({
     ...score,
     measures: segment.printedMeasures ?? [null, null],
     rangeIndices: { start: segment.inMeasure, end: segment.outMeasure },
-    // The bar before a drill, drawn dimmed and never judged. A task's own `leadIn` (a bar count) wins.
+    // The bar before a drill, drawn dimmed and never judged. A task's own `leadInBars` wins.
     leadIn: leadInBars,
     activeParts: partsKey ? partsKey.split('\u0000') : [],
     tempoPercent,

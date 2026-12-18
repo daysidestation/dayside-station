@@ -473,12 +473,20 @@ export function observeAssessment(attempt, midiOrHeldEvent) {
   };
   let base = attempt;
   if (attempt.preludeTentative) {
-    const { before } = attempt.preludeTentative;
-    const inRun = [prelude[1], prelude[2]].some((step) => step?.midis.includes(input.midi));
-    if (targetMatches(attempt) || !inRun) {
+    // The first press was also the target's first note. It is handed back to the run-up only once the run-up has
+    // clearly continued (two further presses that follow it and are not the target's next note); until then
+    // those presses are forgiven, not graded, and a target match settles it as a real first note.
+    const { before, cursor, pending } = attempt.preludeTentative;
+    const next = prelude[cursor]?.midis.includes(input.midi) ? cursor + 1
+      : prelude[cursor + 1]?.midis.includes(input.midi) ? cursor + 2 : -1;
+    if (targetMatches(attempt) || next < 0) {
       return observeCore({ ...attempt, preludeOpen: false, preludeTentative: null }, midiOrHeldEvent);
     }
-    base = { ...before, preludeCursor: 1, preludeTentative: null };
+    if (pending + 1 >= 2) base = { ...before, preludeCursor: next, preludeTentative: null };
+    else {
+      return ignored({ ...attempt, preludeTentative: { before, cursor: next, pending: pending + 1 } }, 'prelude', { midi: input.midi, time: input.time });
+    }
+    return ignored(base, 'prelude', { midi: input.midi, time: input.time });
   }
   const pc = base.preludeCursor;
   const at = prelude[pc]?.midis.includes(input.midi) ? pc : prelude[pc + 1]?.midis.includes(input.midi) ? pc + 1 : -1;
@@ -490,7 +498,7 @@ export function observeAssessment(attempt, midiOrHeldEvent) {
     }
     if (pc === 0 && at === 0) {
       const hit = observeCore({ ...base, preludeOpen: false }, midiOrHeldEvent);
-      return { ...hit, attempt: { ...hit.attempt, preludeOpen: true, preludeTentative: { before: base } } };
+      return { ...hit, attempt: { ...hit.attempt, preludeOpen: true, preludeTentative: { before: base, cursor: 1, pending: 0 } } };
     }
   }
   const result = observeCore(base, midiOrHeldEvent);
