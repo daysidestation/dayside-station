@@ -4832,6 +4832,25 @@ describe('ScorePlayer — guided Perform', () => {
     nothingGraded();
   });
 
+  // Owner ruling 2026-12-18: guided Perform marks nothing on the score. The noteheads stay
+  // solid black ink: no pulse on the owed note, no brown on a played one, no green flash.
+  it('leaves the noteheads plain ink: no pending pulse, no brown, no green flash', async () => {
+    guided();
+    renderPlayer();
+    enterPerform();
+    await act(async () => {});
+    const marked = () => document.querySelectorAll('.mock-notehead.piano-note-pending, .mock-notehead.piano-note-hit, .mock-notehead.piano-note-match, .mock-notehead.piano-note-wrong');
+    expect(marked()).toHaveLength(0);
+    play(64); // part of the chord: still owed notes, one struck
+    expect(at()).toBe(0);
+    expect(marked()).toHaveLength(0);
+    expect(matched()).toHaveLength(0);
+    play(52); play(40);
+    expect(at()).toBe(1);
+    play(71); // wrong
+    expect(marked()).toHaveLength(0);
+  });
+
   it('plays through to the end card with no grade, and records nothing graded', async () => {
     guided();
     renderPlayer();

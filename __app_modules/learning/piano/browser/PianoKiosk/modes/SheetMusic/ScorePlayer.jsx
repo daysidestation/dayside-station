@@ -1365,14 +1365,14 @@ export default function ScorePlayer({ score: scoreMeta }) {
     }
   }, [logger]);
 
-  // Guided Perform's side of the same matcher. A landed key lights its notehead as
-  // in Learn (and closes the end card, once a new pass has begun); a wrong key does
-  // nothing at all: no red, no ink, no reveal, no count. The end shows the card.
+  // Guided Perform's side of the same matcher. A landed key only clears its lit key
+  // (and closes the end card, once a new pass has begun); a wrong key does nothing at
+  // all. Nothing marks the score (owner, 2026-12-18): no green flash, no brown, no
+  // pulse, no red. The noteheads stay solid black ink; the yellow box is the cursor.
   const onGuidedHit = useCallback((note) => {
     setLearnDone(false);
     setStruck((prev) => { const n = new Set(prev); n.add(note); return n; });
-    flashMatch(stepsRef.current?.[stepRef.current]?.notes?.find((n) => n.midi === note)?.el);
-  }, [flashMatch]);
+  }, []);
   const onGuidedComplete = useCallback(() => {
     // Only the matcher reaching the end is the end. The projection also calls this
     // when it finds nothing playable ahead of the cursor, which is what a score
@@ -2513,8 +2513,9 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // One cursor everywhere (owner, 2026-12-18): Learn's yellow box says "you are
   // here" in every mode, so timed Polish and Listen no longer brown the noteheads at
   // the cursor (that only repeated the cursor). Where brown means "played right"
-  // (Learn, guided Perform and Polish) it stays.
-  const litNotes = (mode === 'polish' && !polishGuided) || mode === 'listen'
+  // (Learn and guided Polish) it stays. Guided Perform grades nothing, so its
+  // noteheads stay plain black ink: no brown, no pending pulse (owner, 2026-12-18).
+  const litNotes = (mode === 'polish' && !polishGuided) || mode === 'listen' || performGuided
     ? NO_LIT_NOTES
     : struck;
 
@@ -3134,7 +3135,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
               activeParts={activeParts}
               struck={litNotes}
               accent={NOTE_INK}
-              showPending={mode === 'learn' || guidedRun}
+              showPending={mode === 'learn' || polishGuided}
             />
           )}
           {roadmapLearn && layoutFresh && (
