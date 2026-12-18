@@ -473,7 +473,8 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     setOffer(rung ? { id: raw.assessmentId, key: step.key, from: step.tempoPercent, to: rung.percent } : null);
     if (passed) { if (held) setHolding(true); setMoment({ id: raw.assessmentId, task: played, step, raw, was: { silver: Boolean(certification.silver), gold: Boolean(certification.gold), flower: Boolean(projected?.flower) } }); setResult(null); }
     // A From memory miss (Stage 6) never re-runs on its own: its card offers only Back.
-    else if (raw.verdict?.passed === true && !isMemoryTask(played)) {
+    // An assisted take is never a pass (the run says so too): its card says it had help.
+    else if (raw.verdict?.passed === true && !raw.assisted && !isMemoryTask(played)) {
       // The run took this take as a pass (a "close" Silver take included) and showed no result card, so a "try again" card
       // set now has no screen to stand on: the office kiosk sat on the finished take (2026-11-29). The next take of the
       // same step follows instead, the way a pass that does not certify moves on. A held take (its badges on screen)

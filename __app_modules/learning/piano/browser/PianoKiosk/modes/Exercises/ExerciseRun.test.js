@@ -61,6 +61,9 @@ describe('ExerciseRun pass decision', () => {
   it('ignores a passScore outside a challenge, and has no opinion without a result', () => {
     expect(runPassed({ score: 0.1, verdict: { passed: true } }, { challenge: false, passScore: 0.8 })).toBe(true);
     expect(runPassed(null, { challenge: true, passScore: 0.8 })).toBe(false);
+    // A take with a note revealed after a pause is never shown as passed, whatever its verdict.
+    expect(runPassed({ score: 1, assisted: true, verdict: { passed: true } })).toBe(false);
+    expect(runPassed({ score: 1, assisted: true, verdict: { passed: true } }, { challenge: true, passScore: 0.8 })).toBe(false);
   });
 });
 

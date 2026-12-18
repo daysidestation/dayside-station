@@ -476,6 +476,8 @@ export function visualCursorFor(events = [], assessmentCursor = 0, status = 'pre
  */
 export function runPassed(result, { challenge = false, passScore = null } = {}) {
   if (!result) return false;
+  // A take with a note revealed after a pause (`assisted`) is never a pass: nothing earned, so nothing shown as passed.
+  if (result.assisted === true) return false;
   if (challenge && passScore != null && Number.isFinite(Number(passScore))) return result.score >= Number(passScore);
   return Boolean(result.verdict?.passed);
 }
@@ -710,6 +712,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const [revealedEventId, setRevealedEventId] = useState(null);
   // The take's first key press (any key, a wrong one included; never a special key): the reveal waits for it.
   const [keyPressed, setKeyPressed] = useState(false);
+  // How far into the run-up (`prelude`) the presses before the take starts have come: a free take starts only on its first
+  // note, so a run-up played into it is stray presses to the run, never the attempt's own prelude cursor.
+  const [armedRunUp, setArmedRunUp] = useState(0);
   const hintsOffRef = useRef(false);
   hintsOffRef.current = keyboardHintPolicy === 'never';
   const [strayPress, setStrayPress] = useState(null);
@@ -930,6 +935,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     setHuntHelp(null);
     setRevealedEventId(null);
     setKeyPressed(false);
+    setArmedRunUp(0);
     traceEvent('piano.exercise-runtime-installed', {
       matcher: next.getSnapshot().matcher,
       mode: next.getSnapshot().mode,
@@ -1412,8 +1418,15 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // THE HESITATION REVEAL. A pause of `revealAfterMs` on one note shows that note (keys lit and pulsing, named), and the
   // take is then assisted. The timer restarts only when the cursor moves: a wrong key, or a special key (the menu chord, the top
   // key), is no progress and neither resets nor starts it. It runs on the check too, where it is the only hint ever shown.
+  // Never during a run-up under way (the prelude open and part played, or a first press still held as maybe the run-up's):
+  // its presses do not move the cursor, so a long run-up would otherwise reveal the target's first note and close the
+  // run-up mid-way. It arms when the run-up closes (the first target hit), is played through (the first graded note is
+  // current), or was never begun (a first press that was no part of it).
+  const runUpAt = snapshot.status === 'prepared' ? armedRunUp : snapshot.preludeCursor ?? 0;
+  const runUpUnderway = snapshot.preludeOpen === true
+    && (snapshot.preludeTentative != null || (runUpAt > 0 && runUpAt < (snapshot.prelude?.length ?? 0)));
   const revealCursor = snapshot.cursor ?? 0;
-  const revealArmed = keyPressed && Number.isFinite(revealAfterMs) && revealAfterMs > 0 && snapshot.matcher === 'cursor' && !snapshot.paused
+  const revealArmed = keyPressed && !runUpUnderway && Number.isFinite(revealAfterMs) && revealAfterMs > 0 && snapshot.matcher === 'cursor' && !snapshot.paused
     && ['prepared', 'running'].includes(snapshot.status) && !countingDown && !demo.active;
   useEffect(() => {
     if (!revealArmed || !runtime) return undefined;
@@ -1879,6 +1892,10 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       const arming = onsets.find((midi) => armingPitches.has(midi));
       if (arming === undefined) {
         if (incompleteAfterMs) setStrayPress((first) => first ?? { midi: onsets[0], time });
+        // A press that continues the run-up (its next step, or the one after) moves it on, as the attempt's prelude does.
+        const runUp = snapshot.prelude ?? [];
+        if (runUp.length) setArmedRunUp((at) => (onsets.some((midi) => runUp[at]?.midis.includes(midi)) ? at + 1
+          : onsets.some((midi) => runUp[at + 1]?.midis.includes(midi)) ? at + 2 : at));
         return;
       }
       // Start FIRST, observe second, so the note that armed the run is also its

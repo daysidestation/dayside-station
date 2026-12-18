@@ -68,3 +68,20 @@ describe('a same-spot drill heard first', () => {
     expect(h.lab.assist.keyboardHints).toBe('always');
   });
 });
+
+describe('an assisted take on the screen', () => {
+  beforeEach(() => { h.lab = null; localStorage.clear(); });
+  // Played clean, but a note was shown after a pause: the engine's verdict passed, the take earns nothing.
+  const assistedClean = () => ({ assessmentId: `a${n += 1}`, status: 'completed', score: 1, verdict: { passed: true }, assisted: true,
+    diagnostics: { expected_notes: 8, matched_notes: 8, missed_notes: 0, wrong_notes: 0 }, criteria: { completeness: 1, cleanliness: 1, placement: 1 },
+    parts: { rh: { diagnostics: { expected_notes: 8, missed_notes: 0, wrong_notes: 0 } } }, spans: {},
+    notes: [{ eventId: 'e3', measure: 1, part: 'rh', expected: [62], wrong: [], waitMs: 6100, revealed: true }] });
+
+  it('says it had help, never praise, and keeps its card up', async () => {
+    mount(true);
+    await take(assistedClean());
+    expect(h.lab.resultLabel).toBe('That one had help');
+    expect(h.log.warn).not.toHaveBeenCalledWith('piano.learn.coach.verdict-disagrees', expect.anything());
+    expect(h.log.info).toHaveBeenCalledWith('piano.learn.coach.take', expect.objectContaining({ reason: 'assisted', passed: false }));
+  });
+});

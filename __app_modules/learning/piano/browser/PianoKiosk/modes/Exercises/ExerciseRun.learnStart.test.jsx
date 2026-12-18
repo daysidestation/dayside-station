@@ -868,3 +868,33 @@ describe('the rhythm rung asks for no pitch', () => {
     expect(current.onPassed).toHaveBeenCalledTimes(1);
   });
 });
+
+// A cued one-bar drill with its bar of run-up drawn dimmed before it (`leadInBars: 1` reaches ExerciseRun as `score.leadIn`):
+// the count is the target bar's, so its first note is due four clicks after the press, and the drill can be passed.
+describe('a cued one-bar drill with a lead-in bar', () => {
+  const drillScore = () => Object.freeze({ id: SOURCE, musicXml: fourBars, measures: [3, 3], leadIn: 1 });
+  const mapOfShown = () => { h.measureMap = [{ index: 0, onsetQuarter: 0, durationQuarters: 4 }, { index: 1, onsetQuarter: 4, durationQuarters: 4 }]; };
+
+  it('counts in to the target bar and passes when its notes are played on the count', async () => {
+    mapOfShown();
+    await mount({ score: drillScore() });
+    const firstClick = armByTap();
+    // Four clicks, as for any passage that opens on a downbeat: the dimmed bar is not counted.
+    expect(events('piano.exercise-countdown-started').at(-1)).toMatchObject({ pulseCount: 4 });
+    playAt(firstClick, 20, [67, 69]);
+    finish();
+    advance(1000);
+    expect(current.onPassed).toHaveBeenCalledTimes(1);
+    expect(current.onFailed).not.toHaveBeenCalled();
+  });
+
+  it('notes played a bar late (as if the dimmed bar were counted) do not pass', async () => {
+    mapOfShown();
+    await mount({ score: drillScore() });
+    const firstClick = armByTap();
+    playAt(firstClick + 2 * BEAT, 20, [67, 69]);
+    finish();
+    advance(1000);
+    expect(current.onPassed).not.toHaveBeenCalled();
+  });
+});

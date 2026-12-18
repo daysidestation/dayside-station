@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ExerciseRun from './ExerciseRun.jsx';
 import fourBars from './__fixtures__/fourBars.musicxml?raw';
 import { clearSentNotes } from '../../midiEchoLedger.js';
+import { comboNotesForKeyboard } from '../../../game-platform/launcher/comboForKeyboard.js';
 
 /**
  * PART A OF THE LEARN TIMING SPEC (2026-11-20), on the real engine path: a cued
@@ -215,7 +216,9 @@ describe('the hesitation reveal', () => {
     strike(64);
     PASSAGE.slice(1).forEach((midi) => strike(midi));
     advance(1000);
-    const sent = [...current.onPassed.mock.calls, ...h.record.mock.calls].map((call) => JSON.stringify(call[0] ?? {})).join('|');
+    // An assisted take is never a pass: it goes to the host as not passed, and is recorded assisted.
+    expect(current.onPassed).not.toHaveBeenCalled();
+    const sent = [...current.onFailed.mock.calls, ...h.record.mock.calls].map((call) => JSON.stringify(call)).join('|');
     expect(sent).toContain('"assisted":true');
   });
 
@@ -254,5 +257,43 @@ describe('the hesitation reveal', () => {
     await mount({ revealAfterMs: null });
     advance(30000);
     expect(events('piano.learn.reveal')).toEqual([]);
+  });
+
+  // The passage is bars 2-3; bar 1 (C4 D4) is its run-up (`prelude`), played or not, never graded.
+  it('a slow run-up never starts the timer, and is not closed by a reveal', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    strike(60);
+    advance(9000);
+    expect(events('piano.learn.reveal')).toEqual([]);
+    strike(62);
+    // The run-up is played through: the first graded note is current, and the wait starts now.
+    advance(5800);
+    expect(events('piano.learn.reveal')).toEqual([]);
+    PASSAGE.forEach((midi) => strike(midi));
+    advance(1000);
+    const sent = [...current.onPassed.mock.calls, ...current.onFailed.mock.calls, ...h.record.mock.calls].map((call) => JSON.stringify(call)).join('|');
+    expect(sent).not.toContain('"assisted":true');
+    expect(current.onPassed).toHaveBeenCalled();
+  });
+
+  it('a pause after the run-up reveals the target\'s first note', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    strike(60);
+    strike(62);
+    advance(6100);
+    expect(events('piano.learn.reveal')).toEqual([expect.objectContaining({ waitMs: 6000 })]);
+    expect(lit()).toEqual([64]);
+  });
+
+  it('a first press on an outer key (a special key) does not arm the reveal', async () => {
+    await mount({ keyboardHintPolicy: 'never' });
+    const [low, high] = comboNotesForKeyboard(undefined);
+    strike(low);
+    strike(high);
+    advance(20000);
+    expect(events('piano.learn.reveal')).toEqual([]);
+    strike(50);
+    advance(6100);
+    expect(events('piano.learn.reveal')).toHaveLength(1);
   });
 });
