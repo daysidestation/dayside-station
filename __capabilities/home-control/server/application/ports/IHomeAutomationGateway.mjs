@@ -59,7 +59,8 @@ export function assertHomeAutomationGateway(obj) {
  *
  * Implementations must provide:
  *
- * getState(entityId: string): Promise<DeviceState | null>
+ * getState(entityId: string, options?: {quiet?: boolean, timeoutMs?: number}): Promise<DeviceState | null>
+ *   `quiet`: the caller reports a failed read itself (no error log); `timeoutMs`: per-read timeout.
  *   Get current state of a device/entity.
  *   Returns null if entity not found.
  *

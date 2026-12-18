@@ -37,11 +37,33 @@ describe('location module: supervisor presence', () => {
     expect(tasks.some(({ ms }) => ms === 30_000)).toBe(false);
   });
 
-  it('is off, logged once, without supervisors', async () => {
+  it('is off, logged once, without supervisors (published as not required)', async () => {
     const { module, publish, logger } = build({ supervisors: () => null });
     module.start({ watch: true });
     await flush();
-    expect(publish).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({ value: true }));
     expect(logger.info.mock.calls.map(([event]) => event)).toContain('location.supervisor-presence.off');
+  });
+
+  it('skips a tick while the previous run is still in flight', async () => {
+    let release;
+    const getState = vi.fn(() => new Promise(resolve => { release = resolve; }));
+    const tasks = [];
+    const scheduler = { every: (ms, task) => { tasks.push({ ms, task }); return () => {}; }, after: () => () => {} };
+    const memory = createMemoryLocationStore();
+    const module = createLocationModule({
+      httpClient: {}, getUserAuth: () => null, listUsers: () => [],
+      haGateway: () => ({ getState }), scheduler, householdId: 'home',
+      supervisors: () => ({ supervisors: [{ id: 'parent-a', tracker: 'person.parent_a' }] }),
+      publishSupervisorPresence: vi.fn(async () => {}),
+      adapters: { timeline: memory.timeline, store: memory.store },
+      logger: { info() {}, warn() {}, debug() {}, error() {} },
+    });
+    module.start({ watch: true });
+    await flush();
+    tasks.find(({ ms }) => ms === 30_000).task();
+    await flush();
+    expect(getState).toHaveBeenCalledTimes(1);
+    release({ state: 'home' });
   });
 });

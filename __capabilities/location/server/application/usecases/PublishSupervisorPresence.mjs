@@ -3,8 +3,9 @@
  * current. One `run()` reads every configured supervisor's presence and
  * publishes the result when it differs from the last published value.
  *
- * - No supervisors configured: the condition is off. Nothing is read or
- *   published, and that is logged once (again only after it was on).
+ * - No supervisors configured: the condition is off. Nothing is read; the
+ *   fact is published as home (no supervisor required), so a gate that reads
+ *   it behaves exactly as without it. Logged once (again only after it was on).
  * - Unknown presence counts as not home. An unknown read is confirmed with a
  *   second read first, so one dropped request does not close anything. A
  *   supervisor going unknown is warned once, not on every run.
@@ -49,26 +50,32 @@ export class PublishSupervisorPresence {
       config = this.#supervisors();
       this.#unreadable = null;
     } catch (error) {
-      // A broken file reads as no supervisors (off); say so once per error.
+      // A broken file is not "no supervisors": keep the last published value
+      // (never open on a typo) and say so once per error.
       if (this.#unreadable !== error?.message) {
         this.#unreadable = error?.message ?? String(error);
         this.#logger.warn?.('location.supervisor-presence.config-unreadable', { error: this.#unreadable });
       }
+      return { off: this.#off, home: this.#published, published: false };
     }
     const { supervisors, invalid } = parseSupervisors(config);
     this.#reportInvalid(invalid);
+    let home;
+    let states = [];
     if (!supervisors.length) {
+      // Off: no supervisor is required, so the fact reads "satisfied" (home)
+      // and a household gate that reads it behaves exactly as without it.
       if (!this.#off) this.#logger.info?.('location.supervisor-presence.off', { reason: 'no supervisors configured' });
       this.#off = true;
-      return { off: true, published: false };
+      home = true;
+    } else {
+      if (this.#off) this.#logger.info?.('location.supervisor-presence.on', { supervisors: supervisors.length });
+      this.#off = false;
+      for (const supervisor of supervisors) states.push(await this.#readConfirmed(supervisor));
+      home = anySupervisorHome(states);
     }
-    if (this.#off) this.#logger.info?.('location.supervisor-presence.on', { supervisors: supervisors.length });
-    this.#off = false;
-
-    const states = [];
-    for (const supervisor of supervisors) states.push(await this.#readConfirmed(supervisor));
-    const home = anySupervisorHome(states);
-    if (home === this.#published) return { off: false, home, published: false };
+    const off = this.#off;
+    if (home === this.#published) return { off, home, published: false };
     const observedAt = this.#clock.now();
     try {
       await this.#sink.publish({ home, observedAt });
@@ -77,16 +84,16 @@ export class PublishSupervisorPresence {
         this.#lastFailure = error?.message ?? String(error);
         this.#logger.warn?.('location.supervisor-presence.publish-failed', { home, error: this.#lastFailure });
       }
-      return { off: false, home, published: false };
+      return { off, home, published: false };
     }
     this.#lastFailure = null;
     this.#logger.info?.('location.supervisor-presence.changed', {
-      home, from: this.#published,
+      home, off, from: this.#published,
       homeCount: states.filter(state => state === 'home').length,
       unknownCount: states.filter(state => state === 'unknown').length,
     });
     this.#published = home;
-    return { off: false, home, published: true };
+    return { off, home, published: true };
   }
 
   async #read(tracker) {

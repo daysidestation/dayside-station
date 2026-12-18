@@ -246,9 +246,10 @@ harvester health monitor: see
 current: true while any supervisor listed in `household/state-gates/supervisor-presence.yml`
 (`supervisors: [{id, tracker}]`) reads home. An unknown reading is confirmed with a
 second read, then counts as not home and is warned once (`location.supervisor-presence.unknown`,
-`.recovered` when it reads again). It runs every 30 seconds in the data-owning copy only,
-re-reads the list each time, and publishes only on change (`.changed`). No list: off,
-logged once (`.off`). Only `HomeAssistantPresenceReader` knows the tracker states. Policy
+`.recovered` when it reads again). It runs every 30 seconds in the data-owning copy only (a tick
+is skipped while a run is in flight; each read is quiet and gives up after 5 seconds),
+re-reads the list each time, and publishes only on change (`.changed`). No list: off, the
+fact is published as `true` (no supervisor required), logged once (`.off`). Only `HomeAssistantPresenceReader` knows the tracker states. Policy
 use: [State Gates: a supervisor at home](../state-gates/policy-authoring.md#a-supervisor-at-home).
 
 ## Log events

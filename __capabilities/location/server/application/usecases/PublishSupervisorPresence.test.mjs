@@ -27,19 +27,29 @@ function setup({ config = { supervisors: [{ id: 'parent-a', tracker: 'tracker-a'
 }
 
 describe('PublishSupervisorPresence', () => {
-  it('is off with no supervisors: reads nothing, publishes nothing, logs once', async () => {
+  it('is off with no supervisors: reads nothing, publishes "not required" (home) once, logs once', async () => {
     const t = setup({ config: null });
     await t.usecase.run(); await t.usecase.run();
     expect(t.reader.read).not.toHaveBeenCalled();
-    expect(t.sink.publish).not.toHaveBeenCalled();
+    expect(t.sink.publish).toHaveBeenCalledTimes(1);
+    expect(t.sink.publish).toHaveBeenLastCalledWith({ home: true, observedAt: 1_000 });
     expect(t.events('info').filter(event => event === 'location.supervisor-presence.off')).toHaveLength(1);
   });
 
   it('treats an empty list as off too', async () => {
     const t = setup({ config: { supervisors: [] } });
     await t.usecase.run();
-    expect(t.sink.publish).not.toHaveBeenCalled();
+    expect(t.sink.publish).toHaveBeenLastCalledWith({ home: true, observedAt: 1_000 });
     expect(t.events('info')).toContain('location.supervisor-presence.off');
+  });
+
+  it('switching the condition off (list emptied) releases a closed state', async () => {
+    const t = setup({ states: { 'tracker-a': 'away' } });
+    await t.usecase.run();
+    expect(t.sink.publish).toHaveBeenLastCalledWith({ home: false, observedAt: 1_000 });
+    t.setConfig({ supervisors: [] });
+    await t.usecase.run();
+    expect(t.sink.publish).toHaveBeenLastCalledWith({ home: true, observedAt: 1_000 });
   });
 
   it('publishes home when a supervisor is home, then only on change', async () => {
@@ -113,13 +123,16 @@ describe('PublishSupervisorPresence', () => {
 });
 
 describe('PublishSupervisorPresence: unreadable config', () => {
-  it('reads a config that throws as off and warns once', async () => {
+  it('a config that throws keeps the last value (never opens on a broken file) and warns once', async () => {
     const logger = { info: vi.fn(), warn: vi.fn() };
+    const sink = { publish: vi.fn() };
     const usecase = new PublishSupervisorPresence({
       supervisors: () => { throw new Error('bad yaml'); },
-      reader: { read: vi.fn() }, sink: { publish: vi.fn() }, clock: { now: () => 1 }, logger,
+      reader: { read: vi.fn() }, sink, clock: { now: () => 1 }, logger,
     });
     await usecase.run(); await usecase.run();
     expect(logger.warn.mock.calls.filter(([event]) => event === 'location.supervisor-presence.config-unreadable')).toHaveLength(1);
+    expect(sink.publish).not.toHaveBeenCalled();
+    expect(logger.info.mock.calls.map(([event]) => event)).not.toContain('location.supervisor-presence.off');
   });
 });

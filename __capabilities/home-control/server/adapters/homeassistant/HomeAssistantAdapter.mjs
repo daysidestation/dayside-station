@@ -94,13 +94,17 @@ export class HomeAssistantAdapter {
   /**
    * Get current state of a device/entity
    * @param {string} entityId - Entity ID (e.g., 'light.living_room', 'binary_sensor.door')
+   * @param {Object} [options]
+   * @param {boolean} [options.quiet] - a failed read is logged at debug, not error: the
+   *   caller reports it (a poller that would otherwise log every failed read)
+   * @param {number} [options.timeoutMs] - per-request timeout
    * @returns {Promise<DeviceState | null>}
    */
-  async getState(entityId) {
+  async getState(entityId, { quiet = false, timeoutMs } = {}) {
     if (!entityId) return null;
 
     try {
-      const response = await this.#apiGet(`/api/states/${entityId}`);
+      const response = await this.#apiRequest('GET', `/api/states/${entityId}`, null, { quiet, timeoutMs });
 
       if (!response) return null;
 
@@ -450,7 +454,7 @@ export class HomeAssistantAdapter {
       let response;
 
       if (method === 'GET') {
-        response = await this.#httpClient.get(url, { headers });
+        response = await this.#httpClient.get(url, { headers, ...(options.timeoutMs ? { timeout: options.timeoutMs } : {}) });
       } else {
         response = await this.#httpClient.post(url, data, { headers });
       }
@@ -459,7 +463,7 @@ export class HomeAssistantAdapter {
       return response.data;
     } catch (error) {
       this.#metrics.errorCount++;
-      this.#logger.error?.('ha.api.error', {
+      this.#logger[options.quiet ? 'debug' : 'error']?.('ha.api.error', {
         method,
         path,
         error:options.sensitive?'Sensitive HA request failed':error.message,

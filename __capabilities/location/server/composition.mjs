@@ -113,8 +113,14 @@ export function createLocationModule({
     sink: new StateGatesSupervisorPresenceSink({ householdId, observe: publishSupervisorPresence }),
     clock, logger: moduleLogger,
   }) : null;
+  // One run at a time: a slow read must not let a later run publish first and
+  // an older value land after it. A tick that finds a run in flight is skipped.
+  let presenceRun = null;
   const runSupervisorPresence = () => {
-    void supervisorPresence.run().catch(error => moduleLogger.warn?.('location.supervisor-presence.run-failed', { error: error?.message }));
+    if (presenceRun) return;
+    presenceRun = supervisorPresence.run()
+      .catch(error => moduleLogger.warn?.('location.supervisor-presence.run-failed', { error: error?.message }))
+      .finally(() => { presenceRun = null; });
   };
 
   const stops = [];

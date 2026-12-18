@@ -486,9 +486,10 @@ supervisors:
 
 `tracker` is a Home Assistant `person` or `device_tracker` entity; its state `home` is
 home, anything else away, and `unknown`/`unavailable`/missing/unreadable counts as not
-home. Any one supervisor home is enough. The fact is re-read every 30 seconds and
-published only when it changes. Without a list nothing is published, which is logged
-once (`location.supervisor-presence.off`).
+home. Any one supervisor home is enough. The fact is re-read every 30 seconds (one
+run at a time, 5-second reads) and published only when it changes. Without a list the
+condition is off: the fact is published as `true` (no supervisor required), so the gate
+behaves exactly as without it, logged once (`location.supervisor-presence.off`).
 
 Then wrap the karaoke entitlement in a gate that needs both, declare the publisher and
 claim type (copy them from the installed policy), and increase `policy_revision`:
@@ -516,6 +517,8 @@ gates:
                    period: { kind: interval, id: supervisor-presence, startsAt: 0, endsAt: null } }
           reason: SUPERVISOR_NOT_HOME
     reason_labels:
+      THRESHOLD_NOT_MET: Everyone must finish schoolwork before karaoke.
+      COUNT_UNRESOLVED: Waiting for schoolwork status for every learner.
       SUPERVISOR_NOT_HOME: Karaoke opens when a grown-up is home.
 entitlements:
   piano.karaoke:
@@ -523,7 +526,7 @@ entitlements:
     failure_posture: fail_closed
 ```
 
-With the gate in place and no presence ever published, karaoke stays closed (fail
-closed, reason `SUPERVISOR_NOT_HOME`). The piano says "Karaoke opens when a grown-up is
+With the gate in place and no presence ever published (no producer running), karaoke
+stays closed (fail closed, reason `SUPERVISOR_NOT_HOME`). The piano says "Karaoke opens when a grown-up is
 home." only when that is the sole reason; unfinished schoolwork keeps the schoolwork
 message.

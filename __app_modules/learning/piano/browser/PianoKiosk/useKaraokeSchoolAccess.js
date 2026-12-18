@@ -90,7 +90,7 @@ export default function useKaraokeSchoolAccess() {
   useEffect(() => {
     if (!snapshot.unlocked || snapshot.expiresAt == null) return undefined;
     const timer = setTimeout(() => {
-      setSnapshot({ status: 'loading', unlocked: false, expiresAt: null, reason: null });
+      setSnapshot((current) => ({ status: 'loading', unlocked: false, expiresAt: null, reason: current.reason }));
       void refresh();
     }, Math.max(0, snapshot.expiresAt - Date.now()));
     return () => clearTimeout(timer);

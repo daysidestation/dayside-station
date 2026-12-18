@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HomeAssistantPresenceReader } from './HomeAssistantPresenceReader.mjs';
 
 const reader = getState => new HomeAssistantPresenceReader({ gateway: () => ({ getState }) });
@@ -37,4 +37,16 @@ describe('HomeAssistantPresenceReader', () => {
     expect(result).toMatchObject({ state: 'unknown', detail: 'unsupported_tracker' });
     expect(asked).toBe(false);
   });
+
+  it('reads quietly with a bounded timeout (its caller logs, once)', async () => {
+    const getState = vi.fn(async () => ({ state: 'home' }));
+    await new HomeAssistantPresenceReader({ gateway: () => ({ getState }) }).read({ tracker: 'person.parent_a' });
+    expect(getState).toHaveBeenCalledWith('person.parent_a', { quiet: true, timeoutMs: 5000 });
+  });
+
+  it('gives up on a read that hangs', async () => {
+    const reader = new HomeAssistantPresenceReader({ gateway: () => ({ getState: () => new Promise(() => {}) }), timeoutMs: 20 });
+    expect(await reader.read({ tracker: 'person.parent_a' })).toMatchObject({ state: 'unknown', detail: 'timeout' });
+  });
 });
+

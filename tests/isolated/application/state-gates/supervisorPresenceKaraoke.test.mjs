@@ -104,6 +104,16 @@ describe('piano.karaoke with a supervisor condition', () => {
   });
 });
 
+describe('switching the supervisor condition off', () => {
+  it('reopens karaoke: the producer publishes "home" when no supervisors are listed', async () => {
+    const t = await setup();
+    await t.schoolwork(true); await t.presence(false);
+    expect((await t.karaoke()).decision).toBe('denied');
+    await t.presence(true); // list emptied -> condition off -> not required
+    expect(await t.karaoke()).toMatchObject({ decision: 'granted', reasons: [] });
+  });
+});
+
 describe('expression reason codes', () => {
   it('refuses a reason that is not an upper-case code', async () => {
     const policy = karaokePolicy();
