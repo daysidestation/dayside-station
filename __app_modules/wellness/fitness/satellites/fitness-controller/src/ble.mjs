@@ -370,7 +370,9 @@ except ImportError:
 # an error and a fresh look, never a monitor that waits forever. The bridge
 # also kills a monitor that prints nothing for 45 s, so an idle link prints
 # an "alive" heartbeat every HEARTBEAT_S.
-DISCOVER_TIMEOUT_S = 20
+SCAN_START_TIMEOUT_S = 10
+SCAN_STOP_TIMEOUT_S = 5
+SCAN_SLICE_S = 8   # a "waiting" line this often while the scan runs (also the watchdog's sign of life)
 CONNECT_TIMEOUT_S = 30
 NOTIFY_TIMEOUT_S = 10
 DISCONNECT_TIMEOUT_S = 5
@@ -398,25 +400,51 @@ def clear_bluez_cache(address):
     except Exception:
         pass
 
-async def discover_target():
-    """Scan until the target advertises (up to 8s); return (device, advertisement or None).
-    Returns as soon as it is seen: a ball that slept wakes on a punch, and the
-    reconnect should be as quick as its first advertisement."""
-    seen = {}
-    def match(d, adv):
-        if d.address.upper() == TARGET_ADDRESS.upper():
-            seen["adv"] = adv
-            return True
-        return False
-    try:
-        d = await BleakScanner.find_device_by_filter(match, timeout=8.0)
-        return d, seen.get("adv")
-    except (TypeError, AttributeError):
-        # bleak without return_adv
-        for d in await BleakScanner.discover(timeout=8.0):
-            if d.address.upper() == TARGET_ADDRESS.upper():
-                return d, None
-        return None, None
+class TargetScanner:
+    """One BlueZ discovery session, held open until the target advertises.
+
+    Discovery is started once and left running between misses; it is stopped
+    only to connect, and started again after the link ends. Starting and
+    stopping discovery on every look (as this monitor once did, every second)
+    races the other scanners on the adapter, and BlueZ can leave this
+    client's request pending for good: every later start then fails with
+    org.bluez.Error.InProgress (2026-12-18)."""
+
+    def __init__(self):
+        self.found = None
+        self.event = asyncio.Event()
+        self.scanner = BleakScanner(detection_callback=self._seen)
+        self.running = False
+
+    def _seen(self, device, adv):
+        if device.address.upper() == TARGET_ADDRESS.upper():
+            self.found = (device, adv)
+            self.event.set()
+
+    async def start(self):
+        if self.running:
+            return
+        self.found = None
+        self.event.clear()
+        await asyncio.wait_for(self.scanner.start(), timeout=SCAN_START_TIMEOUT_S)
+        self.running = True
+
+    async def stop(self):
+        if not self.running:
+            return
+        self.running = False
+        try:
+            await asyncio.wait_for(self.scanner.stop(), timeout=SCAN_STOP_TIMEOUT_S)
+        except Exception:
+            pass
+
+    async def wait(self, timeout):
+        """The target's (device, adv) once it advertises, or None after timeout (still scanning)."""
+        try:
+            await asyncio.wait_for(self.event.wait(), timeout=timeout)
+        except asyncio.TimeoutError:
+            return None
+        return self.found
 
 def advert_fields(device, adv):
     rssi = getattr(adv, "rssi", None) if adv is not None else getattr(device, "rssi", None)
@@ -434,23 +462,26 @@ async def find_and_monitor_device():
     backoff = BACKOFF_MIN_S
     attempt = 0
     errors_in_a_row = 0
+    scan = TargetScanner()
 
     while True:
         try:
-            # Clear stale BlueZ cache before scanning (devices without a bond skip it)
-            if CLEAR_BLUEZ_CACHE:
-                clear_bluez_cache(TARGET_ADDRESS)
-                await asyncio.sleep(1)
-
-            device, adv = await asyncio.wait_for(discover_target(), timeout=DISCOVER_TIMEOUT_S)
+            if not scan.running:
+                # Clear stale BlueZ cache before a scan session (devices without a bond skip it)
+                if CLEAR_BLUEZ_CACHE:
+                    clear_bluez_cache(TARGET_ADDRESS)
+                    await asyncio.sleep(1)
+                await scan.start()
             errors_in_a_row = 0
 
-            if not device:
-                print(json.dumps({"status": "waiting", "message": "Device not found, waiting...", "retry_s": backoff}), flush=True)
-                await asyncio.sleep(backoff)
-                backoff = min(BACKOFF_MAX_S, backoff * 2)
+            hit = await scan.wait(SCAN_SLICE_S)
+            if not hit:
+                # Still scanning: discovery stays on, no stop/start between looks.
+                print(json.dumps({"status": "waiting", "message": "Device not seen yet, still scanning...", "continuous": True}), flush=True)
                 continue
 
+            device, adv = hit
+            await scan.stop()
             print(json.dumps({"status": "found", **advert_fields(device, adv)}), flush=True)
             attempt += 1
             print(json.dumps({"status": "connecting", "attempt": attempt}), flush=True)
@@ -495,6 +526,7 @@ async def find_and_monitor_device():
 
         except Exception as e:
             message = str(e) or type(e).__name__
+            await scan.stop()
             errors_in_a_row += 1
             if errors_in_a_row >= MAX_CONSECUTIVE_ERRORS:
                 print(json.dumps({"status": "fatal", "message": f"{errors_in_a_row} errors in a row: {message}"}), flush=True)

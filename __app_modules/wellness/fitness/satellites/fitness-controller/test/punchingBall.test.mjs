@@ -200,7 +200,7 @@ test('the generated monitor script is valid Python and never writes to the ball'
   const m = new BLEManager(() => {});
   const script = m.generateMonitorScript({ address: 'AA:BB:CC:00:00:09', characteristic: PunchingBallDecoder.CHARACTERISTIC, type: 'punching_ball' });
   assert.ok(!/write_gatt_char/.test(script));
-  assert.match(script, /find_device_by_filter/);
+  assert.match(script, /BleakScanner\(detection_callback=/);
   assert.match(script, /"status": "connecting", "attempt": attempt/);
   execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script });
 });

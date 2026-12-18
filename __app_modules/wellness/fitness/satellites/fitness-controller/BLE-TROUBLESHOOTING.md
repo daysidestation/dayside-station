@@ -46,6 +46,8 @@ sudo systemctl restart bluetooth
 
 **Same day, second failure mode:** a monitor's BlueZ client wedged so that every scan failed with `[org.bluez.Error.InProgress] Operation already in progress`, while a fresh process found the ball at once. The monitor kept printing, so the silence watchdog never fired, and repeated misses were not logged. Now each new kind of scan error gets a stdout line and a `fitness.punching_ball.scan_error` event, and after `MAX_CONSECUTIVE_ERRORS = 5` the monitor prints `{"status": "fatal"}` (`fitness.ble.monitor_wedged`) and exits 3, so the bridge restarts it on a fresh D-Bus connection.
 
+**Root cause and fix:** BlueZ answers `InProgress` when a client that already has a start/stop-discovery request pending asks again, and that pending state lives with the client's D-Bus connection. The monitor started and stopped discovery on every look (every second, after the first fix), racing the jump rope and HR scanners on the same adapter. The monitor now holds **one discovery session open** (`TargetScanner`) until the target advertises, stops it only to connect, and starts it again after the link ends. `test/bleMonitorSupervision.test.mjs` runs the generated script against a fake bleak (`test/fixtures/fake_bleak`) and counts: one start, no stops, while the target is away.
+
 ## Multiple BleakScanner Processes
 
 **Symptom:** `find_device_by_address` returns nothing even though `bluetoothctl scan on` sees the device.
