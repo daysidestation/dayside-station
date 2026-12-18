@@ -43,7 +43,9 @@ function requireDataDir() {
 // The audio mix runs on code defaults (MixPolicy.CODE_DEFAULTS in
 // __capabilities/audio-mix/server/domain) until the household writes
 // audio/mix.yml; each device's own `mix:` block lives in devices.yml.
-const OPTIONAL_CONFIGS = new Set(['state-gates', 'libby', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix']);
+// Supervisor presence is off without its list: the location capability reads
+// nobody and publishes nothing (PublishSupervisorPresence, logged once).
+const OPTIONAL_CONFIGS = new Set(['state-gates', 'libby', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix', 'supervisor-presence']);
 
 it('every registered app config exists on disk at its registered path', () => {
   const dataDir = requireDataDir();

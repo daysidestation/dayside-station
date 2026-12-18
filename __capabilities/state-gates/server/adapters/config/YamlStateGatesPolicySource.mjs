@@ -52,8 +52,16 @@ function selector(raw = {}) {
   };
 }
 
+// An optional `reason:` beside any node names why that node holds the gate
+// closed, in place of the evaluator's generic codes (CLAIM_FALSE, ...), so a
+// consumer can tell one condition of a composed gate from another.
 function expression(raw, path = 'expression') {
   if (!raw || typeof raw !== 'object') return raw;
+  const node = expressionNode(raw, path);
+  return raw.reason == null || !node || typeof node !== 'object' ? node : { ...node, reasonCode: raw.reason };
+}
+
+function expressionNode(raw, path) {
   if (raw.kind) return { ...raw, nodeId: raw.nodeId ?? path };
   if (raw.claim) return { kind: 'claim', ...selector(raw.claim), nodeId: path };
   if (raw.reference) {

@@ -16,7 +16,7 @@ import LiveKeyboard from './LiveKeyboard.jsx';
 import { balancedColumns } from './tileGridLayout.js';
 import usePianoCurfew from './usePianoCurfew.js';
 import useSchoolGameAccess from './useSchoolGameAccess.js';
-import useKaraokeSchoolAccess from './useKaraokeSchoolAccess.js';
+import useKaraokeSchoolAccess, { KARAOKE_SUPERVISOR_TILE } from './useKaraokeSchoolAccess.js';
 import { canBuyPass, canEnterLock } from './earlyPass.js';
 import usePianoLessonGate, { PENDING_CAPTION } from './usePianoLessonGate.js';
 import TodaysLessonGate from './TodaysLessonGate.jsx';
@@ -201,7 +201,7 @@ export function PianoMenu() {
               // argument; "2 of 2 lessons today" is a fact the child can check
               // against the discs on the wall panel, which is the same number.
               const blurb = karaokeLocked
-                ? 'Everyone must finish schoolwork first'
+                ? (karaokeAccess.reason === 'supervisor' ? KARAOKE_SUPERVISOR_TILE : 'Everyone must finish schoolwork first')
                 : gamesOffTile
                 ? 'Not part of your piano'
                 : videosLocked

@@ -18,7 +18,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
   // types/gates/entitlements never exist at runtime. See
   // tests/isolated/composition/installedStateGatesPolicy.test.mjs for the
   // regression test covering this exact failure mode.
-  policy_revision: 12,
+  policy_revision: 13,
   publishers: {
     'household-presence': {description:'Trusted household approval-mode evidence'},
     supervision: { description: 'Durable parent intervention authority' },
@@ -27,6 +27,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     'kiosk-friction-tracker': { description: 'Per-device unsupervised-input friction score' },
     'parent-code': { description: 'The household parent code was entered on a kiosk' },
     'parent-phone': { description: 'A parent approved a kiosk with the biometric key on their own enrolled phone' },
+    'supervisor-presence': { description: 'Whether any configured supervisor is home (location capability)' },
   },
   subject_sets: {},
   claim_types: {
@@ -83,6 +84,20 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
       subject_kinds: ['learner'],
       period_kinds: ['interval'],
       accepted_publishers: ['parent-code', 'parent-phone'],
+      visibility: 'subscriber',
+    },
+    // True while at least one configured supervisor is home; unknown presence is
+    // published as false. One open-ended assertion for the household, republished
+    // only when the value changes, so it carries no max_age: a keepalive would
+    // move every dependent decision's validUntil and close an open activity.
+    // A household gate reads it with subject `$household` and the period
+    // {kind: interval, id: supervisor-presence, startsAt: 0, endsAt: null}.
+    'household.supervisor-home': {
+      schema_version: 1,
+      value: { type: 'boolean' },
+      subject_kinds: ['household'],
+      period_kinds: ['interval'],
+      accepted_publishers: ['supervisor-presence'],
       visibility: 'subscriber',
     },
     'kiosk.friction-score': {

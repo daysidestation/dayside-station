@@ -423,6 +423,15 @@ and on visibility recovery. Failed reads, missing/indeterminate/degraded decisio
 a cached grant at its validity/period boundary even if the network read hangs.
 Lessons, exercises and Playalong do not consume this entitlement.
 
+When the household gate also needs a supervisor at home (see
+[policy authoring](policy-authoring.md#a-supervisor-at-home)), the hook reports
+`reason: 'supervisor'` when every closed decision's only reason is
+`SUPERVISOR_NOT_HOME`; the tile then reads "Opens when a grown-up is home" and the
+route "Karaoke opens when a grown-up is home." Anything else, both conditions
+included, keeps the schoolwork copy. A presence change is a re-observed claim, so it
+reaches the piano as the same `state-gates` invalidation, within the 30-second
+presence read.
+
 The policy uses `learner`/`interval` instances because School publishes the
 `school-day:YYYY-MM-DD` intervals on learners. Every such instance evaluates the
 same household count. Consumers query these instances without a `subjectId` and

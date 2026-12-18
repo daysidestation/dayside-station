@@ -6,6 +6,22 @@ import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 const CAPABILITY = 'piano.karaoke';
 const QUERY = 'api/v1/entitlements?capabilityId=piano.karaoke&subjectKind=learner&periodKind=interval';
 export const KARAOKE_SCHOOL_MESSAGE = 'Karaoke opens when everyone has finished their schoolwork.';
+export const KARAOKE_SUPERVISOR_MESSAGE = 'Karaoke opens when a grown-up is home.';
+// The menu tile's line (its label already says Karaoke); one line at kiosk size.
+export const KARAOKE_SUPERVISOR_TILE = 'Opens when a grown-up is home';
+// The household policy's reason code for "no supervisor is home" (State Gates
+// expression `reason:`), unknown presence included.
+const SUPERVISOR_NOT_HOME = 'SUPERVISOR_NOT_HOME';
+
+/**
+ * Why karaoke is closed: `supervisor` only when every reason any closed
+ * decision gives is that no supervisor is home; otherwise (schoolwork, both,
+ * or no reason at all) `schoolwork`, the message the piano has always shown.
+ */
+function closedReason(items) {
+  const codes = items.flatMap((item) => (Array.isArray(item.reasons) ? item.reasons : []).map((reason) => reason?.code));
+  return codes.length > 0 && codes.every((code) => code === SUPERVISOR_NOT_HOME) ? 'supervisor' : 'schoolwork';
+}
 
 // Every learner instance evaluates the SAME household count. Never select by
 // the active profile, reuse a personal games grant, or accept not_applicable.
@@ -25,12 +41,13 @@ function readAccess(payload, now) {
   const expiresAt = unlocked ? Math.min(...items.map((item) => (
     Math.min(item.period.endsAt, item.validUntil ?? Infinity)
   ))) : null;
-  return { status: 'ready', unlocked, expiresAt };
+  const closed = items.filter((item) => item.decision !== 'granted' || item.degraded !== false);
+  return { status: 'ready', unlocked, expiresAt, reason: unlocked ? null : closedReason(closed) };
 }
 
 /** A shared household decision; no profile exemptions and no purchased game passes. */
 export default function useKaraokeSchoolAccess() {
-  const [snapshot, setSnapshot] = useState({ status: 'loading', unlocked: false, expiresAt: null });
+  const [snapshot, setSnapshot] = useState({ status: 'loading', unlocked: false, expiresAt: null, reason: null });
   const generation = useRef(0);
   const lastVerdict = useRef(null);
   const logger = useMemo(() => getLogger().child({ component: 'piano-karaoke-school-access' }), []);
@@ -43,7 +60,7 @@ export default function useKaraokeSchoolAccess() {
     } catch (error) {
       if (request !== generation.current) return;
       logger.warn('piano.karaoke-school.read-failed', { error: error?.message ?? String(error) });
-      setSnapshot({ status: 'error', unlocked: false, expiresAt: null });
+      setSnapshot({ status: 'error', unlocked: false, expiresAt: null, reason: null });
     }
   }, [logger]);
   const onStateGates = useCallback((event) => {
@@ -51,7 +68,7 @@ export default function useKaraokeSchoolAccess() {
     if (capability === CAPABILITY) {
       // A cached grant is no longer authoritative after its own invalidation.
       // Close now, even if the confirming HTTP read never returns.
-      setSnapshot({ status: 'loading', unlocked: false, expiresAt: null });
+      setSnapshot((current) => ({ status: 'loading', unlocked: false, expiresAt: null, reason: current.reason }));
     }
     if (!capability || capability === CAPABILITY) void refresh();
   }, [refresh]);
@@ -73,7 +90,7 @@ export default function useKaraokeSchoolAccess() {
   useEffect(() => {
     if (!snapshot.unlocked || snapshot.expiresAt == null) return undefined;
     const timer = setTimeout(() => {
-      setSnapshot({ status: 'loading', unlocked: false, expiresAt: null });
+      setSnapshot({ status: 'loading', unlocked: false, expiresAt: null, reason: null });
       void refresh();
     }, Math.max(0, snapshot.expiresAt - Date.now()));
     return () => clearTimeout(timer);
@@ -81,10 +98,10 @@ export default function useKaraokeSchoolAccess() {
 
   const unlocked = snapshot.unlocked && snapshot.expiresAt > Date.now();
   useEffect(() => {
-    const signature = `${snapshot.status}:${unlocked}`;
+    const signature = `${snapshot.status}:${unlocked}:${snapshot.reason}`;
     if (lastVerdict.current === signature) return;
     lastVerdict.current = signature;
-    logger.info('piano.karaoke-school.verdict', { status: snapshot.status, unlocked });
-  }, [snapshot.status, unlocked, logger]);
+    logger.info('piano.karaoke-school.verdict', { status: snapshot.status, unlocked, reason: snapshot.reason });
+  }, [snapshot.status, unlocked, snapshot.reason, logger]);
   return { ...snapshot, unlocked };
 }

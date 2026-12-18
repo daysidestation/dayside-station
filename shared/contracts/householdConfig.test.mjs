@@ -64,3 +64,7 @@ it('registers triage only at its explicit colocated config path',()=>{
  expect(registry.appConfigRelPath('triage')).toBe('triage/config');
  expect(registry.COLOCATED_ONLY_HOUSEHOLD_APPS).toContain('triage');
 });
+
+it('registers the supervisor presence list beside the State Gates policy (Admin-editable)', () => {
+  expect(registry.appConfigRelPath('supervisor-presence')).toBe('state-gates/supervisor-presence');
+});

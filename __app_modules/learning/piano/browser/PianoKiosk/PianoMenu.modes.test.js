@@ -164,4 +164,17 @@ describe('PianoMenu household karaoke policy', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Karaoke' }).disabled).toBe(false));
     karaokeResponse = { items: [] };
   });
+  it('says a grown-up must be home when that is the only thing keeping karaoke closed', async () => {
+    const now = Date.now();
+    karaokeResponse = { items: [{
+      capabilityId: 'piano.karaoke', subject: { kind: 'learner', id: 'another-child' },
+      period: { kind: 'interval', id: 'school-day:2026-11-18', startsAt: now - 1000, endsAt: now + 60000 },
+      decision: 'denied', basisState: 'unsatisfied', degraded: false, reasons: [{ code: 'SUPERVISOR_NOT_HOME' }],
+      validFrom: now - 1000, validUntil: now + 60000,
+    }] };
+    render(createElement(MemoryRouter, null, createElement(PianoMenu)));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Karaoke' }).title).toBe('Opens when a grown-up is home'));
+    expect(screen.getByRole('button', { name: 'Karaoke' }).disabled).toBe(true);
+    karaokeResponse = { items: [] };
+  });
 });

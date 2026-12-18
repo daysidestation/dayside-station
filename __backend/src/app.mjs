@@ -1815,6 +1815,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       }
     },
     timezoneFor: username => userService.getProfile(username)?.timezone || configService.getHouseholdTimezone() || 'UTC',
+    // "A supervisor is home" for State Gates (claim household.supervisor-home):
+    // the list is household/state-gates/supervisor-presence.yml, re-read on
+    // every run so an Admin edit counts at once. Bound late: State Gates and
+    // its principal are composed below, and start() runs after both exist.
+    householdId,
+    supervisors: () => configService.reloadHouseholdAppConfig(householdId, 'supervisor-presence'),
+    publishSupervisorPresence: (assertion) => stateGatesModule.ingress.observe(householdId, supervisorPresenceStateGatesPrincipal, assertion),
     logger: rootLogger,
   });
   const lifeplanResult = bootstrapLifeplan({
@@ -1944,6 +1951,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const schoolStateGatesPrincipal = Object.freeze({ service: 'school-state-gates-producer' });
   const fitnessStateGatesPrincipal = Object.freeze({ service: 'fitness-state-gates-producer' });
   const householdPresenceStateGatesPrincipal = Object.freeze({service:'household-presence'});
+  // The location capability's "a supervisor is home" (locationModule above).
+  const supervisorPresenceStateGatesPrincipal = Object.freeze({ service: 'supervisor-presence' });
   const supervisionStateGatesPrincipal = Object.freeze({ service: 'supervision' });
   // Threaded to KioskFrictionTracker in a later task — see kiosk-friction-detection Task 3.
   const kioskFrictionStateGatesPrincipal = Object.freeze({ service: 'kiosk-friction-tracker' });
@@ -1972,6 +1981,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     producerPrincipals: {
       supervision: supervisionStateGatesPrincipal,
       'household-presence':householdPresenceStateGatesPrincipal,
+      'supervisor-presence': supervisorPresenceStateGatesPrincipal,
       school: schoolStateGatesPrincipal,
       fitness: fitnessStateGatesPrincipal,
       'kiosk-friction-tracker': kioskFrictionStateGatesPrincipal,

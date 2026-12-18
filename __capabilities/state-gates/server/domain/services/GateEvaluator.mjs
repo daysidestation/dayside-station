@@ -130,7 +130,18 @@ function count(node, context, evaluateNode) {
   });
 }
 
+/**
+ * A node with its own reason code (policy `reason:`) reports that code, and only
+ * that code, whenever it holds the gate closed or cannot be resolved. Satisfied
+ * and not-applicable results keep their (empty) reasons.
+ */
 function evaluateNode(node, context) {
+  const evaluated = evaluateNodeKind(node, context);
+  if (!node.reasonCode || evaluated.state === 'satisfied' || evaluated.state === 'not_applicable') return evaluated;
+  return { ...evaluated, reasons: [{ code: node.reasonCode }] };
+}
+
+function evaluateNodeKind(node, context) {
   switch (node.kind) {
     case 'claim': {
       const resolved = resolveAssertion(node, context);

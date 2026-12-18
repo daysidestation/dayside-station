@@ -2,6 +2,8 @@
 export { SystemClock } from './SystemClock.mjs';
 export { HarvesterHealthSourceSink, LOCATION_HEALTH_PREFIX } from './HarvesterHealthSourceSink.mjs';
 export { HomeAssistantPresenceWitness } from './HomeAssistantPresenceWitness.mjs';
+export { HomeAssistantPresenceReader } from './HomeAssistantPresenceReader.mjs';
+export { StateGatesSupervisorPresenceSink, SUPERVISOR_PRESENCE_CLAIM, SUPERVISOR_PRESENCE_PERIOD } from './StateGatesSupervisorPresenceSink.mjs';
 export { createMemoryLocationStore, MemoryLocationData, MemoryLocationStore, MemoryTimelineSource } from './MemoryLocationStore.mjs';
 export { YamlIngestLedger } from './YamlIngestLedger.mjs';
 export { EventBusLocationEvents, LOCATION_TOPIC } from './EventBusLocationEvents.mjs';

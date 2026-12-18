@@ -121,7 +121,7 @@ const contracts = [
         // kiosk-friction-tracker) needs authenticated authority here, or
         // PolicyGraph.create rejects the whole graph as UNKNOWN_PUBLISHER_AUTHORITY
         // — this fixture mirrors app.mjs's real producerPrincipals wiring.
-        producerPrincipals: { supervision: Object.freeze({service:'supervision'}), 'household-presence':Object.freeze({service:'household-presence'}), school: schoolPrincipal, fitness: fitnessPrincipal, 'kiosk-friction-tracker': kioskFrictionPrincipal },
+        producerPrincipals: { supervision: Object.freeze({service:'supervision'}), 'household-presence':Object.freeze({service:'household-presence'}), school: schoolPrincipal, fitness: fitnessPrincipal, 'kiosk-friction-tracker': kioskFrictionPrincipal, 'supervisor-presence': Object.freeze({ service: 'supervisor-presence' }) },
         clock: { now: () => now },
         configService: {
           getHouseholdPath: () => path.join(directory, 'state-gates/current'),
@@ -230,6 +230,7 @@ const contracts = [
         school: Object.freeze({ service: 'school' }),
         fitness: Object.freeze({ service: 'fitness' }),
         'kiosk-friction-tracker': Object.freeze({ service: 'kiosk-friction-tracker' }),
+        'supervisor-presence': Object.freeze({ service: 'supervisor-presence' }),
       };
       const boot = installedPolicy => createStateGatesModule({
         householdId: 'home', eventBus: { publish: vi.fn() }, producerPrincipals,

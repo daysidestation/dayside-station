@@ -185,6 +185,7 @@ installed policy declares:
 | `school.day.complete` on `interval/school-day:YYYY-MM-DD` | `school.day-complete` -> fail-closed `piano.games`, `fitness.skyline-glider` and `fitness.skyline-invaders` |
 | `fitness.weekly.rings` on `interval/fitness-week:FROM:TO` | `fitness.weekly-rings` progress -> Agenda ring count |
 | `kiosk.friction-score` on `interval/kiosk-day:DEVICE:YYYY-MM-DD` | `kiosk.friction-ok` -> fail-open `kiosk.access` |
+| `household.supervisor-home` on `interval/supervisor-presence` (household subject, from the location capability) | none installed; a household gate reads it ([karaoke](policy-authoring.md#a-supervisor-at-home)) |
 
 The school and fitness intervals use the household's 4 a.m. study-day boundary. The
 kiosk-friction interval does not: it uses a UTC calendar-day boundary, kept

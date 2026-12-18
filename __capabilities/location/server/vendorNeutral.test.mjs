@@ -9,7 +9,8 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const VENDORS = /geo\s*pulse|own\s*tracks/i;
+// Home Assistant (presence) is an adapter detail too: only adapters/ reads it.
+const VENDORS = /geo\s*pulse|own\s*tracks|home\s*assistant|device_tracker/i;
 const NEUTRAL_LAYERS = ['domain', 'application', 'api'];
 
 function files(dir) {

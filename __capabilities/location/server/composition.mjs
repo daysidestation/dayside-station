@@ -12,15 +12,19 @@ import { AuthorizeLocationDevice } from './application/usecases/AuthorizeLocatio
 import { ReadTimeline } from './application/usecases/ReadTimeline.mjs';
 import { SyncLocationWaypoints } from './application/usecases/SyncLocationWaypoints.mjs';
 import { ManagePlaces } from './application/usecases/ManagePlaces.mjs';
+import { PublishSupervisorPresence } from './application/usecases/PublishSupervisorPresence.mjs';
 import {
   SystemClock, HarvesterHealthSourceSink, HomeAssistantPresenceWitness, createGeoPulseStore,
   YamlIngestLedger, EventBusLocationEvents, DeviceTokenAuthorizer,
   YamlPlaceRepository, BackendScheduler, LifelogWaypointArchive,
+  HomeAssistantPresenceReader, StateGatesSupervisorPresenceSink,
 } from './adapters/index.mjs';
 import { createLocationRouter } from './api/locationRouter.mjs';
 
 const WATCH_INTERVAL_MS = 15 * 60 * 1000;
 const HARVEST_SERVICE_ID = 'location-history';
+// A presence change reaches the supervised decisions within this.
+const SUPERVISOR_PRESENCE_INTERVAL_MS = 30 * 1000;
 
 /**
  * @param {Object} deps
@@ -41,6 +45,10 @@ const HARVEST_SERVICE_ID = 'location-history';
  * @param {(user: string, source: string) => unknown} [deps.loadLifelog] - strict lifelog read
  * @param {(user: string, source: string, data: unknown) => unknown} [deps.saveLifelog] - lifelog write; throws when not saved
  * @param {(user: string) => string} [deps.timezoneFor] - the user's time zone
+ * @param {string} [deps.householdId] - the household the supervisor presence fact is about
+ * @param {() => unknown} [deps.supervisors] - the supervisor config `{supervisors: [{id, tracker}]}`, read per run
+ * @param {(assertion: Object) => Promise<unknown>} [deps.publishSupervisorPresence] - State Gates ingress for
+ *   `household.supervisor-home`, bound to its publisher; absent, presence is not published
  * @param {Object} [deps.adapters] - replacements for the built adapters (tests): {timeline, store, ledger, places, scheduler, archive}
  * @param {Object} [deps.logger]
  */
@@ -51,6 +59,7 @@ export function createLocationModule({
   heartbeatExpected = () => false,
   deviceConfig = () => null, checkDeviceToken = () => 'no_token_check', ledgerPath = null, publish = null,
   placesPath = null, loadLifelog = null, saveLifelog = null, timezoneFor = () => 'UTC',
+  householdId = null, supervisors = () => null, publishSupervisorPresence = null,
   adapters = {}, logger = console,
 }) {
   const moduleLogger = logger.child?.({ module: 'location' }) ?? logger;
@@ -98,6 +107,16 @@ export function createLocationModule({
     clock, listUsers, heartbeatExpected, logger: moduleLogger,
   }) : null;
 
+  const supervisorPresence = publishSupervisorPresence && householdId ? new PublishSupervisorPresence({
+    supervisors,
+    reader: new HomeAssistantPresenceReader({ gateway: haGateway }),
+    sink: new StateGatesSupervisorPresenceSink({ householdId, observe: publishSupervisorPresence }),
+    clock, logger: moduleLogger,
+  }) : null;
+  const runSupervisorPresence = () => {
+    void supervisorPresence.run().catch(error => moduleLogger.warn?.('location.supervisor-presence.run-failed', { error: error?.message }));
+  };
+
   const stops = [];
   return {
     router,
@@ -118,6 +137,15 @@ export function createLocationModule({
         moduleLogger.info?.('location.watch.started', { intervalMinutes: WATCH_INTERVAL_MS / 60000 });
       } else {
         moduleLogger.info?.('location.watch.disabled', { reason: watch ? 'no scheduler or monitor' : 'not the data owner' });
+      }
+      // Supervisor presence feeds State Gates, which only the data owner writes.
+      if (watch && supervisorPresence && scheduler?.every) {
+        runSupervisorPresence();
+        stops.push(scheduler.every(SUPERVISOR_PRESENCE_INTERVAL_MS, runSupervisorPresence));
+      } else {
+        moduleLogger.info?.('location.supervisor-presence.disabled', {
+          reason: !watch ? 'not the data owner' : supervisorPresence ? 'no scheduler' : 'no State Gates publisher',
+        });
       }
     },
     stop() {

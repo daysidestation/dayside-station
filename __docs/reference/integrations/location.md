@@ -12,10 +12,10 @@ Code: `__capabilities/location/server`. Other owners import only its `public.mjs
 | Layer | Holds |
 |---|---|
 | `domain/` | `Point`, `Place`, `Stay`, `GeofenceTransition`, `Presence`, `IngestBatch`; the `SourceGap` rule; `StayPlaceMatcher`; `geo` (distance, bounding box); `LifelogSources`. Pure: no clock, no I/O, no vendor names |
-| `application/ports/` | `ILocationStore` (ingest), `ILocationTimelineSource` (reads and the place mirror), `IPlaceRepository`, `IWaypointArchive`, `IIngestLedger`, `ILocationEvents`, `IDeviceAuthorizer`, `IPresenceWitness`, `ISourceHealthSink`, `IScheduler`, `IClock` |
-| `application/usecases/` | `IngestPoints`, `AuthorizeLocationDevice`, `ReadTimeline`, `ManagePlaces`, `SyncLocationWaypoints`, `LocationSourceWatch` |
+| `application/ports/` | `ILocationStore` (ingest), `ILocationTimelineSource` (reads and the place mirror), `IPlaceRepository`, `IWaypointArchive`, `IIngestLedger`, `ILocationEvents`, `IDeviceAuthorizer`, `IPresenceWitness`, `IPresenceReader`, `ISupervisorPresenceSink`, `ISourceHealthSink`, `IScheduler`, `IClock` |
+| `application/usecases/` | `IngestPoints`, `AuthorizeLocationDevice`, `ReadTimeline`, `ManagePlaces`, `SyncLocationWaypoints`, `LocationSourceWatch`, `PublishSupervisorPresence` |
 | `application/contracts/` | `locationHistory.mjs`: the `ReadLocationHistory` contract Life reads |
-| `adapters/` | `geopulse/GeoPulseLocationStore.mjs` (the only file with GeoPulse URLs and JSON), `YamlIngestLedger`, `YamlPlaceRepository`, `LifelogWaypointArchive`, `EventBusLocationEvents`, `DeviceTokenAuthorizer`, `HomeAssistantPresenceWitness`, `HarvesterHealthSourceSink`, `BackendScheduler`, `MemoryLocationStore` (tests), `SystemClock` |
+| `adapters/` | `geopulse/GeoPulseLocationStore.mjs` (the only file with GeoPulse URLs and JSON), `YamlIngestLedger`, `YamlPlaceRepository`, `LifelogWaypointArchive`, `EventBusLocationEvents`, `DeviceTokenAuthorizer`, `HomeAssistantPresenceWitness`, `HomeAssistantPresenceReader`, `StateGatesSupervisorPresenceSink`, `HarvesterHealthSourceSink`, `BackendScheduler`, `MemoryLocationStore` (tests), `SystemClock` |
 | `api/locationRouter.mjs` | `/api/v1/location/*`; receives wired use cases |
 | `composition.mjs` | `createLocationModule(deps)`: the only place adapters are built and wired |
 | `public.mjs` | The only entry for other owners |
@@ -239,6 +239,17 @@ only, for now (the other geofenced places and "On my way" come later).
 `LocationSourceWatch` notices a phone that stopped reporting and pushes through the
 harvester health monitor: see
 [Harvester health and reconnect](../harvesters/health-and-reconnect.md#phone-location-watch).
+
+## Supervisor presence
+
+`PublishSupervisorPresence` keeps the State Gates claim `household.supervisor-home`
+current: true while any supervisor listed in `household/state-gates/supervisor-presence.yml`
+(`supervisors: [{id, tracker}]`) reads home. An unknown reading is confirmed with a
+second read, then counts as not home and is warned once (`location.supervisor-presence.unknown`,
+`.recovered` when it reads again). It runs every 30 seconds in the data-owning copy only,
+re-reads the list each time, and publishes only on change (`.changed`). No list: off,
+logged once (`.off`). Only `HomeAssistantPresenceReader` knows the tracker states. Policy
+use: [State Gates: a supervisor at home](../state-gates/policy-authoring.md#a-supervisor-at-home).
 
 ## Log events
 

@@ -108,6 +108,11 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   'state-gates':    'state-gates/config',
   // Parent approval types (__docs/reference/state-gates/approvals.md).
   'state-gates-approvals': 'state-gates/approvals',
+  // The household's supervisors and the presence source read for each
+  // (`supervisors: [{id, tracker}]`). The location capability publishes
+  // "a supervisor is home" to State Gates from it. Optional: absent, nothing
+  // is published.
+  'supervisor-presence': 'state-gates/supervisor-presence',
   scales:           'hardware/scales',
   // Share router (the phone's share sheet): screens a share may play on.
   share:            'share/config',

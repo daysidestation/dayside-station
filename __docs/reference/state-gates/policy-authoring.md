@@ -271,6 +271,25 @@ expression:
 The referenced gate must have a compatible subject/period contract. Reference cycles
 fail activation with `GATE_CYCLE`.
 
+### A node's own reason
+
+Any node may carry `reason:`, an upper-case code (`[A-Z][A-Z0-9_]*`). While that node
+holds the gate closed or cannot be resolved, it reports only that code instead of the
+evaluator's generic ones (`CLAIM_FALSE`, `CLAIM_MISSING`, ...); satisfied and
+not-applicable results are unchanged. Use it when a consumer must tell one condition
+of a composed gate from another, and label it in `reason_labels` like any other code:
+
+```yaml
+expression:
+  all:
+    - reference: school.all-learners-complete
+    - claim: { type: household.supervisor-home, publisher: supervisor-presence, subject: $household,
+               period: { kind: interval, id: supervisor-presence, startsAt: 0, endsAt: null } }
+      reason: SUPERVISOR_NOT_HOME
+```
+
+Any other shape fails activation with `INVALID_REASON_CODE`.
+
 ### A claim on a fixed period
 
 A selector may name a literal period instead of `$period`. The gate is evaluated on
@@ -452,3 +471,59 @@ A missing household karaoke policy leaves karaoke locked. School remains the
 completion authority; this rule does not infer completion from local piano
 history. The piano route rejects `not_applicable` as well as degraded grants.
 See [consumer behavior](integration-and-operations.md#household-karaoke-school-gate).
+
+### A supervisor at home
+
+Karaoke can also require a supervisor at home. The location capability publishes
+`household.supervisor-home` (installed claim type, publisher `supervisor-presence`) from
+`household/state-gates/supervisor-presence.yml`:
+
+```yaml
+supervisors:
+  - id: parent_a                 # a household member's username
+    tracker: person.parent_a     # the presence source read for them
+```
+
+`tracker` is a Home Assistant `person` or `device_tracker` entity; its state `home` is
+home, anything else away, and `unknown`/`unavailable`/missing/unreadable counts as not
+home. Any one supervisor home is enough. The fact is re-read every 30 seconds and
+published only when it changes. Without a list nothing is published, which is logged
+once (`location.supervisor-presence.off`).
+
+Then wrap the karaoke entitlement in a gate that needs both, declare the publisher and
+claim type (copy them from the installed policy), and increase `policy_revision`:
+
+```yaml
+publishers:
+  supervisor-presence: { description: Whether any configured supervisor is home }
+claim_types:
+  household.supervisor-home:
+    schema_version: 1
+    value: { type: boolean }
+    subject_kinds: [household]
+    period_kinds: [interval]
+    accepted_publishers: [supervisor-presence]
+    visibility: subscriber
+gates:
+  piano.karaoke-open:
+    schema_version: 1
+    subject_kinds: [learner]
+    period_kinds: [interval]
+    expression:
+      all:
+        - reference: school.all-learners-complete
+        - claim: { type: household.supervisor-home, publisher: supervisor-presence, subject: $household,
+                   period: { kind: interval, id: supervisor-presence, startsAt: 0, endsAt: null } }
+          reason: SUPERVISOR_NOT_HOME
+    reason_labels:
+      SUPERVISOR_NOT_HOME: Karaoke opens when a grown-up is home.
+entitlements:
+  piano.karaoke:
+    gate: piano.karaoke-open
+    failure_posture: fail_closed
+```
+
+With the gate in place and no presence ever published, karaoke stays closed (fail
+closed, reason `SUPERVISOR_NOT_HOME`). The piano says "Karaoke opens when a grown-up is
+home." only when that is the sole reason; unfinished schoolwork keeps the schoolwork
+message.

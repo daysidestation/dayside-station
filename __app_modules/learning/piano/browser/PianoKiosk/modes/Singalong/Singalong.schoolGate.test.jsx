@@ -125,3 +125,37 @@ describe('household school gate on the entire karaoke route', () => {
   });
 
 });
+
+describe('why karaoke is closed', () => {
+  const denied = reasons => ({ decision: 'denied', basisState: 'unsatisfied', reasons });
+  it('says a grown-up must be home when that is the only reason', async () => {
+    h.read.mockResolvedValue(payload(denied([{ code: 'SUPERVISOR_NOT_HOME' }])));
+    mount(); await settle();
+    expect(screen.queryByText('Karaoke content')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('Karaoke opens when a grown-up is home.');
+  });
+  it('says so for an unknown (degraded) presence too', async () => {
+    h.read.mockResolvedValue(payload({ decision: 'denied', basisState: 'indeterminate', degraded: true, reasons: [{ code: 'SUPERVISOR_NOT_HOME' }] }));
+    mount(); await settle();
+    expect(screen.getByRole('status').textContent).toMatch(/grown-up is home/i);
+  });
+  it('shows the schoolwork message when schoolwork is also unfinished', async () => {
+    h.read.mockResolvedValue(payload(denied([{ code: 'THRESHOLD_NOT_MET' }, { code: 'SUPERVISOR_NOT_HOME' }])));
+    mount(); await settle();
+    expect(screen.getByRole('status').textContent).toBe('Karaoke opens when everyone has finished their schoolwork.');
+  });
+  it('shows the schoolwork message for a schoolwork-only denial', async () => {
+    h.read.mockResolvedValue(payload(denied([{ code: 'THRESHOLD_NOT_MET' }])));
+    mount(); await settle();
+    expect(screen.getByRole('status').textContent).toMatch(/everyone.*schoolwork/i);
+    expect(screen.getByRole('status').textContent).not.toMatch(/grown-up/i);
+  });
+  it('a live presence change swaps the message without a reload', async () => {
+    h.read.mockResolvedValue(payload(denied([{ code: 'THRESHOLD_NOT_MET' }])));
+    mount(); await settle();
+    h.read.mockResolvedValue(payload(denied([{ code: 'SUPERVISOR_NOT_HOME' }])));
+    await act(async () => h.handler({ payload: { capabilityId: 'piano.karaoke' } }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/grown-up is home/i));
+  });
+});
+

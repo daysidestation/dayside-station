@@ -6,6 +6,8 @@ import { SubjectRef } from "../refs/SubjectRef.mjs";
 import { ReadonlyMap, asEntries, deepFreeze, fail, requirePositiveInteger, subjectKey } from "../support.mjs";
 
 const NODE_KINDS = new Set(['claim', 'reference', 'all', 'any', 'not', 'comparison', 'count', 'schedule']);
+// A node's own reason (`reason:` in policy YAML), shaped like the evaluator's codes.
+const REASON_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 function walk(node, visitor, path = 'expression') {
   visitor(node, path);
@@ -16,6 +18,7 @@ function walk(node, visitor, path = 'expression') {
 
 function validateExpression(node, graph, gate, path, bindings = new Map([['subject', gate.subjectKinds], ['period', gate.periodKinds], ['household', ['household']]])) {
   if (!node || !NODE_KINDS.has(node.kind)) fail('Unsupported gate expression', 'UNSUPPORTED_EXPRESSION', path);
+  if (node.reasonCode !== undefined && !REASON_CODE.test(node.reasonCode)) fail('Expression reason must be an upper-case code', 'INVALID_REASON_CODE', path);
   if ((node.kind === 'all' || node.kind === 'any') && (!Array.isArray(node.children) || !node.children.length)) fail(`${node.kind} requires children`, 'EMPTY_EXPRESSION', path);
   if (node.kind === 'not' && !node.child) fail('not requires one child', 'EXPRESSION_REQUIRED', path);
   if (node.kind === 'claim' || node.kind === 'comparison') {
