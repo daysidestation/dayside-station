@@ -49,3 +49,22 @@ test('stop cancels a pending retry', async () => {
   loader.stop();
   assert.equal(timers.pending.length, 0);
 });
+
+test('the loader says it is pending while it retries, and not after', async () => {
+  const timers = fakeTimers();
+  const answers = [html502(), json({ equipment: [] })];
+  const loader = createFitnessConfigLoader({ url: 'http://x', fetchImpl: async () => answers.shift(), timers, log: () => {} });
+  assert.equal(loader.isPending(), false);
+  loader.retryUntilLoaded(() => {});
+  assert.equal(loader.isPending(), true);
+  while (timers.pending.length) await timers.fire();
+  assert.equal(loader.isPending(), false);
+});
+
+test('stop ends the pending state', () => {
+  const timers = fakeTimers();
+  const loader = createFitnessConfigLoader({ url: 'http://x', fetchImpl: async () => html502(), timers, log: () => {} });
+  loader.retryUntilLoaded(() => {});
+  loader.stop();
+  assert.equal(loader.isPending(), false);
+});

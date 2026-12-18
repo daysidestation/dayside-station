@@ -22,6 +22,7 @@ import { handleBtScanRequest, stopScanWindow } from "./btScan.mjs";
 import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHealth.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
+import { startBleStatusBroadcast } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
 
@@ -166,6 +167,7 @@ const app = express();
 let websocketClient = null;
 let dataPathTimer = null;
 let fitnessConfigLoader = null;
+let stopBleStatus = null;
 const serviceIdentity = Object.freeze({
   service: 'fitness-controller',
   version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version,
@@ -210,6 +212,15 @@ const broadcastFitnessData = createFitnessDataBroadcaster({
   openState: WebSocket.OPEN,
   logEvent: logToStore,
 });
+
+// The BLE device status frame (bleStatusBroadcast.mjs) goes out as fitness
+// traffic with this boot's id, but it is a report about the sensors, not a
+// sample: it stays out of broadcastFitnessData so it never advances
+// sourceSeq or the data-path health the kiosk uses to judge a stalled feed.
+function sendBleStatus(frame) {
+  if (!websocketClient || websocketClient.readyState !== WebSocket.OPEN) return;
+  websocketClient.send(JSON.stringify({ ...frame, bootId: dataPathHealth.snapshot().bootId }));
+}
 
 // Ship a structured event to the app's log store via the backend's log
 // ingestion (topic 'logging', no `source`, so it is not relayed as sensor
@@ -673,6 +684,7 @@ process.on('SIGINT', async () => {
   
   // Close BLE monitors
   fitnessConfigLoader?.stop();
+  stopBleStatus?.();
   await bleManager.cleanup();
   
   process.exit(0);
@@ -701,6 +713,7 @@ process.on('SIGTERM', async () => {
   
   // Close BLE monitors
   fitnessConfigLoader?.stop();
+  stopBleStatus?.();
   await bleManager.cleanup();
   
   process.exit(0);
@@ -769,6 +782,7 @@ async function startServer() {
       }
     });
   }
+  stopBleStatus = startBleStatusBroadcast({ send: sendBleStatus, ble: bleManager, configPending: () => fitnessConfigLoader.isPending() });
 
   // Connect to DaysideStation WebSocket
   websocketSupervisor.start();
