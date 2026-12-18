@@ -67,6 +67,10 @@ export function devicesFromEquipment(equipment) {
   return out;
 }
 
+// Monitor pacing for decoders that do not declare their own (static MONITOR):
+// a fixed 5 s wait between looks, and the BlueZ cache step before each scan.
+const DEFAULT_MONITOR = { backoffMinS: 5, backoffMaxS: 5, clearBluezCache: true };
+
 // Device types whose monitor gets its own telemetry (stdout lines + store events)
 const TELEMETRY_MAP = {
   'punching_ball': PunchingBallTelemetry
@@ -263,6 +267,7 @@ export class BLEManager {
   }
 
   generateMonitorScript(deviceConfig) {
+    const pacing = { ...DEFAULT_MONITOR, ...(DECODER_MAP[deviceConfig.type]?.MONITOR || {}) };
     return `
 import asyncio
 import subprocess
@@ -277,12 +282,13 @@ except ImportError:
     print(json.dumps({"error": "bleak not installed"}))
     sys.exit(1)
 
-# Reconnect backoff: a device that sleeps (drops the link by itself) is
-# looked for again at 2s, 4s, ... up to 30s, and at 2s again after a link
-# that carried data. Each device runs in its own process, so this loop never
-# holds up another sensor's scanning.
-BACKOFF_MIN_S = 2
-BACKOFF_MAX_S = 30
+# Reconnect pacing (per device type): the wait between looks starts at
+# BACKOFF_MIN_S and doubles up to BACKOFF_MAX_S, back to the minimum after a
+# link that carried data. Each device runs in its own process, so this loop
+# never holds up another sensor's scanning.
+BACKOFF_MIN_S = ${pacing.backoffMinS}
+BACKOFF_MAX_S = ${pacing.backoffMaxS}
+CLEAR_BLUEZ_CACHE = ${pacing.clearBluezCache ? 'True' : 'False'}
 
 TARGET_ADDRESS = "${deviceConfig.address}"
 CHARACTERISTIC_UUID = "${deviceConfig.characteristic}"
@@ -335,9 +341,10 @@ async def find_and_monitor_device():
 
     while True:
         try:
-            # Clear stale BlueZ cache before scanning
-            clear_bluez_cache(TARGET_ADDRESS)
-            await asyncio.sleep(1)
+            # Clear stale BlueZ cache before scanning (devices without a bond skip it)
+            if CLEAR_BLUEZ_CACHE:
+                clear_bluez_cache(TARGET_ADDRESS)
+                await asyncio.sleep(1)
 
             device, adv = await discover_target()
 

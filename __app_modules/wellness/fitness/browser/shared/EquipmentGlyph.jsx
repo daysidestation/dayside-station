@@ -7,7 +7,6 @@ import PropTypes from 'prop-types';
  *
  * - `StepMatGlyph`: a mat seen from above with two footprints.
  * - `PunchingBallGlyph`: a ball on a stem over a weighted base.
- * - `glyphForEquipmentType`: the drawn glyph for an equipment type.
  * - `GenericEquipmentGlyph`: a dumbbell, the neutral "some piece of fitness
  *   equipment" mark. It replaces the generic media-mount image as the last
  *   resort, because that image is a bicycle and every non-bike device that
@@ -74,14 +73,6 @@ export function GenericEquipmentGlyph({ className = '', title }) {
     </svg>
   );
 }
-
-const GLYPH_BY_TYPE = {
-  step_mat: StepMatGlyph,
-  pressure_mat: StepMatGlyph,
-  punching_ball: PunchingBallGlyph,
-};
-
-export const glyphForEquipmentType = (type) => GLYPH_BY_TYPE[type] || GenericEquipmentGlyph;
 
 const glyphPropTypes = { className: PropTypes.string, title: PropTypes.string };
 StepMatGlyph.propTypes = glyphPropTypes;

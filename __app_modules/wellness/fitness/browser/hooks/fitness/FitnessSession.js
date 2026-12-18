@@ -1613,8 +1613,9 @@ export class FitnessSession {
     } else if (event !== 'punch' && event !== 'duplicate') {
       const p = payload.data.punch || {};
       // Disconnects are routine (the ball sleeps a second or three after the
-      // last punch): info, and the card stays with its last numbers.
-      getLogger()[event === 'reject' ? 'warn' : 'info']('fitness.punching_ball.link', {
+      // last punch) and come several a minute while someone punches: debug,
+      // and the card stays with its last numbers.
+      getLogger()[event === 'reject' ? 'warn' : 'debug']('fitness.punching_ball.link', {
         equipmentId, event, sessionId: this.sessionId, state: snapshot.linkState,
         punches: snapshot.sessionPunches,
         reason: payload.data.reason ?? p.reason ?? null, reconnect: payload.data.reconnect ?? null,

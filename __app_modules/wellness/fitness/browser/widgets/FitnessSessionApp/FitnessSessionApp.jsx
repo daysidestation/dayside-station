@@ -79,7 +79,8 @@ const FitnessSessionApp = ({ onClose: _onClose, onMount }) => {
         onClick={toggleFullscreen}
       >
         <div className="fitness-session-app__chart">
-          <FitnessChart mode="standalone" onClose={() => {}} />
+          {/* In fullscreen the vitals overlay already shows everyone; the chart's legend would sit under it. */}
+          <FitnessChart mode="standalone" onClose={() => {}} showFocusLegend={!isFullscreen} />
         </div>
         <FullscreenVitalsOverlay visible={isFullscreen} />
       </div>

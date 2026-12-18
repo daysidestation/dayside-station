@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { GENERIC_EQUIPMENT_FALLBACK_SRC, GenericEquipmentGlyph, PunchingBallGlyph, StepMatGlyph, glyphForEquipmentType } from "./EquipmentGlyph.jsx";
+import { GENERIC_EQUIPMENT_FALLBACK_SRC, GenericEquipmentGlyph, PunchingBallGlyph, StepMatGlyph } from "./EquipmentGlyph.jsx";
 
 describe('EquipmentGlyph', () => {
   it('draws the step mat as a mat outline with two footprints', () => {
@@ -24,13 +24,6 @@ describe('EquipmentGlyph', () => {
     expect(svg.querySelectorAll('circle')).toHaveLength(1);
     expect(svg.querySelectorAll('rect')).toHaveLength(1);
     expect(svg.querySelectorAll('ellipse')).toHaveLength(1);
-  });
-
-  it('maps equipment types to their drawn glyph', () => {
-    expect(glyphForEquipmentType('punching_ball')).toBe(PunchingBallGlyph);
-    expect(glyphForEquipmentType('step_mat')).toBe(StepMatGlyph);
-    expect(glyphForEquipmentType('pressure_mat')).toBe(StepMatGlyph);
-    expect(glyphForEquipmentType('toaster')).toBe(GenericEquipmentGlyph);
   });
 
   it('becomes a labelled image when given a title', () => {

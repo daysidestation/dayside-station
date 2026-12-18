@@ -123,6 +123,8 @@ describe('PunchingBallActivityTracker', () => {
     expect(record.punches.rows).toHaveLength(2);
     const row = Object.fromEntries(record.punches.fields.map((f, i) => [f, record.punches.rows[1][i]]));
     expect(row).toMatchObject({ force: 352, counter: 2, intervalMs: 450, checksumOk: true, batteryRaw: 100 });
+    // Checksum-valid punches keep no raw bytes in the autosaved table; rejects keep theirs.
+    expect(record.punches.rows.every((r) => r[record.punches.fields.indexOf('rawHex')] === null)).toBe(true);
     expect(record.totals).toMatchObject({ punches: 2, peakForce: 524, avgForce: 438 });
     expect(record.combos).toEqual([2]);
 

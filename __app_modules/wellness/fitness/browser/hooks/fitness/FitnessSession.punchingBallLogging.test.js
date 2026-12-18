@@ -33,7 +33,8 @@ describe('FitnessSession punching-ball logging', () => {
     expect(events('fitness.punching_ball.first_punch')[0].data).toMatchObject({ equipmentId: 'ball', force: 500 });
     expect(events('fitness.punching_ball.rider')[0].data).toMatchObject({ action: 'picked', equipmentId: 'ball', userId: 'user_a' });
     const asleep = events('fitness.punching_ball.link').find((e) => e.data.event === 'disconnected');
-    expect(asleep.level).toBe('info');
+    // Per-link events are routine (several a minute): debug, not info.
+    expect(asleep.level).toBe('debug');
     expect(asleep.data).toMatchObject({ state: 'asleep', punches: 2 });
     session.destroy();
   });

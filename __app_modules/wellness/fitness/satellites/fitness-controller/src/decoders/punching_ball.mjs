@@ -80,6 +80,12 @@ export class PunchingBallDecoder {
   static CHARACTERISTIC = '12340003-b5a3-f393-e0a9-e50e24dcca9e';
   static NAME_PREFIX = 'FitBos Ball_';
   static WS_TYPE = 'ble_punching_ball';
+  /**
+   * Monitor pacing. The ball has no bond and sleeps a second or three after
+   * the last punch; it wakes on a punch, so it is looked for again within
+   * 2-3 s and the BlueZ cache step (and its 1 s pause) is skipped.
+   */
+  static MONITOR = { backoffMinS: 2, backoffMaxS: 3, clearBluezCache: false };
 
   constructor() {
     this.seq = 0;
@@ -119,13 +125,19 @@ export class PunchingBallDecoder {
     const previousCounter = this.lastCounter;
     if (previousCounter !== null) {
       const delta = (frame.hitCounter - previousCounter + COUNTER_MOD) % COUNTER_MOD;
-      if (delta === 0) {
+      // Across a link drop the same counter is a ball that restarted its count
+      // (it does when it wakes), never a repeated notification.
+      if (delta === 0 && !this.reconnectedSinceLastPunch) {
         this.stats.duplicates += 1;
         this.last = { kind: 'duplicate', ...base, previousCounter };
         return this.last;
       }
-      if (delta <= FORWARD_RANGE) unseen = delta - 1;
-      else counterReset = true;
+      if (delta !== 0 && delta <= FORWARD_RANGE) unseen = delta - 1;
+      else {
+        // A restarted count started at 1: the punches before this one went by unseen.
+        counterReset = true;
+        unseen = Math.max(0, frame.hitCounter - 1);
+      }
     }
     this.stats.unseenPunches += unseen;
     if (counterReset) this.stats.counterResets += 1;

@@ -110,16 +110,14 @@ export function PunchingBallCard({ equipment, snapshot, participants = [], assig
         isClickable
         onClick={openPicker}
         avatar={<BallFace src={faceSrc} state={state} />}
-        progressBar={(
-          <>
-            <ForceBar last={last} peak={peak} />
-            {assignedUserId ? null : (
-              <div className="punching-ball-card__who">
-                <span className="punching-ball-card__who-text">Who's punching?</span>
-                <span className="punching-ball-card__who-hint">Tap to pick</span>
-              </div>
-            )}
-          </>
+        progressBar={assignedUserId ? (
+          <ForceBar last={last} peak={peak} />
+        ) : (
+          // One row, never both: until someone is picked the row asks who is punching.
+          <div className="punching-ball-card__who">
+            <span className="punching-ball-card__who-text">Who's punching?</span>
+            <span className="punching-ball-card__who-hint">Tap to pick</span>
+          </div>
         )}
         ariaLabel={`${name}: ${punches} punches, ${rate} punches per minute, last force ${last ?? 'none'}, peak ${peak ?? 'none'}. ${status}. ${tapHint}.`}
       >

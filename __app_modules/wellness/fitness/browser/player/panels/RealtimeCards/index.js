@@ -35,9 +35,8 @@ const CARD_REGISTRY = {
   pull_up_bar: VibrationCard,
   pressure_mat: StepMatCard,
   step_mat: StepMatCard,
-
-  // Equipment - punch-counting (BLE punching ball)
-  punching_ball: PunchingBallCard,
+  // punching_ball is not here: PunchingBallCard needs the session's snapshot,
+  // which only the roster panel (FitnessUsers) has.
 };
 
 /**

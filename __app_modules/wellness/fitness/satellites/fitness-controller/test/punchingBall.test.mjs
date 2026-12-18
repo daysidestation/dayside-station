@@ -107,9 +107,11 @@ test('the 8-bit counter wraps 255 -> 0 without unseen or reset', () => {
 test('a counter that goes backwards is a ball restart', () => {
   const dec = new PunchingBallDecoder();
   dec.processPacket(frame(300, 40), meta(0));
-  const p = dec.processPacket(frame(300, 1), meta(5000));
+  const p = dec.processPacket(frame(300, 5), meta(5000));
   assert.equal(p.counterReset, true);
-  assert.equal(p.unseen, 0);
+  // The restarted count shows how many punches went by unseen: 1..4.
+  assert.equal(p.unseen, 4);
+  assert.equal(dec.stats.unseenPunches, 4);
   assert.equal(p.previousCounter, 40);
   assert.equal(dec.stats.counterResets, 1);
 });
@@ -200,8 +202,24 @@ test('the generated monitor script is valid Python and never writes to the ball'
   assert.ok(!/write_gatt_char/.test(script));
   assert.match(script, /find_device_by_filter/);
   assert.match(script, /"status": "connecting", "attempt": attempt/);
-  assert.match(script, /BACKOFF_MAX_S = 30/);
   execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script });
+});
+
+test('reconnect pacing is per type: the ball looks again within 2-3 s and keeps no BlueZ cache step', () => {
+  const m = new BLEManager(() => {});
+  const ball = m.generateMonitorScript({ address: 'AA:BB:CC:00:00:09', characteristic: PunchingBallDecoder.CHARACTERISTIC, type: 'punching_ball' });
+  assert.match(ball, /^BACKOFF_MIN_S = 2$/m);
+  assert.match(ball, /^BACKOFF_MAX_S = 3$/m);
+  assert.match(ball, /^CLEAR_BLUEZ_CACHE = False$/m);
+});
+
+test('reconnect pacing for the jump rope is unchanged: a fixed 5 s wait and the BlueZ cache step', () => {
+  const m = new BLEManager(() => {});
+  const rope = m.generateMonitorScript({ address: 'AA:BB:CC:00:00:01', characteristic: '00005303-0000-0041-4c50-574953450000', type: 'jumprope' });
+  assert.match(rope, /^BACKOFF_MIN_S = 5$/m);
+  assert.match(rope, /^BACKOFF_MAX_S = 5$/m);
+  assert.match(rope, /^CLEAR_BLUEZ_CACHE = True$/m);
+  execFileSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: rope });
 });
 
 // Second live capture: the ball restarted its count (76 -> 16) after sleeping.
@@ -221,6 +239,7 @@ test('real restart capture: 76 -> 16 is a counter reset, then a steady run', () 
   const results = RESTART.map((f, i) => dec.processPacket(f, meta(10_000 + i * 700)));
   assert.equal(results[0].counterReset, true);
   assert.equal(results[0].previousCounter, 76);
+  assert.equal(results[0].unseen, 15);
   assert.deepEqual(results.map((r) => r.kind), Array(7).fill('punch'));
   assert.deepEqual(results.slice(1).map((r) => r.unseen), [0, 0, 0, 0, 0, 0]);
   assert.deepEqual(results.map((r) => r.hitCounter), [16, 17, 18, 19, 20, 21, 22]);
@@ -233,4 +252,25 @@ test('a checksum equal to the end marker (0x5a) parses by fixed length', () => {
   assert.equal(d.checksum, 0x5a);
   assert.equal(d.valid, true);
   assert.equal(d.force, 385);
+});
+
+test('bursts of 2 with an unseen wake punch: a repeated counter after a reconnect is a new count, not a duplicate', () => {
+  // The ball restarts its count when it wakes. The punch that wakes it (1)
+  // lands before the link is up, so each burst shows only counter 2.
+  const dec = new PunchingBallDecoder();
+  const results = [];
+  for (let burst = 0; burst < 3; burst += 1) {
+    dec.onStatus({ status: 'connected' });
+    results.push(dec.processPacket(frame(400 + burst, 2), meta(burst * 10_000)));
+    dec.onStatus({ status: 'disconnected' });
+  }
+  assert.deepEqual(results.map((r) => r.kind), ['punch', 'punch', 'punch']);
+  assert.deepEqual(results.map((r) => r.counterReset), [false, true, true]);
+  assert.deepEqual(results.slice(1).map((r) => r.unseen), [1, 1]);
+  assert.equal(dec.stats.punches, 3);
+  assert.equal(dec.stats.duplicates, 0);
+  // Within one link a repeated counter is still a duplicate notification.
+  dec.onStatus({ status: 'connected' });
+  dec.processPacket(frame(500, 2), meta(40_000));
+  assert.equal(dec.processPacket(frame(500, 2), meta(40_020)).kind, 'duplicate');
 });

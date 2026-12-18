@@ -151,7 +151,9 @@ export class PunchingBallActivityTracker {
         mono: num(p.receivedAtMono), force, counter: num(p.hitCounter), batteryRaw: num(p.batteryRaw),
         checksumOk: p.checksumOk !== false, intervalMs: interval, unseen: num(p.unseen) || 0,
         counterReset: !!p.counterReset, afterReconnect: !!p.afterReconnect, seq: num(p.seq),
-        bootId: data.bootId ?? null, rawHex: p.rawHex ?? null,
+        bootId: data.bootId ?? null,
+        // Raw bytes only where they tell something: a frame whose checksum failed.
+        rawHex: p.checksumOk === false ? (p.rawHex ?? null) : null,
       };
       this.punches.push(row);
       if (this.punches.length > this.maxStoredPunches) {
