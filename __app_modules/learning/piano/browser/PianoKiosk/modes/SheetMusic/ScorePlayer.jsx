@@ -149,7 +149,6 @@ const MATCH_CLASS = 'piano-note-match';
 
 // The cursor band's one colour, in every mode. A cool slate: present enough to
 // track at a glance, uncommitted enough that it never reads as a verdict.
-const CURSOR_BAND = '#5b6472';
 
 // Guided Perform logs its progress at most this often (score.perform.guided.progress).
 const GUIDED_PROGRESS_MS = 15000;
@@ -159,6 +158,8 @@ const GUIDED_PROGRESS_MS = 15000;
 // exact moment reading is being trained. Three says "you are actually stuck".
 const REVEAL_WRONG_STREAK = 3;
 
+// No noteheads browned at the cursor (timed Polish, Listen): a stable empty set.
+const NO_LIT_NOTES = new Set();
 // Guided Listen's lit keys when nothing is sounding (a stable empty set).
 const NO_PLAYBACK_KEYS = new Set();
 // Fixed near-black ink for lit noteheads (wave-2 A): every mode's cursor band
@@ -471,8 +472,6 @@ export default function ScorePlayer({ score: scoreMeta }) {
   const showTopRef = useRef(() => pagingRef.current?.followMeasure(0));
   const maxScaleRef = useRef(Infinity);
   const onScaleStepRef = useRef(null);
-  const cursorRef = useRef(null);
-  const prevTopRef = useRef(null);
   const wrongTimer = useRef(null);
   const stepRef = useRef(0);
   stepRef.current = step;
@@ -2480,18 +2479,6 @@ export default function ScorePlayer({ score: scoreMeta }) {
     });
   }, [logLoad, scoreMeta.fetchMs]);
 
-  // The band keeps its mode colour; lit NOTEHEADS get a fixed near-black ink
-  // (wave-2 A): visibly "current", nothing louder.
-  // The cursor band says "you are here" — the same thing in every mode, so it is
-  // one neutral slate rather than the mode accent. It used to be green in Learn,
-  // which is now the colour of a correctly played note; the band must not compete
-  // for that meaning. The mode is already named in the breadcrumb.
-  const cursorColor = CURSOR_BAND;
-
-  // Teleport (don't sweep diagonally) when the cursor crosses to a new system.
-  const jump = current != null && prevTopRef.current != null && Math.abs(current.top - prevTopRef.current) > 1;
-  useEffect(() => { prevTopRef.current = current?.top ?? null; }, [current]);
-
   // Keyboard target set: Listen → none (the kiosk performs the active hands —
   // wave-3 A retires play-along targets; nothing is "yours"). Polish → the
   // bouncing-ball expected notes (an auto demo, fine to show). Learn → NOTHING
@@ -2512,8 +2499,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // would ever light — instead light every active-staff note at the current onset
   // (the bouncing ball), recomputed as `step` advances. expectedMidisAtStep
   // tolerates an undefined step.
-  const litNotes = mode === 'polish' && !polishGuided
-    ? expectedMidisAtStep(steps[step], activeParts)
+  // One cursor everywhere (owner, 2026-12-18): Learn's yellow box says "you are
+  // here" in every mode, so timed Polish and Listen no longer brown the noteheads at
+  // the cursor (that only repeated the cursor). Where brown means "played right"
+  // (Learn, guided Perform and Polish) it stays.
+  const litNotes = (mode === 'polish' && !polishGuided) || mode === 'listen'
+    ? NO_LIT_NOTES
     : struck;
 
   // Per-step cursor boxes (same offset-space as the cursor). Shared geometry for
@@ -2531,19 +2522,28 @@ export default function ScorePlayer({ score: scoreMeta }) {
     [showGrades, showFocusLayer, events],
   );
 
-  // Guided Perform wears Learn's own cursor: the yellow box around the current note
-  // or chord that Learn's drill draws (paintPassageCursor), not the score view's
-  // thin "you are here" band, so a child can find it from the bench. Redrawn on
-  // every step and every engrave; drawn behind the ink inside the SVG.
+  // One cursor in every mode (owner, 2026-12-18): Learn's own yellow box around the
+  // current note or chord (paintPassageCursor, as Learn's drill draws it), so a child
+  // can find it from the bench. Timed Polish and Listen move it with the clock.
+  // Plain Perform is a bare music stand and has none. Redrawn on every step and
+  // every engrave; drawn behind the ink inside the SVG. A wrong key in Learn turns
+  // it red for a moment (the old band's shake carried that meaning).
+  const cursorShown = scoreOverlays && !roadmapLearn && layoutFresh;
+  const cursorRectRef = useRef(null);
   useLayoutEffect(() => {
-    if (!guidedRun || !layoutFresh) return undefined;
-    const notes = (steps[step]?.notes || []).filter((note) => activeParts[note.staff]);
-    const rectangle = paintPassageCursor(notes, {
+    if (!cursorShown) return undefined;
+    const atStep = steps[step]?.notes || [];
+    const active = atStep.filter((note) => activeParts[note.staff]);
+    const rectangle = paintPassageCursor(active.length ? active : atStep, {
       staffBoxes: layout.staffBoxes || [],
       activeStaffs: parts.filter((part) => activeParts[part.staff]).map((part) => part.staff),
     });
-    return () => rectangle?.remove();
-  }, [guidedRun, layoutFresh, steps, step, activeParts, parts, layout.staffBoxes]);
+    cursorRectRef.current = rectangle;
+    return () => { rectangle?.remove(); if (cursorRectRef.current === rectangle) cursorRectRef.current = null; };
+  }, [cursorShown, steps, step, activeParts, parts, layout.staffBoxes]);
+  useLayoutEffect(() => {
+    cursorRectRef.current?.classList?.toggle('is-wrong', wrong);
+  }, [wrong, step, cursorShown]);
 
   // Which system is the cursor on? The cursor box spans the whole grand staff, so
   // its vertical midpoint lands inside one system's band. Same rule pushInk uses —
@@ -3013,7 +3013,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           <img className="piano-score-splash__img" src={scoreMeta.splashImage} alt="" decoding="async" />
         </div>
       )}
-      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-cursor-step={guidedRun ? step : undefined} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
+      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-cursor-step={scoreOverlays ? step : undefined} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
         {/* A failed renderer hides its engraving host. Recover into a fresh, measurable host. */}
         <MusicXmlRenderer
           key={fitForScore?.failed ? 'recovery' : 'score'}
@@ -3054,18 +3054,6 @@ export default function ScorePlayer({ score: scoreMeta }) {
               lineSpacing={layout.staffBoxes?.[0]?.lineSpacing}
               staffBoxes={layout.staffBoxes}
               onInk={setFingerInk}
-            />
-          )}
-          {scoreOverlays && !guidedRun && !roadmapLearn && current && layoutFresh && (
-            <div
-              ref={cursorRef}
-              className={`piano-score-cursor${wrong ? ' is-wrong' : ''}${jump ? ' is-jump' : ''}`}
-              style={{
-                transform: `translate3d(${current.x - 9 * scale}px, ${current.top}px, 0)`,
-                width: Math.round(18 * scale),
-                height: Math.max(40 * scale, current.bottom - current.top),
-                '--cursor-color': cursorColor,
-              }}
             />
           )}
           {/* Learn only (wave-3 D) — Listen/Polish/Perform have no user-input ink.

@@ -1064,3 +1064,10 @@
   fill: rgba(255, 200, 60, 0.1);
   stroke: rgba(200, 150, 0, 0.2);
 }
+
+// A wrong key in Sheet Music Learn: the cursor flashes red for a moment (it used to
+// be the grey band's red shake; the meaning is kept, the band is not).
+.piano-score-passage__cursor.is-wrong {
+  fill: rgba(255, 82, 82, 0.3);
+  stroke: #ff5252;
+}
