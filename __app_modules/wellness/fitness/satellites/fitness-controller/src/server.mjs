@@ -22,7 +22,7 @@ import { handleBtScanRequest, stopScanWindow } from "./btScan.mjs";
 import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHealth.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
-import { startBleStatusBroadcast } from "./bleStatusBroadcast.mjs";
+import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
 
@@ -213,14 +213,13 @@ const broadcastFitnessData = createFitnessDataBroadcaster({
   logEvent: logToStore,
 });
 
-// The BLE device status frame (bleStatusBroadcast.mjs) goes out as fitness
-// traffic with this boot's id, but it is a report about the sensors, not a
-// sample: it stays out of broadcastFitnessData so it never advances
-// sourceSeq or the data-path health the kiosk uses to judge a stalled feed.
-function sendBleStatus(frame) {
-  if (!websocketClient || websocketClient.readyState !== WebSocket.OPEN) return;
-  websocketClient.send(JSON.stringify({ ...frame, bootId: dataPathHealth.snapshot().bootId }));
-}
+// The BLE device status frame carries source 'fitness' so the app relays it,
+// but stays out of broadcastFitnessData (see createBleStatusSender).
+const sendBleStatus = createBleStatusSender({
+  getSocket: () => websocketClient,
+  openState: WebSocket.OPEN,
+  bootId: dataPathHealth.snapshot().bootId,
+});
 
 // Ship a structured event to the app's log store via the backend's log
 // ingestion (topic 'logging', no `source`, so it is not relayed as sensor
@@ -787,7 +786,9 @@ async function startServer() {
   // Connect to DaysideStation WebSocket
   websocketSupervisor.start();
   dataPathTimer = setInterval(() => {
-    // Diagnostic traffic never enters broadcastFitnessData or carries source:fitness.
+    // Diagnostic traffic never enters broadcastFitnessData. Transport health
+    // carries no source:fitness; the BLE status frame does, on purpose, and is
+    // sent by sendBleStatus outside broadcastFitnessData.
     const snapshot = dataPathHealth.snapshot(websocketSupervisor.getStatus().phase);
     sendBus('fitness.transport.health', { ...snapshot, ...serviceIdentity, timestamp: new Date().toISOString() });
   }, 5_000);

@@ -18,3 +18,17 @@ export function startBleStatusBroadcast({ send, ble, configPending, intervalMs =
   timer?.unref?.();
   return () => timers.clearInterval(timer);
 }
+
+/**
+ * Writes a status frame to the bridge's socket with this boot's id. The frame
+ * is a report about the sensors, not a sample, so it stays out of
+ * broadcastFitnessData: it never advances sourceSeq or the data-path health
+ * the kiosk uses to judge a stalled sensor feed. Dropped while the socket is down.
+ */
+export function createBleStatusSender({ getSocket, openState, bootId }) {
+  return function sendBleStatus(frame) {
+    const socket = getSocket();
+    if (!socket || socket.readyState !== openState) return;
+    socket.send(JSON.stringify({ ...frame, bootId }));
+  };
+}

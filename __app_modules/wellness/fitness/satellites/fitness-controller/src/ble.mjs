@@ -80,8 +80,10 @@ const MONITOR_STALL_MS = 45_000;
 const MONITOR_RESPAWN_DELAY_MS = 2_000;
 const MONITOR_WATCHDOG_INTERVAL_MS = 5_000;
 // A running monitor silent this long is reported as stuck (the watchdog kills
-// it later, at stallMs).
-const MONITOR_STUCK_MS = 20_000;
+// it later, at stallMs). It must outlast the monitor's longest expected
+// silence: after "connecting" the script waits up to its 30 s connect timeout
+// (CONNECT_TIMEOUT_S) printing nothing, and that is a slow connect, not a hang.
+const MONITOR_STUCK_MS = 35_000;
 // Monitor status lines that mean the link to the device is up.
 const LINK_UP = new Set(['connected', 'listening']);
 
@@ -322,7 +324,19 @@ export class BLEManager {
       this.logEvent?.('warn', 'fitness.ble.monitor_restarted', { deviceId: deviceKey, address: deviceConfig.address, code, restarts: state.restarts });
       setTimeout(() => {
         if (this.monitorState.get(deviceConfig.address) !== state || state.deliberate) return;
-        this.startMonitoring(deviceKey).catch((err) => console.error(`❌ BLE monitor restart for ${deviceConfig.name} failed:`, err?.message));
+        // A failed restart leaves nothing watching the device: drop its state
+        // so it reads not-watched instead of restarting forever.
+        const giveUp = () => {
+          if (this.monitorState.get(deviceConfig.address) !== state) return;
+          this.monitorState.delete(deviceConfig.address);
+          this._stopWatchdogIfIdle();
+        };
+        this.startMonitoring(deviceKey).then((started) => {
+          if (!started) giveUp();
+        }).catch((err) => {
+          console.error(`❌ BLE monitor restart for ${deviceConfig.name} failed:`, err?.message);
+          giveUp();
+        });
       }, this.respawnDelayMs);
     });
 
@@ -345,7 +359,7 @@ export class BLEManager {
       const state = this.monitorState.get(d.address);
       const running = !!state && this.activeMonitors.get(d.address) === state.process;
       let status = 'not-watched';
-      if (state && !running) status = 'restarting';
+      if (state && (!running || state.killedAt != null)) status = 'restarting';
       else if (running && now - state.lastLineAt >= MONITOR_STUCK_MS) status = 'stuck';
       else if (running) status = state.link === 'connected' ? 'connected' : 'scanning';
       return { equipmentId, type: d.type, state: status, restarts: state?.restarts ?? 0, silentMs: running ? now - state.lastLineAt : null };
@@ -363,6 +377,7 @@ export class BLEManager {
       const silentMs = now - state.lastLineAt;
       if (silentMs < this.stallMs) continue;
       state.lastLineAt = now; // one kill per stall
+      state.killedAt = now; // reads as restarting until its exit arrives
       console.log(`⚠️  BLE monitor for ${state.key} silent for ${Math.round(silentMs / 1000)}s - killing it and starting a fresh one`);
       this.logEvent?.('warn', 'fitness.ble.monitor_stalled', { deviceId: state.key, address, silentMs });
       try { state.process.kill('SIGKILL'); } catch { /* already gone */ }
