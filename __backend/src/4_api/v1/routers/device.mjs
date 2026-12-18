@@ -1102,7 +1102,7 @@ export function phoneProgress({ registry, householdId, runAuthorized, record }) 
 }
 
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
-export function stationRouter(registry) {
+export function stationRouter(registry, stationOrigin = null) {
   const router = express.Router();
   for (const [path, method] of [
     ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
@@ -1114,6 +1114,17 @@ export function stationRouter(registry) {
       return res.json(result);
     })));
   }
+  router.post('/browser-session', checkedHandler('station/browser-session', asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!stationOrigin || req.get('Origin') !== stationOrigin) return res.sendStatus(403);
+    const result = await registry.stationSession({ ...req.body, householdId: req.householdId });
+    const maxAge = Math.min(300_000, Math.floor(result?.expiresAt - Date.now()));
+    if (!result || !Number.isFinite(maxAge) || maxAge <= 0) return res.sendStatus(401);
+    res.cookie('__Host-dayside_station', result.credential, {
+      httpOnly: true, secure: true, sameSite: 'strict', path: '/', maxAge,
+    });
+    return res.sendStatus(204);
+  })));
   return router;
 }
 

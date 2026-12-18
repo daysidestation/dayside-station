@@ -849,7 +849,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
-    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads));
+    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads, authConfig?.station_origin));
     app.use('/api/v1', workloadResolver(workloads, workloadScope), installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     }));
