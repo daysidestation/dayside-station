@@ -6,7 +6,7 @@ const ambientTargets = new Set(['system', 'household']);
 const ageClasses = new Set(['adult', 'teen', 'child', 'unknown']);
 const guestKinds = new Set(['named', 'unnamed']);
 const valueKeys = ['profileId', 'floorProfileId', 'requiredEntitlement'];
-const bindingKeys = new Set(['id', 'action', 'target', 'resource', 'overridable', ...valueKeys]);
+const bindingKeys = new Set(['id', 'action', 'target', 'resource', 'overridable', 'period', ...valueKeys]);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const only = (value, keys) => object(value) && Object.keys(value).every(key => keys.includes(key));
 const profileSetKey = profiles => JSON.stringify([...new Set(profiles)].sort());
@@ -81,6 +81,11 @@ function validateBinding(row, field, householdId, catalog, seen) {
       || (catalog && !catalog.override?.(row.action, row.overridable, row.requiredEntitlement)))) {
     errors.push(fieldError(field + '.overridable'));
   }
+  if (Object.hasOwn(row, 'period') && (keys[0] !== 'requiredEntitlement'
+      || !only(row.period, ['kind', 'id']) || !['instant', 'interval', 'occurrence', 'local_day', 'local_week'].includes(row.period.kind)
+      || typeof row.period.id !== 'string' || !row.period.id.length || row.period.id.length > 128)) {
+    errors.push(fieldError(field + '.period'));
+  }
   return errors;
 }
 
@@ -146,8 +151,8 @@ function selectDefault(rules) {
   return profiles;
 }
 
-function denial(reason, policy, installationPolicy) {
-  return Object.freeze({ effect: 'deny', reason, revision: policy.revision, installationRevision: installationPolicy?.revision ?? 0 });
+function denial(reason, policy, installationPolicy, matched = []) {
+  return Object.freeze({ effect: 'deny', reason, matchedBindingIds: Object.freeze([...matched].sort()), revision: policy.revision, installationRevision: installationPolicy?.revision ?? 0 });
 }
 
 function approvedOverrides(rows) {
@@ -174,13 +179,14 @@ export function resolveBindings({ ctx, action, resource = null, audience, policy
   for (const participant of audience.length ? audience : [{}]) {
     const bindings = applicable.filter(row => matchesTarget(row.target, ctx, participant));
     const defaults = selectDefault(bindings);
-    if (defaults.size > 1) return denial('ambiguous_binding', policy, installationPolicy);
+    if (defaults.size > 1) return denial('ambiguous_binding', policy, installationPolicy, bindings.map(row => row.id));
     for (const profile of defaults) requiredProfiles.add(profile);
     for (const row of bindings) {
       matched.add(row.id);
       if (row.floorProfileId) requiredProfiles.add(row.floorProfileId);
       if (row.requiredEntitlement) requirements.push(Object.freeze({
         bindingId: row.id, requiredEntitlement: row.requiredEntitlement, overridable: row.overridable ?? null,
+        period: row.period ?? null,
         targetKind: row.target.kind, personId: participant.personId ?? null, guestKind: participant.guestKind ?? null,
       }));
     }
@@ -190,7 +196,7 @@ export function resolveBindings({ ctx, action, resource = null, audience, policy
   if (requiredProfiles.size > 1) {
     const requiredKey = profileSetKey(requiredProfiles);
     const group = policy.groupProfiles.find(entry => profileSetKey(entry.profiles) === requiredKey);
-    if (!group) return denial('audience_profile_conflict', policy, installationPolicy);
+    if (!group) return denial('audience_profile_conflict', policy, installationPolicy, matched);
     profileId = group.use;
   }
   return Object.freeze({

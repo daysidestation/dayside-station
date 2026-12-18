@@ -1,3 +1,4 @@
+import { householdBindingReferences } from './policyAdministration.mjs';
 import { createTelegramRecipients } from '#adapters/messaging/TelegramIdentityAdapter.mjs';
 import { browserAccess } from './browserSurfaceInventory.mjs';
 import { createSupport } from './support.mjs';
@@ -23,6 +24,7 @@ export function createScopedAuthRuntime({
   const enabled = new Set(enabledHouseholds);
   const foundation = createAccessFoundation({
     configService, dataService, clock, logger,
+    bindingCatalogFor: id => id === null ? {} : householdBindingReferences(configService, id, clock()),
     selectPolicy: browserCutover?.selectPolicy,
     installationAuthority: {
       rolesFor(accountId) {

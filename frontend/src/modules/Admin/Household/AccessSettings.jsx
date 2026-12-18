@@ -5,6 +5,7 @@ import { DaysideAPI } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 
 import { EnrollmentPanel } from './EnrollmentPanel.jsx';
+import { BindingEditor } from './BindingEditor.jsx';
 
 const path = 'api/v1/admin/access';
 const explain = row => row.sources.length ? row.effect + ' via ' + row.sources.join(', ') : 'No matching grant';
@@ -106,6 +107,11 @@ export default function AccessSettings() {
     </Stack>}
     <EnrollmentPanel key={data.householdId} rows={data.enrollments ?? []} reload={reload}
       submit={(operation, body) => DaysideAPI(path + '/workloads/' + operation, body, 'POST')} />
+    <BindingEditor key={data.householdId + ':' + data.revision + ':' + data.membershipRevision}
+      bindings={data.bindings ?? []} groupProfiles={data.groupProfiles ?? []} catalog={data.bindingCatalog}
+      revision={data.revision} reload={reload}
+      request={body => DaysideAPI(path + '/preview', body, 'POST')}
+      publish={body => DaysideAPI(path + '/activate', body, 'POST')} />
     <Text>Policy revision {data.revision}. Inherit removes the personal exception created here.</Text>
     <Text>Conditional access requires live checks such as sign-in, resource ownership and approvals.
       Unavailable means this member cannot sign in to use the operation.</Text>

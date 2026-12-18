@@ -163,6 +163,16 @@ export class AccessService {
     requireAllowed(this.#decide({ ...ctx, now, membership, installationRoles }, action, resource, policy));
   }
 
+  // A draft may be discarded. Check authority and freshness without emitting
+  // an effect receipt or consuming a one-use proof. Publication uses runAuthorized.
+  async previewPolicyChange(ctx) {
+    const resource = { type: 'policy', id: ctx.householdId, householdId: ctx.householdId };
+    const result = await this.#evaluate(ctx, 'grants.change', resource);
+    requireAllowed(result.decision);
+    this.#assertFresh(result);
+    return result.decision;
+  }
+
   async authorize(ctx, action, resource) {
     const evaluated = await this.#evaluate(ctx, action, resource);
     this.#audit(ctx, action, evaluated);

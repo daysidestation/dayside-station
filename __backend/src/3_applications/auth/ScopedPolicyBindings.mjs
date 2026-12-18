@@ -50,6 +50,29 @@ export class ScopedPolicyBindings {
     return resolution;
   }
 
+  // Compare only validated candidates. Reuse one installation snapshot for all
+  // rows and keep unpublished results out of the live decision cache.
+  impact({ policy, candidate, members, scopes, includeGroup }) {
+    const { householdId } = policy;
+    const installationPolicy = this.policies.read(null);
+    const decisions = [];
+    for (const { action, resource: selector, target } of scopes) {
+      const resource = selector ? { ...selector, householdId } : null;
+      const ctx = { householdId, roomId: target?.kind === 'room' ? target.id : null,
+        deviceId: target?.kind === 'device' ? target.id : null };
+      const compare = (personId, audience) => {
+        const params = { ctx, action, resource, audience, installationPolicy };
+        decisions.push({ personId, action, resource,
+          before: resolveBindings({ ...params, policy }),
+          after: resolveBindings({ ...params, policy: { ...policy, ...candidate, revision: policy.revision + 1 } }),
+        });
+      };
+      for (const member of members) compare(member.personId, [member]);
+      if (includeGroup && members.length > 1) compare(null, members);
+    }
+    return decisions;
+  }
+
   isCurrent(householdId, resolution) {
     return resolution.revision === this.policies.read(householdId).revision
       && resolution.installationRevision === this.policies.read(null).revision

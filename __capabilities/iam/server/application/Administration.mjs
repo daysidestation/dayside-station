@@ -4,8 +4,19 @@ import { resolveGrants } from '../domain/resolveGrants.mjs';
 const denied = { status: 403 };
 const stale = { status: 409 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, enrollments = () => [], credentialReady = () => false, hasEligibleSuccessor, transferOwnership, clock = Date.now }) {
+export function previewBindings({ candidate, roster, bindings, period = null, currentPeriod = null }) {
+  const valid = value => value === null || (value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === 2 && typeof value.kind === 'string' && typeof value.id === 'string');
+  if (!valid(period) || !valid(currentPeriod) || period?.kind !== currentPeriod?.kind || period?.id !== currentPeriod?.id) {
+    return { ok: false, reason: 'period_changed' };
+  }
+  const errors = bindings.validateCandidate(candidate, roster);
+  return errors?.length ? { ok: false, reason: 'invalid_candidate', errors } : { ok: true };
+}
+
+export function createAdministration({ hash, policies, directory, accessService, bindings, catalog, current, audit, actions, services, history, enrollments = () => [], credentialReady = () => false, hasEligibleSuccessor, transferOwnership, clock = Date.now }) {
   const pending = new Map();
+  const pendingBindings = new Map();
 
   async function authorized(identity, action, effect) {
     if (!identity?.householdId || identity.actor?.kind !== 'account'
@@ -50,6 +61,20 @@ export function createAdministration({ hash, policies, directory, accessService,
     }
   }
 
+  const groupId = group => 'group.' + hash([...group.profiles].sort());
+
+  function choices(householdId, members, roster) {
+    const refs = bindings?.catalogFor?.(householdId, roster);
+    if (!refs || !catalog) return null;
+    return {
+      people: members.map(m => m.personId),
+      roles: [...new Set(members.flatMap(m => m.roles))].sort(),
+      actions: catalog.inventory().actions.filter(row => row.scope !== 'system' && !row.authority).map(row => row.id).sort(),
+      profiles: refs.profiles ?? [], entitlements: refs.entitlements ?? [],
+      gatesRevision: refs.gatesRevision, gatesDigest: refs.gatesDigest,
+    };
+  }
+
   function inspect(identity) {
     return authorized(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated }) => {
       let roster;
@@ -57,6 +82,8 @@ export function createAdministration({ hash, policies, directory, accessService,
       const membershipRoster = directory.snapshot(householdId);
       return {
         householdId, enrollments: roster, revision: policy.revision, services: delegated, history: history(householdId),
+        bindings: policy.bindings ?? [], groupProfiles: (policy.groupProfiles ?? []).map(group => ({ ...group, id: groupId(group) })),
+        bindingCatalog: choices(householdId, members, membershipRoster),
         membershipRevision: membershipRoster.revision,
         canAssignMembership: identity.membership.roles.includes('owner'),
         memberships: membershipRoster.members.filter(member => member.active).map(member => ({
@@ -72,6 +99,133 @@ export function createAdministration({ hash, policies, directory, accessService,
         }))),
       };
     });
+  }
+
+  function assignmentDraft(identity, operation, revision) {
+    const { householdId } = identity;
+    const policy = policies.readForDecision(householdId);
+    if (revision !== policy.revision) return stale;
+    const roster = directory.snapshot(householdId);
+    const members = roster.members.filter(m => m.active && m.householdId === householdId
+      && directory.member(householdId, m.personId)?.personId === m.personId);
+    const options = choices(householdId, members, roster);
+    if (!options || !operation || Object.keys(operation).some(k => !['kind', 'bindingId', 'binding', 'group'].includes(k))) return denied;
+    const { kind, bindingId, binding, group } = operation;
+    const candidate = { householdId, bindings: [...policy.bindings], groupProfiles: [...policy.groupProfiles] };
+    let before = null;
+    let after = null;
+    let scopes;
+    let currentPeriod = null;
+    if (group !== undefined) {
+      if (kind !== 'add' || binding || bindingId !== undefined || !Array.isArray(group?.profiles)
+          || ![...group.profiles, group.use].every(id => options.profiles.includes(id))) return denied;
+      candidate.groupProfiles.push(group);
+      after = group;
+      const actions = new Map();
+      for (const { action, resource, target } of policy.bindings) {
+        const ambient = ['room', 'device'].includes(target.kind) ? target : undefined;
+        actions.set(JSON.stringify([action, resource, ambient]), { action, resource, target: ambient });
+      }
+      scopes = [...actions.values()];
+    } else {
+      if (!bindingId || !['add', 'replace', 'remove'].includes(kind)) return denied;
+      const index = candidate.bindings.findIndex(row => row.id === bindingId);
+      if ((kind === 'add') !== (index < 0)) return denied;
+      before = candidate.bindings[index] ?? null;
+      if (kind === 'remove') {
+        if (binding !== undefined) return denied;
+        candidate.bindings.splice(index, 1);
+      } else {
+        if (binding?.id !== bindingId || !options.actions.includes(binding.action)) return denied;
+        const { target, profileId, floorProfileId, requiredEntitlement, period } = binding;
+        if (target?.kind === 'role' ? !options.roles.includes(target.id)
+          : target?.kind !== 'person' || !options.people.includes(target.id)) return denied;
+        if (binding.overridable !== undefined || (kind === 'add' && binding.resource !== undefined)) return denied;
+        if (before && (before.action !== binding.action || before.target.kind !== target.kind || before.target.id !== target.id
+            || JSON.stringify(before.resource) !== JSON.stringify(binding.resource))) return denied;
+        if (requiredEntitlement) {
+          if (!period) return denied;
+          const definition = options.entitlements.find(row => row.capabilityId === requiredEntitlement);
+          if (!definition) return denied;
+          currentPeriod = definition.periods.find(row => row.kind === period.kind && row.id === period.id) ?? null;
+        } else if (!options.profiles.includes(profileId ?? floorProfileId)) return denied;
+        if (kind === 'add') candidate.bindings.push(binding);
+        else candidate.bindings[index] = binding;
+        after = binding;
+      }
+      scopes = [after ?? before];
+    }
+    const validation = previewBindings({ candidate, roster, bindings, period: binding?.period ?? null, currentPeriod });
+    if (!validation.ok) return validation.reason === 'period_changed' ? stale : { ...denied, errors: validation.errors };
+    const decisions = bindings.impact({ policy, candidate, members, scopes, includeGroup: !!group });
+    const diff = { kind, bindingId: bindingId ?? groupId(group), before, after };
+    const digest = hash([identity.actor.id, identity.session.id, householdId, revision, policy.installationRevision,
+      roster.revision, members.map(m => [m.personId, m.revision]), options.gatesRevision, options.gatesDigest,
+      candidate, diff, decisions]);
+    return { digest, revision, diff, decisions, candidate: { ...candidate, grants: policy.grants } };
+  }
+
+  function validEditor(identity) {
+    return !!identity?.householdId && identity.actor?.kind === 'account' && !!identity.session?.id
+      && identity.membership?.householdId === identity.householdId && identity.membership.active
+      && identity.membership.accountId === identity.actor.id && identity.membership.ageClass === 'adult'
+      && identity.membership.roles.some(role => ['admin', 'owner'].includes(role))
+      && requireRecentProof(identity.session, 'grants.change', clock()) === 'allow' && current(identity);
+  }
+
+  async function previewAssignment(identity, operation, revision) {
+    try {
+      if (!validEditor(identity)) return denied;
+      const decision = await accessService.previewPolicyChange({ ...identity, surface: 'browser' });
+      if (!validEditor(identity) || decision.effect !== 'allow') return denied;
+      if (decision.policyRevision !== revision) return stale;
+      const draft = assignmentDraft(identity, operation, revision);
+      if (draft.status) return draft;
+      const { digest, diff, decisions } = draft;
+      if (pendingBindings.size >= 256) pendingBindings.delete(pendingBindings.keys().next().value);
+      pendingBindings.set(digest, { householdId: identity.householdId, actor: identity.actor.id, session: identity.session.id,
+        revision, operation: structuredClone(operation) });
+      return { digest, revision, diff, decisions };
+    } catch (error) {
+      return assignmentError(error);
+    }
+  }
+
+  function assignmentError(error) {
+    if (error.code === 'stale_revision') return stale;
+    if (error.accessDecision?.effect === 'deny' || error.accessDecision?.effect === 'challenge') return denied;
+    return { status: 503 };
+  }
+
+  async function activateAssignment(identity, digest, revision) {
+    const staged = pendingBindings.get(digest);
+    if (!staged || staged.revision !== revision || staged.householdId !== identity?.householdId
+        || staged.actor !== identity.actor?.id || staged.session !== identity.session?.id) return stale;
+    const { householdId, actor, operation } = staged;
+    try {
+      if (!validEditor(identity)) return denied;
+      return await accessService.runAuthorized({
+        ctx: { ...identity, surface: 'browser' }, action: 'grants.change',
+        resource: { type: 'policy', id: householdId, householdId },
+        revalidate() {
+          if (!validEditor(identity)) return false;
+          // Reject changed impact before spending an approval.
+          if (assignmentDraft(identity, operation, revision).digest !== digest) throw Object.assign(Error(), { code: 'stale_revision' });
+          return true;
+        },
+      }, () => {
+        // Revalidation may have yielded. Compare again in the synchronous write turn.
+        const draft = assignmentDraft(identity, operation, revision);
+        if (draft.digest !== digest || !validEditor(identity)) return stale;
+        if (!audit({ householdId, realActor: actor, effectiveActor: actor, action: 'grants.change',
+          effect: 'allow', reason: 'granted', policyRevision: revision })) return denied;
+        const updated = policies.activate(householdId, revision, draft.candidate);
+        pendingBindings.delete(digest);
+        return { revision: updated.revision };
+      });
+    } catch (error) {
+      return assignmentError(error);
+    }
   }
 
   function change(identity, candidate, revision, expectedDigest) {
@@ -162,6 +316,8 @@ export function createAdministration({ hash, policies, directory, accessService,
   return {
     inspect,
     assignMembership,
+    previewAssignment,
+    activateAssignment,
     preview: (identity, candidate, revision) => change(identity, candidate, revision),
     activate: (identity, digest, revision) => pending.has(digest)
       ? change(identity, pending.get(digest), revision, digest) : stale,

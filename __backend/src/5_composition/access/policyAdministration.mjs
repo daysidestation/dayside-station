@@ -1,6 +1,41 @@
+import { fileExists, readDirectory, readTextFromPath } from '#system/utils/FileIO.mjs';
 import { createAdministration } from '../../../../__capabilities/iam/server/public.mjs';
 import { hasEligibleSuccessor } from '#apps/auth/MembershipDirectory.mjs';
 import { transferHouseholdOwnership } from '#domains/access/services/OwnerSuccession.mjs';
+
+// Only the activated State Gates graph is authoritative. An edited configuration
+// file may have failed validation or may still be awaiting activation.
+export function householdBindingReferences(configService, householdId, now) {
+  const path = name => configService.getHouseholdPath(name, householdId);
+  const dir = path('content-filter/profiles');
+  const profiles = fileExists(dir) ? readDirectory(dir, { withFileTypes: true })
+    .filter(entry => entry.isFile() && /^[a-z0-9_-]+\.yml$/.test(entry.name))
+    .map(entry => entry.name.slice(0, -4)).sort() : [];
+  const stateFile = path('state-gates/current.json');
+  const state = fileExists(stateFile) ? JSON.parse(readTextFromPath(stateFile)) : null;
+  const snapshot = state?.schema === 'dayside.state-gates-state/v2' ? state.projection : null;
+  const active = snapshot?.activePolicyCandidate;
+  const entitlements = [];
+  for (const [id, definition] of Object.entries(active?.entitlements ?? {})) {
+    const gate = active.gates?.[definition.gateId];
+    if (!gate || id !== definition.capabilityId || !['fail_open', 'fail_closed'].includes(definition.failurePosture)) continue;
+    const periods = [];
+    for (const { capabilityId, period } of snapshot.decisions ?? []) {
+      if (id !== capabilityId || !period || !gate.periodKinds?.includes(period.kind)
+          || !Number.isFinite(period.startsAt) || period.startsAt > now
+          || (period.endsAt != null && (!Number.isFinite(period.endsAt) || period.endsAt <= now))) continue;
+      if (!periods.some(row => row.kind === period.kind && row.id === period.id)) {
+        periods.push({ kind: period.kind, id: period.id });
+      }
+    }
+    entitlements.push({ capabilityId: id, failurePosture: definition.failurePosture, periods });
+  }
+  return {
+    profiles, entitlements, gatesRevision: active?.policyRevision ?? null, gatesDigest: active?.digest ?? null,
+    profile: id => profiles.includes(id),
+    entitlement: id => entitlements.some(row => row.capabilityId === id),
+  };
+}
 
 function householdActions(catalog, browserCutover, householdId, services) {
   const finance = browserCutover.surface('finance-household');
@@ -78,6 +113,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     },
     audit(event) {
       const receipt = runtime.audit(event);
+      if (!receipt) return false;
       const entry = { receipt, at: Date.now(), revision: event.policyRevision, actor: event.realActor };
       const entries = [entry, ...history(event.householdId)].slice(0, 50);
       return dataService.household.writeAtomic('auth/policy-audit', { entries }, event.householdId);

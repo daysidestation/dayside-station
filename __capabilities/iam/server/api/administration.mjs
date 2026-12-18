@@ -5,8 +5,17 @@ export function mountAdministration(router, api) {
   }
   function handle(method) {
     return async (req, res) => {
-      const { revision, candidate, digest } = req.body ?? {};
+      const { revision, candidate, digest, expectedRevision, operation } = req.body ?? {};
       if (req.authIdentity?.householdId !== req.householdId) return res.sendStatus(403);
+      if (method !== 'inspect' && (operation !== undefined || expectedRevision !== undefined)) {
+        if (!Number.isSafeInteger(expectedRevision) || revision !== undefined || candidate !== undefined
+            || (method === 'preview' ? !operation || digest !== undefined : operation !== undefined || !digest)) {
+          return res.sendStatus(400);
+        }
+        return send(res, method === 'preview'
+          ? await api.previewAssignment(req.authIdentity, operation, expectedRevision)
+          : await api.activateAssignment(req.authIdentity, digest, expectedRevision));
+      }
       const result = await api[method](req.authIdentity, method === 'preview' ? candidate : digest, revision);
       send(res, result);
     };

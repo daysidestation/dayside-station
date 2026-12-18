@@ -71,6 +71,16 @@ describe('ScopedPolicyBindings', () => {
     expect(bindings.resolve(request).reason).toBe('audience_unavailable');
   });
 
+  it('resolves staged candidates against the canonical participant and current policy revision', () => {
+    const { bindings } = application();
+    const { members } = bindings.memberships.snapshot('a');
+    const policy = bindings.policies.read('a');
+    const candidate = { ...policy, bindings: policy.bindings.map(row => row.id === 'sam-viewer' ? { ...row, profileId: 'adult' } : row) };
+    const [sam] = bindings.impact({ policy, candidate, members, scopes: [{ action: 'media.play' }] });
+    expect(sam).toMatchObject({ personId: 'sam', before: { profileId: 'sam-custom', revision: 7 }, after: { profileId: 'adult', revision: 8 } });
+    expect(bindings.resolve({ ctx: { householdId: 'a', participants: [user('sam')] }, action: 'media.play' }).profileId).toBe('sam-custom');
+  });
+
   it('rejects ambiguous and stale activations and checks proposed roster overlaps before accepting a change', () => {
     const { bindings, options, rosters, policies } = application();
     const root = mkdtempSync(join(tmpdir(), 'dayside-bindings-'));
