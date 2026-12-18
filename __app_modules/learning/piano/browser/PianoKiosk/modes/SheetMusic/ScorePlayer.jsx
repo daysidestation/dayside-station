@@ -47,7 +47,7 @@ import { railModel, letterOf } from './passageRail.js';
 import usePieceGemOffer from './usePieceGemOffer.js';
 import LearnLaunchpad from './LearnLaunchpad.jsx';
 import { buildRungLaunch, creditEligibleRung, learnLaunchpadProjection } from './learnLaunch.js';
-import ScorePassage, { paintPassageCursor, troubleBadge } from '../Exercises/ScorePassage.jsx';
+import ScorePassage, { paintPassageCursor } from '../Exercises/ScorePassage.jsx';
 import { learnUserLayer, resolveLearnPlan } from './resolveLearnPlan.js';
 import { buildEngravedMeasureRects, measureAtPosition, passageNumberPlacements, passageNumberHeadroom, PASSAGE_NUMBER_HALO } from './focusRangeGeometry.js';
 import { completeBarSelection, moveBarEdge, validBarRange } from './learnBarSelection.js';
@@ -1388,9 +1388,9 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // Guided Polish's run, marked like Learn's final Silver take (owner, 2026-12-18): each
   // note, not each bar. A note is red (Silver's trouble red) once a wrong key lands while
   // it is owed, before the right one; it is green once played with none. The cursor
-  // still waits for the right key. At the end the marks stay on the score with Silver's
-  // circled counts over the red notes, and no card or score; the next key starts a new
-  // run and clears them. Practice only: nothing is saved toward coins or mastery.
+  // still waits for the right key. At the end the marks stay on the score, red and green
+  // only (no circled counts, no card, no score); the next key starts a new run and
+  // clears them. Practice only: nothing is saved toward coins or mastery.
   const [guidedWrongs, setGuidedWrongs] = useState(NO_GUIDED_WRONGS); // step index → wrong keys this run
   const [guidedEnded, setGuidedEnded] = useState(false); // the last run finished; its marks are up
   const guidedWrongsRef = useRef(guidedWrongs); guidedWrongsRef.current = guidedWrongs;
@@ -1446,11 +1446,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
   }, [polishGuidedReady, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The marks themselves: Learn's own verdict classes on the engraved notes
-  // (piano-note-verdict-hit green, piano-note-wrong[data-trouble] red), and at the
-  // end Silver's circled count over each red note (troubleBadge).
+  // (piano-note-verdict-hit green, piano-note-wrong[data-trouble] red). Red and green
+  // only (owner, 2026-12-18): no circled wrong-key count over a red note, unlike Learn.
   useLayoutEffect(() => {
     if (!polishGuided || !layoutFresh) return undefined;
-    const classed = []; const badges = [];
+    const classed = [];
     const upTo = guidedEnded ? steps.length - 1 : step;
     // A held (tied) head wears the mark of the note that struck it, as in Learn.
     const heldByStep = new Map();
@@ -1466,16 +1466,14 @@ export default function ScorePlayer({ score: scoreMeta }) {
       const count = guidedWrongs[i] ?? 0;
       if (count) {
         for (const n of notes) { n.el.classList.add(VERDICT_WRONG); n.el.setAttribute('data-trouble', String(count)); classed.push([n.el, VERDICT_WRONG]); }
-        if (guidedEnded) { const badge = troubleBadge((steps[i]?.notes || []).filter((n) => n.el && activeParts[n.staff]).map((n) => n.el), count, layout.staffBoxes || [], { zoom: layout.scale ?? scale }); if (badge) badges.push(badge); }
       } else if (i < upTo || guidedEnded) {
         for (const n of notes) { n.el.classList.add(VERDICT_HIT); classed.push([n.el, VERDICT_HIT]); }
       }
     }
     return () => {
       for (const [el, name] of classed) { el.classList.remove(name); el.removeAttribute('data-trouble'); }
-      for (const badge of badges) badge.remove();
     };
-  }, [polishGuided, layoutFresh, steps, step, guidedEnded, guidedWrongs, activeParts, layout.staffBoxes, layout.ties, layout.scale, scale]);
+  }, [polishGuided, layoutFresh, steps, step, guidedEnded, guidedWrongs, activeParts, layout.ties]);
 
   useLearnAssessmentProjection({
     // Every Learn configuration is driven by player input. A null range is the

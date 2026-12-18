@@ -84,6 +84,7 @@ const h = vi.hoisted(() => ({
   learnLabProps: null,
   locationSearch: '',
   cursorPaints: [],
+  troubleBadges: [], // every troubleBadge call (Learn's circled count)
 }));
 
 // Derive per-onset full-staff steps from the melody events: the first pitch of
@@ -166,7 +167,7 @@ vi.mock('../Exercises/ScorePassage.jsx', () => ({
   default: ({ onExpectation }) => <button data-testid="passage-preview" onClick={() => onExpectation?.({ events: [{ notes: [60] }] })}>Music ready</button>,
   // Learn's yellow cursor, as guided Perform paints it: which notes it was drawn around (jsdom has no SVG geometry).
   // Silver's circled count over a red note needs the engraved SVG (none in jsdom).
-  troubleBadge: () => null,
+  troubleBadge: (...args) => { h.troubleBadges.push(args); return null; },
   // Learn's yellow cursor: a stand-in element, so a test can see it and its wrong state.
   paintPassageCursor: (notes) => {
     h.cursorPaints.push(notes.map((note) => note.midi).sort((a, b) => a - b));
@@ -339,6 +340,7 @@ beforeEach(() => {
   h.config = { keyboard: { startNote: 21, endNote: 108 }, sheetmusic: { learn: { roadmap: false } } };
   h.learnLabProps = null;
   h.cursorPaints = [];
+  h.troubleBadges = [];
   h.coachState = null;
   h.locationSearch = '';
 });
@@ -5091,6 +5093,23 @@ describe('ScorePlayer — guided Polish', () => {
     expect(unmarked(els[1])).toBe(true);
     expect(unmarked(els[3])).toBe(true);
     spy.mockRestore();
+  });
+
+  // Red and green only (owner, 2026-12-18): guided Polish draws no circled wrong-key
+  // count over a red note at the end (Learn's own drill and Silver keep theirs).
+  it('ends with red and green notes only: no circled wrong-key counts', async () => {
+    const els = withEls();
+    guided();
+    renderPlayer();
+    pickMode('Polish');
+    await act(async () => {});
+    play(64); play(52); play(40);
+    play(70); play(70); play(62);
+    play(60); play(62);
+    await act(async () => {});
+    expect(red(els[1])).toBe(true);
+    expect(green(els[3])).toBe(true);
+    expect(h.troubleBadges).toHaveLength(0);
   });
 
   it('non-guided Polish is unchanged: timed, with tempo and metronome', async () => {
