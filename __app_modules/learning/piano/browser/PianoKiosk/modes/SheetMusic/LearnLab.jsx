@@ -494,8 +494,6 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
               {onListen && <button type="button" className="piano-learn-lab__action" aria-label="Listen" onClick={() => listen()}><Icon name="listen" /></button>}
             </> : null}
         </div>}
-        {/* The way out of a rut (a known unit, one hand): its own compact row under the controls, before a take only. */}
-        {!keyOnly && rutControls && (runPhase === 'ready' || (runPhase === 'done' && !resultActions)) && <div className="piano-learn-lab__rut-controls" role="group" aria-label="Another way in">{rutControls}</div>}
       </div>
       {/* The settings slot exists only on a timed step (the speed and the click are a beat's): there it keeps its
           width through the step, its buttons removed during a take; on a free step it is not drawn at all, so an
@@ -513,6 +511,8 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
         <span className="piano-learn-lab__player-name">{player.name ?? player.id}</span>
       </span>}
     </header>
+    {/* The way out of a rut (a known unit, one hand): a band of its own under the status line, before a take only. */}
+    {!keyOnly && rutControls && (runPhase === 'ready' || (runPhase === 'done' && !resultActions)) && <div className="piano-learn-lab__rut-controls" role="group" aria-label="Another way in">{rutControls}</div>}
     <ExerciseRun rhythmOnly={rhythm} {...(maxCueRestarts != null ? { maxCueRestarts } : {})}
       key={`${segment.id}:${rung.id}:${take}:${tempoPercent}`} instance={null} score={runScore} intent="practice"
       practiceMode={rung.mode} practiceRequirement={requirement} programId={projection.id}
