@@ -20,7 +20,11 @@ trap 'rm -rf "$logs"' EXIT
 
 gate() {
   name="$1"; shift
-  ( "$@" >"$logs/$name.log" 2>&1; echo $? >"$logs/$name.rc" ) &
+  echo "$name" >>"$logs/gates"
+  (
+    if "$@" >"$logs/$name.log" 2>&1; then code=0; else code=$?; fi
+    echo "$code" >"$logs/$name.rc"
+  ) &
 }
 have() { [ -f "$1" ]; }
 
@@ -29,15 +33,27 @@ have tools/scripts/audit-layer-imports.mjs && gate 2-layers node tools/scripts/a
 have tools/scripts/audit-owner-boundaries.mjs && gate 3-owners node tools/scripts/audit-owner-boundaries.mjs --staged
 have tools/scripts/audit-ui-tokens.mjs && gate 4-ui npm run --silent audit:ui
 have tools/scripts/audit-css-ownership.mjs && gate 5-css npm run --silent audit:css-ownership
-have tools/scripts/audit-esm-links.mjs && gate 6-links node tools/scripts/audit-esm-links.mjs --staged
 have tools/scripts/check-parse.mjs && gate 7-parse node tools/scripts/check-parse.mjs --staged
 have tools/scripts/check-scss-build.mjs && gate 8-scss npm run --silent check:scss
-wait
+wait || true
+
+# The ESM graph is the largest scan. Run it after the parallel gates to avoid
+# memory contention, with the heap size verified for the repository snapshot.
+if have tools/scripts/audit-esm-links.mjs; then
+  echo 6-links >>"$logs/gates"
+  if node --max-old-space-size=8192 tools/scripts/audit-esm-links.mjs --staged >"$logs/6-links.log" 2>&1; then code=0; else code=$?; fi
+  echo "$code" >"$logs/6-links.rc"
+fi
 
 failed=0
-for rc in "$logs"/*.rc; do
-  [ -e "$rc" ] || continue
-  name="$(basename "$rc" .rc)"
+while IFS= read -r name; do
+  rc="$logs/$name.rc"
+  if [ ! -f "$rc" ]; then
+    failed=1
+    echo "── pre-commit: $name FAILED (no result recorded) ──" >&2
+    cat "$logs/$name.log" >&2 || true
+    continue
+  fi
   code="$(cat "$rc")"
   if [ "$code" != 0 ]; then
     failed=1
@@ -46,7 +62,7 @@ for rc in "$logs"/*.rc; do
   else
     tail -n 1 "$logs/$name.log"
   fi
-done
+done <"$logs/gates"
 [ "$failed" = 0 ] || exit 1
 
 npm run --silent test:composition-contracts

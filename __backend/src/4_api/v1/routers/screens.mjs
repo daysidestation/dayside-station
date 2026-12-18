@@ -1,5 +1,5 @@
 import { admittedSharedRead, currentStationRequest, networkViewAllowed } from '../../middleware/screenIdentityResolver.mjs';
-import { builtInScreen } from '../../../../../__capabilities/screen-host/server/application/builtInScreens.mjs';
+import { builtInScreen } from '../../../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 /**
  * Screens API Router

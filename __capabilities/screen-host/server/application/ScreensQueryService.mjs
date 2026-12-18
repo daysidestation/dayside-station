@@ -1,6 +1,8 @@
 import { SCREEN_APP_IDS } from '../../portable/appIds.mjs';
 import { builtInScreen } from './builtInScreens.mjs';
 
+export { builtInScreen };
+
 /**
  * Application queries for screen summaries and expanded screen configuration.
  */
