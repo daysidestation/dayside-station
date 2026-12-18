@@ -1,3 +1,4 @@
+import { householdResolver } from '#api/middleware/householdResolver.mjs';
 import { describe, it, expect, vi } from 'vitest';
 import { networkTrustResolver, networkEvidence } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
@@ -31,6 +32,21 @@ describe('networkTrustResolver', () => {
       expect(() => networkTrustResolver({ networkAccess: { home: { ...home, lan: [range] } } })).toThrow();
     });
 
+  it.each([false, true])('requires a verified household in observe mode (mapped = %s)', mapped => {
+    const req = peer('192.168.8.9', { host: 'room.test' });
+    const next = vi.fn();
+    householdResolver({
+      domainConfig: { domain_mapping: mapped ? { 'room.test': 'home' } : {} },
+      householdContext: { resolve: () => 'home', exists: () => true, household: () => ({}) },
+    })(req, {}, next);
+    expect(req.householdId).toBe('home');
+    expect(req.householdBinding.mapped).toBe(mapped);
+    networkTrustResolver({ networkAccess })(req, {}, next);
+    expect(req.network).toEqual(mapped ? { householdId: 'home', zone: 'lan', revision: 1 } : null);
+    expect(req.isLocal).toBe(mapped);
+    expect(next).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves the scoped unknown household response', () => {
     const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
     networkTrustResolver({ networkAccess, scopedSessions: { boundFor: () => false } })(peer('192.168.8.9'), res, vi.fn());
@@ -40,7 +56,7 @@ describe('networkTrustResolver', () => {
 
   it.each([false, true])('checks mapped Admin without liveBrowserAccess (owner signed in = %s)', signedIn => {
     const config = createDefaultAuthenticationConfiguration('secret');
-    const req = { ...peer('192.168.8.9'), path: '/admin/config', method: 'GET' };
+    const req = { ...peer('192.168.8.9'), householdBinding: { designated: true }, path: '/admin/config', method: 'GET' };
     if (signedIn) req.headers.authorization = 'Bearer ' + signToken(
       { sub: 'owner', hid: 'home', roles: ['sysadmin'] }, 'secret', { issuer: config.jwt.issuer, expiresIn: '1h', algorithm: config.jwt.algorithm });
     const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };

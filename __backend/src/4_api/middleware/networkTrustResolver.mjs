@@ -71,7 +71,9 @@ export function networkTrustResolver({ networkAccess = {}, scopedSessions = null
     req.isLocal = false;
     req.network = null;
     if (scopedSessions && !scopedSessions.boundFor(req)) return res.status(404).json({ code: 'unknown_household' });
-    if (!requireIsolation || scopedSessions) req.network = classify(req, policies);
+    const binding = req.householdBinding;
+    const verified = binding?.mapped === true || binding?.designated === true;
+    if (verified && (!requireIsolation || scopedSessions)) req.network = classify(req, policies);
     req.isLocal = req.network !== null;
     next();
   };
