@@ -111,7 +111,7 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
       if (!id) throw new Error('No verified browser screen');
       setDeviceId(id);
       if (nameChanged) {
-        const send = () => api.renameScreen(id, { name: nextName, confirm, onCollision });
+        const send = () => api.renameScreen(id, { name: nextName, confirm, onCollision, ownScreen: true });
         const res = await send().catch(async (error) => {
           if (error?.code !== 'SCREEN_NOT_FOUND') throw error;
           const announced = await api.announceScreen({ id, name: isPlaceholderName(current.name) ? undefined : current.name, room: current.room, playing: true });
@@ -123,7 +123,7 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
         houseLog.screenRenamed({ deviceId: id, from: current.name, to: savedName, routines: res?.routines?.length ?? 0, self: true });
       }
       if (roomChanged) {
-        const res = await api.setScreenRoom(id, nextRoom || null);
+        const res = await api.setScreenRoom(id, nextRoom || null, { ownScreen: true });
         screen = res?.screen ?? screen;
         houseLog.roomSet({ deviceId: id, room: nextRoom || null, self: true });
       }

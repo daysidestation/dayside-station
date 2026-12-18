@@ -20,11 +20,11 @@ import { getDeviceId } from './deviceIdentity.js';
  * @param {boolean} [withContentType]
  * @returns {Object}
  */
-export const buildHeaders = (token, withContentType = true) => ({
+export const buildHeaders = (token, withContentType = true, withDevice = true) => ({
     ...readRequestContextHeaders(),
     ...(withContentType ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-    'X-Dayside-Device': getDeviceId(),
+    ...(withDevice ? { 'X-Dayside-Device': getDeviceId() } : {}),
 });
 
 // In dev mode, Vite proxy handles forwarding to backend (see vite.config.js)
@@ -36,7 +36,7 @@ function requestToken() {
     catch { return null; } // Same-origin requests can still authenticate with cookies.
 }
 
-function prepareApiRequest(path, { method = 'GET', data, body, contentType, signal, ifMatch, withContentType = true, keepalive = false, headers: extraHeaders = null } = {}) {
+function prepareApiRequest(path, { method = 'GET', data, body, contentType, signal, ifMatch, withContentType = true, withDevice = true, keepalive = false, headers: extraHeaders = null } = {}) {
     const route = path.replace(/^\/|\/$/g, '');
     const url = `${getBaseUrl()}/${route}`;
     const requestBody = body === undefined ? data : body;
@@ -46,7 +46,7 @@ function prepareApiRequest(path, { method = 'GET', data, body, contentType, sign
         : data === undefined
             ? undefined
             : multipart ? data : JSON.stringify(data);
-    const headers = buildHeaders(requestToken(), withContentType && !multipart);
+    const headers = buildHeaders(requestToken(), withContentType && !multipart, withDevice);
     if (ifMatch != null) headers['If-Match'] = ifMatch;
     if (contentType) headers['Content-Type'] = contentType;
     // A caller that speaks for a named device (a game host's fleet screen) may

@@ -82,7 +82,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('Old name|Den|'));
     let result;
     await act(async () => { result = await captured.rename({ name: 'Poo' }); });
-    expect(houseApi.renameScreen).toHaveBeenCalledWith('browser:session-bound', { name: 'Poo', confirm: false, onCollision: undefined });
+    expect(houseApi.renameScreen).toHaveBeenCalledWith('browser:session-bound', { name: 'Poo', confirm: false, onCollision: undefined, ownScreen: true });
     expect(result.ok).toBe(true);
     expect(houseApi.setScreenRoom).not.toHaveBeenCalled();
     expect(screen.getByTestId('probe')).toHaveTextContent('Poo|Den|');
@@ -130,7 +130,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     await act(async () => { second = await captured.rename({ name: 'Den TV' }); });
     expect(second).toMatchObject({ ok: false, code: 'ROUTINES_TARGET', routines: [{ name: 'Morning' }] });
     await act(async () => { third = await captured.rename({ name: 'Den TV', confirm: true }); });
-    expect(renameScreen).toHaveBeenLastCalledWith('browser:session-bound', { name: 'Den TV', confirm: true, onCollision: undefined });
+    expect(renameScreen).toHaveBeenLastCalledWith('browser:session-bound', { name: 'Den TV', confirm: true, onCollision: undefined, ownScreen: true });
     expect(third.ok).toBe(true);
   });
 

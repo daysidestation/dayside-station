@@ -17,6 +17,18 @@ describe('houseApi', () => {
     globalThis.fetch = fetchMock;
   });
 
+  it('resolves self without a local device header and uses the returned id for self edits', async () => {
+    fetchMock.mockImplementation(() => respond(200, { id: 'browser:issued' }));
+    const { id } = await houseApi.selfScreen();
+    await houseApi.renameScreen(id, { name: 'Studio', ownScreen: true });
+    await houseApi.setScreenRoom(id, 'Studio', { ownScreen: true });
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Dayside-Device');
+    for (const [url, options] of fetchMock.mock.calls.slice(1)) {
+      expect(url).toContain('browser%3Aissued');
+      expect(options.headers['X-Dayside-Device']).toBe(id);
+    }
+  });
+
   it('maps a fleet device id to its registry screen id and leaves screen ids alone', () => {
     expect(screenIdFor('livingroom-tv')).toBe('fleet:livingroom-tv');
     expect(screenIdFor('browser:abc')).toBe('browser:abc');

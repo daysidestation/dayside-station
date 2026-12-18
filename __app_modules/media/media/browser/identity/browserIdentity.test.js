@@ -18,7 +18,8 @@ describe('browser identity', () => {
   it('can create an in-memory identity when all storage methods throw', () => {
     const denied = () => { throw new DOMException('Denied', 'SecurityError'); };
     const identity = createBrowserIdentity({ storage: { getItem: denied, setItem: denied }, randomUuid: () => 'transient' });
-    expect(identity).toMatchObject({ clientId: 'transient', deviceId: 'browser:transient' });
+    expect(identity.clientId).toBe('transient');
+    expect(identity).not.toHaveProperty('deviceId');
   });
 
   it('retains a readable identity and a local rename when writes are refused', () => {
@@ -28,7 +29,7 @@ describe('browser identity', () => {
       setItem: () => { throw new DOMException('Full', 'QuotaExceededError'); },
     };
     const current = createBrowserIdentity({ storage });
-    expect(current).toEqual({ ...existing, deviceId: 'browser:saved' });
+    expect(current).toEqual(existing);
     expect(renameBrowserIdentity(current, { storage, name: 'Workshop' })).toEqual({ ...current, name: 'Workshop' });
   });
 
@@ -51,7 +52,6 @@ describe('browser identity', () => {
 
     expect(first).toEqual({
       clientId: '11111111-2222-4333-8444-555555555555',
-      deviceId: 'browser:11111111-2222-4333-8444-555555555555',
       name: 'Browser 11111111',
       connectedAt: '2026-09-22T12:00:00.000Z',
     });
@@ -61,7 +61,6 @@ describe('browser identity', () => {
   it('keeps rename routing on the stable id and makes a colliding name unique', () => {
     const identity = {
       clientId: '11111111-2222-4333-8444-555555555555',
-      deviceId: 'browser:11111111-2222-4333-8444-555555555555',
       name: 'Browser 11111111',
       connectedAt: '2026-09-22T12:00:00.000Z',
     };
@@ -73,22 +72,22 @@ describe('browser identity', () => {
 
     expect(renamed).toMatchObject({
       clientId: identity.clientId,
-      deviceId: identity.deviceId,
       name: 'Kitchen tablet (11111111)',
       room: 'Kitchen',
       connectedAt: identity.connectedAt,
     });
   });
 
-  it('repairs a stored deviceId that does not belong to the persisted clientId', () => {
+  it('discards a previously persisted registry id while retaining the browser control profile', () => {
     const values = new Map([['media-app.browser-identity', JSON.stringify({
       clientId: 'stable-client', deviceId: 'living-room-tv', name: 'Kitchen tablet',
       connectedAt: '2026-09-22T12:00:00.000Z',
     })]]);
     const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
     expect(createBrowserIdentity({ storage })).toMatchObject({
-      clientId: 'stable-client', deviceId: 'browser:stable-client', name: 'Kitchen tablet',
+      clientId: 'stable-client', name: 'Kitchen tablet',
     });
+    expect(JSON.parse(values.get('media-app.browser-identity'))).not.toHaveProperty('deviceId');
   });
 
   it('keeps suffixing until the selected name is unique among known browsers', () => {

@@ -43,16 +43,13 @@ export function createBrowserIdentity({
   let stored = null;
   try { stored = JSON.parse(read(storage, STORAGE_KEYS.BROWSER_IDENTITY) || 'null'); } catch { /* legacy recovery */ }
   if (stored?.clientId && stored?.name && stored?.connectedAt) {
-    return persistBrowserIdentity({
-      ...stored,
-      deviceId: `browser:${stored.clientId}`,
-    }, storage);
+    const { deviceId: _legacyDeviceId, ...profile } = stored;
+    return persistBrowserIdentity(profile, storage);
   }
 
   const clientId = clean(read(storage, STORAGE_KEYS.CLIENT_ID)) || randomUuid();
   const identity = {
     clientId,
-    deviceId: `browser:${clientId}`,
     name: clean(read(storage, STORAGE_KEYS.DISPLAY_NAME)) || defaultName(clientId),
     connectedAt: now().toISOString(),
   };

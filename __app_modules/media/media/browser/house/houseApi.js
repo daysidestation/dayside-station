@@ -25,10 +25,10 @@ export function deviceIdForScreen(screenId) {
   return screenId.startsWith('fleet:') ? screenId.slice('fleet:'.length) : screenId;
 }
 
-async function call(path, { method = 'GET', body, signal, headers } = {}) {
+async function call(path, { method = 'GET', body, signal, headers, withDevice = true } = {}) {
   let response;
   try {
-    response = await daysideApiResponse(path, { method, data: body, signal, ...(headers && { headers }) });
+    response = await daysideApiResponse(path, { method, data: body, signal, withDevice, ...(headers && { headers }) });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     throw new HouseApiError(`Network error: ${error?.message ?? 'request failed'}`, { transient: true });
@@ -56,17 +56,19 @@ const screen = (id) => media(`screens/${encodeURIComponent(id)}`);
 
 export const houseApi = {
   listScreens: ({ signal } = {}) => call(media('screens'), { signal }),
-  selfScreen: () => call(media('screens/self')),
+  selfScreen: () => call(media('screens/self'), { withDevice: false }),
   announceScreen: ({ id, name, room, playing } = {}) => call(media('screens/announce'), {
     method: 'POST', headers: { 'X-Dayside-Device': id },
     body: { id, ...(name ? { name } : {}), ...(room ? { room } : {}), ...(playing ? { playing: true } : {}) },
   }),
   getScreen: (id) => call(screen(id)),
-  renameScreen: (id, { name, onCollision, confirm } = {}) => call(screen(id), {
-    method: 'PATCH',
+  renameScreen: (id, { name, onCollision, confirm, ownScreen = false } = {}) => call(screen(id), {
+    method: 'PATCH', ...(ownScreen && { headers: { 'X-Dayside-Device': id } }),
     body: { name, ...(onCollision ? { onCollision } : {}), ...(confirm ? { confirm: true } : {}) },
   }),
-  setScreenRoom: (id, room) => call(screen(id), { method: 'PATCH', body: { room: room ? room : null } }),
+  setScreenRoom: (id, room, { ownScreen = false } = {}) => call(screen(id), {
+    method: 'PATCH', ...(ownScreen && { headers: { 'X-Dayside-Device': id } }), body: { room: room || null },
+  }),
   setRoomNeighbours: (room, neighbours = []) => call(media('screens/rooms/adjacency'), { method: 'PUT', body: { room, neighbours } }),
   addScreen: ({ name, room } = {}) => call(media('screens'), { method: 'POST', body: { name, ...(room ? { room } : {}) } }),
   mergeScreen: (id, { into, confirm } = {}) => call(`${screen(id)}/merge`, {
