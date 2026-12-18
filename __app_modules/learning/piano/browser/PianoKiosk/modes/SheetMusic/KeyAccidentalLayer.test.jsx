@@ -1,80 +1,100 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
-import KeyAccidentalLayer, { headCentreY } from './KeyAccidentalLayer.jsx';
+import KeyAccidentalLayer, { reminderGlyphs } from './KeyAccidentalLayer.jsx';
 
-const BOXES = [{ system: 0, staff: 0, top: 100, left: 50, right: 500, lineSpacing: 10 }];
-const note = (midi, x) => ({ midi, x, top: 110, bottom: 120, width: 13, staff: 0, system: 0 });
+afterEach(() => { cleanup(); document.body.innerHTML = ''; });
 
-afterEach(() => cleanup());
+// A stand-in for the engraved SVG: elements with the engraver's classes and the boxes a browser would report.
+const NS = 'http://www.w3.org/2000/svg';
+const node = (tag, { cls = null, box = null, d = null } = {}) => {
+  const el = document.createElementNS(NS, tag);
+  if (cls) el.setAttribute('class', cls);
+  if (d) el.setAttribute('d', d);
+  el.getBoundingClientRect = () => (box ? { ...box, width: box.right - box.left, height: box.bottom - box.top } : { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  return el;
+};
+/** One engraved note group: heads (low to high as given) and, in its modifiers, the accidentals given. */
+function engravedNote(svg, { heads, accidentals = [], dots = [] }) {
+  const group = node('g', { cls: 'vf-stavenote', box: { left: 0, right: 100, top: 0, bottom: 300 } });
+  for (const box of heads) { const head = node('g', { cls: 'vf-notehead', box }); head.appendChild(node('path', { box })); group.appendChild(head); }
+  const modifiers = node('g', { cls: 'vf-modifiers' });
+  for (const { box, d } of [...accidentals, ...dots]) modifiers.appendChild(node('path', { box, d }));
+  group.appendChild(modifiers);
+  svg.appendChild(group);
+  return group;
+}
+function engraving() {
+  const svg = node('svg');
+  // The key signature's sharp, the printed size: 14 wide, 46 tall.
+  const key = node('g', { cls: 'vf-keysignature' });
+  key.appendChild(node('path', { d: 'M KEY', box: { left: 40, right: 54, top: 95, bottom: 141 } }));
+  svg.appendChild(key);
+  document.body.appendChild(svg);
+  return svg;
+}
+
+describe('reminderGlyphs: the engraved accidental is the reminder\'s size and place', () => {
+  it('takes the engraved slot\'s own outline, full size, however little room there was', () => {
+    const svg = engraving();
+    // An F sharp whose head starts at 100, with the engraved sharp just left of it (the engraver made the room).
+    const el = engravedNote(svg, { heads: [{ left: 100, right: 113, top: 110, bottom: 120 }],
+      accidentals: [{ box: { left: 84, right: 98, top: 92, bottom: 138 }, d: 'M SLOT' }] });
+    const glyphs = reminderGlyphs({ svg, notes: [{ midi: 66, el }], keyFifths: 1 });
+    expect(glyphs).toHaveLength(1);
+    expect(glyphs[0]).toMatchObject({ d: 'M SLOT', transform: null });
+    expect(glyphs[0].slot.getAttribute('d')).toBe('M SLOT');
+  });
+
+  it('only notes the key alters get one; a dot right of the head is not an accidental', () => {
+    const svg = engraving();
+    const g = engravedNote(svg, { heads: [{ left: 100, right: 113, top: 110, bottom: 120 }], dots: [{ box: { left: 116, right: 120, top: 113, bottom: 117 }, d: 'M DOT' }] });
+    expect(reminderGlyphs({ svg, notes: [{ midi: 67, el: g }], keyFifths: 1 })).toEqual([]);
+    expect(reminderGlyphs({ svg, notes: [{ midi: 66, el: g }], keyFifths: 0 })).toEqual([]);
+  });
+
+  it('in a chord, each altered note takes the accidental level with its own head', () => {
+    const svg = engraving();
+    // D4 (low, y 150) and F sharp 4 (high, y 130) on one stem; the D's accidental is a printed natural, the F's the sharp.
+    const el = engravedNote(svg, { heads: [{ left: 100, right: 113, top: 145, bottom: 155 }, { left: 100, right: 113, top: 125, bottom: 135 }],
+      accidentals: [{ box: { left: 84, right: 98, top: 107, bottom: 153 }, d: 'M SHARP' }, { box: { left: 70, right: 80, top: 135, bottom: 165 }, d: 'M NATURAL' }] });
+    const glyphs = reminderGlyphs({ svg, notes: [{ midi: 62, el }, { midi: 66, el }], keyFifths: 1 });
+    expect(glyphs.map((g) => g.d)).toEqual(['M SHARP']);
+  });
+
+  it('a note the passage did not spell for the reminder keeps its printed accidental: no glyph, nothing hidden', () => {
+    const svg = engraving();
+    const el = engravedNote(svg, { heads: [{ left: 100, right: 113, top: 110, bottom: 120 }],
+      accidentals: [{ box: { left: 84, right: 98, top: 92, bottom: 138 }, d: 'M PRINTED' }] });
+    expect(reminderGlyphs({ svg, notes: [{ midi: 66, el, reminded: false }], keyFifths: 1, isReminded: (n) => n.reminded })).toEqual([]);
+    expect(reminderGlyphs({ svg, notes: [{ midi: 66, el, reminded: true }], keyFifths: 1, isReminded: (n) => n.reminded })
+      .map((g) => g.d)).toEqual(['M PRINTED']);
+  });
+
+  it('with no slot, the key signature\'s own glyph (the printed size), moved to just left of the head and level with it', () => {
+    const svg = engraving();
+    const el = engravedNote(svg, { heads: [{ left: 200, right: 213, top: 130, bottom: 140 }] });
+    const [glyph] = reminderGlyphs({ svg, notes: [{ midi: 66, el }], keyFifths: 1, spacing: 10 });
+    expect(glyph.d).toBe('M KEY');
+    // Right edge 54 -> 200 - 2.5; middle 118 -> 135.
+    expect(glyph.transform).toBe(`translate(${200 - 2.5 - 54} ${135 - 118})`);
+  });
+});
 
 describe('KeyAccidentalLayer', () => {
-  it('draws one sharp per key-altered note and none for others (G major)', () => {
-    const { container } = render(<KeyAccidentalLayer notes={[note(66, 100), note(67, 140), note(78, 180)]} staffBoxes={BOXES} keyFifths={1} />);
+  it('draws each glyph\'s outline in one pulsing layer, marked sharp or flat', () => {
+    const glyphs = [{ key: 'a', d: 'M 1 1', transform: null }, { key: 'b', d: 'M 2 2', transform: 'translate(3 4)' }];
+    const { container } = render(<KeyAccidentalLayer glyphs={glyphs} keyFifths={1} viewBox="0 0 10 10" />);
     expect(container.querySelectorAll('svg.piano-key-accidental')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-acc="sharp"]')).toHaveLength(2);
-    expect(container.querySelector('[data-acc="flat"]')).toBeNull();
-  });
-  it('draws flats in a flat key, left of the notehead', () => {
-    const { container } = render(<KeyAccidentalLayer notes={[note(70, 100)]} staffBoxes={BOXES} keyFifths={-1} />);
-    expect(container.querySelectorAll('[data-acc="flat"]')).toHaveLength(1);
-    const xs = [...container.querySelectorAll('line')].map((l) => Number(l.getAttribute('x1')));
-    expect(Math.max(...xs)).toBeLessThan(100 - 13 / 2);
-  });
-  it('draws nothing for C major or a passage with no altered note', () => {
-    expect(render(<KeyAccidentalLayer notes={[note(66, 100)]} staffBoxes={BOXES} keyFifths={0} />).container.firstChild).toBeNull();
+    expect(container.querySelector('svg').getAttribute('viewBox')).toBe('0 0 10 10');
+    const paths = [...container.querySelectorAll('.piano-key-accidental__glyph[data-acc="sharp"] path')];
+    expect(paths.map((p) => [p.getAttribute('d'), p.getAttribute('transform')])).toEqual([['M 1 1', null], ['M 2 2', 'translate(3 4)']]);
     cleanup();
-    expect(render(<KeyAccidentalLayer notes={[note(67, 100)]} staffBoxes={BOXES} keyFifths={1} />).container.firstChild).toBeNull();
+    expect(render(<KeyAccidentalLayer glyphs={glyphs} keyFifths={-2} />).container.querySelectorAll('[data-acc="flat"]')).toHaveLength(2);
   });
-  // The glyph's horizontal reach, stroke caps included (strokeLinecap round adds half the stroke width at each end).
-  const reach = (container) => {
-    const lines = [...container.querySelectorAll('line')];
-    const half = Number(lines[0].getAttribute('stroke-width')) / 2;
-    const xs = lines.flatMap((l) => [Number(l.getAttribute('x1')), Number(l.getAttribute('x2'))]);
-    return { left: Math.min(...xs) - half, right: Math.max(...xs) + half };
-  };
-  it('the sharp sits just left of its own head: clear of the head (and a down stem on its left edge), no further left than its width', () => {
-    const { container } = render(<KeyAccidentalLayer notes={[note(66, 100)]} staffBoxes={BOXES} keyFifths={1} />);
-    const { left, right } = reach(container);
-    const headLeft = 100 - 13 / 2;
-    // A gap of about a quarter space between the glyph and the head.
-    expect(right).toBeLessThanOrEqual(headLeft - 2);
-    expect(right).toBeGreaterThanOrEqual(headLeft - 4);
-    // Its own width (about 1.5 spaces at twice the line spacing) and no more: a neighbour a little over two spaces back is not reached.
-    expect(right - left).toBeGreaterThan(13);
-    expect(left).toBeGreaterThan(headLeft - 4 - 18);
-  });
-  // The sharp's vertical centre: its two diagonal bars sit symmetrically about it (wetGlyphs `accidental`).
-  const glyphY = (container) => {
-    const bars = [...container.querySelectorAll('line')].filter((l) => l.getAttribute('y1') !== l.getAttribute('y2'));
-    const diag = bars.filter((l) => Number(l.getAttribute('x1')) !== Number(l.getAttribute('x2')));
-    const ys = diag.flatMap((l) => [Number(l.getAttribute('y1')), Number(l.getAttribute('y2'))]);
-    return ys.reduce((a, b) => a + b, 0) / ys.length;
-  };
-  // A down-stem note whose box is the whole engraved note: head 110-120 at the top, stem down to 145.
-  const rect = (top, bottom) => ({ top, bottom, height: bottom - top, left: 0, right: 10, width: 10 });
-  const downStem = (el) => ({ midi: 66, x: 100, top: 110, bottom: 145, width: 13, staff: 0, system: 0, el });
-  it('a down-stem note: the sharp is centred on the notehead, not on the note\'s box with its stem', () => {
-    // The engraved note's element in screen pixels (twice the layout's scale): the head is its top 20 of 70.
-    const el = { getBoundingClientRect: () => rect(500, 570), querySelector: (sel) => (sel === '.vf-notehead' ? { getBoundingClientRect: () => rect(500, 520) } : null) };
-    const { container } = render(<KeyAccidentalLayer notes={[downStem(el)]} staffBoxes={BOXES} keyFifths={1} />);
-    // The diagonals' mean sits 0.06 of the glyph's size (20) below its anchor.
-    expect(glyphY(container)).toBeCloseTo(115 + 0.06 * 20, 5);
-    expect(headCentreY(downStem(el), 10)).toBeCloseTo(115, 5);
-  });
-  it('with no engraved element, a tall box puts the head at the end its stem leaves', () => {
-    // Staff top line at 100, middle line 120. A head high above it (80-90) with its stem down to 115: the head is the top.
-    expect(headCentreY({ x: 100, top: 80, bottom: 115 }, 10, BOXES[0])).toBe(85);
-    // A head low under it (150-160) with its stem up to 125: the head is the bottom.
-    expect(headCentreY({ x: 100, top: 125, bottom: 160 }, 10, BOXES[0])).toBe(155);
-    // A box the size of a head is its own centre.
-    expect(headCentreY(note(66, 100), 10, BOXES[0])).toBe(115);
-  });
-  it('never reaches the notehead before it: shrinks to fit a tight gap', () => {
-    // The previous head spans 67.5-80.5; the F sharp's head starts at 93.5 (13 px, less than the full glyph's 16.6).
-    const { container } = render(<KeyAccidentalLayer notes={[note(67, 74), note(66, 100)]} staffBoxes={BOXES} keyFifths={1} />);
-    const { left, right } = reach(container);
-    expect(right - left).toBeLessThan(16);
-    expect(left).toBeGreaterThan(80.5);
-    expect(right).toBeLessThan(93.5);
+
+  it('draws nothing in C major or with no glyphs', () => {
+    expect(render(<KeyAccidentalLayer glyphs={[{ key: 'a', d: 'M 1 1' }]} keyFifths={0} />).container.firstChild).toBeNull();
+    cleanup();
+    expect(render(<KeyAccidentalLayer glyphs={[]} keyFifths={1} />).container.firstChild).toBeNull();
   });
 });

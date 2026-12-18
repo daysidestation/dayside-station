@@ -319,16 +319,28 @@ function noteheadEl(osmd, n) {
  * @param {DOMRect|null} opRect - bounding rect of the cursor element's offsetParent
  * @returns {{x:number,top:number,bottom:number,width:number}|null}
  */
-function boxOfEl(el, opRect) {
+export function boxOfEl(el, opRect, k = 1) {
   if (!el || !opRect) return null;
   const r = el.getBoundingClientRect?.();
   if (!r || (!r.width && !r.height)) return null; // not rendered
   return {
-    x: r.left - opRect.left + r.width / 2, // center-x, offset-space
-    top: r.top - opRect.top,
-    bottom: r.bottom - opRect.top,
-    width: r.width,
+    x: (r.left - opRect.left + r.width / 2) * k, // center-x, offset-space
+    top: (r.top - opRect.top) * k,
+    bottom: (r.bottom - opRect.top) * k,
+    width: r.width * k,
   };
+}
+
+/**
+ * Offset (layout) pixels per screen pixel inside `el`: 1 unless an ancestor is scaled (the kiosk's design canvas
+ * fitted to a bigger screen). Screen boxes are multiplied by it to land in the offset space the layout speaks.
+ * @param {HTMLElement|null} el
+ * @param {DOMRect|null} [rect] - its bounding rect, when already read
+ */
+export function layoutPerScreenPx(el, rect = el?.getBoundingClientRect?.()) {
+  const screen = rect?.width;
+  const layout = el?.offsetWidth;
+  return screen > 0 && layout > 0 ? layout / screen : 1;
 }
 
 /**
@@ -391,6 +403,8 @@ function makeCursorWalk(osmd) {
     }
     const el = cursor.cursorElement;
     const opRect = el?.offsetParent?.getBoundingClientRect?.() || null;
+    // Note boxes are measured on screen but spoken in offset space: a scaled ancestor would otherwise scale them.
+    const perScreenPx = layoutPerScreenPx(el?.offsetParent, opRect);
     // Fallback box (cursor element) reused for any note lacking graphical geometry.
     const fallbackBox = el ? {
       x: el.offsetLeft + el.offsetWidth / 2,
@@ -411,7 +425,7 @@ function makeCursorWalk(osmd) {
         ...(tieStart ? { tie: 'start' } : {}),
       });
       const el = noteheadEl(osmd, n);
-      const gbox = boxOfEl(el, opRect);
+      const gbox = boxOfEl(el, opRect, perScreenPx);
       if (gbox) graphicalHits++; else fallbackHits++;
       const box = gbox || fallbackBox;
       onsetRecords.push({

@@ -1,4 +1,4 @@
-// The key-signature reminder (sized like an engraved accidental, and strong enough to read at a child's distance): one pulse for the
+// The key-signature reminder (the printed accidental's own size and place, and strong enough to read at a child's distance): one pulse for the
 // whole layer between 0.4 and 0.8 (a reminder, not engraving; ruling 2026-12-17), opacity only (never filter or box-shadow: a known
 // paint cost on the tablet). The glyph's strokes ride currentColor.
 .piano-key-accidental {
@@ -19,4 +19,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .piano-key-accidental { animation: none; opacity: 0.6; }
+}
+// The engraved accidental the reminder stands in for: it keeps its room in the engraving (the reminder is drawn in
+// its place, at its size) but is never seen itself. Opacity only.
+.piano-key-accidental-slot {
+  opacity: 0;
 }

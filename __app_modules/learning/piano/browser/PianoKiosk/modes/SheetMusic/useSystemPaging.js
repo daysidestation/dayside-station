@@ -7,17 +7,25 @@ const SWIPE_PX = 48;
 // How long a turn made for the cursor takes to slide (matches the stylesheet).
 export const GLIDE_MS = 260;
 
-/** Strips of the engraving that carry ink, `[top, bottom, left, right]` in the renderer's coordinates. */
-function measureInk(container) {
+/**
+ * Strips of the engraving that carry ink, `[top, bottom, left, right]` in the renderer's coordinates: its layout
+ * pixels, the units of the systems and the window. Boxes are read on screen, so a scaled ancestor (the design canvas
+ * fitted to a bigger screen) is taken back out; left in, every strip stood lower than its system and a page could end
+ * through a staff.
+ */
+export function measureInk(container) {
   const renderer = container?.querySelector('.musicxml-renderer');
   const svg = renderer?.querySelector('svg');
   if (!renderer || !svg) return [];
-  const { top: origin, left: originX } = renderer.getBoundingClientRect();
+  const rect = renderer.getBoundingClientRect();
+  const { top: origin, left: originX } = rect;
+  const width = renderer.offsetWidth;
+  const k = rect.width > 0 && width > 0 ? width / rect.width : 1;
   const ink = [];
   for (const node of svg.querySelectorAll('*')) {
     if (node.firstElementChild) continue;
     const box = node.getBoundingClientRect();
-    if (box.height > 0 && box.width > 0) ink.push([box.top - origin, box.bottom - origin, box.left - originX, box.right - originX]);
+    if (box.height > 0 && box.width > 0) ink.push([(box.top - origin) * k, (box.bottom - origin) * k, (box.left - originX) * k, (box.right - originX) * k]);
   }
   return ink;
 }
@@ -69,11 +77,13 @@ export function useScoreViewport(scrollRef, layout) {
  *   taken by overlays drawn over a staff (the passage numbers), or a function of the
  *   engraving's measured ink that returns them (an overlay placed clear of the ink it
  *   would cover). Each belongs to the system under it: no cut falls below one.
+ * @param {Array<[number, number]>} [p.overlayFeet] - strips drawn under a system (the left hand's finger numbers):
+ *   each belongs to the system over it, so no cut falls above one.
  * @param {(turn: {from: number, to: number, by: string}) => void} [p.onTurn]
  * The result carries `ink`, the strips measured on the current engraving, so an
  * overlay can be placed by the same measurement the page cut uses.
  */
-export default function useSystemPaging({ enabled, scrollRef, viewport, layout, measureRects, overlayInk, onTurn }) {
+export default function useSystemPaging({ enabled, scrollRef, viewport, layout, measureRects, overlayInk, overlayFeet = null, onTurn }) {
   const [start, setStart] = useState(0);
   // The ink strips, with the engraving they were measured on.
   const [inked, setInked] = useState({ layout: null, ink: [] });
@@ -91,8 +101,8 @@ export default function useSystemPaging({ enabled, scrollRef, viewport, layout, 
 
   const cuts = useMemo(() => {
     const extra = typeof overlayInk === 'function' ? overlayInk(ink) : overlayInk;
-    return systemCuts(systems, layout?.height ?? 0, ink, extra);
-  }, [systems, layout?.height, ink, overlayInk]);
+    return systemCuts(systems, layout?.height ?? 0, ink, extra, overlayFeet ?? []);
+  }, [systems, layout?.height, ink, overlayInk, overlayFeet]);
   const page = useMemo(() => (enabled ? pageAt(cuts, start, viewport) : null), [enabled, cuts, start, viewport]);
 
   const live = useRef({}); live.current = { cuts, viewport, start: page?.start ?? 0, onTurn };
