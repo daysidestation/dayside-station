@@ -1,5 +1,12 @@
 import { clearToken, getToken } from '../../lib/auth.js';
 
+export const sessionChangeKey = 'dayside.browser-session-change';
+
+function announceSessionChange() {
+  window.dispatchEvent(new Event(sessionChangeKey));
+  try { localStorage.setItem(sessionChangeKey, crypto.randomUUID()); } catch { /* storage can be disabled */ }
+}
+
 export function readAccessSession(signal) {
   return fetch('/api/v1/auth/me', { signal, credentials: 'same-origin', cache: 'no-store' });
 }
@@ -29,6 +36,7 @@ export async function submitBrowserSession(path, credentials, householdId, { sig
     throw Object.assign(new Error('The credentials were not accepted.'), { status: response.status, body });
   }
 
+  announceSessionChange();
   const issued = response.headers.get('X-Dayside-Session-Id');
   const verified = await readAccessSession(signal).catch(() => null);
   signal?.throwIfAborted();

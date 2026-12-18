@@ -76,6 +76,15 @@ export class HomeAssistantEntityGateway extends IHomeEntityGateway {
     this.#roomsTtlMs = config.roomsTtlMs ?? ROOMS_TTL_MS;
   }
 
+  async listEntityIds() {
+    return this.#gateway.listEntityIds();
+  }
+
+  async readEntity(id) {
+    const row = await this.#gateway.getState(id);
+    return row && (row.entityId ?? row.entity_id) === id ? toEntityReading(row) : null;
+  }
+
   async listReadings() {
     const readings = await this.#gateway.listAllStates();
     // The gateway swallows transport errors into []. No real house has zero

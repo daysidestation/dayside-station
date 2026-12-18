@@ -28,7 +28,7 @@ export function canTurnOff(entity) {
  */
 export function useHomeEntities({ active = true, refreshMs = REFRESH_MS } = {}) {
   const { data, loading, error, reload, revalidating, poll } = useApiResource(active ? PATH : null, {
-    label: 'home entities', logger, swr: true, timeoutMs: READ_TIMEOUT_MS,
+    label: 'home entities', logger, dedupe: false, clearDataOnError: true, timeoutMs: READ_TIMEOUT_MS,
   });
   // One settle per entity (the shared rule): the switch shows the intent until a fresh reading
   // agrees; past the window it shows the actual with plain words for a few seconds.

@@ -41,8 +41,7 @@ export class GetHomeEntities {
     const { policy, summaryPolicy, mosaicPolicy } = await this.#loadPolicy();
     // Readings first: when the platform is down there is no point rendering
     // the (more expensive) room template.
-    const source = await this.#entityGateway.listReadings();
-    const readings = access ? await access.visibleEntities(source) : source;
+    const readings = access ? await this.#readVisible(access) : await this.#entityGateway.listReadings();
     const roomCtx = await loadRoomContext(this.#entityGateway, policy, this.#logger);
     // The platform can add a room named like a merge at any time: warn (once
     // per load) and keep the groups apart, never fail the page over it.
@@ -86,6 +85,16 @@ export class GetHomeEntities {
       summary,
       mosaic: arrangeMosaic(entities, mosaicPolicy, { types }),
     };
+  }
+
+  async #readVisible(access) {
+    const rows = [];
+    for (const id of await this.#entityGateway.listEntityIds()) {
+      if (!await access.canRead(id)) continue;
+      const reading = await this.#entityGateway.readEntity(id);
+      if (reading) rows.push(reading);
+    }
+    return rows;
   }
 
   async #loadPolicy() {

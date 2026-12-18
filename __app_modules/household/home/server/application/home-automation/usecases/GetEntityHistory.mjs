@@ -91,7 +91,7 @@ export class GetEntityHistory {
     const lane = this.#timelinePolicy(config).laneForEntity(entityId);
     // The catalog is parsed only for an entity no lane reads: a bad
     // `entities:` section must not take the timeline's own drawers down.
-    const reading = lane ? null : await this.#assertShown(entityId, this.#catalogPolicy(config));
+    const reading = lane ? null : await this.#assertShown(entityId, this.#catalogPolicy(config), access);
     const domain = entityId.split('.')[0];
 
     const nowMs = this.#clock();
@@ -119,9 +119,9 @@ export class GetEntityHistory {
     return out;
   }
 
-  async #assertShown(entityId, catalog) {
-    const readings = await this.#entityGateway.listReadings();
-    const reading = readings.find((r) => r.entityId === entityId);
+  async #assertShown(entityId, catalog, access) {
+    const reading = access ? await this.#entityGateway.readEntity(entityId)
+      : (await this.#entityGateway.listReadings()).find(row => row.entityId === entityId);
     let admitted = false;
     if (reading) {
       const rooms = await loadRoomContext(this.#entityGateway, catalog, this.#logger);

@@ -1,5 +1,7 @@
+import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
+import { getToken, subscribeToken } from '@/lib/auth.js';
 import { browserPreference } from '@/lib/browserPreference.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon } from '@mantine/core';
 import '@mantine/core/styles.css';
 import {
@@ -110,7 +112,7 @@ function HomeView({ view, house }) {
   </section>;
 }
 
-function HomeApp() {
+function HomeViewForSession() {
   useDocumentTitle('Home');
   const [view, setView] = useState(viewPreference.read);
   const mainRef = useRef(null);
@@ -148,4 +150,22 @@ function HomeApp() {
   );
 }
 
-export default HomeApp;
+let lastToken;
+let tokenRevision = 0;
+function getTokenRevision() {
+  let token = null;
+  try { token = getToken(); } catch { /* Cookie authentication also works without storage. */ }
+  if (token !== lastToken) { lastToken = token; tokenRevision++; }
+  return tokenRevision;
+}
+
+export function HomeViewerBoundary({ children }) {
+  const session = useContext(AccessSessionContext);
+  const revision = useSyncExternalStore(subscribeToken, getTokenRevision, () => 0);
+  return <Fragment key={session ? scopedSessionKey(session) : revision}>{children}</Fragment>;
+}
+
+
+export default function HomeApp() {
+  return <HomeViewerBoundary><HomeViewForSession /></HomeViewerBoundary>;
+}

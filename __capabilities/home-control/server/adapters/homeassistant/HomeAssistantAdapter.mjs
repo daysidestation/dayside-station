@@ -147,6 +147,16 @@ export class HomeAssistantAdapter {
     }
   }
 
+  /** Enumerate identifiers without retrieving states, names, or attributes. */
+  async listEntityIds() {
+    const raw = await this.#apiPost('/api/template', { template: "{{ states | map(attribute='entity_id') | list | tojson }}" });
+    const ids = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !/^[a-z_]+\.[a-z0-9_]+$/.test(id))) {
+      throw new InfrastructureError('Home Assistant returned an invalid entity inventory', { code: 'HOME_PLATFORM_UNREACHABLE' });
+    }
+    return ids;
+  }
+
   /**
    * Read all current entity states. Used by the concierge's friendly-name resolver
    * to enumerate the full device surface for fuzzy matching.

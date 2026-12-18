@@ -21,7 +21,7 @@ export function createHomeProjection(req, runtime, installationHousehold) {
     const decision = await runtime.accessService.authorize(ctx, action, { type, id, householdId });
     return decision.effect === 'allow' && current();
   };
-  const canRead = id => permits('home.entity.read', 'entity', id);
+  const canRead = id => typeof id === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(id) && permits('home.entity.read', 'entity', id);
   const canToggle = async id => await permits('home.control', 'app', 'home') && await permits('home.control', 'entity', id);
   return { canRead, canToggle, visibleEntities: rows => visibleEntities(rows, canRead) };
 }

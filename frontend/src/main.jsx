@@ -212,7 +212,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/" element={<Navigate to="/admin" replace />} />
           <Route path="/admin/*" element={<AuthGate app="admin"><AdminApp /></AuthGate>} />
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><PersonalSessions /></AuthGate>} />
-          <Route path="/home" element={<PhoneServiceAuth><HomeApp /></PhoneServiceAuth>} />
+          <Route path="/home" element={<AuthGate LegacyBoundary={PhoneServiceAuth}><HomeApp /></AuthGate>} />
           <Route path="/health" element={<PhoneServiceAuth><HealthApp /></PhoneServiceAuth>} />
           <Route path="/health/*" element={<PhoneServiceAuth><HealthApp /></PhoneServiceAuth>} />
           <Route path="/scan" element={<PhoneServiceAuth><PhoneScanPage /></PhoneServiceAuth>} />

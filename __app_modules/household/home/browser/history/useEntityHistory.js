@@ -11,14 +11,13 @@ export const historyPath = (entityId, range) => (
 
 /**
  * One entity's recent past for the drawer, including background refresh.
- * Cached per path (stale-while-revalidate), so flipping 24 h ↔ 7 d back paints
- * at once.
+ * Reads belong to the mounted viewer.
  */
 export function useEntityHistory(entityId, range) {
   const path = entityId ? historyPath(entityId, range) : null;
   // useApiResource conceals the previous path's payload on a key change, so
   // a 7 d chart never shows under a 24 h switch.
-  const { data: history, loading, revalidating, error, reload } = useApiResource(path, { label: 'entity history', logger, swr: true, enabled: Boolean(path) });
+  const { data: history, loading, revalidating, error, reload } = useApiResource(path, { label: 'entity history', logger, dedupe: false, clearDataOnError: true, enabled: Boolean(path) });
 
   useEffect(() => {
     if (history) logger.debug('home.history.loaded', { entityId, range, kind: history.kind });

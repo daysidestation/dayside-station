@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useState } from 'react';
 import { useRefreshableRead } from '../../lib/hooks/useRefreshableRead.js';
-import { readAccessSession } from './browserEnrollment.js';
+import { readAccessSession, sessionChangeKey } from './browserEnrollment.js';
 
 const loading = Object.freeze({ state: 'loading' });
 export const AccessSessionContext = createContext(null);
@@ -35,8 +35,15 @@ export function useAccessSession(householdId) {
   useEffect(() => {
     const refresh = () => void reload();
     refresh();
+    const storageChanged = event => { if (event.key === sessionChangeKey) refresh(); };
     window.addEventListener('pageshow', refresh);
-    return () => window.removeEventListener('pageshow', refresh);
+    window.addEventListener(sessionChangeKey, refresh);
+    window.addEventListener('storage', storageChanged);
+    return () => {
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener(sessionChangeKey, refresh);
+      window.removeEventListener('storage', storageChanged);
+    };
   }, [reload]);
   useEffect(() => {
     if (!Number.isSafeInteger(session.expiresInMs)) return;

@@ -14,7 +14,14 @@ export class GetDashboardState {
   async execute({ access } = {}) {
     const config = await projectDashboardConfig(await this.#configRepository.load(), access);
     const entityIds = this.#collectEntityIds(config);
-    const states = entityIds.length ? await this.#haGateway.getStates(entityIds) : new Map();
+    let states = new Map();
+    if (access) {
+      for (const entityId of entityIds) {
+        if (!await access.canRead(entityId)) continue;
+        const reading = await this.#haGateway.getState(entityId);
+        if (reading?.entityId === entityId) states.set(entityId, reading);
+      }
+    } else if (entityIds.length) states = await this.#haGateway.getStates(entityIds);
 
     return {
       summary: {

@@ -20,14 +20,15 @@ it('projects every dashboard path before summaries and history reads, for the cu
   const ids = ['light.a', 'light.b', 'light.private'];
   const lights = ids.map(entity => ({ entity, label: entity + ' label' }));
   const config = { rooms: [{ id: 'hall', lights }], summary: { temp_chart: { hours: 1, series: lights } },
-    timeline: { lanes: ids.map(entity => ({ id: entity.slice(6), entity, kind: 'occupancy' })) } };
+    timeline: { lanes: ids.filter(id => id !== 'light.b').map(entity => ({ id: entity.slice(6), entity, kind: 'occupancy' })) } };
   const history = vi.fn(async () => new Map());
-  const getStates = vi.fn(async () => new Map());
+  const getState = vi.fn(async entityId => ({ entityId, state: 'on', attributes: { friendly_name: entityId + ' label' } }));
+  const listAllStates = vi.fn(() => { throw Error('unscoped state read'); });
   const entityGateway = new HomeAssistantEntityGateway({}, { gateway: {
-    listAllStates: () => ids.map(entity_id => ({ entity_id, state: 'on', attributes: { friendly_name: entity_id + ' label' } })),
+    listEntityIds: () => ids, getState, listAllStates,
   } });
   const c = new HomeAutomationContainer({ configRepository: { load: () => config }, entityGateway,
-    haGateway: { getStates, getHistory: history }, historyGateway: { readHistory: history }, logger: {} });
+    haGateway: { getState, getHistory: history }, historyGateway: { readHistory: history }, logger: {} });
   const runtime = { routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => ({}) },
     accessService: {
       runAuthorized: async (input, effect) => { expect(input.action).toBe('home.read'); return effect(); },
@@ -61,10 +62,14 @@ it('projects every dashboard path before summaries and history reads, for the cu
     expect(response.text).toContain(path === 'history' ? 'light.a label' : 'light.a');
     expect(response.text).not.toContain('private');
   }
-  expect(getStates.mock.calls[0][0]).toEqual(ids.slice(0,2));
-  expect(history.mock.calls.map(([targets]) => targets)).toEqual([ids.slice(0,2), ids.slice(0,2)]);
+  expect(getState.mock.calls.flat()).toEqual([...ids.slice(0,2), ...ids.slice(0,2)]);
+  expect(listAllStates).not.toHaveBeenCalled();
+  expect(history.mock.calls.map(([targets]) => targets)).toEqual([ids.slice(0,2), ['light.a']]);
+  await get('entities/light.b/history').expect(200);
+  expect(getState.mock.calls.flat()).toEqual([...ids.slice(0,2), ...ids.slice(0,2), 'light.b']);
+  expect(listAllStates).not.toHaveBeenCalled();
   await get('entities/light.private/history').expect(404);
-  expect(history).toHaveBeenCalledTimes(2);
+  expect(history).toHaveBeenCalledTimes(3);
   actorId = 'bob';
   expect((await get('entities').expect(200)).body.entities).toEqual([]);
   householdId = 'other';

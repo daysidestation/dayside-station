@@ -13,11 +13,10 @@ export const timelinePath = (range) => `api/v1/home-dashboard/timeline?range=${r
 /**
  * The house's day as lanes: `{timeline, loading, revalidating, error, reload}`. Today is
  * still being written, so it re-reads every minute while the page is
- * visible. Yesterday and Week revalidate on selection and keep their cached
- * range available when the user switches back.
+ * visible. Yesterday and Week revalidate on selection.
  */
 export function useTimeline(range) {
-  const { data: timeline, loading, revalidating, error, reload, poll } = useApiResource(timelinePath(range), { label: 'timeline', logger, swr: true });
+  const { data: timeline, loading, revalidating, error, reload, poll } = useApiResource(timelinePath(range), { label: 'timeline', logger, dedupe: false, clearDataOnError: true });
 
   useVisibleRefresh({ active: range === 'today', reload, poll, intervalMs: REFRESH_MS });
 
