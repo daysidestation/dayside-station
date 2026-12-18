@@ -4,6 +4,7 @@ import { freshnessOf, lapsed, normalizeFreshness, refreshed } from './learnFresh
 
 export { KEY_ACCIDENTALS_AFTER, keySignatureMiss } from './keyAccidentals.mjs';
 export { FRESH_INTERVALS, FRESHNESS_DEFAULTS, normalizeFreshness } from './learnFreshness.mjs';
+import { moodWantsWin } from './learnMood.mjs';
 export const COACH_VERSION = 1;
 const PITCH = Object.freeze({ completeness: 1, cleanliness: 0.8 });
 const TIMED = Object.freeze({ ...PITCH, placement: 0.8 });
@@ -1588,7 +1589,7 @@ export function oneHandTask(plan, task, hand) {
 const tookAt = (item) => Date.parse(item?.at);
 
 /** The takes of the current sitting: today's, back from the latest while gaps are under 15 minutes, and after the last end-on-a-win. */
-function sittingTakes(evidence, dayKey, now = null) {
+export function sittingTakes(evidence, dayKey, now = null) {
   const today = (Array.isArray(evidence) ? evidence : []).filter((item) => item?.dayKey === dayKey && Number.isFinite(tookAt(item))).sort((a, b) => tookAt(a) - tookAt(b));
   const stamp = Date.parse(now);
   if (today.length && Number.isFinite(stamp) && stamp - tookAt(today.at(-1)) >= SITTING_GAP_MS) return [];
@@ -1805,8 +1806,11 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   // END ON A WIN (2026-12-17): a long or rough sitting ends on a unit the learner knows. Only a missed, unassisted take asks.
   // A check the allowance counted ("Close enough: that one counts") is a pass here, never the end.
   if (missed && !checkCounted && !entry.shifted && budgeted && next.exits === current.exits && Number.isFinite(Date.parse(now))) {
-    if (sittingMinutes(next.evidence, dayKey, now) >= SITTING_WIN_MINUTES || blowupsIn(sittingTakes(next.evidence, dayKey, now)) >= BLOWUPS_TO_WIN) {
+    // The mood judge (learnMood.mjs): a fresh frustrated or disengaged judgement ends the unit at this miss, once.
+    const moody = moodWantsWin(current.mood, { now, dayKey });
+    if (moody || sittingMinutes(next.evidence, dayKey, now) >= SITTING_WIN_MINUTES || blowupsIn(sittingTakes(next.evidence, dayKey, now)) >= BLOWUPS_TO_WIN) {
       takeExit(plan, next, task, dayKey);
+      if (moody) next.mood = { ...current.mood, acted: now };
     }
   }
   // THE DRILL CAP (2026-12-17): a drill visit that has taken DRILL_TAKE_CAP takes without climbing listens, then exits on further misses.
