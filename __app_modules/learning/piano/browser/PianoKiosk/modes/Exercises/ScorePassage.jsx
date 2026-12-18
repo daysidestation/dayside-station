@@ -4,7 +4,7 @@ import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-notation/browser/renderers/MusicXmlRenderer.jsx";
 import { parseMusicXml } from "../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
 import NoteHighlightLayer from '../SheetMusic/NoteHighlightLayer.jsx';
-import FingeringLayer, { inkReach, fingerHalfWidth, fingeringSize } from '../SheetMusic/FingeringLayer.jsx';
+import FingeringLayer, { inkReach, fingerHalfWidth, fingeringSize, OWN_MARK } from '../SheetMusic/FingeringLayer.jsx';
 import KeyAccidentalLayer, { reminderGlyphs, SLOT_CLASS } from '../SheetMusic/KeyAccidentalLayer.jsx';
 import { compileScoreExpectation } from '../../../performance/assessmentAttempt.js';
 import { excerptMusicXml, selectMusicXmlParts, firstSoundingOnsetQuarter, keyReminderSpelling, remindedKey } from './scorePassageXml.js';
@@ -536,7 +536,10 @@ export default function ScorePassage({
         const own = userBox(whole);
         const across = heads.length ? userBox({ left: Math.min(...heads.map((r) => r.left)), right: Math.max(...heads.map((r) => r.right)), top: whole.top, bottom: whole.bottom }) : own;
         const { up, down } = inkReach({ ...own, left: across.left, right: across.right }, ink, staves, half);
-        reaches.set(note.el, { up: Math.round(up * 100) / 100, down: Math.round(down * 100) / 100 });
+        const round = (v) => Math.round(v * 100) / 100;
+        // The note's own box now, in the SVG's units: the row and the number's x are set from it, not from the box the
+        // layout recorded (see `notes` below).
+        reaches.set(note.el, { up: round(up), down: round(down), x: round((across.left + across.right) / 2), top: round(own.top), bottom: round(own.bottom) });
       }
     }
     const next = { viewBox, unit, shift, reaches, reachKey: JSON.stringify([...reaches.values()]) };
@@ -545,15 +548,21 @@ export default function ScorePassage({
   const fingeringSteps = useMemo(() => {
     if (!fingerings && !keyOn) return null;
     const { shift } = camera;
+    // Each note is placed from its engraved element as read with the camera (in the SVG's units). The layout's own
+    // boxes are a fallback only: they are measured while the engraving is extracted, in slices across frames, and a
+    // camera fitted between slices leaves the later notes measured at another scale (bar 8's last numbers were drawn
+    // two thousand pixels off the card while a chord was held).
+    const read = (note) => camera.reaches.get(note.el);
     const ux = (x) => (shift ? shift.x + (x - shift.x0) * shift.scale : x);
     const uy = (y) => (shift ? shift.y + (y - shift.y0) * shift.scale : y);
     return (layout?.steps ?? []).map((step) => ({
       ...step,
       measure: excerpt.originalMeasureIndices[step.measure] ?? step.measure,
       notes: (step.notes ?? []).map((note) => ({ ...note, staff: focused.originalStaffIndices?.[note.staff ?? 0] ?? note.staff,
-        ...(Number.isFinite(note.x) ? { x: ux(note.x) } : {}),
-        ...(Number.isFinite(note.top) ? { top: uy(note.top) } : {}),
-        ...(Number.isFinite(note.bottom) ? { bottom: uy(note.bottom) } : {}) })),
+        ...(read(note) ? { x: read(note).x, top: read(note).top, bottom: read(note).bottom } : {
+          ...(Number.isFinite(note.x) ? { x: ux(note.x) } : {}),
+          ...(Number.isFinite(note.top) ? { top: uy(note.top) } : {}),
+          ...(Number.isFinite(note.bottom) ? { bottom: uy(note.bottom) } : {}) }) })),
     }));
   }, [camera, excerpt.originalMeasureIndices, fingerings, keyOn, focused.originalStaffIndices, layout]);
   const fingeringReach = useCallback((note) => camera.reaches.get(note?.el) ?? { up: 0, down: 0 }, [camera]);
@@ -954,8 +963,6 @@ export function sameCamera(previous, next) {
 
 /** No camera read yet: layout pixels as they are. */
 const NO_CAMERA = Object.freeze({ viewBox: null, unit: 1, shift: null, reaches: new Map(), reachKey: '[]' });
-/** The marks this stage draws into the engraved SVG itself: never ink for the fingering row. */
-const OWN_MARK = /(^|\s)piano-(score-passage__|note-ghost)/;
 
 /** The owed note, when something else was played. */
 const WRONG = 'piano-note-wrong';
