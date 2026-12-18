@@ -98,3 +98,22 @@ bluetoothctl info <MAC_ADDRESS> | grep RSSI
 # Check kernel errors
 dmesg | grep -i bluetooth | tail -20
 ```
+
+## The Ball (or Any App-Configured Device) Is Never Watched After a Restart (2026-12-18)
+
+**Symptom:** the bridge log has no `[ball ...]` lines at all; startup says
+`Could not fetch fitness config ... Unexpected token <` and then
+`BLE devices configured from local-file: RENPHO_JUMPROPE`.
+
+**Cause:** the bridge exits after 120 s without its websocket (by design) and
+restarts. If the app server is still down (a 502 page), the device list could
+not be read, the bridge started on the local file only, and it never asked
+again. The punching ball went unwatched for 10 hours.
+
+**Now:** `fitnessConfigLoader.mjs` treats any non-JSON or non-2xx answer as a
+failure and keeps asking (5, 10, 20, 40, then every 60 s). When the config
+arrives, `BLEManager.adoptAppEquipment` starts the app's devices, keeps a
+monitor already on the same address, and stops one the app no longer lists.
+The log says `BLE devices from app-config adopted after a late start`.
+
+**By hand:** `docker restart daylight-fitness` on the garage box.
