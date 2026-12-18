@@ -1,3 +1,4 @@
+import { projectDashboardConfig } from './projectDashboardConfig.mjs';
 import { downsample } from "../services/TimeSeriesDownsampler.mjs";
 
 const TARGET_POINTS = 150;
@@ -17,8 +18,8 @@ export class GetDashboardHistory {
     this.#logger = logger || console;
   }
 
-  async execute() {
-    const config = await this.#configRepository.load();
+  async execute({ access } = {}) {
+    const config = await projectDashboardConfig(await this.#configRepository.load(), access);
     const tempCfg   = config.summary?.temp_chart;
     const energyCfg = config.summary?.energy_chart;
 

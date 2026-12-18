@@ -38,8 +38,8 @@ export function presentHomeEntity(entity) {
  */
 export function homeDashboardEntitiesHandler({ operation }) {
   if (!operation) throw new Error('homeDashboardEntitiesHandler: operation required');
-  return async (_req, res) => {
-    const { entities, rooms, types, stateClasses, haUrl, summary, mosaic } = await operation.execute();
+  return async (req, res) => {
+    const { entities, rooms, types, stateClasses, haUrl, summary, mosaic } = await operation.execute({ access: req.homeProjection });
     // Readings change by the second; never let a proxy serve yesterday's lights.
     res.set('Cache-Control', 'no-store');
     // `summary` is already plain data (entity ids and numbers) from the use case.

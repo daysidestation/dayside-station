@@ -60,7 +60,7 @@ export class GetHomeTimeline {
    * @param {Object} input
    * @param {'today'|'yesterday'|'week'} input.range
    */
-  async execute({ range } = {}) {
+  async execute({ range, access } = {}) {
     if (!TIMELINE_RANGES.includes(range)) {
       throw new InvalidInputError(`timeline range must be one of ${TIMELINE_RANGES.join(', ')}`, {
         code: 'INVALID_TIMELINE_RANGE', details: { field: 'range', value: range },
@@ -70,7 +70,13 @@ export class GetHomeTimeline {
     const policy = await this.#loadPolicy();
     const nowMs = this.#clock();
     const windows = dayWindows(range, { nowMs, timeZone: this.#timeZone });
-    const entityIds = policy.entityIds;
+    const sourceLanes = [];
+    for (const lane of policy.lanes) {
+      if (access && !await access.canRead(lane.entity ?? lane.power)) continue;
+      sourceLanes.push({ ...lane, energy: lane.energy && (!access || await access.canRead(lane.energy)) ? lane.energy : null,
+        camera: access ? null : lane.camera });
+    }
+    const entityIds = [...new Set(sourceLanes.flatMap(lane => [lane.entity, lane.power, lane.energy].filter(Boolean)))];
 
     // Today and week run to "now"; yesterday is closed at midnight.
     const history = entityIds.length
@@ -81,7 +87,7 @@ export class GetHomeTimeline {
       : new Map();
 
     const buckets = BUCKETS_PER_DAY[range];
-    const lanes = policy.lanes.map((lane) => {
+    const lanes = sourceLanes.map((lane) => {
       const days = windows.map((w) => buildLaneDay(lane, history, w, { buckets }));
       return {
         id: lane.id,

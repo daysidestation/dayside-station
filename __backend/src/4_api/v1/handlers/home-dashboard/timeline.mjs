@@ -17,7 +17,7 @@ export function homeDashboardTimelineHandler({ operation } = {}) {
   if (!operation) throw new Error('homeDashboardTimelineHandler: operation required');
   return async (req, res) => {
     const range = req.query?.range || 'today';
-    const result = await operation.execute({ range });
+    const result = await operation.execute({ range, access: req.homeProjection });
     res.set('Cache-Control', 'no-store');
     res.json(result);
   };
@@ -32,7 +32,7 @@ export function homeDashboardEntityHistoryHandler({ operation } = {}) {
   if (!operation) throw new Error('homeDashboardEntityHistoryHandler: operation required');
   return async (req, res) => {
     const range = req.query?.range || '24h';
-    const result = await operation.execute({ entityId: req.params.entityId, range });
+    const result = await operation.execute({ entityId: req.params.entityId, range, access: req.homeProjection });
     res.set('Cache-Control', 'no-store');
     res.json(result);
   };

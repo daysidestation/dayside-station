@@ -1,0 +1,27 @@
+// Keep the filter at the input of every aggregate. Only an explicit allow
+// admits an entity, and no decision is retained between requests.
+export async function visibleEntities(rows, canRead) {
+  const visible = [];
+  for (const row of rows) {
+    if (typeof row.entityId === 'string' && await canRead(row.entityId) === true) visible.push(row);
+  }
+  return visible;
+}
+
+export function createHomeProjection(req, runtime, installationHousehold) {
+  const { authIdentity: identity, householdId } = req;
+  if (!runtime || req.roomAdmission !== 'home.read' || identity?.actor?.kind !== 'account' || !identity.session
+      || householdId !== identity.householdId || householdId !== installationHousehold) return null;
+  const ctx = { ...identity, surface: 'browser' };
+  const current = () => runtime.routes.isCurrent(identity) && Boolean(runtime.sessionStore.resolve({
+    householdId, accountId: identity.actor.id, sid: identity.session.id,
+  }));
+  const permits = async (action, type, id) => {
+    if (!id || !current()) return false;
+    const decision = await runtime.accessService.authorize(ctx, action, { type, id, householdId });
+    return decision.effect === 'allow' && current();
+  };
+  const canRead = id => permits('home.entity.read', 'entity', id);
+  const canToggle = async id => await permits('home.control', 'app', 'home') && await permits('home.control', 'entity', id);
+  return { canRead, canToggle, visibleEntities: rows => visibleEntities(rows, canRead) };
+}

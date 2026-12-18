@@ -37,11 +37,12 @@ export class GetHomeEntities {
    * @returns {Promise<{entities: HomeEntity[], rooms: Array, types: Array, stateClasses: Array, haUrl: string|null,
    *   summary: ReturnType<typeof summarizeHouse>, mosaic: ReturnType<typeof arrangeMosaic>}>}
    */
-  async execute() {
+  async execute({ access } = {}) {
     const { policy, summaryPolicy, mosaicPolicy } = await this.#loadPolicy();
     // Readings first: when the platform is down there is no point rendering
     // the (more expensive) room template.
-    const readings = await this.#entityGateway.listReadings();
+    const source = await this.#entityGateway.listReadings();
+    const readings = access ? await access.visibleEntities(source) : source;
     const roomCtx = await loadRoomContext(this.#entityGateway, policy, this.#logger);
     // The platform can add a room named like a merge at any time: warn (once
     // per load) and keep the groups apart, never fail the page over it.
@@ -54,7 +55,8 @@ export class GetHomeEntities {
       const id = reading.entityId;
       const { deviceClass } = reading;
       if (!policy.admits(id, { deviceClass, hasRoom: roomCtx.hasRoom(id) })) continue;
-      entities.push(HomeEntity.fromReading(reading, { policy, room: resolveRoom(id, roomCtx) }));
+      entities.push(HomeEntity.fromReading(reading, { policy, room: resolveRoom(id, roomCtx),
+        canToggle: !access || (policy.isControllable(id, { deviceClass }) && await access.canToggle(id)) }));
     }
     entities.sort((a, b) => a.name.localeCompare(b.name));
 

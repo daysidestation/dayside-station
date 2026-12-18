@@ -73,7 +73,7 @@ export class HomeEntity {
    * @param {{id: string, name: string, source: string}|null} ctx.room
    * @returns {HomeEntity}
    */
-  static fromReading(reading, { policy, room }) {
+  static fromReading(reading, { policy, room, canToggle = true }) {
     const { deviceClass = null } = reading;
     return new HomeEntity({
       id: reading.entityId,
@@ -84,7 +84,7 @@ export class HomeEntity {
       unit: reading.unit || null,
       deviceClass,
       lastChanged: reading.lastChanged || null,
-      controllable: policy.isControllable(reading.entityId, { deviceClass }),
+      controllable: canToggle && policy.isControllable(reading.entityId, { deviceClass }),
       detail: reading.detail || {},
     });
   }

@@ -73,7 +73,7 @@ export class GetEntityHistory {
    * @param {string} input.entityId
    * @param {'24h'|'7d'} input.range
    */
-  async execute({ entityId, range } = {}) {
+  async execute({ entityId, range, access } = {}) {
     const spec = RANGES[range];
     if (!spec) {
       throw new InvalidInputError(`history range must be one of ${ENTITY_HISTORY_RANGES.join(', ')}`, {
@@ -84,6 +84,9 @@ export class GetEntityHistory {
       throw new InvalidInputError('entityId is required', { code: 'INVALID_ENTITY_ID', details: { field: 'entityId', value: entityId } });
     }
 
+    if (access && !await access.canRead(entityId)) {
+      throw new MissingResourceError('Home entity not found', { code: 'HOME_ENTITY_NOT_FOUND' });
+    }
     const config = await this.#configRepository.load();
     const lane = this.#timelinePolicy(config).laneForEntity(entityId);
     // The catalog is parsed only for an entity no lane reads: a bad
@@ -103,7 +106,7 @@ export class GetEntityHistory {
     // Only the lane's primary entity gets marks: the one other id an events
     // lane carries is its energy counter, which is a line.
     if (lane?.kind === 'events' && lane.entity === entityId) {
-      out = { ...base, kind: 'events', camera: lane.camera, marks: risingEdges(series, { ...win, isOn: isOnState }) };
+      out = { ...base, kind: 'events', camera: access ? null : lane.camera, marks: risingEdges(series, { ...win, isOn: isOnState }) };
     } else if (isLine(series, reading ? stateClassOf(domain, reading.state) === 'reading' : entityId.startsWith('sensor.'))) {
       out = { ...base, kind: 'line', camera: null, points: bucketLine(series, { ...lineWin, buckets: spec.buckets }) };
     } else {

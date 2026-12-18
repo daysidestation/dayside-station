@@ -1,3 +1,4 @@
+import { projectDashboardConfig } from './projectDashboardConfig.mjs';
 export class GetDashboardConfig {
   #configRepository;
   #logger;
@@ -6,8 +7,8 @@ export class GetDashboardConfig {
     this.#configRepository = configRepository;
     this.#logger = logger || console;
   }
-  async execute() {
-    return this.#configRepository.load();
+  async execute({ access } = {}) {
+    return projectDashboardConfig(await this.#configRepository.load(), access);
   }
 }
 export default GetDashboardConfig;

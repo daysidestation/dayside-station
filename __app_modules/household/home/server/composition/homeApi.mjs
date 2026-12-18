@@ -136,6 +136,7 @@ export function createHomeDashboardApiRouter(config) {
   });
 
   return createHomeDashboardRouter({
+    projectionFor: config.projectionFor,
     operations: {
       getConfig: container.getDashboardConfig(),
       getState: container.getDashboardState(),

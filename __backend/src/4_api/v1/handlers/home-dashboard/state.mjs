@@ -14,8 +14,8 @@
  * @returns {Function} Express handler
  */
 export function homeDashboardStateHandler({ operation }) {
-  return async (_req, res) => {
-    const result = await operation.execute();
+  return async (req, res) => {
+    const result = await operation.execute({ access: req.homeProjection });
     res.json(result);
   };
 }

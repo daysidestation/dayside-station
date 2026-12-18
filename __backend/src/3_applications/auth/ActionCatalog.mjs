@@ -101,6 +101,7 @@ export function createFoundationActionCatalog() {
     ...['camera', 'home', 'screens', 'piano'].flatMap(domain => ['read', 'control'].map(operation => ({
       id: domain + '.' + operation, scope: 'household', ...browser,
     }))),
+    { id: 'home.entity.read', scope: 'household', ...browser },
     { id: 'integration.ceiling', scope: 'system', ...browser },
     { id: 'integration.provision', scope: 'system', ...browser },
     { id: 'integration.configure', scope: 'household', ...browser },

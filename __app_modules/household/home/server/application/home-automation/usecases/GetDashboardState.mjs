@@ -1,3 +1,4 @@
+import { projectDashboardConfig } from './projectDashboardConfig.mjs';
 export class GetDashboardState {
   #configRepository;
   #haGateway;
@@ -10,10 +11,10 @@ export class GetDashboardState {
     this.#logger = logger || console;
   }
 
-  async execute() {
-    const config = await this.#configRepository.load();
+  async execute({ access } = {}) {
+    const config = await projectDashboardConfig(await this.#configRepository.load(), access);
     const entityIds = this.#collectEntityIds(config);
-    const states = await this.#haGateway.getStates(entityIds);
+    const states = entityIds.length ? await this.#haGateway.getStates(entityIds) : new Map();
 
     return {
       summary: {
@@ -45,6 +46,7 @@ export class GetDashboardState {
       const s = states.get(l.entity);
       return {
         entityId:  l.entity,
+        ...(l.controllable !== undefined && { controllable: l.controllable }),
         label:     l.label,
         on:        s?.state === 'on',
         available: Boolean(s) && s.state !== 'unavailable' && s.state !== 'unknown',

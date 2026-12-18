@@ -28,12 +28,19 @@ import {
  * @param {Object} [deps.logger] - Logger
  * @returns {import('express').Router}
  */
-export function createHomeDashboardRouter({ operations } = {}) {
+export function createHomeDashboardRouter({ operations, projectionFor } = {}) {
   if (!operations) {
     throw new Error('createHomeDashboardRouter: operations required');
   }
 
   const router = Router();
+  if (projectionFor) router.use((req, res, next) => {
+    if (!['GET', 'HEAD'].includes(req.method)) return next();
+    res.set('Cache-Control', 'private, no-store');
+    req.homeProjection = projectionFor(req);
+    if (!req.homeProjection) return res.sendStatus(403);
+    return next();
+  });
 
   router.get('/config', asyncHandler(homeDashboardConfigHandler({ operation: operations.getConfig })));
   router.get('/state', asyncHandler(homeDashboardStateHandler({ operation: operations.getState })));

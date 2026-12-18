@@ -37,7 +37,7 @@ export function toEntityReading(raw) {
   if (typeof a.media_title === 'string' && a.media_title) detail.mediaTitle = a.media_title;
   if (finite(a.percentage) !== undefined) detail.speedPct = finite(a.percentage);
   return {
-    entityId: raw.entityId,
+    entityId: raw.entityId ?? raw.entity_id,
     state: raw.state ?? null,
     name: typeof a.friendly_name === 'string' && a.friendly_name ? a.friendly_name : null,
     deviceClass: typeof a.device_class === 'string' ? a.device_class : null,
