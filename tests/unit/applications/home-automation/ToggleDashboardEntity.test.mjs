@@ -18,13 +18,14 @@ const existing = {
   'switch.living_room_shield_plug': { state: 'on', attributes: {} },
 };
 
-function makeUC({ callService } = {}) {
+function makeUC({ callService, authorize } = {}) {
   return new ToggleDashboardEntity({
     configRepository: { load: async () => config },
     haGateway: {
       callService: callService || vi.fn().mockResolvedValue({ ok: true }),
       getState: vi.fn(async (id) => existing[id] || null),
     },
+    authorize,
   });
 }
 
@@ -59,6 +60,15 @@ describe('ToggleDashboardEntity', () => {
       .rejects.toThrow(AuthorizationError);
     await expect(uc.execute({ entityId: 'light.hacker', desiredState: 'on' }))
       .rejects.toThrow(/not on dashboard/i);
+    expect(callService).not.toHaveBeenCalled();
+  });
+
+  it('does not call the provider when gateway authorization is denied or revoked', async () => {
+    const callService = vi.fn();
+    const authorize = vi.fn().mockResolvedValue(false);
+    const uc = makeUC({ callService, authorize });
+    await expect(uc.execute({ entityId: 'light.lr_main', desiredState: 'on' })).rejects.toThrow(AuthorizationError);
+    expect(authorize).toHaveBeenCalledWith('light.lr_main');
     expect(callService).not.toHaveBeenCalled();
   });
 

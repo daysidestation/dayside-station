@@ -8,12 +8,13 @@ export class ToggleDashboardEntity {
   #haGateway;
   #logger;
 
-  constructor({ configRepository, haGateway, logger }) {
+  constructor({ configRepository, haGateway, authorize, logger }) {
     if (!configRepository) throw new Error('ToggleDashboardEntity: configRepository required');
     if (!haGateway)        throw new Error('ToggleDashboardEntity: haGateway required');
     this.#configRepository = configRepository;
     this.#haGateway = haGateway;
     this.#logger = logger || console;
+    this.authorize = authorize;
   }
 
   async execute({ entityId, desiredState }) {
@@ -23,6 +24,9 @@ export class ToggleDashboardEntity {
     const config = await this.#configRepository.load();
     if (!(await this.#isAllowed(config, entityId))) {
       throw new AuthorizationError(`Entity ${entityId} is not on dashboard`, { entityId });
+    }
+    if (this.authorize && await this.authorize(entityId) !== true) {
+      throw new AuthorizationError(`Entity ${entityId} is not authorized`, { entityId });
     }
     const domain = entityId.split('.')[0];
     const service = desiredState === 'toggle' ? 'toggle'

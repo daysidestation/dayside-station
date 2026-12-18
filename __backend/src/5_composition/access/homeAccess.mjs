@@ -8,6 +8,31 @@ export async function visibleEntities(rows, canRead) {
   return visible;
 }
 
+export function homeCommand(kind, id, householdId) {
+  if (typeof id !== 'string' || !id || typeof householdId !== 'string' || !householdId) throw new TypeError('Invalid Home command target');
+  if (kind === 'scene') return { action: 'home.scene.activate', resource: { type: 'scene', id, householdId } };
+  if (kind === 'entity') return { action: 'home.control', resource: { type: 'entity', id, householdId } };
+  throw new TypeError('Unknown Home command kind');
+}
+
+export function createHomeCommandRunner(req, runtime, installationHousehold) {
+  const identity = req.authIdentity;
+  const householdId = req.householdId;
+  if (!runtime || identity?.actor?.kind !== 'account' || !identity.session
+      || householdId !== identity.householdId || householdId !== installationHousehold) return null;
+  const current = () => runtime.routes.isCurrent(identity) && Boolean(runtime.sessionStore.resolve({
+    householdId, accountId: identity.actor.id, sid: identity.session.id,
+  }));
+  return async (command, effect) => {
+    if (!await current()) return false;
+    return runtime.accessService.runAuthorized({ ctx: { ...identity, surface: 'browser' }, ...command,
+      revalidate: current }, async () => {
+      if (!await current()) return false;
+      return effect();
+    });
+  };
+}
+
 export function createHomeProjection(req, runtime, installationHousehold) {
   const { authIdentity: identity, householdId } = req;
   if (!runtime || req.roomAdmission !== 'home.read' || identity?.actor?.kind !== 'account' || !identity.session
