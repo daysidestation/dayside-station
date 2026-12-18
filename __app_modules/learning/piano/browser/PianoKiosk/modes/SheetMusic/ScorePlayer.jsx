@@ -151,6 +151,8 @@ const MATCH_CLASS = 'piano-note-match';
 // track at a glance, uncommitted enough that it never reads as a verdict.
 const CURSOR_BAND = '#5b6472';
 
+// Guided Perform logs its progress at most this often (score.perform.guided.progress).
+const GUIDED_PROGRESS_MS = 15000;
 // Consecutive wrongs on ONE step before Learn reveals the keyboard hint (wave-3 D).
 // The reveal is STUCK SUPPORT, not punishment: spoiling the keys on the first
 // fumble hands the answer over the instant the reading gets hard, which is the
@@ -363,10 +365,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // Learn's wait-for-correct cursor, with the next key(s) lit and nothing graded.
   // Everyone else's Perform is the plain music stand.
   const { currentUser: performerId } = usePianoUser();
-  const performAssist = useMemo(
-    () => resolveLearnerAssist(config?.sheetmusic?.learners, performerId ?? 'guest').perform,
+  const performerAssist = useMemo(
+    () => resolveLearnerAssist(config?.sheetmusic?.learners, performerId ?? 'guest'),
     [config?.sheetmusic?.learners, performerId],
   );
+  const performAssist = performerAssist.perform;
   const performGuided = mode === 'perform' && performAssist === 'guided';
   const autoSize = roadmapLearn && !keyOnly && !manualSize && viewScale === 1;
   const fitForScore = autoSize && shortScoreFit && shortScoreFit.musicXml === scoreMeta.musicXml && shortScoreFit.transpose === transpose
@@ -2029,6 +2032,17 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // Learn completion card actions: another pass (reset, stay in Learn) or move up
   // the ladder to Polish (any practice range carries via J3).
   const onLearnReplay = useCallback(() => { setLearnDone(false); setStep(0); setStruck(() => new Set()); showTopRef.current(); }, []);
+  // Guided Perform's Restart: a fresh lap from the top of the piece. Nothing timed
+  // (no transport, no count-in) and nothing graded, so none of reset()'s run state.
+  const onGuidedRestart = useCallback(() => {
+    logger.info('score.transport.restart', { from: stepRef.current, to: 0, mode: 'perform', guided: true });
+    tapIntent('restart');
+    setLearnDone(false);
+    beginLearnLapRef.current?.();
+    setStep(0);
+    setStruck(() => new Set());
+    showTopRef.current();
+  }, [logger, tapIntent]);
   const onLearnPolish = useCallback(() => { setLearnDone(false); onMode('polish'); }, [onMode]);
 
   // Run summary "Drill worst section": set the practice range to the heaviest
@@ -2248,6 +2262,31 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // Staff 0 = RH, 1 = LH (activeParts.js convention). `grandStaff` itself is
   // hoisted up near `parts` (Learn-cycle bucketOf needs it earlier).
   const handsValue = activeParts[0] && activeParts[1] ? 'both' : activeParts[0] ? 'rh' : 'lh';
+
+  // Guided Perform's own trail, so a live session can be confirmed from the logs:
+  // one line when it engages (per piece and learner), then its progress at most
+  // every GUIDED_PROGRESS_MS (and on the first key landed).
+  const guidedProgressRef = useRef(0);
+  useEffect(() => {
+    if (!performGuided) return;
+    guidedProgressRef.current = 0;
+    logger.info('score.perform.guided.start', {
+      learner: performerId ?? 'guest',
+      score: scoreMeta.id,
+      hands: performerAssist.hands, // the learner's setting: 'right' opens every score right hand only
+      staves: handsValue === 'rh' ? 'right' : handsValue === 'lh' ? 'left' : 'both', // what is being followed
+      steps: steps.length,
+    });
+  }, [performGuided, scoreMeta.id, performerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!performGuided || step === 0) return;
+    const now = Date.now();
+    if (guidedProgressRef.current && now - guidedProgressRef.current < GUIDED_PROGRESS_MS) return;
+    guidedProgressRef.current = now;
+    logger.info('score.perform.guided.progress', {
+      score: scoreMeta.id, step, total: steps.length, measure: (layout.steps?.[step]?.measure ?? 0) + 1,
+    });
+  }, [performGuided, step]); // eslint-disable-line react-hooks/exhaustive-deps
   const onHandsChange = useCallback((v) => {
     // Both/RH/LH → which staves are active. Always ≥1 active (never deadlocks).
     userTouchedHandsRef.current = true; // a manual pick outranks the hand-preference seed (review fix round 1)
@@ -3053,10 +3092,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
         mode={mode}
         running={running}
         playLocked={learnGate}
+        guided={performGuided}
         onToggleRun={toggleRun}
-        onReset={reset}
+        onReset={performGuided ? onGuidedRestart : reset}
         ready={events.length > 0 && layoutFresh}
-        canRestart={running || step > 0 || Object.keys(grades).length > 0}
+        canRestart={performGuided ? step > 0 : running || step > 0 || Object.keys(grades).length > 0}
         step={step}
         total={events.length}
         measure={(layout.steps?.[step]?.measure ?? 0) + 1}
@@ -3091,7 +3131,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
         onToggleClick={onToggleClick}
         keyFifths={parsed?.key?.fifths}
         keyMode={parsed?.key?.mode}
-        scoreLabel={scoreLabel}
+        scoreLabel={performGuided ? null : scoreLabel}
       />}
 
       {mode === 'polish' && (
