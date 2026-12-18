@@ -99,6 +99,8 @@ function binOf(items) {
     outcomes,
     passRate: round2(outcomes.split('').filter((o) => o === 'P').length / items.length),
     medianCleanliness: maybe(round2, median(finite(played.map(({ entry }) => cleanlinessOf(entry))))),
+    medianCompleteness: maybe(round2, median(finite(played.map(({ entry }) => entry?.result?.criteria?.completeness)))),
+    medianPlacement: maybe(round2, median(finite(played.map(({ entry }) => entry?.result?.criteria?.placement)))),
     medianWrongNotes: median(finite(played.map(({ entry }) => entry?.result?.diagnostics?.wrong_notes))),
     sameRedNotesAgain: rows.length ? sameRed : null,
     reveals: rows.length ? rows.flat().filter((row) => row?.revealed === true).length : null,
