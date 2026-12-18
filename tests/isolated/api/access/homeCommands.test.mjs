@@ -92,7 +92,7 @@ it('guards the Home Assistant generic service and both script route methods by e
     sessionStore: { resolve: () => current },
     accessService: { runAuthorized: async (input, effect) => {
       const allowed = input.action === 'home.control' && input.resource.type === 'entity'
-        && input.resource.id === 'script.den' || input.action === 'home.notify'
+        && ['script.den', 'light.den'].includes(input.resource.id) || input.action === 'home.notify'
         && input.resource.type === 'service' && input.resource.id === 'notify.phone';
       if (!allowed) {
         throw Object.assign(new Error('forbidden'), { status: 403 });
@@ -114,9 +114,13 @@ it('guards the Home Assistant generic service and both script route methods by e
   const notify = { domain: 'notify', service: 'phone', data: { message: 'hello' } };
   await post('home', 'ha/call', notify).expect(200);
   await post('home-automation', 'ha/call', notify).expect(200);
+  await post('home', 'ha/call', { ...notify, service: 'other' }).expect(403);
+  await post('home', 'ha/call', { domain: 'light', service: 'turn_on', data: { entity_id: 'light.den' } }).expect(200);
   await post('home', 'ha/call', { domain: 'script', service: 'turn_on', data: { entity_id: ['script.den', 'script.other'] } }).expect(403);
+  await post('home', 'ha/call', { domain: 'light', service: 'turn_on', data: { entity_id: 'light.den,light.other' } }).expect(403);
   await post('home', 'ha/call', { domain: 'light', service: 'turn_on', data: { entity_id: 'light.den', area_id: 'all' } }).expect(403);
   await get('home', 'ha/script/den').expect(200);
   await post('home', 'ha/script/den').expect(200);
-  expect(invoke).toHaveBeenCalledTimes(4);
+  await get('home', 'ha/script/den,other').expect(403);
+  expect(invoke).toHaveBeenCalledTimes(5);
 });

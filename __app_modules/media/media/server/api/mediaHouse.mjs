@@ -39,6 +39,13 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
+/** Bind a requested registry id to the request's verified owner and device. */
+export function registryTarget({ householdId, ownerId, deviceId, requestedId }) {
+  if (typeof householdId !== 'string' || !householdId || ownerId !== householdId
+      || typeof deviceId !== 'string' || !deviceId || requestedId !== deviceId) return null;
+  return { householdId, id: deviceId };
+}
+
 const ERROR_STATUS = {
   INVALID_NAME: 400,
   INVALID_ROOM: 400,
@@ -130,13 +137,15 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   }));
 
   router.post('/screens/announce', screens, guarded(async (req, res) => {
-    const id = str(req.body?.id) || str(req.get('X-Dayside-Device'));
-    if (!id) return res.status(400).json({ error: 'id is required', code: 'INVALID_SCREEN_ID' });
-    // `playing` / `previousId` (the browser's old header token) come from the app;
-    // an unnamed browser that never played is not registered (`screen: null`).
+    const householdId = req.playbackOwner || req.screen?.householdId || req.authIdentity?.householdId || hid(req);
+    const requestedId = str(req.body?.id) || str(req.get('X-Dayside-Device'));
+    const ownerId = req.playbackOwner || req.screen?.householdId || req.authIdentity?.householdId;
+    const target = registryTarget({ householdId, ownerId, deviceId: req.screen?.id, requestedId });
+    // Browser-provided ids and previous ids may not select or fold registry rows.
+    if (!target || req.screen?.householdId !== householdId || req.body?.previousId !== undefined) return res.sendStatus(403);
     res.json({ screen: await screenRegistry.announce({
-      householdId: hid(req), id, name: str(req.body?.name), room: str(req.body?.room),
-      playing: req.body?.playing === true, previousId: str(req.body?.previousId),
+      householdId: target.householdId, id: target.id, name: str(req.body?.name), room: str(req.body?.room),
+      playing: req.body?.playing === true,
     }) });
   }));
 

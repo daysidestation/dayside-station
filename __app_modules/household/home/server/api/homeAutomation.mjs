@@ -13,6 +13,8 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
+const isHomeAssistantEntityId = value => typeof value === 'string' && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value);
+
 /**
  * Create home automation router
  * @param {Object} config
@@ -311,6 +313,7 @@ export function createHomeAutomationRouter(config) {
 
     const { scriptId } = req.params;
     const entityId = scriptId.startsWith('script.') ? scriptId : `script.${scriptId}`;
+    if (!/^script\.[a-z0-9_]+$/.test(entityId)) return res.sendStatus(403);
 
     logger.info?.('homeAutomation.ha.script.running', { entityId });
 
@@ -364,7 +367,7 @@ export function createHomeAutomationRouter(config) {
       const entityId = data.entity_id;
       const allowedFields = new Set(['entity_id', 'brightness', 'brightness_pct', 'color_temp', 'color_temp_kelvin',
         'rgb_color', 'transition', 'position']);
-      if (typeof entityId !== 'string' || !entityId || entityId.split('.')[0] !== domain
+      if (!isHomeAssistantEntityId(entityId) || entityId.split('.')[0] !== domain
           || !serviceAllowlist[domain]?.includes(service)
           || Object.keys(data).some(key => !allowedFields.has(key))) return res.sendStatus(403);
       kind = 'entity';
