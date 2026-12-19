@@ -566,6 +566,24 @@ it("shows the course's own words for the screen, sent in the view", () => {
   expect(screen.getByLabelText('Type here')).toBeVisible();
 });
 
+it('numbers a printed choice list as printed', () => {
+  render(
+    <GuidedLesson
+      sitting={{
+        ...sitting,
+        context: [
+          { ko: '놀아도 돼요', en: 'May I play?', label: '①' },
+          { ko: '놀아서 돼요', en: 'Playing, so OK', label: '②' },
+        ],
+      }}
+      dispatch={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('①')).toBeInTheDocument();
+  expect(screen.getByText('놀아도 돼요')).toBeInTheDocument();
+  expect(screen.getByText('②')).toBeInTheDocument();
+});
+
 it('says the audio is missing and how to go on, where the recording would play', () => {
   const note = "The audio for this one isn't on the tablet. Use your CD (track 9) if you have it, or ask a grown-up to read it. Then answer, or tap I already did this.";
   render(<GuidedLesson sitting={{ ...sitting, audioMissing: { track: '9', note } }} dispatch={vi.fn()} />);

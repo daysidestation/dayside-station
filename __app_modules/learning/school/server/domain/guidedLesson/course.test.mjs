@@ -123,6 +123,13 @@ it('lets a written blank be an open question, judged by meaning with its answers
   delete noExample.lessons[0].journey[0].answer;
   expect(() => loadCourse(noExample)).toThrow();
 });
+it('accepts a printed label on a passage line (a numbered choice) and rejects any other kind', () => {
+  const data = fixture();
+  data.lessons[0].journey[0].context = [{ ko: '놀아도 돼요', en: 'May I play?', label: '①' }];
+  expect(loadCourse(data).journey[0].context[0].label).toBe('①');
+  data.lessons[0].journey[0].context = [{ ko: '놀아도 돼요', en: 'May I play?', label: 1 }];
+  expect(() => loadCourse(data)).toThrow(/context/);
+});
 it('accepts a missing-media policy of open or hold, and nothing else', () => {
   for (const missingMedia of ['open', 'hold']) {
     const ok = fixture();

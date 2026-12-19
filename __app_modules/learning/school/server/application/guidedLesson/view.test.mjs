@@ -136,32 +136,51 @@ it('walks a passage line by line before the question and says what inventory ask
   ]);
   state = reduce(state, { type: 'inventory', value: [] });
   const { view: v, segments } = view(course, state);
+  // Printed lines are on the page in front of him: every one shows, even one
+  // that holds an answer (owner ruling 2026-12-18).
   expect(v.context).toEqual([
     { ko: '우진이가 편지를 줬어요.', en: 'Woojin gave me a letter.', vocab: [{ ko: '편지', en: 'letter' }] },
+    { ko: '화가 풀렸어요.', en: 'My anger went away.' },
   ]);
   const narrated = v.audio.flatMap((a, i) => (a.narrate ? [segments[i].lang + ':' + segments[i].text] : []));
   expect(narrated).toEqual([
     'en:Workbook page 17, exercise 1, question (2). Fill in the blank.',
     'ko:우진이가 편지를 줬어요.',
     'en:Woojin gave me a letter.',
+    'ko:화가 풀렸어요.',
+    'en:My anger went away.',
     'ko:우진이가 준 편지를 읽고 화가 … .',
   ]);
   expect(v.audio.filter((a) => a.line === 0).map((a) => a.lang)).toEqual(['ko', 'en']);
 });
 
-it('shows a word box with every candidate even though one is the answer', () => {
+it('shows every printed line, word boxes and choice lists included, with their printed labels', () => {
+  const other = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, answer: '놀아도 돼요' };
   const box = {
     ...target,
     context: [
       { ko: '풀렸어요, 났어요, 들었어요', en: 'Word box: three choices', options: true },
       { ko: '풀렸어요', en: 'Only the answer', options: true },
       { ko: '화가 풀렸어요.', en: 'Gives it away' },
+      // A choice that is another open blank's answer, numbered as printed.
+      { ko: '놀아도 돼요', en: 'May I play?', label: '①', vocab: [{ ko: '놀아도 돼요', en: 'leaks the other answer' }, { ko: '놀다', en: 'to play' }] },
+      { ko: '맞으면 O, 틀리면 X 하세요.', en: 'Mark O if right, X if wrong.' },
     ],
   };
-  const course = { lessons, steps: [step], journey: [box] };
+  const course = { lessons, steps: [step], journey: [box, other] };
   let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
   state = reduce(state, { type: 'inventory', value: [] });
-  expect(view(course, state).view.context.map((l) => l.en)).toEqual(['Word box: three choices']);
+  const { context } = view(course, state).view;
+  expect(context.map((l) => l.en)).toEqual([
+    'Word box: three choices',
+    'Only the answer',
+    'Gives it away',
+    'May I play?',
+    'Mark O if right, X if wrong.',
+  ]);
+  expect(context[3].label).toBe('①');
+  // The tutor's own word list is not printed: it still never gives an answer away.
+  expect(context[3].vocab).toEqual([{ ko: '놀다', en: 'to play' }]);
 });
 
 it('says the audio is missing, and where to write, instead of a play button', () => {

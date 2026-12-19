@@ -151,7 +151,13 @@ function Reader({ view, can, listen, say }) {
         {lines.map((line, i) => (
           <li key={i}>
             <div>
-              <b lang="ko">{line.ko}</b>
+              {line.label ? (
+                <b lang="ko">
+                  <span className="gl-label">{line.label}</span> <span>{line.ko}</span>
+                </b>
+              ) : (
+                <b lang="ko">{line.ko}</b>
+              )}
               <span>{line.en}</span>
               {line.vocab && (
                 <span className="gl-vocab">

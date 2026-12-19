@@ -291,6 +291,8 @@ export function loadCourse({ course, lessons }, registry = {}) {
                 string(line.ko) &&
                 string(line.en) &&
                 (line.options === undefined || bool(line.options)) &&
+                // The printed label of a line, such as ① on a numbered choice.
+                (line.label === undefined || string(line.label)) &&
                 (line.vocab === undefined ||
                   (list(line.vocab) && line.vocab.every((w) => object(w) && string(w.ko) && string(w.en)))),
             ),

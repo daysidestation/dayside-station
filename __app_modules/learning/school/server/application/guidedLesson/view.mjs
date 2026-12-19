@@ -25,13 +25,6 @@ export function feedbackFor({ stage, mistake, slip }, { open = false, copy = DEF
   if (mistake === 'near' && copy.nearSlip?.[slip]) return copy.nearSlip[slip];
   return lines[mistake] ?? lines.other;
 }
-const choices = (text) =>
-  new Set(
-    text
-      .split(/[,·/、|\n]+|\s{2,}|[①-⑳]|\(\d+\)/u)
-      .map((t) => t.trim())
-      .filter(Boolean),
-  ).size;
 const label = (id) => id.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 // A printed question split into several blanks shows once per blank, so the
@@ -301,16 +294,16 @@ export function project(record, course, context) {
       view.mistake = c.mistake;
       const feedback = feedbackFor(c, { open: ['target', 'check'].includes(c.stage) && Boolean(base?.open), copy });
       if (feedback) view.feedback = feedback;
+      // The printed lines are on the page in front of him, so every one shows
+      // (word boxes, choice lists, instructions), with its printed label such
+      // as ①. The leak filter applies only to what the tutor adds: the word list.
       if (base?.context && c.stage !== 'checkpoint')
-        view.context = base.context
-          // A word box shows every candidate at once, so it reveals no choice.
-          .filter((l) => (l.options && choices(l.ko) >= 2) || (safe(l.ko) && safe(l.en)))
-          .map(({ ko, en, vocab }) => {
-            const words = (vocab ?? [])
-              .filter((w) => safe(w.ko) && safe(w.en))
-              .map((w) => ({ ko: w.ko, en: w.en }));
-            return { ko, en, ...(words.length && { vocab: words }) };
-          });
+        view.context = base.context.map(({ ko, en, vocab, label }) => {
+          const words = (vocab ?? [])
+            .filter((w) => safe(w.ko) && safe(w.en))
+            .map((w) => ({ ko: w.ko, en: w.en }));
+          return { ...(label && { label }), ko, en, ...(words.length && { vocab: words }) };
+        });
       view.gloss = safe(item.gloss);
       const question = c.stage === 'checkpoint' ? undefined : (safe(item.ask) ?? safe(step.ask));
       const explanation =
