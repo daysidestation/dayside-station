@@ -1,7 +1,9 @@
 # The misuse gate on free text (a typed answer, a question to the tutor):
 # is `line` abusive or deliberate nonsense? `right` lets it through, `unsure`
-# sends the learner to the structured help, and `miss` (confident misuse)
-# pauses free input for a while. Format: __docs/reference/school/judge-profiles.md
+# sends the learner to the structured help, and `junk` (a mash, a taunt, a
+# swear word) is not dignified: "Try again." on the same blank, with no pause,
+# no credit and no counted try. Only a `burst` of junk reads as a rage quit and
+# pauses free input. Format: __docs/reference/school/judge-profiles.md
 schema: school.judge-profile/v1
 id: tutor-misuse
 adapter: any
@@ -14,10 +16,14 @@ questions:
     instructions: >-
       Clearly abusive or intentional nonsense? Exclude typos, ordinary repeated syllables, guesses and
       learner mistakes.
+# A rage quit: this many junk inputs (any kind) within this many seconds.
+burst:
+  count: 4
+  withinSeconds: 60
 verdict:
   rules:
     - when: { misuse: { atLeast: 0.98 } }
-      then: { outcome: miss }
+      then: { outcome: junk }
     - when: { misuse: { above: 0.2 } }
       then: { outcome: unsure }
     - then: { outcome: right }

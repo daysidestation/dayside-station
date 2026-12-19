@@ -7,6 +7,7 @@ import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/i
 import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
 import { judgeAnswer } from './guidedLesson/answerJudge.mjs';
 import { project } from './guidedLesson/view.mjs';
+import { copyFor } from './guidedLesson/copy.mjs';
 
 function requireValid(ok, status = 409) {
   if (!ok) throw Object.assign(Error('Guided lesson request unavailable'), { status });
@@ -297,7 +298,7 @@ export class GuidedLessonService {
     if (latest.safety.generation !== generation) return this.view(latest, course);
     requireValid(latest.status.revision === revision);
     if (!grant.allowed) {
-      this.logAction(scope, { type, action: type, value, prior, candidate: prior, refused: true });
+      this.logAction(scope, { type, action: type, value, prior, candidate: prior, refused: true, junk: grant.junk });
       if (safety.generation !== generation)
         this.store.update(scope, (r) => {
           // A different course can commit timing samples during a decision
@@ -305,8 +306,22 @@ export class GuidedLessonService {
           r.safety.generation = safety.generation;
           r.safety.freeUntil = safety.freeUntil;
           (r.safety.flags ??= []).push(safety.flags.at(-1));
+          // A burst starts the count again after its pause.
+          if (grant.burst) r.safety.junk = [];
         });
-      return { ...this.view(record, course), ...(grant.structured ? { structured: true } : {}) };
+      // One piece of junk: its time joins the learner's count (other courses'
+      // too), and he stays where he was with a plain line. Nothing else moves.
+      else if (grant.junk)
+        this.store.update(scope, (r) => {
+          r.safety.junk = [...new Set([...(r.safety.junk ?? []), grant.at])].filter((at) => grant.at - at < 3600000);
+        });
+      const shown = this.view(record, course);
+      const plain = grant.junk && !grant.burst ? copyFor(course).feedback.junk : null;
+      return {
+        ...shown,
+        ...(grant.structured ? { structured: true } : {}),
+        ...(plain ? (type === 'ask' ? { reply: plain } : { feedback: plain }) : {}),
+      };
     }
     if (type === 'play') {
       this.logAction(scope, { type, action: type, value: undefined, prior, candidate: prior, refused: false });
@@ -371,7 +386,7 @@ export class GuidedLessonService {
       /* A logger fault never fails a committed action. */
     }
   }
-  #logAction(scope, { type, action, value, prior, candidate, refused }) {
+  #logAction(scope, { type, action, value, prior, candidate, refused, junk }) {
     const pushed = (candidate.evidence?.length ?? 0) > (prior.evidence?.length ?? 0);
     const fresh = pushed ? candidate.evidence.at(-1) : null;
     // The item the action was taken on, and its hint count once the action applied.
@@ -385,6 +400,8 @@ export class GuidedLessonService {
       type,
       action,
       outcome: refused ? 'refused' : 'done',
+      // A mash, taunt or swear word, kept so a grown-up can see it.
+      ...(junk ? { junk: true } : {}),
       targetId: item.targetId ?? null,
       stage: item.stage ?? null,
       next: now?.stage ?? null,

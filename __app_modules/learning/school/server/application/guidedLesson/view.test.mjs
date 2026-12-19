@@ -552,3 +552,17 @@ it("shows the course's own wording over the defaults and the topic's", () => {
   });
   expect(view(custom, junk).view.feedback).toBe('Give it a try in Korean first.');
 });
+
+it("sends the screen's words on a done or closed record too, so the closing screen has its Done button", () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  const progress = planDay(course, {}, { day });
+  for (const status of [
+    { sittingId: 's', revision: 1, target: 't', progress: { ...progress, current: null } },
+    { sittingId: 's', revision: 1, target: 't', closed: true, progress },
+  ]) {
+    const { view: v } = project({ status, safety: {} }, course, { safety: {} });
+    expect(['done', 'closed']).toContain(v.stage);
+    expect(v.ui.screen.done).toBe(DEFAULT_COPY.screen.done);
+    expect(v.ui.screen.allSet).toBe(DEFAULT_COPY.screen.allSet);
+  }
+});

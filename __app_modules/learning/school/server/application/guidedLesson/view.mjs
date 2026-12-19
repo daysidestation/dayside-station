@@ -90,6 +90,8 @@ export function project(record, course, context) {
   };
   // The last step's note (a ★, or "That's OK") shows on the closing screen too.
   if (copy.notices[progress.notice]) view.notice = copy.notices[progress.notice];
+  // A pause (a burst of junk, or tapping too fast): a calm line while it lasts.
+  else if (limits.free || limits.progression) view.notice = copy.notices.pause;
   // The day's active-time cap: minutes left, and whether the cap ended the day.
   if (Number.isFinite(progress.activeCapMs))
   {

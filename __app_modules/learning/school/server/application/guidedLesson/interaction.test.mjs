@@ -10,10 +10,12 @@ const judges = Object.fromEntries(
   ['rubric', 'explain', 'misuse'].map((kind) => [kind, validateJudgeProfile(readSeedJudgeProfile('tutor-' + kind), 'tutor-' + kind)]),
 );
 
-it('drops the first mash, persists across courses and pauses rapid buttons independently', async () => {
+it('pauses on a burst of mashes, persists across courses and pauses rapid buttons independently', async () => {
   let t = 100;
-  const c = { now: () => t, safety: {} };
-  expect((await authorizeAction(c, { type: 'answer', value: 'asdfasdf' })).allowed).toBe(false);
+  // Three mashes already this minute: the fourth is a rage quit.
+  const c = { now: () => t, safety: { junk: [40, 60, 80] } };
+  expect(await authorizeAction(c, { type: 'answer', value: 'asdfasdf' })).toEqual({ allowed: false, junk: true, burst: true });
+  expect(c.safety.junk).toEqual([]);
   expect(JSON.stringify(c.safety)).not.toContain('asdf');
   const next = { ...c, course: 'other', safety: structuredClone(c.safety) };
   expect((await authorizeAction(next, { type: 'talk' })).allowed).toBe(false);
@@ -38,16 +40,38 @@ it('allows fast answers, typos, repeated syllables and double taps', async () =>
   expect(restrictions(c).progression).toBe(false);
 });
 
-it('routes ambiguity to structured help without a flag, restricts only confident misuse', async () => {
+it('routes ambiguity to structured help, and one confident piece of junk to try again, with no pause', async () => {
   const decision = { evaluate: vi.fn() };
   const c = { judges, safety: {}, decision, freeMs: 100, now: () => 0 };
-  for (const probability of [0.51, 0.99]) {
-    decision.evaluate.mockResolvedValue({ answers: { misuse: { probability } } });
-    const result = await authorizeAction(c, { type: 'ask', value: 'what is this?' });
-    expect(result.allowed).toBe(false);
-    expect(restrictions(c).free).toBe(probability > 0.9);
+  decision.evaluate.mockResolvedValue({ answers: { misuse: { probability: 0.51 } } });
+  expect(await authorizeAction(c, { type: 'ask', value: 'what is this?' })).toEqual({ allowed: false, structured: true });
+  decision.evaluate.mockResolvedValue({ answers: { misuse: { probability: 0.99 } } });
+  expect(await authorizeAction(c, { type: 'ask', value: 'what is this?' })).toMatchObject({ allowed: false, junk: true });
+  expect(restrictions(c).free).toBe(false);
+  expect(c.safety.freeUntil).toBeUndefined();
+  expect(c.safety.flags).toBeUndefined();
+});
+
+it('pauses only on a burst: four pieces of junk in a minute, not four spread over five minutes', async () => {
+  let t = 0;
+  const burst = { safety: {}, now: () => t, freeMs: 100 };
+  for (let i = 0; i < 3; i++) {
+    t += 10000;
+    expect(await authorizeAction(burst, { type: 'answer', value: 'shit' })).toMatchObject({ junk: true });
+    expect(restrictions(burst).free).toBe(false);
   }
-  expect(c.safety.freeUntil).toBe(100);
+  t += 10000;
+  expect(await authorizeAction(burst, { type: 'answer', value: 'shit' })).toMatchObject({ junk: true, burst: true });
+  expect(restrictions(burst).free).toBe(true);
+  expect(burst.safety.flags.map((f) => f.reason)).toEqual(['misuse']);
+  t = 0;
+  const spread = { safety: {}, now: () => t, freeMs: 100 };
+  for (let i = 0; i < 4; i++) {
+    t += 75000;
+    expect(await authorizeAction(spread, { type: 'answer', value: 'asdfasdf' })).toMatchObject({ junk: true });
+    expect(restrictions(spread).free).toBe(false);
+  }
+  expect(spread.safety.flags).toBeUndefined();
 });
 
 it('uses structured help offline for ambiguous nonsense without recording misconduct', async () => {
@@ -63,11 +87,14 @@ it('takes the misuse thresholds from the course profile, not code', async () => 
   // The seed sends 0.6 to structured help without a flag.
   expect(await authorizeAction(seed, { type: 'ask', value: 'what is this?' })).toEqual({ allowed: false, structured: true });
   expect(restrictions(seed).free).toBe(false);
-  // A stricter profile pauses free input at 0.5.
+  // A stricter profile calls 0.5 junk, and its burst of two pauses on the second.
   const raw = readSeedJudgeProfile('tutor-misuse');
   raw.verdict.rules[0].when.misuse.atLeast = 0.5;
+  raw.burst = { count: 2, withinSeconds: 60 };
   const strict = { judges: { ...judges, misuse: validateJudgeProfile(raw, 'tutor-misuse') }, safety: {}, decision, freeMs: 100, now: () => 0 };
-  expect((await authorizeAction(strict, { type: 'ask', value: 'what is this?' })).allowed).toBe(false);
+  expect(await authorizeAction(strict, { type: 'ask', value: 'what is this?' })).toMatchObject({ junk: true });
+  expect(restrictions(strict).free).toBe(false);
+  expect(await authorizeAction(strict, { type: 'ask', value: 'what is this?' })).toMatchObject({ junk: true, burst: true });
   expect(restrictions(strict).free).toBe(true);
   // The instructions come from the profile.
   expect(decision.evaluate.mock.calls[0][1].misuse.instructions).toBe(raw.questions[0].instructions);
@@ -84,9 +111,9 @@ it('reads the misuse probability at the edges as the profile says, and an imposs
       decision: { evaluate: async () => ({ answers: { misuse: { probability } } }) },
     };
     const result = await authorizeAction(c, { type: 'ask', value: 'what is this?' });
-    return restrictions(c).free ? 'restricted' : result.allowed ? 'allowed' : 'structured';
+    return restrictions(c).free ? 'restricted' : result.junk ? 'junk' : result.allowed ? 'allowed' : 'structured';
   };
-  expect(await gate(0.98)).toBe('restricted');
+  expect(await gate(0.98)).toBe('junk');
   expect(await gate(0.9799)).toBe('structured');
   expect(await gate(0.2)).toBe('allowed');
   expect(await gate(0.2001)).toBe('structured');
@@ -101,8 +128,8 @@ it("takes the language's swear words and keyboard mashes from the topic's words"
   );
   for (const value of ['씨발', 'ㅁㄴㅇㄹㅁㄴㅇㄹ']) {
     const c = { topic, safety: {}, now: () => 0, freeMs: 100 };
-    expect((await authorizeAction(c, { type: 'answer', value })).allowed).toBe(false);
-    expect(restrictions(c).free).toBe(true);
+    expect(await authorizeAction(c, { type: 'answer', value })).toMatchObject({ allowed: false, junk: true });
+    expect(restrictions(c).free).toBe(false);
     // Without the topic's lists the generic filter does not know them.
     const bare = { safety: {}, now: () => 0 };
     expect((await authorizeAction(bare, { type: 'answer', value })).allowed).toBe(true);

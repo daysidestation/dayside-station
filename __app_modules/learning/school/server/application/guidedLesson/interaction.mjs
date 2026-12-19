@@ -27,6 +27,32 @@ function restrict(context, type, reason) {
   return { allowed: false };
 }
 
+/** A burst of junk that reads as a rage quit (owner ruling 2026-12-18). */
+export const DEFAULT_BURST = Object.freeze({ count: 4, withinSeconds: 60 });
+
+/**
+ * Junk (a mash, a taunt, a swear word) is not dignified: no pause, no credit,
+ * no counted try, no climb up the help ladder. He stays on the same blank
+ * with a plain "Try again." Only a burst (the misuse profile's `burst`,
+ * default 4 within 60 s) reads as a rage quit and pauses free input, through
+ * the same restriction as before. The times (never the text) are kept in the
+ * learner's safety record.
+ */
+function junk(context, type) {
+  const { safety } = context;
+  const time = clock(context);
+  const burst = { ...DEFAULT_BURST, ...context.judges?.misuse?.burst };
+  const recent = (safety.junk ?? []).filter((at) => time - at < burst.withinSeconds * 1000);
+  const times = [...recent, time];
+  if (times.length >= burst.count) {
+    safety.junk = [];
+    restrict(context, type, 'misuse');
+    return { allowed: false, junk: true, burst: true };
+  }
+  safety.junk = times;
+  return { allowed: false, junk: true, at: time };
+}
+
 // The caller validates action names, deduplicates revisions and owns one durable
 // safety record per learner. structured means a server-validated option.
 export async function authorizeAction(context, { type, value }) {
@@ -44,16 +70,16 @@ export async function authorizeAction(context, { type, value }) {
       || /\b(?:fuck|shit|asshole)\b/u.test(line)
       || (own.mashes ?? []).some((mash) => line.includes((mash + mash).normalize('NFC').toLowerCase()))
       || (own.words ?? []).some((word) => line.includes(word.normalize('NFC').toLowerCase())))
-      return restrict(context, type, 'misuse');
+      return junk(context, type);
 
-    // The course's misuse profile: `miss` is confident misuse, `unsure` sends
-    // the learner to structured help, `right` lets the line through.
+    // The course's misuse profile: `junk` is a mash, taunt or swear word,
+    // `unsure` sends the learner to structured help, `right` lets it through.
     let outcome;
     if (context.decision && context.judges?.misuse) {
       const valid = current(context);
       outcome = (await askProfile(context.decision, context.judges.misuse, { action: type, line }))?.decided.outcome;
       if (!valid()) return { allowed: false };
-      if (outcome === 'miss') return restrict(context, type, 'misuse');
+      if (outcome === 'junk') return junk(context, type);
       if (outcome && outcome !== 'right') return { allowed: false, structured: true };
     }
     if (outcome === undefined && /[bcdfghjklmnpqrstvwxyz]{7,}/u.test(line))

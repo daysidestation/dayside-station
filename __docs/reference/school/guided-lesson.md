@@ -133,6 +133,21 @@ Install authorized original recordings as `guided-media/track-9.mp3`, `track-10.
 
 Without AI, use the reviewed hints and deterministic grading. If microphone permission is denied, the learner can type. School configuration under `guided_lesson` accepts `freeMs` and `progressionMs` for the free-input and rapid-action restrictions. Defaults are 60000 and 30000 milliseconds.
 
+### Junk and rage quits
+
+Owner ruling (2026-12-18): testing the boundaries is not dignified, and only a rage quit is stopped.
+
+* **Junk** is a typed answer or question that is a keyboard mash, a taunt or a swear word. It is caught by the generic English rows, by the topic's lists (`misuse` in `guided-topics/<name>.yml`), or by the `misuse` judge profile's `junk` outcome. One piece of junk gets a plain "Try again." (`feedback.junk`; on a question to the tutor, as its reply) on the same blank, and nothing else happens:
+  * no pause, no credit and no counted try;
+  * no step up the help ladder, so junk never reveals the answer;
+  * nothing toward the set-aside path, so junk never skips a blank;
+  * no echo of what was typed.
+
+  Skip, Come back later and the help buttons work as usual. The action is logged as refused with `junk: true` and the typed text, so a grown-up can see it.
+* **A rage quit** is a burst of junk: 4 within 60 seconds by default, set by `burst: { count, withinSeconds }` on the misuse profile. Only a burst pauses free input, through the same restriction as before (`freeMs`, a `misuse` flag in the safety record). While a pause lasts, the screen shows "Let's take a short break. Your place is saved." (`notices.pause`). The burst is counted over time in the learner's safety record, across courses, and only the times are kept there, never the text. It starts again after a pause.
+* **Tapping too fast** is a separate rule and is unchanged: a fourth counted action within 600 ms of three others pauses progression for `progressionMs`. A single action never triggers it.
+* Ambiguous text (the misuse model unsure) still goes to the structured help, without a flag.
+
 ## Enroll and resume
 
 Append an entry to the learner's existing School assignment through its validated assignment write. Preserve all other programs, courses and units. Example program entry with optional limits follows.

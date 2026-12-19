@@ -23,6 +23,8 @@ export const DEFAULT_COPY = Object.freeze({
     shape: 'Use the pattern from the lesson to finish your sentence.',
     // The effort gate: junk or nothing earns nothing.
     effort: 'Give it a try first.',
+    // A mash, a taunt or a swear word: plain, nothing that dignifies it.
+    junk: 'Try again.',
     // A clearly wrong real try on a worksheet: a clue and one more try.
     retry: "Not quite. Here's a clue, try once more.",
     // Any other miss.
@@ -42,6 +44,8 @@ export const DEFAULT_COPY = Object.freeze({
     again: "Let's try this one again with fresh eyes.",
     star: 'You proved it! ★ On to the next one.',
     proveMiss: "That's OK, it's marked as done. On to the next one.",
+    // A pause (a burst of junk, or tapping too fast).
+    pause: "Let's take a short break. Your place is saved.",
   }),
   // The card after a report: proving one is optional and earns a star.
   offer: Object.freeze({ question: 'Want to prove one for a ★? (optional)' }),
@@ -148,6 +152,9 @@ export const DEFAULT_COPY = Object.freeze({
     audioUnavailable: "Audio unavailable. You can keep reading.",
     saveExit: "Save and exit",
     lessonTitle: "Guided lesson",
+    opening: "Opening lesson…",
+    connectFailed: "We couldn’t connect.",
+    tryAgain: "Try again",
     headerPage: "{book} p.{page} — {done} of {total} done on this page",
     questionOf: "Question {index} of {total} in this exercise",
     progressLabel: "Exercise progress",

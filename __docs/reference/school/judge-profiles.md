@@ -13,7 +13,7 @@ A guided lesson settles only the certain cases by rule (exact, spacing only, the
 | `open` | `language-open` | An open question (`open: true`): the learner's own guess or idea. | See the outcome table below. |
 | `rubric` | `tutor-rubric` | A free response against an item's `criteria` (meaning, form, spacing). Only the criteria the item sets are asked. | `right` passes, `miss` fails, anything else is uncertain. |
 | `explain` | `tutor-explain` | Which reviewed explanation answers the learner's question. The options are supplied by the screen (`withOptions`); the model never writes text. With one reviewed line, the model is not asked. | `right` shows the pick; otherwise the first reviewed line. |
-| `misuse` | `tutor-misuse` | Whether a line of free text is abusive or deliberate nonsense. | `right` lets it through, `miss` pauses free input, anything else sends the learner to structured help. |
+| `misuse` | `tutor-misuse` | Whether a line of free text is abusive or deliberate nonsense. | `right` lets it through, `junk` gets a plain "Try again." (a `burst` of junk pauses free input; see [junk and rage quits](guided-lesson.md#junk-and-rage-quits)), anything else sends the learner to structured help. |
 
 ## Choosing a profile
 
@@ -46,7 +46,7 @@ verdict:
     - then: { outcome: close, mistake: form }
 ```
 
-Unknown fields anywhere are rejected.
+Unknown fields anywhere are rejected. The misuse profile may also set `burst: { count, withinSeconds }` (whole numbers, 1 to 50 and 1 to 3600; default 4 within 60): that many pieces of junk in that many seconds pause free input.
 
 ### Facts
 
@@ -102,6 +102,7 @@ A `then` gives the `outcome` and, optionally, a `mistake`, a `slip` and a `reaso
 | `miss` | Clearly wrong. Under the worksheet policy, a clue and another try. |
 | `effort` | Not a real try: no credit. "Give it a try first." |
 | `unsure` | The model could not settle it (`reason` is logged): credit for trying under the worksheet policy, neutral under `quiz`. |
+| `junk` | For the `misuse` kind: a mash, taunt or swear word. "Try again.", and it counts toward the rage-quit `burst`. |
 
 `slip: $<choice-id>` takes that choice's answer as the slip. An answer of `none` means no slip. `mistake` names the feedback line (see [wording](guided-lesson.md#wording)).
 

@@ -38,7 +38,7 @@ export const JUDGE_FACTS = Object.freeze([
   'line',
 ]);
 /** What a verdict rule may conclude. */
-export const OUTCOMES = Object.freeze(['right', 'close', 'miss', 'effort', 'unsure']);
+export const OUTCOMES = Object.freeze(['right', 'close', 'miss', 'effort', 'unsure', 'junk']);
 /** The profiles a course uses when its policy names none. */
 export const DEFAULT_JUDGE = Object.freeze({
   // A typed blank with one intended answer, and an open question.
@@ -68,7 +68,20 @@ export function validateJudgeProfile(raw, id) {
   };
   const ensure = (ok, detail) => ok || fail(detail);
   ensure(object(raw), 'not a mapping');
-  ensure(only(raw, ['schema', 'id', 'adapter', 'facts', 'questions', 'verdict']), 'unknown field');
+  ensure(only(raw, ['schema', 'id', 'adapter', 'facts', 'questions', 'verdict', 'burst']), 'unknown field');
+  // The misuse gate's rage-quit burst: this many junk inputs within this many seconds.
+  if (raw.burst !== undefined)
+    ensure(
+      object(raw.burst) &&
+        only(raw.burst, ['count', 'withinSeconds']) &&
+        Number.isInteger(raw.burst.count) &&
+        raw.burst.count >= 1 &&
+        raw.burst.count <= 50 &&
+        Number.isInteger(raw.burst.withinSeconds) &&
+        raw.burst.withinSeconds >= 1 &&
+        raw.burst.withinSeconds <= 3600,
+      'burst',
+    );
   ensure(raw.schema === 'school.judge-profile/v1', 'schema');
   ensure(raw.id === id, 'id must match the file name');
   ensure(text(raw.adapter), 'adapter');

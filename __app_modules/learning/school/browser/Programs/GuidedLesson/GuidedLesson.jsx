@@ -591,9 +591,8 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
     else send('close');
   }
   const can = (type) => view.allowed.includes(type);
-  // The screen's words, from the view. Before the first view arrives there is
-  // no course copy yet: those few lines (opening, a failed connection) are the
-  // only English the screen holds itself.
+  // The screen's words, from the view (ui.js holds English only for the lines
+  // shown before the first view arrives, when there is no course copy yet).
   const say = wordsOf(view);
   return (
     <section ref={root} className={'guided-lesson' + (view?.pages?.length ? ' gl-with-rail' : '')}>
@@ -605,7 +604,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
           {onExit && stage !== 'done' && (
             <Button
               bare
-              aria-label={view ? say('screen', 'saveExit') : 'Save and exit'}
+              aria-label={say('screen', 'saveExit')}
               onClick={() => (stage === 'closed' || !view ? exit() : setLeaving(true))}
             >
               <IconArrowLeft />
@@ -616,9 +615,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
             <strong>
               {location
                 ? where(say, location, !['inventory', 'teach', 'offerCheck'].includes(stage))
-                : view
-                  ? say('screen', 'lessonTitle')
-                  : 'Guided lesson'}
+                : say('screen', 'lessonTitle')}
             </strong>
             {location && view.page && (
               <div>
@@ -658,11 +655,14 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
         <div role="status">
           {view?.notice && <p className="gl-notice">{view.notice}</p>}
           {notice}
-          {busy && !view && 'Opening lesson…'}
+          {busy && !view && say('screen', 'opening')}
         </div>
         {failure && (
           <div role="alert">
-            We couldn’t connect. <Button bare onClick={() => run(failure)}>Try again</Button>
+            {say('screen', 'connectFailed')}{' '}
+            <Button bare onClick={() => run(failure)}>
+              {say('screen', 'tryAgain')}
+            </Button>
           </div>
         )}
         {view && (

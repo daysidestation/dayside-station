@@ -11,7 +11,7 @@ import { YamlGuidedLessonStore } from '../adapters/guidedLesson/YamlGuidedLesson
 import { GuidedLessonService } from '../application/GuidedLessonService.mjs';
 import { createGuidedLessonRouter } from './guidedLesson.mjs';
 
-function setup({ onTestFinished }, { learnCards = true, ...extra } = {}) {
+function setup({ onTestFinished }, { learnCards = true, burst, ...extra } = {}) {
   const dir = mkdtempSync(tmpdir() + '/gl-');
   onTestFinished(() => rmSync(dir, { recursive: true }));
   const store = new YamlGuidedLessonStore({ configService: { getUserDir: () => dir } });
@@ -25,7 +25,9 @@ function setup({ onTestFinished }, { learnCards = true, ...extra } = {}) {
     answer: 'O',
   });
   // The shipped judge profiles, as a course read from the catalog has them.
-  const course = withJudgeConfig(loadCourse(data), seedConfig);
+  // `burst` changes the shipped misuse profile's rage-quit burst (1: every piece of junk pauses).
+  const profile = (id) => (id === 'tutor-misuse' && burst ? { ...seedConfig.profile(id), burst } : seedConfig.profile(id));
+  const course = withJudgeConfig(loadCourse(data), { ...seedConfig, profile });
   const service = new GuidedLessonService({
     store,
     readCourse: () => course,
@@ -114,6 +116,7 @@ it('suppresses delayed replies after misuse and never speaks hidden examples', a
       },
     },
     getSpokenClip: { execute },
+    burst: { count: 1, withinSeconds: 60 },
   });
   const v = await action(await post('open', {}), 'inventory', []);
   const pending = action(v, 'ask', 'Please explain');
@@ -181,7 +184,11 @@ it('makes one scoped clip available and expires free restrictions on resume', as
     contentType: 'audio/mpeg',
     secret: 'hidden',
   }));
-  const { action, post, api, secret } = setup(t, { now: () => time, getSpokenClip: { execute } });
+  const { action, post, api, secret } = setup(t, {
+    now: () => time,
+    getSpokenClip: { execute },
+    burst: { count: 1, withinSeconds: 60 },
+  });
   const v = await action(await post('open', {}), 'inventory', []);
   const help = await action(v, 'example');
   expect(JSON.stringify(help)).not.toContain(secret);
@@ -247,6 +254,7 @@ it('merges delayed misuse into the learner timing history committed by another c
           finish = resolve;
         }),
     },
+    burst: { count: 1, withinSeconds: 60 },
   });
   const a = await action(await post('open', {}), 'inventory', []);
   const pending = action(a, 'answer', 'review this');
@@ -537,4 +545,55 @@ it('reads a policy the same in any key order, and drops a removed limit back to 
   expect((await post('open', {})).sittingId).toBe(first.sittingId);
   policy = { newPerDay: 2 };
   expect((await post('open', {})).timeLeftMin).toBe(20);
+});
+
+// Owner ruling 2026-12-18: junk is not dignified. One piece is "Try again." on
+// the same blank; only a burst (a rage quit) pauses.
+it('answers one swear word or mash with a plain try again: no pause, no ladder, no counted try', async (t) => {
+  let clock = 1000;
+  const logger = { info: vi.fn(), warn: vi.fn() };
+  const { post, action } = setup(t, { logger, now: () => (clock += 30000) });
+  const v = await action(await post('open', {}), 'inventory', []);
+  for (const value of ['shit', 'asdfasdf']) {
+    const after = await action(v, 'answer', value);
+    expect(after.feedback).toBe('Try again.');
+    expect(after.restrictions).toEqual({ free: false, progression: false });
+    expect(after.allowed).toContain('answer');
+    // Nothing moved: the same blank, revision, help rung and mistake.
+    for (const key of ['stage', 'target', 'revision', 'nextHelp', 'mistake', 'reveal', 'explanation'])
+      expect(after[key], key).toEqual(v[key]);
+    expect(JSON.stringify(after)).not.toContain(value);
+    // Logged, with what he typed, so a grown-up can see it.
+    expect(logger.info.mock.calls.at(-1)).toEqual([
+      'school.guided-lesson.action',
+      expect.objectContaining({ outcome: 'refused', junk: true, typed: value }),
+    ]);
+  }
+  // Junk never counted as a try: the next real answer is the first miss.
+  const wrong = await action(v, 'answer', '화났어요');
+  expect(wrong.revision).toBeGreaterThan(v.revision);
+});
+
+it('pauses with a calm line on four pieces of junk in a minute, and not when they are spread out', async (t) => {
+  let clock = 1000;
+  const { post, action } = setup(t, { now: () => clock });
+  const v = await action(await post('open', {}), 'inventory', []);
+  let after;
+  for (let i = 0; i < 4; i++) {
+    clock += 10000;
+    after = await action(v, 'answer', 'shit');
+  }
+  expect(after.restrictions.free).toBe(true);
+  expect(after.notice).toBe("Let's take a short break. Your place is saved.");
+  expect(after.feedback).not.toBe('Try again.');
+
+  let slow = 1000;
+  const spread = setup(t, { now: () => slow });
+  const w = await spread.action(await spread.post('open', {}), 'inventory', []);
+  for (let i = 0; i < 4; i++) {
+    slow += 75000;
+    after = await spread.action(w, 'answer', 'shit');
+  }
+  expect(after.restrictions.free).toBe(false);
+  expect(after.feedback).toBe('Try again.');
 });

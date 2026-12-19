@@ -26,6 +26,9 @@ const gateway = (answer) => ({
 });
 const pick = (key, confidence = 0.9) =>
   gateway(async () => ({ answers: { pick: { type: 'choice', choice: key, confidence } } }));
+// Three pieces of junk already this minute: the next one is a rage quit, which
+// pauses free input (one piece alone only gets "Try again.").
+const onEdge = () => ({ junk: [Date.now(), Date.now(), Date.now()] });
 const pickCalls = decision => decision.evaluate.mock.calls.filter(([, questions]) => questions.pick);
 
 it('uses only approved facts for typed and spoken input', async () => {
@@ -53,7 +56,7 @@ it('falls back on invalid picks, low confidence and outages without granting cre
 it('screens transcripts, discards rejected text, blocks subsequent capture', async () => {
   const ai = { transcribe: vi.fn(async () => 'asdfasdf') };
   const decision = pick('c2');
-  const c = { ai, decision, judges, safety: {} };
+  const c = { ai, decision, judges, safety: onEdge() };
   for (let i = 0; i < 2; i++) {
     expect((await askTutor(c, { audio: Buffer.from('a') }, help)).allowed).toBe(false);
   }
@@ -63,7 +66,7 @@ it('screens transcripts, discards rejected text, blocks subsequent capture', asy
 });
 
 it('suppresses a late reply', async () => {
-  const c = { judges, safety: {}, decision: gateway(async () => {
+  const c = { judges, safety: onEdge(), decision: gateway(async () => {
     await authorizeAction(c, { type: 'answer', value: 'asdfasdf' });
     return { answers: { pick: { type: 'choice', choice: 'c1', confidence: 0.9 } } };
   }) };
@@ -90,7 +93,7 @@ it('requires a confident decision for every configured criterion', async () => {
 });
 
 it('discards audio already in flight when a restriction takes effect', async () => {
-  const c = { judges, safety: {}, getSpokenClip: { execute: async () => {
+  const c = { judges, safety: onEdge(), getSpokenClip: { execute: async () => {
     await authorizeAction(c, { type: 'ask', value: 'asdfasdf' });
     return 'clip';
   } } };
