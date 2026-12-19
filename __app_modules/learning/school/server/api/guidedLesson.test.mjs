@@ -228,6 +228,8 @@ it('skips practice choices that reveal an analogue still needed on paper', async
   const data = fixture();
   const target = data.lessons[0].journey[0];
   target.media = 'missing';
+  // Held until its recording is supplied, so practice comes first.
+  data.course.policy = { ...data.course.policy, missingMedia: 'hold' };
   const secret = target.analogue.answer;
   data.lessons[0].steps[0].items = [
     { id: 'unsafe', prompt: 'First', answer: 'option', decoys: [secret] },
@@ -241,6 +243,19 @@ it('skips practice choices that reveal an analogue still needed on paper', async
   expect(JSON.stringify(view)).not.toContain(secret);
   expect(view.prompt).toEqual(['Second']);
   expect(view.response.with.options.sort()).toEqual(['no', 'yes']);
+});
+
+it('plans a blank whose recording is missing, says so on screen, and reports it to a grown-up', async (t) => {
+  const data = fixture();
+  data.lessons[0].journey[0].media = 'track-9';
+  const course = loadCourse(data);
+  const { post, action, api } = setup(t, { readCourse: () => course });
+  const v = await action(await post('open', {}), 'inventory', []);
+  expect(v.stage).toBe('target');
+  expect(v.audioMissing.track).toBe('9');
+  const report = (await api.get('/staff/a/test').set('actor', 'adult').expect(200)).body;
+  expect(report.targets[0]).toMatchObject({ status: 'open', missingMedia: 'track-9' });
+  expect(report.targets[0].pendingMedia).toBeUndefined();
 });
 
 it('merges delayed misuse into the learner timing history committed by another course', async (t) => {

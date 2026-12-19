@@ -47,6 +47,12 @@ export const DEFAULT_COPY = Object.freeze({
     // A pause (a burst of junk, or tapping too fast).
     pause: "Let's take a short break. Your place is saved.",
   }),
+  // A blank whose recording is not on the tablet (policy.missingMedia: open).
+  // {track} is the track's number (or its id).
+  media: Object.freeze({
+    missing:
+      "The audio for this one isn't on the tablet. Use your CD (track {track}) if you have it, or ask a grown-up to read it. Then answer, or tap I already did this.",
+  }),
   // The card after a report: proving one is optional and earns a star.
   offer: Object.freeze({ question: 'Want to prove one for a ★? (optional)' }),
   // The daily time limit. {minutes} is replaced with the minutes left.

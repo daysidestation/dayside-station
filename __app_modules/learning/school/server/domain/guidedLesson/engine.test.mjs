@@ -59,15 +59,34 @@ it('reserves mission before deadline, after transfer, respecting release and tim
   expect(act(next, 'confirm').current.targetId).toBe('m');
   expect(planDay(c, {}, { day: '2026-12-19' }).current.targetId).toBe('a');
 });
-it('skips unavailable media until supplied and carries help', () => {
+it('holds unavailable media until supplied and carries help (missingMedia: hold)', () => {
   const journey = [target('x', 1, { media: 'track' }), target('y', 2)];
-  const s = act(none(start(journey)), 'help');
+  const held = { ...course, journey, policy: { missingMedia: 'hold' } };
+  const s = act(none(planDay(held, {}, { day })), 'help');
   expect(s.current).toBeNull();
   expect(s.targets.x.status).toBe('pending');
-  expect(planDay({ ...course, journey }, s, { day: tomorrow }).current.targetId).toBe('y');
-  expect(planDay({ ...course, journey }, s, { day: tomorrow, media: ['track'] }).current.targetId).toBe(
-    'x',
-  );
+  expect(planDay(held, s, { day: tomorrow }).current.targetId).toBe('y');
+  expect(planDay(held, s, { day: tomorrow, media: ['track'] }).current.targetId).toBe('x');
+});
+// Owner ruling 2026-12-18: missing audio never hides work. The default plans
+// a target whose track is missing like any other: answered, reported, or
+// jumped to.
+it('plans a target whose audio is missing like any other (missingMedia: open, the default)', () => {
+  const journey = [target('x', 1, { media: 'track' }), target('y', 1, { media: 'track', location: { book: 'Book', page: 1, exercise: 1, part: 2 } }), target('z', 2)];
+  const s = learn(start(journey));
+  expect(s.targets.x.status).not.toBe('pending');
+  expect(s.current).toMatchObject({ stage: 'inventory', targetId: 'x' });
+  expect(s.current.group).toEqual(['x', 'y']);
+  // Answered like any other blank.
+  const answered = answer(none(s));
+  expect(answered.current).toMatchObject({ stage: 'transfer', targetId: 'x' });
+  // Reported at the inventory, or with "I already did this page".
+  expect(act(s, 'inventory', ['x', 'y']).targets.x.status).toBe('reported');
+  const page = act(none(s), 'pageDone');
+  expect([page.targets.x.status, page.targets.y.status]).toEqual(['reported', 'reported']);
+  // Jumped to from another page.
+  const elsewhere = act(none(learn(start([target('z', 2, { location: { book: 'Book', page: 2, exercise: 1, part: 1 } }), ...journey.slice(0, 2)]))), 'goto', { book: 'Book', page: 1 });
+  expect(elsewhere.current.targetId).toBe('x');
 });
 it('deferred transfers return once after another exercise', () => {
   const journey = [target('a'), target('c', 2), target('d', 3)];

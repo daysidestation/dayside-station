@@ -24,6 +24,8 @@ export const COPY_SECTIONS = Object.freeze({
   nearSlip: '*',
   correction: Object.freeze(['right', 'try', 'example']),
   notices: Object.freeze(['later', 'again', 'star', 'proveMiss', 'pause']),
+  // A blank whose recording is missing: use the CD or ask a grown-up. {track}.
+  media: Object.freeze(['missing']),
   offer: Object.freeze(['question']),
   time: Object.freeze(['up', 'left']),
   // What a blank asks for, by the book's action (write is the default).

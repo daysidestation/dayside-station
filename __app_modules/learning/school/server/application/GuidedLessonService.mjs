@@ -113,7 +113,8 @@ export class GuidedLessonService {
     } catch {
       /* An unreadable assignment reports under the course defaults. */
     }
-    const planned = planDay(course, p, { ...policy, day, media: this.media(course) });
+    const media = this.media(course);
+    const planned = planDay(course, p, { ...policy, day, media });
     return {
       day,
       done: !planned.current,
@@ -135,6 +136,8 @@ export class GuidedLessonService {
           mission: t.mission,
           status: active?.stage === 'transfer' ? 'transfer' : status,
           pendingMedia: status === 'pending' ? t.media : undefined,
+          // Planned without its recording (policy.missingMedia: open).
+          missingMedia: status !== 'pending' && t.media && !media.includes(t.media) ? t.media : undefined,
           assisted: assisted || active?.assisted || active?.hinted,
           misses,
           reported: planned.inventory[t.id]?.reported === true,

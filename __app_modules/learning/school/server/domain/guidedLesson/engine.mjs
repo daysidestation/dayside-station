@@ -16,7 +16,11 @@ const target = (s, id = s.current?.targetId) => s.course.journey.find((t) => t.i
 const step = (s, id = s.current?.skill) => s.course.steps.find((t) => t.id === id);
 const lesson = (s, item) => s.course.lessons?.find((l) => l.id === item.lessonId);
 const action = (t) => t.transfer.with.action;
-const mediaReady = (s, t) => !t.media || s.media.includes(t.media);
+// A target's recording is on the tablet. Missing audio never hides work by
+// default (policy.missingMedia: open): the screen says to use the CD or ask a
+// grown-up. `hold` keeps it pending until the track is supplied.
+export const mediaMissing = (s, t) => Boolean(t?.media) && !(s.media ?? []).includes(t.media);
+const mediaReady = (s, t) => !mediaMissing(s, t) || (s.policy?.missingMedia ?? 'open') !== 'hold';
 const mission = (s, t) =>
   Boolean(s.policy.missionBefore) && s.day < s.policy.missionBefore && t.mission === 'teacher';
 

@@ -164,6 +164,22 @@ it('shows a word box with every candidate even though one is the answer', () => 
   expect(view(course, state).view.context.map((l) => l.en)).toEqual(['Word box: three choices']);
 });
 
+it('says the audio is missing, and where to write, instead of a play button', () => {
+  const heard = { ...target, media: 'track-9' };
+  const course = { lessons, steps: [step], journey: [heard] };
+  let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  state = reduce(state, { type: 'inventory', value: [] });
+  const { view: v } = view(course, state);
+  expect(v.location).toEqual(target.location);
+  expect(v.audioMissing).toEqual({ track: '9', note: DEFAULT_COPY.media.missing.replace('{track}', '9') });
+  expect(v.audio.some((a) => a.lang === 'source')).toBe(false);
+  expect(v.allowed).toEqual(expect.arrayContaining(['answer', 'pageDone']));
+  // With the track on the tablet, the recording plays and no note shows.
+  const { view: w } = view(course, { ...state, media: ['track-9'] });
+  expect(w.audioMissing).toBeUndefined();
+  expect(w.audio.some((a) => a.lang === 'source')).toBe(true);
+});
+
 it('lists every printed question on the page for the "already filled in" checklist, without answers', () => {
   const other = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, ask: 'Write it in the orange note.' };
   const course = { lessons, steps: [step], journey: [target, other] };

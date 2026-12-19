@@ -343,6 +343,11 @@ function Activity(props) {
           </Button>
         )}
         <Where view={view} say={say} />
+        {view.audioMissing && (
+          <p role="note" className="gl-audio-missing">
+            {view.audioMissing.note}
+          </p>
+        )}
         {view.stage !== 'inventory' && !checking && <Exercises view={view} can={can} send={send} say={say} />}
         {view.stage === 'teach' ? (
           <Teach {...props} />

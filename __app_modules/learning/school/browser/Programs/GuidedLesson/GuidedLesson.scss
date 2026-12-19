@@ -414,6 +414,11 @@
       }
     }
   }
+  .gl-audio-missing {
+    padding: 0.6em 0.85em;
+    border-radius: 14px;
+    background: paper.$example;
+  }
   .gl-vocab {
     display: flex;
     flex-wrap: wrap;

@@ -176,6 +176,9 @@ export function loadCourse({ course, lessons }, registry = {}) {
         // What follows a self-report: trusted ('off'), an optional proof for a
         // star ('offer', the default), or the original spot check ('require').
         spotCheck: oneOf('off', 'offer', 'require'),
+        // A target whose recording is missing: planned like any other ('open', the
+        // default), or held back until the track is supplied ('hold').
+        missingMedia: oneOf('open', 'hold'),
         grading: isValidGrading,
         // The judge profiles for closed and open blanks (judge-profiles/<id>.yml).
         judge: schema({ closed: id, open: id, rubric: id, explain: id, misuse: id }),

@@ -565,3 +565,9 @@ it("shows the course's own words for the screen, sent in the view", () => {
   expect(screen.getByRole('button', { name: 'Save it for tomorrow' })).toBeVisible();
   expect(screen.getByLabelText('Type here')).toBeVisible();
 });
+
+it('says the audio is missing and how to go on, where the recording would play', () => {
+  const note = "The audio for this one isn't on the tablet. Use your CD (track 9) if you have it, or ask a grown-up to read it. Then answer, or tap I already did this.";
+  render(<GuidedLesson sitting={{ ...sitting, audioMissing: { track: '9', note } }} dispatch={vi.fn()} />);
+  expect(screen.getByText(note)).toBeInTheDocument();
+});

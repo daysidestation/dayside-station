@@ -283,6 +283,11 @@ export function project(record, course, context) {
       view.correctionLead =
         c.credit === 'try' ? (c.open ? copy.correction.example : copy.correction.try) : copy.correction.right;
     }
+    // His recording is not on the tablet: say so, where the play button was.
+    if (item.media && !state.media.includes(item.media)) {
+      const track = /(\d+)$/.exec(item.media)?.[1] ?? item.media;
+      view.audioMissing = { track, note: fill(copy.media.missing, { track }) };
+    }
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
         .flat()
