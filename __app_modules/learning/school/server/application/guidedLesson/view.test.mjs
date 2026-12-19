@@ -337,3 +337,54 @@ it('shows the printed example to write when his open answer was an example with 
   expect(v).toMatchObject({ stage: 'transfer', text: '문제가 풀린 것 같아요', correction: '문제가 풀린 것 같아요' });
   expect(v.feedback).toBeUndefined();
 });
+
+// The help ladder, per blank and per stage: why, a worked example, the answer.
+const onTarget = (journey = [{ ...target, why: 'The fight is over, so it is past tense.' }]) => {
+  const course = { lessons, steps: [step], journey };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  return { course, s };
+};
+it('climbs the help ladder: why, then an example, then the answer', () => {
+  let { course, s } = onTarget();
+  let v = view(course, s).view;
+  expect(v.explanation).toBeUndefined();
+  expect(v.nextHelp).toBe('why');
+  s = reduce(s, { type: 'hint' });
+  v = view(course, s).view;
+  expect(v.explanation).toBe('The fight is over, so it is past tense. ' + step.rule);
+  expect(v.example).toBeUndefined();
+  expect(v.reveal).toBeUndefined();
+  expect(v.nextHelp).toBe('example');
+  s = reduce(s, { type: 'hint' });
+  v = view(course, s).view;
+  expect(v.example).toEqual({ ko: '여기서 수영해도 돼요?', gloss: 'Can we swim here?' });
+  expect(v.reveal).toBeUndefined();
+  expect(v.nextHelp).toBe('answer');
+  s = reduce(s, { type: 'hint' });
+  v = view(course, s).view;
+  expect(v.reveal).toBe('풀렸어요');
+  expect(v.allowed).not.toContain('hint');
+  expect(v.nextHelp).toBeUndefined();
+});
+it('climbs the same ladder on counted misses', () => {
+  let { course, s } = onTarget();
+  s = reduce(s, { type: 'answer', value: '화났어요' });
+  let v = view(course, s).view;
+  expect(v.explanation).toContain(step.rule);
+  expect(v.example).toBeUndefined();
+  s = reduce(s, { type: 'answer', value: '화났어요' });
+  expect(view(course, s).view.example?.ko).toBe('여기서 수영해도 돼요?');
+  s = reduce(s, { type: 'answer', value: '화났어요' });
+  expect(view(course, s).view.reveal).toBe('풀렸어요');
+});
+it('says the blank will come back when the ladder runs out, and clears it on the next action', () => {
+  const second = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, answer: '좋아요' };
+  let { course, s } = onTarget([target, second]);
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  for (let i = 0; i < 3; i++) s = reduce(s, { type: 'hint' });
+  s = reduce(s, { type: 'answer', value: '화났어요' });
+  expect(view(course, s).view.notice).toBe("Let's come back to this one. Your place is saved.");
+  s = reduce(s, { type: 'hint' });
+  expect(view(course, s).view.notice).toBeUndefined();
+});

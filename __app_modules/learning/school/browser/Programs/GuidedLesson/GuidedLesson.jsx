@@ -579,6 +579,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
           </div>
         )}
         <div role="status">
+          {view?.notice && <p className="gl-notice">{view.notice}</p>}
           {notice}
           {busy && !view && 'Opening lesson…'}
         </div>

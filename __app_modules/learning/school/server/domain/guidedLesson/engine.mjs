@@ -97,6 +97,7 @@ export function planDay(course, progress = {}, clock) {
   }
   s.current ??= s.paused ?? null;
   delete s.paused;
+  delete s.notice;
   for (const id of s.queue) {
     const t = target(s, id),
       rec = (s.targets[id] ??= {});
@@ -271,6 +272,29 @@ function pageDone(s, value) {
   if (ids && c?.targetId && !ids.includes(c.targetId)) delete s.targets[c.targetId].resume;
   if (ids) s.focus = { book, page };
   s.current = null;
+}
+
+// The help ladder on one blank, per stage: why, a worked example, then the
+// answer. Hints and counted misses climb the same rungs; unsure verdicts don't.
+export const LADDER_STAGES = Object.freeze(['target', 'guided']);
+export const ladderRung = (c) =>
+  LADDER_STAGES.includes(c?.stage) ? (c.stageHints ?? 0) + (c.stageMisses ?? 0) : 0;
+/** Counted misses on one blank before it is saved for later. */
+export const MAX_TRIES = 4;
+function enterStage(c, stage) {
+  c.stage = stage;
+  c.stageHints = 0;
+  c.stageMisses = 0;
+}
+
+// The ladder ran out: the blank goes back in the queue with his place kept and
+// a fresh ladder, and the screen says it will come back.
+function later(s) {
+  const c = s.current;
+  s.evidence.push({ ...c, day: s.day, type: 'later' });
+  for (const k of ['stageHints', 'stageMisses', 'tries', 'mistake', 'slip']) delete c[k];
+  postpone(s, false);
+  s.notice = 'later';
 }
 
 function postpone(s, help) {
@@ -458,12 +482,14 @@ export function allowedActions(s) {
   actions.push(...page);
   if (c.stage === 'transfer') return ['confirm', ...actions];
   if (c.stage === 'meaning') return ['confirm', 'answer', ...actions];
+  // After the answer is shown there is nothing more to hint.
+  const hint = ladderRung(c) < 3 ? ['hint'] : [];
   if (c.stage === 'target' && target(s).analogue) {
     const q = step(s)?.checkpoint;
     const safe = answerFilter(reservedAnswers(s));
     if (q && [q.prompt, q.answer, ...q.decoys].every((v) => safe(v))) actions.push('teach');
   }
-  return ['answer', 'hint', ...actions];
+  return ['answer', ...hint, ...actions];
 }
 
 function gradingOptions(s, item, base) {
@@ -528,18 +554,22 @@ function answer(s, { value, judgment }) {
     if (result.slip) c.slip = result.slip;
     else delete c.slip;
     c.assisted = true;
-    if (!result.neutral) rec.misses = (rec.misses ?? 0) + 1;
+    if (result.neutral) return;
+    rec.misses = (rec.misses ?? 0) + 1;
+    c.tries = (c.tries ?? 0) + 1;
+    // One more miss after the answer was shown, or the fourth on this blank: move on.
+    const shown = ladderRung(c) >= 3;
+    if (LADDER_STAGES.includes(c.stage)) c.stageMisses = (c.stageMisses ?? 0) + 1;
+    if (shown || c.tries >= MAX_TRIES) return later(s);
     if (c.stage === 'check' || c.stage === 'meaning') {
-      c.stage = 'target';
-      c.stageHints = 0;
+      enterStage(c, 'target');
       rec.status = 'open';
       delete c.text;
     }
     return;
   }
   if (c.stage === 'checkpoint') {
-    c.stage = 'guided';
-    c.stageHints = 0;
+    enterStage(c, 'guided');
     delete c.mistake;
     delete c.slip;
     return;
@@ -551,8 +581,7 @@ function answer(s, { value, judgment }) {
   }
   const guided = c.stage === 'guided';
   if (guided && (action(base) === 'personal' || !released(base.release, ['taught', 'guidedSuccess']))) {
-    c.stage = 'target';
-    c.stageHints = 0;
+    enterStage(c, 'target');
     c.assisted = true;
     delete c.mistake;
     delete c.slip;
@@ -621,6 +650,8 @@ export function reduce(state, event) {
   s.activeMs += activeMs;
   if (type === 'tick' || s.activeMs >= s.activeCapMs) return advance(s);
   if (!allowedActions(s).includes(type)) throw Error('Action unavailable');
+  // A notice belongs to the step that set it.
+  delete s.notice;
   switch (type) {
     case 'inventory':
       inventory(s, value);
@@ -634,10 +665,12 @@ export function reduce(state, event) {
       // hints is the day's total for scoring; stageHints counts only this stage.
       c.hints = (c.hints ?? 0) + 1;
       c.stageHints = (c.stageHints ?? 0) + 1;
+      // The answer shown is help: the blank is assisted.
+      if (ladderRung(c) >= 3) c.assisted = true;
       s.evidence.push({ ...c, day: s.day, type });
+      // Only his own "Teach me this" starts the teach, checkpoint, guided detour.
       if (type === 'teach') {
-        c.stage = 'checkpoint';
-        c.stageHints = 0;
+        enterStage(c, 'checkpoint');
         delete c.mistake;
         delete c.slip;
       }

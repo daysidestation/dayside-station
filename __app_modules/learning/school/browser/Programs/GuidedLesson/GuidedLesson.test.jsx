@@ -66,7 +66,7 @@ it('reports one-based positions then focuses one blank, guides, transfers and de
     target: 't',
   });
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
-  click('Guide me');
+  click('Teach me this');
   fireEvent.click(await screen.findByRole('button', { name: 'Worry' }));
   expect(await screen.findByText(/couldn't check that one/i)).toBeVisible();
   fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '가' } });

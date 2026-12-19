@@ -37,7 +37,7 @@ it('checks one representative, reopens only a mismatch', () => {
 });
 it('never unlocks from hints and persists assisted evidence across days', () => {
   let s = none(start());
-  for (let i = 0; i < 8; i++) s = act(s, 'hint');
+  for (let i = 0; i < 3; i++) s = act(s, 'hint');
   expect(() => act(s, 'confirm')).toThrow();
   expect(answer(act(s, 'teach'), 'ok').current.stage).toBe('checkpoint');
   expect(answer(guide(s), 'bad').current.stage).toBe('guided');
@@ -542,4 +542,80 @@ it('counts no miss when the judge was unsure of an open answer, and lets him ski
   expect(v.targets.a.misses ?? 0).toBe(0);
   expect(v.evidence.at(-1)).toMatchObject({ correct: false, neutral: true });
   expect(allowedActions(v)).toContain('skip');
+});
+
+// The help ladder: why, a worked example, the answer, then move on.
+const unsure = (s) =>
+  reduce(learn(s), {
+    type: 'answer',
+    value: 'nope',
+    judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
+  });
+it('never takes more than four counted tries on one blank, then saves it for later', () => {
+  let s = learn(none(start()));
+  for (let i = 0; i < 3; i++) {
+    s = answer(s, 'wrong');
+    expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+    expect(s.notice).toBeUndefined();
+  }
+  s = answer(s, 'wrong');
+  expect(s.current?.targetId).not.toBe('a');
+  expect(s.notice).toBe('later');
+  expect(s.targets.a.misses).toBe(4);
+  expect(s.targets.a.status).toBe('open');
+  // His place is kept, with a fresh ladder for when it comes back.
+  expect(s.targets.a.resume).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(s.targets.a.resume.stageHints ?? 0).toBe(0);
+  expect(s.targets.a.resume.stageMisses ?? 0).toBe(0);
+  expect(s.targets.a.resume.tries ?? 0).toBe(0);
+  expect(s.queue).toContain('a');
+  expect(s.evidence.at(-1)).toMatchObject({ type: 'later', targetId: 'a' });
+  // The notice is gone after the next action.
+  expect(act(s, 'hint').notice).toBeUndefined();
+});
+it('moves on after one more miss once the answer was shown', () => {
+  let s = learn(none(start()));
+  for (let i = 0; i < 3; i++) s = act(s, 'hint');
+  expect(allowedActions(s)).not.toContain('hint');
+  expect(s.current.assisted).toBe(true);
+  s = answer(s, 'wrong');
+  expect(s.current?.targetId).not.toBe('a');
+  expect(s.notice).toBe('later');
+});
+it('counts a hint and a miss on the same ladder', () => {
+  let s = learn(none(start()));
+  s = act(s, 'hint');
+  s = answer(s, 'wrong');
+  s = act(s, 'hint');
+  expect(allowedActions(s)).not.toContain('hint');
+  expect(answer(s, 'wrong').notice).toBe('later');
+});
+it('does not count an answer the judge was unsure of', () => {
+  let s = learn(none(start()));
+  for (let i = 0; i < 6; i++) s = unsure(s);
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(s.current.tries ?? 0).toBe(0);
+  expect(s.notice).toBeUndefined();
+  expect(allowedActions(s)).toContain('hint');
+});
+it('never starts teaching from hints or misses; only an explicit teach does', () => {
+  let s = learn(none(start()));
+  s = act(s, 'hint');
+  s = answer(s, 'wrong');
+  s = act(s, 'hint');
+  expect(s.current.stage).toBe('target');
+  s = answer(s, 'wrong');
+  expect(['checkpoint', 'guided'].includes(s.current?.stage)).toBe(false);
+  let t = learn(none(start()));
+  t = act(t, 'hint');
+  t = act(t, 'teach');
+  expect(t.current.stage).toBe('checkpoint');
+  expect(answer(t, 'worry').current.stage).toBe('guided');
+});
+it('loads an old record without ladder counters', () => {
+  let s = learn(none(start()));
+  delete s.current.stageMisses;
+  delete s.current.tries;
+  s = answer(s, 'wrong');
+  expect(s.current).toMatchObject({ stage: 'target', stageMisses: 1, tries: 1 });
 });

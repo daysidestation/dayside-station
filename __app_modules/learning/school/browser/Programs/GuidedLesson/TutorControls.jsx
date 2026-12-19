@@ -108,14 +108,19 @@ function Talk({ send, stopPlayback, capture }) {
     </>
   );
 }
+export const HELP_LABELS = Object.freeze({
+  why: 'Why?',
+  example: 'Show an example',
+  answer: 'Show the answer',
+});
 export default function TutorControls({ view, topic, send, can, stopPlayback, capture }) {
   const [typing, setTyping] = useState(false);
   const [expanded, setExpanded] = useState(true);
+  // The hint button names the next rung of the help ladder: why, an example,
+  // the answer. After the answer the server stops offering a hint.
   const actions = {
-    hint: 'Hint',
-    example: 'Another example',
-    explain: 'Explain differently',
-    teach: 'Guide me',
+    hint: HELP_LABELS[view.nextHelp] ?? 'Hint',
+    teach: 'Teach me this',
   };
   if (!Object.keys(actions).some(can) && !can('ask')) return null;
   return (

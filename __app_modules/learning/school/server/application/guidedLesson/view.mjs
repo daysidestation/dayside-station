@@ -2,6 +2,7 @@ import {
   allowedActions,
   answerFilter,
   currentItem,
+  ladderRung,
   reservedAnswers,
 } from '../../domain/guidedLesson/engine.mjs';
 import { restrictions } from './interaction.mjs';
@@ -33,6 +34,12 @@ export const FEEDBACK = Object.freeze({
 export const OPEN_SLIP = 'Good guess! Check the spelling before you write it in your book.';
 /** An open answer the judge could not check. */
 export const OPEN_UNSURE = "I couldn't check that one. Tap Hint to see an example, or Skip and come back.";
+/** Notices the engine sets for one screen, in words a child reads. */
+export const NOTICES = Object.freeze({
+  later: "Let's come back to this one. Your place is saved.",
+});
+/** What the next hint gives on each rung of the help ladder. */
+const NEXT_HELP = ['why', 'example', 'answer'];
 const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
 export function feedbackFor({ stage, mistake, slip }, { open = false } = {}) {
   if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
@@ -101,6 +108,7 @@ export function project(record, course, context) {
     allowed: [],
     audio: [],
   };
+  if (!closed && NOTICES[progress.notice]) view.notice = NOTICES[progress.notice];
   if (closed || !c) return { view };
   // The page rail: every workbook/textbook page in the order the course walks
   // them, grouped by lesson, with how much of each page is done.
@@ -306,27 +314,45 @@ export function project(record, course, context) {
       const explanation =
         safe(item.why) ?? safe(step.explain) ?? question ?? 'Read the whole prompt and look for a clue.';
       const rule = safe(step.rule) ?? safe(step.explain) ?? explanation;
-      if (c.hinted || c.stage === 'practice' || c.mistake === 'recount')
+      // The help ladder on a blank (hints and counted misses alike): first why
+      // (the item's reason and the step's rule), then a worked example, then
+      // the answer itself, to write in the book.
+      const rung = ladderRung(c);
+      const ladder = c.stage === 'target';
+      const why = [...new Set([safe(item.why), safe(step.rule)].filter(Boolean))].join(' ') || explanation;
+      if (c.hinted || rung > 0 || c.stage === 'practice' || c.mistake === 'recount')
         view.cue = safe(item.given) ?? question;
       if (c.mistake === 'recount') view.lines = item.tally?.length;
-      if (c.hinted || c.stage === 'guided' || (c.stage === 'practice' && c.rung === 'learn')) {
+      const explained = ladder
+        ? rung >= 1
+        : c.hinted || c.stage === 'guided' || (c.stage === 'practice' && c.rung === 'learn');
+      if (explained) {
         view.explanation =
-          c.stage === 'checkpoint' ? (safe(item.rule) ?? rule) : c.hints > 1 ? rule : explanation;
+          c.stage === 'checkpoint'
+            ? (safe(item.rule) ?? rule)
+            : ladder || c.stage === 'guided'
+              ? why
+              : c.hints > 1
+                ? rule
+                : explanation;
         const examples = (c.stage === 'checkpoint' ? [] : (step.examples ?? [])).filter(
           (x) => safe(x.ko) && safe(x.gloss),
         );
-        const example = examples[((c.hints ?? 1) - 1) % examples.length];
+        const n = ladder ? rung - 2 : (c.hints ?? 1) - 1;
+        const example = (!ladder || rung >= 2) && examples[Math.max(0, n) % examples.length];
         if (example) view.example = { ko: example.ko, gloss: example.gloss };
       }
-      // Hints never dead-end: the third in one stage gives the answer itself, to write in the book.
+      // The third rung gives the answer itself, to write in the book.
       // In guided the item is the teaching analogue, which must not give away
       // an open target's answer; the target's own answer is his to see.
-      if (
+      const revealable =
         (c.stage === 'target' || (c.stage === 'guided' && analogueSafe(state, base, item.answer))) &&
-        c.stageHints >= 3 &&
-        typeof item.answer === 'string'
-      )
-        view.reveal = item.answer;
+        typeof item.answer === 'string';
+      if (revealable && rung >= 3) view.reveal = item.answer;
+      // What the next hint gives, so the button can say so.
+      // Guided already shows the why and an example; its hints lead to the answer.
+      if (ladder) view.nextHelp = NEXT_HELP[rung];
+      else if (c.stage === 'guided' && revealable && rung < 3) view.nextHelp = 'answer';
       facts = [
         question,
         view.gloss,
