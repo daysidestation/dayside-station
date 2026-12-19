@@ -29,7 +29,7 @@ export const FEEDBACK = Object.freeze({
   recount: 'Count again, then type the number.',
   shape: 'Use the pattern from the lesson to finish your sentence.',
 });
-const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'practice']);
+const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
 export function feedbackFor({ stage, mistake, slip }) {
   if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
   if (slip === 'different' && ['near', 'form'].includes(mistake)) return FEEDBACK.form;

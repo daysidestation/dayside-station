@@ -250,6 +250,8 @@ it('says why an answer missed, in words a child reads', () => {
   for (const stage of ['guided', 'practice'])
     expect(feedbackFor({ stage, mistake: 'near' })).toBe(said('near'));
   expect(feedbackFor({ stage: 'transfer', mistake: 'near' })).toBeUndefined();
+  // A wrong checkpoint choice still says why.
+  expect(feedbackFor({ stage: 'checkpoint', mistake: 'form' })).toBe(said('form'));
 });
 
 it('names the judge slip on a miss in the feedback', () => {
