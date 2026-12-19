@@ -24,7 +24,7 @@ function Prompt({ view, input }) {
   );
 }
 const feedback = {
-  spacing: 'You have the right words. Check the spacing.',
+  unsure: "I couldn't check that one. Type just the words for the blank.",
   printed: 'Type only what goes in the blank. Leave out the printed words.',
   near: 'Almost there. Check the spelling.',
   personal: 'Write your own idea in Korean.',

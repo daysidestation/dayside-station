@@ -30,7 +30,9 @@ export function grade(item, value, options = {}) {
     const suffix = item.prompt[field + 1];
     if (field >= 0 && typeof suffix === 'string') {
       const printed = compact(normalize(suffix, options));
-      if (printed && answers.some((a) => compact(actual) === compact(a) + printed)) return wrong('printed');
+      if (printed && answers.some((a) => compact(actual) === compact(a) + printed))
+        // With the blank first, answer + the printed rest is the whole sentence.
+        return field === 0 ? { correct: true, sentence: true } : wrong('printed');
     }
   }
   // Only the rules above are certain. Anything else (a whole sentence, a

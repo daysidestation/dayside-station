@@ -466,30 +466,49 @@ export function allowedActions(s) {
   return ['answer', 'hint', ...actions];
 }
 
+function gradingOptions(s, item, base) {
+  const l = lesson(s, base);
+  const adapter = l?.adapter?.use ?? korean.use;
+  if (adapter !== korean.use) throw Error('Unsupported topic');
+  return { ...l?.adapter?.with, ...s.policy.grading, ...item.grading };
+}
+
+// The rules' verdict on an answer to the current item, before any judge:
+// `provisional` marks one the typed-decision judge may overrule.
+export function rulesVerdict(s, value) {
+  const c = s.current,
+    item = currentItem(s),
+    base = c.targetId ? target(s) : step(s);
+  return korean.grade(item, value, gradingOptions(s, item, base));
+}
+
 function answer(s, { value, judgment }) {
   const c = s.current,
     item = currentItem(s),
     base = c.targetId ? target(s) : step(s);
   if (typeof value !== 'string' || !value.trim()) throw Error('Invalid answer');
-  const l = lesson(s, base);
-  const options = { ...l?.adapter?.with, ...s.policy.grading, ...item.grading };
-  const adapter = l?.adapter?.use ?? korean.use;
-  if (adapter !== korean.use) throw Error('Unsupported topic');
+  const options = gradingOptions(s, item, base);
   const result = korean.grade(item, value, options);
+  // Provisional marks a verdict the judge may overrule; it is not evidence.
+  delete result.provisional;
   // The typed-decision judge (application/guidedLesson/answerJudge) returns an
   // object. Its model verdict overrules the rules' provisional one; when it was
   // unsure or failed, the rules stand and the attempt is neutral.
   const verdict = judgment && typeof judgment === 'object' ? judgment : null;
   if (verdict?.by === 'model') {
     result.correct = Boolean(verdict.correct);
-    for (const key of ['mistake', 'slip', 'provisional', 'conceptual']) delete result[key];
+    for (const key of ['mistake', 'slip']) delete result[key];
     if (verdict.correct && verdict.slip && verdict.slip !== 'none') result.slip = verdict.slip;
     if (!verdict.correct) result.mistake = verdict.mistake ?? 'form';
   }
   if (verdict) Object.assign(result, { by: verdict.by, confidence: verdict.confidence ?? null });
-  if (result.mistake === 'spacing' || result.mistake === 'near')
-    result.neutral = s.policy.nearMiss !== 'miss';
-  if (verdict?.neutral && !result.correct) result.neutral = true;
+  if (result.mistake === 'near') result.neutral = s.policy.nearMiss !== 'miss';
+  // The judge was unsure or down: neutral, and the screen says it could not check.
+  if (verdict?.neutral && !result.correct) {
+    result.neutral = true;
+    result.ruled = result.mistake ?? null;
+    result.mistake = verdict.mistake ?? result.mistake;
+  }
   if (judgment === 'uncertain' && !result.correct) result.neutral = true;
   if (judgment === 'pass' && result.mistake === 'form' && item.criteria) {
     result.correct = true;
@@ -551,7 +570,9 @@ function answer(s, { value, judgment }) {
   // A slip (spacing, spelling, 받침) is kept for the record; whenever what he
   // typed is not the printed wording, the screen shows what to write.
   const slip = !guided && result.slip;
-  const corrected = !guided && !asTyped && typeof text === 'string' && norm(value) !== norm(text);
+  // The whole printed sentence typed out needs no correction.
+  const corrected =
+    !guided && !asTyped && !result.sentence && typeof text === 'string' && norm(value) !== norm(text);
   s.current = {
     stage: result.meaningCheck ? 'meaning' : 'transfer',
     skill: c.skill,

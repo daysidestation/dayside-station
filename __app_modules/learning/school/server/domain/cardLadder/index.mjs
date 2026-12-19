@@ -13,7 +13,7 @@ export {
   STATUS_SCHEMA_V3, DAY_SCHEMA, LEGACY_STATUS_SCHEMA_V3, LEGACY_DAY_SCHEMA, isStatusV3Schema, isDaySchema,
   emptyStatusV3, emptyDay, migrateStatusV2, normalizeStatusV3,
 } from "./statusV3.mjs";
-export { normalizeAnswer, hasHangul, keystrokeJamo } from "./jamo.mjs";
+export { normalizeAnswer, hasHangul, keystrokeJamo, jamoBySyllable } from "./jamo.mjs";
 export {
   HANGUL_SCRIPT, LATIN_SCRIPT, GENERIC_SCRIPT, SCRIPTS, scriptFor, scriptOfText, keystrokeUnits, writtenInScript,
 } from "./targetScript.mjs";

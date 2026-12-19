@@ -79,10 +79,9 @@ it('passes several guesses to the model, which decides', async () => {
 
 it('lets the rules decide, neutrally, when the model is unsure or contradicts itself', async () => {
   const low = await judgeIt(gateway({ '써도 되요': [3, 'none', MIN_CONFIDENCE - 0.1] }), '써도 되요');
-  expect(low).toMatchObject({ correct: false, by: 'rules', neutral: true });
-  expect(['near', 'form']).toContain(low.mistake);
+  expect(low).toMatchObject({ correct: false, mistake: 'unsure', by: 'rules', neutral: true });
   const contra = await judgeIt(gateway({ '써도 되요': [3, 'different'] }), '써도 되요');
-  expect(contra).toMatchObject({ correct: false, by: 'rules', neutral: true });
+  expect(contra).toMatchObject({ correct: false, mistake: 'unsure', by: 'rules', neutral: true });
 });
 
 it('falls back to the rules when the model throws, and logs both verdicts', async () => {
@@ -126,4 +125,18 @@ it('gives up on a model that never answers and lets the rules decide, neutrally'
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('accepts a fully right attempt the model tags as the whole sentence or with the printed words', async () => {
+  for (const slip of ['sentence', 'printed-suffix']) {
+    const v = await judgeIt(gateway({ '이 지우개를 써도 돼요?': [3, slip] }), '이 지우개를 써도 돼요?');
+    expect(v).toMatchObject({ correct: true, by: 'model' });
+  }
+  const failed = await judgeIt(gateway({ '이 지우개를 써도 돼요?': [0, 'sentence'] }), '이 지우개를 써도 돼요?');
+  expect(failed).toMatchObject({ correct: false, mistake: 'unsure', neutral: true });
+});
+
+it('names a spelling slip when the model says right-with-slips but no slip kind', async () => {
+  const v = await judgeIt(gateway({ '써도 되요': [2, 'none'] }), '써도 되요');
+  expect(v).toMatchObject({ correct: true, slip: 'spelling', by: 'model' });
 });

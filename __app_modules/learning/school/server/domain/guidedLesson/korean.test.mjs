@@ -17,8 +17,10 @@ it('normalizes Korean, identifies printed text and preserves spacing evidence', 
   expect(normalize(' 봐!'.normalize('NFD'))).toBe('봐');
   expect(grade(t, '잊어버릴까봐')).toEqual({ correct: true, slip: 'spacing' });
   expect(grade(t, '잊어버릴까봐', { ignoreSpaces: true }).correct).toBe(true);
+  // With the blank first, answer + the printed rest is the whole sentence.
   const stem = { prompt: [{ field: 'phrase' }, '지 않았어요.'], answer: '지각하' };
-  expect(grade(stem, '지각하지 않았어요').mistake).toBe('printed');
+  expect(grade(stem, '지각하지 않았어요')).toEqual({ correct: true, sentence: true });
+  expect(grade({ ...stem, prompt: ['어제', ...stem.prompt] }, '지각하지 않았어요').mistake).toBe('printed');
   expect(grade(stem, '지각하고').mistake).not.toBe('printed');
   expect(grade({ ...t, accept: ['늦을까 봐'] }, '늦을까 봐?').correct).toBe(true);
   expect(narrate({ ko: '늦을까 봐 뛰었어요.', gloss: 'I ran.' })).toEqual([
@@ -32,7 +34,7 @@ it('requires one count or a personal sentence', () => {
 });
 
 it('decides only the certain cases and leaves everything else provisional for the judge', () => {
-  const item = { answer: '써도 돼요', accept: ['써도 돼'], prompt: [{ field: 'v' }, '요?'] };
+  const item = { answer: '써도 돼요', accept: ['써도 돼'], prompt: ['이 지우개', { field: 'v' }, '요?'] };
   expect(grade(item, '써도 돼요')).toEqual({ correct: true });
   expect(grade(item, '써도 돼')).toEqual({ correct: true });
   expect(grade(item, '써도돼요')).toEqual({ correct: true, slip: 'spacing' });

@@ -471,3 +471,33 @@ it('writes the printed wording in the book whenever the model accepts, never the
   expect(sentence.current.text).toBe('앉아도 돼');
   expect(answer(s, '앉아도 돼요').current.corrected).toBeUndefined();
 });
+
+it('writes the longer accepted wording a whole sentence holds', () => {
+  const s = none(start([target('a', 1, { answer: '앉아도 괜찮아요', accept: ['앉아도 돼', '앉아도 돼요'] })]));
+  const v = reduce(learn(s), {
+    type: 'answer',
+    value: '여기 앉아도 돼요?',
+    judgment: { correct: true, by: 'model', confidence: 0.9 },
+  });
+  expect(v.current.text).toBe('앉아도 돼요');
+});
+
+it('takes the whole sentence when the blank comes first, with no correction', () => {
+  const s = none(start([target('a', 1, { prompt: [{ field: 'phrase' }, '지 않았어요.'], answer: '지각하' })]));
+  const v = answer(s, '지각하지 않았어요');
+  expect(v.current).toMatchObject({ stage: 'transfer', text: '지각하' });
+  expect(v.current.corrected).toBeUndefined();
+  expect(v.evidence.at(-1).provisional).toBeUndefined();
+});
+
+it('marks an answer the judge could not check as unsure and neutral', () => {
+  const s = none(start([target('a', 1, { answer: '앉아도 돼요' })]));
+  const v = reduce(learn(s), {
+    type: 'answer',
+    value: '앉았어요',
+    judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
+  });
+  expect(v.current.mistake).toBe('unsure');
+  expect(v.evidence.at(-1)).toMatchObject({ mistake: 'unsure', neutral: true, by: 'fallback' });
+  expect(['near', 'form']).toContain(v.evidence.at(-1).ruled);
+});

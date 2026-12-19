@@ -1,6 +1,6 @@
 import { uuid as randomUUID } from '#system/utils/id.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
-import { planDay, reduce } from '../domain/guidedLesson/engine.mjs';
+import { planDay, reduce, rulesVerdict } from '../domain/guidedLesson/engine.mjs';
 import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/interaction.mjs';
 import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
 import { judgeAnswer } from './guidedLesson/answerJudge.mjs';
@@ -218,7 +218,7 @@ export class GuidedLessonService {
     } else {
       grant = await authorizeAction(context, { type, value });
       if (grant.allowed && type === 'answer' && context.isCurrent()) {
-        const rules = reduce({ ...prior, course }, { type, value }).evidence.at(-1);
+        const rules = rulesVerdict({ ...prior, course }, value);
         // An open question keeps its own rubric; a typed answer the rules could
         // not settle goes to the typed-decision judge with the lesson's context.
         if (item.criteria) {
@@ -241,7 +241,6 @@ export class GuidedLessonService {
             },
             {
               logger: this.logger,
-              now: this.now,
               meta: { learnerId: scope.learnerId, courseId: scope.courseId, targetId: c.targetId ?? null, stage: c.stage },
             },
           );

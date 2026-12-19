@@ -37,3 +37,8 @@ export function keystrokeJamo(text) {
   }
   return out;
 }
+
+/** Syllable by syllable ("ㄷㅗ ㅇㅗㅏ"), so a slip inside one syllable, such as a 받침, stays visible. */
+export function jamoBySyllable(text) {
+  return [...String(text)].map((ch) => (/\s/u.test(ch) ? '/' : keystrokeJamo(ch).join(''))).join(' ');
+}

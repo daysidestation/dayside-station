@@ -38,7 +38,7 @@
  * The learner's attempt reaches either model only as a data field.
  */
 import {
-  BANDS, isShortTarget, keystrokeJamo, modelMayRaise, raiseOneBand, ruleForTarget, scoreTypedDeterministic,
+  BANDS, isShortTarget, jamoBySyllable, modelMayRaise, raiseOneBand, ruleForTarget, scoreTypedDeterministic,
 } from "../domain/cardLadder/index.mjs";
 import { choice as choiceQuestion, score as scoreQuestion } from '#apps/common/ports/IDecisionGateway.mjs';
 
@@ -108,7 +108,6 @@ const CERTAIN = new Set(['exact', 'wrong-script', 'number']);
 /** Cached Jev verdicts from before the correctness rubric (a raised floor) are not reused. */
 const JEV_CACHE_VERSION = 2;
 /** `otherWords` is terms, or `{term, gloss}` — the model needs the meanings to tell a synonym from another word. */
-const jamoBySyllable = (text) => [...String(text)].map((ch) => (/\s/u.test(ch) ? '/' : keystrokeJamo(ch).join(''))).join(' ');
 const termsOf = (others) => others.map((w) => (typeof w === 'string' ? w : w?.term)).filter(Boolean);
 const othersOf = (others) => others.map((w) => (typeof w === 'string' ? { term: w } : { term: w?.term, gloss: w?.gloss ?? null })).filter((w) => w.term);
 

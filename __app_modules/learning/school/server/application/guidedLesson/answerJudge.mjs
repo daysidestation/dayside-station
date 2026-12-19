@@ -25,7 +25,7 @@
  * data fields, never in the instructions.
  */
 import { choice as choiceQuestion, score as scoreQuestion } from '#apps/common/ports/IDecisionGateway.mjs';
-import { keystrokeJamo } from '../../domain/cardLadder/index.mjs';
+import { jamoBySyllable } from '../../domain/cardLadder/index.mjs';
 
 /** How right the attempt is, lowest first. */
 export const CORRECT_LEVELS = Object.freeze([
@@ -43,12 +43,15 @@ export const SLIP_KINDS = Object.freeze({
   spelling: 'A spelling or typing slip in the intended word',
   batchim: 'A wrong or missing 받침 (final consonant) in the intended word',
   'printed-suffix': 'The answer plus the words already printed after the blank, typed into the blank',
+  sentence: 'The whole sentence typed out, with the intended answer in the blank',
   form: 'The intended word with a wrong ending, tense or particle',
   different: 'A different word or meaning, or not an answer',
 });
 const SLIPS_THAT_COUNT = new Set(['spacing', 'spelling', 'batchim']);
 
-export const MIN_CONFIDENCE = 0.6;
+// The card ladder's floor, from its replay of every past typed answer
+// (CardLadderTypedJudge, 2026-11-03): Jev's wrong verdicts were its unsure ones.
+export const MIN_CONFIDENCE = 0.4;
 /** A hard wall clock over the model call, in case a gateway ignores `timeout`. */
 export const DEADLINE_MS = 3500;
 const ATTEMPT_MAX = 200;
@@ -62,10 +65,9 @@ const INSTRUCTIONS =
   'inside a different word (나가요 for 가요). The attempt may be just the blank or the whole sentence; words ' +
   'printed in `sentence` around the blank (such as 안 or 못) belong to the sentence, not to the attempt. ' +
   '`answerJamo` and `attemptJamo` spell both out letter by letter, to tell a 받침 slip from a different word.';
-const SLIP_INSTRUCTIONS = 'How does `attempt` differ from `answer` (or the `accepted` wordings)?';
+const SLIP_INSTRUCTIONS =
+  'How does `attempt` differ from `answer` (or the `accepted` wordings)? The attempt may be the whole sentence; that is not a slip.';
 
-const jamoBySyllable = (text) =>
-  [...String(text)].map((ch) => (/\s/u.test(ch) ? '/' : keystrokeJamo(ch).join(''))).join(' ');
 
 /** The printed sentence with ___ for the blank, both sides kept. */
 export function sentenceOf(prompt) {
@@ -88,6 +90,9 @@ export function contextOf({ item, step, target }) {
   };
 }
 
+// The judge could not decide: the rules' verdict is kept for the record, the
+// attempt is neutral and the screen says it could not check.
+const unsureVerdict = (by, extra = {}) => ({ correct: false, mistake: 'unsure', by, neutral: true, confidence: null, ...extra });
 const rulesVerdict = (rules, by, extra = {}) => ({
   correct: Boolean(rules?.correct),
   mistake: rules?.correct ? null : (rules?.mistake ?? 'form'),
@@ -105,7 +110,8 @@ const rulesVerdict = (rules, by, extra = {}) => ({
  *   null when the rules are certain (no judgment needed).
  */
 export async function judgeAnswer(context, { item, step, target, value, rules }, options = {}) {
-  const { logger, meta = {}, timeoutMs = 3000, deadlineMs = DEADLINE_MS, now = Date.now } = options;
+  const { logger, meta = {}, timeoutMs = 3000, deadlineMs = DEADLINE_MS } = options;
+  const now = Date.now;
   if (!rules?.provisional || typeof value !== 'string' || typeof item?.answer !== 'string') return null;
   const decision = context?.decision?.isConfigured?.() === false ? null : context?.decision;
   if (!decision?.evaluate) return rulesVerdict(rules, 'rules');
@@ -148,11 +154,11 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
     const confidence = Number.isFinite(correct.confidence) ? correct.confidence : null;
     const passes = level >= SLIPS;
     const contradiction =
-      (passes && ['different', 'form', 'printed-suffix'].includes(slip)) ||
-      (!passes && (slip === 'none' || SLIPS_THAT_COUNT.has(slip)));
+      (passes && ['different', 'form'].includes(slip)) ||
+      (!passes && (['none', 'sentence'].includes(slip) || SLIPS_THAT_COUNT.has(slip)));
     const unsure = confidence == null || confidence < MIN_CONFIDENCE ? 'low-confidence' : contradiction ? 'contradiction' : null;
     const verdict = unsure
-      ? rulesVerdict(rules, 'rules', { neutral: true, confidence })
+      ? unsureVerdict('rules', { confidence })
       : passes
         ? {
             correct: true,
@@ -178,7 +184,7 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
     return verdict;
   } catch (error) {
     log('warn', 'school.guided-lesson.judge-fallback', { error: error?.message ?? String(error) });
-    return rulesVerdict(rules, 'fallback', { neutral: true });
+    return unsureVerdict('fallback');
   } finally {
     clearTimeout(timer);
   }

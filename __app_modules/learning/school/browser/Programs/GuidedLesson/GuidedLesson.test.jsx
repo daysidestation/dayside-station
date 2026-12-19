@@ -35,7 +35,7 @@ it('reports one-based positions then focuses one blank, guides, transfers and de
       ...sitting,
       revision: 5,
       stage: 'guided',
-      mistake: 'spacing',
+      mistake: 'unsure',
       prompt: ['Try', { field: 'a' }],
     })
     .mockResolvedValueOnce({
@@ -67,7 +67,7 @@ it('reports one-based positions then focuses one blank, guides, transfers and de
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   click('Guide me');
   fireEvent.click(await screen.findByRole('button', { name: 'Worry' }));
-  expect(await screen.findByText(/spacing/i)).toBeVisible();
+  expect(await screen.findByText(/couldn't check that one/i)).toBeVisible();
   fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '가' } });
   click('Check');
   expect(await screen.findByText('잊어버릴까 봐')).toBeVisible();
