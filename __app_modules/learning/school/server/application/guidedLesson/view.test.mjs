@@ -422,3 +422,24 @@ it('says a lone blank is tried again with fresh eyes', () => {
   expect(v.stage).toBe('target');
   expect(v.nextHelp).toBe('why');
 });
+it('offers one optional proof for a star after a report, with Prove it and No thanks', () => {
+  const second = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, answer: '좋아요' };
+  const course = { lessons, steps: [step], journey: [target, second] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  s = reduce(s, { type: 'inventory', value: [target.id] });
+  const { view: v } = view(course, s);
+  expect(v.stage).toBe('offerCheck');
+  expect(v.offer).toEqual({ question: 'Want to prove one for a ★? (optional)', optional: true });
+  expect(v.allowed).toEqual(expect.arrayContaining(['prove', 'decline']));
+  expect(v.location).toMatchObject({ book: 'Workbook', page: 17 });
+  // The card itself gives nothing away.
+  expect(v.prompt).toBeUndefined();
+  expect(v.response).toBeUndefined();
+  // A missed proof: a kind note, and on to the next one.
+  const proving = reduce(s, { type: 'prove' });
+  expect(view(course, proving).view.proof).toBe(true);
+  const missed = reduce(proving, { type: 'answer', value: '틀렸어요' });
+  expect(view(course, missed).view.notice).toBe("That's OK, it's marked as done. On to the next one.");
+  const earned = reduce(proving, { type: 'answer', value: '풀렸어요' });
+  expect(view(course, earned).view.notice).toMatch(/★/);
+});

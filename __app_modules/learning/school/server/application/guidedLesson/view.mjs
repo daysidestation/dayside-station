@@ -38,7 +38,11 @@ export const OPEN_UNSURE = "I couldn't check that one. Tap Skip and come back, o
 export const NOTICES = Object.freeze({
   later: "Let's come back to this one. Your place is saved.",
   again: "Let's try this one again with fresh eyes.",
+  star: 'You proved it! ★ On to the next one.',
+  proveMiss: "That's OK, it's marked as done. On to the next one.",
 });
+/** The card after a report: proving one is optional and earns a star. */
+export const OFFER = 'Want to prove one for a ★? (optional)';
 /** What the next hint gives on each rung of the help ladder. */
 const NEXT_HELP = ['why', 'example', 'answer'];
 const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
@@ -130,7 +134,9 @@ export function project(record, course, context) {
   }
   view.pages = pages;
   const teach = c.stage === 'teach';
-  const item = teach ? null : currentItem(state);
+  // The star offer asks nothing of the item yet: no prompt, nothing to type.
+  const offer = c.stage === 'offerCheck';
+  const item = teach || offer ? null : currentItem(state);
   const base = course.journey.find((t) => t.id === c.targetId);
   const step = course.steps.find((t) => t.id === c.skill);
   const lesson = course.lessons.find((l) => l.id === (base ?? step).lessonId);
@@ -274,9 +280,16 @@ export function project(record, course, context) {
         { narrate: true },
       );
   }
+  if (offer) {
+    view.offer = { question: OFFER, optional: true };
+    if (context.getSpokenClip)
+      say('en', 'Want to prove one for a star? You do not have to.', 'Hear the question', { narrate: true });
+  }
+  // An optional proof: a miss only withholds the star.
+  if (c.stage === 'check' && c.offered) view.proof = true;
   const options = ['practice', 'checkpoint'].includes(c.stage) ? item.response.with?.options : undefined;
   let facts = [];
-  if (!inventory && !teach) {
+  if (!inventory && !teach && !offer) {
     view.paper = base?.transfer.with.action;
     view.response = { use: transfer ? 'paper@1' : item.response.use, with: options ? { options } : {} };
     view.text = c.text;

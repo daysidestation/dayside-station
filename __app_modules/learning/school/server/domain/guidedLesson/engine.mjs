@@ -108,6 +108,9 @@ export function planDay(course, progress = {}, clock) {
   // Unstarted inventory has no answer to lose. Re-plan it around returning
   // work at the day boundary. Preserve interrupted attempts and transfers.
   if (newDay && s.current?.stage === 'inventory') s.current = null;
+  // A star offer (or the proof it began) belongs to the report that made it;
+  // the reports themselves stay.
+  if (newDay && optional(s.current)) s.current = null;
   const replannable = ['practice', 'teach'].includes(s.current?.stage) && !s.current.targetId;
   if (newDay && replannable && s.queue.some((id) => eligible(s, id)))
     s.current = null;
@@ -220,10 +223,23 @@ function inventory(s, ids) {
     .filter((key) => ids.includes(key) && !['oral', 'draw'].includes(action(target(s, key))))
     .sort((a, b) => (s.targets[b].misses ?? 0) - (s.targets[a].misses ?? 0))[0];
   s.current = null;
-  if (id) {
-    s.targets[id].status = 'checking';
-    s.current = { stage: 'check', targetId: id, skill: target(s, id).skill };
+  if (id) spotCheck(s, id);
+}
+
+// What follows a self-report, by course policy (spotCheck). 'require' is the
+// original spot check: one reported item is typed, and a miss reopens it.
+// 'offer' (the default) trusts the report and offers one optional proof for a
+// star; 'off' trusts it and moves on. The offer is made once per report.
+function spotCheck(s, id) {
+  const policy = s.policy.spotCheck ?? 'offer';
+  if (policy === 'off') return;
+  const skill = target(s, id).skill;
+  if (policy === 'offer') {
+    s.current = { stage: 'offerCheck', targetId: id, skill };
+    return;
   }
+  s.targets[id].status = 'checking';
+  s.current = { stage: 'check', targetId: id, skill };
 }
 
 // Jump to any page: the current step is kept to resume later, nothing counts
@@ -241,7 +257,8 @@ function goto(s, value) {
   });
   if (!open.length) throw Error('Invalid page');
   const c = s.current;
-  if (c?.targetId) s.targets[c.targetId].resume = c;
+  // An optional proof is not a place to come back to: the item is reported.
+  if (c?.targetId && !optional(c)) s.targets[c.targetId].resume = c;
   s.focus = exercise == null ? { book, page } : { book, page, exercise };
   s.current = null;
 }
@@ -276,6 +293,9 @@ function pageDone(s, value) {
 
 // The help ladder on one blank, per stage: why, a worked example, then the
 // answer. Hints and counted misses climb the same rungs; unsure verdicts don't.
+// The star offer, or the proof it started: neither can reopen a reported item.
+const optional = (c) => c?.stage === 'offerCheck' || (c?.stage === 'check' && c.offered);
+
 export const LADDER_STAGES = Object.freeze(['target', 'guided']);
 export const ladderRung = (c) =>
   LADDER_STAGES.includes(c?.stage) ? (c.stageHints ?? 0) + (c.stageMisses ?? 0) : 0;
@@ -483,6 +503,9 @@ export function allowedActions(s) {
   page.push('goto');
   if (c.stage === 'inventory') return ['inventory', ...page];
   if (c.stage === 'teach') return ['continue', ...page];
+  if (c.stage === 'offerCheck') return ['prove', 'decline', ...page];
+  // An optional proof is his alone (no hints), and No thanks still leaves it.
+  if (c.stage === 'check' && c.offered) return ['answer', 'decline', ...page];
   if (c.stage === 'practice') return ['answer', 'hint', ...page];
   const actions = ['defer', 'help'];
   // A step can be skipped only once the learner has tried it.
@@ -556,6 +579,18 @@ function answer(s, { value, judgment }) {
   s.evidence.push({ ...attempt, mistake: null, day: s.day, independent, value: value.trim().slice(0, 200), ...result });
   if (c.stage === 'practice') return recordPractice(s, item, result);
   const rec = s.targets[c.targetId];
+  // An optional proof: right earns a star, a miss of any kind only withholds
+  // it. Either way the item stays reported and the lesson moves on.
+  if (c.stage === 'check' && c.offered) {
+    rec.status = 'reported';
+    if (result.correct) {
+      rec.star = true;
+      s.evidence.at(-1).star = true;
+    }
+    s.current = null;
+    s.notice = result.correct ? 'star' : 'proveMiss';
+    return;
+  }
   c.attempted = true;
   if (!result.correct) {
     c.mistake = result.mistake;
@@ -669,6 +704,15 @@ export function reduce(state, event) {
       break;
     case 'answer':
       answer(s, event);
+      break;
+    case 'prove':
+      s.evidence.push({ ...c, day: s.day, type: 'prove' });
+      s.current = { stage: 'check', targetId: c.targetId, skill: c.skill, offered: true };
+      break;
+    case 'decline':
+      // No thanks: the report stands, and the next unreported item is next.
+      s.evidence.push({ ...c, day: s.day, type: 'decline' });
+      s.current = null;
       break;
     case 'teach':
     case 'hint':

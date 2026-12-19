@@ -1,6 +1,6 @@
 # Guided lessons
 
-Use a guided lesson when a learner needs help finishing a physical book. The learner reports completed parts, works one remaining part at a time and confirms the writing, drawing or speaking step. A reported answer may be spot checked. A confirmed transfer records paper progress. Only independent practice contributes independent passes toward mastery.
+Use a guided lesson when a learner needs help finishing a physical book. The learner reports completed parts, works one remaining part at a time and confirms the writing, drawing or speaking step. What the learner reports as done is trusted; proving it is optional and earns a star (see `policy.spotCheck`). A confirmed transfer records paper progress. Only independent practice contributes independent passes toward mastery.
 
 ## Author the course
 
@@ -13,6 +13,7 @@ Under the configured data directory, use `content/school/learning-catalog/` for 
 * To offer Teach me this, give the target a distinct `analogue` and its skill a `checkpoint` with a short `rule`, a discriminating `prompt`, an `answer` and a list of `decoys`. Use choices that reveal no printed answers. The learner must choose correctly before building the analogue.
 * Release on target correctness or require both teaching and a successful distinct analogue for assisted work. Check the analogue and every hint against all unreleased answers. Keep keys and author previews private. Validate the whole course for cross-lesson dependencies. Hints and misses never start the teaching detour; only the learner's Teach me this does.
 * Targets follow journey order. Put the workbook targets first in each lesson when the workbook is the goal. A course may set `policy.missionBefore` to a quoted ISO date to put `mission: teacher` targets first until that day.
+* `policy.spotCheck` sets what follows a report on the "what's already done?" step. `offer` (the default) trusts the report and shows one card, "Want to prove one for a ★? (optional)", with **Prove it** and **No thanks**. No thanks goes on to the first unreported question. Prove it asks him to type one reported answer, with no hints: right earns a star on that target (`star: true`, also on the evidence); a miss of any kind reopens nothing, says "That's OK, it's marked as done. On to the next one." and moves on. The offer is made once per report and dropped at the day boundary. `off` trusts the report and moves straight on. `require` keeps the original spot check, where a miss reopens the question into the full teaching flow. **I already filled in this page** never asks for proof under any setting. A check saved before this policy existed (no `offered` flag) finishes under the `require` rules.
 
 ## What the learner sees
 

@@ -26,14 +26,14 @@ const act = (s, type, value) => reduce(type === 'continue' ? s : learn(s), { typ
 const none = (s) => act(s, 'inventory', []);
 const guide = (s) => answer(act(s, 'teach'), 'worry');
 const answer = (s, v = 'yes') => act(s, 'answer', v);
-it('checks one representative, reopens only a mismatch', () => {
-  const s = act(start(), 'inventory', ['a', 'b']);
+it('checks one representative, reopens only a mismatch (spotCheck: require)', () => {
+  const s = act(policyStart('require'), 'inventory', ['a', 'b']);
   expect(s.current.stage).toBe('check');
   const retry = answer(s, 'oops');
   expect(retry.current).toMatchObject({ stage: 'target', targetId: 'a' });
   expect(retry.targets.b.status).toBe('reported');
   expect(answer(s).current.targetId).toBe('c');
-  expect(answer(act(start(), 'inventory', ['a'])).current.targetId).toBe('b');
+  expect(answer(act(policyStart('require'), 'inventory', ['a'])).current.targetId).toBe('b');
 });
 it('never unlocks from hints and persists assisted evidence across days', () => {
   let s = none(start());
@@ -174,7 +174,7 @@ it('keeps spacing evidence separate and counts only after a recount', () => {
   expect(spacing.evidence.at(-1)).toMatchObject({ correct: true, slip: 'spacing' });
 });
 it('keeps a checked group from releasing prerequisite work if deferred', () => {
-  const s = act(start(), 'inventory', ['a', 'b']);
+  const s = act(policyStart('require'), 'inventory', ['a', 'b']);
   const next = act(s, 'defer');
   expect(next.current.targetId).toBe('c');
   expect(next.targets.a.status).toBe('checking');
@@ -190,8 +190,11 @@ it('prevents immediate recall credit for a transferred answer', () => {
   expect(currentItem(s).answer).not.toBe('one');
 });
 it('does not count a correct reported answer as an independent pass', () => {
-  const s = answer(act(start(), 'inventory', ['a']));
-  expect(s.evidence.at(-1).independent).toBe(false);
+  for (const spotCheck of ['require', 'offer']) {
+    const reported = act(policyStart(spotCheck), 'inventory', ['a']);
+    const s = answer(spotCheck === 'offer' ? act(reported, 'prove') : reported);
+    expect(s.evidence.at(-1).independent).toBe(false);
+  }
 });
 it('returns from a personal analogue to the learner’s own draft', () => {
   const s = none(start([target('p', 1, { answer: undefined, transfer: { with: { action: 'personal' } } })]));
@@ -410,7 +413,7 @@ it('asks once per page which questions are already written, when the course says
   expect(s.targets.e2.status).toBe('open');
   // At most a spot check of what he reported, then straight to what he has not done.
   const step = (x) =>
-    ({ teach: () => act(x, 'continue'), transfer: () => act(x, 'confirm'), meaning: () => act(x, 'confirm') })[
+    ({ teach: () => act(x, 'continue'), offerCheck: () => act(x, 'decline'), transfer: () => act(x, 'confirm'), meaning: () => act(x, 'confirm') })[
       x.current.stage
     ]?.() ?? answer(x);
   for (let n = 0; s.current?.targetId === 'e1' && n < 6; n++) s = step(s);
@@ -663,4 +666,82 @@ it('counts a question to the tutor as help without climbing the ladder', () => {
   expect(s.current.stageHints ?? 0).toBe(0);
   for (let i = 0; i < 3; i++) s = act(s, 'hint');
   expect(() => act(s, 'ask')).toThrow();
+});
+// A self-report is trusted. Proving one is optional and earns a star.
+const policyStart = (spotCheck) =>
+  planDay({ ...course, policy: spotCheck ? { spotCheck } : undefined }, {}, { day });
+it('spotCheck off: reported work is done and the lesson goes straight to the first unreported item', () => {
+  const s = act(policyStart('off'), 'inventory', ['a', 'b']);
+  expect(s.targets.a.status).toBe('reported');
+  expect(s.targets.b.status).toBe('reported');
+  expect(s.current).toMatchObject({ targetId: 'c' });
+  expect(s.current.stage).not.toBe('check');
+});
+it('spotCheck offer is the default: one card offers a star, and No thanks moves on', () => {
+  let s = act(policyStart(), 'inventory', ['a', 'b']);
+  expect(s.current).toMatchObject({ stage: 'offerCheck', targetId: 'a' });
+  expect(s.targets.a.status).toBe('reported');
+  expect(allowedActions(s)).toEqual(expect.arrayContaining(['prove', 'decline']));
+  expect(allowedActions(s)).not.toContain('answer');
+  s = act(s, 'decline');
+  expect(s.current).toMatchObject({ targetId: 'c' });
+  expect(s.targets.a.status).toBe('reported');
+  expect(s.targets.b.status).toBe('reported');
+  expect(s.evidence.at(-1)).toMatchObject({ type: 'decline', targetId: 'a' });
+});
+it('spotCheck offer: proving it right earns a star and moves on', () => {
+  let s = act(act(policyStart('offer'), 'inventory', ['a', 'b']), 'prove');
+  expect(s.current).toMatchObject({ stage: 'check', targetId: 'a', offered: true });
+  expect(s.targets.a.status).toBe('reported');
+  // A proof is his own: no hints, defer or help that would reopen it.
+  expect(allowedActions(s)).not.toEqual(expect.arrayContaining(['hint']));
+  expect(allowedActions(s)).not.toContain('help');
+  s = answer(s);
+  expect(s.targets.a).toMatchObject({ status: 'reported', star: true });
+  expect(s.evidence.at(-1)).toMatchObject({ correct: true, star: true });
+  expect(s.current).toMatchObject({ targetId: 'c' });
+  expect(s.notice).toBe('star');
+});
+it('spotCheck offer: a missed proof reopens nothing, only withholds the star', () => {
+  for (const miss of [(x) => answer(x, 'oops'), unsure]) {
+    let s = act(act(policyStart(), 'inventory', ['a', 'b']), 'prove');
+    s = miss(s);
+    expect(s.targets.a.status).toBe('reported');
+    expect(s.targets.a.star).toBeUndefined();
+    expect(s.targets.a.misses ?? 0).toBe(0);
+    expect(s.current).toMatchObject({ targetId: 'c' });
+    expect(s.current.stage).not.toBe('check');
+    expect(s.notice).toBe('proveMiss');
+  }
+});
+it('spotCheck offer: offers once per report, not once per item', () => {
+  let s = act(policyStart(), 'inventory', ['a', 'b']);
+  s = act(s, 'decline');
+  expect(s.current).toMatchObject({ stage: 'inventory', targetId: 'c' });
+  // A report with nothing ticked offers nothing, and neither does the work after it.
+  s = none(s);
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'c' });
+  expect(answer(s).current?.stage).not.toBe('offerCheck');
+});
+it('spotCheck require keeps the old spot check: a miss reopens the item', () => {
+  const s = act(policyStart('require'), 'inventory', ['a', 'b']);
+  expect(s.current).toMatchObject({ stage: 'check', targetId: 'a' });
+  expect(s.current.offered).toBeUndefined();
+  expect(s.targets.a.status).toBe('checking');
+  expect(answer(s, 'oops').current).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(answer(s).targets.a.status).toBe('reported');
+});
+it('keeps a saved check from before the policy on the old rules', () => {
+  const s = act(policyStart('require'), 'inventory', ['a', 'b']);
+  // A status.yml written before spotCheck: no policy, a check without `offered`.
+  const { policy: _p, ...saved } = s;
+  const resumed = planDay(course, saved, { day });
+  expect(resumed.current).toMatchObject({ stage: 'check', targetId: 'a' });
+  expect(answer(resumed, 'oops').current).toMatchObject({ stage: 'target', targetId: 'a' });
+});
+it('drops a stale star offer at the day boundary; the reports stay', () => {
+  const s = act(policyStart(), 'inventory', ['a', 'b']);
+  const next = planDay(course, s, { day: tomorrow });
+  expect(next.current?.stage).not.toBe('offerCheck');
+  expect(next.targets.a.status).toBe('reported');
 });

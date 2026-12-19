@@ -157,7 +157,16 @@ export function loadCourse({ course, lessons }, registry = {}) {
     'course',
   );
   if (course.policy !== undefined)
-    ensure(schema({ missionBefore: isoDate, inventoryBy: oneOf('exercise', 'page') })(course.policy), 'policy');
+    ensure(
+      schema({
+        missionBefore: isoDate,
+        inventoryBy: oneOf('exercise', 'page'),
+        // What follows a self-report: trusted ('off'), an optional proof for a
+        // star ('offer', the default), or the original spot check ('require').
+        spotCheck: oneOf('off', 'offer', 'require'),
+      })(course.policy),
+      'policy',
+    );
   const seen = new Set();
   const resolved = course.lessons.map(({ lessonId, opensOn }) => {
     safePath(lessonId);

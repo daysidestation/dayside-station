@@ -433,3 +433,47 @@ it('says why an answer missed, above the input, as a status', () => {
   // The wording is the server's; the screen has no copy of its own.
   expect(screen.queryByText(/Almost there|Take another look/)).toBeNull();
 });
+it('offers an optional proof for a star, with Prove it and No thanks, then shows the kind note', async () => {
+  const offer = {
+    ...sitting,
+    stage: 'offerCheck',
+    allowed: ['prove', 'decline', 'pageDone', 'goto'],
+    prompt: undefined,
+    response: undefined,
+    offer: { question: 'Want to prove one for a ★? (optional)', optional: true },
+  };
+  const dispatch = vi
+    .fn()
+    .mockResolvedValueOnce({ ...sitting, revision: 3, stage: 'check', proof: true, allowed: ['answer', 'decline'] })
+    .mockResolvedValueOnce({
+      ...sitting,
+      revision: 4,
+      notice: "That's OK, it's marked as done. On to the next one.",
+    });
+  render(<GuidedLesson sitting={offer} dispatch={dispatch} />);
+  expect(screen.getByText('Want to prove one for a ★? (optional)')).toBeVisible();
+  expect(screen.queryByLabelText('Your answer')).toBeNull();
+  expect(screen.getByRole('button', { name: 'No thanks' })).toBeEnabled();
+  await act(async () => click('Prove it'));
+  expect(dispatch.mock.calls[0][0].type).toBe('prove');
+  // The proof itself can still be declined.
+  expect(await screen.findByRole('heading', { name: 'Prove it for a ★' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'No thanks' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '가' } });
+  await act(async () => click('Check'));
+  expect(await screen.findByText("That's OK, it's marked as done. On to the next one.")).toBeVisible();
+});
+it('declines the star offer with No thanks', async () => {
+  const offer = {
+    ...sitting,
+    stage: 'offerCheck',
+    allowed: ['prove', 'decline'],
+    prompt: undefined,
+    response: undefined,
+    offer: { question: 'Want to prove one for a ★? (optional)', optional: true },
+  };
+  const dispatch = vi.fn(async () => ({ ...sitting, revision: 3 }));
+  render(<GuidedLesson sitting={offer} dispatch={dispatch} />);
+  await act(async () => click('No thanks'));
+  expect(dispatch.mock.calls[0][0].type).toBe('decline');
+});

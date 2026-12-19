@@ -123,3 +123,15 @@ it('lets a written blank be an open question, judged by meaning with its answers
   delete noExample.lessons[0].journey[0].answer;
   expect(() => loadCourse(noExample)).toThrow();
 });
+it('accepts a spot-check policy of off, offer or require, and nothing else', () => {
+  for (const spotCheck of ['off', 'offer', 'require']) {
+    const ok = fixture();
+    ok.course.policy = { inventoryBy: 'page', spotCheck };
+    expect(loadCourse(ok).policy).toEqual({ inventoryBy: 'page', spotCheck });
+  }
+  for (const spotCheck of ['always', true, '', null]) {
+    const bad = fixture();
+    bad.course.policy = { spotCheck };
+    expect(() => loadCourse(bad)).toThrow(/policy/);
+  }
+});

@@ -74,6 +74,24 @@ function Inventory({ view, can, send }) {
     </>
   );
 }
+// After a report: what he says he wrote is trusted. Proving one is optional
+// and earns a star; No thanks goes on to what he has not done.
+function OfferCheck({ view, can, send }) {
+  return (
+    <>
+      <p>{view.offer?.question ?? 'Want to prove one for a ★? (optional)'}</p>
+      <div className="gl-row">
+        <Button bare className="primary" disabled={!can('prove')} onClick={() => send('prove')}>
+          Prove it
+        </Button>
+        <Button bare disabled={!can('decline')} onClick={() => send('decline')}>
+          No thanks
+          <IconArrowRight />
+        </Button>
+      </div>
+    </>
+  );
+}
 // Where in the workbook, as printed, e.g. "Workbook p.17 · Exercise 1 · Question (2)".
 export const where = ({ book, page, exercise, part }, withPart = true) =>
   `${book} p.${page} · Exercise ${exercise}` + (withPart && part != null ? ` · Question (${part})` : '');
@@ -88,7 +106,7 @@ const doing = {
 };
 function Where({ view }) {
   const { location, stage, paper } = view;
-  if (!location || ['teach', 'inventory'].includes(stage)) return null;
+  if (!location || ['teach', 'inventory', 'offerCheck'].includes(stage)) return null;
   const task =
     stage === 'transfer'
       ? 'now copy this into your book.'
@@ -265,6 +283,7 @@ const titles = {
   guided: 'Try a similar one',
   meaning: 'Is this what you meant?',
   check: 'Let’s check one',
+  offerCheck: 'Marked as done',
   practice: 'Quick practice',
 };
 const instructions = {
@@ -308,7 +327,11 @@ function Activity(props) {
     view.stage === 'teach'
       ? 'Learn: ' + view.teach.title
       : (topic.title?.(view) ??
-        (transfer ? (instructions[view.paper] ?? 'Write this in your book') : titles[view.stage]));
+        (transfer
+          ? (instructions[view.paper] ?? 'Write this in your book')
+          : view.proof
+            ? 'Prove it for a ★'
+            : titles[view.stage]));
   return (
     <>
       <article>
@@ -325,6 +348,8 @@ function Activity(props) {
           <Teach {...props} />
         ) : view.stage === 'inventory' ? (
           <Inventory {...props} />
+        ) : view.stage === 'offerCheck' ? (
+          <OfferCheck {...props} />
         ) : !Input ? (
           <p>We couldn’t load this activity.</p>
         ) : transfer ? (
@@ -346,13 +371,14 @@ function Activity(props) {
         )}
         {!!view.audio?.length && AudioControl && <AudioControl {...props} />}
       </article>
-      {view.stage !== 'teach' && <TutorControls {...props} />}
+      {!['teach', 'offerCheck'].includes(view.stage) && <TutorControls {...props} />}
       <footer>
         {can('pageDone') && !checking && view.stage !== 'inventory' && (
           <Button bare onClick={() => setChecking(true)}>
             I already did some of this page
           </Button>
         )}
+        {view.proof && can('decline') && <Button bare onClick={() => send('decline')}>No thanks</Button>}
         {can('skip') && <Button bare onClick={() => send('skip')}>Skip this one</Button>}
         {can('defer') && (
           <Button bare onClick={() => send('defer')}>
@@ -554,7 +580,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
           <IconBook2 className="gl-book" />
           <div>
             <strong>
-              {location ? where(location, !['inventory', 'teach'].includes(stage)) : 'Guided lesson'}
+              {location ? where(location, !['inventory', 'teach', 'offerCheck'].includes(stage)) : 'Guided lesson'}
             </strong>
             {location && view.page && (
               <div>
@@ -562,7 +588,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
               </div>
             )}
           </div>
-          {progress && !['inventory', 'teach'].includes(stage) && (
+          {progress && !['inventory', 'teach', 'offerCheck'].includes(stage) && (
             <div className="gl-progress">
               Question {progress.index} of {progress.total} in this exercise
               <progress aria-label="Exercise progress" value={progress.index} max={progress.total} />
