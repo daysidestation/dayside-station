@@ -245,8 +245,8 @@ export function project(record, course, context) {
     view.paper = base?.transfer.with.action;
     view.response = { use: transfer ? 'paper@1' : item.response.use, with: options ? { options } : {} };
     view.text = c.text;
-    // Right with a slip: show the printed spelling to write in the book.
-    if (transfer && c.slip && c.text) view.correction = c.text;
+    // Right, but not as printed: show the printed wording to write in the book.
+    if (transfer && (c.slip || c.corrected) && c.text) view.correction = c.text;
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
         .flat()

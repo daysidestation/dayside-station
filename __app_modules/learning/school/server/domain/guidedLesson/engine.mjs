@@ -483,7 +483,7 @@ function answer(s, { value, judgment }) {
   if (verdict?.by === 'model') {
     result.correct = Boolean(verdict.correct);
     for (const key of ['mistake', 'slip', 'provisional', 'conceptual']) delete result[key];
-    if (verdict.correct && verdict.slip) result.slip = verdict.slip;
+    if (verdict.correct && verdict.slip && verdict.slip !== 'none') result.slip = verdict.slip;
     if (!verdict.correct) result.mistake = verdict.mistake ?? 'form';
   }
   if (verdict) Object.assign(result, { by: verdict.by, confidence: verdict.confidence ?? null });
@@ -537,27 +537,29 @@ function answer(s, { value, judgment }) {
   );
   const facts = guided ? ['taught', 'guidedSuccess'] : ['correct'];
   if (!released(base.release, facts)) throw Error('Release unavailable');
-  // Right with a slip (spacing, spelling, 받침): the book gets the printed
-  // spelling, and the slip is kept so the screen can show the correction.
+  // The book always gets the printed wording, never his typing: the accepted
+  // variant he wrote, else the printed answer or variant his attempt holds (a
+  // whole sentence), else the printed answer. Only an own-idea answer or one a
+  // rubric passed is written as typed.
+  const norm = (v) => korean.normalize(v, options);
+  const typed = korean.compact(norm(value));
+  const held = [base.answer, ...[...(base.accept ?? [])].sort((x, y) => y.length - x.length)].find(
+    (v) => typeof v === 'string' && typed.includes(korean.compact(norm(v))),
+  );
+  const asTyped = result.meaningCheck || judgment === 'pass';
+  const text = guided ? base.answer : asTyped ? value.trim() : (variant ?? held ?? base.answer);
+  // A slip (spacing, spelling, 받침) is kept for the record; whenever what he
+  // typed is not the printed wording, the screen shows what to write.
   const slip = !guided && result.slip;
-  // A model-accepted answer that holds the printed one (a whole sentence) is
-  // written as the printed answer; another valid wording is written as typed.
-  const holdsAnswer =
-    typeof base.answer === 'string' &&
-    korean.compact(korean.normalize(value, options)).includes(korean.compact(korean.normalize(base.answer, options)));
+  const corrected = !guided && !asTyped && typeof text === 'string' && norm(value) !== norm(text);
   s.current = {
     stage: result.meaningCheck ? 'meaning' : 'transfer',
     skill: c.skill,
     targetId: c.targetId,
     assisted: Boolean(guided || c.assisted || c.hinted),
-    text: guided
-      ? base.answer
-      : result.meaningCheck || judgment === 'pass'
-        ? value.trim()
-        : slip
-          ? base.answer
-          : (variant ?? (verdict?.by === 'model' && !holdsAnswer ? value.trim() : base.answer)),
+    text,
     ...(slip ? { slip } : {}),
+    ...(corrected ? { corrected: true } : {}),
   };
 }
 

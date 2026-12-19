@@ -454,3 +454,20 @@ it('treats an old record without a per-stage hint count as zero', () => {
   s = reduce(s, { type: 'hint' });
   expect(s.current.stageHints).toBe(1);
 });
+
+it('writes the printed wording in the book whenever the model accepts, never the typing', () => {
+  const s = none(start([target('a', 1, { answer: '앉아도 돼요', accept: ['앉아도 돼'] })]));
+  const misspelled = reduce(learn(s), {
+    type: 'answer',
+    value: '안자도 돼요',
+    judgment: { correct: true, slip: 'none', by: 'model', confidence: 0.9 },
+  });
+  expect(misspelled.current).toMatchObject({ stage: 'transfer', text: '앉아도 돼요', corrected: true });
+  const sentence = reduce(learn(s), {
+    type: 'answer',
+    value: '여기 앉아도 돼?',
+    judgment: { correct: true, by: 'model', confidence: 0.9 },
+  });
+  expect(sentence.current.text).toBe('앉아도 돼');
+  expect(answer(s, '앉아도 돼요').current.corrected).toBeUndefined();
+});

@@ -115,3 +115,15 @@ it('survives a logger that throws', async () => {
   const v = await judgeIt(gateway({ '써도 되요': [2, 'spelling'] }), '써도 되요', logger);
   expect(v.correct).toBe(true);
 });
+
+it('gives up on a model that never answers and lets the rules decide, neutrally', async () => {
+  vi.useFakeTimers();
+  try {
+    const decision = { isConfigured: () => true, evaluate: vi.fn(() => new Promise(() => {})) };
+    const pending = judgeIt(decision, '써도 되요');
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(await pending).toMatchObject({ correct: false, by: 'fallback', neutral: true });
+  } finally {
+    vi.useRealTimers();
+  }
+});

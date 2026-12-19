@@ -49,6 +49,8 @@ export const SLIP_KINDS = Object.freeze({
 const SLIPS_THAT_COUNT = new Set(['spacing', 'spelling', 'batchim']);
 
 export const MIN_CONFIDENCE = 0.6;
+/** A hard wall clock over the model call, in case a gateway ignores `timeout`. */
+export const DEADLINE_MS = 3500;
 const ATTEMPT_MAX = 200;
 
 const INSTRUCTIONS =
@@ -103,7 +105,7 @@ const rulesVerdict = (rules, by, extra = {}) => ({
  *   null when the rules are certain (no judgment needed).
  */
 export async function judgeAnswer(context, { item, step, target, value, rules }, options = {}) {
-  const { logger, meta = {}, timeoutMs = 3000, now = Date.now } = options;
+  const { logger, meta = {}, timeoutMs = 3000, deadlineMs = DEADLINE_MS, now = Date.now } = options;
   if (!rules?.provisional || typeof value !== 'string' || typeof item?.answer !== 'string') return null;
   const decision = context?.decision?.isConfigured?.() === false ? null : context?.decision;
   if (!decision?.evaluate) return rulesVerdict(rules, 'rules');
@@ -122,15 +124,22 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
       /* A logger fault never fails a judged answer. */
     }
   };
+  let timer;
   try {
-    const result = await decision.evaluate(
-      facts,
-      {
-        correct: scoreQuestion(INSTRUCTIONS, [...CORRECT_LEVELS]),
-        slip: choiceQuestion(SLIP_INSTRUCTIONS, { ...SLIP_KINDS }),
-      },
-      { timeout: timeoutMs },
-    );
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('deadline')), deadlineMs);
+    });
+    const result = await Promise.race([
+      decision.evaluate(
+        facts,
+        {
+          correct: scoreQuestion(INSTRUCTIONS, [...CORRECT_LEVELS]),
+          slip: choiceQuestion(SLIP_INSTRUCTIONS, { ...SLIP_KINDS }),
+        },
+        { timeout: timeoutMs },
+      ),
+      deadline,
+    ]);
     const correct = result?.answers?.correct;
     if (!Number.isFinite(correct?.score)) throw new Error('malformed decision');
     const level = Math.min(FULLY, Math.max(WRONG, Math.round(correct.score)));
@@ -170,5 +179,7 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
   } catch (error) {
     log('warn', 'school.guided-lesson.judge-fallback', { error: error?.message ?? String(error) });
     return rulesVerdict(rules, 'fallback', { neutral: true });
+  } finally {
+    clearTimeout(timer);
   }
 }

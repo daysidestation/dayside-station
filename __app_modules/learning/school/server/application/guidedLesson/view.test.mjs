@@ -217,3 +217,11 @@ it('shows the printed spelling as a correction when he was right with a slip', (
   expect(v.stage).toBe('transfer');
   expect(v.correction).toBe('풀렸어요');
 });
+
+it('shows a correction when the model accepts a misspelling with no slip named', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(s, { type: 'answer', value: '풀렷어요', judgment: { correct: true, slip: 'none', by: 'model', confidence: 0.9 } });
+  expect(view(course, s).view).toMatchObject({ stage: 'transfer', text: '풀렸어요', correction: '풀렸어요' });
+});
