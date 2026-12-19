@@ -484,7 +484,8 @@ function answer(s, { value, judgment }) {
     delete result.mistake;
   }
   const independent = c.stage === 'practice' && c.rung !== 'learn' && !c.hinted && !result.neutral;
-  s.evidence.push({ ...c, mistake: null, day: s.day, independent, ...result });
+  // What he typed is kept, so a wrong verdict can be checked afterwards.
+  s.evidence.push({ ...c, mistake: null, day: s.day, independent, value: value.trim().slice(0, 200), ...result });
   if (c.stage === 'practice') return recordPractice(s, item, result);
   const rec = s.targets[c.targetId];
   c.attempted = true;

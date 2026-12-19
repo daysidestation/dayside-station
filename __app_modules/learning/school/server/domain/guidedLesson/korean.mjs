@@ -31,6 +31,11 @@ export function grade(item, value, options = {}) {
       if (printed && answers.some((a) => compact(actual) === compact(a) + printed)) return wrong('printed');
     }
   }
+  // He typed the whole sentence around the blank: right if it holds an accepted
+  // answer that is not negated just before it.
+  const whole = compact(actual);
+  if (answers.some((a) => { const i = whole.indexOf(compact(a)); return compact(a).length > 1 && i >= 0 && !/[안못]$/u.test(whole.slice(0, i)); }))
+    return { correct: true };
   const { score } = scoreTypedDeterministic({ target: answers[0], typed: actual });
   return wrong(score >= 8 ? 'near' : 'form');
 }

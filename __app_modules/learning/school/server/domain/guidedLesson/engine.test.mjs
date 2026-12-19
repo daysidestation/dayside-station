@@ -417,3 +417,7 @@ it('asks once per page which questions are already written, when the course says
   expect(s.current.targetId).toBe('e2');
   expect(s.current.stage).not.toBe('inventory');
 });
+it('keeps exactly what was typed with each answer, so a verdict can be checked later', () => {
+  const s = answer(none(start()), '  이 지우개를 써도 돼요? ');
+  expect(s.evidence.at(-1).value).toBe('이 지우개를 써도 돼요?');
+});

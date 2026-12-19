@@ -40,6 +40,11 @@ function Feedback({ view }) {
       )}
       {view.cue && <strong>{view.cue}</strong>}
       {view.explanation && <p>{view.explanation}</p>}
+      {view.reveal && (
+        <p className="gl-reveal">
+          The answer is <b lang="ko">{view.reveal}</b>. Type it, then write it in your book.
+        </p>
+      )}
       {view.example && (
         <blockquote>
           <b lang="ko">{view.example.ko}</b>

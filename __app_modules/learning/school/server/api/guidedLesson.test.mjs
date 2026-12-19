@@ -358,3 +358,15 @@ it('reports the course title, its lessons, the next target and each target lesso
   expect(report.next).toBe(report.targets[0].id);
   expect(report.targets.map((x) => x.lessonId)).toEqual(['a', 'b']);
 });
+
+it('logs every action with what the learner typed', async (t) => {
+  const logger = { info: vi.fn() };
+  const { post, action } = setup(t, { logger });
+  const open = await post('open', {});
+  const v = await action(open, 'inventory', []);
+  await action(v, 'answer', 'my typed try');
+  expect(logger.info).toHaveBeenCalledWith(
+    'school.guided-lesson.action',
+    expect.objectContaining({ action: 'answer', typed: 'my typed try' }),
+  );
+});

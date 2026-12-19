@@ -155,3 +155,14 @@ it('letters the blanks of one printed question so the page grid never repeats a 
   expect(inv.items.map((i) => i.part)).toEqual(['1', '2a', '2b', '2c', '3']);
   expect(inv.pageItems.map((i) => i.part)).toEqual(['1', '2a', '2b', '2c', '3']);
 });
+
+it('ends the hints with the printed answer on the third ask', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(s, { type: 'hint' });
+  s = reduce(s, { type: 'hint' });
+  expect(view(course, s).view.reveal).toBeUndefined();
+  s = reduce(s, { type: 'hint' });
+  expect(view(course, s).view.reveal).toBe('풀렸어요');
+});

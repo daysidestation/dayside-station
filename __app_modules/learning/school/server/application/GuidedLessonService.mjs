@@ -30,6 +30,7 @@ export class GuidedLessonService {
     ...providers
   }) {
     Object.assign(this, { store, readCourse, assignment, today, now, media, track, providers });
+    this.logger = providers.logger;
   }
   async scope({ learnerId, courseId }) {
     const entry = await this.assignment({ learnerId, courseId });
@@ -262,6 +263,14 @@ export class GuidedLessonService {
           ? 'tick'
           : type;
     const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs }));
+    // Every step he takes is legible in the log store: what he did, what he
+    // typed, and how it was judged.
+    const last = candidate.evidence?.at(-1);
+    this.logger?.info?.('school.guided-lesson.action', {
+      learnerId: scope.learnerId, courseId: scope.courseId, action, targetId: last?.targetId ?? null,
+      stage: last?.stage ?? null, typed: typeof value === 'string' ? value.slice(0, 200) : undefined,
+      correct: last?.correct ?? null, mistake: last?.mistake ?? null, hints: last?.hints ?? 0,
+    });
     const extra = {};
     const saved = this.store.update(
       scope,

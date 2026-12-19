@@ -369,3 +369,9 @@ it('asks before leaving the lesson, and keeps working on request', async () => {
   await act(async () => click('Leave'));
   expect(dispatch.mock.calls[0][0].type).toBe('close');
 });
+
+it('shows the answer to write in the book once the hints run out', () => {
+  render(<GuidedLesson sitting={{ ...sitting, reveal: '풀렸어요' }} dispatch={vi.fn()} />);
+  expect(screen.getByText('풀렸어요')).toBeInTheDocument();
+  expect(screen.getByText(/write it in your book/)).toBeInTheDocument();
+});

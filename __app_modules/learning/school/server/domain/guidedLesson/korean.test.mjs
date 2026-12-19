@@ -34,3 +34,10 @@ it('requires one count or a personal sentence', () => {
   expect(grade({ answer: '3', transfer: { with: { action: 'count' } } }, '3.').correct).toBe(false);
   expect(grade({ transfer: { with: { action: 'personal' } } }, '!!!').correct).toBe(false);
 });
+
+it('counts a whole typed sentence that holds the answer, but not one that negates it', async () => {
+  const { grade } = await import('./korean.mjs');
+  const item = { answer: '써도 돼요', accept: ['써도 돼'], transfer: { with: { action: 'write' } } };
+  expect(grade(item, '이 지우개를 써도 돼요?').correct).toBe(true);
+  expect(grade(item, '지우개 안 써도 돼요').correct).toBe(false);
+});

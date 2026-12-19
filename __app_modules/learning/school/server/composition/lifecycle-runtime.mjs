@@ -84,7 +84,7 @@ export async function createSchoolLifecycleRuntime(dependencies) {
   // Returned too: learner work renders a printed activity's solved page from
   // the same platform adapters the program prints from.
   let worksheetPlatforms = new Map();
-  const guidedLesson = createGuidedLessonRuntime(dependencies);
+  const guidedLesson = createGuidedLessonRuntime({ ...dependencies, logger: schoolLifecycleLogger });
 try {
     const { createSchoolLifecycle } = await import("./schoolLifecycle.mjs");
     worksheetPlatforms = await buildWorksheetPlatforms({ configService, rootLogger, logger: schoolLifecycleLogger });
