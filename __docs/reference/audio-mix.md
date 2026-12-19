@@ -31,7 +31,7 @@ on-channel: gain(master) × gain(channel) × trim(asset) × duck × fade
 safety:     gain(safety.level)          (ignores master, channels, mute, ducks and fade)
 ```
 
-- **Trim**: an asset's signed dB offset against its channel, in [−60, +12]. The element path cannot exceed 1. A positive trim is realised only on WebAudio, and is clamped and logged (`audio-mix.trim-clamped`) elsewhere.
+- **Trim**: an asset's signed dB offset against its channel, in [−60, +20] (+20 dB is 10x). The element path cannot exceed 1. A positive trim is realised only on WebAudio, and is clamped and logged (`audio-mix.trim-clamped`) elsewhere.
 - **Duck**: an Effects cue that declares `duck` dips every other playing channel to that factor while it plays. Master and Effects are never ducked. Ducks are depth-counted, and the deepest active factor wins. Each duck lifts at the cue's duration + 2 s, at most 60 s, even if `ended` never arrives. A dial change never lifts a duck.
 - **Fade**: a transient multiplier (the sleep timer). It is not a level and is never shown.
 
@@ -81,7 +81,7 @@ audio:
 
 - An id may not be in both `assets` and `safety`.
 - More than 5 safety entries warns.
-- A trim outside [−60, +12] is clamped with a warning.
+- A trim outside [−60, +20] is clamped with a warning.
 - A duck outside (0, 1] is dropped with an error.
 
 ## State (written only by the capability)
@@ -101,7 +101,7 @@ All routes are under `/api/v1/device`.
 | `PUT /:deviceId/mix` | Body `{ channel, level? \| step?, muted? \| toggleMute?, origin, revision? }` → `{ ok, appliedAs }`. Refusals: 400 `INVALID_VALUE`, 404, 409 `MIX_LOCKED`, 422 `UNKNOWN_CHANNEL` / `CHANNEL_NOT_DECLARED`. |
 | `PUT /:deviceId/mix/surface` | `{ app, channels }`: the running app declares its channels. Returns the view. |
 | `POST /:deviceId/mix/import` | `{ channels, contentTrims, version?, replaces? }`: the legacy import, once per `version` (default 1). Returns `{ ok, seeded, view }`. A newer version over an older import is a repair: it replaces a channel or a content trim only while it still holds a value the older import wrote (`replaces: { channels: {<ch>: [{level, muted?}]}, contentTrims: {<selector>: [dB]} }`, plus the mix's own `imported` record), removes such a trim when the new import has none for it, and keeps anything changed since. |
-| `PUT /:deviceId/mix/content-trim` | `{ selector, db, origin? }` (origin defaults to `local-touch`): sets one content trim, clamped to [−60, +12], whatever it held. Returns `{ ok, selector, db, previous, view }`; broadcasts a `change` with `kind: 'content-trim'` (no channel, so no toast) and logs `audio-mix.content-trim.changed {selector, db, previous, origin}`. Refusals: 400 `INVALID_VALUE`, 404 `DEVICE_NOT_FOUND` / `NO_MIX`. |
+| `PUT /:deviceId/mix/content-trim` | `{ selector, db, origin? }` (origin defaults to `local-touch`): sets one content trim, clamped to [−60, +20], whatever it held. Returns `{ ok, selector, db, previous, view }`; broadcasts a `change` with `kind: 'content-trim'` (no channel, so no toast) and logs `audio-mix.content-trim.changed {selector, db, previous, origin}`. Refusals: 400 `INVALID_VALUE`, 404 `DEVICE_NOT_FOUND` / `NO_MIX`. |
 | `PUT /:deviceId/session/mix` | The phone's command path: `config { setting: 'mix' }` to the screen, acked by outcome. If the screen is offline the server applies the change directly. |
 
 - Every change broadcasts `device-mix:<deviceId>` with `{ type: 'mix-changed', mix, change }`.
@@ -116,7 +116,7 @@ An app mounts `MixProvider` (from `__capabilities/audio-mix/browser/public.js`) 
 - It binds every source with `bindSource(el | gainNode, assetId)` or plays cues with `playCue(assetId, { src })`.
 - It never writes `volume` itself.
 - Authored dips use `duckChannel(channel, factor)` or `duckSource(el, factor)`. Both are relative factors.
-- A source that a volume control should move by its content binds with `trimSelector` (the content trim the control writes, for example `plex:show:<id>`, `playlist:<id>`, `ambience_video:<id>`). `useContentLevel(channel)` then shows the EFFECTIVE level of that source (channel × asset trim × content trim, on the household curve) and moving it writes the content trim first, raising or lowering the channel only past the trim's range, so up is always louder. Level 0 is the channel's mute. With no such source it is the channel's control. Each move logs `audio-mix.content-level.changed` with the level it lands on.
+- A source that a volume control should move by its content binds with `trimSelector` (the content trim the control writes, for example `plex:show:<id>`, `playlist:<id>`, `ambience_video:<id>`). `useContentLevel(channel)` then shows the EFFECTIVE level of that source (channel × asset trim × content trim, on the household curve) and moving it writes the content trim first, raising or lowering the channel only past the trim's range, so up is always louder. Level 0 is the channel's mute. With no such source it is the channel's control. Each move logs `audio-mix.content-level.changed` with the level it lands on. `setTrim(db)` sets that content trim directly (logged with `via: 'trim'`): the fitness Video settings' Boost row (1x / 2x / 5x / 10x = 0 / +6 / +14 / +20 dB on the playing show's selector, the step it is at highlighted) uses it.
 - `ChannelMixerPanel` is the on-screen mixer. It has level buttons, no sliders, and works with D-pad/gamepad. Under each channel row it lists the content trims that apply to what is playing on that channel (selector and dB, the one in effect first), each with a Reset to 0 — the way out of content imported far too quiet. An inline volume control shows a `MixerButton` (a labelled 44px button) as the visible way into it; `MixerHold` (a long press) is only a shortcut. Opening logs `audio-mix.mixer.opened {channel, via}`.
 - `VolumeChangeToast` is the standard change notice. `MixProvider` renders it in a corner.
 - Remote receivers answer `config mix|volume` with `handleMixConfig`.

@@ -118,8 +118,8 @@ describe('YamlMixStateRepository', () => {
     const repo = new YamlMixStateRepository({ basePath: base });
     await repo.mergeContentTrims({ 'plex:show:9': -19.1, 'plex:1': -2 });
     expect(await repo.setContentTrim('plex:show:9', 3.25)).toEqual({ ok: true, previous: -19.1, db: 3.25 });
-    expect(await repo.setContentTrim('plex:show:8', 40)).toEqual({ ok: true, previous: null, db: 12 });
-    expect(await repo.loadContentTrims()).toEqual({ 'plex:show:9': 3.25, 'plex:1': -2, 'plex:show:8': 12 });
+    expect(await repo.setContentTrim('plex:show:8', 40)).toEqual({ ok: true, previous: null, db: 20 });
+    expect(await repo.loadContentTrims()).toEqual({ 'plex:show:9': 3.25, 'plex:1': -2, 'plex:show:8': 20 });
   });
 
   it('content trims: setContentTrim never overwrites an unreadable file', async () => {

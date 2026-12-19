@@ -144,13 +144,40 @@ describe('fitnessLegacyImport', () => {
     expect(out.contentTrims['playlist:pl-1']).toBe(-6.5);
   });
 
-  it('a loud level clamps at +12 dB', () => {
+  it('a loud level keeps its loudness up to +20 dB (it clamped at +12 before version 4)', () => {
     const out = fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness-game-y:global:game': entry(1) }));
-    // 20·log10(1/0.158) = +16 dB, past the trim range
-    expect(out.contentTrims['game:y']).toBe(12);
+    // 20·log10(1/0.158) = +16 dB, inside the +20 dB range now
+    expect(out.contentTrims['game:y']).toBe(16);
+  });
+
+  it('a show boosted 10x at the old default level comes back at full strength (+20 dB); 5x at +14', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:700:701:702': entry(0.6, 2, { boost: 10 }),
+      'volume:fitness:800:801:802': entry(0.6, 2, { boost: 5 }),
+      'volume:fitness:900:901:902': entry(0.6, 2, { boost: 20 }),
+    }));
+    expect(out.contentTrims['plex:702']).toBe(20);
+    expect(out.contentTrims['plex:show:700']).toBe(20);
+    expect(out.contentTrims['plex:802']).toBe(14);
+    // 20x was past even the new range: it plays at the +20 dB cap.
+    expect(out.contentTrims['plex:902']).toBe(20);
+  });
+
+  it('over a version 2 or 3 mix, version 4 replaces only the trims those versions clamped at +12', () => {
+    const storage = fakeStorage({
+      'volume:fitness:700:701:702': entry(0.6, 2, { boost: 10 }),
+      'volume:fitness:111:222:333': entry(0.3, 1),
+    });
+    for (const previousVersion of [2, 3]) {
+      const out = fitnessLegacyImport(storage, { previousVersion });
+      expect(out.version).toBe(4);
+      expect(out.channels).toEqual({});
+      expect(out.replaces).toEqual({ channels: {}, contentTrims: { 'plex:702': [12], 'plex:show:700': [12] } });
+    }
+    expect(fitnessLegacyImport(storage, { previousVersion: 4 }).replaces).toEqual({ channels: {}, contentTrims: {} });
   });
 
   it('no storage: nothing to import', () => {
-    expect(fitnessLegacyImport(null)).toEqual({ version: 3, channels: {}, contentTrims: {}, replaces: { channels: {}, contentTrims: {} } });
+    expect(fitnessLegacyImport(null)).toEqual({ version: 4, channels: {}, contentTrims: {}, replaces: { channels: {}, contentTrims: {} } });
   });
 });

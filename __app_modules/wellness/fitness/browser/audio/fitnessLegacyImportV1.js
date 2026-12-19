@@ -19,7 +19,7 @@
  * `fitness:global:video` entry (the level of a video with no show id) as the
  * Video level for everything, and measured every episode against that.
  */
-import { dbFromGain, clampTrimDb, TRIM_MIN_DB, levelFromGain, gainFromLevel, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+import { dbFromGain, TRIM_MIN_DB, levelFromGain, gainFromLevel, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
 import { logVolumeFromLevel } from '../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
 
 const KEY = /^volume:fitness:([^:]+):([^:]+):(.+)$/;
@@ -29,11 +29,14 @@ const OLD_GAME_DEFAULT_LEVEL = 60;
 const PLEX_ID = /^\d+$/;
 // The code plex:* trim when version 1 shipped (frozen with it).
 const V1_PLEX_ASSET_TRIM_DB = -4.9;
+// The trim range when version 1 shipped (frozen with it; the range is wider since).
+const V1_TRIM_MAX_DB = 12;
+const v1ClampTrimDb = (db) => Math.min(V1_TRIM_MAX_DB, Math.max(TRIM_MIN_DB, db));
 
 function trimFor(gain, against) {
   const g = Number(gain);
   if (!Number.isFinite(g) || g <= 0) return TRIM_MIN_DB;
-  const db = clampTrimDb(dbFromGain(g / against));
+  const db = v1ClampTrimDb(dbFromGain(g / against));
   return Math.round(db * 10) / 10 || 0;
 }
 

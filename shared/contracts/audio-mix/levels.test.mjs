@@ -6,7 +6,7 @@ import {
 
 describe('level curve', () => {
   it('pins the constants', () => {
-    expect([DEFAULT_RANGE_DB, DEFAULT_STEP, TRIM_MIN_DB, TRIM_MAX_DB]).toEqual([40, 5, -60, 12]);
+    expect([DEFAULT_RANGE_DB, DEFAULT_STEP, TRIM_MIN_DB, TRIM_MAX_DB]).toEqual([40, 5, -60, 20]);
   });
 
   it('maps level to gain on the 40 dB curve', () => {
@@ -48,8 +48,8 @@ describe('level curve', () => {
     expect(stepLevel(50, -1)).toBe(45);
   });
 
-  it('clamps trims to [-60, +12] and converts them to gain', () => {
-    expect(clampTrimDb(-80)).toBe(-60); expect(clampTrimDb(20)).toBe(12);
+  it('clamps trims to [-60, +20] (+20 dB = 10x, the old largest Boost) and converts them to gain', () => {
+    expect(clampTrimDb(-80)).toBe(-60); expect(clampTrimDb(20)).toBe(20); expect(clampTrimDb(26)).toBe(20);
     expect(clampTrimDb(-4.4)).toBe(-4.4);
     expect(gainFromTrimDb(0)).toBe(1);
     expect(gainFromTrimDb(-6)).toBeCloseTo(0.501187, 6);

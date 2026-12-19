@@ -94,4 +94,22 @@ describe('useContentLevel', () => {
     expect(ctl.content.selector).toBe('plex:1');
     expect(ctl.level).toBeCloseTo(80, 6);
   });
+  it('setTrim sets the content trim the control moves (a Boost), up to +20 dB, and leaves the channel', async () => {
+    mount({ video: 90, trims: {} });
+    act(() => { bindSource(gainNode(), 'plex:1', { contentSelectors: ['plex:1', 'plex:show:9'], trimSelector: 'plex:show:9' }); });
+    await act(async () => { await ctl.setTrim(20); });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(20);
+    expect(getMixStore().getView().channels.video.level).toBe(90);
+    expect(ctl.content.trimDb).toBe(20);
+    await act(async () => { await ctl.setTrim(40); });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(20);
+  });
+
+  it('setTrim with nothing playing that names a trim does nothing', async () => {
+    mount({ video: 90 });
+    let res;
+    await act(async () => { res = await ctl.setTrim(6); });
+    expect(res).toEqual({ ok: false, code: 'UNSUPPORTED' });
+  });
 });
+

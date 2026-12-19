@@ -14,6 +14,14 @@ import { menuFocusStops, nextFocusStop, rowNeighbour } from "./sidebarMenuFocus.
 import { useGamepadKeys } from "../../lib/useGamepadKeys.js";
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import getLogger from '@/lib/logging/Logger.js';
+/**
+ * The Boost steps: each sets the playing show's content trim (the selector the
+ * Video row moves), from 1x (0 dB) to 10x (+20 dB, the trim's top).
+ */
+const VIDEO_BOOSTS = [{ times: 1, db: 0 }, { times: 2, db: 6 }, { times: 5, db: 14 }, { times: 10, db: 20 }];
+/** The boost a trim is at, if it is one of the steps (a trim set elsewhere is none). */
+const boostOfTrim = (db) => (db === null ? null : VIDEO_BOOSTS.find((b) => Math.abs(b.db - Number(db)) < 0.05)?.times ?? null);
+
 
 // Auto-close behavior for quick-action settings: flash the selected control
 // briefly so the user sees their tap was registered, then dismiss the menu.
@@ -195,6 +203,14 @@ const FitnessSidebarMenu = ({
   const handleVideoLevelSelect = React.useCallback((level) => {
     void videoVolume.set(level);
     ackSelection('video-volume');
+  }, [videoVolume, ackSelection]);
+
+  // Boost: the playing show's content trim (the selector the Video row moves).
+  const boostSelectable = videoMediaAvailable && Boolean(videoVolume.content?.selector);
+  const activeBoost = boostOfTrim(videoVolume.content ? (videoVolume.content.trimDb ?? 0) : null);
+  const handleBoostSelect = React.useCallback((boost) => {
+    void videoVolume.setTrim?.(boost.db);
+    ackSelection(`boost-${boost.times}`);
   }, [videoVolume, ackSelection]);
 
   const handleMixerOpenChange = React.useCallback((open) => {
@@ -411,6 +427,19 @@ const FitnessSidebarMenu = ({
                 disabled={!videoMediaAvailable} onSelect={handleVideoLevelSelect} />
             </MixerHold>
             {!videoMediaAvailable && <div className="menu-item-subtext">Video player inactive.</div>}
+          </div>
+          <div className="menu-item boost-item" role="group" aria-labelledby="settings-video-boost-label">
+            <span className="mix-label" id="settings-video-boost-label">Boost</span>
+            <div className="volume-boost-controls">
+              {VIDEO_BOOSTS.map((boost) => (
+                <button key={boost.times} type="button"
+                  className={`boost-btn${activeBoost === boost.times ? ' active' : ''}${flashingId === `boost-${boost.times}` ? ' is-ack-flash' : ''}`}
+                  onClick={() => handleBoostSelect(boost)} disabled={!boostSelectable}
+                  aria-label={`Video boost ${boost.times} times`} aria-pressed={activeBoost === boost.times}>
+                  {boost.times}x
+                </button>
+              ))}
+            </div>
           </div>
         </section>
       )}

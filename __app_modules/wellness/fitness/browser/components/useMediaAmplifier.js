@@ -2,7 +2,7 @@
  * The fitness video's output stage. It builds MediaElementSource → GainNode
  * and binds the gain node to the video's asset in the audio mix, so the
  * gain is master × video × trim × content trim × duck, and may exceed 1
- * (a positive content trim replaces the old Boost buttons). The element's
+ * (the Boost buttons set a positive content trim, up to +20 dB = 10x). The element's
  * own volume stays at 1 (the Player is handed volume 1).
  *
  * Without WebAudio the element itself is the sink, guarded so the Player's

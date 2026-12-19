@@ -31,9 +31,11 @@ describe('planContentLevel', () => {
     expect(at(plan, -4.9)).toBeCloseTo(60, 0);
   });
 
-  it('past the trim maximum, raises the channel (snapped up) so up is always louder', () => {
-    const plan = planContentLevel({ target: 80, channelLevel: 50, fixedTrimDb: -4.9 });
-    expect(plan.channelLevel).toBeGreaterThan(50);
+  it('past the trim maximum (+20 dB), raises the channel (snapped up) so up is always louder', () => {
+    // Video 20 (−32 dB), plex:* −4.9: 80 (−8 dB) needs +28.9, past +20.
+    const plan = planContentLevel({ target: 80, channelLevel: 20, fixedTrimDb: -4.9 });
+    expect(plan.contentTrimDb).toBeLessThanOrEqual(20);
+    expect(plan.channelLevel).toBeGreaterThan(20);
     expect(plan.channelLevel % 5).toBe(0);
     expect(at(plan, -4.9)).toBeGreaterThanOrEqual(80 - 1e-6);
   });
@@ -47,9 +49,11 @@ describe('planContentLevel', () => {
   });
 
   it('keeps the summed trim inside the trim range (the gain equation clamps the sum)', () => {
-    const plan = planContentLevel({ target: 100, channelLevel: 50, fixedTrimDb: 6 });
-    expect(plan.contentTrimDb).toBeLessThanOrEqual(6);
-    expect(at(plan, 6)).toBeCloseTo(100, 6);
+    // fixed +10: the content trim may add only +10 more before the sum hits +20.
+    const plan = planContentLevel({ target: 100, channelLevel: 30, fixedTrimDb: 10 });
+    expect(plan.contentTrimDb).toBeLessThanOrEqual(10);
+    expect(plan.channelLevel).toBeGreaterThan(30);
+    expect(at(plan, 10)).toBeGreaterThanOrEqual(100 - 1e-6);
   });
 
   it('a muted or zeroed channel starts from one step', () => {

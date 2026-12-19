@@ -28,7 +28,7 @@ function fakes({ known = ['screen-a', 'speaker-a'], unconfigured = ['speaker-a']
     }),
     setContentTrim: vi.fn(async (selector, db) => {
       const previous = selector in trims ? trims[selector] : null;
-      trims[selector] = Math.min(12, Math.max(-60, db));
+      trims[selector] = Math.min(20, Math.max(-60, db));
       return { ok: true, previous, db: trims[selector] };
     }),
   };

@@ -90,14 +90,23 @@ describe('incident replay: a show trimmed −19.1 dB with Video at 50', () => {
     expect(getMixStore().getView().contentTrims[SHOW]).toBeGreaterThan(-19.1);
   });
 
-  it('one move to the old default position fixes it: the show trim, the Video channel only as far as needed', async () => {
+  it('one move to the old default position fixes it: the show trim alone (within +20 dB), the Video channel untouched', async () => {
     mountIncident();
     await press(80);
     expect(playing()).toBeGreaterThanOrEqual(OLD_DEFAULT_GAIN - 1e-9);
     expect(shown()).toBe(80);
     const view = getMixStore().getView();
-    expect(view.contentTrims[SHOW]).toBeLessThanOrEqual(12);
+    expect(view.contentTrims[SHOW]).toBeCloseTo(16.9, 6);
+    expect(view.channels.video.level).toBe(50);
+  });
+
+  it('past the show trim\'s +20 dB the Video channel takes the rest: 100 is reachable', async () => {
+    mountIncident();
+    await press(100);
+    const view = getMixStore().getView();
+    expect(view.contentTrims[SHOW]).toBeLessThanOrEqual(20);
     expect(view.channels.video.level).toBeGreaterThan(50);
+    expect(shown()).toBe(100);
   });
 
   it('mute stays the channel\'s mute', async () => {
@@ -109,5 +118,18 @@ describe('incident replay: a show trimmed −19.1 dB with Video at 50', () => {
     expect(getMixStore().getView().contentTrims[SHOW]).toBe(trim);
     expect(playing()).toBe(0);
     expect(shown()).toBe(0);
+  });
+  it('Boost 10x sets the show trim to +20 dB (10x louder than 1x, Video channel untouched); 1x puts it back at 0 dB', async () => {
+    mountIncident();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Video boost 1 times' })); });
+    await act(async () => { await Promise.resolve(); });
+    const at1x = playing();
+    expect(getMixStore().getView().contentTrims[SHOW]).toBe(0);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Video boost 10 times' })); });
+    await act(async () => { await Promise.resolve(); });
+    expect(getMixStore().getView().contentTrims[SHOW]).toBe(20);
+    expect(playing() / at1x).toBeCloseTo(10, 6);
+    expect(getMixStore().getView().channels.video.level).toBe(50);
+    expect(screen.getByRole('button', { name: 'Video boost 10 times' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

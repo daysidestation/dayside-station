@@ -12,6 +12,9 @@
  *
  * With no such source the control is the channel's, as before.
  *
+ * `setTrim(db)` sets that content trim directly (a Boost button: 2x is +6 dB),
+ * logged `audio-mix.content-level.changed` with `via: 'trim'`.
+ *
  * Each move logs `audio-mix.content-level.changed` with the effective level
  * it lands on; the server logs `audio-mix.content-trim.changed`.
  */
@@ -79,6 +82,19 @@ export function useContentLevel(channel) {
     return results.find((r) => r && r.ok === false) ?? { ok: true, plan };
   }, [apply, setContentTrim, channel, channelLevel, muted, rangeDb, step, trims, state]);
 
+  const setTrim = useCallback(async (db, origin = 'local-touch') => {
+    if (!state.content || !state.selector) return { ok: false, code: 'UNSUPPORTED' };
+    const value = Number(db);
+    const hasOwn = Object.prototype.hasOwnProperty.call(trims, state.selector);
+    const landed = effectiveContentLevel({ channelLevel, muted, fixedTrimDb: state.fixedTrimDb, contentTrimDb: value, rangeDb });
+    getMixLogger().info('audio-mix.content-level.changed', {
+      channel, assetId: state.content.assetId, selector: state.selector, via: 'trim',
+      from: round1(state.level), effectiveLevel: round1(landed.level), effectiveDb: Number.isFinite(landed.db) ? round1(landed.db) : null,
+      trimDb: value, previousTrimDb: hasOwn ? Number(trims[state.selector]) : null, channelLevel, origin,
+    });
+    return setContentTrim(state.selector, value, origin);
+  }, [setContentTrim, channel, channelLevel, muted, rangeDb, trims, state]);
+
   return useMemo(() => ({
     level: state.level,
     audible: state.audible,
@@ -86,7 +102,8 @@ export function useContentLevel(channel) {
     channelLevel,
     content: state.content ? { assetId: state.content.assetId, selector: state.selector, trimDb: state.contentTrimDb } : null,
     set,
-  }), [state, muted, channelLevel, set]);
+    setTrim,
+  }), [state, muted, channelLevel, set, setTrim]);
 }
 
 export default useContentLevel;
