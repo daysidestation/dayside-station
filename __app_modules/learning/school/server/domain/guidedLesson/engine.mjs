@@ -495,6 +495,7 @@ function answer(s, { value, judgment }) {
     if (!result.neutral) rec.misses = (rec.misses ?? 0) + 1;
     if (c.stage === 'check' || c.stage === 'meaning') {
       c.stage = 'target';
+      c.stageHints = 0;
       rec.status = 'open';
       delete c.text;
     }
@@ -502,6 +503,7 @@ function answer(s, { value, judgment }) {
   }
   if (c.stage === 'checkpoint') {
     c.stage = 'guided';
+    c.stageHints = 0;
     delete c.mistake;
     return;
   }
@@ -513,6 +515,7 @@ function answer(s, { value, judgment }) {
   const guided = c.stage === 'guided';
   if (guided && (action(base) === 'personal' || !released(base.release, ['taught', 'guidedSuccess']))) {
     c.stage = 'target';
+    c.stageHints = 0;
     c.assisted = true;
     delete c.mistake;
     return;
@@ -553,10 +556,13 @@ export function reduce(state, event) {
     case 'teach':
     case 'hint':
       c.hinted = true;
+      // hints is the day's total for scoring; stageHints counts only this stage.
       c.hints = (c.hints ?? 0) + 1;
+      c.stageHints = (c.stageHints ?? 0) + 1;
       s.evidence.push({ ...c, day: s.day, type });
       if (type === 'teach') {
         c.stage = 'checkpoint';
+        c.stageHints = 0;
         delete c.mistake;
       }
       break;

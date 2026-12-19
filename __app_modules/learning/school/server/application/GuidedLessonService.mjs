@@ -172,8 +172,10 @@ export class GuidedLessonService {
     };
     const { view, options, item, tutor, segments } = initial;
     if (!view.allowed.includes(type) && type !== 'close') {
-      if (view.restrictions.progression || (view.restrictions.free && ['answer', 'ask'].includes(type)))
+      if (view.restrictions.progression || (view.restrictions.free && ['answer', 'ask'].includes(type))) {
+        this.logAction(scope, { type, action: type, value, prior, candidate: prior, refused: true });
         return view;
+      }
       requireValid(false);
     }
     if (type === 'inventory') {
@@ -234,6 +236,7 @@ export class GuidedLessonService {
     if (latest.safety.generation !== generation) return this.view(latest, course);
     requireValid(latest.status.revision === revision);
     if (!grant.allowed) {
+      this.logAction(scope, { type, action: type, value, prior, candidate: prior, refused: true });
       if (safety.generation !== generation)
         this.store.update(scope, (r) => {
           // A different course can commit timing samples during a decision
@@ -263,19 +266,13 @@ export class GuidedLessonService {
           ? 'tick'
           : type;
     const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs }));
-    // Every step he takes is legible in the log store: what he did, what he
-    // typed, and how it was judged.
-    const last = candidate.evidence?.at(-1);
-    this.logger?.info?.('school.guided-lesson.action', {
-      learnerId: scope.learnerId, courseId: scope.courseId, action, targetId: last?.targetId ?? null,
-      stage: last?.stage ?? null, typed: typeof value === 'string' ? value.slice(0, 200) : undefined,
-      correct: last?.correct ?? null, mistake: last?.mistake ?? null, hints: last?.hints ?? 0,
-    });
     const extra = {};
+    let refused = false;
     const saved = this.store.update(
       scope,
       (r) => {
         const gate = recordCommitted(this.context(r), { type });
+        refused = !gate.allowed;
         if (!gate.allowed) return;
         if (type === 'ask' && candidate.current) extra.reply = grant.text;
         Object.assign(r.status, {
@@ -296,6 +293,36 @@ export class GuidedLessonService {
       },
       latest.status.version,
     );
+    this.logAction(scope, { type, action, value, prior, candidate, refused });
     return { ...this.view(saved, course), ...extra };
+  }
+  // Every step he takes is legible in the log store: what he did, what he
+  // typed or asked, and how it was judged. Only a verdict this action made is
+  // reported, never the previous answer's.
+  logAction(scope, { type, action, value, prior, candidate, refused }) {
+    const pushed = (candidate.evidence?.length ?? 0) > (prior.evidence?.length ?? 0);
+    const fresh = pushed ? candidate.evidence.at(-1) : null;
+    // The item the action was taken on, and its hint count once the action applied.
+    const now = candidate.current;
+    const item = prior.current ?? now ?? fresh ?? {};
+    const after = now && now.targetId === item.targetId && now.stage === item.stage ? now : (fresh ?? item);
+    const judged = fresh && 'correct' in fresh;
+    this.logger?.info?.('school.guided-lesson.action', {
+      learnerId: scope.learnerId,
+      courseId: scope.courseId,
+      type,
+      action,
+      outcome: refused ? 'refused' : 'done',
+      targetId: item.targetId ?? null,
+      stage: item.stage ?? null,
+      next: now?.stage ?? null,
+      typed:
+        ['answer', 'ask'].includes(type) && typeof value === 'string'
+          ? value.trim().slice(0, 200)
+          : undefined,
+      correct: judged ? fresh.correct : null,
+      mistake: judged ? (fresh.mistake ?? null) : null,
+      hints: after.hints ?? 0,
+    });
   }
 }

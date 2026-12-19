@@ -166,3 +166,22 @@ it('ends the hints with the printed answer on the third ask', () => {
   s = reduce(s, { type: 'hint' });
   expect(view(course, s).view.reveal).toBe('풀렸어요');
 });
+
+it('counts hints per stage, so hints spent before teaching never reveal a later answer', () => {
+  const withCheck = { ...step, checkpoint: { prompt: 'Which?', answer: 'worry', decoys: ['busy'] } };
+  const t = { ...target, analogue: { prompt: 'Other', answer: '괜찮아요' } };
+  const course = { lessons, steps: [withCheck], journey: [t] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(s, { type: 'hint' });
+  s = reduce(s, { type: 'hint' });
+  s = reduce(s, { type: 'teach' });
+  expect(s.current.stage).toBe('checkpoint');
+  s = reduce(s, { type: 'answer', value: 'worry' });
+  expect(s.current.stage).toBe('guided');
+  expect(view(course, s).view.reveal).toBeUndefined();
+  s = reduce(s, { type: 'answer', value: '괜찮아요' });
+  expect(s.current.stage).toBe('target');
+  expect(s.current.hints).toBe(3);
+  expect(view(course, s).view.reveal).toBeUndefined();
+});

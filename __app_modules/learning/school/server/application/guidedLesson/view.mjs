@@ -274,8 +274,9 @@ export function project(record, course, context) {
         const example = examples[((c.hints ?? 1) - 1) % examples.length];
         if (example) view.example = { ko: example.ko, gloss: example.gloss };
       }
-      // Hints never dead-end: from the third, the answer itself, to write in the book.
-      if (c.hints >= 3 && c.stage !== 'checkpoint' && typeof item.answer === 'string') view.reveal = item.answer;
+      // Hints never dead-end: the third in one stage gives the answer itself, to write in the book.
+      if (['guided', 'target'].includes(c.stage) && c.stageHints >= 3 && typeof item.answer === 'string')
+        view.reveal = item.answer;
       facts = [
         question,
         view.gloss,

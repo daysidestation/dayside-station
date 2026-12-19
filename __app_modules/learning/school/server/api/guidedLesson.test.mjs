@@ -359,14 +359,35 @@ it('reports the course title, its lessons, the next target and each target lesso
   expect(report.targets.map((x) => x.lessonId)).toEqual(['a', 'b']);
 });
 
-it('logs every action with what the learner typed', async (t) => {
+it('logs every action with what the learner typed and only the verdict that action made', async (t) => {
+  const logger = { info: vi.fn() };
+  let clock = 1000;
+  // Paced like a learner, so the answers are not read as misuse.
+  const { post, action } = setup(t, { logger, now: () => (clock += 30000) });
+  const open = await post('open', {});
+  const v = await action(open, 'inventory', []);
+  const wrong = await action(v, 'answer', '  my typed try  ');
+  const lastLog = () => logger.info.mock.calls.at(-1);
+  expect(lastLog()[0]).toBe('school.guided-lesson.action');
+  expect(lastLog()[1]).toMatchObject({ action: 'answer', outcome: 'done', typed: 'my typed try', correct: false });
+  expect(lastLog()[1].stage).toBeTruthy();
+  const hinted = await action(wrong, 'hint');
+  expect(lastLog()[1]).toMatchObject({ action: 'hint', correct: null, mistake: null, typed: undefined, hints: 1 });
+  const again = await action(hinted, 'answer', 'still wrong');
+  expect(lastLog()[1]).toMatchObject({ action: 'answer', correct: false });
+  // Deferring records no verdict, so the log must not repeat the last answer's.
+  await action(again, 'defer');
+  expect(lastLog()[1]).toMatchObject({ action: 'defer', correct: null, mistake: null });
+});
+
+it('logs an action held back by a restriction as refused', async (t) => {
   const logger = { info: vi.fn() };
   const { post, action } = setup(t, { logger });
   const open = await post('open', {});
-  const v = await action(open, 'inventory', []);
-  await action(v, 'answer', 'my typed try');
-  expect(logger.info).toHaveBeenCalledWith(
-    'school.guided-lesson.action',
-    expect.objectContaining({ action: 'answer', typed: 'my typed try' }),
-  );
+  let v = await action(open, 'inventory', []);
+  // Answers fired with no time between them are read as misuse and held back.
+  for (let i = 0; i < 6 && v.allowed.includes('answer'); i++) v = await action(v, 'answer', 'fast ' + i);
+  expect(v.allowed).not.toContain('answer');
+  await action(v, 'answer', 'one more');
+  expect(logger.info.mock.calls.at(-1)[1]).toMatchObject({ action: 'answer', outcome: 'refused', typed: 'one more' });
 });
