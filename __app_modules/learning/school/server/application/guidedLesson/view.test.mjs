@@ -388,3 +388,37 @@ it('says the blank will come back when the ladder runs out, and clears it on the
   s = reduce(s, { type: 'hint' });
   expect(view(course, s).view.notice).toBeUndefined();
 });
+it('labels each guided hint by what the tap gives', () => {
+  const withCheck = { ...step, checkpoint: { prompt: 'Which?', answer: 'worry', decoys: ['busy'] } };
+  const guided = (journey) => {
+    const course = { lessons, steps: [withCheck], journey };
+    let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+    if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+    s = reduce(reduce(s, { type: 'teach' }), { type: 'answer', value: 'worry' });
+    const labels = [];
+    for (let i = 0; i < 3; i++) {
+      labels.push(view(course, s).view.nextHelp);
+      s = reduce(s, { type: 'hint' });
+    }
+    return { labels, v: view(course, s).view };
+  };
+  const t = { ...target, analogue: { prompt: 'Other', answer: '괜찮아요' } };
+  const safe = guided([t]);
+  expect(safe.labels).toEqual(['example', 'example', 'answer']);
+  expect(safe.v.reveal).toBe('괜찮아요');
+  expect(safe.v.nextHelp).toBeUndefined();
+  // The analogue's answer is still needed elsewhere: no tap claims to show it.
+  const other = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, answer: '괜찮아요' };
+  const unsafe = guided([t, other]);
+  expect(unsafe.labels).toEqual(['example', 'example', 'example']);
+  expect(unsafe.v.reveal).toBeUndefined();
+});
+it('says a lone blank is tried again with fresh eyes', () => {
+  let { course, s } = onTarget([target]);
+  for (let i = 0; i < 3; i++) s = reduce(s, { type: 'hint' });
+  s = reduce(s, { type: 'answer', value: '화났어요' });
+  const v = view(course, s).view;
+  expect(v.notice).toBe("Let's try this one again with fresh eyes.");
+  expect(v.stage).toBe('target');
+  expect(v.nextHelp).toBe('why');
+});

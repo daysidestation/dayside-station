@@ -132,7 +132,7 @@ export default function TutorControls({ view, topic, send, can, stopPlayback, ca
         <>
           <div aria-live="polite">
             {view.reply && <p>{view.reply}</p>}
-            {view.structured && <p>Try a hint or another example.</p>}
+            {view.structured && <p>Tap Why? or Show an example.</p>}
             {topic.Feedback && <topic.Feedback view={view} />}
           </div>
           <div className="gl-row">

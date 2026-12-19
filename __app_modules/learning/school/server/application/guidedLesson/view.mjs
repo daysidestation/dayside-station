@@ -33,10 +33,11 @@ export const FEEDBACK = Object.freeze({
 /** Right on an open question, with a slip: there is nothing printed to copy. */
 export const OPEN_SLIP = 'Good guess! Check the spelling before you write it in your book.';
 /** An open answer the judge could not check. */
-export const OPEN_UNSURE = "I couldn't check that one. Tap Hint to see an example, or Skip and come back.";
+export const OPEN_UNSURE = "I couldn't check that one. Tap Skip and come back, or ask a grown-up.";
 /** Notices the engine sets for one screen, in words a child reads. */
 export const NOTICES = Object.freeze({
   later: "Let's come back to this one. Your place is saved.",
+  again: "Let's try this one again with fresh eyes.",
 });
 /** What the next hint gives on each rung of the help ladder. */
 const NEXT_HELP = ['why', 'example', 'answer'];
@@ -350,9 +351,11 @@ export function project(record, course, context) {
         typeof item.answer === 'string';
       if (revealable && rung >= 3) view.reveal = item.answer;
       // What the next hint gives, so the button can say so.
-      // Guided already shows the why and an example; its hints lead to the answer.
+      // Guided already shows the why and an example: each hint there gives
+      // another example, and the one that reveals says so.
       if (ladder) view.nextHelp = NEXT_HELP[rung];
-      else if (c.stage === 'guided' && revealable && rung < 3) view.nextHelp = 'answer';
+      else if (c.stage === 'guided' && rung < 3)
+        view.nextHelp = rung === 2 && revealable ? 'answer' : 'example';
       facts = [
         question,
         view.gloss,

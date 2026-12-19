@@ -619,3 +619,48 @@ it('loads an old record without ladder counters', () => {
   s = answer(s, 'wrong');
   expect(s.current).toMatchObject({ stage: 'target', stageMisses: 1, tries: 1 });
 });
+it('brings a set-aside blank back tonight, at the end of the day', () => {
+  let s = learn(none(start()));
+  for (let i = 0; i < 4; i++) s = answer(s, 'wrong');
+  expect(s.notice).toBe('later');
+  expect(s.targets.a.waitUntil).toBeUndefined();
+  expect(s.queue.at(-1)).toBe('a');
+  // Once the rest is done, it is next, the same day.
+  const order = [];
+  for (let n = 0; n < 10 && s.current && s.current.targetId !== 'a'; n++) {
+    order.push(s.current.targetId);
+    s = s.current.stage === 'inventory' ? none(s) : s.current.stage === 'transfer' ? act(s, 'confirm') : answer(s);
+  }
+  expect(new Set(order)).toEqual(new Set(['b', 'c']));
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+});
+it('gives the only blank left straight back with a fresh ladder', () => {
+  let s = learn(none(start([target('a')])));
+  for (let i = 0; i < 3; i++) s = act(s, 'hint');
+  s = answer(s, 'wrong');
+  expect(s.notice).toBe('again');
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(s.current.stageHints ?? 0).toBe(0);
+  expect(s.current.tries ?? 0).toBe(0);
+  expect(s.targets.a.waitUntil).toBeUndefined();
+  // Not a trap: the answer is still reachable, and Skip and Come back later work.
+  expect(allowedActions(s)).toEqual(expect.arrayContaining(['hint', 'skip', 'defer']));
+  expect(act(s, 'skip').current?.targetId).not.toBe('a');
+});
+it('keeps Skip and Come back later open after the reveal when misses were unsure', () => {
+  let s = learn(none(start()));
+  for (let i = 0; i < 3; i++) s = act(s, 'hint');
+  for (let i = 0; i < 3; i++) s = unsure(s);
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(allowedActions(s)).toEqual(expect.arrayContaining(['skip', 'defer']));
+  expect(act(s, 'defer').current?.targetId).not.toBe('a');
+});
+it('counts a question to the tutor as help without climbing the ladder', () => {
+  let s = learn(none(start()));
+  s = act(s, 'ask');
+  s = act(s, 'ask');
+  expect(s.current).toMatchObject({ hinted: true, hints: 2 });
+  expect(s.current.stageHints ?? 0).toBe(0);
+  for (let i = 0; i < 3; i++) s = act(s, 'hint');
+  expect(() => act(s, 'ask')).toThrow();
+});

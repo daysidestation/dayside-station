@@ -197,6 +197,9 @@ it('keeps tutor support attached to the transfer after reload', async (t) => {
   const target = await action(await post('open', {}), 'inventory', []);
   const helped = await action(target, 'ask', 'What next?');
   expect(helped.reply).toBeTruthy();
+  // A question to the tutor is not a rung on the hint ladder.
+  expect(target.nextHelp).toBe('why');
+  expect(helped.nextHelp).toBe('why');
   expect(JSON.stringify(helped)).not.toContain(secret);
   const transfer = await action(helped, 'answer', secret);
   await action(transfer, 'close');

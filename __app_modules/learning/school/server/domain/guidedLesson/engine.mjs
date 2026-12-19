@@ -287,14 +287,22 @@ function enterStage(c, stage) {
   c.stageMisses = 0;
 }
 
-// The ladder ran out: the blank goes back in the queue with his place kept and
-// a fresh ladder, and the screen says it will come back.
+// The ladder ran out: the blank goes to the end of today's queue with his
+// place kept and a fresh ladder, and the screen says it will come back. When
+// it is the only work left it comes straight back, fresh. Unlike a deferral it
+// never waits for tomorrow. Its fresh ladder still ends in the answer, and
+// Skip and Come back later stay open, so it cannot trap him.
 function later(s) {
-  const c = s.current;
+  const c = s.current,
+    id = c.targetId;
   s.evidence.push({ ...c, day: s.day, type: 'later' });
   for (const k of ['stageHints', 'stageMisses', 'tries', 'mistake', 'slip']) delete c[k];
-  postpone(s, false);
-  s.notice = 'later';
+  s.targets[id].resume = c;
+  s.targets[id].status = 'open';
+  s.queue = [...s.queue.filter((k) => k !== id), id];
+  s.current = null;
+  advance(s);
+  s.notice = s.current?.targetId === id ? 'again' : 'later';
 }
 
 function postpone(s, help) {
@@ -649,7 +657,10 @@ export function reduce(state, event) {
   if (!Number.isFinite(activeMs) || activeMs < 0) throw Error('Invalid active time');
   s.activeMs += activeMs;
   if (type === 'tick' || s.activeMs >= s.activeCapMs) return advance(s);
-  if (!allowedActions(s).includes(type)) throw Error('Action unavailable');
+  // A question to the tutor is help wherever a hint is, without climbing the ladder.
+  const allowed = allowedActions(s);
+  if (!allowed.includes(type) && !(type === 'ask' && allowed.includes('hint')))
+    throw Error('Action unavailable');
   // A notice belongs to the step that set it.
   delete s.notice;
   switch (type) {
@@ -661,10 +672,11 @@ export function reduce(state, event) {
       break;
     case 'teach':
     case 'hint':
+    case 'ask':
       c.hinted = true;
       // hints is the day's total for scoring; stageHints counts only this stage.
       c.hints = (c.hints ?? 0) + 1;
-      c.stageHints = (c.stageHints ?? 0) + 1;
+      if (type !== 'ask') c.stageHints = (c.stageHints ?? 0) + 1;
       // The answer shown is help: the blank is assisted.
       if (ladderRung(c) >= 3) c.assisted = true;
       s.evidence.push({ ...c, day: s.day, type });

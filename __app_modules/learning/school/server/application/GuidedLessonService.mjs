@@ -281,9 +281,11 @@ export class GuidedLessonService {
     }
     const now = this.now();
     const activeMs = Math.max(0, Math.min(60000, now - status.last));
-    const action =
-      ['example', 'explain'].includes(type) || (type === 'ask' && view.allowed.includes('hint'))
-        ? 'hint'
+    // A question to the tutor is help, but it never climbs the hint ladder.
+    const action = ['example', 'explain'].includes(type)
+      ? 'hint'
+      : type === 'ask' && view.allowed.includes('hint')
+        ? 'ask'
         : ['ask', 'close'].includes(type)
           ? 'tick'
           : type;
