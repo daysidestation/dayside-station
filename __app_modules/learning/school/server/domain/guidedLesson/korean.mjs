@@ -105,8 +105,10 @@ export const korean = Object.freeze({
   slipKinds: Object.freeze({ batchim: 'A wrong or missing 받침 (final consonant) in the intended word' }),
   /** Notes for the judge about the language, sent as data. */
   notes:
-    'Korean syllables can end in a final consonant (받침); a wrong or missing 받침 is a spelling slip. ' +
-    'Polite (-요), plain and casual endings are all valid unless the point says otherwise.',
+    'Korean syllables can end in a final consonant (받침); a wrong or missing 받침 is a spelling slip, not a ' +
+    'different word. Polite (-요), plain and casual endings are all valid unless the point says otherwise. ' +
+    'The answer buried inside a different word is wrong (나가요 for 가요). Words printed around the blank, ' +
+    'such as 안 or 못, belong to the sentence, not to the attempt.',
   /** Learner-facing words this language adds to or changes in the course copy. */
   copy: Object.freeze({
     feedback: Object.freeze({

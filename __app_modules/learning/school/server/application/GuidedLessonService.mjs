@@ -1,6 +1,7 @@
 import { uuid as randomUUID } from '#system/utils/id.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
-import { planDay, reduce, rulesVerdict } from '../domain/guidedLesson/engine.mjs';
+import { planDay, reduce, rulesVerdict, topicOf } from '../domain/guidedLesson/engine.mjs';
+import { judgeProfileIdFor } from '../domain/guidedLesson/judgeProfile.mjs';
 import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/interaction.mjs';
 import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
 import { judgeAnswer } from './guidedLesson/answerJudge.mjs';
@@ -262,15 +263,15 @@ export class GuidedLessonService {
             });
         } else if (!context.structured && rules?.provisional) {
           const c = prior.current;
+          const step = course.steps.find((x) => x.id === c.skill);
+          const target = course.journey.find((x) => x.id === c.targetId);
+          // The judge profile (config) for this blank, and its topic adapter.
+          // The Teach me this example is the step's own, not the target's.
+          const own = c.stage === 'guided' ? null : target;
+          const profile = course.judgeProfiles?.[judgeProfileIdFor(course, { item, step, target: own })];
           judgment = await judgeAnswer(
             context,
-            {
-              item,
-              value,
-              rules,
-              step: course.steps.find((x) => x.id === c.skill),
-              target: course.journey.find((x) => x.id === c.targetId),
-            },
+            { item, value, rules, step, target, profile, topic: topicOf({ ...prior, course }, target ?? step) },
             {
               logger: this.logger,
               meta: { learnerId: scope.learnerId, courseId: scope.courseId, targetId: c.targetId ?? null, stage: c.stage },

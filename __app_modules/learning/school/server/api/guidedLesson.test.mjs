@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fixture } from '../domain/guidedLesson/fixture.mjs';
 import { loadCourse } from '../domain/guidedLesson/course.mjs';
+import { withJudgeProfiles } from '../domain/guidedLesson/judgeProfile.mjs';
+import { readSeedJudgeProfile } from '../../cli/guidedLesson.mjs';
 import { YamlGuidedLessonStore } from '../adapters/guidedLesson/YamlGuidedLessonStore.mjs';
 import { GuidedLessonService } from '../application/GuidedLessonService.mjs';
 import { createGuidedLessonRouter } from './guidedLesson.mjs';
@@ -22,7 +24,8 @@ function setup({ onTestFinished }, { learnCards = true, ...extra } = {}) {
     location: { book: 'Workbook', page: 23, exercise: 1, part: 1 },
     answer: 'O',
   });
-  const course = loadCourse(data);
+  // The shipped judge profiles, as a course read from the catalog has them.
+  const course = withJudgeProfiles(loadCourse(data), readSeedJudgeProfile);
   const service = new GuidedLessonService({
     store,
     readCourse: () => course,

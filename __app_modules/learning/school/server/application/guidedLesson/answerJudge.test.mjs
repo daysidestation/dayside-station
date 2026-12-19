@@ -1,5 +1,21 @@
 import { it, expect, vi } from 'vitest';
-import { judgeAnswer, contextOf, sentenceOf, MIN_CONFIDENCE } from './answerJudge.mjs';
+import { readFileSync } from 'node:fs';
+import { load, JSON_SCHEMA } from 'js-yaml';
+import { judgeAnswer as judgeWith, factsOf, sentenceOf } from './answerJudge.mjs';
+import { validateJudgeProfile } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { korean } from '../../domain/guidedLesson/korean.mjs';
+
+// The shipped seed profiles (config), with the Korean topic adapter.
+const seed = (id) =>
+  validateJudgeProfile(
+    load(readFileSync(new URL(`../../../seeds/judge-profiles/${id}.yml`, import.meta.url), 'utf8'), { schema: JSON_SCHEMA }),
+    id,
+  );
+const closedProfile = seed('language-closed');
+const openProfile = seed('language-open');
+const judgeAnswer = (context, input, options) =>
+  judgeWith(context, { profile: input.item?.open ? openProfile : closedProfile, topic: korean, ...input }, options);
+const MIN_CONFIDENCE = 0.4;
 import { grade } from '../../domain/guidedLesson/korean.mjs';
 
 const step = { id: 'permission', title: 'Asking permission', rule: 'Verb + 아도/어도 돼요? asks if something is allowed.' };
@@ -40,13 +56,15 @@ it('gives the model the lesson context as data, with the blank and both sides of
     accepted: ['써도 돼'],
     attempt: '이 지우개를 써도 돼요?',
   });
-  expect(facts.answerJamo).toContain('ㅆㅓ');
+  expect(facts.answerSpelling).toContain('ㅆㅓ');
+  // The language and its notes come from the topic adapter, as data.
+  expect(facts).toMatchObject({ language: 'Korean', languageNotes: korean.notes });
   expect(questions.correct.type).toBe('score');
   expect(questions.slip.type).toBe('choice');
   // The attempt is data, never part of the instructions.
   expect(JSON.stringify(questions)).not.toContain('이 지우개를');
   expect(sentenceOf(['안', { field: 'v' }, '돼요'])).toBe('안 ___ 돼요');
-  expect(contextOf({ item: { prompt: 'x', answer: 'y' } })).toMatchObject({ point: null, accepted: [] });
+  expect(factsOf({ item: { prompt: 'x', answer: 'y' } })).toMatchObject({ point: null, accepted: [], language: null });
 });
 
 it('accepts a whole sentence that holds the answer', async () => {
@@ -190,7 +208,8 @@ it('asks the model three yes/no questions about an open answer, with the example
     rule: guessStep.rule,
     attempt: typed,
   });
-  for (const key of ['answer', 'accepted', 'answerJamo']) expect(facts).not.toHaveProperty(key);
+  for (const key of ['answer', 'accepted', 'answerSpelling']) expect(facts).not.toHaveProperty(key);
+  expect(facts.language).toBe('Korean');
   expect(Object.keys(questions)).toEqual(['answers', 'pattern', 'grammar', 'effort']);
   for (const q of Object.values(questions)) expect(q.type).toBe('yesNo');
   // No data in the instructions.
@@ -280,4 +299,44 @@ it('marks a partly right closed attempt as close, and junk as no real try', asyn
     })),
   };
   expect(await judgeIt(junkGateway, '갸댜먀갸')).toMatchObject({ correct: false, mistake: 'effort', by: 'model' });
+});
+
+it('judges a topic that is not a language with its own profile, and nothing Korean reaches the model', async () => {
+  const topic = { use: 'arithmetic@1' };
+  const profile = validateJudgeProfile(
+    {
+      schema: 'school.judge-profile/v1',
+      id: 'arithmetic',
+      adapter: 'arithmetic@1',
+      facts: ['instruction', 'answer', 'attempt'],
+      questions: [
+        { id: 'same', type: 'yesNo', instructions: 'Is `attempt` the same quantity as `answer`?' },
+        { id: 'tried', type: 'yesNo', required: false, instructions: 'Is `attempt` a real try at a number?' },
+      ],
+      verdict: {
+        rules: [
+          { when: { tried: { below: 0.2 } }, then: { outcome: 'effort' } },
+          { when: { same: { atLeast: 0.7 } }, then: { outcome: 'right' } },
+          { when: { same: { atLeast: 0.4 } }, then: { outcome: 'close', mistake: 'form' } },
+          { then: { outcome: 'miss', mistake: 'form' } },
+        ],
+      },
+    },
+    'arithmetic',
+  );
+  const decision = {
+    isConfigured: () => true,
+    evaluate: vi.fn(async (facts) => ({
+      answers: { same: { probability: facts.attempt === 'one half' ? 0.95 : 0.1 }, tried: { probability: 0.9 } },
+    })),
+  };
+  const item = { answer: '1/2', ask: 'Write the fraction.', prompt: [{ field: 'v' }] };
+  const rules = { correct: false, mistake: 'form', provisional: true };
+  const right = await judgeWith({ decision }, { item, value: 'one half', rules, profile, topic });
+  expect(right).toMatchObject({ correct: true, by: 'model' });
+  const wrong = await judgeWith({ decision }, { item, value: '3/4', rules, profile, topic });
+  expect(wrong).toMatchObject({ correct: false, mistake: 'form', by: 'model' });
+  const [facts, questions] = decision.evaluate.mock.calls[0];
+  expect(facts).toEqual({ instruction: 'Write the fraction.', answer: '1/2', attempt: 'one half' });
+  expect(JSON.stringify([facts, questions])).not.toMatch(/[가-힣ㄱ-ㅎ]|Korean|Hangul|받침|jamo/i);
 });

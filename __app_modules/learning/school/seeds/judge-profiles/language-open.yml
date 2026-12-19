@@ -1,0 +1,54 @@
+# How the typed-decision model (Jev) judges an open blank (`open: true`) in a
+# language course: the learner's own guess or idea, with the printed answers
+# only as examples. Three atomic yes/no questions plus the effort gate; a live
+# probe (2026-12-18) showed these separate the cases where a score rubric
+# could not. Format: __docs/reference/school/judge-profiles.md
+schema: school.judge-profile/v1
+id: language-open
+adapter: language
+facts:
+  - language
+  - languageNotes
+  - point
+  - rule
+  - instruction
+  - sentence
+  - meaning
+  - examples
+  - open
+  - attempt
+  - attemptSpelling
+questions:
+  - id: answers
+    type: yesNo
+    instructions: >-
+      A child learning `language` answers the question in `instruction` (see `meaning`) in their own words.
+      Does `attempt` give a sensible answer to that question? `examples` are only examples of sensible answers.
+  - id: pattern
+    type: yesNo
+    instructions: >-
+      Does `attempt` use the grammar pattern named in `point`? A spelling or spacing slip in the pattern still
+      counts as using it.
+  - id: grammar
+    type: yesNo
+    instructions: >-
+      Following `rule`, is the word right before the pattern in `attempt` in the correct form?
+      Small spelling or spacing slips aside.
+  - id: effort
+    type: yesNo
+    required: false
+    instructions: >-
+      Is `attempt` a real try at answering, written in `language`, rather than junk, a keyboard mash,
+      the same characters repeated, or a copy of the instructions? A wrong answer can still be a real try.
+verdict:
+  rules:
+    - when: { effort: { below: 0.3 } }
+      then: { outcome: effort }
+    # Off the question, or without the pattern: clearly wrong.
+    - when: { any: [{ answers: { below: 0.3 } }, { pattern: { below: 0.3 } }] }
+      then: { outcome: miss, mistake: shape }
+    # All three strong: right, and his own sentence is the book text.
+    - when: { answers: { atLeast: 0.6 }, pattern: { atLeast: 0.6 }, grammar: { atLeast: 0.6 } }
+      then: { outcome: right }
+    # In between: close. The book gets the closest printed example.
+    - then: { outcome: close, mistake: form }

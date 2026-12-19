@@ -177,6 +177,8 @@ export function loadCourse({ course, lessons }, registry = {}) {
         // star ('offer', the default), or the original spot check ('require').
         spotCheck: oneOf('off', 'offer', 'require'),
         grading: isValidGrading,
+        // The judge profiles for closed and open blanks (judge-profiles/<id>.yml).
+        judge: schema({ closed: id, open: id }),
       })(course.policy),
       'policy',
     );
@@ -218,6 +220,7 @@ export function loadCourse({ course, lessons }, registry = {}) {
     }
     for (const step of lesson.steps) {
       ensure(list(step.items) || step.generate, step.id);
+      if (step.judge !== undefined) ensure(id(step.judge), 'judge ' + step.id);
       const q = step.checkpoint;
       if (q !== undefined)
         ensure(
@@ -291,6 +294,7 @@ export function loadCourse({ course, lessons }, registry = {}) {
           'context ' + t.id,
         );
       if (t.accept !== undefined) ensure(list(t.accept) && t.accept.every(string), 'variants');
+      if (t.judge !== undefined) ensure(id(t.judge), 'judge ' + t.id);
       // An open question: his own answer, judged by meaning; answer and accept
       // are examples, so a written blank with at least one is required.
       if (t.open !== undefined)

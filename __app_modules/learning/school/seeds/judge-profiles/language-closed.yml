@@ -1,0 +1,86 @@
+# How the typed-decision model (Jev) judges a closed blank in a language
+# course: one intended answer (plus accepted wordings). The language name, its
+# notes and the letter-by-letter spellings come from the topic adapter as data.
+# Format: __docs/reference/school/judge-profiles.md
+schema: school.judge-profile/v1
+id: language-closed
+adapter: language
+facts:
+  - language
+  - languageNotes
+  - point
+  - instruction
+  - sentence
+  - meaning
+  - answer
+  - accepted
+  - attempt
+  - answerSpelling
+  - attemptSpelling
+questions:
+  - id: correct
+    type: score
+    instructions: >-
+      A child learning `language` is filling in a workbook blank that practises `point`.
+      Judge whether `attempt` shows they produced the intended answer and used `point` correctly.
+      This is a good-faith learner: spacing or a spelling slip does not make an answer wrong if the word and
+      grammar are clearly the intended ones (see `languageNotes` for the slips this language allows).
+      A different word, the wrong grammar form for `point`, a negated/opposite meaning, or junk is wrong.
+      A list of several guesses is wrong, and so is the answer buried inside a different word.
+      The attempt may be just the blank or the whole sentence; words printed in `sentence` around the blank
+      belong to the sentence, not to the attempt. `answerSpelling` and `attemptSpelling` spell both out letter
+      by letter, to tell a spelling slip from a different word.
+    levels:
+      - 'Wrong: a different word, the wrong grammar for `point`, a negated or opposite meaning, several guesses, the answer buried inside a different word, or junk'
+      - 'Partly right: `point` is attempted, but the form is wrong'
+      - 'Right with slips: the intended word and grammar, with spacing or spelling off'
+      - 'Fully right: the intended answer, or another valid wording that fits the blank, alone or inside the whole sentence'
+  - id: slip
+    type: choice
+    instructions: >-
+      How does `attempt` differ from `answer` (or the `accepted` wordings)? The attempt may be the whole
+      sentence; that is not a slip.
+    withTopicSlips: true
+    options:
+      none: 'No slip: written as the answer is printed'
+      spacing: Only the spacing differs
+      spelling: A spelling or typing slip in the intended word
+      printed-suffix: The answer plus the words already printed after the blank, typed into the blank
+      sentence: The whole sentence typed out, with the intended answer in the blank
+      form: The intended word with a wrong ending, tense or particle
+      different: A different word or meaning, or not an answer
+  - id: effort
+    type: yesNo
+    required: false
+    instructions: >-
+      Is `attempt` a real try at answering, written in `language`, rather than junk, a keyboard mash,
+      the same characters repeated, or a copy of the instructions? A wrong answer can still be a real try.
+verdict:
+  confidence: correct.confidence
+  # First match wins. A score question's value is its level (0 = the first).
+  rules:
+    # Not a real try outweighs a failing score: no credit, "give it a try".
+    - when: { effort: { below: 0.3 }, correct: { below: 2 } }
+      then: { outcome: effort }
+    # The card ladder's floor (CardLadderTypedJudge replay, 2026-11-03):
+    # the model's wrong verdicts were its unsure ones.
+    - when: { any: [{ correct.confidence: { below: 0.4 } }, { correct.confidence: { missing: true } }] }
+      then: { outcome: unsure, reason: low-confidence }
+    # The two answers must agree.
+    - when: { correct: { atLeast: 2 }, slip: { in: [different, form] } }
+      then: { outcome: unsure, reason: contradiction }
+    - when: { correct: { below: 2 }, slip: { in: [none, sentence, printed-suffix, spacing, spelling, $topicSlips] } }
+      then: { outcome: unsure, reason: contradiction }
+    # Right. The answer plus the printed words after it: the book gets the answer.
+    - when: { correct: { atLeast: 2 }, slip: { in: [printed-suffix] } }
+      then: { outcome: right, slip: printed-suffix }
+    - when: { correct: { atLeast: 2 }, slip: { in: [spacing, spelling, $topicSlips] } }
+      then: { outcome: right, slip: $slip }
+    - when: { correct: { atLeast: 2, below: 3 } }
+      then: { outcome: right, slip: spelling }
+    - when: { correct: { atLeast: 3 } }
+      then: { outcome: right }
+    # Partly right is close; wrong is a miss.
+    - when: { correct: { atLeast: 1 } }
+      then: { outcome: close, mistake: form, slip: $slip }
+    - then: { outcome: miss, mistake: form, slip: $slip }
