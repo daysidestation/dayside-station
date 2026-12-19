@@ -158,11 +158,15 @@ function eligible(s, id) {
 }
 
 function advance(s) {
+  // The day's active time is up: the place is kept, and the screen says why it
+  // stopped. A raised cap (planDay) clears this and the paused place resumes.
   if (s.activeMs >= s.activeCapMs) {
     if (s.current) s.paused = s.current;
     s.current = null;
+    s.closedBy = 'cap';
     return s;
   }
+  delete s.closedBy;
   if (s.current) return s;
   // A page the learner jumped to is worked through before the usual order.
   const onFocus = (key) => {

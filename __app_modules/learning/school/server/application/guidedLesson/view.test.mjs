@@ -443,3 +443,37 @@ it('offers one optional proof for a star after a report, with Prove it and No th
   const earned = reduce(proving, { type: 'answer', value: '풀렸어요' });
   expect(view(course, earned).view.notice).toMatch(/★/);
 });
+it('says how many minutes are left today, never below zero', () => {
+  const { course, s } = onTarget();
+  expect(view(course, { ...s, activeCapMs: 20 * 60000, activeMs: 0 }).view.timeLeftMin).toBe(20);
+  expect(view(course, { ...s, activeCapMs: 20 * 60000, activeMs: 10.5 * 60000 }).view.timeLeftMin).toBe(10);
+  expect(view(course, { ...s, activeCapMs: 20 * 60000, activeMs: 25 * 60000 }).view.timeLeftMin).toBe(0);
+});
+it("says the day's time is up when the cap ends the sitting, and all set only when the work is done", () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day, activeMinutes: 1 }), { type: 'continue' });
+  s = reduce(s, { type: 'hint', activeMs: 60000 });
+  const capped = view(course, s).view;
+  expect(capped.stage).toBe('done');
+  expect(capped.timeUp).toBe(true);
+  expect(capped.timeLeftMin).toBe(0);
+  // All the work done, with time to spare: no time-up message.
+  const done = view(course, { ...s, current: null, paused: undefined, closedBy: undefined, activeMs: 0 }).view;
+  expect(done.stage).toBe('done');
+  expect(done.timeUp).toBeUndefined();
+});
+it('shows the last notice on the closed screen too', () => {
+  const second = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, answer: '좋아요' };
+  const course = { lessons, steps: [step], journey: [target, second] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  s = reduce(reduce(s, { type: 'inventory', value: [target.id] }), { type: 'prove' });
+  const earned = reduce(s, { type: 'answer', value: '풀렸어요' });
+  const safety = {};
+  const closed = project(
+    { status: { sittingId: 's', revision: 1, target: 't', closed: true, progress: earned }, safety },
+    course,
+    { safety },
+  ).view;
+  expect(closed.stage).toBe('closed');
+  expect(closed.notice).toMatch(/★/);
+});

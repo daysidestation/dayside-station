@@ -52,12 +52,17 @@ export class GuidedLessonService {
     const media = this.media(course);
     const prior = status.progress;
     requireValid(!get || prior);
+    // A grown-up's change to the learner's policy (a raised time limit, say)
+    // applies at the next open. A record saved before the digest existed
+    // counts as changed once; a same-day re-plan keeps all progress.
+    const policyDigest = digest(policy);
     if (
       prior &&
       (get || !status.closed) &&
       prior.day === scope.day &&
       prior.contentRevision === course.revision &&
-      digest(media) === digest(prior.media)
+      digest(media) === digest(prior.media) &&
+      prior.policyDigest === policyDigest
     )
       return this.view(record, course);
     const updated = this.store.update(scope, ({ status }) => {
@@ -65,7 +70,10 @@ export class GuidedLessonService {
         status.closed = false;
         status.sittingId = randomUUID();
       }
-      status.progress = persist(planDay(course, prior, { ...policy, day: scope.day, media }));
+      status.progress = {
+        ...persist(planDay(course, prior, { ...policy, day: scope.day, media })),
+        policyDigest,
+      };
       status.last = this.now();
       rotate(status);
       delete status.receipt;

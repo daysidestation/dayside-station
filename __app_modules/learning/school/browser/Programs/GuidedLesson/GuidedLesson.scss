@@ -58,6 +58,14 @@
     width: 2.25em;
     height: 2.25em;
   }
+  .gl-time-left {
+    margin-left: auto;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .gl-time-left + .gl-progress {
+    margin-left: 1em;
+  }
   .gl-progress {
     margin-left: auto;
     text-align: right;

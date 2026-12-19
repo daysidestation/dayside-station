@@ -61,6 +61,16 @@ Append an entry to the learner's existing School assignment through its validate
 
 Use the learner's agenda ticket on the school screen and select **Continue lesson**. A signed grant binds the learner and course. A refresh in the same tab can use the grant until it expires. After leaving or expiry, use the agenda again to restore the server bookmark. Direct program links are disabled. The daily plan or active time limit can end today's sitting with paper still pending.
 
+### The daily time limit
+
+`policy.activeMinutes` (default 20) caps the day's active time; `activeCapMs` overrides it in milliseconds. Each action counts at most one minute.
+
+* Once ten or fewer minutes are left, the header shows "N min left today" (`view.timeLeftMin`, rounded up, never below 0).
+* When the limit ends the sitting, the place is kept (`paused`, with `closedBy: cap` on progress) and the screen says "That's today's time. Ask a grown-up if you need more." (`view.timeUp`). "All set for today" means the work itself is done.
+* A changed policy applies at the next open. The open compares a digest of the assignment's policy with `policyDigest` on the saved progress. When they differ it re-plans the same day, which keeps targets, statuses, evidence, today's active time and the current place, and only takes the new limits. Raising the limit after the sitting stopped resumes the paused place; nobody has to close the sitting. Progress saved before the digest existed re-plans once, with the same result.
+* The action that crosses the limit is not applied: it only stops the sitting.
+* The last step's note (the ★, or "That's OK…") shows on the closing screen too.
+
 In the teacher console open the learner's **Courses** fold and find the lesson under **Assignments → Other programs**. The read-only report shows pending and reported locations, teacher work, assisted transfers, misses, hints, skill rungs, independent passes, due dates, missing media, course errors and restriction metadata. An adult must have teacher access. No handwriting or camera verification occurs.
 
 ## Opening a lesson without a code

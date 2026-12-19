@@ -113,7 +113,12 @@ export function project(record, course, context) {
     allowed: [],
     audio: [],
   };
-  if (!closed && NOTICES[progress.notice]) view.notice = NOTICES[progress.notice];
+  // The last step's note (a ★, or "That's OK") shows on the closing screen too.
+  if (NOTICES[progress.notice]) view.notice = NOTICES[progress.notice];
+  // The day's active-time cap: minutes left, and whether the cap ended the day.
+  if (Number.isFinite(progress.activeCapMs))
+    view.timeLeftMin = Math.max(0, Math.ceil((progress.activeCapMs - (progress.activeMs ?? 0)) / 60000));
+  if (!c && progress.closedBy === 'cap') view.timeUp = true;
   if (closed || !c) return { view };
   // The page rail: every workbook/textbook page in the order the course walks
   // them, grouped by lesson, with how much of each page is done.

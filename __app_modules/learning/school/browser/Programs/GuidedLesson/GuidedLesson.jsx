@@ -588,6 +588,10 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
               </div>
             )}
           </div>
+          {/* The day's time limit, once it is near: never a surprise stop. */}
+          {view?.timeLeftMin > 0 && view.timeLeftMin <= 10 && !['done', 'closed'].includes(stage) && (
+            <div className="gl-time-left">{view.timeLeftMin} min left today</div>
+          )}
           {progress && !['inventory', 'teach', 'offerCheck'].includes(stage) && (
             <div className="gl-progress">
               Question {progress.index} of {progress.total} in this exercise
@@ -618,7 +622,13 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
           <fieldset disabled={busy || !!failure || view.restrictions?.progression} aria-busy={busy}>
             {['done', 'closed'].includes(stage) ? (
               <article>
-                <h2 tabIndex={-1}>{stage === 'done' ? 'All set for today' : 'Your place is saved'}</h2>
+                <h2 tabIndex={-1}>
+                  {view.timeUp
+                    ? "That's today's time. Ask a grown-up if you need more."
+                    : stage === 'done'
+                      ? 'All set for today'
+                      : 'Your place is saved'}
+                </h2>
                 <Button bare
                   className="primary"
                   onClick={() => (stage === 'done' ? (onComplete ?? onExit) : onExit)?.()}

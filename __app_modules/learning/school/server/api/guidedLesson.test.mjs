@@ -464,3 +464,63 @@ it('never lets a throwing logger fail a committed action', async (t) => {
   const v = await action(await post('open', {}), 'inventory', []);
   expect((await action(v, 'hint')).allowed).toBeDefined();
 });
+it("applies a raised time limit at once: the capped lesson continues at the same place with the same evidence", async (t) => {
+  let time = 1000;
+  // A short limit stands in for the usual 20 minutes: each action counts at
+  // most one active minute, and the hint ladder runs out after three taps.
+  let policy = { activeMinutes: 3 };
+  const { action, post, api } = setup(t, { now: () => time, assignment: async () => ({ policy }) });
+  const opened = await post('open', {});
+  expect(opened.timeLeftMin).toBe(3);
+  let v = await action(opened, 'inventory', []);
+  const place = v.location;
+  for (let i = 0; i < 2; i++) {
+    time += 60000;
+    v = await action(v, 'hint');
+  }
+  expect(v.timeLeftMin).toBe(1);
+  time += 60000;
+  v = await action(v, 'hint');
+  expect(v.stage).toBe('done');
+  expect(v.timeUp).toBe(true);
+  const before = (await api.get('/staff/a/test').set('actor', 'adult').expect(200)).body;
+  // Reopening under the same limit stays stopped.
+  expect((await post('open', {})).timeUp).toBe(true);
+  // A grown-up raises the limit; nobody closes the sitting.
+  policy = { activeMinutes: 240 };
+  const resumed = await post('open', {});
+  expect(resumed.stage).toBe('target');
+  expect(resumed.timeUp).toBeUndefined();
+  expect(resumed.location).toEqual(place);
+  // Its help ladder is where he left it.
+  expect(resumed.nextHelp).toBe('answer');
+  expect(resumed.timeLeftMin).toBe(237);
+  const after = (await api.get('/staff/a/test').set('actor', 'adult').expect(200)).body;
+  expect(after.evidence).toEqual(before.evidence);
+  expect(after.activeMs).toBe(before.activeMs);
+  // The report reads "assisted" off the live place, which the cap had paused.
+  const statuses = (r) => r.targets.map(({ id, status, misses }) => ({ id, status, misses }));
+  expect(statuses(after)).toEqual(statuses(before));
+  expect(after.next).toBe(before.targets[0].id);
+  // The same policy again reuses the sitting as it stands.
+  const again = await post('open', {});
+  expect(again.sittingId).toBe(resumed.sittingId);
+  expect(again.revision).toBe(resumed.revision);
+});
+it('re-plans a record saved before the policy digest once, keeping the place', async (t) => {
+  let time = 1000;
+  const { action, post, service } = setup(t, { now: () => time });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const hinted = await action(v, 'hint');
+  const scope = { learnerId: 'a', courseId: 'test', day: '2026-12-17' };
+  service.store.update(scope, ({ status }) => {
+    delete status.progress.policyDigest;
+  });
+  const once = await post('open', {});
+  expect(once.location).toEqual(hinted.location);
+  expect(once.nextHelp).toBe(hinted.nextHelp);
+  expect(once.sittingId).not.toBe(hinted.sittingId);
+  const twice = await post('open', {});
+  expect(twice.sittingId).toBe(once.sittingId);
+  expect(await action(twice, 'hint')).toMatchObject({ stage: 'target' });
+});
