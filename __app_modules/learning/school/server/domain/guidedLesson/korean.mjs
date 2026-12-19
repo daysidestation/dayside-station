@@ -25,6 +25,11 @@ export function grade(item, value, options = {}) {
   // The right words with only the spacing off is a certain right-with-a-slip:
   // it counts, and the book gets the printed spelling.
   if (answers.some((a) => compact(a) === compact(actual))) return { correct: true, slip: 'spacing' };
+  // An open question (his own guess or idea) has only example answers, so no
+  // rule can call a Korean attempt wrong: the judge reads it with the question
+  // and the point. Only an attempt with no Korean in it is certain.
+  if (item.open)
+    return /[가-힣]/u.test(value.normalize('NFC')) ? { ...wrong('form'), provisional: true } : wrong('personal');
   if (Array.isArray(item.prompt)) {
     const field = item.prompt.findIndex((part) => part?.field);
     const suffix = item.prompt[field + 1];

@@ -140,3 +140,66 @@ it('names a spelling slip when the model says right-with-slips but no slip kind'
   const v = await judgeIt(gateway({ '써도 되요': [2, 'none'] }), '써도 되요');
   expect(v).toMatchObject({ correct: true, slip: 'spelling', by: 'model' });
 });
+
+const openItem = {
+  open: true,
+  prompt: ['가: 어느 동그라미가 더 커 보여요? 나:', { field: 'phrase' }],
+  answer: '왼쪽이 더 큰 것 같아요',
+  accept: ['오른쪽이 더 큰 것 같아요'],
+  gloss: 'Which circle is bigger? Answer with a guess.',
+  ask: 'Which looks bigger to you? Write your guess with 것 같아요.',
+};
+const guessStep = { id: 'geot-gatda', title: 'Guessing', rule: 'Verb + (으)ㄴ 것 같아요 says what you think.' };
+
+it('judges an open question by the point and the question, with the printed answers only as examples', async () => {
+  const typed = '노란 동그라미가 더 커 보이는 것 같아요';
+  const decision = gateway({ [typed]: [3, 'none'] });
+  const v = await judgeAnswer(
+    { decision },
+    { item: openItem, step: guessStep, value: typed, rules: grade(openItem, typed) },
+  );
+  expect(v).toMatchObject({ correct: true, by: 'model', mistake: null });
+  const [facts, questions] = decision.evaluate.mock.calls[0];
+  expect(facts).toMatchObject({
+    open: true,
+    examples: ['왼쪽이 더 큰 것 같아요', '오른쪽이 더 큰 것 같아요'],
+    instruction: openItem.ask,
+    point: 'Guessing: ' + guessStep.rule,
+    attempt: typed,
+  });
+  expect(facts).not.toHaveProperty('answer');
+  expect(facts).not.toHaveProperty('accepted');
+  expect(facts).not.toHaveProperty('answerJamo');
+  // Open instructions, and still no data in them.
+  const text = JSON.stringify(questions);
+  expect(text).toContain('own words');
+  expect(text).not.toContain('노란');
+  expect(text).not.toContain('왼쪽이');
+  expect(questions.correct.type).toBe('score');
+});
+
+it('marks an open answer that skips the point wrong', async () => {
+  const typed = '노란 동그라미가 더 커요';
+  const v = await judgeAnswer(
+    { decision: gateway({ [typed]: [1, 'form'] }) },
+    { item: openItem, step: guessStep, value: typed, rules: grade(openItem, typed) },
+  );
+  expect(v).toMatchObject({ correct: false, mistake: 'form', by: 'model' });
+});
+
+it('leaves an open guess neutral when there is no model to judge it', async () => {
+  const typed = '노란 동그라미가 더 커 보이는 것 같아요';
+  const v = await judgeAnswer({}, { item: openItem, value: typed, rules: grade(openItem, typed) });
+  expect(v).toMatchObject({ correct: false, mistake: 'unsure', neutral: true, by: 'rules' });
+});
+
+it('keeps a closed item exactly as before: answer and accepted, closed instructions', async () => {
+  const decision = gateway({ '써도 되요': [2, 'spelling'] });
+  const v = await judgeIt(decision, '써도 되요');
+  expect(v).toMatchObject({ correct: true, slip: 'spelling', by: 'model' });
+  const [facts, questions] = decision.evaluate.mock.calls[0];
+  expect(facts).toMatchObject({ answer: '써도 돼요', accepted: ['써도 돼'] });
+  expect(facts).not.toHaveProperty('open');
+  expect(facts).not.toHaveProperty('examples');
+  expect(JSON.stringify(questions)).not.toContain('own words');
+});

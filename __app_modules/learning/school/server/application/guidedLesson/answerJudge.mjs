@@ -17,6 +17,8 @@
  *     `correct`  Score on CORRECT_LEVELS → the verdict
  *     `slip`     Choice on SLIP_KINDS   → what kind of slip; it shapes the
  *                feedback and must not contradict the score
+ *   an open question (`open: true`) sends `examples` instead of `answer`, and
+ *     OPEN_LEVELS / OPEN_SLIP_KINDS: any sensible answer that uses the point
  *
  * Jev's score stands only when its confidence is at least MIN_CONFIDENCE and
  * the two answers agree. Otherwise the rules decide and the attempt is
@@ -49,6 +51,29 @@ export const SLIP_KINDS = Object.freeze({
 });
 const SLIPS_THAT_COUNT = new Set(['spacing', 'spelling', 'batchim']);
 
+/**
+ * OPEN QUESTIONS (`open: true`, owner ruling 2026-12-18): the child answers
+ * the question in his own words (a guess, an idea), so the printed answer and
+ * its variants are only examples. The same four levels and slip kinds, read
+ * against the question and the point instead of one printed answer.
+ */
+export const OPEN_LEVELS = Object.freeze([
+  'Wrong: does not use `point`, answers a different question than `instruction`, is not a sensible answer, or is junk',
+  'Partly right: a sensible answer that attempts `point`, but the form is wrong',
+  'Right with slips: a sensible answer that uses `point`, with spacing, spelling or 받침 off',
+  'Fully right: a sensible answer to `instruction` that uses `point` correctly, alone or inside the whole sentence',
+]);
+export const OPEN_SLIP_KINDS = Object.freeze({
+  none: 'No slip: correct Korean',
+  spacing: 'Only the spacing is off',
+  spelling: 'A spelling or typing slip',
+  batchim: 'A wrong or missing 받침 (final consonant)',
+  'printed-suffix': 'The answer plus the words already printed after the blank, typed into the blank',
+  sentence: 'The whole sentence typed out, with an answer in the blank',
+  form: 'The right idea, but `point` has a wrong ending, tense or particle',
+  different: 'Does not use `point`, answers something else, or is not an answer',
+});
+
 // The card ladder's floor, from its replay of every past typed answer
 // (CardLadderTypedJudge, 2026-11-03): Jev's wrong verdicts were its unsure ones.
 export const MIN_CONFIDENCE = 0.4;
@@ -65,6 +90,17 @@ const INSTRUCTIONS =
   'inside a different word (나가요 for 가요). The attempt may be just the blank or the whole sentence; words ' +
   'printed in `sentence` around the blank (such as 안 or 못) belong to the sentence, not to the attempt. ' +
   '`answerJamo` and `attemptJamo` spell both out letter by letter, to tell a 받침 slip from a different word.';
+const OPEN_INSTRUCTIONS =
+  'A child learning Korean is answering the question in `instruction` in their own words (a guess or an idea), ' +
+  'and must use the grammar `point` correctly. There is no single right answer: `examples` are only examples, ' +
+  'and any sensible answer to the question that uses `point` counts, whatever it says. ' +
+  'This is a good-faith learner: spacing, a spelling slip or a wrong/missing 받침 does not make an answer wrong. ' +
+  'It is wrong if it does not use `point`, answers a different question, is not a sensible answer, or is junk. ' +
+  'The attempt may be just the blank or the whole sentence; words printed in `sentence` around the blank ' +
+  'belong to the sentence, not to the attempt. `attemptJamo` spells the attempt out letter by letter.';
+const OPEN_SLIP_INSTRUCTIONS =
+  'What slip, if any, does `attempt` have as written Korean that uses `point`? ' +
+  'The attempt may be the whole sentence; that is not a slip.';
 const SLIP_INSTRUCTIONS =
   'How does `attempt` differ from `answer` (or the `accepted` wordings)? The attempt may be the whole sentence; that is not a slip.';
 
@@ -80,14 +116,15 @@ export function sentenceOf(prompt) {
 export function contextOf({ item, step, target }) {
   const point = [step?.title, step?.rule ?? step?.explain].filter(Boolean).join(': ') || null;
   const lines = (target?.context ?? []).map((line) => line.en).filter(Boolean);
-  return {
+  const shared = {
     point,
     instruction: item?.ask ?? target?.ask ?? step?.ask ?? null,
     sentence: sentenceOf(item?.prompt),
     meaning: item?.gloss ?? (lines.length ? lines.join(' ') : null),
-    answer: item?.answer,
-    accepted: item?.accept ?? [],
   };
+  // An open question's printed answers are examples, not the answer.
+  if (item?.open) return { ...shared, open: true, examples: [item.answer, ...(item.accept ?? [])].filter(Boolean) };
+  return { ...shared, answer: item?.answer, accepted: item?.accept ?? [] };
 }
 
 // The judge could not decide: the rules' verdict is kept for the record, the
@@ -114,12 +151,14 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
   const now = Date.now;
   if (!rules?.provisional || typeof value !== 'string' || typeof item?.answer !== 'string') return null;
   const decision = context?.decision?.isConfigured?.() === false ? null : context?.decision;
-  if (!decision?.evaluate) return rulesVerdict(rules, 'rules');
+  const open = Boolean(item.open);
+  // With no model, an open guess has nothing to judge it: neutral, not a miss.
+  if (!decision?.evaluate) return open ? unsureVerdict('rules') : rulesVerdict(rules, 'rules');
   const attempt = value.normalize('NFC').trim().slice(0, ATTEMPT_MAX);
   const facts = {
     ...contextOf({ item, step, target }),
     attempt,
-    answerJamo: jamoBySyllable(item.answer),
+    ...(open ? {} : { answerJamo: jamoBySyllable(item.answer) }),
     attemptJamo: jamoBySyllable(attempt),
   };
   const startedAt = now();
@@ -139,8 +178,12 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
       decision.evaluate(
         facts,
         {
-          correct: scoreQuestion(INSTRUCTIONS, [...CORRECT_LEVELS]),
-          slip: choiceQuestion(SLIP_INSTRUCTIONS, { ...SLIP_KINDS }),
+          correct: open
+            ? scoreQuestion(OPEN_INSTRUCTIONS, [...OPEN_LEVELS])
+            : scoreQuestion(INSTRUCTIONS, [...CORRECT_LEVELS]),
+          slip: open
+            ? choiceQuestion(OPEN_SLIP_INSTRUCTIONS, { ...OPEN_SLIP_KINDS })
+            : choiceQuestion(SLIP_INSTRUCTIONS, { ...SLIP_KINDS }),
         },
         { timeout: timeoutMs },
       ),
@@ -182,6 +225,7 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
       jevSlip: slip,
       confidence,
       jev: unsure ? 'unsure' : 'decided',
+      ...(open ? { open: true } : {}),
       ...(unsure ? { unsure } : {}),
       correct: verdict.correct,
       mistake: verdict.mistake,

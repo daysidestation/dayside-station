@@ -29,6 +29,8 @@ export const FEEDBACK = Object.freeze({
   recount: 'Count again, then type the number.',
   shape: 'Use the pattern from the lesson to finish your sentence.',
 });
+/** Right on an open question, with a slip: there is nothing printed to copy. */
+export const OPEN_SLIP = 'Good guess! Check the spelling before you write it in your book.';
 const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
 export function feedbackFor({ stage, mistake, slip }) {
   if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
@@ -265,7 +267,12 @@ export function project(record, course, context) {
     view.response = { use: transfer ? 'paper@1' : item.response.use, with: options ? { options } : {} };
     view.text = c.text;
     // Right, but not as printed: show the printed wording to write in the book.
-    if (transfer && (c.slip || c.corrected) && c.text) view.correction = c.text;
+    // His own answer to an open question has no printed wording: he writes what
+    // he typed, and a slip only asks him to check the spelling first.
+    if (transfer && c.open) {
+      view.correction = null;
+      if (c.slip && c.text) view.feedback = OPEN_SLIP;
+    } else if (transfer && (c.slip || c.corrected) && c.text) view.correction = c.text;
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
         .flat()

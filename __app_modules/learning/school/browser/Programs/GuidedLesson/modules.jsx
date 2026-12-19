@@ -154,9 +154,16 @@ export function Paper(props) {
       {view.correction && topic.Correction ? (
         <topic.Correction view={view} />
       ) : view.text ? (
-        <p lang={topic.lang} className="gl-answer">
-          {view.text}
-        </p>
+        <>
+          <p lang={topic.lang} className="gl-answer">
+            {view.text}
+          </p>
+          {view.feedback && (
+            <p role="status" className="gl-feedback">
+              {view.feedback}
+            </p>
+          )}
+        </>
       ) : (
         <topic.Prompt {...props} />
       )}

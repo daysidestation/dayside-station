@@ -501,3 +501,26 @@ it('marks an answer the judge could not check as unsure and neutral', () => {
   expect(v.evidence.at(-1)).toMatchObject({ mistake: 'unsure', neutral: true, by: 'fallback' });
   expect(['near', 'form']).toContain(v.evidence.at(-1).ruled);
 });
+
+it('writes his own wording in the book for an open question the judge accepts', () => {
+  const open = target('a', 1, { open: true, answer: '왼쪽이 더 큰 것 같아요', accept: ['오른쪽이 더 큰 것 같아요'] });
+  const s = none(start([open]));
+  const typed = '노란 동그라미가 더 커 보이는 것 같아요';
+  const v = reduce(learn(s), {
+    type: 'answer',
+    value: `  ${typed} `,
+    judgment: { correct: true, by: 'model', confidence: 0.9 },
+  });
+  expect(v.current).toMatchObject({ stage: 'transfer', text: typed, open: true });
+  expect(v.current.corrected).toBeUndefined();
+  // A slip keeps his wording (there is nothing printed to copy) and flags it.
+  const slipped = reduce(learn(s), {
+    type: 'answer',
+    value: '노란 동그라미가 더 커 보이는 거 가타요',
+    judgment: { correct: true, slip: 'spelling', by: 'model', confidence: 0.9 },
+  });
+  expect(slipped.current).toMatchObject({ text: '노란 동그라미가 더 커 보이는 거 가타요', slip: 'spelling', open: true });
+  expect(slipped.current.corrected).toBeUndefined();
+  // An example typed as printed is written as printed.
+  expect(answer(s, '오른쪽이 더 큰 것 같아요').current).toMatchObject({ text: '오른쪽이 더 큰 것 같아요' });
+});

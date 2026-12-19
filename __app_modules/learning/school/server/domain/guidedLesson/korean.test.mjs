@@ -46,3 +46,25 @@ it('decides only the certain cases and leaves everything else provisional for th
     expect(['near', 'form']).toContain(grade(item, typed).mistake);
   }
 });
+
+it('leaves an open question to the judge: any Korean guess is provisional, never certainly wrong', () => {
+  const open = {
+    open: true,
+    answer: '왼쪽이 더 큰 것 같아요',
+    accept: ['오른쪽이 더 큰 것 같아요'],
+    prompt: ['가: 어느 동그라미가 더 커 보여요? 나:', { field: 'phrase' }],
+  };
+  // The examples still count outright.
+  expect(grade(open, '왼쪽이 더 큰 것 같아요')).toEqual({ correct: true });
+  expect(grade(open, '오른쪽이 더 큰 것 같아요')).toEqual({ correct: true });
+  // His own wording, however far from the examples, is for the judge.
+  for (const typed of ['노란 동그라미가 더 커 보이는 것 같아요', '몰라요', '큰거같아요'])
+    expect(grade(open, typed)).toMatchObject({ correct: false, provisional: true });
+  // Not Korean at all is certain: write it in Korean.
+  expect(grade(open, 'the left one')).toEqual({ correct: false, mistake: 'personal' });
+  expect(grade(open, '  ')).toEqual({ correct: false, mistake: 'empty' });
+  // The same item, not open, keeps its letter-distance verdicts.
+  const closed = { ...open, open: undefined };
+  expect(grade(closed, 'the left one')).toMatchObject({ correct: false, provisional: true });
+  expect(['near', 'form']).toContain(grade(closed, '노란 동그라미가 더 커 보이는 것 같아요').mistake);
+});

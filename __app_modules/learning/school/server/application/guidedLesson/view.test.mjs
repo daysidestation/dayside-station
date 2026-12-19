@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
-import { feedbackFor, project } from './view.mjs';
+import { feedbackFor, project, OPEN_SLIP } from './view.mjs';
 
 const day = '2026-12-17';
 const step = {
@@ -286,4 +286,22 @@ it('falls back to a general message for a mistake it has no words for', () => {
   expect(feedbackFor({ stage: 'target', mistake: 'mystery' })).toBe(
     'Take another look at the sentence, then try again, or tap Hint.',
   );
+});
+
+it('asks him to check the spelling of his own open answer, with no printed correction', () => {
+  const open = { ...target, open: true };
+  const course = { lessons, steps: [step], journey: [open] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  const typed = '문제가 풀렷어요';
+  const slipped = reduce(s, {
+    type: 'answer',
+    value: typed,
+    judgment: { correct: true, slip: 'batchim', by: 'model', confidence: 0.9 },
+  });
+  const v = view(course, slipped).view;
+  expect(v).toMatchObject({ stage: 'transfer', text: typed, correction: null, feedback: OPEN_SLIP });
+  const clean = view(course, reduce(s, { type: 'answer', value: '문제가 풀렸어요', judgment: { correct: true, by: 'model', confidence: 0.9 } })).view;
+  expect(clean).toMatchObject({ text: '문제가 풀렸어요', correction: null });
+  expect(clean.feedback).toBeUndefined();
 });

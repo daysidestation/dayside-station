@@ -108,3 +108,18 @@ it('accepts a guided-reader passage on a target and rejects a malformed one', ()
   data.lessons[0].journey[0].context = [{ ...line, vocab: [{ ko: '편지' }] }];
   expect(() => loadCourse(data)).toThrow();
 });
+it('lets a written blank be an open question, judged by meaning with its answers as examples', () => {
+  const data = fixture();
+  data.lessons[0].journey[0].open = true;
+  expect(loadCourse(data).journey[0].open).toBe(true);
+  for (const bad of ['yes', 1]) {
+    const broken = fixture();
+    broken.lessons[0].journey[0].open = bad;
+    expect(() => loadCourse(broken)).toThrow(/open/);
+  }
+  // An open question needs an example answer for the judge.
+  const noExample = fixture();
+  noExample.lessons[0].journey[0].open = true;
+  delete noExample.lessons[0].journey[0].answer;
+  expect(() => loadCourse(noExample)).toThrow();
+});

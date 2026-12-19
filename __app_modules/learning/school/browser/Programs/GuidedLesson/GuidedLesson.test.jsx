@@ -396,6 +396,27 @@ it('shows the printed spelling when he was right with a slip', () => {
   expect(screen.getByText('풀렸어요')).toBeInTheDocument();
 });
 
+it('shows his own open answer as typed, with a note to check the spelling', () => {
+  render(
+    <GuidedLesson
+      sitting={{
+        ...sitting,
+        stage: 'transfer',
+        text: '노란 동그라미가 더 커 보이는 거 같아요',
+        correction: null,
+        feedback: 'Good guess! Check the spelling before you write it in your book.',
+        response: { use: 'paper@1' },
+        paper: 'write',
+        allowed: ['confirm', 'defer'],
+      }}
+      dispatch={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('노란 동그라미가 더 커 보이는 거 같아요')).toBeInTheDocument();
+  expect(screen.getByText(/Check the spelling/)).toHaveAttribute('role', 'status');
+  expect(screen.queryByText(/Right! In your book write:/)).toBeNull();
+});
+
 it('says why an answer missed, above the input, as a status', () => {
   render(
     <GuidedLesson

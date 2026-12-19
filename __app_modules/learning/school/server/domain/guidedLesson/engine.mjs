@@ -572,14 +572,24 @@ function answer(s, { value, judgment }) {
   const held = [base.answer, ...[...(base.accept ?? [])].sort((x, y) => y.length - x.length)].find(
     (v) => typeof v === 'string' && typed.includes(korean.compact(norm(v))),
   );
+  // An open question (his own guess) has no printed wording to copy: the book
+  // gets what he typed, or the example he typed exactly.
+  const open = !guided && Boolean(base.open);
   const asTyped = result.meaningCheck || judgment === 'pass';
-  const text = guided ? base.answer : asTyped ? value.trim() : (variant ?? held ?? base.answer);
+  const text = guided
+    ? base.answer
+    : asTyped
+      ? value.trim()
+      : open
+        ? (variant ?? value.trim())
+        : (variant ?? held ?? base.answer);
   // A slip (spacing, spelling, 받침) is kept for the record; whenever what he
-  // typed is not the printed wording, the screen shows what to write.
+  // typed is not the printed wording, the screen shows what to write. On an
+  // open question the slip only asks him to check his spelling.
   const slip = !guided && result.slip;
   // The whole printed sentence typed out needs no correction.
   const corrected =
-    !guided && !asTyped && !result.sentence && typeof text === 'string' && norm(value) !== norm(text);
+    !guided && !open && !asTyped && !result.sentence && typeof text === 'string' && norm(value) !== norm(text);
   s.current = {
     stage: result.meaningCheck ? 'meaning' : 'transfer',
     skill: c.skill,
@@ -588,6 +598,7 @@ function answer(s, { value, judgment }) {
     text,
     ...(slip ? { slip } : {}),
     ...(corrected ? { corrected: true } : {}),
+    ...(open ? { open: true } : {}),
   };
 }
 

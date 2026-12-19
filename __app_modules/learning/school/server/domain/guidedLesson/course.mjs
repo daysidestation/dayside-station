@@ -268,6 +268,10 @@ export function loadCourse({ course, lessons }, registry = {}) {
           'context ' + t.id,
         );
       if (t.accept !== undefined) ensure(list(t.accept) && t.accept.every(string), 'variants');
+      // An open question: his own answer, judged by meaning; answer and accept
+      // are examples, so a written blank with at least one is required.
+      if (t.open !== undefined)
+        ensure(bool(t.open) && (!t.open || (action === 'write' && string(t.answer))), 'open ' + t.id);
       validateRelease(t);
     }
     return { ...lesson, opensOn };
