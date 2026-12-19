@@ -476,8 +476,20 @@ function answer(s, { value, judgment }) {
   const adapter = l?.adapter?.use ?? korean.use;
   if (adapter !== korean.use) throw Error('Unsupported topic');
   const result = korean.grade(item, value, options);
+  // The typed-decision judge (application/guidedLesson/answerJudge) returns an
+  // object. Its model verdict overrules the rules' provisional one; when it was
+  // unsure or failed, the rules stand and the attempt is neutral.
+  const verdict = judgment && typeof judgment === 'object' ? judgment : null;
+  if (verdict?.by === 'model') {
+    result.correct = Boolean(verdict.correct);
+    for (const key of ['mistake', 'slip', 'provisional', 'conceptual']) delete result[key];
+    if (verdict.correct && verdict.slip) result.slip = verdict.slip;
+    if (!verdict.correct) result.mistake = verdict.mistake ?? 'form';
+  }
+  if (verdict) Object.assign(result, { by: verdict.by, confidence: verdict.confidence ?? null });
   if (result.mistake === 'spacing' || result.mistake === 'near')
     result.neutral = s.policy.nearMiss !== 'miss';
+  if (verdict?.neutral && !result.correct) result.neutral = true;
   if (judgment === 'uncertain' && !result.correct) result.neutral = true;
   if (judgment === 'pass' && result.mistake === 'form' && item.criteria) {
     result.correct = true;
@@ -525,6 +537,14 @@ function answer(s, { value, judgment }) {
   );
   const facts = guided ? ['taught', 'guidedSuccess'] : ['correct'];
   if (!released(base.release, facts)) throw Error('Release unavailable');
+  // Right with a slip (spacing, spelling, 받침): the book gets the printed
+  // spelling, and the slip is kept so the screen can show the correction.
+  const slip = !guided && result.slip;
+  // A model-accepted answer that holds the printed one (a whole sentence) is
+  // written as the printed answer; another valid wording is written as typed.
+  const holdsAnswer =
+    typeof base.answer === 'string' &&
+    korean.compact(korean.normalize(value, options)).includes(korean.compact(korean.normalize(base.answer, options)));
   s.current = {
     stage: result.meaningCheck ? 'meaning' : 'transfer',
     skill: c.skill,
@@ -534,7 +554,10 @@ function answer(s, { value, judgment }) {
       ? base.answer
       : result.meaningCheck || judgment === 'pass'
         ? value.trim()
-        : (variant ?? base.answer),
+        : slip
+          ? base.answer
+          : (variant ?? (verdict?.by === 'model' && !holdsAnswer ? value.trim() : base.answer)),
+    ...(slip ? { slip } : {}),
   };
 }
 

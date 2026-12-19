@@ -375,3 +375,22 @@ it('shows the answer to write in the book once the hints run out', () => {
   expect(screen.getByText('풀렸어요')).toBeInTheDocument();
   expect(screen.getByText(/write it in your book/)).toBeInTheDocument();
 });
+
+it('shows the printed spelling when he was right with a slip', () => {
+  render(
+    <GuidedLesson
+      sitting={{
+        ...sitting,
+        stage: 'transfer',
+        text: '풀렸어요',
+        correction: '풀렸어요',
+        response: { use: 'paper@1' },
+        paper: 'write',
+        allowed: ['confirm', 'defer'],
+      }}
+      dispatch={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/Right! In your book write:/)).toBeInTheDocument();
+  expect(screen.getByText('풀렸어요')).toBeInTheDocument();
+});

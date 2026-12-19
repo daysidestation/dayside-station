@@ -185,3 +185,35 @@ it('counts hints per stage, so hints spent before teaching never reveal a later 
   expect(s.current.hints).toBe(3);
   expect(view(course, s).view.reveal).toBeUndefined();
 });
+
+const guidedAfterHints = (journey) => {
+  const withCheck = { ...step, checkpoint: { prompt: 'Which?', answer: 'worry', decoys: ['busy'] } };
+  const course = { lessons, steps: [withCheck], journey };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(reduce(s, { type: 'teach' }), { type: 'answer', value: 'worry' });
+  for (let i = 0; i < 3; i++) s = reduce(s, { type: 'hint' });
+  return view(course, s).view;
+};
+it('reveals the guided example answer only when no open target uses it', () => {
+  const t = { ...target, analogue: { prompt: 'Other', answer: '괜찮아요' } };
+  const v = guidedAfterHints([t]);
+  expect(v.stage).toBe('guided');
+  expect(v.reveal).toBe('괜찮아요');
+  const other = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, answer: '괜찮아요' };
+  expect(guidedAfterHints([t, other]).reveal).toBeUndefined();
+});
+
+it('shows the printed spelling as a correction when he was right with a slip', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(s, {
+    type: 'answer',
+    value: '풀렷어요',
+    judgment: { correct: true, slip: 'batchim', by: 'model', confidence: 0.9 },
+  });
+  const v = view(course, s).view;
+  expect(v.stage).toBe('transfer');
+  expect(v.correction).toBe('풀렸어요');
+});

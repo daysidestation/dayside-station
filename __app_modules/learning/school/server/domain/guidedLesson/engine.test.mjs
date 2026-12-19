@@ -168,9 +168,10 @@ it('keeps spacing evidence separate and counts only after a recount', () => {
   let s = answer(none(start([count])), '2');
   expect(s.current.mistake).toBe('recount');
   expect(answer(s, '3').current.stage).toBe('transfer');
+  // Only the spacing off is right with a slip: it moves on and the book gets the printed spacing.
   const spacing = answer(none(start([target('a', 1, { answer: '가 나' })])), '가나');
-  expect(spacing.current.stage).toBe('target');
-  expect(spacing.evidence.at(-1).conceptual).toBe(true);
+  expect(spacing.current).toMatchObject({ stage: 'transfer', text: '가 나', slip: 'spacing' });
+  expect(spacing.evidence.at(-1)).toMatchObject({ correct: true, slip: 'spacing' });
 });
 it('keeps a checked group from releasing prerequisite work if deferred', () => {
   const s = act(start(), 'inventory', ['a', 'b']);
@@ -420,4 +421,36 @@ it('asks once per page which questions are already written, when the course says
 it('keeps exactly what was typed with each answer, so a verdict can be checked later', () => {
   const s = answer(none(start()), '  이 지우개를 써도 돼요? ');
   expect(s.evidence.at(-1).value).toBe('이 지우개를 써도 돼요?');
+});
+
+it('lets a model verdict overrule the rules, keeping the slip, its source and confidence', () => {
+  const s = none(start([target('a', 1, { answer: '앉아도 돼요' })]));
+  const slipped = reduce(learn(s), {
+    type: 'answer',
+    value: '안자도 돼요',
+    judgment: { correct: true, slip: 'batchim', by: 'model', confidence: 0.9 },
+  });
+  expect(slipped.current).toMatchObject({ stage: 'transfer', text: '앉아도 돼요', slip: 'batchim' });
+  expect(slipped.evidence.at(-1)).toMatchObject({ correct: true, slip: 'batchim', by: 'model', confidence: 0.9 });
+  const sentence = reduce(learn(s), {
+    type: 'answer',
+    value: '여기 앉아도 돼요?',
+    judgment: { correct: true, by: 'model', confidence: 0.8 },
+  });
+  expect(sentence.current.text).toBe('앉아도 돼요');
+  const unsure = reduce(learn(s), {
+    type: 'answer',
+    value: '앉았어요',
+    judgment: { correct: false, mistake: 'form', by: 'rules', neutral: true, confidence: 0.3 },
+  });
+  expect(unsure.evidence.at(-1)).toMatchObject({ correct: false, neutral: true, by: 'rules' });
+  expect(unsure.targets.a.misses ?? 0).toBe(0);
+});
+
+it('treats an old record without a per-stage hint count as zero', () => {
+  let s = none(start());
+  s = learn(s);
+  delete s.current.stageHints;
+  s = reduce(s, { type: 'hint' });
+  expect(s.current.stageHints).toBe(1);
 });

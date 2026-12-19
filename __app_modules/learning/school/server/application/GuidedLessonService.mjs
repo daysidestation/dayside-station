@@ -3,6 +3,7 @@ import { sha256Text } from '#system/utils/sha256.mjs';
 import { planDay, reduce } from '../domain/guidedLesson/engine.mjs';
 import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/interaction.mjs';
 import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
+import { judgeAnswer } from './guidedLesson/answerJudge.mjs';
 import { project } from './guidedLesson/view.mjs';
 
 function requireValid(ok, status = 409) {
@@ -216,14 +217,35 @@ export class GuidedLessonService {
       }
     } else {
       grant = await authorizeAction(context, { type, value });
-      if (grant.allowed && type === 'answer' && item.criteria && context.isCurrent()) {
-        const test = reduce({ ...prior, course }, { type, value });
-        if (test.evidence.at(-1)?.mistake === 'form')
-          judgment = await judge(context, {
-            value,
-            criteria: item.criteria,
-            situation: tutor.situation,
-          });
+      if (grant.allowed && type === 'answer' && context.isCurrent()) {
+        const rules = reduce({ ...prior, course }, { type, value }).evidence.at(-1);
+        // An open question keeps its own rubric; a typed answer the rules could
+        // not settle goes to the typed-decision judge with the lesson's context.
+        if (item.criteria) {
+          if (rules?.mistake === 'form')
+            judgment = await judge(context, {
+              value,
+              criteria: item.criteria,
+              situation: tutor.situation,
+            });
+        } else if (!context.structured && rules?.provisional) {
+          const c = prior.current;
+          judgment = await judgeAnswer(
+            context,
+            {
+              item,
+              value,
+              rules,
+              step: course.steps.find((x) => x.id === c.skill),
+              target: course.journey.find((x) => x.id === c.targetId),
+            },
+            {
+              logger: this.logger,
+              now: this.now,
+              meta: { learnerId: scope.learnerId, courseId: scope.courseId, targetId: c.targetId ?? null, stage: c.stage },
+            },
+          );
+        }
       }
     }
     // Providers never hold the learner transaction. Recheck grant, enrollment,
@@ -248,6 +270,7 @@ export class GuidedLessonService {
       return { ...this.view(record, course), ...(grant.structured ? { structured: true } : {}) };
     }
     if (type === 'play') {
+      this.logAction(scope, { type, action: type, value: undefined, prior, candidate: prior, refused: false });
       return {
         ...view,
         ...(clip?.audio
@@ -293,13 +316,21 @@ export class GuidedLessonService {
       },
       latest.status.version,
     );
-    this.logAction(scope, { type, action, value, prior, candidate, refused });
+    // A refused commit saved nothing, so the log reports the state as it stands.
+    this.logAction(scope, { type, action, value, prior, candidate: refused ? prior : candidate, refused });
     return { ...this.view(saved, course), ...extra };
   }
   // Every step he takes is legible in the log store: what he did, what he
   // typed or asked, and how it was judged. Only a verdict this action made is
   // reported, never the previous answer's.
-  logAction(scope, { type, action, value, prior, candidate, refused }) {
+  logAction(scope, entry) {
+    try {
+      this.#logAction(scope, entry);
+    } catch {
+      /* A logger fault never fails a committed action. */
+    }
+  }
+  #logAction(scope, { type, action, value, prior, candidate, refused }) {
     const pushed = (candidate.evidence?.length ?? 0) > (prior.evidence?.length ?? 0);
     const fresh = pushed ? candidate.evidence.at(-1) : null;
     // The item the action was taken on, and its hint count once the action applied.
@@ -323,6 +354,9 @@ export class GuidedLessonService {
       correct: judged ? fresh.correct : null,
       mistake: judged ? (fresh.mistake ?? null) : null,
       hints: after.hints ?? 0,
+      slip: judged ? (fresh.slip ?? null) : null,
+      by: judged ? (fresh.by ?? 'rules') : null,
+      confidence: judged ? (fresh.confidence ?? null) : null,
     });
   }
 }

@@ -55,8 +55,18 @@ function Feedback({ view }) {
     </>
   );
 }
+// Right with a slip (spacing, spelling, 받침): it counted, and the book gets
+// the printed spelling.
+function Correction({ view }) {
+  return (
+    <p className="gl-answer gl-correction">
+      Right! In your book write: <b lang="ko">{view.correction}</b>
+    </p>
+  );
+}
 export const korean = {
   Prompt,
+  Correction,
   title: (view) => (view.paper === 'count' && view.stage === 'target' ? 'Count the word' : undefined),
   Feedback,
   defaultResponse: 'typed@1',

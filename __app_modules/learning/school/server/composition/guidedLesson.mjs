@@ -31,7 +31,7 @@ export function createGuidedLessonRuntime(deps, now = Date.now) {
     ai: deps.scopedGateway?.(deps.sharedAiGateway, scope),
     decision: deps.scopedGateway?.(deps.decisionGateway, scope),
     getSpokenClip,
-    logger: deps.logger,
+    logger: deps.logger ?? deps.schoolLifecycleLogger,
     freeMs: config?.freeMs,
     progressionMs: config?.progressionMs,
   });

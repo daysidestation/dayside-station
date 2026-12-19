@@ -391,3 +391,73 @@ it('logs an action held back by a restriction as refused', async (t) => {
   await action(v, 'answer', 'one more');
   expect(logger.info.mock.calls.at(-1)[1]).toMatchObject({ action: 'answer', outcome: 'refused', typed: 'one more' });
 });
+
+// A fake decision model: the misuse screen always passes, and the answer
+// judge gets `level` / `slip`. `judged` records only the answer-judge calls.
+function fakeDecision(level, slip) {
+  const judged = vi.fn();
+  return {
+    judged,
+    isConfigured: () => true,
+    async evaluate(facts, questions) {
+      if (questions.misuse) return { answers: { misuse: { type: 'yesNo', probability: 0 } } };
+      judged(facts, questions);
+      return {
+        model: 'fake',
+        answers: {
+          correct: { type: 'score', score: level, confidence: 0.9 },
+          slip: { type: 'choice', choice: slip, confidence: 0.9 },
+        },
+      };
+    },
+  };
+}
+
+it('counts a spacing-only difference as right with a correction, without asking the model', async (t) => {
+  let clock = 1000;
+  const logger = { info: vi.fn(), warn: vi.fn() };
+  const decision = fakeDecision(0, 'different');
+  const { post, action } = setup(t, { logger, decision, now: () => (clock += 30000) });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const spaced = await action(v, 'answer', '잊어버릴까봐');
+  expect(decision.judged).not.toHaveBeenCalled();
+  expect(spaced).toMatchObject({ stage: 'transfer', text: '잊어버릴까 봐', correction: '잊어버릴까 봐' });
+  expect(logger.info.mock.calls.at(-1)[1]).toMatchObject({ correct: true, slip: 'spacing', by: 'rules' });
+});
+
+it('lets the model accept a spelling slip, and logs its verdict on the action', async (t) => {
+  let clock = 1000;
+  const logger = { info: vi.fn(), warn: vi.fn() };
+  const decision = fakeDecision(2, 'spelling');
+  const { post, action } = setup(t, { logger, decision, now: () => (clock += 30000) });
+  const v = await action(await post('open', {}), 'inventory', []);
+  const done = await action(v, 'answer', '잊어버릴가 봐');
+  expect(decision.judged).toHaveBeenCalledOnce();
+  expect(decision.judged.mock.calls[0][0]).toMatchObject({
+    sentence: '당연하지. ___ 수첩에도 적어 놨어.',
+    answer: '잊어버릴까 봐',
+    attempt: '잊어버릴가 봐',
+  });
+  expect(done).toMatchObject({ stage: 'transfer', text: '잊어버릴까 봐', correction: '잊어버릴까 봐' });
+  expect(logger.info.mock.calls.map(([e]) => e)).toContain('school.guided-lesson.judge');
+  expect(logger.info.mock.calls.at(-1)).toEqual([
+    'school.guided-lesson.action',
+    expect.objectContaining({ correct: true, slip: 'spelling', by: 'model', confidence: 0.9 }),
+  ]);
+});
+
+it('never asks the model about an exact answer', async (t) => {
+  let clock = 1000;
+  const decision = fakeDecision(0, 'different');
+  const { post, action, secret } = setup(t, { decision, now: () => (clock += 30000) });
+  const v = await action(await post('open', {}), 'inventory', []);
+  expect((await action(v, 'answer', secret)).stage).toBe('transfer');
+  expect(decision.judged).not.toHaveBeenCalled();
+});
+
+it('never lets a throwing logger fail a committed action', async (t) => {
+  const logger = { info: () => { throw Error('log down'); } };
+  const { post, action } = setup(t, { logger });
+  const v = await action(await post('open', {}), 'inventory', []);
+  expect((await action(v, 'hint')).allowed).toBeDefined();
+});

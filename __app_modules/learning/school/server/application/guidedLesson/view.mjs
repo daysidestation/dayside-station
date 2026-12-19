@@ -48,6 +48,15 @@ function marks(targets) {
   });
 }
 
+// The guided analogue's own answer is the teaching example, but it must not
+// match any open target's answer or another target's analogue.
+function analogueSafe(state, base, answer) {
+  const reserved = state.course.journey
+    .filter((t) => !['written', 'oral'].includes(state.targets[t.id]?.status))
+    .flatMap((t) => [t.answer, ...(t.accept ?? []), t.id === base?.id ? null : t.analogue?.answer])
+    .filter(Boolean);
+  return answerFilter(reserved)(answer);
+}
 export function project(record, course, context) {
   const {
     status: { sittingId, revision, target, closed, progress },
@@ -236,6 +245,8 @@ export function project(record, course, context) {
     view.paper = base?.transfer.with.action;
     view.response = { use: transfer ? 'paper@1' : item.response.use, with: options ? { options } : {} };
     view.text = c.text;
+    // Right with a slip: show the printed spelling to write in the book.
+    if (transfer && c.slip && c.text) view.correction = c.text;
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
         .flat()
@@ -275,7 +286,13 @@ export function project(record, course, context) {
         if (example) view.example = { ko: example.ko, gloss: example.gloss };
       }
       // Hints never dead-end: the third in one stage gives the answer itself, to write in the book.
-      if (['guided', 'target'].includes(c.stage) && c.stageHints >= 3 && typeof item.answer === 'string')
+      // In guided the item is the teaching analogue, which must not give away
+      // an open target's answer; the target's own answer is his to see.
+      if (
+        (c.stage === 'target' || (c.stage === 'guided' && analogueSafe(state, base, item.answer))) &&
+        c.stageHints >= 3 &&
+        typeof item.answer === 'string'
+      )
         view.reveal = item.answer;
       facts = [
         question,

@@ -151,7 +151,9 @@ export function Paper(props) {
   const { view, topic, can, send } = props;
   return (
     <>
-      {view.text ? (
+      {view.correction && topic.Correction ? (
+        <topic.Correction view={view} />
+      ) : view.text ? (
         <p lang={topic.lang} className="gl-answer">
           {view.text}
         </p>
