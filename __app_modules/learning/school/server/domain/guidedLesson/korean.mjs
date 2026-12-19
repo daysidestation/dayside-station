@@ -33,10 +33,13 @@ export function grade(item, value, options = {}) {
     return /[가-힣]/u.test(value.normalize('NFC'))
       ? { correct: true, meaningCheck: true }
       : wrong('personal');
+  // A count is a number: anything else is not a try at counting yet.
   if (action === 'count')
-    return /^\d+$/.test(value.trim()) && value.trim() === item.answer
-      ? { correct: true }
-      : wrong('recount');
+    return !/^\d+$/.test(value.trim())
+      ? wrong('effort')
+      : value.trim() === item.answer
+        ? { correct: true }
+        : wrong('recount');
   const actual = normalize(value, options);
   const answers = [item.answer, ...(item.accept ?? [])].map((a) => normalize(a, options));
   if (!actual) return wrong('empty');
@@ -77,7 +80,7 @@ export function narrate({ gloss, ko }) {
 /**
  * The Korean topic adapter: grading rules plus the language profile the
  * generic engine, judge and view read (see guided-lesson.md, "Topic
- * adapters"). Everything Korean lives here.
+ * adapters"). Code only; its words are in guided-topics/korean.yml.
  */
 export const korean = Object.freeze({
   use: 'korean@1',
@@ -101,20 +104,6 @@ export const korean = Object.freeze({
     })),
   /** The attempt spelled out letter by letter, so the judge can tell a 받침 slip from a different word. */
   spell: (text) => jamoBySyllable(text),
-  /** Slip kinds this language adds to the judge's list; each counts as right with a slip. */
-  slipKinds: Object.freeze({ batchim: 'A wrong or missing 받침 (final consonant) in the intended word' }),
-  /** Notes for the judge about the language, sent as data. */
-  notes:
-    'Korean syllables can end in a final consonant (받침); a wrong or missing 받침 is a spelling slip, not a ' +
-    'different word. Polite (-요), plain and casual endings are all valid unless the point says otherwise. ' +
-    'The answer buried inside a different word is wrong (나가요 for 가요). Words printed around the blank, ' +
-    'such as 안 or 못, belong to the sentence, not to the attempt.',
-  /** Learner-facing words this language adds to or changes in the course copy. */
-  copy: Object.freeze({
-    feedback: Object.freeze({
-      effort: 'Give it a try in Korean first.',
-      personal: 'Write it in Korean, even a few words.',
-    }),
-    nearSlip: Object.freeze({ batchim: 'Very close. Check the bottom letter (받침).' }),
-  }),
+  // Its words (notes for the judge, slip kinds, learner copy) are config:
+  // seeds/guided-topics/korean.yml, or the content tree's guided-topics/korean.yml.
 });

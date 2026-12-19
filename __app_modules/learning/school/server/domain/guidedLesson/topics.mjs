@@ -26,3 +26,13 @@ export function registerTopic(topic) {
   topics.set(topic.use, topic);
   return topic;
 }
+
+/**
+ * A topic adapter with its words from config (guided-topics/<name>.yml, read
+ * with the course as `course.topicText`): notes for the judge, slip kinds
+ * and learner copy. The code adapter has none of its own.
+ */
+export function topicIn(course, use) {
+  const topic = topicFor(use);
+  return { ...topic, ...course?.topicText?.[topic.use] };
+}

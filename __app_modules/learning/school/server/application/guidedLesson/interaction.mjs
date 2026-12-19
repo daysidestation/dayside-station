@@ -1,3 +1,5 @@
+import { askProfile } from './profileQuestions.mjs';
+
 const clock = context => (context.now ?? Date.now)();
 
 export function restrictions(context) {
@@ -12,19 +14,6 @@ export function restrictions(context) {
 export function current(context) {
   const generation = context.safety?.generation;
   return () => generation === context.safety?.generation && (context.isCurrent?.() ?? true);
-}
-
-export async function decide(context, state, questions) {
-  try {
-    const result = await context.decision?.evaluate(state, questions, { timeout: 3000 });
-    if (!result?.answers) return [];
-    return Object.keys(questions).map(key => {
-      const p = result?.answers?.[key]?.probability;
-      return Number.isFinite(p) && p >= 0 && p <= 1 ? p : 0.5;
-    });
-  } catch {
-    return [];
-  }
 }
 
 function restrict(context, type, reason) {
@@ -52,17 +41,17 @@ export async function authorizeAction(context, { type, value }) {
       || /\b(?:fuck|shit|asshole)\b|씨발|개새끼/u.test(line))
       return restrict(context, type, 'misuse');
 
-    let p;
-    if (context.decision) {
+    // The course's misuse profile: `miss` is confident misuse, `unsure` sends
+    // the learner to structured help, `right` lets the line through.
+    let outcome;
+    if (context.decision && context.judges?.misuse) {
       const valid = current(context);
-      [p] = await decide(context, { type, line }, {
-        misuse: { type: 'yesNo', instructions: 'Clearly abusive or intentional nonsense? Exclude typos, ordinary repeated syllables, guesses and learner mistakes.' },
-      });
+      outcome = (await askProfile(context.decision, context.judges.misuse, { action: type, line }))?.decided.outcome;
       if (!valid()) return { allowed: false };
-      if (p >= 0.98) return restrict(context, type, 'misuse');
-      if (p > 0.2) return { allowed: false, structured: true };
+      if (outcome === 'miss') return restrict(context, type, 'misuse');
+      if (outcome && outcome !== 'right') return { allowed: false, structured: true };
     }
-    if (p === undefined && /[bcdfghjklmnpqrstvwxyz]{7,}/u.test(line))
+    if (outcome === undefined && /[bcdfghjklmnpqrstvwxyz]{7,}/u.test(line))
       return { allowed: false, structured: true };
   }
   return { allowed: true };

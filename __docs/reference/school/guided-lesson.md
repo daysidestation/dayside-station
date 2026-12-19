@@ -11,7 +11,7 @@ Under the configured data directory, use `content/school/learning-catalog/` for 
 * Build the ordered `journey` from printed locations. Give each target a unique id, book, page, exercise, part, skill reference, prompt, response, release criteria and transfer. Keep printed text around the field. For Workbook 22 exercise 4 part 2 the field ends before 수첩에도. Use `typed@1` for the phrase and `paper@1` with action `write` for transfer. Put only missing words in the answer and accepted variants. Supply cues, a gloss and an explanation separately.
 * Help on a blank is one ladder per stage. The first hint or counted miss shows why (the item's `why` and the step's `rule`), the second a worked example from the step's `examples`, the third the answer, which counts as assisted. Questions to the tutor do not climb the ladder.
 * **A worksheet, not a quiz.** The goal is to finish the book, so a workbook blank (the target and Teach me this stages) is graded for effort first:
-  * **Not a real attempt** (empty, no Korean, one character repeated, a copy of the printed words or the instruction, or what the judge calls junk) earns nothing. The screen says "Give it a try in Korean first." Only these misses lead to the set-aside path: one more after the answer was shown, or four on the blank, moves it to the end of today's work with the place kept and a fresh ladder, and when it is the only work left it comes straight back.
+  * **Not a real attempt** (empty, no Korean, one character repeated, a copy of the printed words or the instruction, a count that is not a number, or what the judge calls junk) earns nothing. The screen says "Give it a try in Korean first." Only these misses lead to the set-aside path: one more after the answer was shown, or four on the blank, moves it to the end of today's work with the place kept and a fresh ladder, and when it is the only work left it comes straight back.
   * **Right, right with a slip, or the answer typed with the printed words after it** counts. When what he typed is not the printed wording the screen says "Right! In your book write: X".
   * **Close, partly right, or a real attempt the judge could not check** earns credit for trying at once: "Good try! In your book write: X", with the printed answer as X.
   * **Clearly wrong, but a real attempt:** the first time, no credit yet; the why rung shows with "Not quite. Here's a clue, try once more." The next real attempt on the blank earns credit for trying, whatever it is. No blank takes more than two real attempts.
@@ -37,7 +37,7 @@ Practice items and the strict spot check are graded strictly in either mode.
 
 ## Wording
 
-Every line the lesson chooses for the learner has an English default in `application/guidedLesson/copy.mjs`. The lesson's topic adapter may add or change lines for its language, and a course may change any of them with `copy:` in its YAML. Later wins: defaults, then the topic, then the course. A course's `copy:` may use only these sections and keys, each a non-empty string:
+Every line the lesson chooses for the learner, written on screen or read aloud, has an English default in `application/guidedLesson/copy.mjs`. The topic's words file (see below) may add or change lines for its language, and a course may change any of them with `copy:` in its YAML. Later wins: defaults, then the topic, then the course. A course's `copy:` may use only these sections and keys, each a non-empty string:
 
 | Section | Keys |
 |---|---|
@@ -47,6 +47,12 @@ Every line the lesson chooses for the learner has an English default in `applica
 | `notices` | `later`, `again`, `star`, `proveMiss` |
 | `offer` | `question` |
 | `time` | `up`, `left` (`{minutes}` is replaced with the minutes left) |
+| `asks` | `write`, `personal`, `oral`, `draw`, `mark`, `match`, `count`: what a blank asks for, by the book's action |
+| `writes` | `oral`, `draw`, `mark`, `match`, `other`: what to do in the book after a confirmed answer |
+| `audio` | `explanation`, `english`, `inLanguage`, `next`, `question`, `where`, `lineInLanguage`, `lineInEnglish`, `answer`, `original`: the names of the audio clips (`{language}` is the topic's language) |
+| `spoken` | `next` (`{place}`), `inventory` (`{book}`, `{page}`), `offer`: lines read aloud that are not on the page |
+| `labels` | `lesson` (`{number}`), `exercise` (`{exercise}`), `question` (`{part}`), `place` (`{book}`, `{page}`, `{exercise}`), `placePart` (`{part}`), `inventory` (`{book}`, `{page}`), `hidden` (a printed part that would give an answer away) |
+| `help` | `clue` (the last-resort explanation), `readAloud` (the tip always on offer), `situation` (what the tutor is told when the screen has no meaning line) |
 
 ```yaml
 copy:
@@ -69,8 +75,21 @@ A lesson's `adapter.use` picks its topic adapter from the registry in `domain/gu
 | `speaks(text)`, `runs(text)` | for a language | Whether text is in the language, and mixed text split into runs, each with its voice. |
 | `isRealAttempt(text, item)` | for a language | The effort gate (for Korean: Hangul present, not one character repeated, not a copy of the printed words or the instruction). |
 | `spell(text)` | optional | The text letter by letter for the judge (for Korean: jamo). |
-| `slipKinds`, `notes` | optional | Slip kinds the language adds for the judge (for Korean: `batchim`), and notes about the language, sent as data. |
-| `copy` | optional | Lines the topic adds to or changes in the wording above (for Korean: "Give it a try in Korean first.", the 받침 line). |
+
+The adapter is code only. A topic's words are config, in `guided-topics/<name>.yml` (`<name>` is `adapter.use` before the @), read with the course from the content tree's `learning-catalog/guided-topics/`, else the module's `seeds/guided-topics/`:
+
+```yaml
+schema: school.guided-topic/v1
+use: korean@1
+notes: Korean syllables can end in a final consonant (받침); ...   # sent to the judge as `languageNotes`
+slipKinds:                                                         # slip kinds the judge may name
+  batchim: A wrong or missing 받침 (final consonant) in the intended word
+copy:                                                              # lines added to the wording above
+  feedback:
+    effort: Give it a try in Korean first.
+```
+
+A topic with no words file has none. Unknown fields, a `use` that does not match, or copy keys outside the table fail the course.
 
 ## What the learner sees
 

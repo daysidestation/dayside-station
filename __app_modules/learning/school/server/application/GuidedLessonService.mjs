@@ -1,7 +1,8 @@
 import { uuid as randomUUID } from '#system/utils/id.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
 import { planDay, reduce, rulesVerdict, topicOf } from '../domain/guidedLesson/engine.mjs';
-import { judgeProfileIdFor } from '../domain/guidedLesson/judgeProfile.mjs';
+import { judgeProfileIdFor, judgeProfileIdOf } from '../domain/guidedLesson/judgeProfile.mjs';
+import { topicIn } from '../domain/guidedLesson/topics.mjs';
 import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/interaction.mjs';
 import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
 import { judgeAnswer } from './guidedLesson/answerJudge.mjs';
@@ -177,6 +178,10 @@ export class GuidedLessonService {
         sittingId === status.sittingId,
     );
     const context = this.context(record);
+    // The course's judge profiles for the tutor's questions (config).
+    context.judges = Object.fromEntries(
+      ['rubric', 'explain', 'misuse'].map((kind) => [kind, course.judgeProfiles?.[judgeProfileIdOf(course, kind)]]),
+    );
     const initial = project(record, course, context);
     if (status.receipt?.id === id) {
       requireValid(status.receipt.signature === signature);
@@ -271,7 +276,7 @@ export class GuidedLessonService {
           const profile = course.judgeProfiles?.[judgeProfileIdFor(course, { item, step, target: own })];
           judgment = await judgeAnswer(
             context,
-            { item, value, rules, step, target, profile, topic: topicOf({ ...prior, course }, target ?? step) },
+            { item, value, rules, step, target: own, profile, topic: topicIn(course, topicOf({ ...prior, course }, target ?? step).use) },
             {
               logger: this.logger,
               meta: { learnerId: scope.learnerId, courseId: scope.courseId, targetId: c.targetId ?? null, stage: c.stage },

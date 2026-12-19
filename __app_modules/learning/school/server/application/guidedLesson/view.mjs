@@ -6,19 +6,10 @@ import {
   reservedAnswers,
 } from '../../domain/guidedLesson/engine.mjs';
 import { restrictions } from './interaction.mjs';
-import { copyFor, DEFAULT_COPY } from './copy.mjs';
+import { copyFor, DEFAULT_COPY, fill } from './copy.mjs';
 import { topicFor } from '../../domain/guidedLesson/topics.mjs';
 import { speakable } from './tutor.mjs';
 
-const asks = {
-  write: 'Fill in the blank.',
-  personal: 'Write your own answer in the blank.',
-  oral: 'Say it aloud.',
-  draw: 'Draw it in your book.',
-  mark: 'Mark your answer.',
-  match: 'Match them in your book.',
-  count: 'Count the words.',
-};
 const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
 /** What the next hint gives on each rung of the help ladder. */
 const NEXT_HELP = ['why', 'example', 'answer'];
@@ -34,14 +25,6 @@ export function feedbackFor({ stage, mistake, slip }, { open = false, copy = DEF
   if (mistake === 'near' && copy.nearSlip?.[slip]) return copy.nearSlip[slip];
   return lines[mistake] ?? lines.other;
 }
-const writes = {
-  oral: 'Now say it aloud.',
-  draw: 'Now draw it in your book.',
-  mark: 'Now mark it in your book.',
-  match: 'Now match it in your book.',
-};
-const place = ({ book, page, exercise, part }, withPart = true) =>
-  `${book} page ${page}, exercise ${exercise}` + (withPart && part != null ? `, question (${part})` : '');
 const choices = (text) =>
   new Set(
     text
@@ -84,6 +67,12 @@ export function project(record, course, context) {
   // The course's wording and its topic (language, voice, how text splits).
   const copy = copyFor(course);
   const topic = topicFor(course.lessons?.find((l) => l.adapter?.use)?.adapter?.use);
+  const { labels, audio: names } = copy;
+  const place = ({ book, page, exercise, part }, withPart = true) =>
+    fill(labels.place, { book, page, exercise }) + (withPart && part != null ? fill(labels.placePart, { part }) : '');
+  const exerciseLabel = (exercise, part) =>
+    fill(labels.exercise, { exercise }) + (part != null ? fill(labels.question, { part }) : '');
+  const inLanguage = (line) => fill(line, { language: topic.language });
   const limits = restrictions(context);
   const view = {
     sittingId,
@@ -116,7 +105,7 @@ export function project(record, course, context) {
     if (!entry) {
       const l = course.lessons.find((x) => x.id === t.lessonId);
       const number = /l0*(\d+)$/.exec(t.lessonId ?? '')?.[1];
-      const name = number ? 'Lesson ' + number : (l?.title ?? '');
+      const name = number ? fill(labels.lesson, { number }) : (l?.title ?? '');
       entry = { lessonId: t.lessonId, lesson: name, book, page, done: 0, total: 0 };
       pages.push(entry);
     }
@@ -165,9 +154,7 @@ export function project(record, course, context) {
         id: t.id,
         exercise: t.location.exercise,
         part: lettered[n],
-        label:
-          `Exercise ${t.location.exercise}` +
-          (lettered[n] != null ? ` · Question (${lettered[n]})` : ''),
+        label: exerciseLabel(t.location.exercise, lettered[n]),
         about: safe(t.ask) ?? safe(t.gloss),
         done: done(t),
       }));
@@ -236,17 +223,17 @@ export function project(record, course, context) {
     if (context.getSpokenClip) {
       const explain = view.teach.explain;
       const told = Boolean(explain);
-      if (told) sayMixed(explain, 'Hear the explanation', { narrate: true });
+      if (told) sayMixed(explain, names.explanation, { narrate: true });
       examples.forEach((x, i) => {
         if (speakable(x.gloss))
-          say('en', x.gloss, 'Hear it in English', {
+          say('en', x.gloss, names.english, {
             example: i,
             narrate: !told && !i,
           });
-        if (speakable(x.ko)) say(topic.lang, x.ko, 'Hear it in ' + topic.language, { example: i, narrate: !i });
+        if (speakable(x.ko)) say(topic.lang, x.ko, inLanguage(names.inLanguage), { example: i, narrate: !i });
       });
       if (next)
-        say('en', 'Then open your ' + place(next.location, false) + '.', 'Hear where to go next', {
+        say('en', fill(copy.spoken.next, { place: place(next.location, false) }), names.next, {
           narrate: true,
         });
     }
@@ -259,22 +246,19 @@ export function project(record, course, context) {
     view.items = asked.map((t, n) => ({
       exercise: t.location.exercise,
       part: lettered[n],
-      label: `Exercise ${t.location.exercise}` + (t.location.part != null ? ` · Question (${t.location.part})` : ''),
+      label: exerciseLabel(t.location.exercise, t.location.part),
       about: safe(t.ask) ?? safe(t.gloss),
     }));
-    view.question = `Which questions on ${location.book} p.${location.page} have you already written in your book?`;
+    view.question = fill(labels.inventory, { book: location.book, page: location.page });
     if (context.getSpokenClip)
-      say(
-        'en',
-        `${location.book} page ${location.page}. Look at this page in your book. Tick the questions you already wrote. Leave the others, and we will do them together.`,
-        'Hear the question',
-        { narrate: true },
-      );
+      say('en', fill(copy.spoken.inventory, { book: location.book, page: location.page }), names.question, {
+        narrate: true,
+      });
   }
   if (offer) {
     view.offer = { question: copy.offer.question, optional: true };
     if (context.getSpokenClip)
-      say('en', 'Want to prove one for a star? You do not have to.', 'Hear the question', { narrate: true });
+      say('en', copy.spoken.offer, names.question, { narrate: true });
   }
   // An optional proof: a miss only withholds the star.
   if (c.stage === 'check' && c.offered) view.proof = true;
@@ -300,7 +284,7 @@ export function project(record, course, context) {
           typeof part === 'string'
             ? permitted(part, true)
               ? part
-              : 'See this part in your book.'
+              : labels.hidden
             : { field: 'phrase' },
         );
       view.mistake = c.mistake;
@@ -319,7 +303,7 @@ export function project(record, course, context) {
       view.gloss = safe(item.gloss);
       const question = c.stage === 'checkpoint' ? undefined : (safe(item.ask) ?? safe(step.ask));
       const explanation =
-        safe(item.why) ?? safe(step.explain) ?? question ?? 'Read the whole prompt and look for a clue.';
+        safe(item.why) ?? safe(step.explain) ?? question ?? copy.help.clue;
       const rule = safe(step.rule) ?? safe(step.explain) ?? explanation;
       // The help ladder on a blank (hints and counted misses alike): first why
       // (the item's reason and the step's rule), then a worked example, then
@@ -368,14 +352,14 @@ export function project(record, course, context) {
         view.explanation,
         view.cue,
         view.example?.gloss,
-        'Read this part aloud and check the words around the blank.',
+        copy.help.readAloud,
       ].filter(safe);
       if (view.allowed.includes('hint')) view.allowed.push('example', 'explain');
       if (!transfer && !limits.free && view.allowed.includes('hint')) view.allowed.push('ask');
       if (limits.free && !options) view.allowed = view.allowed.filter((t) => t !== 'answer');
     }
     if (item.media && state.media.includes(item.media))
-      say('source', undefined, 'Original recording', { track: item.media });
+      say('source', undefined, names.original, { track: item.media });
     if (context.getSpokenClip) {
       // The voice reads what is on screen: the confirmed answer on a transfer,
       // otherwise this question's own meaning and its printed words.
@@ -383,28 +367,28 @@ export function project(record, course, context) {
         transfer && c.text && [base.answer, ...(base.accept ?? [])].includes(c.text);
       if (location) {
         const how = transfer
-          ? (writes[view.paper] ?? 'Now write this in your book.')
+          ? (copy.writes[view.paper] ?? copy.writes.other)
           : c.stage === 'target'
-            ? (safe(item.ask) ?? asks[view.paper] ?? 'Fill in the blank.')
+            ? (safe(item.ask) ?? copy.asks[view.paper] ?? copy.asks.write)
             : null;
         if (how)
-          say('en', place(location) + '. ' + how, 'Hear where to write', {
+          say('en', place(location) + '. ' + how, names.where, {
             narrate: true,
           });
       }
       // The passage is read line by line, the language then English, before the question.
       (view.context ?? []).forEach((line, i) => {
-        sayMixed(line.ko, 'Hear this line in ' + topic.language, { line: i, narrate: true });
-        sayMixed(line.en, 'Hear this line in English', { line: i, narrate: true });
+        sayMixed(line.ko, inLanguage(names.lineInLanguage), { line: i, narrate: true });
+        sayMixed(line.en, names.lineInEnglish, { line: i, narrate: true });
       });
-      if (confirmed) say(topic.lang, c.text, 'Hear the answer', { narrate: true });
+      if (confirmed) say(topic.lang, c.text, names.answer, { narrate: true });
       else {
         if (view.gloss && speakable(view.gloss))
-          say('en', view.gloss, 'Hear it in English', { narrate: true });
+          say('en', view.gloss, names.english, { narrate: true });
         const parts = view.prompt ?? [];
         const text = parts
           .map((p) =>
-            typeof p !== 'string' ? ' … ' : p === 'See this part in your book.' ? null : p,
+            typeof p !== 'string' ? ' … ' : p === labels.hidden ? null : p,
           )
           .filter((p) => p !== null)
           .join(' ')
@@ -416,9 +400,9 @@ export function project(record, course, context) {
         const bare = (t) => t.replace(/[_…\s.·→]/g, '');
         const read = (view.context ?? []).some((l) => bare(l.ko).includes(bare(text)));
         if (!read && parts.some((p) => typeof p === 'string') && safe(text) && speakable(text))
-          sayMixed(text, 'Hear the question', { narrate: true });
+          sayMixed(text, names.question, { narrate: true });
         if (!segments.some((x) => x.text) && view.explanation && speakable(view.explanation))
-          say('en', view.explanation, 'Hear the explanation');
+          say('en', view.explanation, names.explanation);
       }
     }
   }
@@ -441,7 +425,7 @@ export function project(record, course, context) {
     options,
     item,
     tutor: {
-      situation: view.gloss ?? 'Help with the current prompt',
+      situation: view.gloss ?? copy.help.situation,
       facts,
       forbidden: forbidden.filter((v) => !/^([ox]|\d)$/i.test(v)),
     },

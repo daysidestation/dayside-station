@@ -1,6 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import { askTutor, judge, playSegment, safeText } from './tutor.mjs';
 import { authorizeAction, recordCommitted } from './interaction.mjs';
+import { validateJudgeProfile } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { readSeedJudgeProfile } from '../../../cli/guidedLesson.mjs';
+
+// The shipped tutor profiles (config), as the service puts them on the context.
+const judges = Object.fromEntries(
+  ['rubric', 'explain', 'misuse'].map((kind) => [kind, validateJudgeProfile(readSeedJudgeProfile('tutor-' + kind), 'tutor-' + kind)]),
+);
 
 const help = { situation: 'School', facts: ['Look again.', 'Try the verb.', '비밀'], forbidden: ['비밀'], answer: 'private' };
 // Screening asks `misuse`; the tutor asks `pick`. Answer each with its own shape.
@@ -18,7 +25,7 @@ it('uses only approved facts for typed and spoken input', async () => {
   for (const input of [{ value: 'why?' }, { audio: Buffer.from('sample') }]) {
     const ai = { transcribe: vi.fn(async () => 'why?') };
     const decision = pick('c2');
-    expect((await askTutor({ ai, decision, safety: {} }, input, help)).text).toBe('Try the verb.');
+    expect((await askTutor({ ai, decision, judges, safety: {} }, input, help)).text).toBe('Try the verb.');
     expect(pickCalls(decision)).toHaveLength(1);
     const [, questions] = pickCalls(decision)[0];
     expect(questions.pick.options).toEqual({ c1: 'Look again.', c2: 'Try the verb.' });
@@ -31,15 +38,15 @@ it('falls back on invalid picks, low confidence and outages without granting cre
   const outage = gateway(async () => { throw Error(); });
   for (const decision of [undefined, pick('c9'), pick('비밀'), pick('c3'), pick('c2', 0.2), outage,
     gateway(async () => ({ answers: { pick: { type: 'yesNo', probability: 1 } } }))]) {
-    expect((await askTutor({ safety: {}, decision }, { value: 'why?' }, help)).text).toBe('Look again.');
+    expect((await askTutor({ judges, safety: {}, decision }, { value: 'why?' }, help)).text).toBe('Look again.');
   }
-  expect(await judge({}, { value: 'hello', criteria: { form: 'formal' } })).toBe('uncertain');
+  expect(await judge({ judges }, { value: 'hello', criteria: { form: 'formal' } })).toBe('uncertain');
 });
 
 it('screens transcripts, discards rejected text, blocks subsequent capture', async () => {
   const ai = { transcribe: vi.fn(async () => 'asdfasdf') };
   const decision = pick('c2');
-  const c = { ai, decision, safety: {} };
+  const c = { ai, decision, judges, safety: {} };
   for (let i = 0; i < 2; i++) {
     expect((await askTutor(c, { audio: Buffer.from('a') }, help)).allowed).toBe(false);
   }
@@ -49,7 +56,7 @@ it('screens transcripts, discards rejected text, blocks subsequent capture', asy
 });
 
 it('suppresses a late reply', async () => {
-  const c = { safety: {}, decision: gateway(async () => {
+  const c = { judges, safety: {}, decision: gateway(async () => {
     await authorizeAction(c, { type: 'answer', value: 'asdfasdf' });
     return { answers: { pick: { type: 'choice', choice: 'c1', confidence: 0.9 } } };
   }) };
@@ -59,7 +66,7 @@ it('suppresses a late reply', async () => {
 
 it('grants only current natural lines', async () => {
   const execute = vi.fn(async () => 'clip');
-  const c = { safety: {}, getSpokenClip: { execute } };
+  const c = { judges, safety: {}, getSpokenClip: { execute } };
   const lines = [{ lang: 'ko', text: '안녕!' }, { lang: 'ko', text: '-(으)세요' }];
   expect(await playSegment(c, lines, 0)).toBe('clip');
   for (const i of [1, 2, 'secret']) expect(await playSegment(c, lines, i)).toBeNull();
@@ -70,13 +77,13 @@ it('requires a confident decision for every configured criterion', async () => {
   const input = { value: '한글', criteria: { form: 'noun', spacing: true } };
   const answers = { form: { probability: 1 } };
   const decision = { evaluate: async () => ({ answers }) };
-  expect(await judge({ decision }, input)).toBe('uncertain');
+  expect(await judge({ judges, decision }, input)).toBe('uncertain');
   answers.spacing = { probability: 0.99 };
-  expect(await judge({ decision }, input)).toBe('pass');
+  expect(await judge({ judges, decision }, input)).toBe('pass');
 });
 
 it('discards audio already in flight when a restriction takes effect', async () => {
-  const c = { safety: {}, getSpokenClip: { execute: async () => {
+  const c = { judges, safety: {}, getSpokenClip: { execute: async () => {
     await authorizeAction(c, { type: 'ask', value: 'asdfasdf' });
     return 'clip';
   } } };
@@ -85,7 +92,7 @@ it('discards audio already in flight when a restriction takes effect', async () 
 
 it('does not count unsuccessful tutor requests toward a rapid progression restriction', async () => {
   let time = 0;
-  const c = { safety: {}, now: () => time };
+  const c = { judges, safety: {}, now: () => time };
   for (let i = 0; i < 5; i++) {
     time += 30;
     expect(await askTutor(c, { value: 'why?' }, { ...help, facts: ['비밀'] }))
@@ -96,7 +103,7 @@ it('does not count unsuccessful tutor requests toward a rapid progression restri
 });
 
 it('allows natural punctuation and rejects pronunciation notation', async () => {
-  const c = { safety: {}, getSpokenClip: { execute: async () => 'clip' } };
+  const c = { judges, safety: {}, getSpokenClip: { execute: async () => 'clip' } };
   for (const text of ['twenty-one', 'Wait…', 'Wait (a moment).'])
     expect(await playSegment(c, [{ lang: 'en', text }], 0)).toBe('clip');
   for (const text of ['-아요', '(으)세요', '가다/오다', '…할까 봐'])
@@ -105,7 +112,7 @@ it('allows natural punctuation and rejects pronunciation notation', async () => 
 
 it('does not restrict a failed fourth request after three rapid commits', async () => {
   let time = 0;
-  const c = { safety: {}, now: () => time };
+  const c = { judges, safety: {}, now: () => time };
   for (const type of ['hint', 'help', 'confirm']) {
     time += 30;
     recordCommitted(c, { type });
@@ -117,4 +124,15 @@ it('does not restrict a failed fourth request after three rapid commits', async 
   expect(c.safety.recent).toHaveLength(3);
   expect(recordCommitted(c, { type: 'hint' })).toEqual({ allowed: false });
   expect(c.safety.flags[0].reason).toBe('rapid');
+});
+
+it('asks only the rubric criteria an item sets, with their rules as data', async () => {
+  const decision = { evaluate: vi.fn(async () => ({ answers: { form: { probability: 0.99 } } })) };
+  const result = await judge({ judges, decision, safety: {} }, { value: '한글', criteria: { form: 'a noun' }, situation: 'S' });
+  expect(result).toBe('pass');
+  const [facts, questions] = decision.evaluate.mock.calls[0];
+  expect(Object.keys(questions)).toEqual(['form']);
+  expect(facts).toEqual({ response: '한글', situation: 'S', criteria: { form: 'a noun' } });
+  // The rule is data, never in the instructions.
+  expect(questions.form.instructions).not.toContain('a noun');
 });

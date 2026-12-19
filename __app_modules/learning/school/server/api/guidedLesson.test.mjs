@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fixture } from '../domain/guidedLesson/fixture.mjs';
 import { loadCourse } from '../domain/guidedLesson/course.mjs';
-import { withJudgeProfiles } from '../domain/guidedLesson/judgeProfile.mjs';
-import { readSeedJudgeProfile } from '../../cli/guidedLesson.mjs';
+import { withJudgeConfig } from '../domain/guidedLesson/judgeProfile.mjs';
+import { seedConfig } from '../../cli/guidedLesson.mjs';
 import { YamlGuidedLessonStore } from '../adapters/guidedLesson/YamlGuidedLessonStore.mjs';
 import { GuidedLessonService } from '../application/GuidedLessonService.mjs';
 import { createGuidedLessonRouter } from './guidedLesson.mjs';
@@ -25,7 +25,7 @@ function setup({ onTestFinished }, { learnCards = true, ...extra } = {}) {
     answer: 'O',
   });
   // The shipped judge profiles, as a course read from the catalog has them.
-  const course = withJudgeProfiles(loadCourse(data), readSeedJudgeProfile);
+  const course = withJudgeConfig(loadCourse(data), seedConfig);
   const service = new GuidedLessonService({
     store,
     readCourse: () => course,
@@ -105,7 +105,8 @@ it('suppresses delayed replies after misuse and never speaks hidden examples', a
   const { action, post, secret, service } = setup(t, {
     decision: {
       evaluate: async (state, questions) => {
-        if (questions.misuse) return { answers: { misuse: { type: 'yesNo', probability: 0 } } };
+        // The question to the tutor is screened last; its reply is held back.
+        if (questions.misuse && state.action !== 'ask') return { answers: { misuse: { type: 'yesNo', probability: 0 } } };
         return new Promise((resolve) => {
           started();
           release = resolve;
@@ -133,7 +134,7 @@ it('suppresses delayed replies after misuse and never speaks hidden examples', a
     value: 'asdfasdf',
     key: 'mash',
   });
-  release({ answers: { pick: { type: 'choice', choice: 'c1', confidence: 0.9 } } });
+  release({ answers: { misuse: { type: 'yesNo', probability: 0 } } });
   expect(blocked.restrictions.free).toBe(true);
   expect((await pending).reply).toBeUndefined();
   expect(JSON.stringify(blocked)).not.toContain(secret);

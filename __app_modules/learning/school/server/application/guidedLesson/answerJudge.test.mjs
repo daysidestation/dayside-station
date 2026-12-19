@@ -2,8 +2,12 @@ import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { load, JSON_SCHEMA } from 'js-yaml';
 import { judgeAnswer as judgeWith, factsOf, sentenceOf } from './answerJudge.mjs';
-import { validateJudgeProfile } from '../../domain/guidedLesson/judgeProfile.mjs';
-import { korean } from '../../domain/guidedLesson/korean.mjs';
+import { validateJudgeProfile, validateTopicText } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { korean as koreanCode } from '../../domain/guidedLesson/korean.mjs';
+import { seedConfig } from '../../../cli/guidedLesson.mjs';
+
+// The Korean adapter with its words from config (seeds/guided-topics/korean.yml).
+const korean = { ...koreanCode, ...validateTopicText(seedConfig.topic('korean'), 'korean@1') };
 
 // The shipped seed profiles (config), with the Korean topic adapter.
 const seed = (id) =>

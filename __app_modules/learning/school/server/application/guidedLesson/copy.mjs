@@ -1,11 +1,11 @@
 /**
  * Every line of learner-facing wording the guided lesson chooses, in English,
  * in one place. A topic adapter adds or changes lines for its language
- * (`topic.copy`), and a course may change any of them with `copy:` in its
+ * (`copy:` in its guided-topics/<name>.yml), and a course may change any of them with `copy:` in its
  * YAML (validated against domain/guidedLesson/copySchema.mjs). Later wins:
  * these defaults, then the topic, then the course.
  */
-import { topicFor } from '../../domain/guidedLesson/topics.mjs';
+import { topicIn } from '../../domain/guidedLesson/topics.mjs';
 
 export const DEFAULT_COPY = Object.freeze({
   // Why an answer missed, in words a child reads.
@@ -48,7 +48,65 @@ export const DEFAULT_COPY = Object.freeze({
     up: "That's today's time. Ask a grown-up if you need more.",
     left: '{minutes} min left today',
   }),
+  // What a blank asks for, by the book's action.
+  asks: Object.freeze({
+    write: 'Fill in the blank.',
+    personal: 'Write your own answer in the blank.',
+    oral: 'Say it aloud.',
+    draw: 'Draw it in your book.',
+    mark: 'Mark your answer.',
+    match: 'Match them in your book.',
+    count: 'Count the words.',
+  }),
+  // What to do in the book after a confirmed answer.
+  writes: Object.freeze({
+    oral: 'Now say it aloud.',
+    draw: 'Now draw it in your book.',
+    mark: 'Now mark it in your book.',
+    match: 'Now match it in your book.',
+    other: 'Now write this in your book.',
+  }),
+  // The names of the audio clips.
+  audio: Object.freeze({
+    explanation: 'Hear the explanation',
+    english: 'Hear it in English',
+    inLanguage: 'Hear it in {language}',
+    next: 'Hear where to go next',
+    question: 'Hear the question',
+    where: 'Hear where to write',
+    lineInLanguage: 'Hear this line in {language}',
+    lineInEnglish: 'Hear this line in English',
+    answer: 'Hear the answer',
+    original: 'Original recording',
+  }),
+  // Lines read aloud that are not on the page.
+  spoken: Object.freeze({
+    next: 'Then open your {place}.',
+    inventory:
+      '{book} page {page}. Look at this page in your book. Tick the questions you already wrote. Leave the others, and we will do them together.',
+    offer: 'Want to prove one for a star? You do not have to.',
+  }),
+  // Labels for places in the book.
+  labels: Object.freeze({
+    lesson: 'Lesson {number}',
+    exercise: 'Exercise {exercise}',
+    question: ' · Question ({part})',
+    place: '{book} page {page}, exercise {exercise}',
+    placePart: ', question ({part})',
+    inventory: 'Which questions on {book} p.{page} have you already written in your book?',
+    hidden: 'See this part in your book.',
+  }),
+  // The help's last resorts.
+  help: Object.freeze({
+    clue: 'Read the whole prompt and look for a clue.',
+    readAloud: 'Read this part aloud and check the words around the blank.',
+    situation: 'Help with the current prompt',
+  }),
 });
+
+/** A copy line with its {placeholders} filled. */
+export const fill = (line, values) =>
+  line.replace(/\{(\w+)\}/g, (whole, key) => (values[key] === undefined ? whole : String(values[key])));
 
 const merge = (...layers) => {
   const out = {};
@@ -60,6 +118,6 @@ const merge = (...layers) => {
 
 /** The wording for one course: the defaults, its topic's lines, then its own `copy:`. */
 export function copyFor(course, use) {
-  const topic = topicFor(use ?? course?.lessons?.find((l) => l.adapter?.use)?.adapter?.use);
+  const topic = topicIn(course, use ?? course?.lessons?.find((l) => l.adapter?.use)?.adapter?.use);
   return merge(DEFAULT_COPY, topic.copy, course?.copy);
 }

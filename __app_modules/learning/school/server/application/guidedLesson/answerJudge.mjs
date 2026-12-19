@@ -21,8 +21,10 @@
  * what earns credit. The learner's attempt and the lesson text reach the
  * model only as data fields, never in the instructions.
  */
-import { choice, score, yesNo } from '#apps/common/ports/IDecisionGateway.mjs';
 import { decide, missingAnswers, valuesOf } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { factsFor, questionsOf } from './profileQuestions.mjs';
+
+export { questionsOf };
 
 /** A hard wall clock over the model call, in case a gateway ignores `timeout`. */
 export const DEADLINE_MS = 3500;
@@ -56,20 +58,6 @@ export function factsOf({ item, step, target, attempt, topic }) {
     answerSpelling: spell(item?.answer),
     attemptSpelling: spell(attempt),
   };
-}
-
-/** The profile's questions as IDecisionGateway questions (a choice gains the topic's slip kinds). */
-export function questionsOf(profile, topic) {
-  return Object.fromEntries(
-    profile.questions.map((q) => [
-      q.id,
-      q.type === 'yesNo'
-        ? yesNo(q.instructions)
-        : q.type === 'score'
-          ? score(q.instructions, [...q.levels])
-          : choice(q.instructions, { ...q.options, ...(q.withTopicSlips ? topic?.slipKinds : {}) }),
-    ]),
-  );
 }
 
 // The judge could not decide: neutral, and the engine's policy says what follows.
@@ -111,7 +99,7 @@ export async function judgeAnswer(context, { item, step, target, value, rules, p
   if (!decision?.evaluate || !profile) return open ? unsureVerdict('rules') : rulesVerdict(rules, 'rules');
   const attempt = value.normalize('NFC').trim().slice(0, ATTEMPT_MAX);
   const all = factsOf({ item, step, target, attempt, topic });
-  const facts = Object.fromEntries(profile.facts.map((name) => [name, all[name]]));
+  const facts = factsFor(profile, all);
   const startedAt = now();
   const log = (level, event, data) => {
     try {

@@ -2,6 +2,8 @@ import { it, expect } from 'vitest';
 import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
 import { feedbackFor, project } from './view.mjs';
 import { DEFAULT_COPY } from './copy.mjs';
+import { validateTopicText } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { seedConfig } from '../../../cli/guidedLesson.mjs';
 
 const FEEDBACK = DEFAULT_COPY.feedback;
 const CORRECTION = DEFAULT_COPY.correction;
@@ -40,11 +42,13 @@ const target = {
   answer: '풀렸어요',
 };
 const lessons = [{ id: 'l', adapter: { use: 'korean@1' } }];
+// The Korean topic's words come from config, as a course read from the catalog has them.
+const topicText = { 'korean@1': validateTopicText(seedConfig.topic('korean'), 'korean@1') };
 const view = (course, progress) => {
   const safety = {};
   return project(
     { status: { sittingId: 's', revision: 1, target: 't', progress }, safety },
-    course,
+    { topicText, ...course },
     { safety, getSpokenClip: {} },
   );
 };
@@ -95,6 +99,24 @@ it('tells the learner where in the workbook to write and reads the printed words
     'Workbook page 17, exercise 1, question (2). Fill in the blank.',
     '우진이가 준 편지를 읽고 화가 … .',
   ]);
+});
+
+it('reads the place, the ask and the clip names from the copy, so a course can change them', () => {
+  const course = {
+    lessons,
+    steps: [step],
+    journey: [target],
+    copy: {
+      labels: { place: '{book}, p. {page}, ex. {exercise}', placePart: ' ({part})' },
+      asks: { write: 'Write the missing words.' },
+      audio: { where: 'Where to write', question: 'Read it to me' },
+    },
+  };
+  let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  state = reduce(state, { type: 'inventory', value: [] });
+  const { view: v, segments } = view(course, state);
+  expect(segments[0].text).toBe('Workbook, p. 17, ex. 1 (2). Write the missing words.');
+  expect(v.audio.map((a) => a.label)).toEqual(['Where to write', 'Read it to me']);
 });
 
 it('walks a passage line by line before the question and says what inventory asks', () => {

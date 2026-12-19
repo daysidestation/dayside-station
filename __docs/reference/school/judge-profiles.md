@@ -1,15 +1,23 @@
 # Judge profiles
 
-A guided lesson settles only the certain cases by rule (exact, spacing only, the answer plus the printed words after it, not a real attempt). It sends everything else to the typed-decision model (Jev) with the lesson's context. A judge profile is the config for that call: the facts sent as data, the questions and their wording, and the rules that turn the answers into a verdict. Code holds no prompt text. The engine's grading policy (`policy.grading`, see [guided lessons](guided-lesson.md#grading-policy)) then decides what a verdict earns.
+A guided lesson settles only the certain cases by rule (exact, spacing only, the answer plus the printed words after it, not a real attempt). It sends everything else to the typed-decision model (Jev) with the lesson's context. The tutor also asks the model three other things: whether a free response meets an item's rubric, which reviewed explanation answers a learner's question, and whether a line of free text is misuse. A judge profile is the config for each of these calls: the facts sent as data, the questions and their wording, and the rules that turn the answers into a verdict. Code holds no prompt text. The engine's grading policy (`policy.grading`, see [guided lessons](guided-lesson.md#grading-policy)) then decides what a verdict earns.
 
 ## Where profiles live
 
 * `content/school/learning-catalog/judge-profiles/<id>.yml` under the data directory: a household's own profiles, or changes to a shipped one with the same id.
-* `__app_modules/learning/school/seeds/judge-profiles/<id>.yml` in the repository: the shipped profiles, used when the content tree has none by that id. The seeds are `language-closed` (one intended answer) and `language-open` (the learner's own guess, `open: true`).
+* `__app_modules/learning/school/seeds/judge-profiles/<id>.yml` in the repository: the shipped profiles, used when the content tree has none by that id. Profiles are read by id, so other files (such as `_backups/`) are never read as profiles.
+
+| Kind | Seed | What it judges | What its outcomes mean |
+|---|---|---|---|
+| `closed` | `language-closed` | A blank with one intended answer. | See the outcome table below. |
+| `open` | `language-open` | An open question (`open: true`): the learner's own guess or idea. | See the outcome table below. |
+| `rubric` | `tutor-rubric` | A free response against an item's `criteria` (meaning, form, spacing). Only the criteria the item sets are asked. | `right` passes, `miss` fails, anything else is uncertain. |
+| `explain` | `tutor-explain` | Which reviewed explanation answers the learner's question. The options are supplied by the screen (`withOptions`); the model never writes text. With one reviewed line, the model is not asked. | `right` shows the pick; otherwise the first reviewed line. |
+| `misuse` | `tutor-misuse` | Whether a line of free text is abusive or deliberate nonsense. | `right` lets it through, `miss` pauses free input, anything else sends the learner to structured help. |
 
 ## Choosing a profile
 
-* A course sets `policy.judge: { closed: <id>, open: <id> }`. Without it the course uses `language-closed` and `language-open`.
+* A course sets any of `policy.judge: { closed, open, rubric, explain, misuse }` to a profile id. A kind it leaves out uses the seed in the table above.
 * A step or a target may set `judge: <id>` to use its own profile. The Teach me this example uses its step's profile, not its target's.
 * Every profile a course names is loaded and checked when the course is read. A missing profile fails the course: "judge profile `<id>` not found". So does a bad profile, or one whose `adapter` does not pair with the course's topic.
 
@@ -18,7 +26,7 @@ A guided lesson settles only the certain cases by rule (exact, spacing only, the
 ```yaml
 schema: school.judge-profile/v1
 id: language-open            # must match the file name
-adapter: language            # a topic adapter id (korean@1), or `language` for any language topic
+adapter: language            # a topic adapter id (korean@1), `language` for any language topic, or `any`
 facts: [language, point, rule, instruction, meaning, examples, attempt]
 questions:
   - id: answers
@@ -46,12 +54,15 @@ The data sent with every question, chosen from:
 
 | Fact | What it is |
 |---|---|
-| `language`, `languageNotes` | From the topic adapter: the language's name, and notes about the slips it allows (for Korean: 받침). |
+| `language`, `languageNotes` | The language's name (from the topic adapter) and its notes (from the topic's words file, `guided-topics/<name>.yml`; for Korean: 받침). |
 | `point`, `rule` | The step's title and rule, and the rule alone. |
 | `instruction`, `sentence`, `meaning` | The question asked, the printed sentence with `___` for the blank, and its English. |
 | `answer`, `accepted`, `examples` | The printed answer, its accepted wordings, and both as examples (for an open question). |
 | `open` | Whether the blank is an open question. |
 | `attempt`, `answerSpelling`, `attemptSpelling` | What the learner typed, and the topic adapter's letter-by-letter spelling of the answer and the attempt (for Korean: jamo). |
+| `response`, `situation`, `criteria` | For `rubric`: the learner's response, what the screen is about, and the item's criteria (each its rule, or `true`). |
+| `situation`, `question` | For `explain`: what the screen is about, and the learner's question. |
+| `action`, `line` | For `misuse`: the kind of action and the line typed. |
 
 The learner's attempt and the lesson's text are always data, never part of the instructions.
 
@@ -60,7 +71,7 @@ The learner's attempt and the lesson's text are always data, never part of the i
 | Type | Fields | The model answers |
 |---|---|---|
 | `yesNo` | `instructions` | A probability, 0 to 1. |
-| `choice` | `instructions`, `options` (key: description), `withTopicSlips` (add the topic adapter's slip kinds as options) | One option, with a confidence. |
+| `choice` | `instructions`, `options` (key: description), `withTopicSlips` (add the topic's slip kinds as options), `withOptions` (the caller supplies the options; `options` may then be left out) | One option, with a confidence. |
 | `score` | `instructions`, `levels` (lowest first) | A level, with a confidence. |
 
 A question is required unless it says `required: false`. A reply missing a required answer is malformed, and the attempt is unsure.
@@ -73,10 +84,12 @@ A `when` maps names to checks. All of them must hold. `any: [...]` and `all: [..
 
 | Name | Value | Checks |
 |---|---|---|
-| a `yesNo` question's id | its probability | `below`, `atLeast` (0 to 1) |
-| a `score` question's id | its level, rounded (0 is the first level) | `below`, `atLeast` (whole levels) |
+| a `yesNo` question's id | its probability | `below`, `atLeast`, `above` (0 to 1) |
+| a `score` question's id | its level, rounded (0 is the first level) | `below`, `atLeast`, `above` (whole levels) |
 | a `choice` question's id | the chosen option | `in: [option, ...]`; `$topicSlips` stands for the topic's slip kinds |
-| `<id>.confidence` (score or choice) | its confidence | `below`, `atLeast` (0 to 1) |
+| `<id>.confidence` (score or choice) | its confidence | `below`, `atLeast`, `above` (0 to 1) |
+
+`below` is strictly less than, `atLeast` greater than or equal, `above` strictly greater than.
 
 Any name also takes `missing: true` or `missing: false`. A check on an answer that is missing does not hold.
 

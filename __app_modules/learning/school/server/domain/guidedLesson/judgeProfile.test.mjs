@@ -2,17 +2,21 @@ import { it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { readSeedJudgeProfile, readJudgeProfile } from '../../../cli/guidedLesson.mjs';
+import { readSeedJudgeProfile, readJudgeProfile, readTopicText } from '../../../cli/guidedLesson.mjs';
 import {
   validateJudgeProfile,
   decide,
   valuesOf,
   judgeProfileIdFor,
   judgeProfileIds,
-  withJudgeProfiles,
+  withJudgeConfig,
+  validateTopicText,
   DEFAULT_JUDGE,
 } from './judgeProfile.mjs';
-import { korean } from './korean.mjs';
+import { korean as koreanCode } from './korean.mjs';
+import { seedConfig } from '../../../cli/guidedLesson.mjs';
+
+const korean = { ...koreanCode, ...validateTopicText(seedConfig.topic('korean'), 'korean@1') };
 
 const open = () => structuredClone(readSeedJudgeProfile('language-open'));
 const closed = () => structuredClone(readSeedJudgeProfile('language-closed'));
@@ -85,17 +89,20 @@ it('loads the profiles a course uses and fails a course that names a missing or 
     journey: [{ id: 't', judge: 'language-open' }],
     policy: { judge: { closed: 'language-closed' } },
   };
-  expect(judgeProfileIds(course).sort()).toEqual(['language-closed', 'language-open', 'step-profile']);
-  const stepProfile = { ...closed(), id: 'step-profile' };
-  const read = (id) => (id === 'step-profile' ? stepProfile : readSeedJudgeProfile(id));
-  expect(Object.keys(withJudgeProfiles(course, read).judgeProfiles).sort()).toEqual([
+  expect(judgeProfileIds(course).sort()).toEqual([
     'language-closed',
     'language-open',
     'step-profile',
+    'tutor-explain',
+    'tutor-misuse',
+    'tutor-rubric',
   ]);
-  expect(() => withJudgeProfiles(course, readSeedJudgeProfile)).toThrow(/judge profile step-profile not found/);
+  const stepProfile = { ...closed(), id: 'step-profile' };
+  const read = (id) => (id === 'step-profile' ? stepProfile : readSeedJudgeProfile(id));
+  expect(Object.keys(withJudgeConfig(course, { profile: read }).judgeProfiles).sort()).toEqual(judgeProfileIds(course).sort());
+  expect(() => withJudgeConfig(course, { profile: readSeedJudgeProfile })).toThrow(/judge profile step-profile not found/);
   const forMath = (id) => ({ ...read(id), adapter: 'math@1' });
-  expect(() => withJudgeProfiles(course, forMath)).toThrow(/is for math@1, not korean@1/);
+  expect(() => withJudgeConfig(course, { profile: forMath })).toThrow(/is for math@1, not korean@1/);
   // Which profile an item uses: its own, else the course's for open or closed blanks.
   expect(judgeProfileIdFor(course, { item: { open: true } })).toBe('language-open');
   expect(judgeProfileIdFor(course, { item: {} })).toBe('language-closed');
@@ -112,4 +119,22 @@ it("reads a content tree's own profile before the shipped seed", (t) => {
   writeFileSync(path.join(dir, 'language-open.yml'), 'schema: school.judge-profile/v1\nid: language-open\nadapter: own\n');
   expect(readJudgeProfile(root, 'language-open').adapter).toBe('own');
   expect(readJudgeProfile(root, 'nope')).toBeNull();
+});
+
+it("keeps a topic's words in config: the adapter code has none, and bad words are rejected", (t) => {
+  for (const key of ['notes', 'slipKinds', 'copy']) expect(koreanCode).not.toHaveProperty(key);
+  const raw = seedConfig.topic('korean');
+  expect(validateTopicText(raw, 'korean@1').slipKinds).toHaveProperty('batchim');
+  expect(() => validateTopicText({ ...raw, extra: 1 }, 'korean@1')).toThrow(/unknown field/);
+  expect(() => validateTopicText(raw, 'korean@2')).toThrow(/use must be korean@2/);
+  expect(() => validateTopicText({ ...raw, copy: { feedback: { nope: 'x' } } }, 'korean@1')).toThrow(/copy/);
+  // A content tree's own topic words win over the seed.
+  const root = mkdtempSync(path.join(tmpdir(), 'topic-'));
+  t.onTestFinished(() => rmSync(root, { recursive: true }));
+  const dir = path.join(root, 'content/school/learning-catalog/guided-topics');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'korean.yml'), 'schema: school.guided-topic/v1\nuse: korean@1\nnotes: Own notes.\n');
+  const course = { lessons: [{ adapter: { use: 'korean@1' } }], steps: [], journey: [] };
+  const read = { profile: readSeedJudgeProfile, topic: (name) => readTopicText(root, name) };
+  expect(withJudgeConfig(course, read).topicText['korean@1'].notes).toBe('Own notes.');
 });

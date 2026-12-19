@@ -1,7 +1,10 @@
 import { it, expect } from 'vitest';
 import { DEFAULT_COPY, copyFor } from './copy.mjs';
 import { COPY_SECTIONS, isValidCopy } from '../../domain/guidedLesson/copySchema.mjs';
-import { korean } from '../../domain/guidedLesson/korean.mjs';
+import { validateTopicText } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { seedConfig } from '../../../cli/guidedLesson.mjs';
+
+const korean = validateTopicText(seedConfig.topic('korean'), 'korean@1');
 
 it('has an English default for every key a course may change, and no others', () => {
   expect(Object.keys(DEFAULT_COPY).sort()).toEqual(Object.keys(COPY_SECTIONS).sort());
@@ -13,7 +16,11 @@ it('has an English default for every key a course may change, and no others', ()
 });
 
 it('layers the defaults, the topic and the course, later winning', () => {
-  const course = { lessons: [{ adapter: { use: 'korean@1' } }], copy: { feedback: { effort: 'Try in Korean!' } } };
+  const course = {
+    lessons: [{ adapter: { use: 'korean@1' } }],
+    topicText: { 'korean@1': korean },
+    copy: { feedback: { effort: 'Try in Korean!' } },
+  };
   const copy = copyFor(course);
   expect(copy.feedback.effort).toBe('Try in Korean!');
   expect(copy.feedback.personal).toBe(korean.copy.feedback.personal);

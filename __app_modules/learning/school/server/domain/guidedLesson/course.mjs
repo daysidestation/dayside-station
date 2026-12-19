@@ -178,7 +178,7 @@ export function loadCourse({ course, lessons }, registry = {}) {
         spotCheck: oneOf('off', 'offer', 'require'),
         grading: isValidGrading,
         // The judge profiles for closed and open blanks (judge-profiles/<id>.yml).
-        judge: schema({ closed: id, open: id }),
+        judge: schema({ closed: id, open: id, rubric: id, explain: id, misuse: id }),
       })(course.policy),
       'policy',
     );

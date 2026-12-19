@@ -8,10 +8,11 @@ import {
 } from '#system/utils/FileIO.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadCourse, safePath } from '../../domain/guidedLesson/course.mjs';
-import { withJudgeProfiles } from '../../domain/guidedLesson/judgeProfile.mjs';
+import { withJudgeConfig } from '../../domain/guidedLesson/judgeProfile.mjs';
 
-// The judge profiles the module ships, used when the content tree has none by that id.
-const SEED_PROFILES = fileURLToPath(new URL('../../../seeds/judge-profiles/', import.meta.url));
+// The judge profiles and topic words the module ships, used when the content
+// tree has none by that name.
+const SEEDS = fileURLToPath(new URL('../../../seeds/', import.meta.url));
 
 export function guidedCatalog(dataDir) {
   const base = path.join(dataDir, 'content/school/learning-catalog');
@@ -31,12 +32,13 @@ export function guidedCatalog(dataDir) {
         lessons: course.lessons.map(({ lessonId }) => yaml('guided-lessons', lessonId)),
       });
       if (result.structuralOnly) throw Error('Course unavailable');
-      return withJudgeProfiles(result, (profileId) => {
-        const own = path.join(base, 'judge-profiles', safePath(profileId) + '.yml');
-        if (fileExists(own)) return yaml('judge-profiles', profileId);
-        const seed = path.join(SEED_PROFILES, safePath(profileId) + '.yml');
+      const config = (folder) => (name) => {
+        const own = path.join(base, folder, safePath(name) + '.yml');
+        if (fileExists(own)) return yaml(folder, name);
+        const seed = path.join(SEEDS, folder, safePath(name) + '.yml');
         return fileExists(seed) ? load(readTextFromPath(seed), { schema: JSON_SCHEMA }) : null;
-      });
+      };
+      return withJudgeConfig(result, { profile: config('judge-profiles'), topic: config('guided-topics') });
     },
     media(course) {
       return [...new Set(course.journey.map((t) => t.media).filter(Boolean))].filter(
