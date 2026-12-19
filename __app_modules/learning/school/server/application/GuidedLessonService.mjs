@@ -123,7 +123,7 @@ export class GuidedLessonService {
       skills: planned.skills,
       evidence: planned.evidence,
       targets: course.journey.map((t) => {
-        const { status = 'open', assisted, misses, star } = planned.targets[t.id] ?? {};
+        const { status = 'open', assisted, misses, star, credit } = planned.targets[t.id] ?? {};
         const active = planned.current?.targetId === t.id ? planned.current : null;
         return {
           id: t.id,
@@ -137,6 +137,8 @@ export class GuidedLessonService {
           reported: planned.inventory[t.id]?.reported === true,
           // Proved a reported item right when offered (spotCheck: offer).
           ...(star && { star: true }),
+          // Written after credit for trying, not on his own.
+          ...(credit && { credit }),
         };
       }),
     };

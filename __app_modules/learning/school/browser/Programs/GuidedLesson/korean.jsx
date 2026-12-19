@@ -48,12 +48,12 @@ function Feedback({ view }) {
     </>
   );
 }
-// Right with a slip (spacing, spelling, 받침): it counted, and the book gets
-// the printed spelling.
+// Right with a slip, or credit for trying: the line the server chose
+// ("Right!", "Good try!", "Nice try!") and the printed wording to write.
 function Correction({ view }) {
   return (
     <p className="gl-answer gl-correction">
-      Right! In your book write: <b lang="ko">{view.correction}</b>
+      {view.correctionLead} <b lang="ko">{view.correction}</b>
     </p>
   );
 }

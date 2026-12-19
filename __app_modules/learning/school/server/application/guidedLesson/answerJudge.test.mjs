@@ -151,40 +151,90 @@ const openItem = {
 };
 const guessStep = { id: 'geot-gatda', title: 'Guessing', rule: 'Verb + (으)ㄴ 것 같아요 says what you think.' };
 
-it('judges an open question by the point and the question, with the printed answers only as examples', async () => {
-  const typed = '노란 동그라미가 더 커 보이는 것 같아요';
-  const decision = gateway({ [typed]: [3, 'none'] });
-  const v = await judgeAnswer(
+// A fake model for open items: each attempt maps to [answers, pattern, grammar] probabilities.
+const openGateway = (table) => ({
+  isConfigured: () => true,
+  evaluate: vi.fn(async (facts) => {
+    const [answers, pattern, grammar, effort] = table[facts.attempt];
+    return {
+      model: 'fake',
+      answers: {
+        answers: { type: 'yesNo', probability: answers },
+        pattern: { type: 'yesNo', probability: pattern },
+        grammar: { type: 'yesNo', probability: grammar },
+        ...(effort === undefined ? {} : { effort: { type: 'yesNo', probability: effort } }),
+      },
+    };
+  }),
+});
+const judgeOpen = (row, logger) => {
+  const [typed] = row;
+  const decision = openGateway({ [typed]: row.slice(1) });
+  return judgeAnswer(
     { decision },
     { item: openItem, step: guessStep, value: typed, rules: grade(openItem, typed) },
-  );
-  expect(v).toMatchObject({ correct: true, by: 'model', mistake: null });
+    { logger },
+  ).then((v) => ({ v, decision }));
+};
+
+it('asks the model three yes/no questions about an open answer, with the examples and rule as data', async () => {
+  const typed = '노란 동그라미가 더 커 보이는 것 같아요';
+  const logger = { info: vi.fn(), warn: vi.fn() };
+  const { decision } = await judgeOpen([typed, 0.83, 0.97, 0.43], logger);
   const [facts, questions] = decision.evaluate.mock.calls[0];
   expect(facts).toMatchObject({
     open: true,
     examples: ['왼쪽이 더 큰 것 같아요', '오른쪽이 더 큰 것 같아요'],
     instruction: openItem.ask,
     point: 'Guessing: ' + guessStep.rule,
+    rule: guessStep.rule,
     attempt: typed,
   });
-  expect(facts).not.toHaveProperty('answer');
-  expect(facts).not.toHaveProperty('accepted');
-  expect(facts).not.toHaveProperty('answerJamo');
-  // Open instructions, and still no data in them.
+  for (const key of ['answer', 'accepted', 'answerJamo']) expect(facts).not.toHaveProperty(key);
+  expect(Object.keys(questions)).toEqual(['answers', 'pattern', 'grammar', 'effort']);
+  for (const q of Object.values(questions)) expect(q.type).toBe('yesNo');
+  // No data in the instructions.
   const text = JSON.stringify(questions);
-  expect(text).toContain('own words');
-  expect(text).not.toContain('노란');
-  expect(text).not.toContain('왼쪽이');
-  expect(questions.correct.type).toBe('score');
+  for (const data of ['노란', '왼쪽이', '것 같아요', 'Guessing']) expect(text).not.toContain(data);
+  // All three probabilities are logged.
+  expect(logger.info).toHaveBeenCalledWith(
+    'school.guided-lesson.judge',
+    expect.objectContaining({ open: true, answers: 0.83, pattern: 0.97, grammar: 0.43, correct: false, close: true }),
+  );
 });
 
-it('marks an open answer that skips the point wrong', async () => {
-  const typed = '노란 동그라미가 더 커요';
-  const v = await judgeAnswer(
-    { decision: gateway({ [typed]: [1, 'form'] }) },
-    { item: openItem, step: guessStep, value: typed, rules: grade(openItem, typed) },
-  );
-  expect(v).toMatchObject({ correct: false, mistake: 'form', by: 'model' });
+// The live probe's rows (2026-12-18), plus the edges of each band. The judge
+// reports; the engine's worksheet rule turns `close` into credit for trying.
+it.each([
+  // all three strong: right, his own sentence
+  ['왼쪽이 더 큰거 같아요', 0.95, 0.98, 0.71, { correct: true, mistake: null }],
+  ['딱 맞는 답', 0.6, 0.6, 0.6, { correct: true, mistake: null }],
+  // on the question, with the pattern, but the word before it doubtful: close
+  ['노란 동그라미가 더 커 보이는 것 같아요', 0.83, 0.97, 0.43, { correct: false, close: true }],
+  ['왼쪽이 더 크는 것 같아요', 0.9, 0.98, 0.04, { correct: false, close: true }],
+  ['반쯤 답', 0.5, 0.9, 0.9, { correct: false, close: true }],
+  ['패턴 반쯤', 0.9, 0.45, 0.9, { correct: false, close: true }],
+  // off the question, or no pattern: clearly wrong
+  ['커요', 0.07, 0.04, 0.07, { correct: false, mistake: 'shape' }],
+  ['오른쪽이 더 커요', 0.87, 0.03, 0.17, { correct: false, mistake: 'shape' }],
+  ['토끼인 것 같아요', 0.07, 0.97, 0.34, { correct: false, mistake: 'shape' }],
+  // not a real try at all
+  ['갸댜먀갸댜', 0.1, 0.1, 0.1, 0.05, { correct: false, mistake: 'effort' }],
+])('judges the open answer %s', async (...row) => {
+  const expected = row.pop();
+  const { v } = await judgeOpen(row);
+  expect(v).toMatchObject({ by: 'model', ...expected });
+  if (!expected.close) expect(v.close).toBeUndefined();
+});
+
+it('falls back, neutrally, when the model leaves out an open question', async () => {
+  const decision = {
+    isConfigured: () => true,
+    evaluate: vi.fn(async () => ({ answers: { answers: { probability: 0.9 }, pattern: { probability: 0.9 } } })),
+  };
+  const typed = '왼쪽이 더 큰거 같아요';
+  const v = await judgeAnswer({ decision }, { item: openItem, step: guessStep, value: typed, rules: grade(openItem, typed) });
+  expect(v).toMatchObject({ correct: false, mistake: 'unsure', neutral: true, by: 'fallback' });
 });
 
 it('leaves an open guess neutral when there is no model to judge it', async () => {
@@ -199,7 +249,35 @@ it('keeps a closed item exactly as before: answer and accepted, closed instructi
   expect(v).toMatchObject({ correct: true, slip: 'spelling', by: 'model' });
   const [facts, questions] = decision.evaluate.mock.calls[0];
   expect(facts).toMatchObject({ answer: '써도 돼요', accepted: ['써도 돼'] });
-  expect(facts).not.toHaveProperty('open');
-  expect(facts).not.toHaveProperty('examples');
-  expect(JSON.stringify(questions)).not.toContain('own words');
+  for (const key of ['open', 'examples', 'rule']) expect(facts).not.toHaveProperty(key);
+  expect(Object.keys(questions)).toEqual(['correct', 'slip', 'effort']);
+});
+
+it('counts the answer plus the printed words as right, and never as a counted miss', async () => {
+  const typed = '이 지우개 써도 돼요요';
+  const right = await judgeIt(gateway({ [typed]: [3, 'printed-suffix'] }), typed);
+  expect(right).toMatchObject({ correct: true, slip: 'printed-suffix', by: 'model' });
+  // A failing score with that slip contradicts itself: neutral, not a miss.
+  const torn = await judgeIt(gateway({ [typed]: [0, 'printed-suffix'] }), typed);
+  expect(torn).toMatchObject({ correct: false, mistake: 'unsure', neutral: true });
+});
+
+it('marks a partly right closed attempt as close, and junk as no real try', async () => {
+  const partly = await judgeIt(gateway({ '써서 돼요': [1, 'form'] }), '써서 돼요');
+  expect(partly).toMatchObject({ correct: false, mistake: 'form', close: true, by: 'model' });
+  const wrong = await judgeIt(gateway({ '먹어요': [0, 'different'] }), '먹어요');
+  expect(wrong).toMatchObject({ correct: false, mistake: 'form', by: 'model' });
+  expect(wrong.close).toBeUndefined();
+  // An effort answer below the floor outweighs a failing score.
+  const junkGateway = {
+    isConfigured: () => true,
+    evaluate: vi.fn(async () => ({
+      answers: {
+        correct: { type: 'score', score: 0, confidence: 0.9 },
+        slip: { type: 'choice', choice: 'different', confidence: 0.9 },
+        effort: { type: 'yesNo', probability: 0.1 },
+      },
+    })),
+  };
+  expect(await judgeIt(junkGateway, '갸댜먀갸')).toMatchObject({ correct: false, mistake: 'effort', by: 'model' });
 });

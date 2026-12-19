@@ -6,6 +6,45 @@ export function normalize(value, { ignoreSpaces = false, ignorePunctuation = tru
   if (ignorePunctuation) text = text.replace(/\p{P}/gu, '').trim();
   return text.replace(/\s+/gu, ignoreSpaces ? '' : ' ');
 }
+const HANGUL = /[가-힣]/u;
+const stringsOf = (item) =>
+  [...(Array.isArray(item?.prompt) ? item.prompt : [item?.prompt]), item?.ask].filter((p) => typeof p === 'string');
+
+/**
+ * The effort gate (owner ruling 2026-12-18: a worksheet, not a quiz): a real
+ * attempt is Korean text that tries to answer. No Hangul, one character
+ * repeated, or a copy of the printed prompt or the instruction is not one.
+ * Junk that passes this (a mash of syllables) is for the judge to call.
+ */
+export function isRealAttempt(value, item = {}) {
+  if (typeof value !== 'string') return false;
+  const text = value.normalize('NFC');
+  if (!HANGUL.test(text)) return false;
+  const letters = compact(normalize(text));
+  if (letters.length >= 3 && new Set(letters).size < 2) return false;
+  const parts = stringsOf(item);
+  const printed = [...parts, parts.join(' ')].map((p) => compact(normalize(p))).filter(Boolean);
+  return !printed.includes(letters);
+}
+
+/** The candidate sharing the most characters with the attempt (first wins a tie). */
+export function closest(candidates, value) {
+  const count = (text) => {
+    const m = new Map();
+    for (const ch of compact(normalize(text))) m.set(ch, (m.get(ch) ?? 0) + 1);
+    return m;
+  };
+  const typed = count(value);
+  let best = null,
+    bestScore = -1;
+  for (const candidate of candidates.filter((c) => typeof c === 'string')) {
+    let shared = 0;
+    for (const [ch, n] of count(candidate)) shared += Math.min(n, typed.get(ch) ?? 0);
+    if (shared > bestScore) [best, bestScore] = [candidate, shared];
+  }
+  return best;
+}
+
 export function grade(item, value, options = {}) {
   const action = item.transfer?.with.action;
   const wrong = (mistake) => ({ correct: false, mistake });
@@ -26,18 +65,21 @@ export function grade(item, value, options = {}) {
   // it counts, and the book gets the printed spelling.
   if (answers.some((a) => compact(a) === compact(actual))) return { correct: true, slip: 'spacing' };
   // An open question (his own guess or idea) has only example answers, so no
-  // rule can call a Korean attempt wrong: the judge reads it with the question
-  // and the point. Only an attempt with no Korean in it is certain.
-  if (item.open)
-    return /[가-힣]/u.test(value.normalize('NFC')) ? { ...wrong('form'), provisional: true } : wrong('personal');
+  // rule can call a real attempt wrong: the judge reads it with the question
+  // and the point.
+  // A Korean blank (or an open question) needs a real attempt in Korean
+  // before anything else is weighed: no credit, and "give it a try" first.
+  if ((item.open || HANGUL.test(item.answer ?? '')) && !isRealAttempt(value, item)) return wrong('effort');
+  if (item.open) return { ...wrong('form'), provisional: true };
   if (Array.isArray(item.prompt)) {
     const field = item.prompt.findIndex((part) => part?.field);
     const suffix = item.prompt[field + 1];
     if (field >= 0 && typeof suffix === 'string') {
       const printed = compact(normalize(suffix, options));
       if (printed && answers.some((a) => compact(actual) === compact(a) + printed))
-        // With the blank first, answer + the printed rest is the whole sentence.
-        return field === 0 ? { correct: true, sentence: true } : wrong('printed');
+        // The answer, with the words printed after the blank typed too: right,
+        // wherever the blank sits. The book gets just the answer.
+        return { correct: true, slip: 'printed-suffix' };
     }
   }
   // Only the rules above are certain. Anything else (a whole sentence, a
@@ -52,4 +94,4 @@ export function narrate({ gloss, ko }) {
     { lang: 'ko', text: ko },
   ].filter((s) => s.text);
 }
-export const korean = { use: 'korean@1', grade, normalize, compact, narrate };
+export const korean = { use: 'korean@1', grade, normalize, compact, narrate, isRealAttempt, closest };

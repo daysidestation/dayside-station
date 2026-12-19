@@ -21,7 +21,6 @@ const asks = {
 // Why an answer missed, in words a child reads. The judge's slip sharpens a
 // near miss: a 받침 slip names the bottom letter, a different word is a miss.
 export const FEEDBACK = Object.freeze({
-  printed: 'Type only the missing words. The rest is already printed in your book.',
   near: 'Very close. Check the spelling of the word.',
   form: 'Not this one. Look at the words right before and after the blank, then try again, or tap Why?',
   unsure: "I couldn't check that one. Type just the words for the blank.",
@@ -29,9 +28,20 @@ export const FEEDBACK = Object.freeze({
   personal: 'Write it in Korean, even a few words.',
   recount: 'Count again, then type the number.',
   shape: 'Use the pattern from the lesson to finish your sentence.',
+  // The effort gate: junk or no Korean earns nothing.
+  effort: 'Give it a try in Korean first.',
+  // A clearly wrong real try on a workbook blank: a clue and one more try.
+  retry: "Not quite. Here's a clue, try once more.",
 });
-/** Right on an open question, with a slip: there is nothing printed to copy. */
-export const OPEN_SLIP = 'Good guess! Check the spelling before you write it in your book.';
+/** The line above the book text when what he typed is not what to write. */
+export const CORRECTION = Object.freeze({
+  // Right, with a slip: the printed spelling.
+  right: 'Right! In your book write:',
+  // Credit for trying: the printed answer.
+  try: 'Good try! In your book write:',
+  // Credit for trying on an open question: the closest printed example.
+  example: 'Nice try! A good way to write it:',
+});
 /** An open answer the judge could not check. */
 export const OPEN_UNSURE = "I couldn't check that one. Tap Skip and come back, or ask a grown-up.";
 /** Notices the engine sets for one screen, in words a child reads. */
@@ -298,13 +308,15 @@ export function project(record, course, context) {
     view.paper = base?.transfer.with.action;
     view.response = { use: transfer ? 'paper@1' : item.response.use, with: options ? { options } : {} };
     view.text = c.text;
-    // Right, but not as printed: show the printed wording to write in the book.
-    // His own answer to an open question has no printed wording: he writes what
-    // he typed, and a slip only asks him to check the spelling first.
-    if (transfer && c.open && !c.corrected) {
-      view.correction = null;
-      if (c.slip && c.text) view.feedback = OPEN_SLIP;
-    } else if (transfer && (c.slip || c.corrected) && c.text) view.correction = c.text;
+    // Right, but not as printed, or credit for trying: show the printed
+    // wording to write in the book. His own answer to an open question that
+    // was right as he wrote it has no correction: he writes what he typed.
+    if (transfer && c.open && !c.corrected) view.correction = null;
+    else if (transfer && (c.slip || c.corrected) && c.text) {
+      view.correction = c.text;
+      view.correctionLead =
+        c.credit === 'try' ? (c.open ? CORRECTION.example : CORRECTION.try) : CORRECTION.right;
+    }
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
         .flat()

@@ -382,14 +382,14 @@ it('jumps to any page, works through it, then returns to the usual order', () =>
   expect(() => act(tried, 'goto', { book: 'Book', page: 9 })).toThrow();
   s = act(tried, 'goto', { book: 'Book', page: 2 });
   expect(s.current).toMatchObject({ targetId: 'q1', stage: 'inventory' });
-  expect(s.targets.p1).toMatchObject({ resume: { targetId: 'p1', mistake: 'form' } });
+  expect(s.targets.p1).toMatchObject({ resume: { targetId: 'p1', mistake: 'retry' } });
   expect(Object.values(s.targets).some((t) => t.status === 'written')).toBe(false);
   s = none(s);
   s = act(answer(s), 'confirm');
   expect(s.current.targetId).toBe('q2');
   s = act(answer(none(s)), 'confirm');
   expect(s.focus).toBeUndefined();
-  expect(s.current).toMatchObject({ targetId: 'p1', mistake: 'form' });
+  expect(s.current).toMatchObject({ targetId: 'p1', mistake: 'retry' });
   // Leaving and coming back resumes on the jumped page.
   const jumped = act(tried, 'goto', { book: 'Book', page: 2 });
   const { course: _c, ...saved } = jumped;
@@ -449,7 +449,8 @@ it('lets a model verdict overrule the rules, keeping the slip, its source and co
     value: '앉았어요',
     judgment: { correct: false, mistake: 'form', by: 'rules', neutral: true, confidence: 0.3 },
   });
-  expect(unsure.evidence.at(-1)).toMatchObject({ correct: false, neutral: true, by: 'rules' });
+  // A worksheet: an attempt the judge could not settle earns credit for trying.
+  expect(unsure.evidence.at(-1)).toMatchObject({ correct: true, credit: 'try', assisted: true, by: 'rules' });
   expect(unsure.targets.a.misses ?? 0).toBe(0);
 });
 
@@ -488,23 +489,31 @@ it('writes the longer accepted wording a whole sentence holds', () => {
   expect(v.current.text).toBe('앉아도 돼요');
 });
 
-it('takes the whole sentence when the blank comes first, with no correction', () => {
-  const s = none(start([target('a', 1, { prompt: [{ field: 'phrase' }, '지 않았어요.'], answer: '지각하' })]));
-  const v = answer(s, '지각하지 않았어요');
-  expect(v.current).toMatchObject({ stage: 'transfer', text: '지각하' });
-  expect(v.current.corrected).toBeUndefined();
-  expect(v.evidence.at(-1).provisional).toBeUndefined();
+it('counts the answer typed with the printed words after it, and shows just the answer to write', () => {
+  // Blank first: the whole sentence.
+  const first = answer(none(start([target('a', 1, { prompt: [{ field: 'phrase' }, '지 않았어요.'], answer: '지각하' })])), '지각하지 않았어요');
+  expect(first.current).toMatchObject({ stage: 'transfer', text: '지각하', slip: 'printed-suffix', corrected: true });
+  expect(first.evidence.at(-1).provisional).toBeUndefined();
+  // Blank inside the sentence (workbook p.21 ex.2 (1)): no miss, the book gets the answer.
+  const inside = answer(
+    none(start([target('a', 1, { prompt: ['오늘은', { field: 'phrase' }, '학생이 없어요.'], answer: '결석한' })])),
+    '결석한 학생이 없어요',
+  );
+  expect(inside.current).toMatchObject({ stage: 'transfer', text: '결석한', slip: 'printed-suffix', corrected: true });
+  expect(inside.targets.a.misses ?? 0).toBe(0);
+  expect(inside.evidence.at(-1)).toMatchObject({ correct: true });
 });
 
-it('marks an answer the judge could not check as unsure and neutral', () => {
+it('gives credit for trying when the judge could not check a real attempt, and shows what to write', () => {
   const s = none(start([target('a', 1, { answer: '앉아도 돼요' })]));
   const v = reduce(learn(s), {
     type: 'answer',
     value: '앉았어요',
     judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
   });
-  expect(v.current.mistake).toBe('unsure');
-  expect(v.evidence.at(-1)).toMatchObject({ mistake: 'unsure', neutral: true, by: 'fallback' });
+  expect(v.current).toMatchObject({ stage: 'transfer', text: '앉아도 돼요', credit: 'try', corrected: true, assisted: true });
+  expect(v.evidence.at(-1)).toMatchObject({ correct: true, credit: 'try', assisted: true, independent: false, by: 'fallback' });
+  expect(v.evidence.at(-1)).toMatchObject({ creditFor: 'unsure' });
   expect(['near', 'form']).toContain(v.evidence.at(-1).ruled);
 });
 
@@ -537,20 +546,22 @@ it('writes the printed example when his open answer only had the spacing off', (
   expect(v.current).toMatchObject({ stage: 'transfer', text: '오른쪽이 더 큰 것 같아요', slip: 'spacing', corrected: true });
 });
 
-it('counts no miss when the judge was unsure of an open answer, and lets him skip it', () => {
+it('counts no miss when the judge was unsure of an open answer, and gives credit for trying', () => {
   const open = target('a', 1, { open: true, answer: '왼쪽이 더 큰 것 같아요' });
   const v = reduce(learn(none(start([open]))), {
     type: 'answer',
     value: '노란 동그라미가 더 커 보이는 것 같아요',
     judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
   });
-  expect(v.current).toMatchObject({ stage: 'target', mistake: 'unsure' });
+  // Credit for trying, and the printed example closest to his guess to write.
+  expect(v.current).toMatchObject({ stage: 'transfer', text: '왼쪽이 더 큰 것 같아요', credit: 'try', corrected: true });
   expect(v.targets.a.misses ?? 0).toBe(0);
-  expect(v.evidence.at(-1)).toMatchObject({ correct: false, neutral: true });
-  expect(allowedActions(v)).toContain('skip');
 });
 
-// The help ladder: why, a worked example, the answer, then move on.
+// The help ladder: why, a worked example, the answer, then move on. On a
+// worksheet only non-attempts (junk, no Korean) climb to the set-aside path;
+// target a is a Korean blank, so typing 'wrong' is not an attempt.
+const korean = (journey = course.journey) => start(journey.map((t) => (t.id === 'a' ? { ...t, answer: '네' } : t)));
 const unsure = (s) =>
   reduce(learn(s), {
     type: 'answer',
@@ -558,7 +569,7 @@ const unsure = (s) =>
     judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
   });
 it('never takes more than four counted tries on one blank, then saves it for later', () => {
-  let s = learn(none(start()));
+  let s = learn(none(korean()));
   for (let i = 0; i < 3; i++) {
     s = answer(s, 'wrong');
     expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
@@ -580,7 +591,7 @@ it('never takes more than four counted tries on one blank, then saves it for lat
   expect(act(s, 'hint').notice).toBeUndefined();
 });
 it('moves on after one more miss once the answer was shown', () => {
-  let s = learn(none(start()));
+  let s = learn(none(korean()));
   for (let i = 0; i < 3; i++) s = act(s, 'hint');
   expect(allowedActions(s)).not.toContain('hint');
   expect(s.current.assisted).toBe(true);
@@ -589,20 +600,18 @@ it('moves on after one more miss once the answer was shown', () => {
   expect(s.notice).toBe('later');
 });
 it('counts a hint and a miss on the same ladder', () => {
-  let s = learn(none(start()));
+  let s = learn(none(korean()));
   s = act(s, 'hint');
   s = answer(s, 'wrong');
   s = act(s, 'hint');
   expect(allowedActions(s)).not.toContain('hint');
   expect(answer(s, 'wrong').notice).toBe('later');
 });
-it('does not count an answer the judge was unsure of', () => {
-  let s = learn(none(start()));
-  for (let i = 0; i < 6; i++) s = unsure(s);
-  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
-  expect(s.current.tries ?? 0).toBe(0);
+it('does not count an answer the judge was unsure of as a miss: it earns credit for trying', () => {
+  const s = unsure(learn(none(start())));
+  expect(s.current).toMatchObject({ stage: 'transfer', targetId: 'a', text: 'yes', credit: 'try', corrected: true });
+  expect(s.targets.a.misses ?? 0).toBe(0);
   expect(s.notice).toBeUndefined();
-  expect(allowedActions(s)).toContain('hint');
 });
 it('never starts teaching from hints or misses; only an explicit teach does', () => {
   let s = learn(none(start()));
@@ -621,12 +630,14 @@ it('never starts teaching from hints or misses; only an explicit teach does', ()
 it('loads an old record without ladder counters', () => {
   let s = learn(none(start()));
   delete s.current.stageMisses;
+  delete s.current.realMisses;
   delete s.current.tries;
   s = answer(s, 'wrong');
-  expect(s.current).toMatchObject({ stage: 'target', stageMisses: 1, tries: 1 });
+  expect(s.current).toMatchObject({ stage: 'target', stageMisses: 1, realMisses: 1, mistake: 'retry' });
+  expect(s.current.tries ?? 0).toBe(0);
 });
 it('brings a set-aside blank back tonight, at the end of the day', () => {
-  let s = learn(none(start()));
+  let s = learn(none(korean()));
   for (let i = 0; i < 4; i++) s = answer(s, 'wrong');
   expect(s.notice).toBe('later');
   expect(s.targets.a.waitUntil).toBeUndefined();
@@ -641,7 +652,7 @@ it('brings a set-aside blank back tonight, at the end of the day', () => {
   expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
 });
 it('gives the only blank left straight back with a fresh ladder', () => {
-  let s = learn(none(start([target('a')])));
+  let s = learn(none(korean([target('a')])));
   for (let i = 0; i < 3; i++) s = act(s, 'hint');
   s = answer(s, 'wrong');
   expect(s.notice).toBe('again');
@@ -653,14 +664,54 @@ it('gives the only blank left straight back with a fresh ladder', () => {
   expect(allowedActions(s)).toEqual(expect.arrayContaining(['hint', 'skip', 'defer']));
   expect(act(s, 'skip').current?.targetId).not.toBe('a');
 });
-it('keeps Skip and Come back later open after the reveal when misses were unsure', () => {
+it('keeps Skip and Come back later open after a clue', () => {
   let s = learn(none(start()));
   for (let i = 0; i < 3; i++) s = act(s, 'hint');
-  for (let i = 0; i < 3; i++) s = unsure(s);
-  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+  s = answer(s, 'wrong');
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a', mistake: 'retry' });
   expect(allowedActions(s)).toEqual(expect.arrayContaining(['skip', 'defer']));
   expect(act(s, 'defer').current?.targetId).not.toBe('a');
 });
+
+// A worksheet, not a quiz: a real try gets a clue once, then credit.
+it('gives a clue on the first clearly wrong real try, and credit for trying on the second', () => {
+  let s = learn(none(start([target('a', 1, { answer: '앉아도 돼요' })])));
+  const miss = { correct: false, mistake: 'form', by: 'model', confidence: 0.9 };
+  s = reduce(s, { type: 'answer', value: '먹어요', judgment: miss });
+  // The why rung, "Not quite…", one more try; it is a recorded miss.
+  expect(s.current).toMatchObject({ stage: 'target', mistake: 'retry', stageMisses: 1, realMisses: 1 });
+  expect(s.targets.a.misses).toBe(1);
+  expect(s.evidence.at(-1)).toMatchObject({ correct: false, mistake: 'form' });
+  s = reduce(s, { type: 'answer', value: '자요', judgment: miss });
+  expect(s.current).toMatchObject({ stage: 'transfer', text: '앉아도 돼요', credit: 'try', corrected: true, assisted: true });
+  expect(s.evidence.at(-1)).toMatchObject({ correct: true, credit: 'try', creditFor: 'second', assisted: true, independent: false, ruled: 'form' });
+  s = act(s, 'confirm');
+  expect(s.targets.a).toMatchObject({ status: 'written', assisted: true, credit: 'try' });
+});
+it('gives credit at once for a close or partly right real try', () => {
+  const s = learn(none(start([target('a', 1, { answer: '앉아도 돼요' })])));
+  const partly = reduce(s, {
+    type: 'answer',
+    value: '앉어도 돼요',
+    judgment: { correct: false, mistake: 'form', close: true, by: 'model', confidence: 0.8 },
+  });
+  expect(partly.current).toMatchObject({ stage: 'transfer', text: '앉아도 돼요', credit: 'try', corrected: true });
+  // A near miss by the rules alone (no judge) is close too.
+  const near = answer(learn(none(start([target('a', 1, { answer: '앉아도 돼요' })]))), '앉아도 대요');
+  expect(near.current).toMatchObject({ stage: 'transfer', text: '앉아도 돼요', credit: 'try' });
+});
+it('gives nothing for junk or no Korean, and asks for a try first', () => {
+  let s = learn(none(start([target('a', 1, { answer: '앉아도 돼요' })])));
+  for (const junk of ['asdf', 'ㅋㅋㅋㅋ', '하하하하']) {
+    s = answer(s, junk);
+    expect(s.current).toMatchObject({ stage: 'target', mistake: 'effort' });
+    expect(s.current.realMisses ?? 0).toBe(0);
+  }
+  // A real try after junk is the first real try: a clue, not credit.
+  s = reduce(s, { type: 'answer', value: '먹어요', judgment: { correct: false, mistake: 'form', by: 'model', confidence: 0.9 } });
+  expect(s.current).toMatchObject({ stage: 'target', mistake: 'retry' });
+});
+
 it('counts a question to the tutor as help without climbing the ladder', () => {
   let s = learn(none(start()));
   s = act(s, 'ask');
@@ -766,4 +817,16 @@ it('stops at a cap lowered mid-day, keeping the place', () => {
   const raised = planDay(course, lowered, { day, activeMinutes: 20 });
   expect(raised.current).toMatchObject({ targetId: place.targetId, hints: 1 });
   expect(raised.activeMs).toBe(5 * 60000);
+});
+
+it('keeps practice strict: a close or unchecked try there is never credit', () => {
+  const s = learn(planDay(practice, {}, { day }));
+  expect(s.current.stage).toBe('practice');
+  const close = reduce(s, {
+    type: 'answer',
+    value: 'onee',
+    judgment: { correct: false, mistake: 'form', close: true, by: 'model', confidence: 0.8 },
+  });
+  expect(close.evidence.at(-1)).toMatchObject({ correct: false, mistake: 'form' });
+  expect(close.evidence.at(-1).credit).toBeUndefined();
 });

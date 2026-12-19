@@ -385,6 +385,7 @@ it('shows the printed spelling when he was right with a slip', () => {
         stage: 'transfer',
         text: '풀렸어요',
         correction: '풀렸어요',
+        correctionLead: 'Right! In your book write:',
         response: { use: 'paper@1' },
         paper: 'write',
         allowed: ['confirm', 'defer'],
@@ -396,6 +397,26 @@ it('shows the printed spelling when he was right with a slip', () => {
   expect(screen.getByText('풀렸어요')).toBeInTheDocument();
 });
 
+it('shows the line the server chose above the wording to write, for credit for trying', () => {
+  render(
+    <GuidedLesson
+      sitting={{
+        ...sitting,
+        stage: 'transfer',
+        text: '왼쪽이 더 큰 것 같아요',
+        correction: '왼쪽이 더 큰 것 같아요',
+        correctionLead: 'Nice try! A good way to write it:',
+        response: { use: 'paper@1' },
+        paper: 'write',
+        allowed: ['confirm', 'defer'],
+      }}
+      dispatch={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/Nice try! A good way to write it:/)).toBeInTheDocument();
+  expect(screen.getByText('왼쪽이 더 큰 것 같아요')).toBeInTheDocument();
+});
+
 it('shows his own open answer as typed, with a note to check the spelling', () => {
   render(
     <GuidedLesson
@@ -404,7 +425,7 @@ it('shows his own open answer as typed, with a note to check the spelling', () =
         stage: 'transfer',
         text: '노란 동그라미가 더 커 보이는 거 같아요',
         correction: null,
-        feedback: 'Good guess! Check the spelling before you write it in your book.',
+        feedback: 'Good guess! Check your sentence once more before you write it in your book.',
         response: { use: 'paper@1' },
         paper: 'write',
         allowed: ['confirm', 'defer'],
@@ -413,7 +434,7 @@ it('shows his own open answer as typed, with a note to check the spelling', () =
     />,
   );
   expect(screen.getByText('노란 동그라미가 더 커 보이는 거 같아요')).toBeInTheDocument();
-  expect(screen.getByText(/Check the spelling/)).toHaveAttribute('role', 'status');
+  expect(screen.getByText(/Check your sentence once more/)).toHaveAttribute('role', 'status');
   expect(screen.queryByText(/Right! In your book write:/)).toBeNull();
 });
 

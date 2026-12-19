@@ -46,6 +46,7 @@ export default function GuidedLessonProgress({ learnerId, courseId }) {
               {place(t.location)} · {t.mission === 'teacher' && 'Teacher assignment · '}
               {t.status}
               {t.assisted && ' · assisted'}
+              {t.credit === 'try' && ' · credit for trying'}
               {t.misses > 0 && ' · ' + t.misses + ' misses'}
             </li>
           ))}

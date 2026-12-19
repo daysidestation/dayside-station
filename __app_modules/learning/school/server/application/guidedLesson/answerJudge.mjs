@@ -12,21 +12,28 @@
  * with the lesson's context.
  *
  *   rules certain (korean.grade): empty, personal, count, exact, spacing only
- *     (right with a slip), exact answer + printed suffix → no call
+ *     (right with a slip), answer + the printed words after the blank (right,
+ *     the book gets the answer) → no call
  *   everything else is provisional → Jev, two atomic questions:
  *     `correct`  Score on CORRECT_LEVELS → the verdict
  *     `slip`     Choice on SLIP_KINDS   → what kind of slip; it shapes the
  *                feedback and must not contradict the score
- *   an open question (`open: true`) sends `examples` instead of `answer`, and
- *     OPEN_LEVELS / OPEN_SLIP_KINDS: any sensible answer that uses the point
  *
  * Jev's score stands only when its confidence is at least MIN_CONFIDENCE and
  * the two answers agree. Otherwise the rules decide and the attempt is
  * neutral (not counted as a miss). With no decision model the rules decide as
- * before. The learner's attempt and the lesson text reach the model only as
- * data fields, never in the instructions.
+ * before.
+ *
+ * OPEN QUESTIONS (`open: true`): the child answers in his own words (a guess,
+ * an idea), so the printed answers are only `examples`. A score rubric could
+ * not judge these (a real right guess came back unsure at 0.12), so Jev gets
+ * three atomic yes/no questions instead, which separate the cases cleanly in
+ * a live probe (2026-12-18). See openVerdict for the mapping.
+ *
+ * The learner's attempt and the lesson text reach the model only as data
+ * fields, never in the instructions.
  */
-import { choice as choiceQuestion, score as scoreQuestion } from '#apps/common/ports/IDecisionGateway.mjs';
+import { choice as choiceQuestion, score as scoreQuestion, yesNo } from '#apps/common/ports/IDecisionGateway.mjs';
 import { jamoBySyllable } from '../../domain/cardLadder/index.mjs';
 
 /** How right the attempt is, lowest first. */
@@ -52,27 +59,49 @@ export const SLIP_KINDS = Object.freeze({
 const SLIPS_THAT_COUNT = new Set(['spacing', 'spelling', 'batchim']);
 
 /**
- * OPEN QUESTIONS (`open: true`, owner ruling 2026-12-18): the child answers
- * the question in his own words (a guess, an idea), so the printed answer and
- * its variants are only examples. The same four levels and slip kinds, read
- * against the question and the point instead of one printed answer.
+ * The three questions for an open item, each a yes/no probability. Generic:
+ * the question, the pattern and its rule come in as data.
  */
-export const OPEN_LEVELS = Object.freeze([
-  'Wrong: does not use `point`, answers a different question than `instruction`, is not a sensible answer, or is junk',
-  'Partly right: a sensible answer that attempts `point`, but the form is wrong',
-  'Right with slips: a sensible answer that uses `point`, with spacing, spelling or 받침 off',
-  'Fully right: a sensible answer to `instruction` that uses `point` correctly, alone or inside the whole sentence',
-]);
-export const OPEN_SLIP_KINDS = Object.freeze({
-  none: 'No slip: correct Korean',
-  spacing: 'Only the spacing is off',
-  spelling: 'A spelling or typing slip',
-  batchim: 'A wrong or missing 받침 (final consonant)',
-  'printed-suffix': 'The answer plus the words already printed after the blank, typed into the blank',
-  sentence: 'The whole sentence typed out, with an answer in the blank',
-  form: 'The right idea, but `point` has a wrong ending, tense or particle',
-  different: 'Does not use `point`, answers something else, or is not an answer',
+/** Asked of every attempt: is it a real try (the effort gate), right or wrong? */
+export const EFFORT_QUESTION =
+  'Is `attempt` a real try at answering, written in the language being learned, rather than junk, a keyboard mash, ' +
+  'the same characters repeated, or a copy of the instructions? A wrong answer can still be a real try.';
+/** Below this, the attempt is not a real try: no credit, and "give it a try" first. */
+export const EFFORT_NO = 0.3;
+
+export const OPEN_QUESTIONS = Object.freeze({
+  answers:
+    'A child learning Korean answers the question in `instruction` (see `meaning`) in their own words. ' +
+    'Does `attempt` give a sensible answer to that question? `examples` are only examples of sensible answers.',
+  pattern:
+    'Does `attempt` use the grammar pattern named in `point`? A spelling or spacing slip in the pattern still counts as using it.',
+  grammar:
+    'Following `rule`, is the word right before the pattern in `attempt` in the correct form? ' +
+    'Small spelling or spacing slips aside.',
 });
+/** Below this, a no: the attempt misses (answers or pattern → shape, grammar → form). */
+export const OPEN_NO = Object.freeze({ answers: 0.3, pattern: 0.3, grammar: 0.2 });
+/** At or above this, a yes. Grammar between its no and yes passes with a soft note. */
+export const OPEN_YES = Object.freeze({ answers: 0.6, pattern: 0.6, grammar: 0.6 });
+
+/**
+ * An open item's verdict from the probabilities. The judge only reports; the
+ * engine's grading policy decides what earns credit.
+ *   effort < 0.3                      → not a real try, `effort`
+ *   answers or pattern < 0.3          → wrong (off the question, or no pattern), `shape`
+ *   all three ≥ 0.6                   → right: his own sentence is the book text
+ *   anything else                     → close (`close: true`): the book gets
+ *                                       the closest printed example
+ */
+export function openVerdict({ answers, pattern, grammar, effort }) {
+  if (Number.isFinite(effort) && effort < EFFORT_NO)
+    return { correct: false, mistake: 'effort', by: 'model', confidence: 1 - effort };
+  if (answers < OPEN_NO.answers || pattern < OPEN_NO.pattern)
+    return { correct: false, mistake: 'shape', by: 'model', confidence: 1 - Math.min(answers, pattern) };
+  if (answers >= OPEN_YES.answers && pattern >= OPEN_YES.pattern && grammar >= OPEN_YES.grammar)
+    return { correct: true, mistake: null, by: 'model', confidence: Math.min(answers, pattern, grammar) };
+  return { correct: false, mistake: 'form', close: true, by: 'model', confidence: Math.min(answers, pattern) };
+}
 
 // The card ladder's floor, from its replay of every past typed answer
 // (CardLadderTypedJudge, 2026-11-03): Jev's wrong verdicts were its unsure ones.
@@ -90,17 +119,6 @@ const INSTRUCTIONS =
   'inside a different word (나가요 for 가요). The attempt may be just the blank or the whole sentence; words ' +
   'printed in `sentence` around the blank (such as 안 or 못) belong to the sentence, not to the attempt. ' +
   '`answerJamo` and `attemptJamo` spell both out letter by letter, to tell a 받침 slip from a different word.';
-const OPEN_INSTRUCTIONS =
-  'A child learning Korean is answering the question in `instruction` in their own words (a guess or an idea), ' +
-  'and must use the grammar `point` correctly. There is no single right answer: `examples` are only examples, ' +
-  'and any sensible answer to the question that uses `point` counts, whatever it says. ' +
-  'This is a good-faith learner: spacing, a spelling slip or a wrong/missing 받침 does not make an answer wrong. ' +
-  'It is wrong if it does not use `point`, answers a different question, is not a sensible answer, or is junk. ' +
-  'The attempt may be just the blank or the whole sentence; words printed in `sentence` around the blank ' +
-  'belong to the sentence, not to the attempt. `attemptJamo` spells the attempt out letter by letter.';
-const OPEN_SLIP_INSTRUCTIONS =
-  'What slip, if any, does `attempt` have as written Korean that uses `point`? ' +
-  'The attempt may be the whole sentence; that is not a slip.';
 const SLIP_INSTRUCTIONS =
   'How does `attempt` differ from `answer` (or the `accepted` wordings)? The attempt may be the whole sentence; that is not a slip.';
 
@@ -123,7 +141,13 @@ export function contextOf({ item, step, target }) {
     meaning: item?.gloss ?? (lines.length ? lines.join(' ') : null),
   };
   // An open question's printed answers are examples, not the answer.
-  if (item?.open) return { ...shared, open: true, examples: [item.answer, ...(item.accept ?? [])].filter(Boolean) };
+  if (item?.open)
+    return {
+      ...shared,
+      rule: step?.rule ?? step?.explain ?? null,
+      open: true,
+      examples: [item.answer, ...(item.accept ?? [])].filter(Boolean),
+    };
   return { ...shared, answer: item?.answer, accepted: item?.accept ?? [] };
 }
 
@@ -174,21 +198,42 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('deadline')), deadlineMs);
     });
-    const result = await Promise.race([
-      decision.evaluate(
-        facts,
-        {
-          correct: open
-            ? scoreQuestion(OPEN_INSTRUCTIONS, [...OPEN_LEVELS])
-            : scoreQuestion(INSTRUCTIONS, [...CORRECT_LEVELS]),
-          slip: open
-            ? choiceQuestion(OPEN_SLIP_INSTRUCTIONS, { ...OPEN_SLIP_KINDS })
-            : choiceQuestion(SLIP_INSTRUCTIONS, { ...SLIP_KINDS }),
-        },
-        { timeout: timeoutMs },
-      ),
-      deadline,
-    ]);
+    const ask = (questions) =>
+      Promise.race([decision.evaluate(facts, questions, { timeout: timeoutMs }), deadline]);
+    if (open) {
+      const result = await ask({
+        answers: yesNo(OPEN_QUESTIONS.answers),
+        pattern: yesNo(OPEN_QUESTIONS.pattern),
+        grammar: yesNo(OPEN_QUESTIONS.grammar),
+        effort: yesNo(EFFORT_QUESTION),
+      });
+      const p = {};
+      for (const key of ['answers', 'pattern', 'grammar']) {
+        p[key] = result?.answers?.[key]?.probability;
+        if (!Number.isFinite(p[key])) throw new Error('malformed decision');
+      }
+      // A missing effort answer is no evidence of junk.
+      const effort = result?.answers?.effort?.probability;
+      if (Number.isFinite(effort)) p.effort = effort;
+      const verdict = openVerdict(p);
+      log('info', 'school.guided-lesson.judge', {
+        model: result.model ?? null,
+        open: true,
+        ...p,
+        jev: verdict.neutral ? 'unsure' : 'decided',
+        correct: verdict.correct,
+        mistake: verdict.mistake,
+        ...(verdict.close ? { close: true } : {}),
+        by: verdict.by,
+      });
+      return verdict;
+    }
+    const result = await ask({
+      correct: scoreQuestion(INSTRUCTIONS, [...CORRECT_LEVELS]),
+      slip: choiceQuestion(SLIP_INSTRUCTIONS, { ...SLIP_KINDS }),
+      effort: yesNo(EFFORT_QUESTION),
+    });
+    const effort = result?.answers?.effort?.probability;
     const correct = result?.answers?.correct;
     if (!Number.isFinite(correct?.score)) throw new Error('malformed decision');
     const level = Math.min(FULLY, Math.max(WRONG, Math.round(correct.score)));
@@ -196,11 +241,17 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
     const slip = Object.hasOwn(SLIP_KINDS, slipChoice ?? '') ? slipChoice : null;
     const confidence = Number.isFinite(correct.confidence) ? correct.confidence : null;
     const passes = level >= SLIPS;
+    // The answer plus the printed words after the blank is right (the book
+    // gets the answer), so it contradicts a failing score like any slip that counts.
     const contradiction =
       (passes && ['different', 'form'].includes(slip)) ||
-      (!passes && (['none', 'sentence'].includes(slip) || SLIPS_THAT_COUNT.has(slip)));
+      (!passes && (['none', 'sentence', 'printed-suffix'].includes(slip) || SLIPS_THAT_COUNT.has(slip)));
     const unsure = confidence == null || confidence < MIN_CONFIDENCE ? 'low-confidence' : contradiction ? 'contradiction' : null;
-    const verdict = unsure
+    // Not a real try outweighs a failing score: no credit, "give it a try".
+    const junk = !passes && Number.isFinite(effort) && effort < EFFORT_NO;
+    const verdict = junk
+      ? { correct: false, mistake: 'effort', by: 'model', confidence: 1 - effort }
+      : unsure
       ? unsureVerdict('rules', { confidence })
       : passes
         ? {
@@ -208,13 +259,17 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
             mistake: null,
             by: 'model',
             confidence,
-            ...(level === SLIPS || SLIPS_THAT_COUNT.has(slip)
-              ? { slip: SLIPS_THAT_COUNT.has(slip) ? slip : 'spelling' }
-              : {}),
+            ...(slip === 'printed-suffix'
+              ? { slip }
+              : level === SLIPS || SLIPS_THAT_COUNT.has(slip)
+                ? { slip: SLIPS_THAT_COUNT.has(slip) ? slip : 'spelling' }
+                : {}),
           }
         : {
             correct: false,
-            mistake: slip === 'printed-suffix' ? 'printed' : 'form',
+            mistake: 'form',
+            // Partly right: the point attempted, the form off. Close.
+            ...(level === PARTLY ? { close: true } : {}),
             ...(slip && slip !== 'none' ? { slip } : {}),
             by: 'model',
             confidence,
@@ -224,8 +279,9 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
       level: correct.score,
       jevSlip: slip,
       confidence,
-      jev: unsure ? 'unsure' : 'decided',
-      ...(open ? { open: true } : {}),
+      ...(Number.isFinite(effort) ? { effort } : {}),
+      ...(verdict.close ? { close: true } : {}),
+      jev: unsure && !junk ? 'unsure' : 'decided',
       ...(unsure ? { unsure } : {}),
       correct: verdict.correct,
       mistake: verdict.mistake,

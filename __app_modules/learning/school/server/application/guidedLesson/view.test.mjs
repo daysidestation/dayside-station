@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
-import { feedbackFor, project, FEEDBACK, OPEN_SLIP, OPEN_UNSURE } from './view.mjs';
+import { feedbackFor, project, FEEDBACK, CORRECTION, OPEN_UNSURE } from './view.mjs';
 
 const day = '2026-12-17';
 const step = {
@@ -232,7 +232,8 @@ it('says why an answer missed, in words a child reads', () => {
   if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
   const said = (mistake, extra = {}) =>
     view(course, { ...s, current: { ...s.current, mistake, ...extra } }).view.feedback;
-  expect(said('printed')).toBe('Type only the missing words. The rest is already printed in your book.');
+  // Nothing calls answer + printed words a miss any more; an old saved one reads generically.
+  expect(said('printed')).toBe('Take another look at the sentence, then try again, or tap Why?');
   expect(said('near')).toBe('Very close. Check the spelling of the word.');
   expect(said('form')).toBe(
     'Not this one. Look at the words right before and after the blank, then try again, or tap Why?',
@@ -263,9 +264,10 @@ it('names the judge slip on a miss in the feedback', () => {
     value: '나갔어요',
     judgment: { correct: false, mistake: 'form', slip: 'different', by: 'model', confidence: 0.9 },
   });
-  expect(s.current).toMatchObject({ mistake: 'form', slip: 'different' });
+  // A worksheet: a clearly wrong real try gets a clue and one more try.
+  expect(s.current).toMatchObject({ mistake: 'retry', slip: 'different' });
   expect(s.evidence.at(-1)).toMatchObject({ mistake: 'form', slip: 'different' });
-  expect(view(course, s).view.feedback).toMatch(/^Not this one/);
+  expect(view(course, s).view.feedback).toBe(FEEDBACK.retry);
 });
 
 it('keeps no stale slip in the evidence of a later right answer', () => {
@@ -288,44 +290,61 @@ it('falls back to a general message for a mistake it has no words for', () => {
   );
 });
 
-it('asks him to check the spelling of his own open answer, with no printed correction', () => {
-  const open = { ...target, open: true };
+it('shows the closest printed example after credit for trying on an open question', () => {
+  const open = { ...target, open: true, answer: '문제가 풀린 것 같아요', accept: ['문제가 어려운 것 같아요'] };
   const course = { lessons, steps: [step], journey: [open] };
   let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
   if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
-  const typed = '문제가 풀렷어요';
-  const slipped = reduce(s, {
+  const close = reduce(s, {
     type: 'answer',
-    value: typed,
-    judgment: { correct: true, slip: 'batchim', by: 'model', confidence: 0.9 },
+    value: '문제가 어려운 거 가타요',
+    judgment: { correct: false, mistake: 'form', close: true, by: 'model', confidence: 0.8 },
   });
-  const v = view(course, slipped).view;
-  expect(v).toMatchObject({ stage: 'transfer', text: typed, correction: null, feedback: OPEN_SLIP });
-  const clean = view(course, reduce(s, { type: 'answer', value: '문제가 풀렸어요', judgment: { correct: true, by: 'model', confidence: 0.9 } })).view;
-  expect(clean).toMatchObject({ text: '문제가 풀렸어요', correction: null });
-  expect(clean.feedback).toBeUndefined();
+  expect(view(course, close).view).toMatchObject({
+    stage: 'transfer',
+    text: '문제가 어려운 것 같아요',
+    correction: '문제가 어려운 것 같아요',
+    correctionLead: CORRECTION.example,
+  });
+  // Right as he wrote it: his own sentence, no correction.
+  const right = reduce(s, { type: 'answer', value: '문제가 쉬운 것 같아요', judgment: { correct: true, by: 'model', confidence: 0.9 } });
+  expect(view(course, right).view).toMatchObject({ text: '문제가 쉬운 것 같아요', correction: null });
 });
 
-it('on an open question, an unsure check points to Hint or Skip, and a form miss asks for the pattern', () => {
+it('on an open question, a wrong real try gets a clue, and junk asks for a try in Korean', () => {
   const open = { ...target, open: true };
   const course = { lessons, steps: [step], journey: [open] };
   let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
   if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
-  const unsure = reduce(s, {
+  const wrong = reduce(s, {
     type: 'answer',
-    value: '문제가 풀린 것 같아요',
-    judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
+    value: '토끼인 것 같아요',
+    judgment: { correct: false, mistake: 'shape', by: 'model', confidence: 0.9 },
   });
-  expect(view(course, unsure).view.feedback).toBe(OPEN_UNSURE);
-  const form = reduce(s, {
-    type: 'answer',
-    value: '문제가 풀렸어요',
-    judgment: { correct: false, mistake: 'form', by: 'model', confidence: 0.9 },
-  });
-  expect(view(course, form).view.feedback).toBe(FEEDBACK.shape);
+  expect(view(course, wrong).view.feedback).toBe(FEEDBACK.retry);
+  expect(view(course, reduce(s, { type: 'answer', value: 'rabbit' })).view.feedback).toBe(
+    'Give it a try in Korean first.',
+  );
   // The same misses on a closed item keep their old words.
   expect(feedbackFor({ stage: 'target', mistake: 'unsure' })).toBe(FEEDBACK.unsure);
   expect(feedbackFor({ stage: 'target', mistake: 'form' })).toBe(FEEDBACK.form);
+  // An open check (the strict spot check) keeps its own words.
+  expect(feedbackFor({ stage: 'check', mistake: 'unsure' }, { open: true })).toBe(OPEN_UNSURE);
+});
+
+it('says Right! for a slip and Good try! for credit for trying', () => {
+  let { course, s } = onTarget();
+  const slip = reduce(s, { type: 'answer', value: '풀렷어요', judgment: { correct: true, slip: 'batchim', by: 'model', confidence: 0.9 } });
+  expect(view(course, slip).view).toMatchObject({ correction: '풀렸어요', correctionLead: CORRECTION.right });
+  const miss = { correct: false, mistake: 'form', by: 'model', confidence: 0.9 };
+  s = reduce(s, { type: 'answer', value: '화났어요', judgment: miss });
+  let v = view(course, s).view;
+  // The first clearly wrong try: the why rung and a clue.
+  expect(v.feedback).toBe(FEEDBACK.retry);
+  expect(v.explanation).toContain(step.rule);
+  s = reduce(s, { type: 'answer', value: '슬펐어요', judgment: miss });
+  v = view(course, s).view;
+  expect(v).toMatchObject({ stage: 'transfer', correction: '풀렸어요', correctionLead: CORRECTION.try });
 });
 
 it('shows the printed example to write when his open answer was an example with the spacing off', () => {
@@ -367,15 +386,15 @@ it('climbs the help ladder: why, then an example, then the answer', () => {
   expect(v.allowed).not.toContain('hint');
   expect(v.nextHelp).toBeUndefined();
 });
-it('climbs the same ladder on counted misses', () => {
+it('climbs the same ladder on misses that were not a real try', () => {
   let { course, s } = onTarget();
-  s = reduce(s, { type: 'answer', value: '화났어요' });
+  s = reduce(s, { type: 'answer', value: 'asdf' });
   let v = view(course, s).view;
   expect(v.explanation).toContain(step.rule);
   expect(v.example).toBeUndefined();
-  s = reduce(s, { type: 'answer', value: '화났어요' });
+  s = reduce(s, { type: 'answer', value: 'asdf' });
   expect(view(course, s).view.example?.ko).toBe('여기서 수영해도 돼요?');
-  s = reduce(s, { type: 'answer', value: '화났어요' });
+  s = reduce(s, { type: 'answer', value: 'asdf' });
   expect(view(course, s).view.reveal).toBe('풀렸어요');
 });
 it('says the blank will come back when the ladder runs out, and clears it on the next action', () => {
@@ -383,7 +402,7 @@ it('says the blank will come back when the ladder runs out, and clears it on the
   let { course, s } = onTarget([target, second]);
   if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
   for (let i = 0; i < 3; i++) s = reduce(s, { type: 'hint' });
-  s = reduce(s, { type: 'answer', value: '화났어요' });
+  s = reduce(s, { type: 'answer', value: 'asdf' });
   expect(view(course, s).view.notice).toBe("Let's come back to this one. Your place is saved.");
   s = reduce(s, { type: 'hint' });
   expect(view(course, s).view.notice).toBeUndefined();
@@ -416,7 +435,7 @@ it('labels each guided hint by what the tap gives', () => {
 it('says a lone blank is tried again with fresh eyes', () => {
   let { course, s } = onTarget([target]);
   for (let i = 0; i < 3; i++) s = reduce(s, { type: 'hint' });
-  s = reduce(s, { type: 'answer', value: '화났어요' });
+  s = reduce(s, { type: 'answer', value: 'asdf' });
   const v = view(course, s).view;
   expect(v.notice).toBe("Let's try this one again with fresh eyes.");
   expect(v.stage).toBe('target');

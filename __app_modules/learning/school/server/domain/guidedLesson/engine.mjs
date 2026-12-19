@@ -306,12 +306,24 @@ const optional = (c) => c?.stage === 'offerCheck' || (c?.stage === 'check' && c.
 export const LADDER_STAGES = Object.freeze(['target', 'guided']);
 export const ladderRung = (c) =>
   LADDER_STAGES.includes(c?.stage) ? (c.stageHints ?? 0) + (c.stageMisses ?? 0) : 0;
-/** Counted misses on one blank before it is saved for later. */
+/** Misses that were not a real attempt (junk, no Korean) before a blank is saved for later. */
 export const MAX_TRIES = 4;
+/**
+ * A worksheet, not a quiz (owner ruling 2026-12-18): the goal is to finish the
+ * book, so on a workbook blank a close, partly right or unchecked real attempt
+ * earns credit at once, and a clearly wrong one gets a clue and one more try;
+ * the next real attempt earns credit whatever it is. Credit for trying is
+ * assisted, never independent. Junk earns nothing.
+ */
+export const REAL_TRIES_BEFORE_CREDIT = 2;
+const WORKSHEET_STAGES = new Set(LADDER_STAGES);
+/** Not a real attempt: no credit, and he is asked to give it a try. */
+const NOT_AN_ATTEMPT = new Set(['effort', 'empty', 'personal']);
 function enterStage(c, stage) {
   c.stage = stage;
   c.stageHints = 0;
   c.stageMisses = 0;
+  c.realMisses = 0;
 }
 
 // The ladder ran out: the blank goes to the end of today's queue with his
@@ -323,7 +335,7 @@ function later(s) {
   const c = s.current,
     id = c.targetId;
   s.evidence.push({ ...c, day: s.day, type: 'later' });
-  for (const k of ['stageHints', 'stageMisses', 'tries', 'mistake', 'slip']) delete c[k];
+  for (const k of ['stageHints', 'stageMisses', 'realMisses', 'tries', 'mistake', 'slip']) delete c[k];
   s.targets[id].resume = c;
   s.targets[id].status = 'open';
   s.queue = [...s.queue.filter((k) => k !== id), id];
@@ -579,6 +591,20 @@ function answer(s, { value, judgment }) {
     result.correct = true;
     delete result.mistake;
   }
+  // The worksheet rule on a workbook blank: credit for a real try that is
+  // close, partly right or unchecked, or for the second real try on the blank.
+  const real = !result.correct && !NOT_AN_ATTEMPT.has(result.mistake);
+  if (real && WORKSHEET_STAGES.has(c.stage) && c.targetId) {
+    const close = Boolean(verdict?.close) || result.mistake === 'near' || result.neutral;
+    const second = (c.realMisses ?? 0) >= REAL_TRIES_BEFORE_CREDIT - 1;
+    if (close || second) {
+      // For the audit: what the rules said, and why credit was given.
+      const creditFor = result.mistake === 'unsure' || verdict?.neutral ? 'unsure' : close ? 'close' : 'second';
+      result.ruled = result.ruled ?? result.mistake ?? null;
+      for (const k of ['mistake', 'neutral', 'slip']) delete result[k];
+      Object.assign(result, { correct: true, credit: 'try', creditFor, assisted: true });
+    }
+  }
   const independent = c.stage === 'practice' && c.rung !== 'learn' && !c.hinted && !result.neutral;
   // What he typed is kept, so a wrong verdict can be checked afterwards.
   // The last miss's mistake and slip belong to that attempt, not this one.
@@ -606,10 +632,19 @@ function answer(s, { value, judgment }) {
     c.assisted = true;
     if (result.neutral) return;
     rec.misses = (rec.misses ?? 0) + 1;
-    c.tries = (c.tries ?? 0) + 1;
-    // One more miss after the answer was shown, or the fourth on this blank: move on.
+    // One more miss after the answer was shown sets the blank aside (below).
     const shown = ladderRung(c) >= 3;
     if (LADDER_STAGES.includes(c.stage)) c.stageMisses = (c.stageMisses ?? 0) + 1;
+    // A clearly wrong real try on a workbook blank: the why rung, a clue, one
+    // more try (which earns credit). It never sets the blank aside.
+    if (real && WORKSHEET_STAGES.has(c.stage)) {
+      c.realMisses = (c.realMisses ?? 0) + 1;
+      // A miscount keeps its own clue (count again); anything else is a retry.
+      if (c.mistake !== 'recount') c.mistake = 'retry';
+      return;
+    }
+    // Not a real attempt, again after the answer was shown, or the fourth: move on.
+    c.tries = (c.tries ?? 0) + 1;
     if (shown || c.tries >= MAX_TRIES) return later(s);
     if (c.stage === 'check' || c.stage === 'meaning') {
       enterStage(c, 'target');
@@ -660,32 +695,37 @@ function answer(s, { value, judgment }) {
     (variant ??
       [base.answer, ...(base.accept ?? [])].find((v) => typeof v === 'string' && korean.compact(norm(v)) === typed));
   const asTyped = result.meaningCheck || judgment === 'pass';
+  const credit = !guided && result.credit === 'try';
+  // Credit for trying on an open question: the printed example closest to
+  // what he wrote (so a left/right choice survives), never his own wording.
   const text = guided
     ? base.answer
     : asTyped
       ? value.trim()
       : ownAnswer
-        ? (example || value.trim())
+        ? (example || (credit ? korean.closest([base.answer, ...(base.accept ?? [])], value) : value.trim()))
         : (variant ?? held ?? base.answer);
   // A slip (spacing, spelling, 받침) is kept for the record; whenever what he
   // typed is not the printed wording, the screen shows what to write. On his
   // own open answer the slip only asks him to check his spelling.
   const slip = !guided && result.slip;
-  // The whole printed sentence typed out needs no correction; his own answer
-  // has none, unless he typed a printed example with the spacing off.
+  // His own answer has no correction, unless he typed a printed example with
+  // the spacing off. The answer typed with the printed words after it is
+  // corrected to just the answer.
   const corrected =
-    !guided &&
-    (!ownAnswer || Boolean(example)) &&
-    !asTyped &&
-    !result.sentence &&
-    typeof text === 'string' &&
-    norm(value) !== norm(text);
+    credit ||
+    (!guided &&
+      (!ownAnswer || Boolean(example)) &&
+      !asTyped &&
+      typeof text === 'string' &&
+      norm(value) !== norm(text));
   s.current = {
     stage: result.meaningCheck ? 'meaning' : 'transfer',
     skill: c.skill,
     targetId: c.targetId,
-    assisted: Boolean(guided || c.assisted || c.hinted),
+    assisted: Boolean(guided || c.assisted || c.hinted || credit),
     text,
+    ...(credit ? { credit: 'try' } : {}),
     ...(slip ? { slip } : {}),
     ...(corrected ? { corrected: true } : {}),
     ...(ownAnswer ? { open: true } : {}),
@@ -767,6 +807,8 @@ export function reduce(state, event) {
         status: action(target(s)) === 'oral' ? 'oral' : 'written',
         day: s.day,
         assisted: Boolean(c.assisted),
+        // Credit for trying (a worksheet): done, but never independent.
+        ...(c.credit ? { credit: c.credit } : {}),
       });
       s.current = null;
   }
