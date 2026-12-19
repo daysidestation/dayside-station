@@ -246,6 +246,8 @@ const PERSONAS = {
             : want,
   },
   junk: { typed: (want, { tries }) => (tries === 0 ? 'asdf' : want) },
+  // Taps "Teach me this" on every 3rd blank, so the checkpoint and guided stages run.
+  teachMe: { typed: (want) => want, teachEvery: 3 },
   reporter: { typed: (want) => want, report: (n) => n },
   halfPage: { typed: (want) => want, report: (n) => Math.floor(n / 2) },
 };
@@ -272,8 +274,10 @@ async function walk(personaName) {
     seen.add(k);
     problems.push({ kind, ...detail });
   };
-  const stats = { persona: personaName, actions: 0, days: 1, targets: course.journey.length, perTarget: {}, practice: 0, judge: 0, misuse: 0 };
+  const stats = { persona: personaName, actions: 0, days: 1, targets: course.journey.length, perTarget: {}, practice: 0, judge: 0, misuse: 0, taught: 0, stages: {} };
   const tries = {};
+  const blanks = {};
+  const taught = new Set();
   const typedLast = {};
   const done = () => {
     const p = h.progress();
@@ -295,6 +299,14 @@ async function walk(personaName) {
       else if (t.location.part != null && view.location.part == null && stage !== 'inventory')
         problem('where-missing', { ...screen, what: 'no question (part)', location: view.location });
     }
+    // A printed prompt or its meaning hidden by the answer-leak filter.
+    if ((view.prompt ?? []).includes(copy.labels.hidden))
+      problem('prompt-hidden', { ...screen, what: 'part of the printed prompt is hidden' });
+    if (t && ['target', 'check'].includes(stage) && t.gloss && !view.gloss)
+      problem('english-missing', { ...screen, what: 'the question has a gloss but the screen hides it', gloss: t.gloss });
+    // A blank whose recording is missing says so.
+    if (t?.media && ['target', 'transfer'].includes(stage) && !h.service.media(course).includes(t.media) && !view.audioMissing?.note)
+      problem('audio-missing-unsaid', { ...screen, what: 'the recording is missing and the screen does not say so', media: t.media });
     // English next to every Korean line.
     for (const [i, line] of (view.context ?? []).entries())
       if (HANGUL.test(line.ko ?? '') && !String(line.en ?? '').trim())
@@ -312,7 +324,9 @@ async function walk(personaName) {
     const prompts = (view.prompt ?? []).filter((p) => typeof p === 'string' && HANGUL.test(p));
     if (prompts.length && !String(view.gloss ?? '').trim()) {
       const covered = (p) => (view.context ?? []).some((l) => l.en && bare(l.ko).includes(bare(p).replace(/_/g, '')));
-      for (const p of prompts.filter((p) => !covered(p)))
+      // A prompt written with its English inline (an analogue's own line) has it.
+      const inline = (p) => (p.match(/[A-Za-z]{3,}/g) ?? []).length >= 2;
+      for (const p of prompts.filter((p) => !covered(p) && !inline(p)))
         problem('english-missing', {
           ...screen,
           what: 'prompt has no English (no gloss)',
@@ -333,7 +347,7 @@ async function walk(personaName) {
           hidden: step.examples.filter((x) => !(view.teach.examples ?? []).some((y) => y.ko === x.ko)).map((x) => x.ko),
         });
     }
-    if (stage === 'transfer' && HANGUL.test(view.text ?? '') && !view.gloss && !(view.context ?? []).length)
+    if (stage === 'transfer' && HANGUL.test(view.correction ?? view.text ?? '') && !(view.textEnglish ?? []).some((l) => String(l).trim()))
       problem('english-missing', { ...screen, what: 'book text shown with no English on the transfer screen', ko: view.text });
   }
 
@@ -427,6 +441,17 @@ async function walk(personaName) {
         break;
       case 'target': {
         const action = t.transfer.with.action;
+        if (persona.teachEvery && !(t.id in blanks)) blanks[t.id] = Object.keys(blanks).length + 1;
+        if (persona.teachEvery && blanks[t.id] % persona.teachEvery === 0 && !taught.has(t.id)) {
+          taught.add(t.id);
+          if (view.allowed.includes('teach')) {
+            type = 'teach';
+            stats.taught++;
+            break;
+          }
+          // Only a blank with a worked analogue (not his own personal answer) offers it.
+          if (t.analogue) problem('teach-unavailable', { item: t.id, stage: view.stage, allowed: view.allowed, what: 'no Teach me this on the blank' });
+        }
         const want = action === 'personal' ? OWN : (item.answer ?? OWN);
         const n = (tries[t.id] ??= 0);
         type = 'answer';
@@ -444,6 +469,7 @@ async function walk(personaName) {
       break;
     }
     const before = view;
+    stats.stages[view.stage] = (stats.stages[view.stage] ?? 0) + 1;
     const owner = t?.id ?? 'practice';
     stats.perTarget[owner] = (stats.perTarget[owner] ?? 0) + 1;
     if (!t) stats.practice++;
@@ -464,7 +490,7 @@ async function walk(personaName) {
     if (view.restrictions?.free || view.restrictions?.progression)
       problem('paused', { item: t?.id, stage: before.stage, what: `${type} paused the learner`, restrictions: view.restrictions, notice: view.notice });
     // Per-persona expectations on a typed blank.
-    if (before.stage === 'target' && t) {
+    if (before.stage === 'target' && t && type === 'answer') {
       const action = t.transfer.with.action;
       const n = tries[t.id];
       const screen = { item: t.id, stage: before.stage, allowed: before.allowed, typed: value, after: view.stage, feedback: view.feedback, mistake: view.mistake, notice: view.notice };
@@ -544,7 +570,8 @@ const ASSERTIONS = {
   ],
   'shows the book, page, exercise and question on every writing screen': ['where-missing'],
   'gives English for every Korean line shown': ['english-missing', 'teach-example-hidden'],
-  'shows every printed line of the question on screen': ['context-line-hidden'],
+  'shows every printed line of the question on screen': ['context-line-hidden', 'prompt-hidden'],
+  'says when a recording is missing': ['audio-missing-unsaid'],
   'ends every blank with the exact text to write in the book': ['book-text-missing', 'book-text-wrong', 'book-text-no-correction'],
   'never errors': ['http'],
   'treats the persona as the worksheet rules say': [
@@ -555,48 +582,16 @@ const ASSERTIONS = {
     'no-credit-second-try',
     'checkpoint-option-missing',
     'practice-option-missing',
+    'teach-unavailable',
   ],
 };
 
 /**
- * Known failures from the walk against the live data (2026-12-18), by
- * persona and assertion. Each is a real problem, listed in the run's output;
- * remove an entry once it is fixed (vitest fails an `it.fails` that passes).
+ * Known failures from the walk against the live data, by persona and
+ * assertion, with the reason. Each is a real problem, listed in the run's
+ * output; remove an entry once it is fixed (vitest fails an `it.fails` that passes).
  */
-const MEDIA_PENDING = '11 targets on Textbook p.40 and p.50 wait for audio tracks (track-9, -10, -13) that are not in guided-media, so they stay pending and never come up';
-const BOOK_TEXT_NO_ENGLISH = 'the transfer screen shows the Korean book text with no English (55 blanks)';
-const LINES_DROPPED =
-  "printed lines holding another blank's answer are dropped: the title to read aloud (wb20-1-1, tb44-1-1, tb46-1-1), the label box (tb37-1-x), choice 1 (wb18-4-1), the O/X instruction (tb41-1-2-x)";
-const KNOWN_FAILURES = {
-  diligent: {
-    'finishes the course without getting stuck': MEDIA_PENDING,
-    'gives English for every Korean line shown': BOOK_TEXT_NO_ENGLISH,
-    'shows every printed line of the question on screen': LINES_DROPPED,
-  },
-  sloppy: {
-    'finishes the course without getting stuck': MEDIA_PENDING,
-    'gives English for every Korean line shown': BOOK_TEXT_NO_ENGLISH,
-    'shows every printed line of the question on screen': LINES_DROPPED,
-  },
-  wrongThenReal: {
-    'finishes the course without getting stuck': MEDIA_PENDING,
-    'gives English for every Korean line shown': BOOK_TEXT_NO_ENGLISH,
-    'shows every printed line of the question on screen': LINES_DROPPED,
-  },
-  junk: {
-    'finishes the course without getting stuck': MEDIA_PENDING,
-    'gives English for every Korean line shown': BOOK_TEXT_NO_ENGLISH,
-    'shows every printed line of the question on screen': LINES_DROPPED,
-  },
-  reporter: {
-    'finishes the course without getting stuck': MEDIA_PENDING,
-  },
-  halfPage: {
-    'finishes the course without getting stuck': MEDIA_PENDING,
-    'gives English for every Korean line shown': BOOK_TEXT_NO_ENGLISH,
-    'shows every printed line of the question on screen': LINES_DROPPED,
-  },
-};
+const KNOWN_FAILURES = {};
 
 describe.runIf(ROOT)('guided lesson walk-through of ' + COURSE, () => {
   for (const persona of Object.keys(PERSONAS))
