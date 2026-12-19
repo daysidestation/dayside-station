@@ -1,0 +1,93 @@
+import { it, expect } from 'vitest';
+import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
+import { project } from './view.mjs';
+
+const day = '2026-12-17';
+const step = {
+  id: 'permission',
+  lessonId: 'l',
+  title: 'Asking permission',
+  rule: 'Verb + 아도/어도 돼요? asks if something is allowed.',
+  explain: 'Use this to ask if you may do something.',
+  examples: [
+    { ko: '여기서 수영해도 돼요?', gloss: 'Can we swim here?' },
+    { ko: '풀렸어요 예문', gloss: 'Reveals the printed answer' },
+  ],
+  items: [
+    {
+      id: 'help',
+      prompt: '내가 도와줄 ___ 같이 하자.',
+      gloss: "I'll help you, so let's do it together.",
+      answer: '테니까',
+      decoys: ['는데'],
+    },
+  ],
+};
+const target = {
+  id: 'wb17-1-1',
+  lessonId: 'l',
+  skill: 'permission',
+  location: { book: 'Workbook', page: 17, exercise: 1, part: 2 },
+  prompt: ['우진이가 준 편지를 읽고 화가', { field: 'phrase' }, '.'],
+  response: { use: 'typed@1', with: { field: 'phrase' } },
+  transfer: { use: 'paper@1', with: { action: 'write' } },
+  release: { event: 'correct' },
+  answer: '풀렸어요',
+};
+const lessons = [{ id: 'l', adapter: { use: 'korean@1' } }];
+const view = (course, progress) => {
+  const safety = {};
+  return project(
+    { status: { sittingId: 's', revision: 1, target: 't', progress }, safety },
+    course,
+    { safety, getSpokenClip: {} },
+  );
+};
+
+it('teaches on its own screen with only safe examples, each with its own voice clips', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  const state = planDay(course, {}, { day });
+  const { view: v, segments } = view(course, state);
+  expect(v.stage).toBe('teach');
+  expect(v.allowed).toEqual(['continue', 'pageDone', 'play']);
+  expect(v.teach).toEqual({
+    skill: 'permission',
+    title: 'Asking permission',
+    rule: step.rule,
+    explain: step.explain,
+    examples: [{ ko: '여기서 수영해도 돼요?', gloss: 'Can we swim here?' }],
+    next: { book: 'Workbook', page: 17, exercise: 1, part: 2, action: 'write' },
+  });
+  expect(JSON.stringify(v)).not.toContain('풀렸어요');
+  expect(v.audio.filter((a) => a.example === 0).map((a) => a.lang)).toEqual(['en', 'ko']);
+  const narrated = v.audio.flatMap((a, i) => (a.narrate ? [segments[i].text] : []));
+  expect(narrated).toEqual([
+    step.explain,
+    '여기서 수영해도 돼요?',
+    'Then open your Workbook page 17, exercise 1.',
+  ]);
+});
+
+it('reads the practice question on screen, never the step example', () => {
+  const course = { lessons, steps: [step], journey: [] };
+  const state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  const { view: v, segments } = view(course, state);
+  expect(v.stage).toBe('practice');
+  const texts = segments.map((x) => x.text);
+  expect(texts).toEqual(["I'll help you, so let's do it together.", '내가 도와줄 … 같이 하자.']);
+  expect(texts.join()).not.toContain('수영');
+  expect(v.audio.map((a) => a.label)).toEqual(['Hear it in English', 'Hear the question']);
+});
+
+it('tells the learner where in the workbook to write and reads the printed words', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  state = reduce(state, { type: 'inventory', value: [] });
+  const { view: v, segments } = view(course, state);
+  expect(v.stage).toBe('target');
+  expect(v.location).toEqual({ book: 'Workbook', page: 17, exercise: 1, part: 2 });
+  expect(segments.map((x) => x.text)).toEqual([
+    'Workbook page 17, exercise 1, part 2. Fill in the blank.',
+    '우진이가 준 편지를 읽고 화가 … .',
+  ]);
+});

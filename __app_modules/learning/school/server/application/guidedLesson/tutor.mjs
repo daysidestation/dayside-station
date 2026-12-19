@@ -67,6 +67,7 @@ export async function askTutor(context, { value, audio }, { situation, facts, fo
 // Reject affix notation and alternatives, allowing hyphenated words,
 // parenthetical asides and trailing pauses in reviewed sentences.
 const notation = /[~\/_]|(?:^|\s)(?:-|…|\.\.\.)\S|\S-(?:\s|$)|\([가-힣ㄱ-ㅎ]+\)[가-힣]/u;
+export const speakable = (text) => typeof text === 'string' && !!text.trim() && !notation.test(text.trim());
 
 // Rebuild segments from the currently disclosed view. Never accept client text.
 export async function playSegment(context, segments, index) {

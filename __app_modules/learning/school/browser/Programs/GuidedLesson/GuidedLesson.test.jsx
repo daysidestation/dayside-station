@@ -135,25 +135,92 @@ it('places the check button after the whole printed phrase', () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
-it('plays a sequence on request and cancels on exit', async () => {
+it('narrates a new screen on arrival, repeats on request and cancels on exit', async () => {
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   const audio = [
-    { handle: 'a', lang: 'en' },
-    { handle: 'b', lang: 'ko' },
+    { handle: 'a', lang: 'en', label: 'Hear where to write', narrate: true },
+    { handle: 'b', lang: 'ko', label: 'Hear the question', narrate: true },
   ];
-  const view = { ...sitting, allowed: ['play'], audio };
+  const view = { ...sitting, allowed: ['play', 'answer'], audio };
   const dispatch = vi.fn(async () => ({ ...view, clip: { audio: 'YQ==', contentType: 'audio/mpeg' } }));
   render(<GuidedLesson sitting={view} dispatch={dispatch} onExit={vi.fn()} />);
-  expect(play).not.toHaveBeenCalled();
-  await act(async () => click('Play both'));
+  await act(async () => {});
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'play', value: 'a' });
   expect(play).toHaveBeenCalledTimes(1);
   await act(async () => play.mock.instances[0].onended());
   expect(dispatch.mock.calls[1][0].value).toBe('b');
+  expect(screen.getByRole('button', { name: 'Hear the question' })).toBeVisible();
+  await act(async () => click('Repeat'));
+  expect(dispatch.mock.calls[2][0].value).toBe('a');
   await act(async () => click('Save and exit'));
   expect(pause).toHaveBeenCalled();
   play.mockRestore();
   pause.mockRestore();
+});
+it('offers one Listen button when the browser blocks autoplay', async () => {
+  const blocked = Object.assign(Error('blocked'), { name: 'NotAllowedError' });
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValueOnce(blocked).mockResolvedValue();
+  const audio = [{ handle: 'a', lang: 'en', label: 'Hear it in English', narrate: true }];
+  const view = { ...sitting, allowed: ['play', 'answer'], audio };
+  const dispatch = vi.fn(async () => ({ ...view, clip: { audio: 'YQ==', contentType: 'audio/mpeg' } }));
+  render(<GuidedLesson sitting={view} dispatch={dispatch} />);
+  const listen = await screen.findByRole('button', { name: 'Listen' });
+  expect(screen.queryByText(/Audio unavailable/)).toBeNull();
+  await act(async () => fireEvent.click(listen));
+  expect(dispatch).toHaveBeenCalledTimes(2);
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('button', { name: 'Listen' })).toBeNull();
+  play.mockRestore();
+});
+it('teaches on its own card with a play button per example, then continues', async () => {
+  const teach = {
+    ...sitting,
+    stage: 'teach',
+    allowed: ['continue', 'pageDone', 'play'],
+    location: { book: 'Workbook', page: 17, exercise: 1, part: 1 },
+    progress: undefined,
+    prompt: undefined,
+    teach: {
+      skill: 'permission',
+      title: 'Asking permission',
+      rule: 'Verb + 아도 돼요? asks if it is allowed.',
+      explain: 'Use this to ask if you may do something.',
+      examples: [{ ko: '여기서 수영해도 돼요?', gloss: 'Can we swim here?' }],
+      next: { book: 'Workbook', page: 17, exercise: 1, part: 1 },
+    },
+    audio: [
+      { handle: 'e', lang: 'en', label: 'Hear it in English', example: 0 },
+      { handle: 'k', lang: 'ko', label: 'Hear it in Korean', example: 0 },
+    ],
+  };
+  const dispatch = vi
+    .fn()
+    .mockResolvedValueOnce(teach)
+    .mockResolvedValueOnce({ ...sitting, revision: 3 });
+  render(<GuidedLesson sitting={teach} dispatch={dispatch} />);
+  expect(screen.getByRole('heading', { name: 'Learn: Asking permission' })).toBeVisible();
+  expect(screen.getByText('여기서 수영해도 돼요?')).toBeVisible();
+  expect(screen.getByText('Can we swim here?')).toBeVisible();
+  expect(screen.getByText(/open your Workbook to page 17, exercise 1/)).toBeVisible();
+  expect(screen.queryByText('Lesson tutor')).toBeNull();
+  await act(async () => click('Hear in Korean: 여기서 수영해도 돼요?'));
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'play', value: 'k' });
+  await act(async () => click('Got it — let’s practise'));
+  expect(dispatch.mock.calls[1][0].type).toBe('continue');
+  expect(await screen.findByLabelText('Your answer')).toBeVisible();
+});
+it('names the printed place and offers skip and whole-page done when allowed', async () => {
+  const view = { ...sitting, allowed: ['answer', 'skip', 'pageDone', 'defer'] };
+  const dispatch = vi.fn(async () => ({ ...sitting, revision: 3, stage: 'done' }));
+  render(<GuidedLesson sitting={view} dispatch={dispatch} />);
+  expect(screen.getByText('Workbook p.22 · Exercise 4 · Question (2)')).toBeVisible();
+  await act(async () => click('I already filled in this page'));
+  expect(dispatch.mock.calls[0][0].type).toBe('pageDone');
+});
+it('hides skip before an attempt', () => {
+  render(<GuidedLesson sitting={sitting} dispatch={vi.fn()} />);
+  expect(screen.queryByRole('button', { name: 'Skip this one' })).toBeNull();
 });
 
 it('delegates the counting task and recount instructions to the topic', () => {

@@ -1,6 +1,13 @@
 import Button from "../../../../../../frontend/src/lib/ui/Button.jsx";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { IconBook2, IconArrowLeft, IconArrowRight, IconClock } from '@tabler/icons-react';
+import {
+  IconBook2,
+  IconArrowLeft,
+  IconArrowRight,
+  IconClock,
+  IconVolume,
+  IconPlayerPlay,
+} from '@tabler/icons-react';
 import { registry as standard, resolve } from './registry.js';
 import { guidedLessonClient } from './client.js';
 import TutorControls from './TutorControls.jsx';
@@ -32,6 +39,76 @@ function Inventory({ view, can, send }) {
     </>
   );
 }
+// Where in the workbook, as printed, e.g. "Workbook p.17 · Exercise 1 · Question (2)".
+export const where = ({ book, page, exercise, part }, withPart = true) =>
+  `${book} p.${page} · Exercise ${exercise}` + (withPart && part != null ? ` · Question (${part})` : '');
+const doing = {
+  write: 'write the missing words in the blank.',
+  personal: 'write your own answer in the blank.',
+  oral: 'say it aloud.',
+  draw: 'draw it in your book.',
+  mark: 'mark your answer in your book.',
+  match: 'match them in your book.',
+  count: 'count the words.',
+};
+function Where({ view }) {
+  const { location, stage, paper } = view;
+  if (!location || ['teach', 'inventory'].includes(stage)) return null;
+  const task =
+    stage === 'transfer'
+      ? 'now copy this into your book.'
+      : stage === 'target'
+        ? (doing[paper] ?? doing.write)
+        : 'answer here first, then copy it into your book.';
+  return (
+    <p className="gl-where">
+      <strong>{where(location)}</strong>: {task}
+    </p>
+  );
+}
+function Teach({ view, can, send, listen }) {
+  const t = view.teach;
+  const clips = (i) => (view.audio ?? []).filter((a) => a.example === i);
+  return (
+    <>
+      {t.rule && <p className="gl-rule">{t.rule}</p>}
+      {t.explain && <p>{t.explain}</p>}
+      {t.examples.length > 0 && (
+        <ul className="gl-examples">
+          {t.examples.map((x, i) => (
+            <li key={i}>
+              <div>
+                <b lang="ko">{x.ko}</b>
+                <span>{x.gloss}</span>
+              </div>
+              {clips(i).map((c) => (
+                <Button
+                  bare
+                  key={c.handle}
+                  aria-label={c.lang === 'ko' ? 'Hear in Korean: ' + x.ko : 'Hear in English: ' + x.gloss}
+                  disabled={!can('play')}
+                  onClick={() => listen([c])}
+                >
+                  <IconVolume />
+                  {c.lang === 'ko' ? 'Korean' : 'English'}
+                </Button>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {t.next && (
+        <p className="gl-where">
+          <strong>Next:</strong> open your {t.next.book} to page {t.next.page}, exercise {t.next.exercise}.
+        </p>
+      )}
+      <Button bare className="primary" disabled={!can('continue')} onClick={() => send('continue')}>
+        Got it — let’s practise
+        <IconArrowRight />
+      </Button>
+    </>
+  );
+}
 const titles = {
   inventory: 'What’s already done?',
   target: 'Fill in the blank',
@@ -54,13 +131,24 @@ function Activity(props) {
   const AudioControl = resolve(registry, { use: 'audio@1' });
   const transfer = view.stage === 'transfer';
   const title =
-    topic.title?.(view) ??
-    (transfer ? (instructions[view.paper] ?? 'Write this in your book') : titles[view.stage]);
+    view.stage === 'teach'
+      ? 'Learn: ' + view.teach.title
+      : (topic.title?.(view) ??
+        (transfer ? (instructions[view.paper] ?? 'Write this in your book') : titles[view.stage]));
   return (
     <>
       <article>
         <h2 tabIndex={-1}>{title}</h2>
-        {view.stage === 'inventory' ? (
+        {props.blocked && (
+          <Button bare className="primary gl-listen" onClick={props.narrate}>
+            <IconPlayerPlay />
+            Listen
+          </Button>
+        )}
+        <Where view={view} />
+        {view.stage === 'teach' ? (
+          <Teach {...props} />
+        ) : view.stage === 'inventory' ? (
           <Inventory {...props} />
         ) : !Input ? (
           <p>We couldn’t load this activity.</p>
@@ -82,8 +170,14 @@ function Activity(props) {
         )}
         {!!view.audio?.length && AudioControl && <AudioControl {...props} />}
       </article>
-      <TutorControls {...props} />
+      {view.stage !== 'teach' && <TutorControls {...props} />}
       <footer>
+        {can('pageDone') && (
+          <Button bare onClick={() => send('pageDone')}>
+            I already filled in this page
+          </Button>
+        )}
+        {can('skip') && <Button bare onClick={() => send('skip')}>Skip this one</Button>}
         {can('defer') && (
           <Button bare onClick={() => send('defer')}>
             <IconClock />
@@ -109,6 +203,9 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
   const capture = useRef();
   const active = useRef();
   const player = useRef();
+  const activeType = useRef();
+  const narrated = useRef();
+  const [blocked, setBlocked] = useState(false);
   const stopPlayback = () => {
     player.current?.pause();
     player.current = null;
@@ -121,11 +218,17 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
     setBusy(false);
   }
   async function run(event, playlist = []) {
-    if (active.current) return;
+    if (active.current) {
+      // A learner action wins over narration that is still loading.
+      if (activeType.current !== 'play' || event.type === 'play') return;
+      active.current.abort();
+      active.current = null;
+    }
     capture.current?.();
     const controller = (active.current = new AbortController());
+    activeType.current = event.type;
     const { signal } = controller;
-    if (event.type !== 'read') setBusy(true);
+    if (!['read', 'play'].includes(event.type)) setBusy(true);
     stopPlayback();
     setNotice('');
     setFailure(null);
@@ -160,7 +263,12 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
         if (player.current === sound) setNotice('Audio unavailable. You can keep reading.');
       };
       sound.onerror = unavailable;
-      sound.play().catch(unavailable);
+      sound.play().catch((error) => {
+        // Kiosk browsers block sound until a tap: offer one Listen button.
+        if (error?.name === 'NotAllowedError') {
+          if (player.current === sound) setBlocked(true);
+        } else unavailable();
+      });
     } catch (error) {
       if (!signal.aborted) setFailure(error.status === 409 ? { type: 'open' } : event);
     } finally {
@@ -191,6 +299,22 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
     );
   }
   const listen = ([clip, ...rest]) => send('play', clip.handle, undefined, rest);
+  const narration = (view?.audio ?? []).filter((a) => a.narrate);
+  const narrate = () => {
+    setBlocked(false);
+    if (narration.length) listen(narration);
+  };
+  // The tutor speaks on arrival at each new screen: what to learn, or where to write.
+  const scene =
+    view &&
+    JSON.stringify([view.sittingId, view.stage, view.location, view.prompt, view.teach?.skill, view.text]);
+  useEffect(() => {
+    if (!scene || narrated.current === scene) return;
+    narrated.current = scene;
+    setBlocked(false);
+    if (narration.length && view.allowed.includes('play') && !view.restrictions?.progression)
+      listen(narration);
+  }, [scene]);
   useEffect(() => {
     if (!sitting) run({ type: 'open' });
     function visibility() {
@@ -296,6 +420,8 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
                   send,
                   listen,
                   stopPlayback,
+                  narrate,
+                  blocked,
                   capture,
                   registry,
                   topic: registry.topics[topic],

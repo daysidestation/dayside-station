@@ -9,7 +9,7 @@ import { YamlGuidedLessonStore } from '../adapters/guidedLesson/YamlGuidedLesson
 import { GuidedLessonService } from '../application/GuidedLessonService.mjs';
 import { createGuidedLessonRouter } from './guidedLesson.mjs';
 
-function setup({ onTestFinished }, extra = {}) {
+function setup({ onTestFinished }, { learnCards = true, ...extra } = {}) {
   const dir = mkdtempSync(tmpdir() + '/gl-');
   onTestFinished(() => rmSync(dir, { recursive: true }));
   const store = new YamlGuidedLessonStore({ configService: { getUserDir: () => dir } });
@@ -48,7 +48,7 @@ function setup({ onTestFinished }, extra = {}) {
     }),
   );
   const api = request(app);
-  const post = async (path, body, code = 200) =>
+  const raw = async (path, body, code = 200) =>
     (
       await api
         .post('/a/test/' + path)
@@ -56,6 +56,13 @@ function setup({ onTestFinished }, extra = {}) {
         .send(body)
         .expect(code)
     ).body;
+  // These cases begin past each skill's teaching card; the teach test covers it.
+  const post = async (path, body, code) => {
+    const v = await raw(path, body, code);
+    if (!learnCards || v.stage !== 'teach') return v;
+    const { sittingId, revision, target } = v;
+    return post('actions', { sittingId, revision, target, type: 'continue', key: crypto.randomUUID() });
+  };
   const action = (v, type, value, key = crypto.randomUUID(), code) =>
     post(
       'actions',
@@ -108,7 +115,9 @@ it('suppresses delayed replies after misuse and never speaks hidden examples', a
   const pending = action(v, 'ask', 'Please explain');
   await ready;
   const other = { learnerId: 'a', courseId: 'another' };
-  const open = await service.open(other);
+  let open = await service.open(other);
+  if (open.stage === 'teach')
+    open = await service.action(other, { ...open, type: 'continue', key: 'continue' });
   const next = await service.action(other, {
     ...open,
     type: 'inventory',
@@ -176,7 +185,7 @@ it('makes one scoped clip available and expires free restrictions on resume', as
   time += 60000;
   const { body } = await api.get('/a/test').set('X-School-Guided-Grant', 'a').expect(200);
   expect(body.allowed).toContain('answer');
-  expect(body.audio).toHaveLength(1);
+  expect(body.audio[0]).toMatchObject({ label: 'Hear where to write', narrate: true });
   const result = await action(body, 'play', body.audio[0].handle);
   expect(JSON.stringify(result)).not.toContain('hidden');
   expect(result.clip.audio).toBe(Buffer.from('clip').toString('base64'));
@@ -245,7 +254,9 @@ it('merges delayed misuse into the learner timing history committed by another c
     ).body;
   const act = (view, type, value) =>
     second('actions', { ...view, type, value, key: crypto.randomUUID() });
-  const b = await act(await second('open'), 'inventory', []);
+  let opened = await second('open');
+  if (opened.stage === 'teach') opened = await act(opened, 'continue');
+  const b = await act(opened, 'inventory', []);
   const hint = await act(b, 'hint');
   finish({ answers: { misuse: { probability: 1 } } });
   expect((await pending).restrictions.free).toBe(true);
@@ -306,7 +317,9 @@ it.runIf(process.env.GUIDED_TEST_ROOT)(
         if (stage === 'practice') practiced.add(skill);
         state = reduce(
           state,
-          stage === 'inventory'
+          stage === 'teach'
+            ? { type: 'continue' }
+            : stage === 'inventory'
             ? { type: 'inventory', value: [] }
             : ['transfer', 'meaning'].includes(stage)
               ? { type: 'confirm' }

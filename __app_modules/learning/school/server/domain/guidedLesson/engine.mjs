@@ -103,7 +103,8 @@ export function planDay(course, progress = {}, clock) {
   // Unstarted inventory has no answer to lose. Re-plan it around returning
   // work at the day boundary. Preserve interrupted attempts and transfers.
   if (newDay && s.current?.stage === 'inventory') s.current = null;
-  if (newDay && s.current?.stage === 'practice' && s.queue.some((id) => eligible(s, id)))
+  const replannable = ['practice', 'teach'].includes(s.current?.stage) && !s.current.targetId;
+  if (newDay && replannable && s.queue.some((id) => eligible(s, id)))
     s.current = null;
   const c = s.current;
   if (c?.targetId) {
@@ -119,6 +120,22 @@ export function planDay(course, progress = {}, clock) {
     }
   }
   return advance(s);
+}
+
+// A skill is taught on its own card once, before the first workbook target
+// or practice item that uses it. Progress saved before teaching cards existed
+// counts as taught when it shows any work on the skill, so nothing repeats.
+function untaught(s, id) {
+  const k = s.skills[id];
+  if (!id || !s.course.steps.some((st) => st.id === id)) return false;
+  const worked = s.course.journey.some((t) => t.skill === id && completed(s.targets[t.id]));
+  return (
+    !s.introduced?.includes(id) &&
+    !k?.taught &&
+    !k?.passes?.length &&
+    !worked &&
+    (k?.rung ?? 'learn') === 'learn'
+  );
 }
 
 function eligible(s, id) {
@@ -152,6 +169,10 @@ function advance(s) {
     delete rec.resume;
     return s;
   }
+  if (untaught(s, t.skill)) {
+    s.current = { stage: 'teach', skill: t.skill, targetId: id };
+    return s;
+  }
   const group = s.queue.filter(
     (key) => groupKey(target(s, key)) === groupKey(t) && eligible(s, key) && !s.inventory[key],
   );
@@ -180,6 +201,22 @@ function inventory(s, ids) {
     s.targets[id].status = 'checking';
     s.current = { stage: 'check', targetId: id, skill: target(s, id).skill };
   }
+}
+
+// Every open target printed on the current book page counts as done on paper,
+// across all its exercises, exactly as if reported at the inventory step.
+function pageDone(s) {
+  const { book, page } = target(s).location;
+  for (const t of s.course.journey) {
+    if (t.location.book !== book || t.location.page !== page) continue;
+    const rec = (s.targets[t.id] ??= {});
+    if (completed(rec)) continue;
+    rec.status = 'reported';
+    delete rec.resume;
+    s.inventory[t.id] = { reported: true, day: s.day, page: true };
+  }
+  s.evidence.push({ ...s.current, day: s.day, type: 'pageDone' });
+  s.current = null;
 }
 
 function postpone(s, help) {
@@ -233,7 +270,8 @@ export function answerFilter(answers) {
   };
 }
 
-function practice(s) {
+// Only `continue` leaves a teaching card, and the card records no evidence.
+function practice(s, only) {
   const safe = answerFilter(reservedAnswers(s));
   const recent = new Set(
     s.course.journey
@@ -244,7 +282,10 @@ function practice(s) {
   const rank = (k) => (!k ? 2 : k.rung === 'mastered' || k.missed ? 0 : 1);
   const last = s.evidence.at(-1)?.skill;
   const candidates = s.course.steps
-    .filter((st) => open(s, st) && ready(s, st.requires) && !s.blocked.includes(st.id))
+    .filter(
+      (st) =>
+        (!only || st.id === only) && open(s, st) && ready(s, st.requires) && !s.blocked.includes(st.id),
+    )
     .sort(
       (a, b) =>
         rank(s.skills[a.id]) - rank(s.skills[b.id]) || Number(a.id === last) - Number(b.id === last),
@@ -278,6 +319,7 @@ function practice(s) {
       .sort((a, b) => (k?.used?.[key(a.prompt)] ?? '').localeCompare(k?.used?.[key(b.prompt)] ?? ''))[0];
     if (!item) continue;
     if (needsSlot) bucket.push(id);
+    if (untaught(s, id)) return { stage: 'teach', skill: id };
     if (retry) s.retries[retryKey] = 2;
     s.skills[id] ??= { rung: 'learn', passes: [], used: {}, independentPasses: 0 };
     return { stage: 'practice', skill: id, itemId: item.id, rung: s.skills[id].rung };
@@ -344,9 +386,15 @@ function recordPractice(s, item, result) {
 export function allowedActions(s) {
   const c = s.current;
   if (!c) return [];
-  if (c.stage === 'inventory') return ['inventory'];
+  // "I already filled in this page" needs no attempt: the workbook is the goal.
+  const page = c.targetId ? ['pageDone'] : [];
+  if (c.stage === 'inventory') return ['inventory', ...page];
+  if (c.stage === 'teach') return ['continue', ...page];
   if (c.stage === 'practice') return ['answer', 'hint'];
   const actions = ['defer', 'help'];
+  // A step can be skipped only once the learner has tried it.
+  if (c.attempted || (c.stage === 'transfer' && c.text)) actions.push('skip');
+  actions.push(...page);
   if (c.stage === 'transfer') return ['confirm', ...actions];
   if (c.stage === 'meaning') return ['confirm', 'answer', ...actions];
   if (c.stage === 'target' && target(s).analogue) {
@@ -378,6 +426,7 @@ function answer(s, { value, judgment }) {
   s.evidence.push({ ...c, mistake: null, day: s.day, independent, ...result });
   if (c.stage === 'practice') return recordPractice(s, item, result);
   const rec = s.targets[c.targetId];
+  c.attempted = true;
   if (!result.correct) {
     c.mistake = result.mistake;
     c.assisted = true;
@@ -448,6 +497,19 @@ export function reduce(state, event) {
         c.stage = 'checkpoint';
         delete c.mistake;
       }
+      break;
+    case 'continue':
+      (s.introduced ??= []).push(c.skill);
+      s.current = c.targetId ? null : practice(s, c.skill);
+      break;
+    case 'pageDone':
+      pageDone(s);
+      break;
+    case 'skip':
+      // Skipped work earns nothing and stays open; it returns later like a deferral.
+      s.evidence.push({ ...c, day: s.day, type: 'skip' });
+      s.targets[c.targetId].skipped = (s.targets[c.targetId].skipped ?? 0) + 1;
+      postpone(s, false);
       break;
     case 'defer':
     case 'help':

@@ -1,6 +1,6 @@
 import Button from "../../../../../../frontend/src/lib/ui/Button.jsx";
 import { useRef, useState, useEffect } from 'react';
-import { IconVolume, IconCheck } from '@tabler/icons-react';
+import { IconVolume, IconCheck, IconRepeat } from '@tabler/icons-react';
 
 export function TextEntry({
   topic,
@@ -117,24 +117,28 @@ export function Picture({ src, alt }) {
   return <img src={src} alt={alt} />;
 }
 export function Listen({ view, topic, can, listen }) {
-  const clips = view.audio ?? [];
-  const synthesized = clips.filter((c) => c.lang !== 'source');
+  // Clips tied to a teaching example play from that example's own row.
+  const clips = (view.audio ?? []).filter((c) => c.example === undefined);
+  const narration = (view.audio ?? []).filter((c) => c.narrate);
   return (
     <div className="gl-row">
-      {synthesized.length > 1 && (
-        <Button bare disabled={!can('play')} onClick={() => listen(synthesized)}>
-          Play both
+      {narration.length > 0 && (
+        <Button bare disabled={!can('play')} onClick={() => listen(narration)}>
+          <IconRepeat />
+          Repeat
         </Button>
       )}
       {clips.map((c) => (
         <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen([c])}>
           <IconVolume />
-          {c.lang === 'source' ? 'Original recording' : (topic.voices?.[c.lang] ?? c.lang) + ' • synthesized'}
+          {c.label ??
+            (c.lang === 'source' ? 'Original recording' : 'Hear it in ' + (topic.voices?.[c.lang] ?? c.lang))}
         </Button>
       ))}
     </div>
   );
 }
+
 const confirm = { oral: 'I said it', draw: 'I drew it', mark: 'I marked it', match: 'I matched it' };
 export function Paper(props) {
   const { view, topic, can, send } = props;

@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
-import { planDay, reduce, currentItem } from './engine.mjs';
+import { planDay, reduce, currentItem as itemOf, allowedActions } from './engine.mjs';
+const currentItem = (s) => itemOf(learn(s));
 const day = '2026-12-17',
   tomorrow = '2026-12-18';
 const target = (id, exercise = 1, extra = {}) => ({
@@ -19,7 +20,9 @@ const course = {
   steps: [{ id: 's', checkpoint: { prompt: 'Which?', answer: 'worry', decoys: ['busy'] } }],
 };
 const start = (journey = course.journey) => planDay({ ...course, journey }, {}, { day });
-const act = (s, type, value) => reduce(s, { type, value });
+// Older cases start past the teaching card; the teach tests below exercise it directly.
+const learn = (s) => (s.current?.stage === 'teach' ? reduce(s, { type: 'continue' }) : s);
+const act = (s, type, value) => reduce(type === 'continue' ? s : learn(s), { type, value });
 const none = (s) => act(s, 'inventory', []);
 const guide = (s) => answer(act(s, 'teach'), 'worry');
 const answer = (s, v = 'yes') => act(s, 'answer', v);
@@ -245,4 +248,95 @@ it('puts teacher pages first only while the course says so', () => {
   expect(order(undefined)).toEqual(['a', 't']);
   expect(order({ missionBefore: tomorrow })).toEqual(['t', 'a']);
   expect(order({ missionBefore: day })).toEqual(['a', 't']);
+});
+it('teaches a new skill on its own card before its first practice item', () => {
+  const s = planDay(practice, {}, { day });
+  expect(s.current).toEqual({ stage: 'teach', skill: 's' });
+  expect(allowedActions(s)).toEqual(['continue']);
+  expect(() => reduce(s, { type: 'answer', value: 'one' })).toThrow();
+  const next = reduce(s, { type: 'continue' });
+  expect(next.current).toMatchObject({ stage: 'practice', skill: 's', rung: 'learn' });
+  expect(next.introduced).toEqual(['s']);
+  expect(next.evidence).toEqual([]);
+});
+it('shows the teaching card once, not again the next day', () => {
+  const shown = reduce(planDay(practice, {}, { day }), { type: 'continue' });
+  expect(planDay(practice, shown, { day: tomorrow }).current.stage).toBe('practice');
+  const legacy = { skills: { s: { rung: 'recognize', passes: [], used: {}, independentPasses: 0 } } };
+  expect(planDay(practice, legacy, { day }).current.stage).toBe('practice');
+});
+it('teaches the skill of the next workbook target before that target', () => {
+  let s = start();
+  expect(s.current).toEqual({ stage: 'teach', skill: 's', targetId: 'a' });
+  expect(s.evidence).toEqual([]);
+  s = reduce(s, { type: 'continue' });
+  expect(s.current).toMatchObject({ stage: 'inventory', targetId: 'a' });
+  s = reduce(reduce(s, { type: 'inventory', value: [] }), { type: 'answer', value: 'yes' });
+  s = reduce(s, { type: 'confirm' });
+  expect(s.current).toMatchObject({ targetId: 'b', stage: 'target' });
+  expect(planDay(course, s, { day: tomorrow }).current.stage).not.toBe('teach');
+});
+it('opens a gated workbook target through teach, then practice', () => {
+  const c = { ...practice, journey: [target('g', 1, { requires: ['s'] })] };
+  let s = planDay(c, {}, { day });
+  expect(s.current).toEqual({ stage: 'teach', skill: 's' });
+  s = reduce(s, { type: 'continue' });
+  expect(s.current.stage).toBe('practice');
+  s = reduce(s, { type: 'answer', value: itemOf(s).answer });
+  expect(s.skills.s.rung).toBe('recognize');
+  expect(s.current).toMatchObject({ targetId: 'g' });
+});
+it('loads progress saved before teaching cards and resumes it unchanged', () => {
+  const saved = {
+    day,
+    queue: ['a', 'b', 'c'],
+    targets: { a: { status: 'written', day }, b: {}, c: {} },
+    skills: {},
+    evidence: [{ stage: 'target', targetId: 'a', correct: true }],
+    inventory: { a: { reported: false, day }, b: { reported: false, day } },
+    current: { stage: 'target', targetId: 'b', skill: 's' },
+  };
+  const resumed = planDay(course, saved, { day });
+  expect(resumed.current).toEqual(saved.current);
+  expect(resumed.targets.a.status).toBe('written');
+  expect(resumed.evidence).toEqual(saved.evidence);
+  const tomorrowPlan = planDay(course, { ...saved, current: null }, { day: tomorrow });
+  expect(tomorrowPlan.current.stage).not.toBe('teach');
+  const practiced = { skills: { s: { rung: 'learn', passes: ['one'], used: {}, independentPasses: 0 } } };
+  expect(planDay(practice, practiced, { day }).current.stage).toBe('practice');
+});
+it('offers skip only after an attempt, gives no credit and brings the step back', () => {
+  const s = none(start());
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'a' });
+  expect(allowedActions(s)).not.toContain('skip');
+  expect(() => act(s, 'skip')).toThrow();
+  const tried = answer(s, 'oops');
+  expect(allowedActions(tried)).toContain('skip');
+  const skipped = act(tried, 'skip');
+  expect(skipped.targets.a).toMatchObject({ skipped: 1, status: 'open' });
+  expect(skipped.current.targetId).not.toBe('a');
+  expect(skipped.evidence.at(-1)).toMatchObject({ type: 'skip', targetId: 'a' });
+  expect(skipped.queue).toContain('a');
+  let later = skipped;
+  for (let n = 0; later.current?.targetId !== 'a' && n < 10; n++)
+    later = { transfer: () => act(later, 'confirm'), inventory: () => none(later) }[
+      later.current.stage
+    ]?.() ?? answer(later);
+  expect(later.current).toMatchObject({ targetId: 'a', stage: 'target', attempted: true });
+  expect(later.targets.a.status).toBe('open');
+});
+it('marks a whole workbook page done in one tap, across its exercises', () => {
+  const page = (id, pg, exercise) => target(id, exercise, { location: { book: 'Book', page: pg, exercise, part: 1 } });
+  const journey = [page('p1', 1, 1), page('p2', 1, 2), page('q1', 2, 1)];
+  const s = start(journey);
+  expect(s.current).toMatchObject({ stage: 'teach', targetId: 'p1' });
+  expect(allowedActions(s)).toContain('pageDone');
+  const done = reduce(s, { type: 'pageDone' });
+  expect(done.targets.p1.status).toBe('reported');
+  expect(done.targets.p2.status).toBe('reported');
+  expect(done.targets.q1.status).not.toBe('reported');
+  expect(done.current.targetId).toBe('q1');
+  expect(done.evidence.at(-1)).toMatchObject({ type: 'pageDone' });
+  const fromTarget = act(none(start(journey)), 'pageDone');
+  expect(fromTarget.current.targetId).toBe('q1');
 });
