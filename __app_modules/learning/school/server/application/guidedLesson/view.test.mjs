@@ -267,3 +267,23 @@ it('names the judge slip on a miss in the feedback', () => {
   expect(s.evidence.at(-1)).toMatchObject({ mistake: 'form', slip: 'different' });
   expect(view(course, s).view.feedback).toMatch(/^Not this one/);
 });
+
+it('keeps no stale slip in the evidence of a later right answer', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(s, {
+    type: 'answer',
+    value: '나갔어요',
+    judgment: { correct: false, mistake: 'form', slip: 'different', by: 'model', confidence: 0.9 },
+  });
+  s = reduce(s, { type: 'answer', value: '풀렸어요' });
+  expect(s.evidence.at(-1).correct).toBe(true);
+  expect(s.evidence.at(-1).slip).toBeUndefined();
+});
+
+it('falls back to a general message for a mistake it has no words for', () => {
+  expect(feedbackFor({ stage: 'target', mistake: 'mystery' })).toBe(
+    'Take another look at the sentence, then try again, or tap Hint.',
+  );
+});

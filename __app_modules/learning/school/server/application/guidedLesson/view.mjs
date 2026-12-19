@@ -34,7 +34,7 @@ export function feedbackFor({ stage, mistake, slip }) {
   if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
   if (slip === 'different' && ['near', 'form'].includes(mistake)) return FEEDBACK.form;
   if (slip === 'batchim' && mistake === 'near') return 'Very close. Check the bottom letter (받침).';
-  return FEEDBACK[mistake];
+  return FEEDBACK[mistake] ?? 'Take another look at the sentence, then try again, or tap Hint.';
 }
 const writes = {
   oral: 'Now say it aloud.',

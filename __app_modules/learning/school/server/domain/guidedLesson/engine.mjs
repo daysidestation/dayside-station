@@ -517,7 +517,9 @@ function answer(s, { value, judgment }) {
   }
   const independent = c.stage === 'practice' && c.rung !== 'learn' && !c.hinted && !result.neutral;
   // What he typed is kept, so a wrong verdict can be checked afterwards.
-  s.evidence.push({ ...c, mistake: null, day: s.day, independent, value: value.trim().slice(0, 200), ...result });
+  // The last miss's mistake and slip belong to that attempt, not this one.
+  const { slip: _lastSlip, ...attempt } = c;
+  s.evidence.push({ ...attempt, mistake: null, day: s.day, independent, value: value.trim().slice(0, 200), ...result });
   if (c.stage === 'practice') return recordPractice(s, item, result);
   const rec = s.targets[c.targetId];
   c.attempted = true;
@@ -539,6 +541,7 @@ function answer(s, { value, judgment }) {
     c.stage = 'guided';
     c.stageHints = 0;
     delete c.mistake;
+    delete c.slip;
     return;
   }
   if (c.stage === 'check') {
@@ -552,6 +555,7 @@ function answer(s, { value, judgment }) {
     c.stageHints = 0;
     c.assisted = true;
     delete c.mistake;
+    delete c.slip;
     return;
   }
   const variant = base.accept?.find(
@@ -613,6 +617,7 @@ export function reduce(state, event) {
         c.stage = 'checkpoint';
         c.stageHints = 0;
         delete c.mistake;
+        delete c.slip;
       }
       break;
     case 'continue':
