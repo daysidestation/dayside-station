@@ -146,3 +146,12 @@ it('lists every printed question on the page for the "already filled in" checkli
   expect(v.pageItems[1]).toMatchObject({ id: 'wb17-1-3', about: 'Write it in the orange note.', done: false });
   expect(JSON.stringify(v.pageItems)).not.toContain('풀렸어요');
 });
+
+it('letters the blanks of one printed question so the page grid never repeats a number', () => {
+  const at = (id, part) => ({ ...target, id, location: { ...target.location, part } });
+  const course = { lessons, steps: [step], journey: [at('a', 1), at('b1', 2), at('b2', 2), at('b3', 2), at('c', 3)] };
+  const state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  const inv = view(course, state).view;
+  expect(inv.items.map((i) => i.part)).toEqual(['1', '2a', '2b', '2c', '3']);
+  expect(inv.pageItems.map((i) => i.part)).toEqual(['1', '2a', '2b', '2c', '3']);
+});

@@ -34,6 +34,20 @@ const choices = (text) =>
   ).size;
 const label = (id) => id.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
+// A printed question split into several blanks shows once per blank, so the
+// blanks are lettered in printed order: (2a) (2b) (2c), not (2) (2) (2).
+function marks(targets) {
+  const count = new Map(), seen = new Map();
+  const key = (t) => `${t.location.exercise}/${t.location.part}`;
+  for (const t of targets) count.set(key(t), (count.get(key(t)) ?? 0) + 1);
+  return targets.map((t) => {
+    const n = seen.get(key(t)) ?? 0;
+    seen.set(key(t), n + 1);
+    const part = t.location.part;
+    return part == null ? null : count.get(key(t)) > 1 ? `${part}${'abcdefghij'[n]}` : String(part);
+  });
+}
+
 export function project(record, course, context) {
   const {
     status: { sittingId, revision, target, closed, progress },
@@ -101,17 +115,18 @@ export function project(record, course, context) {
     }
     // The checklist behind "I already filled in this page": every question on
     // the printed page, labelled as printed, so he confirms each one.
-    view.pageItems = course.journey
-      .filter(
-        (t) => t.lessonId === base.lessonId && t.location.book === book && t.location.page === page,
-      )
-      .map((t) => ({
+    const printed = course.journey.filter(
+      (t) => t.lessonId === base.lessonId && t.location.book === book && t.location.page === page,
+    );
+    const lettered = marks(printed);
+    view.pageItems = printed
+      .map((t, n) => ({
         id: t.id,
         exercise: t.location.exercise,
-        part: t.location.part,
+        part: lettered[n],
         label:
           `Exercise ${t.location.exercise}` +
-          (t.location.part != null ? ` · Question (${t.location.part})` : ''),
+          (lettered[n] != null ? ` · Question (${lettered[n]})` : ''),
         about: safe(t.ask) ?? safe(t.gloss),
         done: done(t),
       }));
@@ -199,9 +214,10 @@ export function project(record, course, context) {
     // The whole page's open questions, as printed, grouped by exercise.
     const asked = c.group.map((id) => course.journey.find((t) => t.id === id));
     view.parts = asked.map((t) => t.location.part);
-    view.items = asked.map((t) => ({
+    const lettered = marks(asked);
+    view.items = asked.map((t, n) => ({
       exercise: t.location.exercise,
-      part: t.location.part,
+      part: lettered[n],
       label: `Exercise ${t.location.exercise}` + (t.location.part != null ? ` · Question (${t.location.part})` : ''),
       about: safe(t.ask) ?? safe(t.gloss),
     }));
