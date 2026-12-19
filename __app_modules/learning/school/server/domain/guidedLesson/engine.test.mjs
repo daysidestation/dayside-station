@@ -396,3 +396,24 @@ it('lets printed labels through while bare answer marks stay hidden', async () =
     expect(safe(text), text).toBe(true);
   for (const text of ['1', 'The answer is 3', 'o', 'Pick O', '화가 풀렸어요.']) expect(safe(text), text).toBe(false);
 });
+it('asks once per page which questions are already written, when the course says so', () => {
+  const at = (id, pg, exercise) => target(id, exercise, { location: { book: 'Book', page: pg, exercise, part: 1 } });
+  // A half-done page: exercise 1 written in the book, exercise 2 not.
+  const journey = [at('e1', 1, 1), at('e2', 1, 2), at('n', 2, 1)];
+  const paged = { ...course, journey, policy: { inventoryBy: 'page' } };
+  let s = planDay(paged, {}, { day });
+  while (s.current.stage === 'teach') s = act(s, 'continue');
+  expect(s.current).toMatchObject({ stage: 'inventory', group: ['e1', 'e2'] });
+  s = act(s, 'inventory', ['e1']);
+  expect(s.targets.e1.status).not.toBe('open');
+  expect(s.targets.e2.status).toBe('open');
+  // At most a spot check of what he reported, then straight to what he has not done.
+  const step = (x) =>
+    ({ teach: () => act(x, 'continue'), transfer: () => act(x, 'confirm'), meaning: () => act(x, 'confirm') })[
+      x.current.stage
+    ]?.() ?? answer(x);
+  for (let n = 0; s.current?.targetId === 'e1' && n < 6; n++) s = step(s);
+  while (s.current?.stage === 'teach') s = act(s, 'continue');
+  expect(s.current.targetId).toBe('e2');
+  expect(s.current.stage).not.toBe('inventory');
+});

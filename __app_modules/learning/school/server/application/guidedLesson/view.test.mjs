@@ -103,7 +103,7 @@ it('walks a passage line by line before the question and says what inventory ask
   const course = { lessons, steps: [step], journey: [passage, { ...target, id: 'two', location: { ...target.location, part: 3 } }] };
   let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
   const inv = view(course, state).view;
-  expect(inv.question).toBe('Have you already done Exercise 1 (2) and (3) on Workbook p.17 in your book?');
+  expect(inv.question).toBe('Which questions on Workbook p.17 have you already written in your book?');
   expect(inv.pages).toEqual([
     { lessonId: 'l', lesson: '', book: 'Workbook', page: 17, done: 0, total: 2, current: true },
   ]);

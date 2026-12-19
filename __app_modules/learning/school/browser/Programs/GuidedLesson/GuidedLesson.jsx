@@ -15,27 +15,60 @@ import TutorControls from './TutorControls.jsx';
 import { useOwnExit } from '../../useOwnExit.js';
 import './GuidedLesson.scss';
 
+// The page as printed: one row per exercise, one button per question number.
+// Tapping an exercise name ticks or clears its whole row.
+function PageGrid({ items, ticked, setTicked }) {
+  const rows = [...new Set(items.map((i) => i.exercise))];
+  const flip = (keys, on) =>
+    setTicked((t) => (on ? [...new Set([...t, ...keys])] : t.filter((k) => !keys.includes(k))));
+  return (
+    <div className="gl-grid">
+      {rows.map((ex) => {
+        const row = items.filter((i) => i.exercise === ex);
+        const keys = row.map((i) => i.key);
+        const full = keys.every((k) => ticked.includes(k));
+        return (
+          <div key={ex ?? 'all'} className="gl-grid-row">
+            <Button bare className="gl-grid-ex" aria-pressed={full} onClick={() => flip(keys, !full)}>
+              {ex != null ? `Exercise ${ex}` : 'Questions'}
+            </Button>
+            <div className="gl-grid-qs">
+              {row.map((i) => {
+                const on = ticked.includes(i.key);
+                return (
+                  <Button bare
+                    key={i.key}
+                    aria-pressed={on}
+                    aria-label={`Exercise ${i.exercise} question (${i.part}) ${on ? 'done' : 'not done'}`}
+                    onClick={() => flip([i.key], !on)}
+                  >
+                    ({i.part ?? '•'}) {on && <IconCheck />}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Inventory({ view, can, send }) {
   const [parts, set] = useState([]);
-  const all = view.parts.map((_, i) => i + 1);
+  const items = (view.items ?? view.parts.map((part) => ({ part }))).map((i, n) => ({ ...i, key: n + 1 }));
+  const left = items.length - parts.length;
   return (
     <>
-      <p>{view.question ?? 'Choose the questions you’ve already finished in your book.'}</p>
-      <div className="gl-row">
-        <Button bare onClick={() => set(all)}>All</Button>
-        {view.parts.map((label, i) => (
-          <Button bare
-            key={i}
-            aria-pressed={parts.includes(i + 1)}
-            onClick={() => set(parts.includes(i + 1) ? parts.filter((p) => p !== i + 1) : [...parts, i + 1])}
-          >
-            Question ({label})
-          </Button>
-        ))}
-        <Button bare onClick={() => set([])}>None</Button>
-      </div>
+      <p>{view.question ?? 'Which questions have you already written in your book?'}</p>
+      <p className="gl-hint">Tap the ones you already wrote. We’ll do the rest together.</p>
+      <PageGrid items={items} ticked={parts} setTicked={set} />
       <Button bare className="primary" disabled={!can('inventory')} onClick={() => send('inventory', parts)}>
-        Continue
+        {parts.length === 0
+          ? 'I haven’t done any yet'
+          : left === 0
+            ? 'I did all of these'
+            : `Continue with the ${left} I still need to do`}
         <IconArrowRight />
       </Button>
     </>
@@ -243,40 +276,20 @@ const instructions = {
 // "I already filled in this page": he ticks every printed question on the
 // page before the confirm button (at the bottom of the list) works.
 function PageDone({ view, send, close }) {
-  const items = (view.pageItems ?? []).filter((i) => !i.done);
+  const items = (view.pageItems ?? []).filter((i) => !i.done).map((i) => ({ ...i, key: i.id }));
   const [ticked, setTicked] = useState([]);
-  const any = ticked.length > 0;
   const all = items.length > 0 && items.every((i) => ticked.includes(i.id));
   const where = view.location ? `${view.location.book} p.${view.location.page}` : 'this page';
   return (
     <section className="gl-pagedone" aria-label="Check this page">
-      <h3>Check {where} in your book</h3>
-      <p>Look at each question in your book. Tick only the ones you already wrote. You'll go on to the rest.</p>
-      <ul>
-        {items.map((i) => (
-          <li key={i.id}>
-            <label>
-              <input
-                type="checkbox"
-                checked={ticked.includes(i.id)}
-                onChange={(e) =>
-                  setTicked((t) => (e.target.checked ? [...t, i.id] : t.filter((x) => x !== i.id)))
-                }
-              />
-              <span>
-                <strong>{i.label}</strong>
-                {i.about && <small>{i.about}</small>}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      <h3>Which questions on {where} did you already write?</h3>
+      <PageGrid items={items} ticked={ticked} setTicked={setTicked} />
       <div className="gl-row">
         <Button bare onClick={close}>Not yet, go back</Button>
-        <Button className="primary" disabled={!any}
+        <Button className="primary" disabled={!ticked.length}
           onClick={() => send('pageDone', all ? undefined : { ids: ticked })}
         >
-          {all ? `Yes, all of ${where} is filled in` : `Mark ${ticked.length || ''} as already done`.replace('  ', ' ')}
+          {all ? `All of ${where} is done` : ticked.length ? `Mark ${ticked.length} as done` : 'Tap the ones you did'}
         </Button>
       </div>
     </section>
@@ -307,7 +320,7 @@ function Activity(props) {
           </Button>
         )}
         <Where view={view} />
-        <Exercises view={view} can={can} send={send} />
+        {view.stage !== 'inventory' && !checking && <Exercises view={view} can={can} send={send} />}
         {view.stage === 'teach' ? (
           <Teach {...props} />
         ) : view.stage === 'inventory' ? (
@@ -335,7 +348,7 @@ function Activity(props) {
       </article>
       {view.stage !== 'teach' && <TutorControls {...props} />}
       <footer>
-        {can('pageDone') && !checking && (
+        {can('pageDone') && !checking && view.stage !== 'inventory' && (
           <Button bare onClick={() => setChecking(true)}>
             I already did some of this page
           </Button>

@@ -470,3 +470,63 @@
     color: #1e7a3c;
   }
 }
+
+// Arrival on a page: which questions are already written in the book.
+.guided-lesson .gl-checklist {
+  list-style: none;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  label {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    background: #f4f7f6;
+    font-size: 1.1rem;
+  }
+  input[type='checkbox'] {
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+  }
+  small {
+    display: block;
+    opacity: 0.8;
+  }
+}
+
+// The page as printed: "Exercise 1  (1) (2) (3)", one row per exercise.
+.guided-lesson .gl-grid {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.75rem 0 1rem;
+  .gl-grid-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .gl-grid-ex {
+    min-width: 8.5rem;
+    justify-content: flex-start;
+    font-weight: 700;
+  }
+  .gl-grid-qs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .gl-grid-qs button {
+    min-width: 4rem;
+    font-size: 1.15rem;
+  }
+  button[aria-pressed='true'],
+  button[aria-pressed='true']:hover {
+    background: #dff3e4;
+    color: #1e7a3c;
+    border-color: #1e7a3c;
+    box-shadow: none;
+  }
+}

@@ -107,6 +107,8 @@ export function project(record, course, context) {
       )
       .map((t) => ({
         id: t.id,
+        exercise: t.location.exercise,
+        part: t.location.part,
         label:
           `Exercise ${t.location.exercise}` +
           (t.location.part != null ? ` · Question (${t.location.part})` : ''),
@@ -193,15 +195,21 @@ export function project(record, course, context) {
         });
     }
   }
-  if (inventory) view.parts = c.group.map((id) => group.find((t) => t.id === id).location.part);
   if (inventory) {
-    const marks = view.parts.map((n) => '(' + n + ')');
-    const range = marks.length > 2 ? marks[0] + '–' + marks.at(-1) : marks.join(' and ');
-    view.question = `Have you already done Exercise ${location.exercise} ${range} on ${location.book} p.${location.page} in your book?`;
+    // The whole page's open questions, as printed, grouped by exercise.
+    const asked = c.group.map((id) => course.journey.find((t) => t.id === id));
+    view.parts = asked.map((t) => t.location.part);
+    view.items = asked.map((t) => ({
+      exercise: t.location.exercise,
+      part: t.location.part,
+      label: `Exercise ${t.location.exercise}` + (t.location.part != null ? ` · Question (${t.location.part})` : ''),
+      about: safe(t.ask) ?? safe(t.gloss),
+    }));
+    view.question = `Which questions on ${location.book} p.${location.page} have you already written in your book?`;
     if (context.getSpokenClip)
       say(
         'en',
-        `${place(location, false)}. Have you already done ${view.parts.length > 1 ? 'questions ' + view.parts.slice(0, -1).join(', ') + ' and ' + view.parts.at(-1) : 'question ' + view.parts[0]} in your book?`,
+        `${location.book} page ${location.page}. Look at this page in your book. Tick the questions you already wrote. Leave the others, and we will do them together.`,
         'Hear the question',
         { narrate: true },
       );

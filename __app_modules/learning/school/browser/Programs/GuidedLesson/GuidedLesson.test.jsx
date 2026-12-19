@@ -53,8 +53,9 @@ it('reports one-based positions then focuses one blank, guides, transfers and de
       dispatch={dispatch}
     />,
   );
-  click('Question (3)');
-  click('Continue');
+  // Every question on the page is a tick box; the button says what happens next.
+  fireEvent.click(screen.getByRole('button', { name: /question \(3\) not done/ }));
+  click('Continue with the 1 I still need to do');
   expect(await screen.findByLabelText('Your answer')).toHaveFocus();
   expect(dispatch.mock.calls[0][0]).toMatchObject({
     type: 'inventory',
@@ -212,9 +213,9 @@ it('teaches on its own card with a play button per example, then continues', asy
 });
 it('names the printed place and offers skip and whole-page done when allowed', async () => {
   const pageItems = [
-    { id: 'a', label: 'Exercise 4 · Question (1)', about: 'Pick the reply.', done: true },
-    { id: 'b', label: 'Exercise 4 · Question (2)', about: 'Pick the reply.', done: false },
-    { id: 'c', label: 'Exercise 4 · Question (3)', done: false },
+    { id: 'a', exercise: 4, part: 1, label: 'Exercise 4 · Question (1)', about: 'Pick the reply.', done: true },
+    { id: 'b', exercise: 4, part: 2, label: 'Exercise 4 · Question (2)', about: 'Pick the reply.', done: false },
+    { id: 'c', exercise: 4, part: 3, label: 'Exercise 4 · Question (3)', done: false },
   ];
   const view = { ...sitting, pageItems, allowed: ['answer', 'skip', 'pageDone', 'defer'] };
   const dispatch = vi.fn(async () => ({ ...sitting, revision: 3, stage: 'done' }));
@@ -224,12 +225,12 @@ it('names the printed place and offers skip and whole-page done when allowed', a
   await act(async () => click('I already did some of this page'));
   expect(dispatch).not.toHaveBeenCalled();
   // Only unfinished questions are listed; nothing can be marked until one is ticked.
-  const boxes = screen.getAllByRole('checkbox');
+  const boxes = screen.getAllByRole('button', { name: /not done$/ });
   expect(boxes).toHaveLength(2);
-  expect(screen.getByRole('button', { name: /as already done/ })).toBeDisabled();
-  // The top half only: just the ticked question is reported.
+  expect(screen.getByRole('button', { name: 'Tap the ones you did' })).toBeDisabled();
+  // The top half only: just the tapped question is reported.
   fireEvent.click(boxes[0]);
-  await act(async () => click('Mark 1 as already done'));
+  await act(async () => click('Mark 1 as done'));
   expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'pageDone', value: { ids: ['b'] } });
 });
 it('hides skip before an attempt', () => {
@@ -326,15 +327,16 @@ it('shows every line of a passage at once, each with its English under it', asyn
 
 it('marks a whole page with no list when every question is ticked', async () => {
   const pageItems = [
-    { id: 'b', label: 'Exercise 4 · Question (2)', done: false },
-    { id: 'c', label: 'Exercise 4 · Question (3)', done: false },
+    { id: 'b', exercise: 4, part: 2, label: 'Exercise 4 · Question (2)', done: false },
+    { id: 'c', exercise: 4, part: 3, label: 'Exercise 4 · Question (3)', done: false },
   ];
   const view = { ...sitting, pageItems, allowed: ['answer', 'pageDone'] };
   const dispatch = vi.fn(async () => ({ ...sitting, revision: 3, stage: 'done' }));
   render(<GuidedLesson sitting={view} dispatch={dispatch} />);
   await act(async () => click('I already did some of this page'));
-  for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
-  await act(async () => click('Yes, all of Workbook p.22 is filled in'));
+  // Tapping the exercise name marks its whole row.
+  fireEvent.click(screen.getByRole('button', { name: 'Exercise 4' }));
+  await act(async () => click('All of Workbook p.22 is done'));
   expect(dispatch.mock.calls[0][0].type).toBe('pageDone');
   expect(dispatch.mock.calls[0][0].value).toBeUndefined();
 });

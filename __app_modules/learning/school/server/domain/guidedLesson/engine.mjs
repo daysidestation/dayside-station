@@ -7,6 +7,10 @@ import { korean } from './korean.mjs';
 const rungs = ['learn', 'recognize', 'produce', 'mixed', 'mastered'];
 const completed = (t) => ['reported', 'written', 'oral'].includes(t?.status);
 const groupKey = ({ lessonId, location: l }) => JSON.stringify([lessonId, l.book, l.page, l.exercise]);
+// What arriving asks about at once: one exercise, or (policy.inventoryBy: page)
+// every question on the page, since a workbook page is often half done.
+const askKey = (s, { lessonId, location: l }) =>
+  JSON.stringify(s.policy.inventoryBy === 'page' ? [lessonId, l.book, l.page] : [lessonId, l.book, l.page, l.exercise]);
 const open = (s, item) => !item.opensOn || item.opensOn <= s.day;
 const target = (s, id = s.current?.targetId) => s.course.journey.find((t) => t.id === id);
 const step = (s, id = s.current?.skill) => s.course.steps.find((t) => t.id === id);
@@ -190,7 +194,7 @@ function advance(s) {
   }
   const group = s.queue.filter(
     (key) =>
-      groupKey(target(s, key)) === groupKey(t) &&
+      askKey(s, target(s, key)) === askKey(s, t) &&
       (s.focus ? onFocus(key) : eligible(s, key)) &&
       !s.inventory[key],
   );

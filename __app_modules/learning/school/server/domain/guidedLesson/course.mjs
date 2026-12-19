@@ -156,7 +156,8 @@ export function loadCourse({ course, lessons }, registry = {}) {
       list(course.lessons),
     'course',
   );
-  if (course.policy !== undefined) ensure(schema({ missionBefore: isoDate })(course.policy), 'policy');
+  if (course.policy !== undefined)
+    ensure(schema({ missionBefore: isoDate, inventoryBy: oneOf('exercise', 'page') })(course.policy), 'policy');
   const seen = new Set();
   const resolved = course.lessons.map(({ lessonId, opensOn }) => {
     safePath(lessonId);
