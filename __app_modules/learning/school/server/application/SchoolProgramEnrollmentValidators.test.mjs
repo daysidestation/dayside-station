@@ -211,6 +211,14 @@ it('enrolls only available guided courses and preserves daily limits', async () 
     { courseId: 'missing' },
     { courseId: 'ko', policy: { day: 'tomorrow' } },
     { courseId: 'ko', policy: { activeMinutes: -1 } },
+    // How his blanks are graded: known settings only.
+    { courseId: 'ko', policy: { grading: { mode: 'exam' } } },
+    { courseId: 'ko', policy: { grading: { mode: 'quiz', retries: 3 } } },
+    { courseId: 'ko', policy: { grading: { realTriesBeforeCredit: 0 } } },
+    { courseId: 'ko', policy: { grading: 'quiz' } },
   ])
     expect((await validate(raw)).errors.length).toBeGreaterThan(0);
+  expect(
+    (await validate({ courseId: 'ko', policy: { grading: { mode: 'quiz', creditClose: false } } })).enrollment.policy,
+  ).toEqual({ grading: { mode: 'quiz', creditClose: false } });
 });

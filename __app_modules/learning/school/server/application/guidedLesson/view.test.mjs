@@ -1,6 +1,11 @@
 import { it, expect } from 'vitest';
 import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
-import { feedbackFor, project, FEEDBACK, CORRECTION, OPEN_UNSURE } from './view.mjs';
+import { feedbackFor, project } from './view.mjs';
+import { DEFAULT_COPY } from './copy.mjs';
+
+const FEEDBACK = DEFAULT_COPY.feedback;
+const CORRECTION = DEFAULT_COPY.correction;
+const OPEN_UNSURE = DEFAULT_COPY.feedback.openUnsure;
 
 const day = '2026-12-17';
 const step = {
@@ -474,7 +479,7 @@ it("says the day's time is up when the cap ends the sitting, and all set only wh
   s = reduce(s, { type: 'hint', activeMs: 60000 });
   const capped = view(course, s).view;
   expect(capped.stage).toBe('done');
-  expect(capped.timeUp).toBe(true);
+  expect(capped.timeUp).toBe("That's today's time. Ask a grown-up if you need more.");
   expect(capped.timeLeftMin).toBe(0);
   // All the work done, with time to spare: no time-up message.
   const done = view(course, { ...s, current: null, paused: undefined, closedBy: undefined, activeMs: 0 }).view;
@@ -495,4 +500,32 @@ it('shows the last notice on the closed screen too', () => {
   ).view;
   expect(closed.stage).toBe('closed');
   expect(closed.notice).toMatch(/★/);
+});
+
+it("shows the course's own wording over the defaults and the topic's", () => {
+  const custom = {
+    lessons,
+    steps: [step],
+    journey: [target],
+    copy: {
+      feedback: { retry: 'Almost! One more go.' },
+      correction: { try: 'Nice effort! Write this:' },
+      time: { left: '{minutes} minutes to go' },
+    },
+  };
+  let s = reduce(planDay(custom, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  const miss = { correct: false, mistake: 'form', by: 'model', confidence: 0.9 };
+  s = reduce(s, { type: 'answer', value: '화났어요', judgment: miss });
+  let v = view(custom, s).view;
+  expect(v.feedback).toBe('Almost! One more go.');
+  expect(v.timeLeft).toBe(`${v.timeLeftMin} minutes to go`);
+  s = reduce(s, { type: 'answer', value: '슬펐어요', judgment: miss });
+  expect(view(custom, s).view.correctionLead).toBe('Nice effort! Write this:');
+  // The topic's lines still apply where the course says nothing.
+  const junk = reduce(reduce(reduce(planDay(custom, {}, { day }), { type: 'continue' }), { type: 'inventory', value: [] }), {
+    type: 'answer',
+    value: 'asdf',
+  });
+  expect(view(custom, junk).view.feedback).toBe('Give it a try in Korean first.');
 });

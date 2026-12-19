@@ -6,9 +6,10 @@ import {
   reservedAnswers,
 } from '../../domain/guidedLesson/engine.mjs';
 import { restrictions } from './interaction.mjs';
+import { copyFor, DEFAULT_COPY } from './copy.mjs';
+import { topicFor } from '../../domain/guidedLesson/topics.mjs';
 import { speakable } from './tutor.mjs';
 
-const hangul = /[가-힣]/;
 const asks = {
   write: 'Fill in the blank.',
   personal: 'Write your own answer in the blank.',
@@ -18,52 +19,20 @@ const asks = {
   match: 'Match them in your book.',
   count: 'Count the words.',
 };
-// Why an answer missed, in words a child reads. The judge's slip sharpens a
-// near miss: a 받침 slip names the bottom letter, a different word is a miss.
-export const FEEDBACK = Object.freeze({
-  near: 'Very close. Check the spelling of the word.',
-  form: 'Not this one. Look at the words right before and after the blank, then try again, or tap Why?',
-  unsure: "I couldn't check that one. Type just the words for the blank.",
-  empty: 'Type your answer first.',
-  personal: 'Write it in Korean, even a few words.',
-  recount: 'Count again, then type the number.',
-  shape: 'Use the pattern from the lesson to finish your sentence.',
-  // The effort gate: junk or no Korean earns nothing.
-  effort: 'Give it a try in Korean first.',
-  // A clearly wrong real try on a workbook blank: a clue and one more try.
-  retry: "Not quite. Here's a clue, try once more.",
-});
-/** The line above the book text when what he typed is not what to write. */
-export const CORRECTION = Object.freeze({
-  // Right, with a slip: the printed spelling.
-  right: 'Right! In your book write:',
-  // Credit for trying: the printed answer.
-  try: 'Good try! In your book write:',
-  // Credit for trying on an open question: the closest printed example.
-  example: 'Nice try! A good way to write it:',
-});
-/** An open answer the judge could not check. */
-export const OPEN_UNSURE = "I couldn't check that one. Tap Skip and come back, or ask a grown-up.";
-/** Notices the engine sets for one screen, in words a child reads. */
-export const NOTICES = Object.freeze({
-  later: "Let's come back to this one. Your place is saved.",
-  again: "Let's try this one again with fresh eyes.",
-  star: 'You proved it! ★ On to the next one.',
-  proveMiss: "That's OK, it's marked as done. On to the next one.",
-});
-/** The card after a report: proving one is optional and earns a star. */
-export const OFFER = 'Want to prove one for a ★? (optional)';
+const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
 /** What the next hint gives on each rung of the help ladder. */
 const NEXT_HELP = ['why', 'example', 'answer'];
-const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
-export function feedbackFor({ stage, mistake, slip }, { open = false } = {}) {
+/** Why an answer missed, in the course's words (copy.mjs). */
+export function feedbackFor({ stage, mistake, slip }, { open = false, copy = DEFAULT_COPY } = {}) {
   if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
+  const lines = copy.feedback;
   // His own answer to an open question: no printed blank to aim at.
-  if (open && mistake === 'unsure') return OPEN_UNSURE;
-  if (open && mistake === 'form') return FEEDBACK.shape;
-  if (slip === 'different' && ['near', 'form'].includes(mistake)) return FEEDBACK.form;
-  if (slip === 'batchim' && mistake === 'near') return 'Very close. Check the bottom letter (받침).';
-  return FEEDBACK[mistake] ?? 'Take another look at the sentence, then try again, or tap Why?';
+  if (open && mistake === 'unsure') return lines.openUnsure;
+  if (open && mistake === 'form') return lines.shape;
+  if (slip === 'different' && ['near', 'form'].includes(mistake)) return lines.form;
+  // A near miss names the slip, when the topic has words for it.
+  if (mistake === 'near' && copy.nearSlip?.[slip]) return copy.nearSlip[slip];
+  return lines[mistake] ?? lines.other;
 }
 const writes = {
   oral: 'Now say it aloud.',
@@ -112,6 +81,9 @@ export function project(record, course, context) {
   } = record;
   const state = { ...progress, course };
   const c = state.current;
+  // The course's wording and its topic (language, voice, how text splits).
+  const copy = copyFor(course);
+  const topic = topicFor(course.lessons?.find((l) => l.adapter?.use)?.adapter?.use);
   const limits = restrictions(context);
   const view = {
     sittingId,
@@ -124,11 +96,15 @@ export function project(record, course, context) {
     audio: [],
   };
   // The last step's note (a ★, or "That's OK") shows on the closing screen too.
-  if (NOTICES[progress.notice]) view.notice = NOTICES[progress.notice];
+  if (copy.notices[progress.notice]) view.notice = copy.notices[progress.notice];
   // The day's active-time cap: minutes left, and whether the cap ended the day.
   if (Number.isFinite(progress.activeCapMs))
+  {
     view.timeLeftMin = Math.max(0, Math.ceil((progress.activeCapMs - (progress.activeMs ?? 0)) / 60000));
-  if (!c && progress.closedBy === 'cap') view.timeUp = true;
+    view.timeLeft = copy.time.left.replaceAll('{minutes}', String(view.timeLeftMin));
+  }
+  // The cap ended the day: the closing screen's words.
+  if (!c && progress.closedBy === 'cap') view.timeUp = copy.time.up;
   if (closed || !c) return { view };
   // The page rail: every workbook/textbook page in the order the course walks
   // them, grouped by lesson, with how much of each page is done.
@@ -215,7 +191,7 @@ export function project(record, course, context) {
     audio.push({ lang, label: about, ...(narrate && { narrate: true }) });
   };
   // Mixed text is spoken in runs, each in its own voice, so an English voice
-  // never reads Hangul and a Korean voice never reads an English sentence.
+  // never reads the topic's script and its voice never reads an English sentence.
   const sayMixed = (raw, about, options) => {
     // Blanks are read as a pause; slashes and brackets are not read at all.
     const text = raw
@@ -223,9 +199,9 @@ export function project(record, course, context) {
       .replace(/\s+\/\s+/g, ', ')
       .replace(/[()]/g, ' ')
       .replace(/\s+/g, ' ');
-    const runs = text.match(/[가-힣ㄱ-ㅎ][가-힣ㄱ-ㅎ\s\d.,!?…·~-]*|[^가-힣ㄱ-ㅎ]+/gu) ?? [];
-    for (const run of runs.map((r) => r.trim()).filter((r) => /[\p{L}\p{N}]/u.test(r)))
-      if (speakable(run)) say(hangul.test(run) ? 'ko' : 'en', run, about, options);
+    const runs = topic.runs?.(text) ?? [{ lang: 'en', text }];
+    for (const { lang, text: run } of runs.map((r) => ({ ...r, text: r.text.trim() })))
+      if (/[\p{L}\p{N}]/u.test(run) && speakable(run)) say(lang, run, about, options);
   };
   if (teach) {
     // The skill is taught on its own screen, then the learner is sent to the
@@ -267,7 +243,7 @@ export function project(record, course, context) {
             example: i,
             narrate: !told && !i,
           });
-        if (speakable(x.ko)) say('ko', x.ko, 'Hear it in Korean', { example: i, narrate: !i });
+        if (speakable(x.ko)) say(topic.lang, x.ko, 'Hear it in ' + topic.language, { example: i, narrate: !i });
       });
       if (next)
         say('en', 'Then open your ' + place(next.location, false) + '.', 'Hear where to go next', {
@@ -296,7 +272,7 @@ export function project(record, course, context) {
       );
   }
   if (offer) {
-    view.offer = { question: OFFER, optional: true };
+    view.offer = { question: copy.offer.question, optional: true };
     if (context.getSpokenClip)
       say('en', 'Want to prove one for a star? You do not have to.', 'Hear the question', { narrate: true });
   }
@@ -315,7 +291,7 @@ export function project(record, course, context) {
     else if (transfer && (c.slip || c.corrected) && c.text) {
       view.correction = c.text;
       view.correctionLead =
-        c.credit === 'try' ? (c.open ? CORRECTION.example : CORRECTION.try) : CORRECTION.right;
+        c.credit === 'try' ? (c.open ? copy.correction.example : copy.correction.try) : copy.correction.right;
     }
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
@@ -328,7 +304,7 @@ export function project(record, course, context) {
             : { field: 'phrase' },
         );
       view.mistake = c.mistake;
-      const feedback = feedbackFor(c, { open: ['target', 'check'].includes(c.stage) && Boolean(base?.open) });
+      const feedback = feedbackFor(c, { open: ['target', 'check'].includes(c.stage) && Boolean(base?.open), copy });
       if (feedback) view.feedback = feedback;
       if (base?.context && c.stage !== 'checkpoint')
         view.context = base.context
@@ -416,12 +392,12 @@ export function project(record, course, context) {
             narrate: true,
           });
       }
-      // The passage is read line by line, Korean then English, before the question.
+      // The passage is read line by line, the language then English, before the question.
       (view.context ?? []).forEach((line, i) => {
-        sayMixed(line.ko, 'Hear this line in Korean', { line: i, narrate: true });
+        sayMixed(line.ko, 'Hear this line in ' + topic.language, { line: i, narrate: true });
         sayMixed(line.en, 'Hear this line in English', { line: i, narrate: true });
       });
-      if (confirmed) say('ko', c.text, 'Hear the answer', { narrate: true });
+      if (confirmed) say(topic.lang, c.text, 'Hear the answer', { narrate: true });
       else {
         if (view.gloss && speakable(view.gloss))
           say('en', view.gloss, 'Hear it in English', { narrate: true });

@@ -135,3 +135,31 @@ it('accepts a spot-check policy of off, offer or require, and nothing else', () 
     expect(() => loadCourse(bad)).toThrow(/policy/);
   }
 });
+
+it('validates the grading policy and the course wording: known keys only', () => {
+  const ok = fixture();
+  ok.course.policy = { grading: { mode: 'quiz', realTriesBeforeCredit: 3, creditWhenUnsure: false, creditClose: true } };
+  ok.course.copy = {
+    feedback: { retry: 'Almost! Try once more.' },
+    correction: { try: 'Nice effort! Write:' },
+    nearSlip: { batchim: 'Check the bottom letter.' },
+    time: { left: '{minutes} minutes to go' },
+  };
+  expect(loadCourse(ok).copy.feedback.retry).toBe('Almost! Try once more.');
+  for (const [policy, copy] of [
+    [{ grading: { mode: 'exam' } }],
+    [{ grading: { mode: 'quiz', tries: 2 } }],
+    [{ grading: { realTriesBeforeCredit: 0 } }],
+    [{ grading: { creditClose: 'yes' } }],
+    [undefined, { feedback: { nonsense: 'x' } }],
+    [undefined, { headline: { a: 'x' } }],
+    [undefined, { feedback: { retry: 3 } }],
+    [undefined, { feedback: { retry: '' } }],
+    [undefined, { offer: 'Prove one?' }],
+  ]) {
+    const data = fixture();
+    if (policy) data.course.policy = policy;
+    if (copy) data.course.copy = copy;
+    expect(() => loadCourse(data), JSON.stringify([policy, copy])).toThrow(/policy|copy/);
+  }
+});

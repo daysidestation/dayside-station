@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { GAPS } from '../cardLadder/mastery.mjs';
 import { hashString, seededShuffle } from '../cardLadder/checkItem.mjs';
 import { addDays } from '../termVerdict.mjs';
-import { korean } from './korean.mjs';
+import { topicFor } from './topics.mjs';
 
 const rungs = ['learn', 'recognize', 'produce', 'mixed', 'mastered'];
 const completed = (t) => ['reported', 'written', 'oral'].includes(t?.status);
@@ -52,6 +52,9 @@ export function planDay(course, progress = {}, clock) {
   // stand now. The copy saved on progress (which the reducer reads between
   // plans) never outranks them, so a removed override falls back to the default.
   const policy = { ...course.policy, ...settings };
+  // Grading merges key by key, so an assignment can change one setting.
+  if (course.policy?.grading || settings.grading)
+    policy.grading = { ...course.policy?.grading, ...settings.grading };
   const s = copy({
     targets: {},
     inventory: {},
@@ -306,16 +309,24 @@ const optional = (c) => c?.stage === 'offerCheck' || (c?.stage === 'check' && c.
 export const LADDER_STAGES = Object.freeze(['target', 'guided']);
 export const ladderRung = (c) =>
   LADDER_STAGES.includes(c?.stage) ? (c.stageHints ?? 0) + (c.stageMisses ?? 0) : 0;
-/** Misses that were not a real attempt (junk, no Korean) before a blank is saved for later. */
+/** Misses that were not a real attempt (junk, not in the topic's language) before a blank is saved for later. */
 export const MAX_TRIES = 4;
 /**
- * A worksheet, not a quiz (owner ruling 2026-12-18): the goal is to finish the
- * book, so on a workbook blank a close, partly right or unchecked real attempt
- * earns credit at once, and a clearly wrong one gets a clue and one more try;
- * the next real attempt earns credit whatever it is. Credit for trying is
- * assisted, never independent. Junk earns nothing.
+ * How a workbook blank is graded (`policy.grading`, course then assignment).
+ * `worksheet` (owner ruling 2026-12-18: finish the book): a close, partly
+ * right or unchecked real attempt earns credit at once, a clearly wrong one
+ * gets a clue and another try, and the `realTriesBeforeCredit`th real
+ * attempt earns credit whatever it is. Credit for trying is assisted, never
+ * independent. Junk earns nothing. `quiz`: strict verdicts, every miss
+ * counts, no credit for trying, and the help ladder's caps apply.
  */
-export const REAL_TRIES_BEFORE_CREDIT = 2;
+export const DEFAULT_GRADING = Object.freeze({
+  mode: 'worksheet',
+  realTriesBeforeCredit: 2,
+  creditWhenUnsure: true,
+  creditClose: true,
+});
+export const gradingPolicy = (s) => ({ ...DEFAULT_GRADING, ...s.policy?.grading });
 const WORKSHEET_STAGES = new Set(LADDER_STAGES);
 /** Not a real attempt: no credit, and he is asked to give it a try. */
 const NOT_AN_ATTEMPT = new Set(['effort', 'empty', 'personal']);
@@ -542,11 +553,13 @@ export function allowedActions(s) {
   return ['answer', ...hint, ...actions];
 }
 
+/** The topic adapter (grading rules and language profile) for the current lesson. */
+export function topicOf(s, base) {
+  return topicFor(lesson(s, base)?.adapter?.use);
+}
+// Text-matching options: the lesson's adapter settings, then the item's.
 function gradingOptions(s, item, base) {
-  const l = lesson(s, base);
-  const adapter = l?.adapter?.use ?? korean.use;
-  if (adapter !== korean.use) throw Error('Unsupported topic');
-  return { ...l?.adapter?.with, ...s.policy.grading, ...item.grading };
+  return { ...lesson(s, base)?.adapter?.with, ...item.grading };
 }
 
 // The rules' verdict on an answer to the current item, before any judge:
@@ -555,7 +568,7 @@ export function rulesVerdict(s, value) {
   const c = s.current,
     item = currentItem(s),
     base = c.targetId ? target(s) : step(s);
-  return korean.grade(item, value, gradingOptions(s, item, base));
+  return topicOf(s, base).grade(item, value, gradingOptions(s, item, base));
 }
 
 function answer(s, { value, judgment }) {
@@ -564,7 +577,9 @@ function answer(s, { value, judgment }) {
     base = c.targetId ? target(s) : step(s);
   if (typeof value !== 'string' || !value.trim()) throw Error('Invalid answer');
   const options = gradingOptions(s, item, base);
-  const result = korean.grade(item, value, options);
+  const topic = topicOf(s, base);
+  const grading = gradingPolicy(s);
+  const result = topic.grade(item, value, options);
   // Provisional marks a verdict the judge may overrule; it is not evidence.
   delete result.provisional;
   // The typed-decision judge (application/guidedLesson/answerJudge) returns an
@@ -579,6 +594,7 @@ function answer(s, { value, judgment }) {
     if (!verdict.correct) result.mistake = verdict.mistake ?? 'form';
   }
   if (verdict) Object.assign(result, { by: verdict.by, confidence: verdict.confidence ?? null });
+  const closeTry = Boolean(verdict?.close) || result.mistake === 'near';
   if (result.mistake === 'near') result.neutral = s.policy.nearMiss !== 'miss';
   // The judge was unsure or down: neutral, and the screen says it could not check.
   if (verdict?.neutral && !result.correct) {
@@ -586,20 +602,27 @@ function answer(s, { value, judgment }) {
     result.ruled = result.mistake ?? null;
     result.mistake = verdict.mistake ?? result.mistake;
   }
+  const unsureTry = Boolean(verdict?.neutral) || judgment === 'uncertain';
   if (judgment === 'uncertain' && !result.correct) result.neutral = true;
   if (judgment === 'pass' && result.mistake === 'form' && item.criteria) {
     result.correct = true;
     delete result.mistake;
   }
-  // The worksheet rule on a workbook blank: credit for a real try that is
-  // close, partly right or unchecked, or for the second real try on the blank.
+  // The worksheet rule on a workbook blank (policy.grading): credit for a
+  // real try that is close or unchecked, or for the Nth real try on the blank.
   const real = !result.correct && !NOT_AN_ATTEMPT.has(result.mistake);
-  if (real && WORKSHEET_STAGES.has(c.stage) && c.targetId) {
-    const close = Boolean(verdict?.close) || result.mistake === 'near' || result.neutral;
-    const second = (c.realMisses ?? 0) >= REAL_TRIES_BEFORE_CREDIT - 1;
-    if (close || second) {
+  const worksheet = grading.mode === 'worksheet' && WORKSHEET_STAGES.has(c.stage) && Boolean(c.targetId);
+  if (real && worksheet) {
+    const creditFor =
+      unsureTry && grading.creditWhenUnsure
+        ? 'unsure'
+        : closeTry && grading.creditClose
+          ? 'close'
+          : (c.realMisses ?? 0) + 1 >= grading.realTriesBeforeCredit
+            ? 'second'
+            : null;
+    if (creditFor) {
       // For the audit: what the rules said, and why credit was given.
-      const creditFor = result.mistake === 'unsure' || verdict?.neutral ? 'unsure' : close ? 'close' : 'second';
       result.ruled = result.ruled ?? result.mistake ?? null;
       for (const k of ['mistake', 'neutral', 'slip']) delete result[k];
       Object.assign(result, { correct: true, credit: 'try', creditFor, assisted: true });
@@ -637,7 +660,7 @@ function answer(s, { value, judgment }) {
     if (LADDER_STAGES.includes(c.stage)) c.stageMisses = (c.stageMisses ?? 0) + 1;
     // A clearly wrong real try on a workbook blank: the why rung, a clue, one
     // more try (which earns credit). It never sets the blank aside.
-    if (real && WORKSHEET_STAGES.has(c.stage)) {
+    if (real && worksheet) {
       c.realMisses = (c.realMisses ?? 0) + 1;
       // A miscount keeps its own clue (count again); anything else is a retry.
       if (c.mistake !== 'recount') c.mistake = 'retry';
@@ -673,7 +696,7 @@ function answer(s, { value, judgment }) {
     return;
   }
   const variant = base.accept?.find(
-    (v) => korean.normalize(v, options) === korean.normalize(value, options),
+    (v) => topic.normalize(v, options) === topic.normalize(value, options),
   );
   const facts = guided ? ['taught', 'guidedSuccess'] : ['correct'];
   if (!released(base.release, facts)) throw Error('Release unavailable');
@@ -681,10 +704,10 @@ function answer(s, { value, judgment }) {
   // variant he wrote, else the printed answer or variant his attempt holds (a
   // whole sentence), else the printed answer. Only an own-idea answer or one a
   // rubric passed is written as typed.
-  const norm = (v) => korean.normalize(v, options);
-  const typed = korean.compact(norm(value));
+  const norm = (v) => topic.normalize(v, options);
+  const typed = topic.compact(norm(value));
   const held = [base.answer, ...[...(base.accept ?? [])].sort((x, y) => y.length - x.length)].find(
-    (v) => typeof v === 'string' && typed.includes(korean.compact(norm(v))),
+    (v) => typeof v === 'string' && typed.includes(topic.compact(norm(v))),
   );
   // An open question (his own guess) has no printed wording to copy: the book
   // gets what he typed, or the example he typed (as printed, even if only
@@ -693,7 +716,7 @@ function answer(s, { value, judgment }) {
   const example =
     ownAnswer &&
     (variant ??
-      [base.answer, ...(base.accept ?? [])].find((v) => typeof v === 'string' && korean.compact(norm(v)) === typed));
+      [base.answer, ...(base.accept ?? [])].find((v) => typeof v === 'string' && topic.compact(norm(v)) === typed));
   const asTyped = result.meaningCheck || judgment === 'pass';
   const credit = !guided && result.credit === 'try';
   // Credit for trying on an open question: the printed example closest to
@@ -703,9 +726,9 @@ function answer(s, { value, judgment }) {
     : asTyped
       ? value.trim()
       : ownAnswer
-        ? (example || (credit ? korean.closest([base.answer, ...(base.accept ?? [])], value) : value.trim()))
+        ? (example || (credit ? topic.closest([base.answer, ...(base.accept ?? [])], value) : value.trim()))
         : (variant ?? held ?? base.answer);
-  // A slip (spacing, spelling, 받침) is kept for the record; whenever what he
+  // A slip (spacing, spelling, a language's own kind) is kept; whenever what he
   // typed is not the printed wording, the screen shows what to write. On his
   // own open answer the slip only asks him to check his spelling.
   const slip = !guided && result.slip;

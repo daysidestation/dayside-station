@@ -482,10 +482,10 @@ it("applies a raised time limit at once: the capped lesson continues at the same
   time += 60000;
   v = await action(v, 'hint');
   expect(v.stage).toBe('done');
-  expect(v.timeUp).toBe(true);
+  expect(v.timeUp).toMatch(/^That's today's time/);
   const before = (await api.get('/staff/a/test').set('actor', 'adult').expect(200)).body;
   // Reopening under the same limit stays stopped.
-  expect((await post('open', {})).timeUp).toBe(true);
+  expect((await post('open', {})).timeUp).toMatch(/^That's today's time/);
   // A grown-up raises the limit; nobody closes the sitting.
   policy = { activeMinutes: 240 };
   const resumed = await post('open', {});

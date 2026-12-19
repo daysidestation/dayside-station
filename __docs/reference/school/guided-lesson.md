@@ -22,6 +22,56 @@ Under the configured data directory, use `content/school/learning-catalog/` for 
 * Targets follow journey order. Put the workbook targets first in each lesson when the workbook is the goal. A course may set `policy.missionBefore` to a quoted ISO date to put `mission: teacher` targets first until that day.
 * `policy.spotCheck` sets what follows a report on the "what's already done?" step. `offer` (the default) trusts the report and shows one card, "Want to prove one for a ★? (optional)", with **Prove it** and **No thanks**. No thanks goes on to the first unreported question. Prove it asks him to type one reported answer, with no hints: right earns a star on that target (`star: true`, also on the evidence); a miss of any kind reopens nothing, says "That's OK, it's marked as done. On to the next one." and moves on. The offer is made once per report and dropped at the day boundary. `off` trusts the report and moves straight on. `require` keeps the original spot check, where a miss reopens the question into the full teaching flow. **I already filled in this page** never asks for proof under any setting. A check saved before this policy existed (no `offered` flag) finishes under the `require` rules.
 
+## Grading policy
+
+`policy.grading` sets how a workbook blank is graded. The course sets it, and the learner's assignment may override any one setting (they merge key by key). Unknown keys and values are rejected, in the course and in the assignment.
+
+| Key | Values | Default | What it does |
+|---|---|---|---|
+| `mode` | `worksheet`, `quiz` | `worksheet` | `worksheet`: finish the book. Credit for trying as described above. `quiz`: strict verdicts. Every miss counts, there is no credit for trying, and the help ladder's caps (four misses, or one after the answer) apply to every miss. |
+| `realTriesBeforeCredit` | 1 to 10 | 2 | Worksheet only: the real attempt on a blank that earns credit whatever it is. 1 credits the first real try. |
+| `creditWhenUnsure` | true, false | true | Worksheet only: a real attempt the judge could not settle earns credit for trying. When false it is neutral (not a miss). |
+| `creditClose` | true, false | true | Worksheet only: a close or partly right real attempt earns credit for trying. When false it is a real miss (a clue first). |
+
+Practice items and the strict spot check are graded strictly in either mode.
+
+## Wording
+
+Every line the lesson chooses for the learner has an English default in `application/guidedLesson/copy.mjs`. The lesson's topic adapter may add or change lines for its language, and a course may change any of them with `copy:` in its YAML. Later wins: defaults, then the topic, then the course. A course's `copy:` may use only these sections and keys, each a non-empty string:
+
+| Section | Keys |
+|---|---|
+| `feedback` | `near`, `form`, `unsure`, `openUnsure`, `empty`, `personal`, `recount`, `shape`, `effort`, `retry`, `other` |
+| `nearSlip` | any slip kind, for example `batchim`: the near-miss line that names that slip |
+| `correction` | `right` ("Right! In your book write:"), `try` ("Good try! In your book write:"), `example` ("Nice try! A good way to write it:") |
+| `notices` | `later`, `again`, `star`, `proveMiss` |
+| `offer` | `question` |
+| `time` | `up`, `left` (`{minutes}` is replaced with the minutes left) |
+
+```yaml
+copy:
+  feedback:
+    retry: Almost! Here's a clue, one more go.
+  correction:
+    try: 'Nice effort! In your book write:'
+```
+
+## Topic adapters
+
+A lesson's `adapter.use` picks its topic adapter from the registry in `domain/guidedLesson/topics.mjs` (`korean@1` today). The engine, judge and view read only this contract, so another language, or a topic that is not a language, plugs in with `registerTopic`. Generic text helpers (`normalize`, `compact`, `closest`) are in `domain/guidedLesson/text.mjs`.
+
+| Field | Required | What it is |
+|---|---|---|
+| `use` | yes | The id a lesson names in `adapter.use`. |
+| `grade(item, value, options)` | yes | The rules' verdict: `{correct, mistake?, slip?, provisional?}`. `provisional` sends it to the judge. Mistake `effort` (or `empty`) marks what is not a real attempt. |
+| `normalize`, `compact`, `closest` | yes | Text matching, and the example closest to an attempt. |
+| `language`, `lang`, `script` | for a language | Its name ("Korean"), voice code (`ko`) and script ("Hangul"). |
+| `speaks(text)`, `runs(text)` | for a language | Whether text is in the language, and mixed text split into runs, each with its voice. |
+| `isRealAttempt(text, item)` | for a language | The effort gate (for Korean: Hangul present, not one character repeated, not a copy of the printed words or the instruction). |
+| `spell(text)` | optional | The text letter by letter for the judge (for Korean: jamo). |
+| `slipKinds`, `notes` | optional | Slip kinds the language adds for the judge (for Korean: `batchim`), and notes about the language, sent as data. |
+| `copy` | optional | Lines the topic adds to or changes in the wording above (for Korean: "Give it a try in Korean first.", the 받침 line). |
+
 ## What the learner sees
 
 The lesson walks the printed workbook page by page.

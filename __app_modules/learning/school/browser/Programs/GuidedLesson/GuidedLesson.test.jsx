@@ -499,15 +499,20 @@ it('declines the star offer with No thanks', async () => {
   expect(dispatch.mock.calls[0][0].type).toBe('decline');
 });
 it('shows the minutes left today only when ten or fewer remain', () => {
-  const { unmount } = render(<GuidedLesson sitting={{ ...sitting, timeLeftMin: 11 }} dispatch={vi.fn()} />);
+  const { unmount } = render(
+    <GuidedLesson sitting={{ ...sitting, timeLeftMin: 11, timeLeft: '11 min left today' }} dispatch={vi.fn()} />,
+  );
   expect(screen.queryByText(/min left today/)).toBeNull();
   unmount();
-  render(<GuidedLesson sitting={{ ...sitting, timeLeftMin: 10 }} dispatch={vi.fn()} />);
+  render(<GuidedLesson sitting={{ ...sitting, timeLeftMin: 10, timeLeft: '10 min left today' }} dispatch={vi.fn()} />);
   expect(screen.getByText('10 min left today')).toBeVisible();
 });
 it("says the day's time is up, not all set, when the time limit ends the lesson", () => {
   const { unmount } = render(
-    <GuidedLesson sitting={{ ...sitting, stage: 'done', timeUp: true, timeLeftMin: 0 }} dispatch={vi.fn()} />,
+    <GuidedLesson
+      sitting={{ ...sitting, stage: 'done', timeUp: "That's today's time. Ask a grown-up if you need more.", timeLeftMin: 0 }}
+      dispatch={vi.fn()}
+    />,
   );
   expect(screen.getByText("That's today's time. Ask a grown-up if you need more.")).toBeVisible();
   expect(screen.queryByText('All set for today')).toBeNull();

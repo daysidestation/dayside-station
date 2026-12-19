@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { evaluate, validateGenerator, values } from './expressions.mjs';
+import { isValidCopy } from './copySchema.mjs';
 
 const string = (v) => typeof v === 'string' && v.trim().length > 0;
 const id = (v) => string(v) && /^[a-z0-9][a-z0-9_-]*$/i.test(v) && !Object.hasOwn(Object.prototype, v);
@@ -16,6 +17,17 @@ const oneOf =
   (v) =>
     options.includes(v);
 const rungs = ['learn', 'recognize', 'produce', 'mixed', 'mastered'];
+const count = (min, max) => (v) => Number.isSafeInteger(v) && v >= min && v <= max;
+/**
+ * `policy.grading` (course, overridable by the assignment): how a workbook
+ * blank is graded. See DEFAULT_GRADING in engine.mjs.
+ */
+export const isValidGrading = schema({
+  mode: oneOf('worksheet', 'quiz'),
+  realTriesBeforeCredit: count(1, 10),
+  creditWhenUnsure: bool,
+  creditClose: bool,
+});
 function ensure(condition, detail) {
   if (!condition) throw new Error('Invalid guided course: ' + detail);
 }
@@ -164,9 +176,11 @@ export function loadCourse({ course, lessons }, registry = {}) {
         // What follows a self-report: trusted ('off'), an optional proof for a
         // star ('offer', the default), or the original spot check ('require').
         spotCheck: oneOf('off', 'offer', 'require'),
+        grading: isValidGrading,
       })(course.policy),
       'policy',
     );
+  if (course.copy !== undefined) ensure(isValidCopy(course.copy), 'copy');
   const seen = new Set();
   const resolved = course.lessons.map(({ lessonId, opensOn }) => {
     safePath(lessonId);

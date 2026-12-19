@@ -6,6 +6,7 @@ import { SCHOOL_DEBRIEF_PROGRAM_ID, validateSchoolDebriefEnrollment } from "../d
 import { PRINTED_ACTIVITY_PROGRAM_ID, validatePrintedActivityEnrollment } from "../domain/printedActivity.mjs";
 import { validateSchedule } from "../domain/schoolCalendar.mjs";
 import { validateEntryIcon } from "../domain/entryIcon.mjs";
+import { isValidGrading } from '../domain/guidedLesson/course.mjs';
 
 const withSchedule = (validator) => async (raw) => {
   const result = await validator(raw);
@@ -159,8 +160,11 @@ function validateGuided(raw, service) {
     !policy ||
     typeof policy !== 'object' ||
     Array.isArray(policy) ||
-    Object.entries(policy).some(
-      ([key, n]) => !limits.includes(key) || !Number.isSafeInteger(n) || n <= 0,
+    Object.entries(policy).some(([key, n]) =>
+      // How his blanks are graded (worksheet or quiz), as the course allows.
+      key === 'grading'
+        ? !isValidGrading(n)
+        : !limits.includes(key) || !Number.isSafeInteger(n) || n <= 0,
     )
   )
     return { errors: ['Invalid guided lesson limits'] };

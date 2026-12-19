@@ -1,11 +1,9 @@
 import { scoreTypedDeterministic } from '../cardLadder/typedScore.mjs';
+import { jamoBySyllable } from '../cardLadder/jamo.mjs';
+import { compact, normalize, closest } from './text.mjs';
 
-export const compact = (text) => text.replace(/\s/g, '');
-export function normalize(value, { ignoreSpaces = false, ignorePunctuation = true } = {}) {
-  let text = value.normalize('NFKC').trim().toLowerCase();
-  if (ignorePunctuation) text = text.replace(/\p{P}/gu, '').trim();
-  return text.replace(/\s+/gu, ignoreSpaces ? '' : ' ');
-}
+export { compact, normalize, closest };
+
 const HANGUL = /[가-힣]/u;
 const stringsOf = (item) =>
   [...(Array.isArray(item?.prompt) ? item.prompt : [item?.prompt]), item?.ask].filter((p) => typeof p === 'string');
@@ -25,24 +23,6 @@ export function isRealAttempt(value, item = {}) {
   const parts = stringsOf(item);
   const printed = [...parts, parts.join(' ')].map((p) => compact(normalize(p))).filter(Boolean);
   return !printed.includes(letters);
-}
-
-/** The candidate sharing the most characters with the attempt (first wins a tie). */
-export function closest(candidates, value) {
-  const count = (text) => {
-    const m = new Map();
-    for (const ch of compact(normalize(text))) m.set(ch, (m.get(ch) ?? 0) + 1);
-    return m;
-  };
-  const typed = count(value);
-  let best = null,
-    bestScore = -1;
-  for (const candidate of candidates.filter((c) => typeof c === 'string')) {
-    let shared = 0;
-    for (const [ch, n] of count(candidate)) shared += Math.min(n, typed.get(ch) ?? 0);
-    if (shared > bestScore) [best, bestScore] = [candidate, shared];
-  }
-  return best;
 }
 
 export function grade(item, value, options = {}) {
@@ -94,4 +74,45 @@ export function narrate({ gloss, ko }) {
     { lang: 'ko', text: ko },
   ].filter((s) => s.text);
 }
-export const korean = { use: 'korean@1', grade, normalize, compact, narrate, isRealAttempt, closest };
+/**
+ * The Korean topic adapter: grading rules plus the language profile the
+ * generic engine, judge and view read (see guided-lesson.md, "Topic
+ * adapters"). Everything Korean lives here.
+ */
+export const korean = Object.freeze({
+  use: 'korean@1',
+  grade,
+  normalize,
+  compact,
+  closest,
+  narrate,
+  isRealAttempt,
+  // The language profile.
+  language: 'Korean',
+  lang: 'ko',
+  script: 'Hangul',
+  /** Is this run of text in the language (for narration and the effort gate)? */
+  speaks: (text) => HANGUL.test(String(text ?? '').normalize('NFC')),
+  /** Mixed text in runs, each with its voice, so an English voice never reads Hangul. */
+  runs: (text) =>
+    (String(text).match(/[가-힣ㄱ-ㅎ][가-힣ㄱ-ㅎ\s\d.,!?…·~-]*|[^가-힣ㄱ-ㅎ]+/gu) ?? []).map((run) => ({
+      lang: HANGUL.test(run) ? 'ko' : 'en',
+      text: run,
+    })),
+  /** The attempt spelled out letter by letter, so the judge can tell a 받침 slip from a different word. */
+  spell: (text) => jamoBySyllable(text),
+  /** Slip kinds this language adds to the judge's list; each counts as right with a slip. */
+  slipKinds: Object.freeze({ batchim: 'A wrong or missing 받침 (final consonant) in the intended word' }),
+  /** Notes for the judge about the language, sent as data. */
+  notes:
+    'Korean syllables can end in a final consonant (받침); a wrong or missing 받침 is a spelling slip. ' +
+    'Polite (-요), plain and casual endings are all valid unless the point says otherwise.',
+  /** Learner-facing words this language adds to or changes in the course copy. */
+  copy: Object.freeze({
+    feedback: Object.freeze({
+      effort: 'Give it a try in Korean first.',
+      personal: 'Write it in Korean, even a few words.',
+    }),
+    nearSlip: Object.freeze({ batchim: 'Very close. Check the bottom letter (받침).' }),
+  }),
+});

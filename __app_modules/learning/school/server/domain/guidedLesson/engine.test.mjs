@@ -830,3 +830,71 @@ it('keeps practice strict: a close or unchecked try there is never credit', () =
   expect(close.evidence.at(-1)).toMatchObject({ correct: false, mistake: 'form' });
   expect(close.evidence.at(-1).credit).toBeUndefined();
 });
+
+// policy.grading: worksheet is the default; quiz keeps strict verdicts.
+const graded = (grading, journey = [target('a', 1, { answer: '앉아도 돼요' }), target('b')]) =>
+  learn(none(planDay({ ...course, journey, policy: { grading } }, {}, { day })));
+const missWith = (s, value, judgment = { correct: false, mistake: 'form', by: 'model', confidence: 0.9 }) =>
+  reduce(s, { type: 'answer', value, judgment });
+it('quiz mode keeps strict verdicts: every miss counts, no credit for trying, and the ladder caps apply', () => {
+  let s = graded({ mode: 'quiz' });
+  for (let i = 0; i < 3; i++) {
+    s = missWith(s, '먹어요');
+    expect(s.current).toMatchObject({ stage: 'target', targetId: 'a', mistake: 'form' });
+    expect(s.current.credit).toBeUndefined();
+  }
+  s = missWith(s, '먹어요');
+  expect(s.notice).toBe('later');
+  expect(s.targets.a.misses).toBe(4);
+  // Close and unchecked are not credit either.
+  const close = missWith(graded({ mode: 'quiz' }), '앉어도 돼요', { correct: false, mistake: 'form', close: true, by: 'model', confidence: 0.8 });
+  expect(close.current).toMatchObject({ stage: 'target', mistake: 'form' });
+  const unsure = missWith(graded({ mode: 'quiz' }), '앉었어요', { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null });
+  expect(unsure.current).toMatchObject({ stage: 'target', mistake: 'unsure' });
+  expect(unsure.targets.a.misses ?? 0).toBe(0);
+});
+it('reads the worksheet knobs from the policy', () => {
+  // Credit on the first real try.
+  expect(missWith(graded({ realTriesBeforeCredit: 1 }), '먹어요').current).toMatchObject({ stage: 'transfer', credit: 'try' });
+  // Three real tries before credit.
+  let s = graded({ realTriesBeforeCredit: 3 });
+  s = missWith(missWith(s, '먹어요'), '자요');
+  expect(s.current).toMatchObject({ stage: 'target', mistake: 'retry', realMisses: 2 });
+  expect(missWith(s, '가요').current).toMatchObject({ stage: 'transfer', credit: 'try' });
+  // No credit for close or unchecked: they are a real miss (a clue) or neutral.
+  const close = missWith(graded({ creditClose: false }), '앉어도 돼요', { correct: false, mistake: 'form', close: true, by: 'model', confidence: 0.8 });
+  expect(close.current).toMatchObject({ stage: 'target', mistake: 'retry' });
+  const unsure = missWith(graded({ creditWhenUnsure: false }), '앉었어요', { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null });
+  expect(unsure.current).toMatchObject({ stage: 'target', mistake: 'unsure' });
+});
+it("merges the assignment's grading over the course's, setting by setting", () => {
+  const journey = [target('a', 1, { answer: '앉아도 돼요' })];
+  const s = planDay({ ...course, journey, policy: { grading: { mode: 'quiz', creditClose: false } } }, {}, {
+    day,
+    grading: { mode: 'worksheet' },
+  });
+  expect(s.policy.grading).toEqual({ mode: 'worksheet', creditClose: false });
+});
+
+// A topic that is not Korean (or not a language) plugs in through the registry.
+it('grades through the lesson\'s own topic adapter', async () => {
+  const { registerTopic } = await import('./topics.mjs');
+  const text = await import('./text.mjs');
+  registerTopic({
+    ...text,
+    use: 'spelling@1',
+    grade: (item, value) =>
+      text.normalize(value) === text.normalize(item.answer)
+        ? { correct: true }
+        : { correct: false, mistake: value.length < 2 ? 'effort' : 'form' },
+  });
+  const journey = [target('a', 1, { answer: 'necessary', lessonId: 'w' })];
+  const lessons = [{ id: 'w', adapter: { use: 'spelling@1' } }];
+  let s = learn(none(planDay({ ...course, lessons, journey }, {}, { day })));
+  expect(answer(s, 'Necessary').current).toMatchObject({ stage: 'transfer', text: 'necessary' });
+  expect(answer(s, 'x').current).toMatchObject({ stage: 'target', mistake: 'effort' });
+  s = answer(answer(s, 'neccesary'), 'nesesary');
+  expect(s.current).toMatchObject({ stage: 'transfer', text: 'necessary', credit: 'try' });
+  const unknown = planDay({ ...course, lessons: [{ id: 'w', adapter: { use: 'nope@1' } }], journey }, {}, { day });
+  expect(() => answer(learn(none(unknown)), 'x')).toThrow(/Unsupported topic/);
+});
