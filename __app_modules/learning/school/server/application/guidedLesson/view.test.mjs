@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
-import { feedbackFor, project, OPEN_SLIP } from './view.mjs';
+import { feedbackFor, project, FEEDBACK, OPEN_SLIP, OPEN_UNSURE } from './view.mjs';
 
 const day = '2026-12-17';
 const step = {
@@ -304,4 +304,36 @@ it('asks him to check the spelling of his own open answer, with no printed corre
   const clean = view(course, reduce(s, { type: 'answer', value: '문제가 풀렸어요', judgment: { correct: true, by: 'model', confidence: 0.9 } })).view;
   expect(clean).toMatchObject({ text: '문제가 풀렸어요', correction: null });
   expect(clean.feedback).toBeUndefined();
+});
+
+it('on an open question, an unsure check points to Hint or Skip, and a form miss asks for the pattern', () => {
+  const open = { ...target, open: true };
+  const course = { lessons, steps: [step], journey: [open] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  const unsure = reduce(s, {
+    type: 'answer',
+    value: '문제가 풀린 것 같아요',
+    judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
+  });
+  expect(view(course, unsure).view.feedback).toBe(OPEN_UNSURE);
+  const form = reduce(s, {
+    type: 'answer',
+    value: '문제가 풀렸어요',
+    judgment: { correct: false, mistake: 'form', by: 'model', confidence: 0.9 },
+  });
+  expect(view(course, form).view.feedback).toBe(FEEDBACK.shape);
+  // The same misses on a closed item keep their old words.
+  expect(feedbackFor({ stage: 'target', mistake: 'unsure' })).toBe(FEEDBACK.unsure);
+  expect(feedbackFor({ stage: 'target', mistake: 'form' })).toBe(FEEDBACK.form);
+});
+
+it('shows the printed example to write when his open answer was an example with the spacing off', () => {
+  const open = { ...target, open: true, answer: '문제가 풀린 것 같아요' };
+  const course = { lessons, steps: [step], journey: [open] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  const v = view(course, reduce(s, { type: 'answer', value: '문제가 풀린것 같아요' })).view;
+  expect(v).toMatchObject({ stage: 'transfer', text: '문제가 풀린 것 같아요', correction: '문제가 풀린 것 같아요' });
+  expect(v.feedback).toBeUndefined();
 });

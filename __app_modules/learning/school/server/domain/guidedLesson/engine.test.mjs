@@ -524,3 +524,22 @@ it('writes his own wording in the book for an open question the judge accepts', 
   // An example typed as printed is written as printed.
   expect(answer(s, '오른쪽이 더 큰 것 같아요').current).toMatchObject({ text: '오른쪽이 더 큰 것 같아요' });
 });
+
+it('writes the printed example when his open answer only had the spacing off', () => {
+  const open = target('a', 1, { open: true, answer: '왼쪽이 더 큰 것 같아요', accept: ['오른쪽이 더 큰 것 같아요'] });
+  const v = answer(none(start([open])), '오른쪽이 더 큰것 같아요');
+  expect(v.current).toMatchObject({ stage: 'transfer', text: '오른쪽이 더 큰 것 같아요', slip: 'spacing', corrected: true });
+});
+
+it('counts no miss when the judge was unsure of an open answer, and lets him skip it', () => {
+  const open = target('a', 1, { open: true, answer: '왼쪽이 더 큰 것 같아요' });
+  const v = reduce(learn(none(start([open]))), {
+    type: 'answer',
+    value: '노란 동그라미가 더 커 보이는 것 같아요',
+    judgment: { correct: false, mistake: 'unsure', by: 'fallback', neutral: true, confidence: null },
+  });
+  expect(v.current).toMatchObject({ stage: 'target', mistake: 'unsure' });
+  expect(v.targets.a.misses ?? 0).toBe(0);
+  expect(v.evidence.at(-1)).toMatchObject({ correct: false, neutral: true });
+  expect(allowedActions(v)).toContain('skip');
+});

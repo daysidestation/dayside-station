@@ -31,9 +31,14 @@ export const FEEDBACK = Object.freeze({
 });
 /** Right on an open question, with a slip: there is nothing printed to copy. */
 export const OPEN_SLIP = 'Good guess! Check the spelling before you write it in your book.';
+/** An open answer the judge could not check. */
+export const OPEN_UNSURE = "I couldn't check that one. Tap Hint to see an example, or Skip and come back.";
 const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'checkpoint', 'practice']);
-export function feedbackFor({ stage, mistake, slip }) {
+export function feedbackFor({ stage, mistake, slip }, { open = false } = {}) {
   if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
+  // His own answer to an open question: no printed blank to aim at.
+  if (open && mistake === 'unsure') return OPEN_UNSURE;
+  if (open && mistake === 'form') return FEEDBACK.shape;
   if (slip === 'different' && ['near', 'form'].includes(mistake)) return FEEDBACK.form;
   if (slip === 'batchim' && mistake === 'near') return 'Very close. Check the bottom letter (받침).';
   return FEEDBACK[mistake] ?? 'Take another look at the sentence, then try again, or tap Hint.';
@@ -269,7 +274,7 @@ export function project(record, course, context) {
     // Right, but not as printed: show the printed wording to write in the book.
     // His own answer to an open question has no printed wording: he writes what
     // he typed, and a slip only asks him to check the spelling first.
-    if (transfer && c.open) {
+    if (transfer && c.open && !c.corrected) {
       view.correction = null;
       if (c.slip && c.text) view.feedback = OPEN_SLIP;
     } else if (transfer && (c.slip || c.corrected) && c.text) view.correction = c.text;
@@ -284,7 +289,7 @@ export function project(record, course, context) {
             : { field: 'phrase' },
         );
       view.mistake = c.mistake;
-      const feedback = feedbackFor(c);
+      const feedback = feedbackFor(c, { open: ['target', 'check'].includes(c.stage) && Boolean(base?.open) });
       if (feedback) view.feedback = feedback;
       if (base?.context && c.stage !== 'checkpoint')
         view.context = base.context

@@ -573,23 +573,34 @@ function answer(s, { value, judgment }) {
     (v) => typeof v === 'string' && typed.includes(korean.compact(norm(v))),
   );
   // An open question (his own guess) has no printed wording to copy: the book
-  // gets what he typed, or the example he typed exactly.
-  const open = !guided && Boolean(base.open);
+  // gets what he typed, or the example he typed (as printed, even if only
+  // his spacing was off).
+  const ownAnswer = !guided && Boolean(base.open);
+  const example =
+    ownAnswer &&
+    (variant ??
+      [base.answer, ...(base.accept ?? [])].find((v) => typeof v === 'string' && korean.compact(norm(v)) === typed));
   const asTyped = result.meaningCheck || judgment === 'pass';
   const text = guided
     ? base.answer
     : asTyped
       ? value.trim()
-      : open
-        ? (variant ?? value.trim())
+      : ownAnswer
+        ? (example || value.trim())
         : (variant ?? held ?? base.answer);
   // A slip (spacing, spelling, 받침) is kept for the record; whenever what he
-  // typed is not the printed wording, the screen shows what to write. On an
-  // open question the slip only asks him to check his spelling.
+  // typed is not the printed wording, the screen shows what to write. On his
+  // own open answer the slip only asks him to check his spelling.
   const slip = !guided && result.slip;
-  // The whole printed sentence typed out needs no correction.
+  // The whole printed sentence typed out needs no correction; his own answer
+  // has none, unless he typed a printed example with the spacing off.
   const corrected =
-    !guided && !open && !asTyped && !result.sentence && typeof text === 'string' && norm(value) !== norm(text);
+    !guided &&
+    (!ownAnswer || Boolean(example)) &&
+    !asTyped &&
+    !result.sentence &&
+    typeof text === 'string' &&
+    norm(value) !== norm(text);
   s.current = {
     stage: result.meaningCheck ? 'meaning' : 'transfer',
     skill: c.skill,
@@ -598,7 +609,7 @@ function answer(s, { value, judgment }) {
     text,
     ...(slip ? { slip } : {}),
     ...(corrected ? { corrected: true } : {}),
-    ...(open ? { open: true } : {}),
+    ...(ownAnswer ? { open: true } : {}),
   };
 }
 
