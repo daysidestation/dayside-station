@@ -449,3 +449,24 @@
   }
 }
 
+
+.guided-lesson .gl-leave {
+  margin: 0.75rem 0;
+  padding: 1rem 1.25rem;
+  border: 2px solid var(--teal, #2a7d6f);
+  border-radius: 1rem;
+  background: #fff;
+  font-size: 1.15rem;
+}
+
+.guided-lesson .gl-exercises {
+  margin: 0.25rem 0 0.75rem;
+  button[aria-current='step'] {
+    border-color: var(--teal, #2a7d6f);
+    font-weight: 700;
+  }
+  button.gl-complete {
+    background: #dff3e4;
+    color: #1e7a3c;
+  }
+}

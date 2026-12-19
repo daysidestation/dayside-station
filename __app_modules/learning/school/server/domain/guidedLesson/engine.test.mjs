@@ -340,6 +340,31 @@ it('marks a whole workbook page done in one tap, across its exercises', () => {
   const fromTarget = act(none(start(journey)), 'pageDone');
   expect(fromTarget.current.targetId).toBe('q1');
 });
+it('marks only the questions he already did, then stays on the page for the rest', () => {
+  const at = (id, pg, exercise) => target(id, exercise, { location: { book: 'Book', page: pg, exercise, part: 1 } });
+  // Page 1: top half (exercise 1) done on paper, bottom half (exercise 2) not.
+  const journey = [at('top', 1, 1), at('bottom', 1, 2), at('next', 2, 1)];
+  const s = none(start(journey));
+  expect(s.current.targetId).toBe('top');
+  expect(() => act(s, 'pageDone', { ids: [] })).toThrow();
+  expect(() => act(s, 'pageDone', { ids: ['next'] })).toThrow();
+  const half = act(s, 'pageDone', { ids: ['top'] });
+  expect(half.targets.top.status).toBe('reported');
+  expect(half.targets.bottom.status).not.toBe('reported');
+  expect(half.current.targetId).toBe('bottom');
+  expect(half.evidence.at(-1)).toMatchObject({ type: 'pageDone', ids: ['top'] });
+});
+it('jumps straight to an exercise on the page, then to the rest of the page', () => {
+  const at = (id, pg, exercise) => target(id, exercise, { location: { book: 'Book', page: pg, exercise, part: 1 } });
+  const journey = [at('e1', 1, 1), at('e2', 1, 2), at('e3', 1, 3), at('n', 2, 1)];
+  let s = none(start(journey));
+  expect(s.current.targetId).toBe('e1');
+  s = act(s, 'goto', { book: 'Book', page: 1, exercise: 3 });
+  expect(s.current.targetId).toBe('e3');
+  s = act(answer(none(s)), 'confirm');
+  // Exercise 3 finished: back to what is left on page 1 before page 2.
+  expect(s.current.targetId).toBe('e1');
+});
 it('jumps to any page, works through it, then returns to the usual order', () => {
   const at = (id, pg, exercise) =>
     target(id, exercise, { location: { book: 'Book', page: pg, exercise, part: 1 } });

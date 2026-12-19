@@ -163,10 +163,13 @@ function advance(s) {
     return (
       l.book === s.focus.book &&
       l.page === s.focus.page &&
+      (s.focus.exercise == null || l.exercise === s.focus.exercise) &&
       !completed(rec) &&
       rec.status !== 'pending'
     );
   };
+  // A finished exercise falls back to the rest of its page, then to the usual order.
+  if (s.focus?.exercise != null && !s.queue.some(onFocus)) delete s.focus.exercise;
   if (s.focus && !s.queue.some(onFocus)) delete s.focus;
   const id = s.focus ? s.queue.find(onFocus) : s.queue.find((key) => eligible(s, key));
   if (!id) {
@@ -221,31 +224,48 @@ function inventory(s, ids) {
 // Jump to any page: the current step is kept to resume later, nothing counts
 // as done, and that page's open targets come next in printed order.
 function goto(s, value) {
-  const { book, page } = value ?? {};
+  const { book, page, exercise } = value ?? {};
   const open = s.queue.filter((key) => {
     const l = target(s, key).location;
-    return l.book === book && l.page === page && !completed(s.targets[key]);
+    return (
+      l.book === book &&
+      l.page === page &&
+      (exercise == null || l.exercise === exercise) &&
+      !completed(s.targets[key])
+    );
   });
   if (!open.length) throw Error('Invalid page');
   const c = s.current;
   if (c?.targetId) s.targets[c.targetId].resume = c;
-  s.focus = { book, page };
+  s.focus = exercise == null ? { book, page } : { book, page, exercise };
   s.current = null;
 }
 
-// Every open target printed on the current book page counts as done on paper,
-// across all its exercises, exactly as if reported at the inventory step.
-function pageDone(s) {
+// Open targets printed on the current book page count as done on paper, exactly
+// as if reported at the inventory step: all of them, or only the listed ones
+// (the top half of a page). After a partial report the lesson stays on the page
+// and goes to the first question not reported.
+function pageDone(s, value) {
   const { book, page } = target(s).location;
+  const ids = Array.isArray(value?.ids) ? value.ids : null;
+  if (ids && (!ids.length || ids.some((id) => {
+    const l = s.course.journey.find((t) => t.id === id)?.location;
+    return !l || l.book !== book || l.page !== page;
+  })))
+    throw Error('Invalid page report');
   for (const t of s.course.journey) {
     if (t.location.book !== book || t.location.page !== page) continue;
+    if (ids && !ids.includes(t.id)) continue;
     const rec = (s.targets[t.id] ??= {});
     if (completed(rec)) continue;
     rec.status = 'reported';
     delete rec.resume;
     s.inventory[t.id] = { reported: true, day: s.day, page: true };
   }
-  s.evidence.push({ ...s.current, day: s.day, type: 'pageDone' });
+  s.evidence.push({ ...s.current, day: s.day, type: 'pageDone', ...(ids && { ids }) });
+  const c = s.current;
+  if (ids && c?.targetId && !ids.includes(c.targetId)) delete s.targets[c.targetId].resume;
+  if (ids) s.focus = { book, page };
   s.current = null;
 }
 
@@ -543,7 +563,7 @@ export function reduce(state, event) {
       goto(s, value);
       break;
     case 'pageDone':
-      pageDone(s);
+      pageDone(s, value);
       break;
     case 'skip':
       // Skipped work earns nothing and stays open; it returns later like a deferral.

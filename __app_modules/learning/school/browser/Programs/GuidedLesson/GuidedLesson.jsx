@@ -12,6 +12,7 @@ import {
 import { registry as standard, resolve } from './registry.js';
 import { guidedLessonClient } from './client.js';
 import TutorControls from './TutorControls.jsx';
+import { useOwnExit } from '../../useOwnExit.js';
 import './GuidedLesson.scss';
 
 function Inventory({ view, can, send }) {
@@ -67,16 +68,38 @@ function Where({ view }) {
     </p>
   );
 }
+// The page's printed exercises: he can go straight to one he hasn't done.
+function Exercises({ view, can, send }) {
+  const list = view.exercises ?? [];
+  if (list.length < 2 || !view.location) return null;
+  return (
+    <nav className="gl-exercises gl-row" aria-label="Exercises on this page">
+      {list.map((e) => {
+        const complete = e.done >= e.total;
+        return (
+          <Button bare
+            key={e.exercise}
+            aria-current={e.current ? 'step' : undefined}
+            className={complete ? 'gl-complete' : undefined}
+            disabled={e.current || complete || !can('goto')}
+            onClick={() => send('goto', { book: view.location.book, page: view.location.page, exercise: e.exercise })}
+          >
+            Exercise {e.exercise} {complete ? <IconCheck /> : <small>{e.done}/{e.total}</small>}
+          </Button>
+        );
+      })}
+    </nav>
+  );
+}
 // A printed passage, one line at a time: Korean large, its English under it.
 function Reader({ view, can, listen }) {
   const lines = view.context ?? [];
-  const [shown, setShown] = useState(1);
   if (!lines.length) return null;
   const clips = (i) => (view.audio ?? []).filter((a) => a.line === i);
   return (
     <div className="gl-reader">
       <ol>
-        {lines.slice(0, shown).map((line, i) => (
+        {lines.map((line, i) => (
           <li key={i}>
             <div>
               <b lang="ko">{line.ko}</b>
@@ -99,17 +122,6 @@ function Reader({ view, can, listen }) {
           </li>
         ))}
       </ol>
-      {shown < lines.length && (
-        <div className="gl-row">
-          <Button bare onClick={() => setShown(shown + 1)}>
-            Next line
-            <IconArrowRight />
-          </Button>
-          <Button bare onClick={() => setShown(lines.length)}>
-            Show all
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
@@ -233,12 +245,13 @@ const instructions = {
 function PageDone({ view, send, close }) {
   const items = (view.pageItems ?? []).filter((i) => !i.done);
   const [ticked, setTicked] = useState([]);
+  const any = ticked.length > 0;
   const all = items.length > 0 && items.every((i) => ticked.includes(i.id));
   const where = view.location ? `${view.location.book} p.${view.location.page}` : 'this page';
   return (
     <section className="gl-pagedone" aria-label="Check this page">
       <h3>Check {where} in your book</h3>
-      <p>Look at each question in your book. Tick it only if you already wrote the answer.</p>
+      <p>Look at each question in your book. Tick only the ones you already wrote. You'll go on to the rest.</p>
       <ul>
         {items.map((i) => (
           <li key={i.id}>
@@ -260,8 +273,10 @@ function PageDone({ view, send, close }) {
       </ul>
       <div className="gl-row">
         <Button bare onClick={close}>Not yet, go back</Button>
-        <Button className="primary" disabled={!all} onClick={() => send('pageDone')}>
-          Yes, all of {where} is filled in
+        <Button className="primary" disabled={!any}
+          onClick={() => send('pageDone', all ? undefined : { ids: ticked })}
+        >
+          {all ? `Yes, all of ${where} is filled in` : `Mark ${ticked.length || ''} as already done`.replace('  ', ' ')}
         </Button>
       </div>
     </section>
@@ -292,6 +307,7 @@ function Activity(props) {
           </Button>
         )}
         <Where view={view} />
+        <Exercises view={view} can={can} send={send} />
         {view.stage === 'teach' ? (
           <Teach {...props} />
         ) : view.stage === 'inventory' ? (
@@ -321,7 +337,7 @@ function Activity(props) {
       <footer>
         {can('pageDone') && !checking && (
           <Button bare onClick={() => setChecking(true)}>
-            I already filled in this page
+            I already did some of this page
           </Button>
         )}
         {can('skip') && <Button bare onClick={() => send('skip')}>Skip this one</Button>}
@@ -499,7 +515,12 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
     if (!root.current.contains(document.activeElement)) root.current.querySelector('h2')?.focus();
   }, [view?.revision, view?.stage]);
   const { location, progress, stage, topic } = view ?? {};
+  // The lesson shows its own way out (the back arrow, which asks first), so the
+  // locked shell must not also draw its corner Done that leaves at one touch.
+  useOwnExit(Boolean(onExit));
+  const [leaving, setLeaving] = useState(false);
   function exit() {
+    setLeaving(false);
     interrupt();
     if (!view || view.restrictions?.progression || failure || stage === 'closed') onExit?.();
     else send('close');
@@ -513,7 +534,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
       <div className="gl-wrap">
         <header>
           {onExit && stage !== 'done' && (
-            <Button bare aria-label="Save and exit" onClick={exit}>
+            <Button bare aria-label="Save and exit" onClick={() => (stage === 'closed' || !view ? exit() : setLeaving(true))}>
               <IconArrowLeft />
             </Button>
           )}
@@ -535,6 +556,15 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
             </div>
           )}
         </header>
+        {leaving && (
+          <div className="gl-leave" role="alertdialog" aria-label="Leave the lesson?">
+            <p>Leave the lesson? Your place is saved.</p>
+            <div className="gl-row">
+              <Button bare className="primary" onClick={() => setLeaving(false)}>Keep working</Button>
+              <Button bare onClick={exit}>Leave</Button>
+            </div>
+          </div>
+        )}
         <div role="status">
           {notice}
           {busy && !view && 'Opening lesson…'}

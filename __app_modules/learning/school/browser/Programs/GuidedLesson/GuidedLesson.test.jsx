@@ -221,19 +221,16 @@ it('names the printed place and offers skip and whole-page done when allowed', a
   render(<GuidedLesson sitting={view} dispatch={dispatch} />);
   expect(screen.getAllByText('Workbook p.22 · Exercise 4 · Question (2)')[0]).toBeVisible();
   expect(screen.getByText('Question 2 of 3 in this exercise')).toBeVisible();
-  await act(async () => click('I already filled in this page'));
+  await act(async () => click('I already did some of this page'));
   expect(dispatch).not.toHaveBeenCalled();
-  const confirm = screen.getByRole('button', { name: 'Yes, all of Workbook p.22 is filled in' });
-  expect(confirm).toBeDisabled();
-  // Only unfinished questions are listed, and every one must be ticked.
+  // Only unfinished questions are listed; nothing can be marked until one is ticked.
   const boxes = screen.getAllByRole('checkbox');
   expect(boxes).toHaveLength(2);
+  expect(screen.getByRole('button', { name: /as already done/ })).toBeDisabled();
+  // The top half only: just the ticked question is reported.
   fireEvent.click(boxes[0]);
-  expect(confirm).toBeDisabled();
-  fireEvent.click(boxes[1]);
-  expect(confirm).toBeEnabled();
-  await act(async () => fireEvent.click(confirm));
-  expect(dispatch.mock.calls[0][0].type).toBe('pageDone');
+  await act(async () => click('Mark 1 as already done'));
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'pageDone', value: { ids: ['b'] } });
 });
 it('hides skip before an attempt', () => {
   render(<GuidedLesson sitting={sitting} dispatch={vi.fn()} />);
@@ -301,7 +298,7 @@ it('jumps to any page from the rail and steps to the previous or next page', asy
   await act(async () => click('Next page'));
   expect(dispatch.mock.calls[1][0].value).toEqual({ book: 'Textbook', page: 34 });
 });
-it('walks a passage one line at a time with English under each line', async () => {
+it('shows every line of a passage at once, each with its English under it', async () => {
   const view = {
     ...sitting,
     allowed: ['answer', 'play'],
@@ -319,10 +316,54 @@ it('walks a passage one line at a time with English under each line', async () =
   expect(screen.getByText('편지를 받았어요.')).toBeVisible();
   expect(screen.getByText('I got a letter.')).toBeVisible();
   expect(screen.getByText('letter')).toBeVisible();
-  expect(screen.queryByText('화가 풀렸어요.')).toBeNull();
-  click('Next line');
+  // The question line must never hide behind taps: every line shows at once.
+  expect(screen.getByText('화가 풀렸어요.')).toBeVisible();
   expect(screen.getByText('I stopped being angry.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Next line' })).toBeNull();
   await act(async () => click('Hear line 1'));
   expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'play', value: 'k0' });
+});
+
+it('marks a whole page with no list when every question is ticked', async () => {
+  const pageItems = [
+    { id: 'b', label: 'Exercise 4 · Question (2)', done: false },
+    { id: 'c', label: 'Exercise 4 · Question (3)', done: false },
+  ];
+  const view = { ...sitting, pageItems, allowed: ['answer', 'pageDone'] };
+  const dispatch = vi.fn(async () => ({ ...sitting, revision: 3, stage: 'done' }));
+  render(<GuidedLesson sitting={view} dispatch={dispatch} />);
+  await act(async () => click('I already did some of this page'));
+  for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+  await act(async () => click('Yes, all of Workbook p.22 is filled in'));
+  expect(dispatch.mock.calls[0][0].type).toBe('pageDone');
+  expect(dispatch.mock.calls[0][0].value).toBeUndefined();
+});
+
+it('jumps straight to another exercise on the page', async () => {
+  const exercises = [
+    { exercise: 1, done: 3, total: 3, current: false },
+    { exercise: 2, done: 0, total: 3, current: false },
+    { exercise: 4, done: 0, total: 3, current: true },
+  ];
+  const view = { ...sitting, exercises, allowed: ['answer', 'goto'] };
+  const dispatch = vi.fn(async () => view);
+  render(<GuidedLesson sitting={view} dispatch={dispatch} />);
+  expect(screen.getByRole('button', { name: /Exercise 1/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /Exercise 4/ })).toBeDisabled();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Exercise 2/ })));
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'goto', value: { book: 'Workbook', page: 22, exercise: 2 } });
+});
+
+it('asks before leaving the lesson, and keeps working on request', async () => {
+  const onExit = vi.fn();
+  const dispatch = vi.fn(async () => ({ ...sitting, stage: 'closed' }));
+  render(<GuidedLesson sitting={sitting} dispatch={dispatch} onExit={onExit} />);
+  click('Save and exit');
+  expect(screen.getByText('Leave the lesson? Your place is saved.')).toBeVisible();
+  expect(dispatch).not.toHaveBeenCalled();
+  click('Keep working');
+  expect(screen.queryByText('Leave the lesson? Your place is saved.')).toBeNull();
+  click('Save and exit');
+  await act(async () => click('Leave'));
+  expect(dispatch.mock.calls[0][0].type).toBe('close');
 });

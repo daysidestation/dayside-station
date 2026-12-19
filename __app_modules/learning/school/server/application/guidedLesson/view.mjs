@@ -113,6 +113,14 @@ export function project(record, course, context) {
         about: safe(t.ask) ?? safe(t.gloss),
         done: done(t),
       }));
+    // The page's exercises as printed, so he can go straight to the bottom half.
+    const onPage = course.journey.filter(
+      (t) => t.lessonId === base.lessonId && t.location.book === book && t.location.page === page,
+    );
+    view.exercises = [...new Set(onPage.map((t) => t.location.exercise))].map((n) => {
+      const items = onPage.filter((t) => t.location.exercise === n);
+      return { exercise: n, done: items.filter(done).length, total: items.length, current: n === exercise };
+    });
   }
   view.topic = lesson.adapter.use;
   view.allowed = allowedActions(state);
