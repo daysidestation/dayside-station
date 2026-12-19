@@ -119,3 +119,16 @@ describe('IssueDirectLaunch — the pre-rename word-ladder door', () => {
     expect(launch.available()[0].instanceRequired).toBe(false);
   });
 });
+
+describe('IssueDirectLaunch · guided lessons', () => {
+  it('opens a guided lesson by course alone, so a learner locked out of the keypad still gets in', async () => {
+    const { GuidedLessonProgramLauncher } = await import('../GuidedLessonProgramLauncher.mjs');
+    const service = { scope: vi.fn(async () => ({})) };
+    const grants = { issue: vi.fn(() => 'grant-1') };
+    const door = make({ launchers: new Map([['guided-lesson', new GuidedLessonProgramLauncher({ service, grants })]]) });
+    expect(door.available().map((p) => p.programId)).toContain('guided-lesson');
+    const { target } = await door.execute({ learnerId: 'kid1', programId: 'guided-lesson', instance: 'review' });
+    expect(target).toMatchObject({ kind: 'program', program: 'guided-lesson', learnerId: 'kid1', courseId: 'review', guidedGrant: 'grant-1' });
+    expect(service.scope).toHaveBeenCalledWith({ learnerId: 'kid1', courseId: 'review' });
+  });
+});

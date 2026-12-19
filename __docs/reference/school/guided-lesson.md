@@ -60,3 +60,15 @@ Append an entry to the learner's existing School assignment through its validate
 Use the learner's agenda ticket on the school screen and select **Continue lesson**. A signed grant binds the learner and course. A refresh in the same tab can use the grant until it expires. After leaving or expiry, use the agenda again to restore the server bookmark. Direct program links are disabled. The daily plan or active time limit can end today's sitting with paper still pending.
 
 In the teacher console open the learner's **Courses** fold and find the lesson under **Assignments → Other programs**. The read-only report shows pending and reported locations, teacher work, assisted transfers, misses, hints, skill rungs, independent passes, due dates, missing media, course errors and restriction metadata. An adult must have teacher access. No handwriting or camera verification occurs.
+
+## Opening a lesson without a code
+
+A grown-up can open a guided lesson for a learner with no access code, for
+instance after the keypad has paused a child for wrong entries:
+
+```
+/school/go/<learner>/guided-lesson/<course-id>
+```
+
+It mints the same grant a code would and resumes the learner's saved place.
+Every use logs `school.direct-launch.issued` at warn.

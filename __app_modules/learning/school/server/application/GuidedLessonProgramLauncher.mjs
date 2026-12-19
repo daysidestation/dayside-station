@@ -30,7 +30,6 @@ export class GuidedLessonProgramLauncher {
   surface = 'portal';
   locationHint = 'on the school screen';
   entryAction = null;
-  agendaOnly = true;
   replayable = false;
   saturdayCatchUp = false;
 
@@ -68,7 +67,10 @@ export class GuidedLessonProgramLauncher {
     };
   }
 
+  // The admin door (/school/go/<learner>/guided-lesson/<course>) names only
+  // the course, so the unit is the course's own; a code names it explicitly.
   async issueLaunchTarget({ userId: learnerId, programInstance: courseId, unitId }) {
+    unitId ??= courseId ? programUnitId(this.id, courseId) : null;
     if (!courseId || unitId !== programUnitId(this.id, courseId))
       throw Error('Invalid lesson assignment');
     await this.service.scope({ learnerId, courseId });
