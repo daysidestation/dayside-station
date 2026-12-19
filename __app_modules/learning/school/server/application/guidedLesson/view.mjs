@@ -24,7 +24,14 @@ const writes = {
   match: 'Now match it in your book.',
 };
 const place = ({ book, page, exercise, part }, withPart = true) =>
-  `${book} page ${page}, exercise ${exercise}` + (withPart && part != null ? `, question ${part}` : '');
+  `${book} page ${page}, exercise ${exercise}` + (withPart && part != null ? `, question (${part})` : '');
+const choices = (text) =>
+  new Set(
+    text
+      .split(/[,·/、|\n]+|\s{2,}|[①-⑳]|\(\d+\)/u)
+      .map((t) => t.trim())
+      .filter(Boolean),
+  ).size;
 const label = (id) => id.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export function project(record, course, context) {
@@ -105,8 +112,14 @@ export function project(record, course, context) {
   };
   // Mixed text is spoken in runs, each in its own voice, so an English voice
   // never reads Hangul and a Korean voice never reads an English sentence.
-  const sayMixed = (text, about, options) => {
-    const runs = text.match(/[가-힣ㄱ-ㅎ][가-힣ㄱ-ㅎ\s\d.,!?…()~-]*|[^가-힣ㄱ-ㅎ]+/gu) ?? [];
+  const sayMixed = (raw, about, options) => {
+    // Blanks are read as a pause; slashes and brackets are not read at all.
+    const text = raw
+      .replace(/_{2,}/g, ' … ')
+      .replace(/\s+\/\s+/g, ', ')
+      .replace(/[()]/g, ' ')
+      .replace(/\s+/g, ' ');
+    const runs = text.match(/[가-힣ㄱ-ㅎ][가-힣ㄱ-ㅎ\s\d.,!?…·~-]*|[^가-힣ㄱ-ㅎ]+/gu) ?? [];
     for (const run of runs.map((r) => r.trim()).filter((r) => /[\p{L}\p{N}]/u.test(r)))
       if (speakable(run)) say(hangul.test(run) ? 'ko' : 'en', run, about, options);
   };
@@ -190,7 +203,8 @@ export function project(record, course, context) {
       view.mistake = c.mistake;
       if (base?.context && c.stage !== 'checkpoint')
         view.context = base.context
-          .filter((l) => safe(l.ko) && safe(l.en))
+          // A word box shows every candidate at once, so it reveals no choice.
+          .filter((l) => (l.options && choices(l.ko) >= 2) || (safe(l.ko) && safe(l.en)))
           .map(({ ko, en, vocab }) => {
             const words = (vocab ?? [])
               .filter((w) => safe(w.ko) && safe(w.en))
@@ -246,8 +260,8 @@ export function project(record, course, context) {
       }
       // The passage is read line by line, Korean then English, before the question.
       (view.context ?? []).forEach((line, i) => {
-        if (speakable(line.ko)) say('ko', line.ko, 'Hear this line in Korean', { line: i, narrate: true });
-        if (speakable(line.en)) say('en', line.en, 'Hear this line in English', { line: i, narrate: true });
+        sayMixed(line.ko, 'Hear this line in Korean', { line: i, narrate: true });
+        sayMixed(line.en, 'Hear this line in English', { line: i, narrate: true });
       });
       if (confirmed) say('ko', c.text, 'Hear the answer', { narrate: true });
       else {
@@ -264,7 +278,10 @@ export function project(record, course, context) {
           .replace(/\s+\/\s+/g, ', ')
           .replace(/\s+/g, ' ')
           .trim();
-        if (parts.some((p) => typeof p === 'string') && safe(text) && speakable(text))
+        // A question already read as a passage line is not read twice.
+        const bare = (t) => t.replace(/[_…\s.·→]/g, '');
+        const read = (view.context ?? []).some((l) => bare(l.ko).includes(bare(text)));
+        if (!read && parts.some((p) => typeof p === 'string') && safe(text) && speakable(text))
           sayMixed(text, 'Hear the question', { narrate: true });
         if (!segments.some((x) => x.text) && view.explanation && speakable(view.explanation))
           say('en', view.explanation, 'Hear the explanation');

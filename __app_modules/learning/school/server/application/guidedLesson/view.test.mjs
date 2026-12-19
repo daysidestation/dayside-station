@@ -87,7 +87,7 @@ it('tells the learner where in the workbook to write and reads the printed words
   expect(v.stage).toBe('target');
   expect(v.location).toEqual({ book: 'Workbook', page: 17, exercise: 1, part: 2 });
   expect(segments.map((x) => x.text)).toEqual([
-    'Workbook page 17, exercise 1, question 2. Fill in the blank.',
+    'Workbook page 17, exercise 1, question (2). Fill in the blank.',
     '우진이가 준 편지를 읽고 화가 … .',
   ]);
 });
@@ -114,10 +114,25 @@ it('walks a passage line by line before the question and says what inventory ask
   ]);
   const narrated = v.audio.flatMap((a, i) => (a.narrate ? [segments[i].lang + ':' + segments[i].text] : []));
   expect(narrated).toEqual([
-    'en:Workbook page 17, exercise 1, question 2. Fill in the blank.',
+    'en:Workbook page 17, exercise 1, question (2). Fill in the blank.',
     'ko:우진이가 편지를 줬어요.',
     'en:Woojin gave me a letter.',
     'ko:우진이가 준 편지를 읽고 화가 … .',
   ]);
   expect(v.audio.filter((a) => a.line === 0).map((a) => a.lang)).toEqual(['ko', 'en']);
+});
+
+it('shows a word box with every candidate even though one is the answer', () => {
+  const box = {
+    ...target,
+    context: [
+      { ko: '풀렸어요, 났어요, 들었어요', en: 'Word box: three choices', options: true },
+      { ko: '풀렸어요', en: 'Only the answer', options: true },
+      { ko: '화가 풀렸어요.', en: 'Gives it away' },
+    ],
+  };
+  const course = { lessons, steps: [step], journey: [box] };
+  let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  state = reduce(state, { type: 'inventory', value: [] });
+  expect(view(course, state).view.context.map((l) => l.en)).toEqual(['Word box: three choices']);
 });

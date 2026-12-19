@@ -260,6 +260,7 @@ export function loadCourse({ course, lessons }, registry = {}) {
                 object(line) &&
                 string(line.ko) &&
                 string(line.en) &&
+                (line.options === undefined || bool(line.options)) &&
                 (line.vocab === undefined ||
                   (list(line.vocab) && line.vocab.every((w) => object(w) && string(w.ko) && string(w.en)))),
             ),

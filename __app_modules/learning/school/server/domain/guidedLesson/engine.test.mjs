@@ -364,3 +364,10 @@ it('jumps to any page, works through it, then returns to the usual order', () =>
   expect(planDay({ ...course, journey }, saved, { day }).current).toEqual(jumped.current);
   expect(act(jumped, 'goto', { book: 'Book', page: 1 }).current.targetId).toBe('p1');
 });
+it('lets printed labels through while bare answer marks stay hidden', async () => {
+  const { answerFilter } = await import('./engine.mjs');
+  const safe = answerFilter(['1', '3', 'O', '풀렸어요']);
+  for (const text of ['Look at (1) and (3).', 'Exercise 3, question 1', 'Workbook p.17', 'Question 1 of 3', '③ 다음 문장'])
+    expect(safe(text), text).toBe(true);
+  for (const text of ['1', 'The answer is 3', 'o', 'Pick O', '화가 풀렸어요.']) expect(safe(text), text).toBe(false);
+});

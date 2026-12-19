@@ -294,7 +294,13 @@ export function answerFilter(answers) {
   return (value, prompt = false) => {
     const normalized = compact(value);
     if (marks.has(normalized) || words.some((word) => normalized.includes(word))) return false;
-    let text = value.normalize('NFKC').toLowerCase();
+    // Printed labels such as (1), ③, Exercise 3, p.17 or 2 of 4 are places in
+    // the book, not answers. Only a bare mark token still counts.
+    let text = value
+      .replace(/[\u2460-\u2473]/g, ' ')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/\(\s*\d+\s*\)|\b(?:exercise|question|part|page)\s*\d+(?:\s*of\s*\d+)?\b|\bp\.\s*\d+\b|\b\d+\s*of\s*\d+\b/g, ' ');
     if (prompt) text = text.replace(/\bo or x\b|\b(?:note|picture|track|conversation|set) \d+\b/g, '');
     return !(text.match(/\b(?:[ox]|\d+)\b/g) ?? []).some((token) => marks.has(token));
   };
