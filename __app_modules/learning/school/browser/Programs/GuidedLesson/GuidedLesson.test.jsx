@@ -53,7 +53,7 @@ it('reports one-based positions then focuses one blank, guides, transfers and de
       dispatch={dispatch}
     />,
   );
-  click('Part 3');
+  click('Question (3)');
   click('Continue');
   expect(await screen.findByLabelText('Your answer')).toHaveFocus();
   expect(dispatch.mock.calls[0][0]).toMatchObject({
@@ -214,7 +214,8 @@ it('names the printed place and offers skip and whole-page done when allowed', a
   const view = { ...sitting, allowed: ['answer', 'skip', 'pageDone', 'defer'] };
   const dispatch = vi.fn(async () => ({ ...sitting, revision: 3, stage: 'done' }));
   render(<GuidedLesson sitting={view} dispatch={dispatch} />);
-  expect(screen.getByText('Workbook p.22 · Exercise 4 · Question (2)')).toBeVisible();
+  expect(screen.getAllByText('Workbook p.22 · Exercise 4 · Question (2)')[0]).toBeVisible();
+  expect(screen.getByText('Question 2 of 3 in this exercise')).toBeVisible();
   await act(async () => click('I already filled in this page'));
   expect(dispatch.mock.calls[0][0].type).toBe('pageDone');
 });
@@ -263,4 +264,49 @@ it('clears a rejected submission even with no revision or generation change', as
   fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'bad' } });
   await act(async () => click('Check'));
   expect(screen.getByLabelText('Your answer')).toHaveValue('');
+});
+it('jumps to any page from the rail and steps to the previous or next page', async () => {
+  const pages = [
+    { lessonId: 'l3', lesson: 'Lesson 3', book: 'Workbook', page: 16, done: 2, total: 2 },
+    { lessonId: 'l3', lesson: 'Lesson 3', book: 'Workbook', page: 17, done: 0, total: 7, current: true },
+    { lessonId: 'l3', lesson: 'Lesson 3', book: 'Textbook', page: 34, done: 1, total: 3 },
+    { lessonId: 'l4', lesson: 'Lesson 4', book: 'Workbook', page: 20, done: 0, total: 4 },
+  ];
+  const view = { ...sitting, allowed: ['answer', 'goto'], pages, page: { done: 0, total: 7 } };
+  const dispatch = vi.fn(async () => view);
+  render(<GuidedLesson sitting={view} dispatch={dispatch} />);
+  expect(screen.getByText('Lesson 3')).toBeVisible();
+  expect(screen.getByText('Lesson 4')).toBeVisible();
+  expect(screen.getByText(/0 of 7 done on this page/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Workbook page 16, 2 of 2 done' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  await act(async () => click('Workbook page 20, 0 of 4 done'));
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'goto', value: { book: 'Workbook', page: 20 } });
+  await act(async () => click('Next page'));
+  expect(dispatch.mock.calls[1][0].value).toEqual({ book: 'Textbook', page: 34 });
+});
+it('walks a passage one line at a time with English under each line', async () => {
+  const view = {
+    ...sitting,
+    allowed: ['answer', 'play'],
+    context: [
+      { ko: '편지를 받았어요.', en: 'I got a letter.', vocab: [{ ko: '편지', en: 'letter' }] },
+      { ko: '화가 풀렸어요.', en: 'I stopped being angry.' },
+    ],
+    audio: [
+      { handle: 'k0', lang: 'ko', line: 0 },
+      { handle: 'e0', lang: 'en', line: 0 },
+    ],
+  };
+  const dispatch = vi.fn(async () => view);
+  render(<GuidedLesson sitting={view} dispatch={dispatch} />);
+  expect(screen.getByText('편지를 받았어요.')).toBeVisible();
+  expect(screen.getByText('I got a letter.')).toBeVisible();
+  expect(screen.getByText('letter')).toBeVisible();
+  expect(screen.queryByText('화가 풀렸어요.')).toBeNull();
+  click('Next line');
+  expect(screen.getByText('I stopped being angry.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Next line' })).toBeNull();
+  await act(async () => click('Hear line 1'));
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'play', value: 'k0' });
 });

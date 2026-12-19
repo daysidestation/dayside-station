@@ -7,6 +7,7 @@ import {
   IconClock,
   IconVolume,
   IconPlayerPlay,
+  IconCheck,
 } from '@tabler/icons-react';
 import { registry as standard, resolve } from './registry.js';
 import { guidedLessonClient } from './client.js';
@@ -18,7 +19,7 @@ function Inventory({ view, can, send }) {
   const all = view.parts.map((_, i) => i + 1);
   return (
     <>
-      <p>Choose the parts you’ve already finished in your book.</p>
+      <p>{view.question ?? 'Choose the questions you’ve already finished in your book.'}</p>
       <div className="gl-row">
         <Button bare onClick={() => set(all)}>All</Button>
         {view.parts.map((label, i) => (
@@ -27,7 +28,7 @@ function Inventory({ view, can, send }) {
             aria-pressed={parts.includes(i + 1)}
             onClick={() => set(parts.includes(i + 1) ? parts.filter((p) => p !== i + 1) : [...parts, i + 1])}
           >
-            Part {label}
+            Question ({label})
           </Button>
         ))}
         <Button bare onClick={() => set([])}>None</Button>
@@ -64,6 +65,109 @@ function Where({ view }) {
     <p className="gl-where">
       <strong>{where(location)}</strong>: {task}
     </p>
+  );
+}
+// A printed passage, one line at a time: Korean large, its English under it.
+function Reader({ view, can, listen }) {
+  const lines = view.context ?? [];
+  const [shown, setShown] = useState(1);
+  if (!lines.length) return null;
+  const clips = (i) => (view.audio ?? []).filter((a) => a.line === i);
+  return (
+    <div className="gl-reader">
+      <ol>
+        {lines.slice(0, shown).map((line, i) => (
+          <li key={i}>
+            <div>
+              <b lang="ko">{line.ko}</b>
+              <span>{line.en}</span>
+              {line.vocab && (
+                <span className="gl-vocab">
+                  {line.vocab.map((w) => (
+                    <small key={w.ko}>
+                      <span lang="ko">{w.ko}</span> {w.en}
+                    </small>
+                  ))}
+                </span>
+              )}
+            </div>
+            {clips(i).length > 0 && (
+              <Button bare aria-label={'Hear line ' + (i + 1)} disabled={!can('play')} onClick={() => listen(clips(i))}>
+                <IconVolume />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+      {shown < lines.length && (
+        <div className="gl-row">
+          <Button bare onClick={() => setShown(shown + 1)}>
+            Next line
+            <IconArrowRight />
+          </Button>
+          <Button bare onClick={() => setShown(lines.length)}>
+            Show all
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+// The page rail: every page of the books, grouped by lesson, in course order.
+function Rail({ view, can, send }) {
+  const pages = view.pages ?? [];
+  const lessons = [...new Set(pages.map((p) => p.lessonId))];
+  const unfinished = (p) => p.done < p.total;
+  const at = pages.findIndex((p) => p.current);
+  const go = (p) => send('goto', { book: p.book, page: p.page });
+  const prev = at > 0 ? pages.slice(0, at).findLast(unfinished) : undefined;
+  const next = pages.slice(at + 1).find(unfinished);
+  return (
+    <nav className="gl-rail" aria-label="Pages">
+      <div className="gl-row">
+        <Button bare aria-label="Previous page" disabled={!prev || !can('goto')} onClick={() => go(prev)}>
+          <IconArrowLeft />
+        </Button>
+        <Button bare aria-label="Next page" disabled={!next || !can('goto')} onClick={() => go(next)}>
+          <IconArrowRight />
+        </Button>
+      </div>
+      {lessons.map((id) => {
+        const mine = pages.filter((p) => p.lessonId === id);
+        return (
+          <section key={id}>
+            {mine[0].lesson && <h3>{mine[0].lesson}</h3>}
+            {[...new Set(mine.map((p) => p.book))].map((book) => (
+              <div key={book}>
+                <h4>{book}</h4>
+                <ul>
+                  {mine
+                    .filter((p) => p.book === book)
+                    .map((p) => {
+                      const complete = !unfinished(p);
+                      return (
+                        <li key={p.page}>
+                          <Button
+                            bare
+                            aria-current={p.current ? 'page' : undefined}
+                            aria-label={`${book} page ${p.page}, ${p.done} of ${p.total} done`}
+                            className={complete ? 'gl-complete' : undefined}
+                            disabled={complete || p.current || !can('goto')}
+                            onClick={() => go(p)}
+                          >
+                            <span>p.{p.page}</span>
+                            <small>{complete ? <IconCheck /> : p.done + '/' + p.total}</small>
+                          </Button>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </nav>
   );
 }
 function Teach({ view, can, send, listen }) {
@@ -156,6 +260,7 @@ function Activity(props) {
           <Input {...props} />
         ) : (
           <>
+            <Reader {...props} />
             {view.stage === 'meaning' && (
               <Button bare disabled={!can('confirm')} onClick={() => send('confirm')}>
                 Yes, that’s my idea
@@ -356,7 +461,10 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
   }
   const can = (type) => view.allowed.includes(type);
   return (
-    <section ref={root} className="guided-lesson">
+    <section ref={root} className={'guided-lesson' + (view?.pages?.length ? ' gl-with-rail' : '')}>
+      {view?.pages?.length > 0 && (
+        <Rail view={view} can={can} send={send} />
+      )}
       <div className="gl-wrap">
         <header>
           {onExit && stage !== 'done' && (
@@ -366,17 +474,18 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
           )}
           <IconBook2 className="gl-book" />
           <div>
-            <strong>{location ? location.book + ' • ' + location.page : 'Guided lesson'}</strong>
-            {location && (
+            <strong>
+              {location ? where(location, !['inventory', 'teach'].includes(stage)) : 'Guided lesson'}
+            </strong>
+            {location && view.page && (
               <div>
-                Exercise {location.exercise}
-                {stage !== 'inventory' && location.part != null && ' · Part ' + location.part}
+                {location.book} p.{location.page} — {view.page.done} of {view.page.total} done on this page
               </div>
             )}
           </div>
-          {progress && (
+          {progress && !['inventory', 'teach'].includes(stage) && (
             <div className="gl-progress">
-              {progress.index} of {progress.total}
+              Question {progress.index} of {progress.total} in this exercise
               <progress aria-label="Exercise progress" value={progress.index} max={progress.total} />
             </div>
           )}

@@ -49,7 +49,7 @@ it('teaches on its own screen with only safe examples, each with its own voice c
   const state = planDay(course, {}, { day });
   const { view: v, segments } = view(course, state);
   expect(v.stage).toBe('teach');
-  expect(v.allowed).toEqual(['continue', 'pageDone', 'play']);
+  expect(v.allowed).toEqual(['continue', 'pageDone', 'goto', 'play']);
   expect(v.teach).toEqual({
     skill: 'permission',
     title: 'Asking permission',
@@ -87,7 +87,37 @@ it('tells the learner where in the workbook to write and reads the printed words
   expect(v.stage).toBe('target');
   expect(v.location).toEqual({ book: 'Workbook', page: 17, exercise: 1, part: 2 });
   expect(segments.map((x) => x.text)).toEqual([
-    'Workbook page 17, exercise 1, part 2. Fill in the blank.',
+    'Workbook page 17, exercise 1, question 2. Fill in the blank.',
     '우진이가 준 편지를 읽고 화가 … .',
   ]);
+});
+
+it('walks a passage line by line before the question and says what inventory asks', () => {
+  const passage = {
+    ...target,
+    context: [
+      { ko: '우진이가 편지를 줬어요.', en: 'Woojin gave me a letter.', vocab: [{ ko: '편지', en: 'letter' }] },
+      { ko: '화가 풀렸어요.', en: 'My anger went away.' },
+    ],
+  };
+  const course = { lessons, steps: [step], journey: [passage, { ...target, id: 'two', location: { ...target.location, part: 3 } }] };
+  let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  const inv = view(course, state).view;
+  expect(inv.question).toBe('Have you already done Exercise 1 (2) and (3) on Workbook p.17 in your book?');
+  expect(inv.pages).toEqual([
+    { lessonId: 'l', lesson: '', book: 'Workbook', page: 17, done: 0, total: 2, current: true },
+  ]);
+  state = reduce(state, { type: 'inventory', value: [] });
+  const { view: v, segments } = view(course, state);
+  expect(v.context).toEqual([
+    { ko: '우진이가 편지를 줬어요.', en: 'Woojin gave me a letter.', vocab: [{ ko: '편지', en: 'letter' }] },
+  ]);
+  const narrated = v.audio.flatMap((a, i) => (a.narrate ? [segments[i].lang + ':' + segments[i].text] : []));
+  expect(narrated).toEqual([
+    'en:Workbook page 17, exercise 1, question 2. Fill in the blank.',
+    'ko:우진이가 편지를 줬어요.',
+    'en:Woojin gave me a letter.',
+    'ko:우진이가 준 편지를 읽고 화가 … .',
+  ]);
+  expect(v.audio.filter((a) => a.line === 0).map((a) => a.lang)).toEqual(['ko', 'en']);
 });

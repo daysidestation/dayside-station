@@ -24,7 +24,7 @@ const writes = {
   match: 'Now match it in your book.',
 };
 const place = ({ book, page, exercise, part }, withPart = true) =>
-  `${book} page ${page}, exercise ${exercise}` + (withPart && part != null ? `, part ${part}` : '');
+  `${book} page ${page}, exercise ${exercise}` + (withPart && part != null ? `, question ${part}` : '');
 const label = (id) => id.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export function project(record, course, context) {
@@ -46,6 +46,24 @@ export function project(record, course, context) {
     audio: [],
   };
   if (closed || !c) return { view };
+  // The page rail: every workbook/textbook page in the order the course walks
+  // them, grouped by lesson, with how much of each page is done.
+  const done = (t) => ['written', 'oral', 'reported'].includes(progress.targets?.[t.id]?.status);
+  const pages = [];
+  for (const t of course.journey) {
+    const { book, page } = t.location;
+    let entry = pages.find((p) => p.lessonId === t.lessonId && p.book === book && p.page === page);
+    if (!entry) {
+      const l = course.lessons.find((x) => x.id === t.lessonId);
+      const number = /l0*(\d+)$/.exec(t.lessonId ?? '')?.[1];
+      const name = number ? 'Lesson ' + number : (l?.title ?? '');
+      entry = { lessonId: t.lessonId, lesson: name, book, page, done: 0, total: 0 };
+      pages.push(entry);
+    }
+    entry.total++;
+    if (done(t)) entry.done++;
+  }
+  view.pages = pages;
   const teach = c.stage === 'teach';
   const item = teach ? null : currentItem(state);
   const base = course.journey.find((t) => t.id === c.targetId);
@@ -69,6 +87,11 @@ export function project(record, course, context) {
     const { book, page, exercise, part } = location;
     view.location = { book, page, exercise, part };
     view.progress = { index: group.indexOf(base) + 1, total: group.length };
+    const here = pages.find((p) => p.lessonId === base.lessonId && p.book === book && p.page === page);
+    if (here) {
+      here.current = true;
+      view.page = { done: here.done, total: here.total };
+    }
   }
   view.topic = lesson.adapter.use;
   view.allowed = allowedActions(state);
@@ -79,6 +102,13 @@ export function project(record, course, context) {
   const say = (lang, text, about, { narrate, ...extra } = {}) => {
     segments.push({ lang, text, ...extra });
     audio.push({ lang, label: about, ...(narrate && { narrate: true }) });
+  };
+  // Mixed text is spoken in runs, each in its own voice, so an English voice
+  // never reads Hangul and a Korean voice never reads an English sentence.
+  const sayMixed = (text, about, options) => {
+    const runs = text.match(/[가-힣ㄱ-ㅎ][가-힣ㄱ-ㅎ\s\d.,!?…()~-]*|[^가-힣ㄱ-ㅎ]+/gu) ?? [];
+    for (const run of runs.map((r) => r.trim()).filter((r) => /[\p{L}\p{N}]/u.test(r)))
+      if (speakable(run)) say(hangul.test(run) ? 'ko' : 'en', run, about, options);
   };
   if (teach) {
     // The skill is taught on its own screen, then the learner is sent to the
@@ -97,17 +127,23 @@ export function project(record, course, context) {
     view.teach = {
       skill: c.skill,
       title: safe(step.title) ?? label(c.skill),
-      rule: safe(step.rule),
-      explain: safe(step.explain),
+      // The rule is the lesson itself; it names the pattern the blanks need.
+      rule: typeof step.rule === 'string' && step.rule.trim() ? step.rule : undefined,
+      explain: typeof step.explain === 'string' && step.explain.trim() ? step.explain : undefined,
       examples,
       ...(next && {
         next: { ...next.location, action: next.transfer?.with?.action },
       }),
     };
+    if (!examples.length && step.examples?.length)
+      context.logger?.warn?.('guided.teach.examples_filtered', {
+        skill: c.skill,
+        hidden: step.examples.length,
+      });
     if (context.getSpokenClip) {
       const explain = view.teach.explain;
-      const told = explain && !hangul.test(explain) && speakable(explain);
-      if (told) say('en', explain, 'Hear the explanation', { narrate: true });
+      const told = Boolean(explain);
+      if (told) sayMixed(explain, 'Hear the explanation', { narrate: true });
       examples.forEach((x, i) => {
         if (speakable(x.gloss))
           say('en', x.gloss, 'Hear it in English', {
@@ -123,15 +159,18 @@ export function project(record, course, context) {
     }
   }
   if (inventory) view.parts = c.group.map((id) => group.find((t) => t.id === id).location.part);
-  if (inventory && location && context.getSpokenClip)
-    say(
-      'en',
-      place(location, false) + '. Which parts have you already finished?',
-      'Hear where to write',
-      {
-        narrate: true,
-      },
-    );
+  if (inventory) {
+    const marks = view.parts.map((n) => '(' + n + ')');
+    const range = marks.length > 2 ? marks[0] + '–' + marks.at(-1) : marks.join(' and ');
+    view.question = `Have you already done Exercise ${location.exercise} ${range} on ${location.book} p.${location.page} in your book?`;
+    if (context.getSpokenClip)
+      say(
+        'en',
+        `${place(location, false)}. Have you already done ${view.parts.length > 1 ? 'questions ' + view.parts.slice(0, -1).join(', ') + ' and ' + view.parts.at(-1) : 'question ' + view.parts[0]} in your book?`,
+        'Hear the question',
+        { narrate: true },
+      );
+  }
   const options = ['practice', 'checkpoint'].includes(c.stage) ? item.response.with?.options : undefined;
   let facts = [];
   if (!inventory && !teach) {
@@ -149,6 +188,15 @@ export function project(record, course, context) {
             : { field: 'phrase' },
         );
       view.mistake = c.mistake;
+      if (base?.context && c.stage !== 'checkpoint')
+        view.context = base.context
+          .filter((l) => safe(l.ko) && safe(l.en))
+          .map(({ ko, en, vocab }) => {
+            const words = (vocab ?? [])
+              .filter((w) => safe(w.ko) && safe(w.en))
+              .map((w) => ({ ko: w.ko, en: w.en }));
+            return { ko, en, ...(words.length && { vocab: words }) };
+          });
       view.gloss = safe(item.gloss);
       const question = c.stage === 'checkpoint' ? undefined : (safe(item.ask) ?? safe(step.ask));
       const explanation =
@@ -196,6 +244,11 @@ export function project(record, course, context) {
             narrate: true,
           });
       }
+      // The passage is read line by line, Korean then English, before the question.
+      (view.context ?? []).forEach((line, i) => {
+        if (speakable(line.ko)) say('ko', line.ko, 'Hear this line in Korean', { line: i, narrate: true });
+        if (speakable(line.en)) say('en', line.en, 'Hear this line in English', { line: i, narrate: true });
+      });
       if (confirmed) say('ko', c.text, 'Hear the answer', { narrate: true });
       else {
         if (view.gloss && speakable(view.gloss))
@@ -208,12 +261,11 @@ export function project(record, course, context) {
           .filter((p) => p !== null)
           .join(' ')
           .replace(/_{2,}/g, ' … ')
+          .replace(/\s+\/\s+/g, ', ')
           .replace(/\s+/g, ' ')
           .trim();
         if (parts.some((p) => typeof p === 'string') && safe(text) && speakable(text))
-          say(hangul.test(text) ? 'ko' : 'en', text, 'Hear the question', {
-            narrate: true,
-          });
+          sayMixed(text, 'Hear the question', { narrate: true });
         if (!segments.some((x) => x.text) && view.explanation && speakable(view.explanation))
           say('en', view.explanation, 'Hear the explanation');
       }
@@ -223,9 +275,8 @@ export function project(record, course, context) {
     view.audio = audio.map((a, i) => ({
       handle: target + '-' + i,
       ...a,
-      ...(segments[i].example !== undefined && {
-        example: segments[i].example,
-      }),
+      ...(segments[i].example !== undefined && { example: segments[i].example }),
+      ...(segments[i].line !== undefined && { line: segments[i].line }),
     }));
     view.allowed.push('play');
   }

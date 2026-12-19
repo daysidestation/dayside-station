@@ -156,7 +156,19 @@ function advance(s) {
     return s;
   }
   if (s.current) return s;
-  const id = s.queue.find((key) => eligible(s, key));
+  // A page the learner jumped to is worked through before the usual order.
+  const onFocus = (key) => {
+    const l = target(s, key).location;
+    const rec = s.targets[key];
+    return (
+      l.book === s.focus.book &&
+      l.page === s.focus.page &&
+      !completed(rec) &&
+      rec.status !== 'pending'
+    );
+  };
+  if (s.focus && !s.queue.some(onFocus)) delete s.focus;
+  const id = s.focus ? s.queue.find(onFocus) : s.queue.find((key) => eligible(s, key));
   if (!id) {
     s.current = practice(s);
     return s;
@@ -174,7 +186,10 @@ function advance(s) {
     return s;
   }
   const group = s.queue.filter(
-    (key) => groupKey(target(s, key)) === groupKey(t) && eligible(s, key) && !s.inventory[key],
+    (key) =>
+      groupKey(target(s, key)) === groupKey(t) &&
+      (s.focus ? onFocus(key) : eligible(s, key)) &&
+      !s.inventory[key],
   );
   const stage = group.length
     ? 'inventory'
@@ -201,6 +216,21 @@ function inventory(s, ids) {
     s.targets[id].status = 'checking';
     s.current = { stage: 'check', targetId: id, skill: target(s, id).skill };
   }
+}
+
+// Jump to any page: the current step is kept to resume later, nothing counts
+// as done, and that page's open targets come next in printed order.
+function goto(s, value) {
+  const { book, page } = value ?? {};
+  const open = s.queue.filter((key) => {
+    const l = target(s, key).location;
+    return l.book === book && l.page === page && !completed(s.targets[key]);
+  });
+  if (!open.length) throw Error('Invalid page');
+  const c = s.current;
+  if (c?.targetId) s.targets[c.targetId].resume = c;
+  s.focus = { book, page };
+  s.current = null;
 }
 
 // Every open target printed on the current book page counts as done on paper,
@@ -388,9 +418,10 @@ export function allowedActions(s) {
   if (!c) return [];
   // "I already filled in this page" needs no attempt: the workbook is the goal.
   const page = c.targetId ? ['pageDone'] : [];
+  page.push('goto');
   if (c.stage === 'inventory') return ['inventory', ...page];
   if (c.stage === 'teach') return ['continue', ...page];
-  if (c.stage === 'practice') return ['answer', 'hint'];
+  if (c.stage === 'practice') return ['answer', 'hint', ...page];
   const actions = ['defer', 'help'];
   // A step can be skipped only once the learner has tried it.
   if (c.attempted || (c.stage === 'transfer' && c.text)) actions.push('skip');
@@ -501,6 +532,9 @@ export function reduce(state, event) {
     case 'continue':
       (s.introduced ??= []).push(c.skill);
       s.current = c.targetId ? null : practice(s, c.skill);
+      break;
+    case 'goto':
+      goto(s, value);
       break;
     case 'pageDone':
       pageDone(s);

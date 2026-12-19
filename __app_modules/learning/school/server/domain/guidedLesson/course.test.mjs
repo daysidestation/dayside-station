@@ -98,3 +98,13 @@ it('accepts a dated mission policy and rejects anything else', () => {
     expect(() => loadCourse(bad)).toThrow(/policy/);
   }
 });
+it('accepts a guided-reader passage on a target and rejects a malformed one', () => {
+  const data = fixture();
+  const line = { ko: '편지를 읽었어요.', en: 'I read the letter.', vocab: [{ ko: '편지', en: 'letter' }] };
+  data.lessons[0].journey[0].context = [line, { ko: '좋아요.', en: 'Good.' }];
+  expect(loadCourse(data).journey[0].context).toHaveLength(2);
+  data.lessons[0].journey[0].context = [{ ko: '편지를 읽었어요.' }];
+  expect(() => loadCourse(data)).toThrow();
+  data.lessons[0].journey[0].context = [{ ...line, vocab: [{ ko: '편지' }] }];
+  expect(() => loadCourse(data)).toThrow();
+});

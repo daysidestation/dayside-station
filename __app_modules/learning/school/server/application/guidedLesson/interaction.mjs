@@ -68,8 +68,8 @@ export async function authorizeAction(context, { type, value }) {
   return { allowed: true };
 }
 
-// Leaving a teaching card is an acknowledgement, not an answer.
-const countsForTiming = type => !['talk', 'play', 'open', 'close', 'resume', 'tick', 'continue'].includes(type);
+// Leaving a teaching card or moving between pages is navigation, not an answer.
+const countsForTiming = type => !['talk', 'play', 'open', 'close', 'resume', 'tick', 'continue', 'goto'].includes(type);
 const recent = (safety, now) => (safety.recent ?? []).filter(at => now - at < 600);
 
 // Final commit gate. On denial persist only safety and discard the proposed result.

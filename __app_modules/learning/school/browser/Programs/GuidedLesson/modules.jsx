@@ -117,8 +117,15 @@ export function Picture({ src, alt }) {
   return <img src={src} alt={alt} />;
 }
 export function Listen({ view, topic, can, listen }) {
-  // Clips tied to a teaching example play from that example's own row.
-  const clips = (view.audio ?? []).filter((c) => c.example === undefined);
+  // Clips tied to a teaching example or passage line play from that row. Runs
+  // of one sentence (English and Korean parts) share a label and one button.
+  const clips = [];
+  for (const c of view.audio ?? []) {
+    if (c.example !== undefined || c.line !== undefined) continue;
+    const last = clips.at(-1);
+    if (last && c.label && last.label === c.label) last.runs.push(c);
+    else clips.push({ ...c, runs: [c] });
+  }
   const narration = (view.audio ?? []).filter((c) => c.narrate);
   return (
     <div className="gl-row">
@@ -129,7 +136,7 @@ export function Listen({ view, topic, can, listen }) {
         </Button>
       )}
       {clips.map((c) => (
-        <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen([c])}>
+        <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen(c.runs)}>
           <IconVolume />
           {c.label ??
             (c.lang === 'source' ? 'Original recording' : 'Hear it in ' + (topic.voices?.[c.lang] ?? c.lang))}

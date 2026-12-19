@@ -252,7 +252,7 @@ it('puts teacher pages first only while the course says so', () => {
 it('teaches a new skill on its own card before its first practice item', () => {
   const s = planDay(practice, {}, { day });
   expect(s.current).toEqual({ stage: 'teach', skill: 's' });
-  expect(allowedActions(s)).toEqual(['continue']);
+  expect(allowedActions(s)).toEqual(['continue', 'goto']);
   expect(() => reduce(s, { type: 'answer', value: 'one' })).toThrow();
   const next = reduce(s, { type: 'continue' });
   expect(next.current).toMatchObject({ stage: 'practice', skill: 's', rung: 'learn' });
@@ -339,4 +339,28 @@ it('marks a whole workbook page done in one tap, across its exercises', () => {
   expect(done.evidence.at(-1)).toMatchObject({ type: 'pageDone' });
   const fromTarget = act(none(start(journey)), 'pageDone');
   expect(fromTarget.current.targetId).toBe('q1');
+});
+it('jumps to any page, works through it, then returns to the usual order', () => {
+  const at = (id, pg, exercise) =>
+    target(id, exercise, { location: { book: 'Book', page: pg, exercise, part: 1 } });
+  const journey = [at('p1', 1, 1), at('p2', 1, 2), at('q1', 2, 1), at('q2', 2, 2)];
+  let s = none(start(journey));
+  expect(s.current).toMatchObject({ stage: 'target', targetId: 'p1' });
+  const tried = answer(s, 'oops');
+  expect(() => act(tried, 'goto', { book: 'Book', page: 9 })).toThrow();
+  s = act(tried, 'goto', { book: 'Book', page: 2 });
+  expect(s.current).toMatchObject({ targetId: 'q1', stage: 'inventory' });
+  expect(s.targets.p1).toMatchObject({ resume: { targetId: 'p1', mistake: 'form' } });
+  expect(Object.values(s.targets).some((t) => t.status === 'written')).toBe(false);
+  s = none(s);
+  s = act(answer(s), 'confirm');
+  expect(s.current.targetId).toBe('q2');
+  s = act(answer(none(s)), 'confirm');
+  expect(s.focus).toBeUndefined();
+  expect(s.current).toMatchObject({ targetId: 'p1', mistake: 'form' });
+  // Leaving and coming back resumes on the jumped page.
+  const jumped = act(tried, 'goto', { book: 'Book', page: 2 });
+  const { course: _c, ...saved } = jumped;
+  expect(planDay({ ...course, journey }, saved, { day }).current).toEqual(jumped.current);
+  expect(act(jumped, 'goto', { book: 'Book', page: 1 }).current.targetId).toBe('p1');
 });

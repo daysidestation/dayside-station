@@ -251,6 +251,20 @@ export function loadCourse({ course, lessons }, registry = {}) {
         'answer ' + t.id,
       );
       if (t.media !== undefined) safePath(t.media);
+      // Optional guided reader: the printed passage one line at a time, with English.
+      if (t.context !== undefined)
+        ensure(
+          list(t.context) &&
+            t.context.every(
+              (line) =>
+                object(line) &&
+                string(line.ko) &&
+                string(line.en) &&
+                (line.vocab === undefined ||
+                  (list(line.vocab) && line.vocab.every((w) => object(w) && string(w.ko) && string(w.en)))),
+            ),
+          'context ' + t.id,
+        );
       if (t.accept !== undefined) ensure(list(t.accept) && t.accept.every(string), 'variants');
       validateRelease(t);
     }
