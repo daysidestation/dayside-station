@@ -13,8 +13,8 @@ notes: >-
   such as 안 or 못, belong to the sentence, not to the attempt.
 slipKinds:
   batchim: A wrong or missing 받침 (final consonant) in the intended word
-# The misuse pre-filter's lists: swear words, and keyboard runs that count as a
-# mash when typed twice in a row (ㅁㄴㅇㄹㅁㄴㅇㄹ).
+# The misuse pre-filter's lists: swear words (a whole token), and keyboard runs
+# that count as a mash when typed twice in a row (ㅁㄴㅇㄹㅁㄴㅇㄹ).
 misuse:
   words: [씨발, 개새끼]
   mashes: [ㅁㄴㅇㄹ]

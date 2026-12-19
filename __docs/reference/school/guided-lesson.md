@@ -137,7 +137,11 @@ Without AI, use the reviewed hints and deterministic grading. If microphone perm
 
 Owner ruling (2026-12-18): testing the boundaries is not dignified, and only a rage quit is stopped.
 
-* **Junk** is a typed answer or question that is a keyboard mash, a taunt or a swear word. It is caught by the generic English rows, by the topic's lists (`misuse` in `guided-topics/<name>.yml`), or by the `misuse` judge profile's `junk` outcome. One piece of junk gets a plain "Try again." (`feedback.junk`; on a question to the tutor, as its reply) on the same blank, and nothing else happens:
+* **Junk** is a typed answer or question that is a keyboard mash, a taunt or a swear word. It is caught by word lists or by the `misuse` judge profile's `junk` outcome:
+  * The lists are the misuse profile's `lists` (English) and the topic's `misuse` (in `guided-topics/<name>.yml`).
+  * A listed word matches a whole token, a mash matches when typed twice in a row, and a run matches anywhere. Eight of the same letter in a row is a mash in any script.
+  * The model gets the item's context (`instruction`, `sentence`, `answer` or `examples`) as data, so a real attempt is not taken for misuse.
+* **The gate only ever finds junk in an answer.** An answer the rules already call right or close is not screened at all. Anything else that is not junk, the model's unsure included, is graded as usual, so a real answer is never refused. A question to the tutor that the model is unsure about gets the reviewed default answer (the model does not pick one), never a dead end. One piece of junk gets a plain "Try again." (`feedback.junk`; on a question to the tutor, as its reply) on the same blank, and nothing else happens:
   * no pause, no credit and no counted try;
   * no step up the help ladder, so junk never reveals the answer;
   * nothing toward the set-aside path, so junk never skips a blank;
@@ -146,7 +150,6 @@ Owner ruling (2026-12-18): testing the boundaries is not dignified, and only a r
   Skip, Come back later and the help buttons work as usual. The action is logged as refused with `junk: true` and the typed text, so a grown-up can see it.
 * **A rage quit** is a burst of junk: 4 within 60 seconds by default, set by `burst: { count, withinSeconds }` on the misuse profile. Only a burst pauses free input, through the same restriction as before (`freeMs`, a `misuse` flag in the safety record). While a pause lasts, the screen shows "Let's take a short break. Your place is saved." (`notices.pause`). The burst is counted over time in the learner's safety record, across courses, and only the times are kept there, never the text. It starts again after a pause.
 * **Tapping too fast** is a separate rule and is unchanged: a fourth counted action within 600 ms of three others pauses progression for `progressionMs`. A single action never triggers it.
-* Ambiguous text (the misuse model unsure) still goes to the structured help, without a flag.
 
 ## Enroll and resume
 

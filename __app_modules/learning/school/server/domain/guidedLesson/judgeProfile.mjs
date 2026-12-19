@@ -68,7 +68,9 @@ export function validateJudgeProfile(raw, id) {
   };
   const ensure = (ok, detail) => ok || fail(detail);
   ensure(object(raw), 'not a mapping');
-  ensure(only(raw, ['schema', 'id', 'adapter', 'facts', 'questions', 'verdict', 'burst']), 'unknown field');
+  ensure(only(raw, ['schema', 'id', 'adapter', 'facts', 'questions', 'verdict', 'burst', 'lists']), 'unknown field');
+  // The misuse gate's word lists for the screen's language (see isMisuseList).
+  if (raw.lists !== undefined) ensure(isMisuseList(raw.lists), 'lists');
   // The misuse gate's rage-quit burst: this many junk inputs within this many seconds.
   if (raw.burst !== undefined)
     ensure(
@@ -288,6 +290,15 @@ export function decide(profile, values, topic) {
   };
 }
 
+/**
+ * Misuse word lists: `words` (a whole token), `mashes` (a keyboard run typed
+ * twice in a row) and `runs` (anywhere), each a list of non-empty strings.
+ */
+export function isMisuseList(v) {
+  const list = (x) => x === undefined || (Array.isArray(x) && x.every(text));
+  return object(v) && only(v, ['words', 'mashes', 'runs']) && list(v.words) && list(v.mashes) && list(v.runs);
+}
+
 /** The topic's words (school.guided-topic/v1): judge notes, slip kinds and learner copy. */
 export function validateTopicText(raw, use) {
   const fail = (detail) => {
@@ -302,11 +313,8 @@ export function validateTopicText(raw, use) {
   if (raw.slipKinds !== undefined)
     ensure(object(raw.slipKinds) && Object.entries(raw.slipKinds).every(([k, v]) => idOk(k) && text(v)), 'slipKinds');
   if (raw.copy !== undefined) ensure(isValidCopy(raw.copy), 'copy');
-  // The misuse pre-filter's lists for this language: words, and keyboard runs
-  // that count as a mash when typed twice in a row.
-  const list = (v) => v === undefined || (Array.isArray(v) && v.every(text));
-  if (raw.misuse !== undefined)
-    ensure(object(raw.misuse) && only(raw.misuse, ['words', 'mashes']) && list(raw.misuse.words) && list(raw.misuse.mashes), 'misuse');
+  // The misuse pre-filter's lists for this language (see isMisuseList).
+  if (raw.misuse !== undefined) ensure(isMisuseList(raw.misuse), 'misuse');
   const { notes, slipKinds, copy, misuse } = raw;
   return Object.freeze(structuredClone({ notes, slipKinds, copy, misuse }));
 }

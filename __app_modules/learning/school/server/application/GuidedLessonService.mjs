@@ -5,7 +5,7 @@ import { judgeProfileIdFor, judgeProfileIdOf } from '../domain/guidedLesson/judg
 import { topicIn } from '../domain/guidedLesson/topics.mjs';
 import { authorizeAction, recordCommitted, restrictions } from './guidedLesson/interaction.mjs';
 import { askTutor, judge, playSegment } from './guidedLesson/tutor.mjs';
-import { judgeAnswer } from './guidedLesson/answerJudge.mjs';
+import { judgeAnswer, sentenceOf } from './guidedLesson/answerJudge.mjs';
 import { project } from './guidedLesson/view.mjs';
 import { copyFor } from './guidedLesson/copy.mjs';
 
@@ -235,6 +235,18 @@ export class GuidedLessonService {
       context.structured = true;
     }
     let grant, clip, judgment;
+    // The item's context, for the misuse model (so a real attempt is not taken for misuse).
+    const about = item
+      ? {
+          instruction: item.ask ?? null,
+          sentence: sentenceOf(item.prompt),
+          answer: item.open ? null : (item.answer ?? null),
+          examples: item.open ? [item.answer, ...(item.accept ?? [])].filter(Boolean) : [],
+        }
+      : {};
+    // A typed answer's rules verdict comes first: right or close cannot be junk.
+    const rules = type === 'answer' && item ? rulesVerdict({ ...prior, course }, value) : null;
+    const settled = Boolean(rules?.correct || rules?.mistake === 'near');
     if (type === 'ask') {
       requireValid(
         audio === undefined ||
@@ -245,6 +257,7 @@ export class GuidedLessonService {
         context,
         { value, audio: audio ? Buffer.from(audio, 'base64') : undefined },
         tutor,
+        about,
       );
     } else if (type === 'play') {
       const index = view.audio.findIndex((a) => a.handle === value);
@@ -257,9 +270,8 @@ export class GuidedLessonService {
           : await playSegment(context, segments, index);
       }
     } else {
-      grant = await authorizeAction(context, { type, value });
+      grant = await authorizeAction(context, { type, value, settled, about });
       if (grant.allowed && type === 'answer' && context.isCurrent()) {
-        const rules = rulesVerdict({ ...prior, course }, value);
         // An open question keeps its own rubric; a typed answer the rules could
         // not settle goes to the typed-decision judge with the lesson's context.
         if (item.criteria) {

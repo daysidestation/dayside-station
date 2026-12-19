@@ -162,3 +162,16 @@ it('reads a rubric probability at the edges as the profile says, and an impossib
   expect(await verdict(0.0501)).toBe('uncertain');
   for (const p of [-0.1, 1.5, NaN]) expect(await verdict(p)).toBe('uncertain');
 });
+
+it('gives a question the misuse model is unsure about the reviewed default answer, not a dead end', async () => {
+  const decision = {
+    evaluate: vi.fn(async (state, questions) =>
+      questions.misuse
+        ? { answers: { misuse: { type: 'yesNo', probability: 0.5 } } }
+        : { answers: { pick: { type: 'choice', choice: 'c2', confidence: 0.9 } } },
+    ),
+  };
+  const result = await askTutor({ judges, safety: {}, decision }, { value: 'why?' }, help);
+  expect(result).toEqual({ allowed: true, text: 'Look again.' });
+  expect(pickCalls(decision)).toHaveLength(0);
+});

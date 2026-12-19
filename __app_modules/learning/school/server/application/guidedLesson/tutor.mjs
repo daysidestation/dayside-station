@@ -34,7 +34,7 @@ export async function judge(context, { value, criteria, situation }) {
 
 const fallback = { allowed: false, structured: true };
 
-export async function askTutor(context, { value, audio }, { situation, facts, forbidden }) {
+export async function askTutor(context, { value, audio }, { situation, facts, forbidden }, about = {}) {
   const valid = current(context);
   if (audio) {
     const grant = await authorizeAction(context, { type: 'talk' });
@@ -46,7 +46,7 @@ export async function askTutor(context, { value, audio }, { situation, facts, fo
     }
     if (!valid()) return { allowed: false };
   }
-  const grant = await authorizeAction(context, { type: 'ask', value });
+  const grant = await authorizeAction(context, { type: 'ask', value, about });
   if (!valid()) return { allowed: false };
   if (!grant.allowed) return grant;
 
@@ -56,7 +56,8 @@ export async function askTutor(context, { value, audio }, { situation, facts, fo
   if (!choices.length) return fallback;
   let text = choices[0];
   // With one reviewed line there is nothing to pick.
-  if (choices.length > 1 && context.decision && safe(value) && safe(situation)) {
+  // An unsure question (the misuse model could not tell) gets the reviewed default.
+  if (!grant.reviewedOnly && choices.length > 1 && context.decision && safe(value) && safe(situation)) {
     // The course's explain profile picks one; it never writes the text.
     const options = Object.fromEntries(choices.map((choice, i) => ['c' + (i + 1), choice]));
     const answer = await askProfile(context.decision, context.judges?.explain, { situation, question: value }, {

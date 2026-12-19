@@ -13,7 +13,7 @@ A guided lesson settles only the certain cases by rule (exact, spacing only, the
 | `open` | `language-open` | An open question (`open: true`): the learner's own guess or idea. | See the outcome table below. |
 | `rubric` | `tutor-rubric` | A free response against an item's `criteria` (meaning, form, spacing). Only the criteria the item sets are asked. | `right` passes, `miss` fails, anything else is uncertain. |
 | `explain` | `tutor-explain` | Which reviewed explanation answers the learner's question. The options are supplied by the screen (`withOptions`); the model never writes text. With one reviewed line, the model is not asked. | `right` shows the pick; otherwise the first reviewed line. |
-| `misuse` | `tutor-misuse` | Whether a line of free text is abusive or deliberate nonsense. | `right` lets it through, `junk` gets a plain "Try again." (a `burst` of junk pauses free input; see [junk and rage quits](guided-lesson.md#junk-and-rage-quits)), anything else sends the learner to structured help. |
+| `misuse` | `tutor-misuse` | Whether a line of free text is abusive or deliberate nonsense, with the item's context as data. Not asked for an answer the rules call right or close. | `junk` gets a plain "Try again." (a `burst` of junk pauses free input; see [junk and rage quits](guided-lesson.md#junk-and-rage-quits)). Anything else lets an answer be graded; for a question to the tutor, `right` lets the model pick an explanation and anything else gives the reviewed default. |
 
 ## Choosing a profile
 
@@ -46,7 +46,7 @@ verdict:
     - then: { outcome: close, mistake: form }
 ```
 
-Unknown fields anywhere are rejected. The misuse profile may also set `burst: { count, withinSeconds }` (whole numbers, 1 to 50 and 1 to 3600; default 4 within 60): that many pieces of junk in that many seconds pause free input.
+Unknown fields anywhere are rejected. The misuse profile may also set `burst: { count, withinSeconds }` (whole numbers, 1 to 50 and 1 to 3600; default 4 within 60): that many pieces of junk in that many seconds pause free input. It may set `lists: { words, mashes, runs }`, the junk lists for the screen's own language (the seed holds the English ones): a word matches a whole token, a mash when typed twice in a row, a run anywhere.
 
 ### Facts
 
@@ -62,7 +62,7 @@ The data sent with every question, chosen from:
 | `attempt`, `answerSpelling`, `attemptSpelling` | What the learner typed, and the topic adapter's letter-by-letter spelling of the answer and the attempt (for Korean: jamo). |
 | `response`, `situation`, `criteria` | For `rubric`: the learner's response, what the screen is about, and the item's criteria (each its rule, or `true`). |
 | `situation`, `question` | For `explain`: what the screen is about, and the learner's question. |
-| `action`, `line` | For `misuse`: the kind of action and the line typed. |
+| `action`, `line` | For `misuse`: the kind of action (`answer` or `ask`) and the line typed, with the item's `instruction`, `sentence`, `answer` and `examples`. |
 
 The learner's attempt and the lesson's text are always data, never part of the instructions.
 

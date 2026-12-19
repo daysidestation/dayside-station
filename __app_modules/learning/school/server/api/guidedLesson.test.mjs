@@ -297,15 +297,54 @@ it('rejects overlapping keys before decision work and accepts exact offline answ
   });
   const { action, post, secret } = setup(t, { decision: { evaluate } });
   const v = await action(await post('open', {}), 'inventory', []);
-  const pending = action(v, 'answer', secret);
+  // A line the rules cannot settle is screened by the misuse model first.
+  const pending = action(v, 'answer', 'review this');
   await started;
   try {
     await action(v, 'answer', secret, 'other', 409);
   } finally {
     finish();
   }
-  expect((await pending).stage).toBe('transfer');
-  expect(evaluate).toHaveBeenCalledTimes(1);
+  await pending;
+  expect(Object.keys(evaluate.mock.calls[0][1])).toEqual(['misuse']);
+  // An exact answer needs no model at all, offline or not.
+  const calls = evaluate.mock.calls.length;
+  const { action: act2, post: post2, secret: exact } = setup(t, { decision: { evaluate } });
+  const w = await act2(await post2('open', {}), 'inventory', []);
+  expect((await act2(w, 'answer', exact)).stage).toBe('transfer');
+  expect(evaluate).toHaveBeenCalledTimes(calls);
+});
+
+// The reviewer's bug (2026-12-18): the misuse model saw only the line, and its
+// unsure band refused real answers without grading them.
+it('grades an answer the misuse model is unsure about, refuses only junk, and never screens a right answer', async (t) => {
+  let misuse = 0.5;
+  const evaluate = vi.fn(async (facts, questions) => {
+    if (questions.misuse) return { answers: { misuse: { type: 'yesNo', probability: misuse } } };
+    // The answer judge: right with a slip.
+    return { answers: { correct: { score: 2, confidence: 0.9 }, slip: { choice: 'spelling', confidence: 0.9 }, effort: { probability: 1 } } };
+  });
+  let clock = 1000;
+  const { post, action, secret } = setup(t, { decision: { evaluate }, now: () => (clock += 30000) });
+  const v = await action(await post('open', {}), 'inventory', []);
+  // Rated 0.5: graded as usual, and the judge accepts it.
+  const graded = await action(v, 'answer', secret + '요요');
+  expect(graded.stage).toBe('transfer');
+  expect(graded.structured).toBeUndefined();
+  const [facts] = evaluate.mock.calls.find(([, q]) => q.misuse);
+  expect(facts).toMatchObject({ action: 'answer', answer: secret });
+  expect(facts.sentence).toEqual(expect.any(String));
+  // Rated 0.99: junk.
+  misuse = 0.99;
+  const second = setup(t, { decision: { evaluate }, now: () => (clock += 30000) });
+  const w = await second.action(await second.post('open', {}), 'inventory', []);
+  const junked = await second.action(w, 'answer', secret + '요요');
+  expect(junked.feedback).toBe('Try again.');
+  expect(junked.stage).toBe(w.stage);
+  // Right by the rules: no misuse call at all.
+  const before = evaluate.mock.calls.filter(([, q]) => q.misuse).length;
+  expect((await second.action(w, 'answer', second.secret)).stage).toBe('transfer');
+  expect(evaluate.mock.calls.filter(([, q]) => q.misuse).length).toBe(before);
 });
 
 it.runIf(process.env.GUIDED_TEST_ROOT)(
