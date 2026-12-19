@@ -281,6 +281,18 @@ export function project(record, course, context) {
       const track = /(\d+)$/.exec(item.media)?.[1] ?? item.media;
       view.audioMissing = { track, note: fill(copy.media.missing, { track }) };
     }
+    // The English for the text to write: the printed line with the blank,
+    // then the question's own meaning (gloss), so no Korean shows alone.
+    if (transfer && c.text && base) {
+      const others = answerFilter(
+        reservedAnswers(state).filter((v) => ![base.answer, ...(base.accept ?? [])].includes(v)),
+      );
+      const english = [
+        ...(base.context ?? []).filter((l) => /_{2,}/.test(l.ko)).map((l) => l.en),
+        typeof base.gloss === 'string' && others(base.gloss) ? base.gloss : null,
+      ].filter((v) => typeof v === 'string' && v.trim());
+      if (english.length) view.textEnglish = [...new Set(english)];
+    }
     if (!transfer || !c.text) {
       view.prompt = [item.prompt]
         .flat()

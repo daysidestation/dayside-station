@@ -170,6 +170,13 @@ export function Paper(props) {
       ) : (
         <topic.Prompt {...props} />
       )}
+      {/* The English for the text to write, so no line shows in the language alone. */}
+      {(view.correction || view.text) &&
+        view.textEnglish?.map((line) => (
+          <p key={line} className="gl-english">
+            {line}
+          </p>
+        ))}
       <Button bare className="primary" disabled={!can('confirm')} onClick={() => send('confirm')}>
         <IconCheck />
         {say('confirms', view.ui?.confirms?.[view.paper] ? view.paper : 'other')}

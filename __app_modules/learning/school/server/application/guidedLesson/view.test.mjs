@@ -199,6 +199,26 @@ it('says the audio is missing, and where to write, instead of a play button', ()
   expect(w.audio.some((a) => a.lang === 'source')).toBe(true);
 });
 
+it('gives the English for the text to write in the book', () => {
+  const glossed = {
+    ...target,
+    gloss: 'I read the letter, and my anger ___ (went away).',
+    context: [
+      { ko: '어제 화가 났어요.', en: 'Yesterday I got angry.' },
+      { ko: '우진이가 준 편지를 읽고 화가 ___.', en: 'I read the letter Woojin gave me, and my anger went away.' },
+    ],
+  };
+  const course = { lessons, steps: [step], journey: [glossed] };
+  let state = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  state = reduce(reduce(state, { type: 'inventory', value: [] }), { type: 'answer', value: '풀렸어요' });
+  const { view: v } = view(course, state);
+  expect(v.text).toBe('풀렸어요');
+  expect(v.textEnglish).toEqual([
+    'I read the letter Woojin gave me, and my anger went away.',
+    'I read the letter, and my anger ___ (went away).',
+  ]);
+});
+
 it('lists every printed question on the page for the "already filled in" checklist, without answers', () => {
   const other = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, ask: 'Write it in the orange note.' };
   const course = { lessons, steps: [step], journey: [target, other] };

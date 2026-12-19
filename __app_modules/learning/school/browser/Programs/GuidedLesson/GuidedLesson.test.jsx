@@ -589,3 +589,23 @@ it('says the audio is missing and how to go on, where the recording would play',
   render(<GuidedLesson sitting={{ ...sitting, audioMissing: { track: '9', note } }} dispatch={vi.fn()} />);
   expect(screen.getByText(note)).toBeInTheDocument();
 });
+
+it('shows the English under the text to write in the book', () => {
+  render(
+    <GuidedLesson
+      sitting={{
+        ...sitting,
+        stage: 'transfer',
+        text: '풀렸어요',
+        correction: '풀렸어요',
+        correctionLead: 'Right! In your book write:',
+        textEnglish: ['I read the letter Woojin gave me, and my anger went away.'],
+        response: { use: 'paper@1' },
+        paper: 'write',
+        allowed: ['confirm', 'defer'],
+      }}
+      dispatch={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('I read the letter Woojin gave me, and my anger went away.')).toBeInTheDocument();
+});
