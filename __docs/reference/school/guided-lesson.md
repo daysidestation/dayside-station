@@ -11,7 +11,18 @@ Under the configured data directory, use `content/school/learning-catalog/` for 
 * Build the ordered `journey` from printed locations. Give each target a unique id, book, page, exercise, part, skill reference, prompt, response, release criteria and transfer. Keep printed text around the field. For Workbook 22 exercise 4 part 2 the field ends before 수첩에도. Use `typed@1` for the phrase and `paper@1` with action `write` for transfer. Put only missing words in the answer and accepted variants. Supply cues, a gloss and an explanation separately.
 * To offer Guide me, give the target a distinct `analogue` and its skill a `checkpoint` with a short `rule`, a discriminating `prompt`, an `answer` and a list of `decoys`. Use choices that reveal no printed answers. The learner must choose correctly before building the analogue.
 * Release on target correctness or require both teaching and a successful distinct analogue for assisted work. Check the analogue and every hint against all unreleased answers. Keep keys and author previews private. Validate the whole course for cross-lesson dependencies.
-* Mark page 24 targets with `mission: teacher`. Gate follow-up exercises with `requires: {completedTarget: wb24-1-1}`. Set `policy.missionBefore` to a quoted ISO date in the course file to put `mission: teacher` targets first until that day. Without it, targets keep journey order. The remaining work stays visible to staff across days.
+* Targets follow journey order. Put the workbook targets first in each lesson when the workbook is the goal. A course may set `policy.missionBefore` to a quoted ISO date to put `mission: teacher` targets first until that day.
+
+## What the learner sees
+
+The lesson walks the printed workbook page by page.
+
+* **Teaching first.** Before the first question that uses a skill, a full screen shows the rule, the explanation and examples, each with its English and a play button. It ends with where to go next ("Now open your Workbook to page 17, exercise 1"). A skill the learner has already worked on is not taught again.
+* **Every Korean line in English.** A target's `context` lists the printed lines its blank depends on, one sentence per entry: `{ko, en, vocab?, options?}`. The screen shows them one line at a time with the English under each line, word chips and a play button. Mark a word box or a full choice list `options: true` so it shows whole even though one choice is an answer. Every printed label such as "(1)" or "Exercise 3" is shown as printed.
+* **The voice.** Each new screen is narrated on arrival: the place in the book ("Workbook page 17, exercise 1, question (1)"), the target's `ask`, then the context lines, Korean then English. If the browser blocks sound until a tap, a Listen button appears.
+* **The page rail.** Pages are listed by lesson and book in course order, with done/total for each page. Finished pages turn green. A tap jumps to that page; the step left behind resumes later.
+* **Getting unstuck.** After one attempt, **Skip this one** moves on without credit, and the question returns later. **I already filled in this page** opens a checklist of the page's unfinished questions. The learner must tick each one before the confirm button works. The questions are recorded as reported, which counts toward progress and shows as reported in the teacher console.
+* **Answers.** Each target accepts every correct ending the learner might write (polite, plain and casual), listed in `accept`.
 
 ## Validate and inspect
 
