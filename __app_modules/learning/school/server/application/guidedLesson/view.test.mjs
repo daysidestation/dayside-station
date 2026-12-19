@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { planDay, reduce } from '../../domain/guidedLesson/engine.mjs';
-import { project } from './view.mjs';
+import { feedbackFor, project } from './view.mjs';
 
 const day = '2026-12-17';
 const step = {
@@ -224,4 +224,44 @@ it('shows a correction when the model accepts a misspelling with no slip named',
   if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
   s = reduce(s, { type: 'answer', value: '풀렷어요', judgment: { correct: true, slip: 'none', by: 'model', confidence: 0.9 } });
   expect(view(course, s).view).toMatchObject({ stage: 'transfer', text: '풀렸어요', correction: '풀렸어요' });
+});
+
+it('says why an answer missed, in words a child reads', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  const said = (mistake, extra = {}) =>
+    view(course, { ...s, current: { ...s.current, mistake, ...extra } }).view.feedback;
+  expect(said('printed')).toBe('Type only the missing words. The rest is already printed in your book.');
+  expect(said('near')).toBe('Very close. Check the spelling of the word.');
+  expect(said('form')).toBe(
+    'Not this one. Look at the words right before and after the blank, then try again, or tap Hint.',
+  );
+  expect(said('unsure')).toBe("I couldn't check that one. Type just the words for the blank.");
+  expect(said('empty')).toBe('Type your answer first.');
+  expect(said('personal')).toBe('Write it in Korean, even a few words.');
+  expect(said('recount')).toBe('Count again, then type the number.');
+  expect(said('shape')).toBe('Use the pattern from the lesson to finish your sentence.');
+  expect(said('near', { slip: 'batchim' })).toBe('Very close. Check the bottom letter (받침).');
+  expect(said('near', { slip: 'different' })).toBe(said('form'));
+  expect(said('form', { slip: 'different' })).toBe(said('form'));
+  expect(said(undefined)).toBeUndefined();
+  expect(said('near', { stage: 'check' })).toBe(said('near'));
+  for (const stage of ['guided', 'practice'])
+    expect(feedbackFor({ stage, mistake: 'near' })).toBe(said('near'));
+  expect(feedbackFor({ stage: 'transfer', mistake: 'near' })).toBeUndefined();
+});
+
+it('names the judge slip on a miss in the feedback', () => {
+  const course = { lessons, steps: [step], journey: [target] };
+  let s = reduce(planDay(course, {}, { day }), { type: 'continue' });
+  if (s.current.stage === 'inventory') s = reduce(s, { type: 'inventory', value: [] });
+  s = reduce(s, {
+    type: 'answer',
+    value: '나갔어요',
+    judgment: { correct: false, mistake: 'form', slip: 'different', by: 'model', confidence: 0.9 },
+  });
+  expect(s.current).toMatchObject({ mistake: 'form', slip: 'different' });
+  expect(s.evidence.at(-1)).toMatchObject({ mistake: 'form', slip: 'different' });
+  expect(view(course, s).view.feedback).toMatch(/^Not this one/);
 });

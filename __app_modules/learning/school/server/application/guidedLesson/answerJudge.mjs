@@ -169,7 +169,13 @@ export async function judgeAnswer(context, { item, step, target, value, rules },
               ? { slip: SLIPS_THAT_COUNT.has(slip) ? slip : 'spelling' }
               : {}),
           }
-        : { correct: false, mistake: slip === 'printed-suffix' ? 'printed' : 'form', by: 'model', confidence };
+        : {
+            correct: false,
+            mistake: slip === 'printed-suffix' ? 'printed' : 'form',
+            ...(slip && slip !== 'none' ? { slip } : {}),
+            by: 'model',
+            confidence,
+          };
     log('info', 'school.guided-lesson.judge', {
       model: result.model ?? null,
       level: correct.score,

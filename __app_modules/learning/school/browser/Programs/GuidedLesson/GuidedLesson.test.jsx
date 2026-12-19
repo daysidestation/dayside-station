@@ -36,6 +36,7 @@ it('reports one-based positions then focuses one blank, guides, transfers and de
       revision: 5,
       stage: 'guided',
       mistake: 'unsure',
+      feedback: "I couldn't check that one. Type just the words for the blank.",
       prompt: ['Try', { field: 'a' }],
     })
     .mockResolvedValueOnce({
@@ -393,4 +394,21 @@ it('shows the printed spelling when he was right with a slip', () => {
   );
   expect(screen.getByText(/Right! In your book write:/)).toBeInTheDocument();
   expect(screen.getByText('풀렸어요')).toBeInTheDocument();
+});
+
+it('says why an answer missed, above the input, as a status', () => {
+  render(
+    <GuidedLesson
+      sitting={{ ...sitting, mistake: 'near', feedback: 'Very close. Check the bottom letter (받침).' }}
+      dispatch={vi.fn()}
+    />,
+  );
+  const status = screen.getByText('Very close. Check the bottom letter (받침).');
+  expect(status).toHaveAttribute('role', 'status');
+  expect(status).toHaveClass('gl-feedback');
+  expect(
+    status.compareDocumentPosition(screen.getByLabelText('Your answer')) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // The wording is the server's; the screen has no copy of its own.
+  expect(screen.queryByText(/Almost there|Take another look/)).toBeNull();
 });

@@ -17,6 +17,25 @@ const asks = {
   match: 'Match them in your book.',
   count: 'Count the words.',
 };
+// Why an answer missed, in words a child reads. The judge's slip sharpens a
+// near miss: a 받침 slip names the bottom letter, a different word is a miss.
+export const FEEDBACK = Object.freeze({
+  printed: 'Type only the missing words. The rest is already printed in your book.',
+  near: 'Very close. Check the spelling of the word.',
+  form: 'Not this one. Look at the words right before and after the blank, then try again, or tap Hint.',
+  unsure: "I couldn't check that one. Type just the words for the blank.",
+  empty: 'Type your answer first.',
+  personal: 'Write it in Korean, even a few words.',
+  recount: 'Count again, then type the number.',
+  shape: 'Use the pattern from the lesson to finish your sentence.',
+});
+const FEEDBACK_STAGES = new Set(['target', 'guided', 'check', 'practice']);
+export function feedbackFor({ stage, mistake, slip }) {
+  if (!mistake || !FEEDBACK_STAGES.has(stage)) return undefined;
+  if (slip === 'different' && ['near', 'form'].includes(mistake)) return FEEDBACK.form;
+  if (slip === 'batchim' && mistake === 'near') return 'Very close. Check the bottom letter (받침).';
+  return FEEDBACK[mistake];
+}
 const writes = {
   oral: 'Now say it aloud.',
   draw: 'Now draw it in your book.',
@@ -258,6 +277,8 @@ export function project(record, course, context) {
             : { field: 'phrase' },
         );
       view.mistake = c.mistake;
+      const feedback = feedbackFor(c);
+      if (feedback) view.feedback = feedback;
       if (base?.context && c.stage !== 'checkpoint')
         view.context = base.context
           // A word box shows every candidate at once, so it reveals no choice.

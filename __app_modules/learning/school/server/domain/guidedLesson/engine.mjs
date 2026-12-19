@@ -498,7 +498,8 @@ function answer(s, { value, judgment }) {
   if (verdict?.by === 'model') {
     result.correct = Boolean(verdict.correct);
     for (const key of ['mistake', 'slip']) delete result[key];
-    if (verdict.correct && verdict.slip && verdict.slip !== 'none') result.slip = verdict.slip;
+    // The slip is kept on a miss too: it names what to check in the feedback.
+    if (verdict.slip && verdict.slip !== 'none') result.slip = verdict.slip;
     if (!verdict.correct) result.mistake = verdict.mistake ?? 'form';
   }
   if (verdict) Object.assign(result, { by: verdict.by, confidence: verdict.confidence ?? null });
@@ -522,6 +523,8 @@ function answer(s, { value, judgment }) {
   c.attempted = true;
   if (!result.correct) {
     c.mistake = result.mistake;
+    if (result.slip) c.slip = result.slip;
+    else delete c.slip;
     c.assisted = true;
     if (!result.neutral) rec.misses = (rec.misses ?? 0) + 1;
     if (c.stage === 'check' || c.stage === 'meaning') {

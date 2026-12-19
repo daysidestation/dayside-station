@@ -6,6 +6,11 @@ function Prompt({ view, input }) {
   const slot = parts.findIndex((p) => p?.field);
   return (
     <>
+      {view.feedback && (
+        <p role="status" className="gl-feedback">
+          {view.feedback}
+        </p>
+      )}
       {view.gloss && <p>{view.gloss}</p>}
       <div className="gl-prompt" lang="ko">
         {parts.map((p, i) =>
@@ -23,21 +28,9 @@ function Prompt({ view, input }) {
     </>
   );
 }
-const feedback = {
-  unsure: "I couldn't check that one. Type just the words for the blank.",
-  printed: 'Type only what goes in the blank. Leave out the printed words.',
-  near: 'Almost there. Check the spelling.',
-  personal: 'Write your own idea in Korean.',
-  recount: 'Count one line at a time. Include words with a particle attached.',
-  form: 'Read the sentence again. Which form fits here?',
-  empty: 'Fill in the blank first.',
-};
 function Feedback({ view }) {
   return (
     <>
-      {view.mistake && (
-        <p className="gl-note">{feedback[view.mistake] ?? 'Take another look at the prompt.'}</p>
-      )}
       {view.cue && <strong>{view.cue}</strong>}
       {view.explanation && <p>{view.explanation}</p>}
       {view.reveal && (

@@ -67,7 +67,7 @@ it('counts a 받침 slip as right, keeping the slip for the correction', async (
 
 it('calls the wrong grammar for the point a form mistake', async () => {
   const v = await judgeIt(gateway({ '써서 돼요': [1, 'form'] }), '써서 돼요');
-  expect(v).toMatchObject({ correct: false, mistake: 'form', by: 'model' });
+  expect(v).toMatchObject({ correct: false, mistake: 'form', slip: 'form', by: 'model' });
 });
 
 it('passes several guesses to the model, which decides', async () => {
