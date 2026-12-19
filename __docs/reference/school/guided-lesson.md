@@ -68,6 +68,8 @@ Use the learner's agenda ticket on the school screen and select **Continue lesso
 * Once ten or fewer minutes are left, the header shows "N min left today" (`view.timeLeftMin`, rounded up, never below 0).
 * When the limit ends the sitting, the place is kept (`paused`, with `closedBy: cap` on progress) and the screen says "That's today's time. Ask a grown-up if you need more." (`view.timeUp`). "All set for today" means the work itself is done.
 * A changed policy applies at the next open. The open compares a digest of the assignment's policy with `policyDigest` on the saved progress. When they differ it re-plans the same day, which keeps targets, statuses, evidence, today's active time and the current place, and only takes the new limits. Raising the limit after the sitting stopped resumes the paused place; nobody has to close the sitting. Progress saved before the digest existed re-plans once, with the same result.
+* Each plan takes the course's `policy` under the assignment's settings as they stand. The copy saved on progress is only what the reducer reads between plans and never outranks the assignment, so a removed override (say `activeMinutes`) falls back to the default, and a cap lowered mid-day stops the sitting at the new cap. The digest sorts keys, so key order does not count as a change. The teacher report plans with the same assignment policy.
+* If an action comes back stale (409: the sitting or revision moved on), the screen reopens the lesson and carries on at the server's place. Only a reopen that fails shows "We couldn't connect".
 * The action that crosses the limit is not applied: it only stops the sitting.
 * The last step's note (the ★, or "That's OK…") shows on the closing screen too.
 

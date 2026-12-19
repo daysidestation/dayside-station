@@ -524,3 +524,13 @@ it('re-plans a record saved before the policy digest once, keeping the place', a
   expect(twice.sittingId).toBe(once.sittingId);
   expect(await action(twice, 'hint')).toMatchObject({ stage: 'target' });
 });
+it('reads a policy the same in any key order, and drops a removed limit back to the default', async (t) => {
+  let policy = { activeMinutes: 240, newPerDay: 2 };
+  const { post } = setup(t, { assignment: async () => ({ policy }) });
+  const first = await post('open', {});
+  expect(first.timeLeftMin).toBe(240);
+  policy = { newPerDay: 2, activeMinutes: 240 };
+  expect((await post('open', {})).sittingId).toBe(first.sittingId);
+  policy = { newPerDay: 2 };
+  expect((await post('open', {})).timeLeftMin).toBe(20);
+});

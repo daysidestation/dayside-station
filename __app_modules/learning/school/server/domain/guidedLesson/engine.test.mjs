@@ -233,7 +233,10 @@ it('reserves the only climbing slot for a previously missed production skill', (
   expect(s.climbing).toEqual(['s']);
   expect(pass(s).current.skill).toBe('s');
   expect(pass(pass(s)).current).toBeNull();
-  expect(planDay(c, { ...s, current: null, climbing: ['other'] }, { day }).current.skill).toBe('other');
+  // Each plan is given the assignment's settings; the saved copy is not merged in.
+  expect(planDay(c, { ...s, current: null, climbing: ['other'] }, { day, workingSet: 1 }).current.skill).toBe(
+    'other',
+  );
 });
 it('allows one due review recycle outside a full climbing set', () => {
   const s = planDay(
@@ -744,4 +747,23 @@ it('drops a stale star offer at the day boundary; the reports stay', () => {
   const next = planDay(course, s, { day: tomorrow });
   expect(next.current?.stage).not.toBe('offerCheck');
   expect(next.targets.a.status).toBe('reported');
+});
+it("takes the assignment's limits fresh each plan: a removed override falls back to the default", () => {
+  const raised = learn(planDay(course, {}, { day, activeMinutes: 240 }));
+  expect(raised.activeCapMs).toBe(240 * 60000);
+  const replanned = planDay(course, raised, { day });
+  expect(replanned.activeCapMs).toBe(20 * 60000);
+  expect(replanned.policy.activeMinutes).toBeUndefined();
+});
+it('stops at a cap lowered mid-day, keeping the place', () => {
+  let s = none(start());
+  s = reduce(s, { type: 'hint', activeMs: 5 * 60000 });
+  const place = s.current;
+  const lowered = planDay(course, s, { day, activeMinutes: 5 });
+  expect(lowered.current).toBeNull();
+  expect(lowered.paused).toMatchObject({ targetId: place.targetId, hints: 1 });
+  expect(lowered.closedBy).toBe('cap');
+  const raised = planDay(course, lowered, { day, activeMinutes: 20 });
+  expect(raised.current).toMatchObject({ targetId: place.targetId, hints: 1 });
+  expect(raised.activeMs).toBe(5 * 60000);
 });

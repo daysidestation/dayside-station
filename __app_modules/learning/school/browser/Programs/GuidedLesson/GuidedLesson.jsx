@@ -475,7 +475,21 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
         } else unavailable();
       });
     } catch (error) {
-      if (!signal.aborted) setFailure(error.status === 409 ? { type: 'open' } : event);
+      if (signal.aborted) return;
+      // A stale sitting or revision (the server moved on: a changed time
+      // limit, another tab) never strands him on the old page: reopen and
+      // carry on. Only a failed reopen shows the failure screen.
+      if (error.status === 409 && event.type !== 'open') {
+        if (event.type === 'close') return onExit?.();
+        try {
+          const { clip, ...fresh } = await client.open(signal);
+          if (!signal.aborted) setView(fresh);
+          return;
+        } catch {
+          if (signal.aborted) return;
+        }
+      }
+      setFailure(error.status === 409 ? { type: 'open' } : event);
     } finally {
       if (active.current === controller) {
         active.current = null;

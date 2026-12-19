@@ -48,7 +48,10 @@ function copy({ course, ...progress }) {
 
 export function planDay(course, progress = {}, clock) {
   const { day, media = [], ...settings } = clock;
-  const policy = { ...course.policy, ...progress.policy, ...settings };
+  // The policy is the course's defaults under the assignment's settings as they
+  // stand now. The copy saved on progress (which the reducer reads between
+  // plans) never outranks them, so a removed override falls back to the default.
+  const policy = { ...course.policy, ...settings };
   const s = copy({
     targets: {},
     inventory: {},

@@ -16,7 +16,19 @@ function rotate(status) {
   status.revision = (status.revision ?? 0) + 1;
   status.target = randomUUID();
 }
-const digest = (value) => sha256Text(JSON.stringify(value));
+// Canonical JSON: object keys sorted at every depth, so the same policy written
+// in another key order has the same digest.
+const canonical = (value) =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((k) => [k, canonical(value[k])]),
+        )
+      : value;
+const digest = (value) => sha256Text(JSON.stringify(canonical(value)));
 
 export class GuidedLessonService {
   #pending = new Map();
@@ -90,7 +102,15 @@ export class GuidedLessonService {
     } catch {
       return { day, done: false, issues: ['Course unavailable'], flags: safety.flags ?? [] };
     }
-    const planned = planDay(course, p, { day, media: this.media(course) });
+    // The plan takes the assignment's policy as it stands (the saved copy is
+    // never merged in), so the report sees the same limits the learner does.
+    let policy = {};
+    try {
+      policy = (await this.assignment({ learnerId, courseId }))?.policy ?? {};
+    } catch {
+      /* An unreadable assignment reports under the course defaults. */
+    }
+    const planned = planDay(course, p, { ...policy, day, media: this.media(course) });
     return {
       day,
       done: !planned.current,

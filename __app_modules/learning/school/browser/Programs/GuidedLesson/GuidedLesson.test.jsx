@@ -495,3 +495,29 @@ it("says the day's time is up, not all set, when the time limit ends the lesson"
   render(<GuidedLesson sitting={{ ...sitting, stage: 'done' }} dispatch={vi.fn()} />);
   expect(screen.getByText('All set for today')).toBeVisible();
 });
+it('reopens and carries on when the sitting went stale, and shows the failure only if the reopen fails', async () => {
+  const stale = { ok: false, status: 409, json: async () => ({}) };
+  const fetch = vi
+    .spyOn(window, 'fetch')
+    .mockResolvedValueOnce({ ok: true, json: async () => sitting })
+    .mockResolvedValueOnce(stale)
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ...sitting, sittingId: 's2', revision: 1, stage: 'done' }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ ...sitting, sittingId: 's3' }) })
+    .mockResolvedValueOnce(stale)
+    .mockRejectedValueOnce(Error());
+  const { unmount } = render(<GuidedLesson learnerId="a" courseId="b" grant="g" />);
+  await screen.findByLabelText('Your answer');
+  click('Hint');
+  expect(await screen.findByText('All set for today')).toBeVisible();
+  expect(screen.queryByText(/couldn.t connect/)).toBeNull();
+  expect(fetch.mock.calls[2][0]).toBe('/api/v1/school/guided-lesson/a/b/open');
+  unmount();
+  render(<GuidedLesson learnerId="a" courseId="b" grant="g" />);
+  await screen.findByLabelText('Your answer');
+  click('Hint');
+  expect(await screen.findByText(/couldn.t connect/)).toBeVisible();
+  fetch.mockRestore();
+});
