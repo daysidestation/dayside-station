@@ -228,11 +228,53 @@ const instructions = {
   match: 'Match in your book',
   mark: 'Mark your answer',
 };
+// "I already filled in this page": he ticks every printed question on the
+// page before the confirm button (at the bottom of the list) works.
+function PageDone({ view, send, close }) {
+  const items = (view.pageItems ?? []).filter((i) => !i.done);
+  const [ticked, setTicked] = useState([]);
+  const all = items.length > 0 && items.every((i) => ticked.includes(i.id));
+  const where = view.location ? `${view.location.book} p.${view.location.page}` : 'this page';
+  return (
+    <section className="gl-pagedone" aria-label="Check this page">
+      <h3>Check {where} in your book</h3>
+      <p>Look at each question in your book. Tick it only if you already wrote the answer.</p>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={ticked.includes(i.id)}
+                onChange={(e) =>
+                  setTicked((t) => (e.target.checked ? [...t, i.id] : t.filter((x) => x !== i.id)))
+                }
+              />
+              <span>
+                <strong>{i.label}</strong>
+                {i.about && <small>{i.about}</small>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="gl-row">
+        <Button bare onClick={close}>Not yet, go back</Button>
+        <Button className="primary" disabled={!all} onClick={() => send('pageDone')}>
+          Yes, all of {where} is filled in
+        </Button>
+      </div>
+    </section>
+  );
+}
 function Activity(props) {
   const { view, registry, can, send, topic } = props;
   const spec = view.response ?? { use: topic.defaultResponse };
   const Input = resolve(registry, spec);
   const AudioControl = resolve(registry, { use: 'audio@1' });
+  const [checking, setChecking] = useState(false);
+  const pageKey = view.location ? view.location.book + view.location.page : '';
+  useEffect(() => setChecking(false), [pageKey]);
   const transfer = view.stage === 'transfer';
   const title =
     view.stage === 'teach'
@@ -277,8 +319,8 @@ function Activity(props) {
       </article>
       {view.stage !== 'teach' && <TutorControls {...props} />}
       <footer>
-        {can('pageDone') && (
-          <Button bare onClick={() => send('pageDone')}>
+        {can('pageDone') && !checking && (
+          <Button bare onClick={() => setChecking(true)}>
             I already filled in this page
           </Button>
         )}
@@ -291,6 +333,9 @@ function Activity(props) {
         )}
         {can('help') && <Button bare onClick={() => send('help')}>Save for help</Button>}
       </footer>
+      {checking && can('pageDone') && (
+        <PageDone view={view} send={send} close={() => setChecking(false)} />
+      )}
     </>
   );
 }

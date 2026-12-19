@@ -211,12 +211,28 @@ it('teaches on its own card with a play button per example, then continues', asy
   expect(await screen.findByLabelText('Your answer')).toBeVisible();
 });
 it('names the printed place and offers skip and whole-page done when allowed', async () => {
-  const view = { ...sitting, allowed: ['answer', 'skip', 'pageDone', 'defer'] };
+  const pageItems = [
+    { id: 'a', label: 'Exercise 4 · Question (1)', about: 'Pick the reply.', done: true },
+    { id: 'b', label: 'Exercise 4 · Question (2)', about: 'Pick the reply.', done: false },
+    { id: 'c', label: 'Exercise 4 · Question (3)', done: false },
+  ];
+  const view = { ...sitting, pageItems, allowed: ['answer', 'skip', 'pageDone', 'defer'] };
   const dispatch = vi.fn(async () => ({ ...sitting, revision: 3, stage: 'done' }));
   render(<GuidedLesson sitting={view} dispatch={dispatch} />);
   expect(screen.getAllByText('Workbook p.22 · Exercise 4 · Question (2)')[0]).toBeVisible();
   expect(screen.getByText('Question 2 of 3 in this exercise')).toBeVisible();
   await act(async () => click('I already filled in this page'));
+  expect(dispatch).not.toHaveBeenCalled();
+  const confirm = screen.getByRole('button', { name: 'Yes, all of Workbook p.22 is filled in' });
+  expect(confirm).toBeDisabled();
+  // Only unfinished questions are listed, and every one must be ticked.
+  const boxes = screen.getAllByRole('checkbox');
+  expect(boxes).toHaveLength(2);
+  fireEvent.click(boxes[0]);
+  expect(confirm).toBeDisabled();
+  fireEvent.click(boxes[1]);
+  expect(confirm).toBeEnabled();
+  await act(async () => fireEvent.click(confirm));
   expect(dispatch.mock.calls[0][0].type).toBe('pageDone');
 });
 it('hides skip before an attempt', () => {

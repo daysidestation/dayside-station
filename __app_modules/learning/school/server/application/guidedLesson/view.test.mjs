@@ -136,3 +136,13 @@ it('shows a word box with every candidate even though one is the answer', () => 
   state = reduce(state, { type: 'inventory', value: [] });
   expect(view(course, state).view.context.map((l) => l.en)).toEqual(['Word box: three choices']);
 });
+
+it('lists every printed question on the page for the "already filled in" checklist, without answers', () => {
+  const other = { ...target, id: 'wb17-1-3', location: { ...target.location, part: 3 }, ask: 'Write it in the orange note.' };
+  const course = { lessons, steps: [step], journey: [target, other] };
+  const state = planDay(course, {}, { day });
+  const { view: v } = view(course, state);
+  expect(v.pageItems.map((i) => i.label)).toEqual(['Exercise 1 · Question (2)', 'Exercise 1 · Question (3)']);
+  expect(v.pageItems[1]).toMatchObject({ id: 'wb17-1-3', about: 'Write it in the orange note.', done: false });
+  expect(JSON.stringify(v.pageItems)).not.toContain('풀렸어요');
+});

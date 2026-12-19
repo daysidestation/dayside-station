@@ -99,6 +99,20 @@ export function project(record, course, context) {
       here.current = true;
       view.page = { done: here.done, total: here.total };
     }
+    // The checklist behind "I already filled in this page": every question on
+    // the printed page, labelled as printed, so he confirms each one.
+    view.pageItems = course.journey
+      .filter(
+        (t) => t.lessonId === base.lessonId && t.location.book === book && t.location.page === page,
+      )
+      .map((t) => ({
+        id: t.id,
+        label:
+          `Exercise ${t.location.exercise}` +
+          (t.location.part != null ? ` · Question (${t.location.part})` : ''),
+        about: safe(t.ask) ?? safe(t.gloss),
+        done: done(t),
+      }));
   }
   view.topic = lesson.adapter.use;
   view.allowed = allowedActions(state);

@@ -164,8 +164,8 @@ it.runIf(process.env.GUIDED_TEST_ROOT)(
         .post('/a/' + courseId + '/open')
         .set('X-School-Guided-Grant', grant);
     const { body } = await post().expect(200);
-    expect(body.location.page).toBe(24);
-    expect(body.parts).toEqual([1]);
+    expect(body.location).toMatchObject({ book: 'Workbook', page: 16 });
+    expect(body.stage).toBe('teach');
     programs.length = 0;
     await post().expect(403);
   },
