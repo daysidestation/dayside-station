@@ -23,7 +23,7 @@ const asks = {
 export const FEEDBACK = Object.freeze({
   printed: 'Type only the missing words. The rest is already printed in your book.',
   near: 'Very close. Check the spelling of the word.',
-  form: 'Not this one. Look at the words right before and after the blank, then try again, or tap Hint.',
+  form: 'Not this one. Look at the words right before and after the blank, then try again, or tap Why?',
   unsure: "I couldn't check that one. Type just the words for the blank.",
   empty: 'Type your answer first.',
   personal: 'Write it in Korean, even a few words.',
@@ -49,7 +49,7 @@ export function feedbackFor({ stage, mistake, slip }, { open = false } = {}) {
   if (open && mistake === 'form') return FEEDBACK.shape;
   if (slip === 'different' && ['near', 'form'].includes(mistake)) return FEEDBACK.form;
   if (slip === 'batchim' && mistake === 'near') return 'Very close. Check the bottom letter (받침).';
-  return FEEDBACK[mistake] ?? 'Take another look at the sentence, then try again, or tap Hint.';
+  return FEEDBACK[mistake] ?? 'Take another look at the sentence, then try again, or tap Why?';
 }
 const writes = {
   oral: 'Now say it aloud.',

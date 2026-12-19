@@ -235,7 +235,7 @@ it('says why an answer missed, in words a child reads', () => {
   expect(said('printed')).toBe('Type only the missing words. The rest is already printed in your book.');
   expect(said('near')).toBe('Very close. Check the spelling of the word.');
   expect(said('form')).toBe(
-    'Not this one. Look at the words right before and after the blank, then try again, or tap Hint.',
+    'Not this one. Look at the words right before and after the blank, then try again, or tap Why?',
   );
   expect(said('unsure')).toBe("I couldn't check that one. Type just the words for the blank.");
   expect(said('empty')).toBe('Type your answer first.');
@@ -284,7 +284,7 @@ it('keeps no stale slip in the evidence of a later right answer', () => {
 
 it('falls back to a general message for a mistake it has no words for', () => {
   expect(feedbackFor({ stage: 'target', mistake: 'mystery' })).toBe(
-    'Take another look at the sentence, then try again, or tap Hint.',
+    'Take another look at the sentence, then try again, or tap Why?',
   );
 });
 
