@@ -69,9 +69,12 @@ export async function askTutor(context, { value, audio }, { situation, facts, fo
 }
 
 // Reject affix notation and alternatives, allowing hyphenated words,
-// parenthetical asides and trailing pauses in reviewed sentences.
-const notation = /[~\/_]|(?:^|\s)(?:-|…|\.\.\.)\S|\S-(?:\s|$)|\([가-힣ㄱ-ㅎ]+\)[가-힣]/u;
-export const speakable = (text) => typeof text === 'string' && !!text.trim() && !notation.test(text.trim());
+// parenthetical asides and trailing pauses in reviewed sentences. A topic adds
+// its own script's notation (`topic.notation`, for Korean: (으)세요).
+const NOTATION = /[~\/_]|(?:^|\s)(?:-|…|\.\.\.)\S|\S-(?:\s|$)/u;
+const notation = (text, topic) => NOTATION.test(text) || Boolean(topic?.notation?.test(text));
+export const speakable = (text, topic) =>
+  typeof text === 'string' && !!text.trim() && !notation(text.trim(), topic);
 
 // Rebuild segments from the currently disclosed view. Never accept client text.
 export async function playSegment(context, segments, index) {
@@ -79,7 +82,9 @@ export async function playSegment(context, segments, index) {
   if (!(await authorizeAction(context, { type: 'play' })).allowed || !valid()) return null;
   if (!Number.isInteger(index) || index < 0 || index >= segments.length) return null;
   const { lang, text } = segments[index] ?? {};
-  if (!['en', 'ko'].includes(lang) || typeof text !== 'string' || notation.test(text.trim())) return null;
+  // English, or the topic's own voice.
+  const voices = ['en', context.topic?.lang].filter(Boolean);
+  if (!voices.includes(lang) || typeof text !== 'string' || notation(text.trim(), context.topic)) return null;
   try {
     const clip = await context.getSpokenClip.execute({ lang, text });
     return valid() ? clip : null;

@@ -33,10 +33,10 @@ it('normalizes Korean, identifies printed text and preserves spacing evidence', 
 });
 it('requires one count or a personal sentence', () => {
   expect(grade({ answer: '3', transfer: { with: { action: 'count' } } }, '3.').correct).toBe(false);
-  // A count is a number: words or symbols are not a try yet, a wrong number is a recount.
+  // A count is a number: words or symbols are not a try yet (`number`), a wrong number is a recount.
   const counting = { answer: '3', transfer: { with: { action: 'count' } } };
-  expect(grade(counting, 'three').mistake).toBe('effort');
-  expect(grade(counting, '3.').mistake).toBe('effort');
+  expect(grade(counting, 'three').mistake).toBe('number');
+  expect(grade(counting, '3.').mistake).toBe('number');
   expect(grade(counting, '4').mistake).toBe('recount');
   expect(grade(counting, ' 3 ').correct).toBe(true);
   expect(grade({ transfer: { with: { action: 'personal' } } }, '!!!').correct).toBe(false);

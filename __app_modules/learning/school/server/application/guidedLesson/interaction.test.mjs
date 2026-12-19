@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { authorizeAction, recordCommitted, restrictions } from './interaction.mjs';
 import { validateJudgeProfile } from '../../domain/guidedLesson/judgeProfile.mjs';
-import { readSeedJudgeProfile } from '../../../cli/guidedLesson.mjs';
+import { readSeedJudgeProfile, seedConfig } from '../../../cli/guidedLesson.mjs';
+import { topicIn } from '../../domain/guidedLesson/topics.mjs';
+import { withJudgeConfig } from '../../domain/guidedLesson/judgeProfile.mjs';
 
 // The shipped tutor profiles (config), as the service puts them on the context.
 const judges = Object.fromEntries(
@@ -70,4 +72,39 @@ it('takes the misuse thresholds from the course profile, not code', async () => 
   // The instructions come from the profile.
   expect(decision.evaluate.mock.calls[0][1].misuse.instructions).toBe(raw.questions[0].instructions);
   expect(decision.evaluate.mock.calls[0][0]).toEqual({ action: 'ask', line: 'what is this?' });
+});
+
+it('reads the misuse probability at the edges as the profile says, and an impossible one as unsure', async () => {
+  const gate = async (probability) => {
+    const c = {
+      judges,
+      safety: {},
+      now: () => 0,
+      freeMs: 100,
+      decision: { evaluate: async () => ({ answers: { misuse: { probability } } }) },
+    };
+    const result = await authorizeAction(c, { type: 'ask', value: 'what is this?' });
+    return restrictions(c).free ? 'restricted' : result.allowed ? 'allowed' : 'structured';
+  };
+  expect(await gate(0.98)).toBe('restricted');
+  expect(await gate(0.9799)).toBe('structured');
+  expect(await gate(0.2)).toBe('allowed');
+  expect(await gate(0.2001)).toBe('structured');
+  // Outside 0..1 is no answer: structured help, as the old 0.5 guard did.
+  for (const p of [1.5, -0.2]) expect(await gate(p)).toBe('structured');
+});
+
+it("takes the language's swear words and keyboard mashes from the topic's words", async () => {
+  const topic = topicIn(
+    withJudgeConfig({ lessons: [{ adapter: { use: 'korean@1' } }], steps: [], journey: [] }, seedConfig),
+    'korean@1',
+  );
+  for (const value of ['씨발', 'ㅁㄴㅇㄹㅁㄴㅇㄹ']) {
+    const c = { topic, safety: {}, now: () => 0, freeMs: 100 };
+    expect((await authorizeAction(c, { type: 'answer', value })).allowed).toBe(false);
+    expect(restrictions(c).free).toBe(true);
+    // Without the topic's lists the generic filter does not know them.
+    const bare = { safety: {}, now: () => 0 };
+    expect((await authorizeAction(bare, { type: 'answer', value })).allowed).toBe(true);
+  }
 });

@@ -91,7 +91,7 @@ A `when` maps names to checks. All of them must hold. `any: [...]` and `all: [..
 
 `below` is strictly less than, `atLeast` greater than or equal, `above` strictly greater than.
 
-Any name also takes `missing: true` or `missing: false`. A check on an answer that is missing does not hold.
+Any name also takes `missing: true` or `missing: false`. A check on an answer that is missing does not hold. A probability or confidence outside 0 to 1 counts as missing, so the rule that catches a missing answer applies.
 
 A `then` gives the `outcome` and, optionally, a `mistake`, a `slip` and a `reason`:
 

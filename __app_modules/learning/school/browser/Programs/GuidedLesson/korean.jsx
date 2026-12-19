@@ -1,4 +1,7 @@
+import { wordsOf } from './ui.js';
+
 function Prompt({ view, input }) {
+  const say = wordsOf(view);
   const parts =
     view.prompt?.flatMap((p) =>
       typeof p === 'string' ? p.split(/(_{2,})/).map((s) => (/^_+$/.test(s) ? { field: true } : s)) : p,
@@ -24,18 +27,20 @@ function Prompt({ view, input }) {
         )}
         {(slot === -1 || view.response?.with?.options) && input}
       </div>
-      {view.lines > 0 && <p>Check all {view.lines} lines, then enter the total.</p>}
+      {view.lines > 0 && <p>{say('screen', 'countLines', { lines: view.lines })}</p>}
     </>
   );
 }
 function Feedback({ view }) {
+  const say = wordsOf(view);
   return (
     <>
       {view.cue && <strong>{view.cue}</strong>}
       {view.explanation && <p>{view.explanation}</p>}
       {view.reveal && (
         <p className="gl-reveal">
-          The answer is <b lang="ko">{view.reveal}</b>. Type it, then write it in your book.
+          {say('screen', 'revealLead')} <b lang="ko">{view.reveal}</b>
+          {say('screen', 'revealTail')}
         </p>
       )}
       {view.example && (
@@ -60,10 +65,8 @@ function Correction({ view }) {
 export const korean = {
   Prompt,
   Correction,
-  title: (view) => (view.paper === 'count' && view.stage === 'target' ? 'Count the word' : undefined),
   Feedback,
   defaultResponse: 'typed@1',
   lang: 'ko',
-  voices: { en: 'English', ko: 'Korean' },
   composing: (e) => e.nativeEvent.isComposing || e.keyCode === 229,
 };

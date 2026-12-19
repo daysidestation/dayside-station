@@ -37,8 +37,13 @@ export async function authorizeAction(context, { type, value }) {
     if (typeof value !== 'string' || !value.trim() || value.length > 500)
       return { allowed: false, structured: true };
     const line = value.normalize('NFC').toLowerCase().trim();
-    if (/(?:asdf|qwer|zxcv|hjkl){2}|qwerty|asdfgh|([a-z])\1{7,}|(?:ㅁㄴㅇㄹ){2}/u.test(line)
-      || /\b(?:fuck|shit|asshole)\b|씨발|개새끼/u.test(line))
+    // English keyboard mashes and swearing, plus the topic's own lists
+    // (guided-topics/<name>.yml `misuse`: its keyboard's mashes, its words).
+    const own = context.topic?.misuse ?? {};
+    if (/(?:asdf|qwer|zxcv|hjkl){2}|qwerty|asdfgh|([a-z])\1{7,}/u.test(line)
+      || /\b(?:fuck|shit|asshole)\b/u.test(line)
+      || (own.mashes ?? []).some((mash) => line.includes((mash + mash).normalize('NFC').toLowerCase()))
+      || (own.words ?? []).some((word) => line.includes(word.normalize('NFC').toLowerCase())))
       return restrict(context, type, 'misuse');
 
     // The course's misuse profile: `miss` is confident misuse, `unsure` sends

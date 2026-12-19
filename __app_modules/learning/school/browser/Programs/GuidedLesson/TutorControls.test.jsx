@@ -1,8 +1,15 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
 import GuidedLesson from './GuidedLesson.jsx';
+import { DEFAULT_COPY, SCREEN_SECTIONS } from '../../../server/application/guidedLesson/copy.mjs';
+
+// Every view carries the screen's words from the server's copy map.
+const ui = Object.fromEntries(SCREEN_SECTIONS.map((section) => [section, DEFAULT_COPY[section]]));
+const voices = { en: 'English', ko: 'Korean' };
 
 const sitting = {
+  ui,
+  voices,
   stage: 'target',
   topic: 'korean@1',
   prompt: [{ field: 'a' }],

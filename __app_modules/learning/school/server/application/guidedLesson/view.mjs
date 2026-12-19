@@ -6,7 +6,7 @@ import {
   reservedAnswers,
 } from '../../domain/guidedLesson/engine.mjs';
 import { restrictions } from './interaction.mjs';
-import { copyFor, DEFAULT_COPY, fill } from './copy.mjs';
+import { copyFor, DEFAULT_COPY, fill, SCREEN_SECTIONS } from './copy.mjs';
 import { topicFor } from '../../domain/guidedLesson/topics.mjs';
 import { speakable } from './tutor.mjs';
 
@@ -75,6 +75,10 @@ export function project(record, course, context) {
   const inLanguage = (line) => fill(line, { language: topic.language });
   const limits = restrictions(context);
   const view = {
+    // The screen's own words, from the course's copy (copy.mjs SCREEN_SECTIONS).
+    ui: Object.fromEntries(SCREEN_SECTIONS.map((section) => [section, copy[section]])),
+    // The name of each voice, for the clip buttons.
+    voices: { en: copy.screen.english, ...(topic.lang && { [topic.lang]: topic.language }) },
     sittingId,
     revision,
     target,
@@ -188,7 +192,7 @@ export function project(record, course, context) {
       .replace(/\s+/g, ' ');
     const runs = topic.runs?.(text) ?? [{ lang: 'en', text }];
     for (const { lang, text: run } of runs.map((r) => ({ ...r, text: r.text.trim() })))
-      if (/[\p{L}\p{N}]/u.test(run) && speakable(run)) say(lang, run, about, options);
+      if (/[\p{L}\p{N}]/u.test(run) && speakable(run, topic)) say(lang, run, about, options);
   };
   if (teach) {
     // The skill is taught on its own screen, then the learner is sent to the
@@ -225,12 +229,12 @@ export function project(record, course, context) {
       const told = Boolean(explain);
       if (told) sayMixed(explain, names.explanation, { narrate: true });
       examples.forEach((x, i) => {
-        if (speakable(x.gloss))
+        if (speakable(x.gloss, topic))
           say('en', x.gloss, names.english, {
             example: i,
             narrate: !told && !i,
           });
-        if (speakable(x.ko)) say(topic.lang, x.ko, inLanguage(names.inLanguage), { example: i, narrate: !i });
+        if (speakable(x.ko, topic)) say(topic.lang, x.ko, inLanguage(names.inLanguage), { example: i, narrate: !i });
       });
       if (next)
         say('en', fill(copy.spoken.next, { place: place(next.location, false) }), names.next, {
@@ -383,7 +387,7 @@ export function project(record, course, context) {
       });
       if (confirmed) say(topic.lang, c.text, names.answer, { narrate: true });
       else {
-        if (view.gloss && speakable(view.gloss))
+        if (view.gloss && speakable(view.gloss, topic))
           say('en', view.gloss, names.english, { narrate: true });
         const parts = view.prompt ?? [];
         const text = parts
@@ -399,9 +403,9 @@ export function project(record, course, context) {
         // A question already read as a passage line is not read twice.
         const bare = (t) => t.replace(/[_…\s.·→]/g, '');
         const read = (view.context ?? []).some((l) => bare(l.ko).includes(bare(text)));
-        if (!read && parts.some((p) => typeof p === 'string') && safe(text) && speakable(text))
+        if (!read && parts.some((p) => typeof p === 'string') && safe(text) && speakable(text, topic))
           sayMixed(text, names.question, { narrate: true });
-        if (!segments.some((x) => x.text) && view.explanation && speakable(view.explanation))
+        if (!segments.some((x) => x.text) && view.explanation && speakable(view.explanation, topic))
           say('en', view.explanation, names.explanation);
       }
     }

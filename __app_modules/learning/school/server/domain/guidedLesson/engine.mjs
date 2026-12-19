@@ -329,7 +329,8 @@ export const DEFAULT_GRADING = Object.freeze({
 export const gradingPolicy = (s) => ({ ...DEFAULT_GRADING, ...s.policy?.grading });
 const WORKSHEET_STAGES = new Set(LADDER_STAGES);
 /** Not a real attempt: no credit, and he is asked to give it a try. */
-const NOT_AN_ATTEMPT = new Set(['effort', 'empty', 'personal']);
+// `number`: a count blank answered with something that is not a number.
+const NOT_AN_ATTEMPT = new Set(['effort', 'empty', 'personal', 'number']);
 function enterStage(c, stage) {
   c.stage = stage;
   c.stageHints = 0;

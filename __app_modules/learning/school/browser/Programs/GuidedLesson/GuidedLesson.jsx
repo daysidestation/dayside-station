@@ -12,12 +12,13 @@ import {
 import { registry as standard, resolve } from './registry.js';
 import { guidedLessonClient } from './client.js';
 import TutorControls from './TutorControls.jsx';
+import { wordsOf } from './ui.js';
 import { useOwnExit } from '../../useOwnExit.js';
 import './GuidedLesson.scss';
 
 // The page as printed: one row per exercise, one button per question number.
 // Tapping an exercise name ticks or clears its whole row.
-function PageGrid({ items, ticked, setTicked }) {
+function PageGrid({ items, ticked, setTicked, say }) {
   const rows = [...new Set(items.map((i) => i.exercise))];
   const flip = (keys, on) =>
     setTicked((t) => (on ? [...new Set([...t, ...keys])] : t.filter((k) => !keys.includes(k))));
@@ -30,7 +31,7 @@ function PageGrid({ items, ticked, setTicked }) {
         return (
           <div key={ex ?? 'all'} className="gl-grid-row">
             <Button bare className="gl-grid-ex" aria-pressed={full} onClick={() => flip(keys, !full)}>
-              {ex != null ? `Exercise ${ex}` : 'Questions'}
+              {ex != null ? say('screen', 'gridExercise', { exercise: ex }) : say('screen', 'questions')}
             </Button>
             <div className="gl-grid-qs">
               {row.map((i) => {
@@ -39,7 +40,11 @@ function PageGrid({ items, ticked, setTicked }) {
                   <Button bare
                     key={i.key}
                     aria-pressed={on}
-                    aria-label={`Exercise ${i.exercise} question (${i.part}) ${on ? 'done' : 'not done'}`}
+                    aria-label={say('screen', 'gridQuestion', {
+                      exercise: i.exercise,
+                      part: i.part,
+                      state: say('screen', on ? 'gridDone' : 'gridNotDone'),
+                    })}
                     onClick={() => flip([i.key], !on)}
                   >
                     ({i.part ?? '•'}) {on && <IconCheck />}
@@ -54,21 +59,21 @@ function PageGrid({ items, ticked, setTicked }) {
   );
 }
 
-function Inventory({ view, can, send }) {
+function Inventory({ view, can, send, say }) {
   const [parts, set] = useState([]);
   const items = (view.items ?? view.parts.map((part) => ({ part }))).map((i, n) => ({ ...i, key: n + 1 }));
   const left = items.length - parts.length;
   return (
     <>
-      <p>{view.question ?? 'Which questions have you already written in your book?'}</p>
-      <p className="gl-hint">Tap the ones you already wrote. We’ll do the rest together.</p>
-      <PageGrid items={items} ticked={parts} setTicked={set} />
+      <p>{view.question}</p>
+      <p className="gl-hint">{say('screen', 'inventoryHint')}</p>
+      <PageGrid items={items} ticked={parts} setTicked={set} say={say} />
       <Button bare className="primary" disabled={!can('inventory')} onClick={() => send('inventory', parts)}>
         {parts.length === 0
-          ? 'I haven’t done any yet'
+          ? say('screen', 'inventoryNone')
           : left === 0
-            ? 'I did all of these'
-            : `Continue with the ${left} I still need to do`}
+            ? say('screen', 'inventoryAll')
+            : say('screen', 'inventoryLeft', { left })}
         <IconArrowRight />
       </Button>
     </>
@@ -76,16 +81,16 @@ function Inventory({ view, can, send }) {
 }
 // After a report: what he says he wrote is trusted. Proving one is optional
 // and earns a star; No thanks goes on to what he has not done.
-function OfferCheck({ view, can, send }) {
+function OfferCheck({ view, can, send, say }) {
   return (
     <>
-      <p>{view.offer?.question ?? 'Want to prove one for a ★? (optional)'}</p>
+      <p>{view.offer?.question}</p>
       <div className="gl-row">
         <Button bare className="primary" disabled={!can('prove')} onClick={() => send('prove')}>
-          Prove it
+          {say('screen', 'prove')}
         </Button>
         <Button bare disabled={!can('decline')} onClick={() => send('decline')}>
-          No thanks
+          {say('screen', 'noThanks')}
           <IconArrowRight />
         </Button>
       </div>
@@ -93,38 +98,30 @@ function OfferCheck({ view, can, send }) {
   );
 }
 // Where in the workbook, as printed, e.g. "Workbook p.17 · Exercise 1 · Question (2)".
-export const where = ({ book, page, exercise, part }, withPart = true) =>
-  `${book} p.${page} · Exercise ${exercise}` + (withPart && part != null ? ` · Question (${part})` : '');
-const doing = {
-  write: 'write the missing words in the blank.',
-  personal: 'write your own answer in the blank.',
-  oral: 'say it aloud.',
-  draw: 'draw it in your book.',
-  mark: 'mark your answer in your book.',
-  match: 'match them in your book.',
-  count: 'count the words.',
-};
-function Where({ view }) {
+export const where = (say, { book, page, exercise, part }, withPart = true) =>
+  say('screen', 'where', { book, page, exercise }) +
+  (withPart && part != null ? say('screen', 'wherePart', { part }) : '');
+function Where({ view, say }) {
   const { location, stage, paper } = view;
   if (!location || ['teach', 'inventory', 'offerCheck'].includes(stage)) return null;
   const task =
     stage === 'transfer'
-      ? 'now copy this into your book.'
+      ? say('doing', 'transfer')
       : stage === 'target'
-        ? (doing[paper] ?? doing.write)
-        : 'answer here first, then copy it into your book.';
+        ? say('doing', view.ui?.doing?.[paper] ? paper : 'write')
+        : say('doing', 'other');
   return (
     <p className="gl-where">
-      <strong>{where(location)}</strong>: {task}
+      <strong>{where(say, location)}</strong>: {task}
     </p>
   );
 }
 // The page's printed exercises: he can go straight to one he hasn't done.
-function Exercises({ view, can, send }) {
+function Exercises({ view, can, send, say }) {
   const list = view.exercises ?? [];
   if (list.length < 2 || !view.location) return null;
   return (
-    <nav className="gl-exercises gl-row" aria-label="Exercises on this page">
+    <nav className="gl-exercises gl-row" aria-label={say('screen', 'exercisesNav')}>
       {list.map((e) => {
         const complete = e.done >= e.total;
         return (
@@ -135,7 +132,8 @@ function Exercises({ view, can, send }) {
             disabled={e.current || complete || !can('goto')}
             onClick={() => send('goto', { book: view.location.book, page: view.location.page, exercise: e.exercise })}
           >
-            Exercise {e.exercise} {complete ? <IconCheck /> : <small>{e.done}/{e.total}</small>}
+            {say('screen', 'exerciseButton', { exercise: e.exercise })}{' '}
+            {complete ? <IconCheck /> : <small>{e.done}/{e.total}</small>}
           </Button>
         );
       })}
@@ -143,7 +141,7 @@ function Exercises({ view, can, send }) {
   );
 }
 // A printed passage, one line at a time: Korean large, its English under it.
-function Reader({ view, can, listen }) {
+function Reader({ view, can, listen, say }) {
   const lines = view.context ?? [];
   if (!lines.length) return null;
   const clips = (i) => (view.audio ?? []).filter((a) => a.line === i);
@@ -166,7 +164,12 @@ function Reader({ view, can, listen }) {
               )}
             </div>
             {clips(i).length > 0 && (
-              <Button bare aria-label={'Hear line ' + (i + 1)} disabled={!can('play')} onClick={() => listen(clips(i))}>
+              <Button
+                bare
+                aria-label={say('screen', 'hearLine', { line: i + 1 })}
+                disabled={!can('play')}
+                onClick={() => listen(clips(i))}
+              >
                 <IconVolume />
               </Button>
             )}
@@ -177,7 +180,7 @@ function Reader({ view, can, listen }) {
   );
 }
 // The page rail: every page of the books, grouped by lesson, in course order.
-function Rail({ view, can, send }) {
+function Rail({ view, can, send, say }) {
   const pages = view.pages ?? [];
   const lessons = [...new Set(pages.map((p) => p.lessonId))];
   const unfinished = (p) => p.done < p.total;
@@ -186,12 +189,12 @@ function Rail({ view, can, send }) {
   const prev = at > 0 ? pages.slice(0, at).findLast(unfinished) : undefined;
   const next = pages.slice(at + 1).find(unfinished);
   return (
-    <nav className="gl-rail" aria-label="Pages">
+    <nav className="gl-rail" aria-label={say('screen', 'pagesNav')}>
       <div className="gl-row">
-        <Button bare aria-label="Previous page" disabled={!prev || !can('goto')} onClick={() => go(prev)}>
+        <Button bare aria-label={say('screen', 'previousPage')} disabled={!prev || !can('goto')} onClick={() => go(prev)}>
           <IconArrowLeft />
         </Button>
-        <Button bare aria-label="Next page" disabled={!next || !can('goto')} onClick={() => go(next)}>
+        <Button bare aria-label={say('screen', 'nextPage')} disabled={!next || !can('goto')} onClick={() => go(next)}>
           <IconArrowRight />
         </Button>
       </div>
@@ -213,7 +216,7 @@ function Rail({ view, can, send }) {
                           <Button
                             bare
                             aria-current={p.current ? 'page' : undefined}
-                            aria-label={`${book} page ${p.page}, ${p.done} of ${p.total} done`}
+                            aria-label={say('screen', 'railPage', { book, page: p.page, done: p.done, total: p.total })}
                             className={complete ? 'gl-complete' : undefined}
                             disabled={complete || p.current || !can('goto')}
                             onClick={() => go(p)}
@@ -233,7 +236,7 @@ function Rail({ view, can, send }) {
     </nav>
   );
 }
-function Teach({ view, can, send, listen }) {
+function Teach({ view, can, send, listen, say }) {
   const t = view.teach;
   const clips = (i) => (view.audio ?? []).filter((a) => a.example === i);
   return (
@@ -252,12 +255,15 @@ function Teach({ view, can, send, listen }) {
                 <Button
                   bare
                   key={c.handle}
-                  aria-label={c.lang === 'ko' ? 'Hear in Korean: ' + x.ko : 'Hear in English: ' + x.gloss}
+                  aria-label={say('screen', 'hearIn', {
+                    voice: view.voices?.[c.lang] ?? c.lang,
+                    text: c.lang === 'en' ? x.gloss : x.ko,
+                  })}
                   disabled={!can('play')}
                   onClick={() => listen([c])}
                 >
                   <IconVolume />
-                  {c.lang === 'ko' ? 'Korean' : 'English'}
+                  {view.voices?.[c.lang] ?? c.lang}
                 </Button>
               ))}
             </li>
@@ -266,56 +272,47 @@ function Teach({ view, can, send, listen }) {
       )}
       {t.next && (
         <p className="gl-where">
-          <strong>Next:</strong> open your {t.next.book} to page {t.next.page}, exercise {t.next.exercise}.
+          <strong>{say('screen', 'nextLabel')}</strong>{' '}
+          {say('screen', 'nextPlace', { book: t.next.book, page: t.next.page, exercise: t.next.exercise })}
         </p>
       )}
       <Button bare className="primary" disabled={!can('continue')} onClick={() => send('continue')}>
-        Got it — let’s practise
+        {say('screen', 'teachGo')}
         <IconArrowRight />
       </Button>
     </>
   );
 }
-const titles = {
-  inventory: 'What’s already done?',
-  target: 'Fill in the blank',
-  checkpoint: 'Check the rule',
-  guided: 'Try a similar one',
-  meaning: 'Is this what you meant?',
-  check: 'Let’s check one',
-  offerCheck: 'Marked as done',
-  practice: 'Quick practice',
-};
-const instructions = {
-  oral: 'Say it aloud',
-  draw: 'Draw in your book',
-  match: 'Match in your book',
-  mark: 'Mark your answer',
-};
 // "I already filled in this page": he ticks every printed question on the
 // page before the confirm button (at the bottom of the list) works.
-function PageDone({ view, send, close }) {
+function PageDone({ view, send, close, say }) {
   const items = (view.pageItems ?? []).filter((i) => !i.done).map((i) => ({ ...i, key: i.id }));
   const [ticked, setTicked] = useState([]);
   const all = items.length > 0 && items.every((i) => ticked.includes(i.id));
-  const where = view.location ? `${view.location.book} p.${view.location.page}` : 'this page';
+  const where = view.location
+    ? say('screen', 'pageWhere', { book: view.location.book, page: view.location.page })
+    : say('screen', 'thisPage');
   return (
-    <section className="gl-pagedone" aria-label="Check this page">
-      <h3>Which questions on {where} did you already write?</h3>
-      <PageGrid items={items} ticked={ticked} setTicked={setTicked} />
+    <section className="gl-pagedone" aria-label={say('screen', 'pageDoneLabel')}>
+      <h3>{say('screen', 'pageDoneQuestion', { where })}</h3>
+      <PageGrid items={items} ticked={ticked} setTicked={setTicked} say={say} />
       <div className="gl-row">
-        <Button bare onClick={close}>Not yet, go back</Button>
+        <Button bare onClick={close}>{say('screen', 'notYet')}</Button>
         <Button className="primary" disabled={!ticked.length}
           onClick={() => send('pageDone', all ? undefined : { ids: ticked })}
         >
-          {all ? `All of ${where} is done` : ticked.length ? `Mark ${ticked.length} as done` : 'Tap the ones you did'}
+          {all
+            ? say('screen', 'pageAll', { where })
+            : ticked.length
+              ? say('screen', 'pageMark', { count: ticked.length })
+              : say('screen', 'pageTap')}
         </Button>
       </div>
     </section>
   );
 }
 function Activity(props) {
-  const { view, registry, can, send, topic } = props;
+  const { view, registry, can, send, topic, say } = props;
   const spec = view.response ?? { use: topic.defaultResponse };
   const Input = resolve(registry, spec);
   const AudioControl = resolve(registry, { use: 'audio@1' });
@@ -323,15 +320,18 @@ function Activity(props) {
   const pageKey = view.location ? view.location.book + view.location.page : '';
   useEffect(() => setChecking(false), [pageKey]);
   const transfer = view.stage === 'transfer';
+  // A topic may name its own heading (a non-language topic's own task).
   const title =
     view.stage === 'teach'
-      ? 'Learn: ' + view.teach.title
+      ? say('titles', 'teach', { title: view.teach.title })
       : (topic.title?.(view) ??
-        (transfer
-          ? (instructions[view.paper] ?? 'Write this in your book')
-          : view.proof
-            ? 'Prove it for a ★'
-            : titles[view.stage]));
+        (view.paper === 'count' && view.stage === 'target'
+          ? say('titles', 'count')
+          : transfer
+            ? say('papers', view.ui?.papers?.[view.paper] ? view.paper : 'other')
+            : view.proof
+              ? say('titles', 'proof')
+              : say('titles', view.stage)));
   return (
     <>
       <article>
@@ -339,11 +339,11 @@ function Activity(props) {
         {props.blocked && (
           <Button bare className="primary gl-listen" onClick={props.narrate}>
             <IconPlayerPlay />
-            Listen
+            {say('screen', 'listen')}
           </Button>
         )}
-        <Where view={view} />
-        {view.stage !== 'inventory' && !checking && <Exercises view={view} can={can} send={send} />}
+        <Where view={view} say={say} />
+        {view.stage !== 'inventory' && !checking && <Exercises view={view} can={can} send={send} say={say} />}
         {view.stage === 'teach' ? (
           <Teach {...props} />
         ) : view.stage === 'inventory' ? (
@@ -351,7 +351,7 @@ function Activity(props) {
         ) : view.stage === 'offerCheck' ? (
           <OfferCheck {...props} />
         ) : !Input ? (
-          <p>We couldn’t load this activity.</p>
+          <p>{say('screen', 'loadFailed')}</p>
         ) : transfer ? (
           <Input {...props} />
         ) : (
@@ -359,7 +359,7 @@ function Activity(props) {
             <Reader {...props} />
             {view.stage === 'meaning' && (
               <Button bare disabled={!can('confirm')} onClick={() => send('confirm')}>
-                Yes, that’s my idea
+                {say('screen', 'meaningYes')}
               </Button>
             )}
             {spec.use === 'typed@1' ? (
@@ -375,21 +375,33 @@ function Activity(props) {
       <footer>
         {can('pageDone') && !checking && view.stage !== 'inventory' && (
           <Button bare onClick={() => setChecking(true)}>
-            I already did some of this page
+            {say('screen', 'pageDoneOpen')}
           </Button>
         )}
-        {view.proof && can('decline') && <Button bare onClick={() => send('decline')}>No thanks</Button>}
-        {can('skip') && <Button bare onClick={() => send('skip')}>Skip this one</Button>}
+        {view.proof && can('decline') && (
+          <Button bare onClick={() => send('decline')}>
+            {say('screen', 'noThanks')}
+          </Button>
+        )}
+        {can('skip') && (
+          <Button bare onClick={() => send('skip')}>
+            {say('screen', 'skip')}
+          </Button>
+        )}
         {can('defer') && (
           <Button bare onClick={() => send('defer')}>
             <IconClock />
-            Come back later
+            {say('screen', 'later')}
           </Button>
         )}
-        {can('help') && <Button bare onClick={() => send('help')}>Save for help</Button>}
+        {can('help') && (
+          <Button bare onClick={() => send('help')}>
+            {say('screen', 'saveForHelp')}
+          </Button>
+        )}
       </footer>
       {checking && can('pageDone') && (
-        <PageDone view={view} send={send} close={() => setChecking(false)} />
+        <PageDone view={view} send={send} say={say} close={() => setChecking(false)} />
       )}
     </>
   );
@@ -457,7 +469,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
       if (event.type === 'close') return onExit?.();
       if (event.type !== 'play' || changed || !next.allowed.includes('play')) return;
       if (!clip) {
-        setNotice('Audio unavailable. You can keep reading.');
+        setNotice(say('screen', 'audioUnavailable'));
         return;
       }
       const sound = (player.current = new Audio('data:' + clip.contentType + ';base64,' + clip.audio));
@@ -465,7 +477,7 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
         if (player.current === sound && playlist.length) listen(playlist);
       };
       const unavailable = () => {
-        if (player.current === sound) setNotice('Audio unavailable. You can keep reading.');
+        if (player.current === sound) setNotice(say('screen', 'audioUnavailable'));
       };
       sound.onerror = unavailable;
       sound.play().catch((error) => {
@@ -579,26 +591,43 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
     else send('close');
   }
   const can = (type) => view.allowed.includes(type);
+  // The screen's words, from the view. Before the first view arrives there is
+  // no course copy yet: those few lines (opening, a failed connection) are the
+  // only English the screen holds itself.
+  const say = wordsOf(view);
   return (
     <section ref={root} className={'guided-lesson' + (view?.pages?.length ? ' gl-with-rail' : '')}>
       {view?.pages?.length > 0 && (
-        <Rail view={view} can={can} send={send} />
+        <Rail view={view} can={can} send={send} say={say} />
       )}
       <div className="gl-wrap">
         <header>
           {onExit && stage !== 'done' && (
-            <Button bare aria-label="Save and exit" onClick={() => (stage === 'closed' || !view ? exit() : setLeaving(true))}>
+            <Button
+              bare
+              aria-label={view ? say('screen', 'saveExit') : 'Save and exit'}
+              onClick={() => (stage === 'closed' || !view ? exit() : setLeaving(true))}
+            >
               <IconArrowLeft />
             </Button>
           )}
           <IconBook2 className="gl-book" />
           <div>
             <strong>
-              {location ? where(location, !['inventory', 'teach', 'offerCheck'].includes(stage)) : 'Guided lesson'}
+              {location
+                ? where(say, location, !['inventory', 'teach', 'offerCheck'].includes(stage))
+                : view
+                  ? say('screen', 'lessonTitle')
+                  : 'Guided lesson'}
             </strong>
             {location && view.page && (
               <div>
-                {location.book} p.{location.page} — {view.page.done} of {view.page.total} done on this page
+                {say('screen', 'headerPage', {
+                  book: location.book,
+                  page: location.page,
+                  done: view.page.done,
+                  total: view.page.total,
+                })}
               </div>
             )}
           </div>
@@ -608,17 +637,21 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
           )}
           {progress && !['inventory', 'teach', 'offerCheck'].includes(stage) && (
             <div className="gl-progress">
-              Question {progress.index} of {progress.total} in this exercise
-              <progress aria-label="Exercise progress" value={progress.index} max={progress.total} />
+              {say('screen', 'questionOf', { index: progress.index, total: progress.total })}
+              <progress aria-label={say('screen', 'progressLabel')} value={progress.index} max={progress.total} />
             </div>
           )}
         </header>
         {leaving && (
-          <div className="gl-leave" role="alertdialog" aria-label="Leave the lesson?">
-            <p>Leave the lesson? Your place is saved.</p>
+          <div className="gl-leave" role="alertdialog" aria-label={say('screen', 'leaveLabel')}>
+            <p>{say('screen', 'leaveText')}</p>
             <div className="gl-row">
-              <Button bare className="primary" onClick={() => setLeaving(false)}>Keep working</Button>
-              <Button bare onClick={exit}>Leave</Button>
+              <Button bare className="primary" onClick={() => setLeaving(false)}>
+                {say('screen', 'keepWorking')}
+              </Button>
+              <Button bare onClick={exit}>
+                {say('screen', 'leave')}
+              </Button>
             </div>
           </div>
         )}
@@ -640,14 +673,14 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
                   {view.timeUp
                     ? view.timeUp
                     : stage === 'done'
-                      ? 'All set for today'
-                      : 'Your place is saved'}
+                      ? say('screen', 'allSet')
+                      : say('screen', 'placeSaved')}
                 </h2>
                 <Button bare
                   className="primary"
                   onClick={() => (stage === 'done' ? (onComplete ?? onExit) : onExit)?.()}
                 >
-                  Done
+                  {say('screen', 'done')}
                 </Button>
               </article>
             ) : registry.topics[topic]?.Prompt ? (
@@ -672,11 +705,12 @@ function Session({ sitting, dispatch, registry = standard, learnerId, courseId, 
                   blocked,
                   capture,
                   registry,
+                  say,
                   topic: registry.topics[topic],
                 }}
               />
             ) : (
-              <p>This lesson is unavailable.</p>
+              <p>{say('screen', 'unavailable')}</p>
             )}
           </fieldset>
         )}

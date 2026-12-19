@@ -2,8 +2,15 @@ import { expect, it, vi } from 'vitest';
 import { askTutor, judge, playSegment, safeText } from './tutor.mjs';
 import { authorizeAction, recordCommitted } from './interaction.mjs';
 import { validateJudgeProfile } from '../../domain/guidedLesson/judgeProfile.mjs';
-import { readSeedJudgeProfile } from '../../../cli/guidedLesson.mjs';
+import { readSeedJudgeProfile, seedConfig } from '../../../cli/guidedLesson.mjs';
+import { topicIn } from '../../domain/guidedLesson/topics.mjs';
+import { withJudgeConfig } from '../../domain/guidedLesson/judgeProfile.mjs';
 
+// The Korean topic with its words from config, as the service puts it on the context.
+const topic = topicIn(
+  withJudgeConfig({ lessons: [{ adapter: { use: 'korean@1' } }], steps: [], journey: [] }, seedConfig),
+  'korean@1',
+);
 // The shipped tutor profiles (config), as the service puts them on the context.
 const judges = Object.fromEntries(
   ['rubric', 'explain', 'misuse'].map((kind) => [kind, validateJudgeProfile(readSeedJudgeProfile('tutor-' + kind), 'tutor-' + kind)]),
@@ -66,7 +73,7 @@ it('suppresses a late reply', async () => {
 
 it('grants only current natural lines', async () => {
   const execute = vi.fn(async () => 'clip');
-  const c = { judges, safety: {}, getSpokenClip: { execute } };
+  const c = { judges, topic, safety: {}, getSpokenClip: { execute } };
   const lines = [{ lang: 'ko', text: '안녕!' }, { lang: 'ko', text: '-(으)세요' }];
   expect(await playSegment(c, lines, 0)).toBe('clip');
   for (const i of [1, 2, 'secret']) expect(await playSegment(c, lines, i)).toBeNull();
@@ -103,11 +110,14 @@ it('does not count unsuccessful tutor requests toward a rapid progression restri
 });
 
 it('allows natural punctuation and rejects pronunciation notation', async () => {
-  const c = { judges, safety: {}, getSpokenClip: { execute: async () => 'clip' } };
+  const c = { judges, topic, safety: {}, getSpokenClip: { execute: async () => 'clip' } };
   for (const text of ['twenty-one', 'Wait…', 'Wait (a moment).'])
     expect(await playSegment(c, [{ lang: 'en', text }], 0)).toBe('clip');
   for (const text of ['-아요', '(으)세요', '가다/오다', '…할까 봐'])
     expect(await playSegment(c, [{ lang: 'ko', text }], 0)).toBeNull();
+  expect(await playSegment(c, [{ lang: 'ko', text: '안녕하세요.' }], 0)).toBe('clip');
+  // The Hangul notation is the topic's: with no topic, there is no Korean voice either.
+  expect(await playSegment({ ...c, topic: undefined }, [{ lang: 'ko', text: '안녕하세요.' }], 0)).toBeNull();
 });
 
 it('does not restrict a failed fourth request after three rapid commits', async () => {
@@ -135,4 +145,17 @@ it('asks only the rubric criteria an item sets, with their rules as data', async
   expect(facts).toEqual({ response: '한글', situation: 'S', criteria: { form: 'a noun' } });
   // The rule is data, never in the instructions.
   expect(questions.form.instructions).not.toContain('a noun');
+});
+
+it('reads a rubric probability at the edges as the profile says, and an impossible one as unsure', async () => {
+  const verdict = async (probability) =>
+    judge(
+      { judges, safety: {}, decision: { evaluate: async () => ({ answers: { form: { probability } } }) } },
+      { value: '한글', criteria: { form: 'a noun' }, situation: 'S' },
+    );
+  expect(await verdict(0.95)).toBe('pass');
+  expect(await verdict(0.9499)).toBe('uncertain');
+  expect(await verdict(0.05)).toBe('fail');
+  expect(await verdict(0.0501)).toBe('uncertain');
+  for (const p of [-0.1, 1.5, NaN]) expect(await verdict(p)).toBe('uncertain');
 });

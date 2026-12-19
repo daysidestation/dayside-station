@@ -41,7 +41,7 @@ Every line the lesson chooses for the learner, written on screen or read aloud, 
 
 | Section | Keys |
 |---|---|
-| `feedback` | `near`, `form`, `unsure`, `openUnsure`, `empty`, `personal`, `recount`, `shape`, `effort`, `retry`, `other` |
+| `feedback` | `near`, `form`, `unsure`, `openUnsure`, `empty`, `personal`, `recount`, `number` (a count that is not a number), `shape`, `effort`, `retry`, `other` |
 | `nearSlip` | any slip kind, for example `batchim`: the near-miss line that names that slip |
 | `correction` | `right` ("Right! In your book write:"), `try` ("Good try! In your book write:"), `example` ("Nice try! A good way to write it:") |
 | `notices` | `later`, `again`, `star`, `proveMiss` |
@@ -53,6 +53,14 @@ Every line the lesson chooses for the learner, written on screen or read aloud, 
 | `spoken` | `next` (`{place}`), `inventory` (`{book}`, `{page}`), `offer`: lines read aloud that are not on the page |
 | `labels` | `lesson` (`{number}`), `exercise` (`{exercise}`), `question` (`{part}`), `place` (`{book}`, `{page}`, `{exercise}`), `placePart` (`{part}`), `inventory` (`{book}`, `{page}`), `hidden` (a printed part that would give an answer away) |
 | `help` | `clue` (the last-resort explanation), `readAloud` (the tip always on offer), `situation` (what the tutor is told when the screen has no meaning line) |
+| `screen` | The screen's own words: buttons, headings, labels and status lines (for example `skip`, `later`, `yourAnswer`, `check`, `tutorTitle`, `pageMark` with `{count}`). The full key list, with the English defaults, is in `copy.mjs`. |
+| `doing` | `write`, `personal`, `oral`, `draw`, `mark`, `match`, `count`, `transfer`, `other`: what to do at the place shown |
+| `titles` | `inventory`, `target`, `checkpoint`, `guided`, `meaning`, `check`, `offerCheck`, `practice`, `teach` (`{title}`), `proof`, `count`: the heading for each stage |
+| `papers` | `oral`, `draw`, `match`, `mark`, `other`: the heading on a transfer |
+| `confirms` | `oral`, `draw`, `mark`, `match`, `other`: the confirm button on a transfer |
+| `helpLabels` | `why`, `example`, `answer`: the hint button, by the next rung of the help ladder |
+
+The view carries `screen`, `doing`, `titles`, `papers`, `confirms` and `helpLabels` as `view.ui`, and the name of each voice as `view.voices`, so the browser holds no wording of its own. The only exceptions are the lines shown before the first view arrives: "Opening lesson…", "We couldn’t connect." with "Try again", and the "Save and exit" and "Guided lesson" fallbacks. There is no course copy to read yet at that point.
 
 ```yaml
 copy:
@@ -75,6 +83,7 @@ A lesson's `adapter.use` picks its topic adapter from the registry in `domain/gu
 | `speaks(text)`, `runs(text)` | for a language | Whether text is in the language, and mixed text split into runs, each with its voice. |
 | `isRealAttempt(text, item)` | for a language | The effort gate (for Korean: Hangul present, not one character repeated, not a copy of the printed words or the instruction). |
 | `spell(text)` | optional | The text letter by letter for the judge (for Korean: jamo). |
+| `notation` | optional | A pattern for affix notation in the script, which is never read aloud (for Korean: `(으)세요`). |
 
 The adapter is code only. A topic's words are config, in `guided-topics/<name>.yml` (`<name>` is `adapter.use` before the @), read with the course from the content tree's `learning-catalog/guided-topics/`, else the module's `seeds/guided-topics/`:
 
@@ -87,6 +96,9 @@ slipKinds:                                                         # slip kinds 
 copy:                                                              # lines added to the wording above
   feedback:
     effort: Give it a try in Korean first.
+misuse:                                                            # the misuse pre-filter's lists
+  words: [씨발, 개새끼]                                              # swear words
+  mashes: [ㅁㄴㅇㄹ]                                                 # a mash when typed twice in a row
 ```
 
 A topic with no words file has none. Unknown fields, a `use` that does not match, or copy keys outside the table fail the course.

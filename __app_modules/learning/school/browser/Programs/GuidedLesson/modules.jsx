@@ -1,6 +1,7 @@
 import Button from "../../../../../../frontend/src/lib/ui/Button.jsx";
 import { useRef, useState, useEffect } from 'react';
 import { IconVolume, IconCheck, IconRepeat } from '@tabler/icons-react';
+import { wordsOf } from './ui.js';
 
 export function TextEntry({
   topic,
@@ -63,11 +64,12 @@ export function TextEntry({
   );
 }
 export function Typed({ view, topic, send, can }) {
+  const say = wordsOf(view);
   return (
     <div className="gl-typed">
       <TextEntry
         topic={topic}
-        label="Your answer"
+        label={say('screen', 'yourAnswer')}
         renderField={(input) => <topic.Prompt view={view} input={input} />}
         disabled={!can('answer')}
         numeric={view.paper === 'count'}
@@ -76,7 +78,7 @@ export function Typed({ view, topic, send, can }) {
         button={
           <>
             <IconCheck />
-            Check
+            {say('screen', 'check')}
           </>
         }
       />
@@ -94,8 +96,9 @@ export function Choices({ options, can, send }) {
     </span>
   );
 }
-export function Construct({ options, can, send }) {
+export function Construct({ options, can, send, view }) {
   const [tokens, set] = useState([]);
+  const say = wordsOf(view);
   return (
     <span className="gl-row">
       <output>{tokens.join(' ')}</output>
@@ -105,10 +108,10 @@ export function Construct({ options, can, send }) {
         </Button>
       ))}
       <Button bare disabled={!tokens.length} onClick={() => set(tokens.slice(0, -1))}>
-        Undo
+        {say('screen', 'undo')}
       </Button>
       <Button bare disabled={!tokens.length || !can('answer')} onClick={() => send('answer', tokens.join(' '))}>
-        Check
+        {say('screen', 'check')}
       </Button>
     </span>
   );
@@ -116,7 +119,8 @@ export function Construct({ options, can, send }) {
 export function Picture({ src, alt }) {
   return <img src={src} alt={alt} />;
 }
-export function Listen({ view, topic, can, listen }) {
+export function Listen({ view, can, listen }) {
+  const say = wordsOf(view);
   // Clips tied to a teaching example or passage line play from that row. Runs
   // of one sentence (English and Korean parts) share a label and one button.
   const clips = [];
@@ -132,23 +136,22 @@ export function Listen({ view, topic, can, listen }) {
       {narration.length > 0 && (
         <Button bare disabled={!can('play')} onClick={() => listen(narration)}>
           <IconRepeat />
-          Repeat
+          {say('screen', 'repeat')}
         </Button>
       )}
       {clips.map((c) => (
         <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen(c.runs)}>
           <IconVolume />
-          {c.label ??
-            (c.lang === 'source' ? 'Original recording' : 'Hear it in ' + (topic.voices?.[c.lang] ?? c.lang))}
+          {c.label ?? say('screen', 'hearItIn', { voice: view.voices?.[c.lang] ?? c.lang })}
         </Button>
       ))}
     </div>
   );
 }
 
-const confirm = { oral: 'I said it', draw: 'I drew it', mark: 'I marked it', match: 'I matched it' };
 export function Paper(props) {
   const { view, topic, can, send } = props;
+  const say = wordsOf(view);
   return (
     <>
       {view.correction && topic.Correction ? (
@@ -169,7 +172,7 @@ export function Paper(props) {
       )}
       <Button bare className="primary" disabled={!can('confirm')} onClick={() => send('confirm')}>
         <IconCheck />
-        {confirm[view.paper] ?? 'I wrote it'}
+        {say('confirms', view.ui?.confirms?.[view.paper] ? view.paper : 'other')}
       </Button>
     </>
   );

@@ -2,8 +2,15 @@ import { it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, act } from '@testing-library/react';
 import GuidedLesson from './GuidedLesson.jsx';
 import { registry } from './registry.js';
+import { DEFAULT_COPY, SCREEN_SECTIONS } from '../../../server/application/guidedLesson/copy.mjs';
+
+// Every view carries the screen's words from the server's copy map.
+const ui = Object.fromEntries(SCREEN_SECTIONS.map((section) => [section, DEFAULT_COPY[section]]));
+const voices = { en: 'English', ko: 'Korean' };
 
 const sitting = {
+  ui,
+  voices,
   sittingId: 's',
   revision: 2,
   target: 't',
@@ -249,14 +256,14 @@ it('delegates the counting task and recount instructions to the topic', () => {
     },
   };
   const { rerender } = render(<GuidedLesson sitting={count} dispatch={vi.fn()} />);
-  expect(screen.getByText('Count the word')).toBeVisible();
+  expect(screen.getByText('Count the words')).toBeVisible();
   expect(screen.getByText(/Check all 4 lines/)).toBeVisible();
   rerender(
     <GuidedLesson registry={other} sitting={{ ...count, topic: 'shapes', revision: 3 }} dispatch={vi.fn()} />,
   );
   expect(screen.getByText('Count the stars')).toBeVisible();
   expect(screen.getByText(/Look at the sky/)).toBeVisible();
-  expect(screen.queryByText(/Check all|Count the word/)).toBeNull();
+  expect(screen.queryByText(/Check all|Count the words/)).toBeNull();
 });
 it('keeps a partial answer across hint revisions and drops it on a restriction', async () => {
   const hint = { ...sitting, revision: 3, target: 'rotated', cue: 'Use the worry ending.' };
@@ -546,4 +553,15 @@ it('reopens and carries on when the sitting went stale, and shows the failure on
   click('Hint');
   expect(await screen.findByText(/couldn.t connect/)).toBeVisible();
   fetch.mockRestore();
+});
+it("shows the course's own words for the screen, sent in the view", () => {
+  const words = {
+    ...ui,
+    screen: { ...ui.screen, later: 'Save it for tomorrow', yourAnswer: 'Type here' },
+    titles: { ...ui.titles, target: 'Your turn' },
+  };
+  render(<GuidedLesson sitting={{ ...sitting, ui: words }} dispatch={vi.fn()} />);
+  expect(screen.getByText('Your turn')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save it for tomorrow' })).toBeVisible();
+  expect(screen.getByLabelText('Type here')).toBeVisible();
 });

@@ -269,6 +269,7 @@ it('says why an answer missed, in words a child reads', () => {
   expect(said('empty')).toBe('Type your answer first.');
   expect(said('personal')).toBe('Write it in Korean, even a few words.');
   expect(said('recount')).toBe('Count again, then type the number.');
+  expect(said('number')).toBe('Type the number you counted.');
   expect(said('shape')).toBe('Use the pattern from the lesson to finish your sentence.');
   expect(said('near', { slip: 'batchim' })).toBe('Very close. Check the bottom letter (받침).');
   expect(said('near', { slip: 'different' })).toBe(said('form'));

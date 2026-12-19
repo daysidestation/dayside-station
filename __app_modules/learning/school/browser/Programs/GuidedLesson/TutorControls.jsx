@@ -2,8 +2,9 @@ import Button from "../../../../../../frontend/src/lib/ui/Button.jsx";
 import { useState, useEffect, useRef } from 'react';
 import { IconMicrophone, IconKeyboard, IconBulb } from '@tabler/icons-react';
 import { TextEntry } from './modules.jsx';
+import { wordsOf } from './ui.js';
 
-function Talk({ send, stopPlayback, capture }) {
+function Talk({ send, stopPlayback, capture, say }) {
   const current = useRef();
   const [status, set] = useState('');
   function release(cancel = false) {
@@ -102,37 +103,33 @@ function Talk({ send, stopPlayback, capture }) {
         onBlur={() => release(true)}
       >
         <IconMicrophone />
-        {status === 'active' ? 'Release to send' : status === 'pending' ? 'Hold on…' : 'Hold to talk'}
+        {say('screen', status === 'active' ? 'talkRelease' : status === 'pending' ? 'talkWait' : 'talkHold')}
       </Button>
-      {status === 'error' && <p role="status">Microphone unavailable. Type your question instead.</p>}
+      {status === 'error' && <p role="status">{say('screen', 'micUnavailable')}</p>}
     </>
   );
 }
-export const HELP_LABELS = Object.freeze({
-  why: 'Why?',
-  example: 'Show an example',
-  answer: 'Show the answer',
-});
 export default function TutorControls({ view, topic, send, can, stopPlayback, capture }) {
   const [typing, setTyping] = useState(false);
   const [expanded, setExpanded] = useState(true);
+  const say = wordsOf(view);
   // The hint button names the next rung of the help ladder: why, an example,
   // the answer. After the answer the server stops offering a hint.
   const actions = {
-    hint: HELP_LABELS[view.nextHelp] ?? 'Hint',
-    teach: 'Teach me this',
+    hint: view.ui?.helpLabels?.[view.nextHelp] ? say('helpLabels', view.nextHelp) : say('screen', 'hint'),
+    teach: say('screen', 'teachMe'),
   };
   if (!Object.keys(actions).some(can) && !can('ask')) return null;
   return (
     <aside>
       <Button bare aria-expanded={expanded} className="gl-title" onClick={() => setExpanded(!expanded)}>
-        <IconBulb /> Lesson tutor <span aria-hidden>{expanded ? '−' : '+'}</span>
+        <IconBulb /> {say('screen', 'tutorTitle')} <span aria-hidden>{expanded ? '−' : '+'}</span>
       </Button>
       {expanded && (
         <>
           <div aria-live="polite">
             {view.reply && <p>{view.reply}</p>}
-            {view.structured && <p>Tap Why? or Show an example.</p>}
+            {view.structured && <p>{say('screen', 'structured')}</p>}
             {topic.Feedback && <topic.Feedback view={view} />}
           </div>
           <div className="gl-row">
@@ -149,17 +146,17 @@ export default function TutorControls({ view, topic, send, can, stopPlayback, ca
             <div className="gl-row">
               <Button bare aria-expanded={typing} onClick={() => setTyping(!typing)}>
                 <IconKeyboard />
-                Ask by typing
+                {say('screen', 'askTyping')}
               </Button>
-              <Talk send={send} capture={capture} stopPlayback={stopPlayback} />
+              <Talk send={send} capture={capture} stopPlayback={stopPlayback} say={say} />
               {typing && (
                 <span className="gl-entry">
                   <TextEntry
                     topic={{ composing: topic.composing }}
-                    label="Your question"
+                    label={say('screen', 'yourQuestion')}
                     focus
                     submit={(v) => send('ask', v)}
-                    button="Ask"
+                    button={say('screen', 'ask')}
                   />
                 </span>
               )}

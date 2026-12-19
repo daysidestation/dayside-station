@@ -36,7 +36,7 @@ export function grade(item, value, options = {}) {
   // A count is a number: anything else is not a try at counting yet.
   if (action === 'count')
     return !/^\d+$/.test(value.trim())
-      ? wrong('effort')
+      ? wrong('number')
       : value.trim() === item.answer
         ? { correct: true }
         : wrong('recount');
@@ -102,6 +102,8 @@ export const korean = Object.freeze({
       lang: HANGUL.test(run) ? 'ko' : 'en',
       text: run,
     })),
+  /** Affix notation in Hangul, such as (으)세요: not read aloud. */
+  notation: /\([가-힣ㄱ-ㅎ]+\)[가-힣]/u,
   /** The attempt spelled out letter by letter, so the judge can tell a 받침 slip from a different word. */
   spell: (text) => jamoBySyllable(text),
   // Its words (notes for the judge, slip kinds, learner copy) are config:

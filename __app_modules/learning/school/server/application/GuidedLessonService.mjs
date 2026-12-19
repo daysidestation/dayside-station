@@ -178,7 +178,9 @@ export class GuidedLessonService {
         sittingId === status.sittingId,
     );
     const context = this.context(record);
-    // The course's judge profiles for the tutor's questions (config).
+    // The course's topic (with its words from config) for the misuse lists and
+    // the voices, and its judge profiles for the tutor's questions.
+    context.topic = topicIn(course, course.lessons.find((l) => l.adapter?.use)?.adapter?.use);
     context.judges = Object.fromEntries(
       ['rubric', 'explain', 'misuse'].map((kind) => [kind, course.judgeProfiles?.[judgeProfileIdOf(course, kind)]]),
     );

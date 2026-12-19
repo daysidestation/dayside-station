@@ -197,23 +197,28 @@ export function judgeProfileIdFor(course, { item, step, target }) {
   return item?.open ? policy.open : policy.closed;
 }
 
+// A probability or confidence outside 0..1 is not an answer: it counts as
+// missing, so the profile's own fallback rule (unsure, malformed) applies.
+const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
+
 /**
  * The answers flattened to named values: a yes/no is its probability, a score
  * its level (rounded, clamped), a choice its option (only a listed one), and
- * `<id>.confidence` the confidence of a score or choice.
+ * `<id>.confidence` the confidence of a score or choice. A probability or
+ * confidence outside 0..1 is left out, as if the model had not answered.
  */
 export function valuesOf(profile, answers, topic, supplied = {}) {
   const values = {};
   for (const q of profile.questions) {
     const a = answers?.[q.id];
-    if (q.type === 'yesNo' && Number.isFinite(a?.probability)) values[q.id] = a.probability;
+    if (q.type === 'yesNo' && unit(a?.probability)) values[q.id] = a.probability;
     if (q.type === 'score' && Number.isFinite(a?.score))
       values[q.id] = Math.min(q.levels.length - 1, Math.max(0, Math.round(a.score)));
     if (q.type === 'choice' && typeof a?.choice === 'string') {
       const options = optionsOf(q, topic, supplied);
       if (Object.hasOwn(options, a.choice)) values[q.id] = a.choice;
     }
-    if (q.type !== 'yesNo' && Number.isFinite(a?.confidence)) values[q.id + '.confidence'] = a.confidence;
+    if (q.type !== 'yesNo' && unit(a?.confidence)) values[q.id + '.confidence'] = a.confidence;
   }
   return values;
 }
@@ -277,15 +282,20 @@ export function validateTopicText(raw, use) {
   };
   const ensure = (ok, detail) => ok || fail(detail);
   ensure(object(raw), 'not a mapping');
-  ensure(only(raw, ['schema', 'use', 'notes', 'slipKinds', 'copy']), 'unknown field');
+  ensure(only(raw, ['schema', 'use', 'notes', 'slipKinds', 'copy', 'misuse']), 'unknown field');
   ensure(raw.schema === 'school.guided-topic/v1', 'schema');
   ensure(raw.use === use, 'use must be ' + use);
   if (raw.notes !== undefined) ensure(text(raw.notes), 'notes');
   if (raw.slipKinds !== undefined)
     ensure(object(raw.slipKinds) && Object.entries(raw.slipKinds).every(([k, v]) => idOk(k) && text(v)), 'slipKinds');
   if (raw.copy !== undefined) ensure(isValidCopy(raw.copy), 'copy');
-  const { notes, slipKinds, copy } = raw;
-  return Object.freeze(structuredClone({ notes, slipKinds, copy }));
+  // The misuse pre-filter's lists for this language: words, and keyboard runs
+  // that count as a mash when typed twice in a row.
+  const list = (v) => v === undefined || (Array.isArray(v) && v.every(text));
+  if (raw.misuse !== undefined)
+    ensure(object(raw.misuse) && only(raw.misuse, ['words', 'mashes']) && list(raw.misuse.words) && list(raw.misuse.mashes), 'misuse');
+  const { notes, slipKinds, copy, misuse } = raw;
+  return Object.freeze(structuredClone({ notes, slipKinds, copy, misuse }));
 }
 
 /**
