@@ -3,9 +3,11 @@ import { createLocationModule } from '../../__capabilities/location/server/publi
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
 import { createAudioMixModule } from '../../__capabilities/audio-mix/server/public.mjs';
 import { createDeviceTrustModule } from '../../__capabilities/device-trust/server/public.mjs';
+import { isFreshDevice } from '#domains/notification/services/PushRoute.mjs';
 import { createApprovalsModule } from '../../__capabilities/approvals/server/public.mjs';
 // The approvals request type a parent's phone confirms their presence at a kiosk with.
 const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
+const TABLET_ESCAPE = 'tablet.escape';
 import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
@@ -2015,6 +2017,22 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       listUserIds: (id) => (configService.getHouseholdUsers(id) ?? [])
         .map((u) => (typeof u === 'string' ? u : (u?.username ?? u?.userId ?? u?.id))).filter(Boolean),
       getProfile: (userId) => userService.getProfile(userId),
+      tabletPhone: {
+        configured: (id, deviceId, subjectId) => id === householdId && approvalsModule.canAskBiometricSubject({
+          typeId: TABLET_ESCAPE, entitlement: TABLET_ESCAPE, deviceId, subjectId,
+        }),
+        deviceLabel: deviceId => {
+          const device = configService.getHouseholdDevices(householdId)?.devices?.[deviceId];
+          return device?.label || device?.display_name || device?.name || deviceId;
+        },
+        canDeliver: (parent, phoneId, now) => notificationStack.pushDevices.devicesFor(parent)
+          .some(device => device.deviceId === phoneId && isFreshDevice(device, now)),
+        devicesOwnedBy: householdDevicesOwnedBy,
+        keysOf: deviceId => deviceTrustModule.listKeys({ deviceId }),
+        raise: input => approvalsModule.raise({ ...input, type: TABLET_ESCAPE }),
+        withdraw: input => approvalsModule.withdraw(input),
+        status: requestId => approvalsModule.status(requestId),
+      },
       // A parent's own phone: approvals type `parent.presence` (approvers: subject,
       // tier: high, grant: handoff, entitlement piano.parent-unlock) in
       // household/state-gates/approvals.yml; the approval's subject is the
@@ -2090,6 +2108,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // A parent's biometric approval at a kiosk goes to State Gates' parent
     // unlocks, which checks it and opens the kiosk's locked areas it was asked for.
     handoffs: {
+      [TABLET_ESCAPE]: grant => stateGatesModule.tabletEscape?.approved(householdId, grant) ?? { ok: false },
       'piano.parent-unlock': (grant) => stateGatesModule.parentUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
     },
     logger: rootLogger,
