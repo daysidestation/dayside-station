@@ -19,9 +19,20 @@ export function contractBinding(catalog, key) {
   return legacy ? { legacy } : null;
 }
 
+// Workload verification returns grants filtered to one action and resource.
+// Keep the independent transport pin while obtaining the compiled permission's
+// exact credential grant from the same current principal.
+export function workloadPermission(principal, verifyWorkload) {
+  return async (action, resource) => {
+    const current = await verifyWorkload(action, { ...resource, householdId: resource.householdId ?? principal.householdId });
+    return current && ['householdId', 'kind', 'id', 'credentialId', 'version', 'bindingRevision']
+      .every(field => current[field] === principal[field]) ? current : null;
+  };
+}
+
 /** Call after transport authentication and input validation, with server-owned input. */
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
-  operationId = null, revalidate = null, preview = false }) {
+  operationId = null, revalidate = null, preview = false, verifyPermission = null }) {
   const rule = key && catalog.contractOperation(key);
   if (!rule || !['public', 'protected'].includes(rule.access)) refuseContract('unknown_operation');
   if (rule.access === 'public') return preview ? undefined : invoke();
@@ -38,6 +49,14 @@ export async function dispatchContract({ key, ctx, input, resolve, invoke, acces
   if (resource.type !== rule.resourceType || resource.householdId !== (rule.scope === 'system' ? null : ctx?.householdId)
       || (rule.scope !== 'system' && !resource.householdId) || (rule.scope === 'person' && !resource.ownerId)) {
     refuseContract('foreign_resource');
+  }
+  if (verifyPermission) {
+    const principal = await verifyPermission(rule.action, resource);
+    if (!principal) refuseContract('forbidden');
+    ctx = { ...ctx, credentialGrants: principal.grants };
+    const currentTransport = revalidate;
+    revalidate = async () => (!currentTransport || await currentTransport())
+      && Boolean(await verifyPermission(rule.action, resource));
   }
   if (preview) {
     if (revalidate && !await revalidate()) refuseContract('unauthenticated');

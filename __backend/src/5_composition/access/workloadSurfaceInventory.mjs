@@ -1,5 +1,5 @@
 export { currentJobPersonId } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
-import { contractBinding, dispatchContract, refuseContract } from './contractDispatch.mjs';
+import { contractBinding, dispatchContract, refuseContract, workloadPermission } from './contractDispatch.mjs';
 import { createHash } from 'node:crypto';
 import { delegatedRunner } from "#system/scheduling/Scheduler.mjs";
 import { withJobMemory } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
@@ -67,6 +67,7 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
     verifyWorkload: request => registry?.verifyWorkload(request), resolveScope,
   });
   const dispatch = async (operation, effect, key = { surfaceId: 'delegated-job', channel: 'job', operation }) => {
+    if (runtime?.contractsReady?.() === false) refuseContract('policy_adapter_unavailable');
     const matches = pins.filter(row => row.operation === operation);
     if (matches.length !== 1 || matches[0].ownerId !== householdId) throw new Error('Job binding unavailable');
     const { result } = await runDelegated(matches[0], async (receipt, principal, revalidate) => {
@@ -80,7 +81,10 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
         surface: key.channel === 'job' ? 'job' : 'service', credentialGrants: principal.grants,
         evidence: [{ kind: 'service', expiresAt: Date.now() + 30000 }],
       };
-      return dispatchContract({ key, ctx, input: { receipt }, invoke, revalidate,
+      const verifyPermission = workloadPermission(principal, (action, target) => registry.verifyWorkload({
+        credential: matches[0].credential, operation: action, target,
+      }));
+      return dispatchContract({ key, ctx, input: { receipt }, invoke, revalidate, verifyPermission,
         catalog: runtime.catalog, accessService: runtime.accessService });
     });
     return result;

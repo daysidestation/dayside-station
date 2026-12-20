@@ -159,7 +159,19 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
 
   const headPaths = new Set();
   const contractLayers = new Map();
-  function observe(method, path, fixed, layer, mount = '/') {
+  // Use the same route matcher as Express for each captured literal template.
+  // req.baseUrl and req.path are the actual mount and route paths at dispatch.
+  const matchers = new Map();
+  function matchesPath(path) {
+    if (!matchers.has(path)) {
+      const router = Router();
+      router.route(path);
+      const layer = router.stack.at(-1);
+      matchers.set(path, actual => layer.match(actual || '/'));
+    }
+    return matchers.get(path);
+  }
+  function observe(method, path, fixed, layer, mount = '/', routePath = path) {
     const start = mounted.length;
     const registry = httpSelectorRegistry(layer?.route, method);
     const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : null;
@@ -172,8 +184,9 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       const parents = methods.methods.get(method) ?? new Map();
       for (const row of rows) {
         const parent = { surfaceId: row.surfaceId, channel: 'http', operation: `${method} ${path}` };
-        const base = mount === '/' ? '' : mount.replace(/\/$/, '');
-        parents.set(contractParentKey(parent), { parent, base, legacyKey: row });
+        const matchesMount = matchesPath(mount);
+        const matchesRoute = matchesPath(routePath);
+        parents.set(contractParentKey(parent), { parent, matchesMount, matchesRoute, legacyKey: row });
       }
       methods.methods.set(method, parents);
       contractLayers.set(layer, methods);
@@ -199,12 +212,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) observe('*', full, true, layer, parent);
+            if (hasFixedRefusal(stack)) observe('*', full, true, layer, parent, route);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, parent);
-          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, parent);
+          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, parent, route);
+          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, parent, route);
           if (methods.head) headPaths.add(full);
         }
         continue;
@@ -253,7 +266,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
       // A layer under multiple literal mounts has separate operation keys.
       // Ambiguous aliases cannot inherit another mount's contract.
-      const matches = candidates.length === 1 ? candidates : candidates.filter(candidate => candidate.base === req.baseUrl);
+      const matches = candidates.filter(candidate => candidate.matchesMount(req.baseUrl) && candidate.matchesRoute(req.path));
       if (matches.length !== 1) return res.sendStatus(403);
       const { parent, legacyKey } = matches[0];
       if (!runtime.catalog.contractVariants(parent).length) {
@@ -263,9 +276,9 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       const selectKey = () => selectHttpContract(runtime.catalog, parent, req);
       const adapter = runtime.contractHttpAdapters?.[contractParentKey(parent)];
       const invoke = () => original.call(this, req, res, next);
-      const dispatch = ({ ctx, input, resolve, operationId, revalidate, preview = false, invoke: effect = invoke }) => {
+      const dispatch = ({ ctx, input, resolve, operationId, revalidate, verifyPermission, preview = false, invoke: effect = invoke }) => {
         const key = selectKey();
-        return dispatchContract({ key, ctx, input, resolve, operationId, preview, invoke: effect,
+        return dispatchContract({ key, ctx, input, resolve, operationId, preview, verifyPermission, invoke: effect,
           revalidate: async () => selectKey()?.variant === key?.variant && (!revalidate || await revalidate()),
           catalog: runtime.catalog, accessService: runtime.accessService });
       };

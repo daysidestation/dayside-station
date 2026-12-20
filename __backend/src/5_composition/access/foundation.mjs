@@ -14,13 +14,18 @@ const installedContracts = Object.freeze({ owners: Object.freeze([]), resolvers:
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
   catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
-  contractRegistry = installedContracts, contractRows,
+  contractRegistry = installedContracts, contractRows, deferContractInstall = false,
 }) {
+  let ready = !deferContractInstall && !contractRegistry.owners.length;
   function installContracts(rows) {
     const manifests = loadContractManifests(contractRegistry.owners);
-    if (!manifests.length) return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
+    if (!manifests.length) {
+      ready = true;
+      return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
+    }
     const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers });
     if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
+    ready = true;
     return compiled;
   }
   if (contractRows) installContracts(contractRows);
@@ -55,5 +60,5 @@ export function createAccessFoundation({
     memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   });
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
-  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
+  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts, contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
 }

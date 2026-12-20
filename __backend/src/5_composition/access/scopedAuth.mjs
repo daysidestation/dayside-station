@@ -18,11 +18,11 @@ import { AccountEnrollments } from '#apps/auth/AccountEnrollments.mjs';
 import { createAccessFoundation } from './foundation.mjs';
 
 export function createScopedAuthRuntime({
-  configService, dataService, logger, enabledHouseholds, clock = Date.now, operator = null, browserCutover = null, verifyRecipient = null, contractRegistry,
+  configService, dataService, logger, enabledHouseholds, clock = Date.now, operator = null, browserCutover = null, verifyRecipient = null, contractRegistry, deferContractInstall,
 }) {
   const enabled = new Set(enabledHouseholds);
   const foundation = createAccessFoundation({
-    configService, dataService, clock, logger, contractRegistry,
+    configService, dataService, clock, logger, contractRegistry, deferContractInstall,
     selectPolicy: browserCutover?.selectPolicy,
     installationAuthority: {
       rolesFor(accountId) {

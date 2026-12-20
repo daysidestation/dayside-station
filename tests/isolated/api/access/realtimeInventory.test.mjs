@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { MQTTSelectorAdapter } from '#adapters/hardware/mqtt-selector/MQTTSelectorAdapter.mjs';
 import { MqttActionAdapter } from '#adapters/hardware/MqttActionAdapter.mjs';
-import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
+import { inspectBrokerInputs, inspectBoundBrokerInputs } from '#composition/access/brokerInventory.mjs';
 import { inspectRuntimeSurfaces } from '#composition/access/surfaceCatalog.mjs';
 
 it('inspects the running WS listener and leaves its legacy dispatch opaque', async () => {
@@ -47,4 +47,20 @@ it('tracks current broker acknowledgements and refuses to certify legacy or unkn
     const failed = inspectRuntimeSurfaces({ mounted:[], opaque:[] }, new Map([['mqtt', () => inspectBrokerInputs('home',[{}])]]));
     expect(failed.opaque).toContainEqual({channel:'mqtt', reason:'runtime_inventory_unavailable'});
   } finally { selector.close(); await ambience.stop(); }
+});
+
+
+it('observes configured household input identity independently of acknowledgement', () => {
+  const selector = { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe households/home/button' };
+  const entries = new Map([['button', selector]]);
+  let status = 'offline';
+  const inputs = { householdId: 'home', entries, sensor: { subscriptionStatus: () => [] },
+    selector: { subscriptionStatus: () => [{ topic: 'button', status }] }, closed: false };
+  for (const current of ['offline', 'ungranted', 'granted']) {
+    status = current;
+    const report = inspectBoundBrokerInputs(inputs);
+    expect(report.mounted).toEqual([{ ...selector, status }]);
+    expect(report.opaque).toHaveLength(status === 'granted' ? 0 : 1);
+  }
+  expect(inspectBoundBrokerInputs({ ...inputs, closed: true }).mounted).toEqual([]);
 });

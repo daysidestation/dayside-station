@@ -2,6 +2,8 @@ import { it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createHouseholdMqttInputs } from '#composition/access/householdMqttInputs.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
+import { createRuntimeStartup } from '#composition/access/runtimeStartup.mjs';
+import { inventory } from '#composition/access/operationInventory.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 
@@ -133,5 +135,43 @@ it('refuses the actual broker subscription when its compiled permission is denie
     await vi.waitFor(() => expect(authorize).toHaveBeenCalledTimes(1));
     expect(f.clients[0].subscribe).not.toHaveBeenCalled();
     expect(f.broadcast).not.toHaveBeenCalled();
+  } finally { inputs.close(); }
+});
+
+
+it('observes installed offline subscriptions before compilation and starts legacy delivery after the snapshot installs', async () => {
+  const f = fixture();
+  const catalog = new ActionCatalog();
+  const accessService = new AccessService({ catalog, clock: Date.now, memberships: {},
+    policies: { read: () => ({ householdId: 'one', revision: 1, grants: [] }) } });
+  const startup = createRuntimeStartup();
+  let ready = false;
+  const inputs = await f.create({ catalog, accessService, contractsReady: () => ready });
+  startup.register(() => inputs.start());
+  const key = { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe households/one/buttons' };
+  try {
+    const report = inputs.surfaceInventory();
+    expect(report.mounted).toEqual([{ ...key, status: 'offline' }]);
+    expect(report.opaque).toEqual([expect.objectContaining({ ...key, reason: 'broker_input_unavailable', status: 'offline' })]);
+    expect(f.connect).not.toHaveBeenCalled();
+    // Compile an unrelated HTTP owner from its mounted operation. The broker
+    // remains offline during capture, but its installed selector is observed.
+    const health = { surfaceId: 'platform', channel: 'http', operation: 'GET /health', variant: '' };
+    const manifest = { version: 1, owner: '__capabilities/device-dispatch', permissions: [], operations: [{ ...health,
+      operationId: 'fixture.health', action: null, access: 'public', reason: 'Health check',
+      http: { security: [], responses: { 200: { description: 'OK' } } } }] };
+    const rows = inventory({ mounted: [health, ...report.mounted], opaque: report.opaque, registrations: catalog.inventory() }).rows;
+    expect(rows.find(row => row.operation === key.operation)).toMatchObject({ observed: true, status: 'offline' });
+    await startup.start(() => {
+      expect(f.connect).not.toHaveBeenCalled();
+      expect(compileContracts({ catalog, manifests: [manifest], rows, resolvers: {} }).issues).toEqual([]);
+      expect(catalog.surface(key)).toMatchObject({ kind: 'data' });
+      ready = true;
+    });
+    await vi.waitFor(() => expect(f.clients).toHaveLength(1));
+    f.clients[0].emit('connect');
+    await vi.waitFor(() => expect(inputs.surfaceInventory().mounted[0].status).toBe('granted'));
+    f.clients[0].emit('message', 'households/one/buttons', Buffer.from('{"action":"press"}'), { retain: false });
+    await vi.waitFor(() => expect(f.broadcast).toHaveBeenCalledTimes(1));
   } finally { inputs.close(); }
 });

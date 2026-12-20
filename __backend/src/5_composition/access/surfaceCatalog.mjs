@@ -55,8 +55,11 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
   const dataOperationsWithoutProjection = [];
   const effectsWithoutTarget = [];
   const seen = new Set();
-  const expanded = mounted.flatMap(row => row.variants && catalog.contractVariants?.(row).length
-    ? [...(catalog.surface(row) ? [row] : []), ...row.variants.map(variant => ({ ...row, variant }))] : [row]);
+  const expanded = mounted.flatMap(raw => {
+    const row = raw.mountedOperation ? { ...raw, operation: raw.mountedOperation, legacyOperation: raw.operation } : raw;
+    const variants = row.variants && catalog.contractVariants?.(row).length;
+    return variants ? [...(catalog.surface(raw) ? [raw] : []), ...row.variants.map(variant => ({ ...row, variant }))] : [row];
+  });
   for (const row of expanded) {
     if (seen.has(key(row))) duplicateOperations.push(row);
     seen.add(key(row));
@@ -64,7 +67,9 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     const contract = catalog.contractOperation?.(row);
     if (contract && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
         || contract.access === 'refused' && row.unavailable === true)) continue;
-    const entry = catalog.surface(row);
+    const legacyKey = row.legacyOperation ? { ...row, operation: row.legacyOperation } : null;
+    const entry = catalog.surface(row) ?? (legacyKey && catalog.surface(legacyKey));
+    if (entry && legacyKey) seen.add(key(legacyKey));
     if (entry?.kind === 'legacy-held') {
       legacyHeld.push(row);
       continue;

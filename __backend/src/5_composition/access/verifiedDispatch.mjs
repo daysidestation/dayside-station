@@ -1,4 +1,4 @@
-import { dispatchContract } from './contractDispatch.mjs';
+import { dispatchContract, workloadPermission } from './contractDispatch.mjs';
 import { createHash } from 'node:crypto';
 
 const receiptLifetime = 86400000;
@@ -87,11 +87,12 @@ export function createVerifiedDispatch({ householdId, household, enrollment, run
       // The capturing HTTP adapter installs a trusted, selector-bound dispatch
       // closure on requests whose command has migrated. Verify the workload and
       // provider ownership above before entering that closure or any replay cache.
-      if (sender.contractDispatch) return await sender.contractDispatch({ ctx, input: { target, providerEvent }, revalidate, invoke });
+      const verifyPermission = workloadPermission(principal, (action, resource) => sender.verifyWorkload(action, resource));
+      if (sender.contractDispatch) return await sender.contractDispatch({ ctx, input: { target, providerEvent }, revalidate, verifyPermission, invoke });
       if (catalog && accessService) {
         const key = { surfaceId: 'http.fitness', channel: 'http', operation: 'POST /api/v1/fitness/provider/webhook', variant: '' };
         if (operation === 'fitness.webhook' && catalog.contractVariants(key).length) {
-          return await dispatchContract({ key, ctx, input: { target, providerEvent }, revalidate, invoke, catalog, accessService });
+          return await dispatchContract({ key, ctx, input: { target, providerEvent }, revalidate, verifyPermission, invoke, catalog, accessService });
         }
       }
       return await runAuthorized({ action: operation, resource: target, ctx, revalidate }, invoke);

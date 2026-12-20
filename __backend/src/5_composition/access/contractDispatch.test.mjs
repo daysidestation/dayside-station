@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
+import { NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { createVerifiedDispatch } from './verifiedDispatch.mjs';
+import { createRuntimeStartup } from './runtimeStartup.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { captureExpressAssembly } from './httpSurfaceCapture.mjs';
@@ -11,6 +15,18 @@ import { checkSurfaceCoverage } from './surfaceCatalog.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { contractParentKey, dispatchContract } from './contractDispatch.mjs';
 import { compileContracts } from './contractCatalog.mjs';
+
+function credentialRegistry() {
+  const records = new Map();
+  return new ServiceCredentialRegistry({
+    repository: {
+      read: (home, id) => records.get(`${home}/${id}`) ?? null,
+      write: (record, _expectedVersion, { beforeCommit }) => beforeCommit(() => records.set(`${record.householdId}/${record.credentialId}`, record)),
+    },
+    secrets: new NodeServiceCredentialSecrets(), now: Date.now,
+    runManagementAuthorized: (_request, effect) => effect(),
+  });
+}
 
 it('rejects unknown operations even without CI', async () => {
   const catalog = new ActionCatalog();
@@ -126,22 +142,42 @@ it('runs a compiled CLI binding only after the pinned workload and person have b
   const grants = [{ id: 'read', action: 'fixture.cli', effect: 'allow', scope: 'resource',
     grantee: actor, resource: { type: 'fixture', id: 'sam' } }];
   const operation = { ...key, operationId: 'fixture.cli', action: 'fixture.cli', access: 'protected' };
-  const permission = { id: 'fixture.cli', serviceId: 'fixture', scope: 'household', resourceType: 'fixture', defaultRoles: [],
+  const permission = { id: 'fixture.cli', serviceId: 'fixture', scope: 'system', resourceType: 'fixture', defaultRoles: [],
     sensitive: false, effects: ['read'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
   const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch',
     permissions: [permission], operations: [operation] }], rows: [{ ...key, observed: true }],
-    resolvers: { fixture: (_ctx, { receipt }) => ({ type: 'fixture', id: receipt.personId, householdId: receipt.ownerId }) } });
+    resolvers: { fixture: (_ctx, { receipt }) => ({ type: 'fixture', id: receipt.personId, householdId: null }) } });
   expect(compiled.issues).toEqual([]);
   const accessService = new AccessService({ catalog, memberships: {}, clock: Date.now,
-    policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } });
-  const pins = ['cli.memory.get', 'unknown-job'].map(operation => ({ principalId: 'runner', operation,
-    revision: 1, ownerId: 'home', personId: 'sam', credential: 'proof' }));
-  const registry = { verifyWorkload: vi.fn(async () => ({ ...actor, principalId: actor.id, householdId: 'home',
-    version: 1, credentialId: 'key', grants })) };
-  const dispatch = createJobDispatch({ registry, householdId: 'home', bindings: pins, runtime: { catalog, accessService },
+    policies: { read: () => ({ householdId: null, revision: 1, grants: grants.map(grant => ({ ...grant, scope: 'system' })) }) } });
+  const registry = credentialRegistry();
+  const jobGrants = ['cli.memory.get', 'unknown-job'].map((id, index) => ({ id: 'job-' + index, action: 'job.run',
+    scope: 'resource', grantee: actor, resource: { type: 'job.sam', id } }));
+  const issue = async (credentialId, credentialGrants) => (await registry.issue({ ctx: { householdId: 'home' },
+    householdId: 'home', credentialId, kind: actor.kind, id: actor.id, usages: ['job.run'], grants: credentialGrants })).credential;
+  const credential = await issue('both', [...jobGrants, ...grants]);
+  const transportOnly = await issue('transport-only', jobGrants);
+  const permissionOnly = await issue('permission-only', grants);
+  const startup = createRuntimeStartup();
+  let ready = false;
+  const createDispatch = credential => createJobDispatch({ registry, householdId: 'home',
+    bindings: ['cli.memory.get', 'unknown-job'].map(operation => ({ principalId: 'runner', operation,
+      revision: 1, ownerId: 'home', personId: 'sam', credential })),
+    runtime: { catalog, accessService, contractsReady: () => ready },
     resolveScope: async () => ({ ownerId: 'home', personId: 'sam' }) });
-  const cli = { dispatch, householdId: 'home', dataRoot: '/fixture', ready: () => true };
-  expect(await checkCliDispatch(cli, { operation: key.operation, householdId: 'home', dataRoot: '/fixture', personId: null })).toBe(true);
+  const dispatch = createDispatch(credential);
+  const cli = { householdId: 'home', dataRoot: '/fixture', ready: () => true };
+  const input = { operation: key.operation, householdId: 'home', dataRoot: '/fixture', personId: null };
+  const check = dispatch => checkCliDispatch({ ...cli, dispatch }, input);
+  await expect(check(dispatch)).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
+  let executed;
+  startup.register(async () => { executed = await check(dispatch); });
+  await expect(startup.start(() => { throw new Error('compile failed'); })).rejects.toThrow('compile failed');
+  expect(executed).toBeUndefined();
+  await startup.start(() => { ready = true; });
+  expect(executed).toBe(true);
+  await expect(check(createDispatch(transportOnly))).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
+  await expect(check(createDispatch(permissionOnly))).rejects.toThrow('Job grant unavailable');
   const effect = vi.fn();
   await expect(dispatch('unknown-job', effect)).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
   await expect(dispatch('unbound-job', effect)).rejects.toThrow('Job binding unavailable');
@@ -174,4 +210,61 @@ it('keeps distinct permissions when a single route is mounted at two aliases', a
   await request(capture.result).post('/left/command').expect(204);
   await request(capture.result).post('/right/command').expect(403);
   expect(effects).toHaveBeenCalledTimes(1);
+});
+
+
+it('rejects unobserved mount and route aliases and reports the mounted contract key', async () => {
+  const catalog = new ActionCatalog([{ id: 'fixture.legacy', scope: 'household', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }]);
+  catalog.registerSurface({ surfaceId: 'fixture', channel: 'http', operation: 'POST /command', owner: 'fixture',
+    action: 'fixture.legacy', kind: 'command', effectTarget: 'fixture.legacy' });
+  const effects = vi.fn((_req, res) => res.sendStatus(204));
+  const runtime = { catalog, contractHttpAdapters: {}, accessService: { runAuthorized: async (_input, invoke) => invoke() } };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, policyRuntime: () => ({ runtime, enforce: false }), assemble: () => {
+    const child = express.Router().post(['/command', /^\/hidden$/], effects);
+    return express().use('/api/v1', child).use(/^\/shadow/, child);
+  } });
+  const operation = { channel: 'http', surfaceId: 'fixture', operation: 'POST /api/v1/command', variant: '', action: 'fixture.compiled',
+    operationId: 'fixture.compiled', access: 'protected', http: { security: [{ service: [] }], responses: { 204: { description: 'OK' } } } };
+  runtime.contractHttpAdapters[contractParentKey(operation)] = ({ dispatch }) => dispatch({ ctx: { householdId: 'home' } });
+  const permission = { id: operation.action, scope: 'household', serviceId: 'fixture', resourceType: 'fixture', defaultRoles: [],
+    sensitive: false, effects: ['write'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
+  expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions: [permission],
+    operations: [operation] }], rows: inventory(capture).rows,
+    resolvers: { fixture: () => ({ type: 'fixture', id: 'target', householdId: 'home' }) } }).issues).toEqual([]);
+  expect(capture.mounted[0]).toMatchObject({ operation: 'POST /command', mountedOperation: 'POST /api/v1/command' });
+  expect(checkSurfaceCoverage({ catalog, mounted: capture.mounted }).unclassified).toEqual([]);
+  await request(capture.result).post('/api/v1/command').expect(204);
+  await request(capture.result).post('/api/v1/hidden').expect(403);
+  await request(capture.result).post('/shadow/command').expect(403);
+  expect(effects).toHaveBeenCalledTimes(1);
+});
+
+it('verifies the compiled credential grant before a verified-event replay', async () => {
+  const catalog = new ActionCatalog();
+  const actor = { kind: 'service', id: 'bridge' };
+  const target = { householdId: 'home', type: 'reader', id: 'desk' };
+  const grant = action => ({ id: action, action, effect: 'allow', scope: 'resource', grantee: actor, resource: target });
+  const permission = { id: 'fixture.fire', serviceId: 'fixture', resourceType: 'reader', scope: 'household', defaultRoles: [],
+    sensitive: false, effects: ['execute'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
+  const key = { surfaceId: 'fixture', channel: 'http', operation: 'POST /fire', variant: '' };
+  const operation = { ...key, action: permission.id, operationId: permission.id, access: 'protected',
+    http: { security: [{ service: [] }], responses: { 200: { description: 'OK' } } } };
+  expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions: [permission],
+    operations: [operation] }], rows: [{ ...key, observed: true }], resolvers: { fixture: (_ctx, input) => input.target } }).issues).toEqual([]);
+  const accessService = new AccessService({ catalog, memberships: {}, clock: Date.now,
+    policies: { read: () => ({ householdId: 'home', revision: 1, grants: [grant(permission.id)] }) } });
+  const registry = credentialRegistry();
+  const issue = (credentialId, grants) => registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', credentialId,
+    id: actor.id, kind: actor.kind, usages: ['trigger.fire'], grants });
+  const both = await issue('both', [grant('trigger.fire'), grant(permission.id)]);
+  const legacy = await issue('legacy', [grant('trigger.fire')]);
+  const dispatch = createVerifiedDispatch({ householdId: 'home', catalog, accessService, runAuthorized: () => { throw new Error('legacy bypass'); } });
+  const effect = vi.fn(async () => ({ ok: true }));
+  const send = credential => dispatch({ target, eventId: 'one', operation: 'trigger.fire', sender: {
+    verifyWorkload: (operation, target) => registry.verifyWorkload({ credential, operation, target }),
+    contractDispatch: input => dispatchContract({ ...input, key, catalog, accessService }),
+  } }, effect);
+  expect(await send(both.credential)).toEqual({ ok: true });
+  expect(await send(legacy.credential)).toMatchObject({ ok: false, code: 'AUTHORIZE_DENIED' });
+  expect(effect).toHaveBeenCalledTimes(1);
 });

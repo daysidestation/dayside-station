@@ -31,7 +31,7 @@ export function mqttCredentialVerifier({ configService, dataService }) {
 }
 
 export async function createHouseholdMqttInputs({
-  householdId, configService, registry, catalog, accessService, broadcast, memberFor, logger, connect, partySelectors = [],
+  householdId, configService, registry, catalog, accessService, contractsReady, broadcast, memberFor, logger, connect, partySelectors = [],
 }) {
   const config = configService.getHouseholdIntegration(householdId, 'mqtt', { strict: true });
   const broker = URL.parse(config?.url);
@@ -53,11 +53,13 @@ export async function createHouseholdMqttInputs({
   });
   if (!await binding.isCurrent('subscribe')) throw new Error('Broker subscription not authorized');
   const connector = householdMqttConnector({ binding, brokerUrl: config.url, connect,
-    ...(accessService && { authorizeSubscription: async (topic, invoke) => {
+    authorizeSubscription: async (topic, invoke) => {
+      if (contractsReady?.() === false) refuseContract('policy_adapter_unavailable');
       const key = { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe ' + topic };
       const registered = contractBinding(catalog, key);
       if (!registered || !await binding.isCurrent('subscribe')) refuseContract('unknown_operation');
       if (registered.legacy) return invoke();
+      if (registered.contract.access === 'protected' && !accessService) refuseContract('policy_adapter_unavailable');
       const current = await registry.verifyVersion({ householdId, credentialId: credentialIdentity.credentialId,
         version: credentialIdentity.version, usage: 'mqtt.household.connect' });
       if (!current || current.kind !== 'service' || current.id !== credentialIdentity.id) refuseContract('unauthenticated');
@@ -65,7 +67,7 @@ export async function createHouseholdMqttInputs({
         credentialGrants: current.grants, evidence: [{ kind: 'service', expiresAt: Date.now() + 30000 }] };
       return dispatchContract({ catalog, accessService, key, ctx, input: { topic, householdId }, invoke,
         revalidate: () => binding.isCurrent('subscribe') });
-    } }),
+    },
   });
   registerMqttProjections(catalog);
   const entries = new Map();

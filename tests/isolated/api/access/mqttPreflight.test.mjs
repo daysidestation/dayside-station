@@ -29,7 +29,7 @@ it('isolates identical sensor topics and closes delivery on service revocation',
       inputs.push(adapter);
       adapter.start();
     }
-    await vi.waitFor(() => expect(inputs.map(adapter => adapter.surfaceInventory().mounted.length)).toEqual([1, 1]));
+    await vi.waitFor(() => expect(inputs.map(adapter => adapter.surfaceInventory().mounted[0]?.status)).toEqual(['granted', 'granted']));
     broker.publish('households/default/bike', { vibration: true });
     await vi.waitFor(() => expect(frames.map(frame => frame.householdId)).toEqual(['default']));
     expect(await frames[0].sourceCurrent()).toBe(true);
