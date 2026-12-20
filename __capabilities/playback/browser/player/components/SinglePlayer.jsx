@@ -20,7 +20,7 @@ import { useVideoIntro } from '../../presentation.mjs';
 import { setIntroCovering } from '../../player-support/introCover.js';
 import { shareOfItem } from '@shared-contracts/media/shareRef.mjs';
 import { REVIEW_GOTO } from '../../player-support/reviewParams.js';
-import { withExplicitStart } from '../renderers/dashStreamUrl.js';
+import { withExplicitStart, withSegmentStream } from '../renderers/dashStreamUrl.js';
 
 /** useVideoIntro arguments that ask for no intro. */
 const NO_INTRO_ARGS = Object.freeze({ media: null, isPlex: false });
@@ -386,7 +386,20 @@ export function SinglePlayer(props = {}) {
       if (isVideoClip && timeline?.rendererStartSeconds == null && timeline?.contentStartSeconds == null) {
         directInfo.contentTimeline = { ...(timeline ?? {}), rendererStartSeconds: 0, contentStartSeconds: 0 };
       }
-      setMediaInfo(withTracks(directInfo));
+      const segmentTransport = withSegmentStream(directInfo, {
+        contentId: effectiveContentId,
+        session: plexClientSession,
+        maxVideoBitrate: play?.maxVideoBitrate,
+        maxResolution: play?.maxResolution,
+        transcode: play?.transcode,
+        adaptive: play?.adaptive,
+      });
+      const startedTransport = play?.seconds !== undefined
+        ? withExplicitStart(segmentTransport, Number(play.seconds))
+        : play?.segment?.start !== undefined
+          ? withExplicitStart(segmentTransport, Number(play.segment.start))
+          : segmentTransport;
+      setMediaInfo(withTracks(startedTransport));
       setIsReady(true);
       return;
     }
@@ -471,10 +484,14 @@ export function SinglePlayer(props = {}) {
 
       // Override seconds if explicitly provided in play object. A video stream
       // is then minted at that place (start=), as the server does for its own
-      // resume: a hand-off's 978 s must not be transcoded from 0.
+      // resume: a hand-off's 978 s must not be transcoded from 0. A bounded
+      // surround clip needs the same treatment on its initial load; otherwise
+      // the renderer seeks into a stream whose transcoder is still at time 0.
       if (play?.seconds !== undefined) {
         withCap.seconds = play.seconds;
         Object.assign(withCap, withExplicitStart(withCap, Number(play.seconds)));
+      } else if (play?.segment?.start !== undefined) {
+        Object.assign(withCap, withExplicitStart(withCap, Number(play.segment.start)));
       }
 
       // Override resume if explicitly provided in play object

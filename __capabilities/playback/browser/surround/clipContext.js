@@ -60,7 +60,7 @@ export function clipContext(item, handle) {
   if (!isClip(item)) return null;
   const { segment } = item;
   const nowPlaying = call(handle?.getNowPlaying?.bind(handle));
-  const snapshot = call(handle?.getQueueSnapshot?.bind(handle));
+  const snapshot = call((handle?.peekQueueSnapshot ?? handle?.getQueueSnapshot)?.bind(handle));
   const items = Array.isArray(snapshot?.items) ? snapshot.items : [];
   const index = Number.isInteger(nowPlaying?.queuePosition) ? nowPlaying.queuePosition : null;
   const total = items.length ? items.length : (Number.isInteger(nowPlaying?.queueLength) ? nowPlaying.queueLength : null);
@@ -71,7 +71,8 @@ export function clipContext(item, handle) {
   const order = Array.isArray(snapshot?.executionOrder) ? snapshot.executionOrder : null;
   let upcoming = [];
   if (order) {
-    upcoming = order.slice(1).map((id) => items.find((entry) => entry?.queueItemId === id) ?? null);
+    const byId = new Map(items.map((entry) => [entry?.queueItemId, entry]));
+    upcoming = order.slice(1).map((id) => byId.get(id) ?? null);
   } else if (index != null) {
     upcoming = items.slice(index + 1);
   }

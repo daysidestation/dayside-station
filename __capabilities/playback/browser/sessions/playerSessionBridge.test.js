@@ -1170,3 +1170,17 @@ describe('authoritative screen capture', () => {
     });
   });
 });
+
+it('reads the immutable clip queue without serializing every concert during polling', () => {
+  const item = { contentId: 'plex:42#3', queueItemId: 'song', format: 'video', segment: { start: 49, end: 246 } };
+  const queue = { items: [item], currentIndex: 0, executionOrder: ['song'] };
+  const handle = { ...makeHandle({ meta: item }), peekQueueSnapshot: () => queue, getQueueSnapshot: vi.fn(() => queue) };
+  const bridge = createPlayerSessionBridge({ getPlayerHandle: () => handle, registry: createPlayerSessionRegistry() });
+  bridge.start();
+  try {
+    const capture = bridge.queueController.capture('clip');
+    expect(capture.queue).toMatchObject(queue);
+    expect(capture.queue.items[0]).not.toBe(item);
+    expect(handle.getQueueSnapshot).not.toHaveBeenCalled();
+  } finally { bridge.stop(); }
+});

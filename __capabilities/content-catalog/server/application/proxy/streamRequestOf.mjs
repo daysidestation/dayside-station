@@ -36,7 +36,8 @@ function capsOf(value) {
 /**
  * @param {object} raw
  * @returns {{ contentId: string, quality: string, playbackRate?: number, startSec?: number,
- *   streamSessionId?: string, session?: string, caps?: object, tracks?: object }}
+ *   streamSessionId?: string, session?: string, transport?: 'hls'|'dash',
+ *   caps?: object, tracks?: object }}
  */
 export function streamRequestOf(raw = {}) {
   const request = { contentId: contentIdOf(raw.contentId), quality: AUTO_QUALITY };
@@ -64,6 +65,12 @@ export function streamRequestOf(raw = {}) {
   if (present(raw.session)) {
     if (typeof raw.session !== 'string') reject('session', 'session must be a string', raw.session);
     request.session = raw.session;
+  }
+  if (present(raw.transport)) {
+    if (raw.transport !== 'hls' && raw.transport !== 'dash') {
+      reject('transport', 'transport must be hls or dash', raw.transport);
+    }
+    request.transport = raw.transport;
   }
   if (present(raw.caps)) {
     const caps = capsOf(raw.caps);

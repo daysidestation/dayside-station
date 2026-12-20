@@ -64,6 +64,22 @@ describe('SinglePlayer transport descriptor', () => {
     expect(fetchMediaInfo).toHaveBeenLastCalledWith(expect.objectContaining({ resume: false }));
   });
 
+  it('mints a clip stream at the segment start before the renderer seeks', async () => {
+    fetchMediaInfo.mockResolvedValue({
+      id: 'plex:460829', contentId: 'plex:460829',
+      mediaUrl: '/api/v1/stream/plex:460829?session=s1',
+      mediaType: 'dash_video', format: 'dash_video',
+    });
+    render(<SinglePlayer
+      contentId="plex:460829#13"
+      segment={{ start: 2685.448, end: 2760 }}
+      clear={vi.fn()}
+      advance={vi.fn()}
+    />);
+    const out = await screen.findByTestId('video-transport');
+    expect(out).toHaveAttribute('data-url', '/api/v1/stream/plex:460829?session=s1&start=2685');
+  });
+
   it('keeps identity-less direct embeds on the direct-media bypass', async () => {
     render(<SinglePlayer
       mediaUrl="https://media.example.test/embed/opaque"
