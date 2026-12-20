@@ -106,6 +106,7 @@ export class PhoneNfcTapIngress {
   }
 
   async #tap({ deviceId, canonical, tapId, lock, proof, userId, authorizeAdditional, partition, run }) {
+    const adminPhone = this.#tagAdmin?.isAdmin(deviceId) === true;
     const cacheId = JSON.stringify([deviceId, partition]);
     const kept = proof ? null : this.#kept(cacheId, tapId);
     if (kept) {
@@ -120,10 +121,14 @@ export class PhoneNfcTapIngress {
             return view ? this.#adminAnswer(view) : { ok: true, status: 'admin', response: phoneNotice('Tag scanned') };
           });
       }
-      return this.#project(kept.answer, authorizeAdditional);
+      // Receipt protection follows the original administration eligibility as
+      // well as the current phone. Disabling nfc_admin cannot declassify a
+      // cached receipt, while ordinary submit-only phones keep normal feedback.
+      kept.requiresRead ||= adminPhone;
+      return this.#project(kept.answer, kept.requiresRead ? authorizeAdditional : null);
     }
 
-    if (!proof && this.#tagAdmin?.isAdmin(deviceId)) {
+    if (!proof && adminPhone) {
       let view = null;
       const describe = () => this.#tagAdmin.describe({ deviceId, uid: canonical });
       try { view = authorizeAdditional ? await authorizeAdditional('nfc.tags.read', describe) : await describe(); }
@@ -176,8 +181,9 @@ export class PhoneNfcTapIngress {
       if (partition !== currentPartition) return this.#bad('Device enrollment changed');
       const outcome = await this.#dispatch.handleEvent(event, { token });
       const answer = this.#answer(outcome, { deviceId, tapId, biometric, proved: !!proof });
-      this.#finish(deviceId, tapId, canonical, lock, answer, outcome, !!proof, cacheId);
-      return this.#project(answer, authorizeAdditional);
+      const requiresRead = adminPhone || this.#tagAdmin?.isAdmin(deviceId) === true;
+      this.#finish(deviceId, tapId, canonical, lock, answer, outcome, !!proof, cacheId, requiresRead);
+      return this.#project(answer, requiresRead ? authorizeAdditional : null);
     });
   }
 
@@ -237,12 +243,12 @@ export class PhoneNfcTapIngress {
     }
   }
 
-  #finish(deviceId, tapId, uid, lockState, answer, outcome = null, proved = false, cacheId = deviceId) {
+  #finish(deviceId, tapId, uid, lockState, answer, outcome = null, proved = false, cacheId = deviceId, requiresRead = false) {
     this.#logger.info?.('nfc.phone.tap', {
       deviceId, tapId, lockState, status: answer.status, code: answer.code ?? null,
       dispatchId: outcome?.dispatchId ?? null,
     });
-    if (!RETRY_STATUSES.has(answer.status)) this.#keep(cacheId, tapId, { answer, uid, lockState, proved });
+    if (!RETRY_STATUSES.has(answer.status)) this.#keep(cacheId, tapId, { answer, uid, lockState, proved, requiresRead });
     return answer;
   }
 

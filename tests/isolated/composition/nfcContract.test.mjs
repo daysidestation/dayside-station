@@ -225,6 +225,36 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   await post('taps', { ...proofTap, proof: tapProof }).expect(401);
   await post('taps', proofTap).expect(400);
   expect(handleEvent).toHaveBeenCalledTimes(3);
+  // Removing nfc_admin cannot declassify a cached receipt created while the
+  // phone was administering tags, even though fresh ordinary taps need submit only.
+  device.nfc_admin = false;
+  const formerlyAdmin = await post('taps', sticker);
+  expect(formerlyAdmin.body).not.toHaveProperty('label');
+  expect(formerlyAdmin.text).not.toContain('Synthetic book');
+  const formerView = await post('taps', tap);
+  expect(formerView.body).not.toHaveProperty('admin');
+  expect(formerView.text).not.toContain('Synthetic book');
+  expect(handleEvent).toHaveBeenCalledTimes(3);
+  const ordinaryTap = { ...sticker, tapId: 'tap-ordinary-1' };
+  const ordinary = await post('taps', ordinaryTap);
+  expect(ordinary.body).toMatchObject({ ok: true, status: 'triggered',
+    label: 'Synthetic book', response: { title: 'Synthetic book' } });
+  expect((await post('taps', ordinaryTap)).body).toEqual(ordinary.body);
+  expect(handleEvent).toHaveBeenCalledTimes(4);
+  const ordinaryProofTap = { ...sticker, tapId: 'tap-ordinary-proof' };
+  const ordinaryChallenge = deviceProofs.issueChallenge({ deviceId: 'phone', context: 'nfc:tap', subject: ordinaryProofTap.tapId });
+  const ordinaryProof = signedAdminProof(ordinaryProofTap.tapId, ordinaryChallenge.challenge, { context: 'nfc:tap' });
+  const ordinarySigned = await post('taps', { ...ordinaryProofTap, proof: ordinaryProof });
+  expect(ordinarySigned.body).toMatchObject({ status: 'triggered',
+    label: 'Synthetic book', response: { title: 'Synthetic book' } });
+  await post('taps', { ...ordinaryProofTap, proof: ordinaryProof }).expect(401);
+  expect(handleEvent).toHaveBeenCalledTimes(5);
+  device.nfc_admin = true;
+  expect((await post('taps', ordinaryTap)).body).not.toHaveProperty('label');
+  device.nfc_admin = false;
+  expect((await post('taps', ordinaryTap)).body).not.toHaveProperty('label');
+  expect(handleEvent).toHaveBeenCalledTimes(5);
+  device.nfc_admin = true;
   grants.push(grant('nfc.tags.read', 'person', member.personId));
   installPolicy(runtime);
   grants = grants.filter(g => !(g.action === 'nfc.taps.submit' && g.grantee.kind === 'person'));
