@@ -22,9 +22,8 @@
  * tiles are short (300px, 360px) so each layer is the rail plus one tile. Still under
  * reduced motion.
  *
- * THE TRIM is solid colour only. Decorative SVG garlands are intentionally
- * avoided: these regions are painted as opaque pine with gilt rules where
- * needed, so the panel does not carry an extra image layer.
+ * The left poster layout shares one wood ground. Only small corner
+ * accents sit above the content, outside the playing picture.
  */
 
 @use "../../theme/ink" as *;
@@ -208,21 +207,95 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   background-position: right -4px top, center;
 }
 
-/* THE CHANGE CURTAIN: pine velvet with soft folds and a gilt edge at the seam. */
-:where(#{$looks}) .surround-frame__curtain-panel {
-  background-image:
-    repeating-linear-gradient(90deg,
-      scrim(0.26) 0, scrim(0.26) 0.5vw,
-      chalk(0.05) 1.1vw, scrim(0.26) 1.7vw),
-    linear-gradient(90deg, #0a2414, #17432a 45%, #123a22 70%, #0b2717); // data-color: christmas curtain-panel evergreen ramp
+/* Reserve the outside gap from the rail so the measured stage stays
+   at its authored width. At 960px the rail loses 32px and its remaining
+   285px holds a 231px poster with 33px and 20px of breathing room. */
+.surround-frame:where(#{$looks}).surround-frame--rail-left:not(.surround-frame--slides, .surround-frame--collapsed, .surround-frame--set):has(.poster-card) {
+  --poster-gutter: 3.33%;
+  background: $pine-deep url("./christmas/pine.jpg") center / cover;
+  text-shadow: 1px 1px 2px scrim(0.8);
+
+  .surround-frame__rail { max-width: calc(var(--rail-w) - var(--poster-gutter)); }
+  .surround-frame__main { margin-right: var(--poster-gutter); }
+  .surround-frame__region--right,
+  .surround-frame__stage,
+  .surround-frame__footer {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .poster-card {
+    padding-inline: 11.65% 7.1%;
+  }
+  .poster-card__poster {
+    outline: 1px solid $pine-deep;
+    box-shadow: 2px 4px 8px scrim(0.65);
+  }
+  /* Paint the recess on the stage behind the picture. */
+  .surround-frame__stage {
+    --rim: linear-gradient(#{$gilt}, #{$gilt});
+    background:
+      var(--rim) center calc(var(--placard-inset) - 1px) / var(--surround-media-w, 100%) 1px no-repeat,
+      linear-gradient(transparent, scrim(0.7)) center var(--placard-inset) / var(--surround-media-w, 100%) 5px no-repeat,
+      var(--rim) center bottom / calc(var(--surround-media-w, 100%) + 2px) calc(100% - var(--placard-inset)) no-repeat;
+  }
+  .surround-frame__footer {
+    box-shadow: 0 1px 0 tint($gilt-lit, 0.8) inset;
+  }
+  .surround-work-placard {
+    background: tint($pine-deep, 0.84);
+    box-shadow: inset 1px 1px 0 $gilt-lit, inset -1px -1px 0 $gilt,
+                inset 0 0 0 3px tint($gilt, 0.25), 2px 3px 6px scrim(0.65);
+  }
+
+  /* Each quadrant of one alpha texture has a different corner.
+     Limit the bottom accent to the available footer height. */
+  .poster-card::before, .poster-card::after,
+  .surround-frame__header::after, .surround-frame__footer::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    aspect-ratio: 1;
+    background: url("./christmas/sprigs.webp") no-repeat 0 0 / 200% 200%;
+    pointer-events: none;
+  }
+  .poster-card::before {
+    top: 0;
+    left: 0;
+    width: min(28%, 5.1rem);
+  }
+  .poster-card::after {
+    bottom: 0;
+    left: 0;
+    width: min(26%, 4.5rem);
+    background-position: left bottom;
+  }
+  .surround-frame__header::after {
+    right: -1.2rem;
+    top: -0.4rem;
+    width: 6rem;
+    background-position: right top;
+  }
+  .surround-frame__footer::after {
+    right: -3.2vw;
+    bottom: 0;
+    width: 6vw;
+    max-height: 100%;
+    background-position: right bottom;
+  }
 }
 
-:where(#{$looks}) .surround-frame__curtain-panel--l {
-  box-shadow: inset -3px 0 0 $gilt, inset -5px 0 0 $pine-deep;
+/* Only the fabric mirrors. The two panels retain their own slide transforms. */
+:where(#{$looks}) .surround-frame__curtain-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: $pine-deep url("./christmas/velvet.jpg") center / 100% 100% no-repeat;
+  box-shadow: inset -2px 0 0 $gilt, inset -4px 0 0 $pine-deep;
 }
 
-:where(#{$looks}) .surround-frame__curtain-panel--r {
-  box-shadow: inset 3px 0 0 $gilt, inset 5px 0 0 $pine-deep;
+:where(#{$looks}) .surround-frame__curtain-panel--r::before {
+  transform: scaleX(-1);
 }
 
 /* SNOW: the snowing look only, in the rail only. Each sheet is one tile taller

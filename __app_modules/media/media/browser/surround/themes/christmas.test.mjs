@@ -80,3 +80,16 @@ describe('christmas theme', () => {
     expect(after).toContain('.surround-frame--snow-full');
   });
 });
+
+describe('Christmas concert materials', () => {
+  it('uses one velvet texture and mirrors the artwork independently of the slide', () => {
+    expect(css.match(/velvet\.jpg/g)).toHaveLength(1);
+    expect(css).toMatch(/curtain-panel--r::before\s*\{[^}]*scaleX\(-1\)/);
+  });
+  it('balances the left poster layout and keeps the sprigs transparent to input', () => {
+    expect(css).toContain('pine.jpg');
+    expect(css).toContain('--poster-gutter');
+    expect(css).toMatch(/sprigs\.webp[^}]*pointer-events: none/);
+    expect(css).not.toMatch(/__media::(?:after|before)/);
+  });
+});
