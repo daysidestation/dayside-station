@@ -1,11 +1,12 @@
 import { createRequire } from 'node:module';
+import { METHODS } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { relative, isAbsolute } from 'node:path';
 import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/inspectableRouterMount.mjs';
-import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
+import { httpMiddlewareOperations, isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
 import { inheritHttp } from './inheritedHttp.mjs';
 import { contractParentKey, dispatchContract, supportsExplorerAssumption } from './contractDispatch.mjs';
@@ -100,20 +101,22 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   const mounted = [];
   const opaque = [];
   const inherited = binding && inheritHttp(binding, opaque);
-  const terminalPrefixes = new Set();
   const uninspectable = (parentPath, reason) => opaque.push({ channel: 'http', parentPath, reason });
-  function registerTerminalPrefix(path) {
+  // A known middleware dispatch is still unbound until a reviewed contract
+  // adapter owns the effect. Never infer authority or install an inherited rule.
+  function observeUnboundTerminal(method, path, layer) {
+    const source = sources.get(layer) ?? null;
+    mounted.push({ channel: 'http', surfaceId: 'unattributed-http', operation: `${method} ${path}`,
+      source, sourceOwner: sourceOwner(source), unboundTerminal: true });
+  }
+  function registerTerminalPrefix(path, layer) {
     const prefix = path.replace(/\/$/, '') || '/';
-    if (terminalPrefixes.has(prefix)) return;
-    terminalPrefixes.add(prefix);
     const pattern = prefix === '/' ? '/{*splat}' : prefix + '{/*splat}';
-    const operation = '* ' + pattern;
-    const matches = byOperation.get(operation) ?? [];
-    if (matches.length === 1 && matches[0].kind === 'legacy-held') {
-      mounted.push({ channel: 'http', surfaceId: matches[0].surfaceId, operation });
-      return;
+    // Node delivers CONNECT via its separate connect event, never to Express's
+    // request listener. The other parser-supported methods may reach .use().
+    for (const method of METHODS) {
+      if (method !== 'CONNECT') observeUnboundTerminal(method, pattern, layer);
     }
-    opaque.push({ channel: 'http', parentPath: prefix, operation, reason: 'terminal_middleware' });
   }
   function matching(method, path) {
     const direct = byOperation.get(`${method} ${path}`);
@@ -247,6 +250,18 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
         continue;
       }
       const child = layer.handle?.[requestContextTarget] ?? layer.handle;
+      // Express only calls four-argument handlers while processing an error.
+      if (child?.length === 4 && !Array.isArray(child.stack)) continue;
+      const middleware = httpMiddlewareOperations(child);
+      if (middleware !== undefined) {
+        for (const mount of mounts.get(layer) ?? [inspectableRouterMountPath(layer) ?? absent]) {
+          if (!literalPath(mount)) { uninspectable(parent, 'unknown_middleware_mount'); continue; }
+          for (const { method, path } of middleware) {
+            observeUnboundTerminal(method, concatenated(concatenated(parent, mount), path), layer);
+          }
+        }
+        continue;
+      }
       const fixed = isFixedHttpRefusal(child);
       const terminal = fixed || isTerminalHttpMount(child);
       if (!terminal && !Array.isArray(child?.stack)) {
@@ -270,7 +285,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           const matches = pattern ? matching('*', pattern) : [];
           if (matches.length === 1 && matches[0].kind === 'unavailable') observe('*', pattern, true, layer);
           else uninspectable(full, pattern ? 'unverified_fixed_prefix' : 'nonliteral_terminal_mount');
-        } else if (terminal) registerTerminalPrefix(full);
+        } else if (terminal) registerTerminalPrefix(full, layer);
         else visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : []);
       }
     }

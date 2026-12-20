@@ -1,4 +1,5 @@
 import express from 'express';
+import { markHttpMiddleware, markTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { statLocalFileResource, streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
 import { sendPlaceholderSvg } from '#system/proxy/placeholders.mjs';
@@ -332,7 +333,7 @@ export function createProxyRouter(config = {}) {
     });
   }
 
-  router.use('/plex', resizePlexThumbnail, requiredPassthrough(
+  router.use('/plex', markHttpMiddleware(resizePlexThumbnail), requiredPassthrough(
     passthroughHandlers.plex,
     'Plex proxy not configured (ProxyService required)',
   ));
@@ -501,7 +502,7 @@ function resizePlexThumbnail(req, _res, next) {
 }
 
 function requiredPassthrough(handler, message) {
-  return async (req, res, next) => {
+  return markTerminalHttpMount(async (req, res, next) => {
     if (!handler) return res.status(503).json({ error: message });
     try {
       await handler(req, res);
@@ -509,11 +510,11 @@ function requiredPassthrough(handler, message) {
       if (res.headersSent) return res.end();
       next(error);
     }
-  };
+  });
 }
 
 function placeholderPassthrough(handler, name) {
-  return async (req, res) => {
+  return markTerminalHttpMount(async (req, res) => {
     try {
       if (handler) await handler(req, res);
       else sendPlaceholderSvg(res);
@@ -521,7 +522,7 @@ function placeholderPassthrough(handler, name) {
       console.error(`[proxy] ${name} error:`, name === 'reddit' ? error.message : error);
       sendPlaceholderSvg(res);
     }
-  };
+  });
 }
 
 export default createProxyRouter;

@@ -1,3 +1,4 @@
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
@@ -49,11 +50,11 @@ export default screenIdentityResolver;
 
 // Android's native challenge exchange sends no browser Origin.
 export function stationIngress(stationOrigin) {
-  return (req, res, next) => {
+  return markHttpMiddleware((req, res, next) => {
     if (!stationOrigin || !req.secure || 'https://' + req.get('Host')?.toLowerCase() !== stationOrigin
         || (req.get('Origin') !== undefined && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
     return next();
-  };
+  });
 }
 
 const stationRequests = new WeakMap();
@@ -83,7 +84,9 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
   if (origin && (origin.protocol !== 'https:' || origin.origin !== stationOrigin)) {
     throw new Error('station_origin must be a canonical HTTPS origin');
   }
-  return async (req, res, next) => {
+  const activities = ['piano', 'fitness', 'school'];
+  const activityPath = new RegExp(`^/(${activities.join('|')})/activity(?:/seat)?$`);
+  return markHttpMiddleware(async (req, res, next) => {
     const { householdId } = req;
     const cookies = (req.get('Cookie') ?? '').split(';').map(s => s.trim())
       .filter(s => s.startsWith('__Host-dayside_station='));
@@ -119,7 +122,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if (req.user || req.authIdentity) return res.sendStatus(403);
       const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
         && g.resource.type === 'app' && g.resource.id === id);
-      const activity = /^\/(piano|fitness|school)\/activity(?:\/seat)?$/.exec(req.path)?.[1];
+      const activity = activityPath.exec(req.path)?.[1];
       if (activity && req.method === 'POST') {
         const canRecord = device => device?.kind === 'device' && device.id === station.id
           && device.householdId === householdId && ['room.view', 'activity.record'].every(action =>
@@ -252,5 +255,5 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     } catch (error) {
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }
-  };
+  }, origin ? activities.map(activity => ({ method: 'POST', path: `/${activity}/activity/seat` })) : []);
 }

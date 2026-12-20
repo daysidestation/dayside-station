@@ -9,3 +9,19 @@ export function markTerminalHttpMount(handler) {
 export function isTerminalHttpMount(handler) {
   return terminalHandlers.has(handler);
 }
+
+const middlewareOperations = new WeakMap();
+
+/**
+ * Record a reviewed middleware that only prepares, admits or refuses a request,
+ * with any independently served operations listed explicitly. Capture metadata
+ * never wraps the function or grants access.
+ */
+export function markHttpMiddleware(handler, operations = []) {
+  middlewareOperations.set(handler, operations);
+  return handler;
+}
+
+export function httpMiddlewareOperations(handler) {
+  return middlewareOperations.get(handler);
+}

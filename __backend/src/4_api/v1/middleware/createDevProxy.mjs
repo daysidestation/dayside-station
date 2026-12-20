@@ -1,5 +1,6 @@
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
+import { markTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
 export function createDevProxy({ logger, forwarder } = {}) {
   if (!forwarder?.getTargetHost || !forwarder?.forward) {
@@ -59,11 +60,11 @@ export function createDevProxy({ logger, forwarder } = {}) {
     return res.status(200).json({ proxyEnabled, targetHost, configured: !!forwarder.getTargetHost() });
   });
 
-  const middleware = async (req, res, next) => {
+  const middleware = markTerminalHttpMount(async (req, res, next) => {
     if (req.path === '/dev/proxy_toggle' || req.path === '/dev/proxy_status') return next();
     if (proxyEnabled) return proxyRequest(req, res);
     return next();
-  };
+  });
 
   return { router, middleware, getState: () => ({ proxyEnabled, targetHost: forwarder.getTargetHost() }) };
 }

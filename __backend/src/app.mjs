@@ -1,3 +1,4 @@
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
@@ -668,7 +669,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Strava webhooks carry 64-bit ids (object_id, owner_id) from 2027-06-01;
   // plain JSON.parse would round them to a different activity. Parsed here,
   // ahead of the general parser, which then skips the already-read body.
-  app.use('/api/v1/fitness/provider/webhook', express.json({ reviver: stravaJsonReviver }));
+  app.use('/api/v1/fitness/provider/webhook', markHttpMiddleware(express.json({ reviver: stravaJsonReviver })));
   // Keep parser errors (which may quote fragments of a code or a proof)
   // out of the general error reporter and constrain this sensitive payload.
   const parseOtp = express.json({ limit: '4kb', inflate: false });
@@ -819,14 +820,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // — the one router that mounted this middleware hooked res.json, which both
   // hot paths of the 2026-08-16 storm (a redirect and a pipe) bypass entirely.
   // Successful responses are budgeted; failures always go out. Never bodies.
-  app.use('/api/v1', requestLoggerMiddleware());
+  app.use('/api/v1', markHttpMiddleware(requestLoggerMiddleware()));
 
   // Auth middleware pipeline — runs on all /api/v1/* requests
   // 0b. deviceResolver stamps req.deviceId / req.deviceIdSource. Mounted beside
   //     householdResolver because it answers the sibling question: that one says
   //     WHICH HOUSEHOLD, this one says WHICH MACHINE. The request logger above
   //     reads both at res 'finish', which is after this has run.
-  app.use('/api/v1', deviceResolver());
+  app.use('/api/v1', markHttpMiddleware(deviceResolver()));
 
   // 1. householdResolver sets req.householdId from Host header
   const householdContext = new HouseholdContextService({
@@ -839,14 +840,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }),
     getTimezone: (id) => configService.getHouseholdTimezone(id),
   });
-  app.use('/api/v1', householdResolver({
+  app.use('/api/v1', markHttpMiddleware(householdResolver({
     domainConfig,
     householdContext,
     resolveHousehold,
     configuredHouseholds: configService.getAllHouseholdIds(),
     enrolled: scopedAuthRuntime?.registry.enrolled ?? (() => dataService.system.readStrictEntry('auth/home-registry').found),
     observe: accessObservation?.recordResolution,
-  }));
+  })));
 
   const workloads = scopedAuthRuntime && createWorkloads({
     runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds,
@@ -873,24 +874,24 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
     app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads));
-    app.use('/api/v1', workloadResolver(workloads, workloadScope), installedDispatch({
+    app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
-    }));
+    })));
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests
-  app.use('/api/v1', networkTrustResolver({
+  app.use('/api/v1', markHttpMiddleware(networkTrustResolver({
     requireIsolation: rollout.required, householdRoles: authConfig?.household_roles || {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
-  }));
+  })));
 
   // 3. tokenResolver parses JWT, merges roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }),
   });
-  app.use('/api/v1', tokenResolver({
+  app.use('/api/v1', markHttpMiddleware(tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
-  }));
+  })));
 
   if (scopedAuthRuntime) {
     const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
@@ -923,7 +924,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
           },
         },
       });
-    app.use('/api/v1', (req, res, next) => {
+    app.use('/api/v1', markHttpMiddleware((req, res, next) => {
       if (!routes.enabledFor(req)) return next();
       const policy = playbackPolicy(req);
       req.authorizePlayback = (itemId, operation) => {
@@ -935,7 +936,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         return policy.authorizePlayback({ actor, itemId, operation, audience });
       };
       next();
-    });
+    }));
     app.use('/api/v1', roomAccess({
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir() }),
       registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
@@ -960,7 +961,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     the Fleet rule `content_control || fleet === true`) sending its fleet device id
   //     over the house network gets req.screen — never req.user. Only routes that opt in
   //     via screenOrUserViewerFor accept it. __docs/reference/content/participant-launch.md
-  app.use('/api/v1', screenIdentityResolver({
+  app.use('/api/v1', markHttpMiddleware(screenIdentityResolver({
     scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
     isDeclaredScreen: (id, hid) => {
       const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
@@ -968,10 +969,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     },
     logger: rootLogger.child({ module: 'auth' }),
     observe: accessObservation?.recordStation,
-  }));
+  })));
 
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
-  app.use('/api/v1', permissionGate({
+  app.use('/api/v1', markHttpMiddleware(permissionGate({
     requireAdmission: rollout.required,
     inheritedAdmission: (req, res, next) => scopedAuthRuntime?.inheritedAdmission
       ? scopedAuthRuntime.inheritedAdmission(req, res, next) : res.sendStatus(503),
@@ -981,7 +982,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // ingest): a phone outside the house network reaches that check.
     deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll'],
     logger: rootLogger.child({ module: 'permissionGate' })
-  }));
+  })));
 
   // ==========================================================================
   // Initialize Integration System (Config-Driven Adapter Loading)

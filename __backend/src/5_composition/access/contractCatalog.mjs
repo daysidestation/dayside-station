@@ -254,6 +254,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       if (declared.has(key(entry))) report('duplicate', entry);
       declared.set(key(entry), entry);
       if (!observed.has(key(entry))) report('unobserved_operation', entry);
+      if (observed.get(key(entry))?.unboundTerminal) report('unbound_terminal_dispatch', entry);
       if (observed.get(key(entry))?.ambiguous) report('duplicate', entry, 'observed operation');
       if (entry.access === 'unresolved') report('unresolved', entry);
       const permission = permissions.get(entry.action);

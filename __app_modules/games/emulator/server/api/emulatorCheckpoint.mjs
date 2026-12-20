@@ -1,3 +1,4 @@
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import express from 'express';
 import { safeSegment } from '#system/utils/safePathSegment.mjs';
 
@@ -32,7 +33,7 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
   const router = express.Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   router.use(express.json({ limit: '24mb', strict: true }));
-  router.use('/:system/:gameId', (req, res, next) => {
+  router.use('/:system/:gameId', markHttpMiddleware((req, res, next) => {
     let system, gameId;
     try {
       system = safeSegment(req.params.system);
@@ -51,7 +52,7 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
     req.checkpointKey = { system, gameId, user: String(user).toLowerCase() };
     req.checkpointCaller = caller;
     return next();
-  });
+  }));
   const route = (operation) => async (req, res) => {
     try { await operation(req, res); }
     catch (err) {

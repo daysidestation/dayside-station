@@ -90,7 +90,7 @@ async function installed() {
     result.coverage = { exit: coverage.exit, mounted: runtime.mounted.length };
     result.channels = Object.fromEntries(['http', 'spa', 'ws', 'cli', 'job', 'mqtt'].map(channel =>
       [channel, runtime.mounted.filter(row => row.channel === channel).length]));
-    for (const field of ['unclassified', 'pendingEnforcement', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
+    for (const field of ['unclassified', 'unboundTerminal', 'pendingEnforcement', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
       'dataOperationsWithoutProjection', 'effectsWithoutTarget']) result.coverage[field] = coverage.value?.[field]?.length ?? null;
     // Report only declared policy IDs and aggregate counts, never captured
     // paths, arguments, household names or caller identities.

@@ -49,6 +49,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCa
 /** Reconcile the executable operations recorded from the assembled runtime. */
 export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
   const unclassified = [];
+  const unboundTerminal = [];
   const pendingEnforcement = [];
   const legacyHeld = [];
   const duplicateOperations = [];
@@ -64,6 +65,7 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     if (seen.has(key(row))) duplicateOperations.push(row);
     seen.add(key(row));
 
+    if (row.unboundTerminal) { unboundTerminal.push(row); continue; }
     const contract = catalog.contractOperation?.(row);
     if (contract && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
         || contract.access === 'refused' && row.unavailable === true)) continue;
@@ -86,9 +88,9 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     if (entry.kind === 'command' && !entry.effectTarget) effectsWithoutTarget.push(row);
   }
   const unmounted = catalog.surfaces().filter(entry => !seen.has(key(entry)));
-  const ok = ![legacyHeld, unclassified, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
+  const ok = ![legacyHeld, unclassified, unboundTerminal, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
     .some(list => list.length);
-  return { ok, legacyHeld, unclassified, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
+  return { ok, legacyHeld, unclassified, unboundTerminal, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
 }
 
 /** Read the operator's serialized ActionCatalog without loading executable handlers. */

@@ -229,3 +229,15 @@ it('redacts sensitive named examples, header and cookie examples without removin
   expect(parameters[1].examples.referenced.$ref).toBe('#/components/examples/sharedScalar');
   expect(parameters[2].example).toBe('fixture-mode');
 });
+
+it('rejects contracts for observed middleware effects until their terminal dispatch is integrated', () => {
+  const catalog = catalogWithParent();
+  const mounted = [{ ...parent, variants: ['map', 'remove'], sourceOwner: '__backend', unboundTerminal: true }];
+  const capture = { mounted, registrations: { surfaces: [] } };
+  const rows = inventory(capture).rows;
+  expect(rows.every(row => row.unboundTerminal)).toBe(true);
+  const result = compileContracts({ catalog, manifests: [manifest()], rows, resolvers });
+  expect(result.issues.filter(issue => issue.code === 'unbound_terminal_dispatch')).toHaveLength(2);
+  expect(result.openApi).toBeNull();
+  expect(catalog.contractOperation({ ...parent, variant: 'map' })).toBeNull();
+});

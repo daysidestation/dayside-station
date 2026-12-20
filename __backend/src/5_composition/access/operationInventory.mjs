@@ -44,7 +44,7 @@ export function inventory(capture) {
       const owner = entry?.owner ?? row.owner ?? row.sourceOwner ?? null;
       if (!owner) report('missing-owner', row);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.unboundTerminal ? { unboundTerminal: true } : {}) };
       rows.push(observation);
       observed.set(identity, observation);
     }
