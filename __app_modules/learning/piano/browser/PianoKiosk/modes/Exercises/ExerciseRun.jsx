@@ -52,7 +52,8 @@ import CountInOverlay from '../SheetMusic/CountInOverlay.jsx';
 import CountUpOverlay from '../SheetMusic/CountUpOverlay.jsx';
 import { beatLoopPosition, BEAT_LOOP_LEAD_MS } from './beatLoop.js';
 import { rhythmNotes, rhythmScoreVerdicts, toRhythmExpectation } from './rhythmOnly.js';
-import useRunDemonstration from './useRunDemonstration.js';
+import { rhythmClock } from './rhythmGuide.js';
+import useRunDemonstration, { DEMO_LEAD_MS } from './useRunDemonstration.js';
 import { withoutEchoes } from '../../midiEchoLedger.js';
 import { isRisingEdge } from '../SheetMusic/pedalEdge.js';
 import { exerciseCountInPlan, countdownPresentation, countUpPresentation, askPace, countInSentence } from '../SheetMusic/countIn.js';
@@ -626,7 +627,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const [scoreExpectation, setScoreExpectation] = useState(null);
   const [scoreNeed, setScoreNeed] = useState(null);
   // Listen: the passage played to the child inside the run. Its keys start nothing while it lasts.
-  const demo = useRunDemonstration({ expectation: scoreExpectation, active: Boolean(demonstration),
+  const demo = useRunDemonstration({ expectation: scoreExpectation, active: Boolean(demonstration), phase: demonstration?.phase,
     playing: demonstration?.playing !== false, onDone: demonstration?.onDone });
   const demonstratingRef = useRef(false);
   demonstratingRef.current = Boolean(demonstration);
@@ -1075,6 +1076,12 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     const timer = globalThis.setInterval(() => setClockNow(Date.now()), 50);
     return () => globalThis.clearInterval(timer);
   }, [runtime, timed, snapshot.status, snapshot.paused, awaitingTimeline, awaitingEntry, resuming]);
+  const guideLive = demo.active || (timed && (snapshot.status === 'running' || awaitingTimeline));
+  const rhythmGuide = useMemo(() => {
+    if (!rhythmOnly || !guideLive || !scoreExpectation?.events.length || !countIn || !runtime) return null;
+    return rhythmClock(scoreExpectation, countIn,
+      demo.active ? () => demo.getPosition() - DEMO_LEAD_MS : null, runtime.getSnapshot);
+  }, [rhythmOnly, guideLive, scoreExpectation, countIn, runtime, demo.active, demo.getPosition]);
   const countingDown = timeline?.phase === 'countdown';
   const feedbackNotes = timed
     ? timeline.phase !== 'running' ? NO_FEEDBACK_NOTES
@@ -1599,8 +1606,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * on a Learn passage: there is no key press for the first click to hide under.
    */
   useEffect(() => {
-    if (startOnReady && runtime && snapshot.status === 'prepared' && snapshot.mode === 'cued' && !snapshot.paused) startCountIn();
-  }, [startOnReady, runtime, snapshot.status, snapshot.mode, snapshot.paused, startCountIn]);
+    if (startOnReady && !listeningNow && runtime && snapshot.status === 'prepared' && snapshot.mode === 'cued' && !snapshot.paused) startCountIn();
+  }, [startOnReady, listeningNow, runtime, snapshot.status, snapshot.mode, snapshot.paused, startCountIn]);
 
   /**
    * A PEDAL IS "ANY KEY" (sustain, soft or sostenuto: CC 64/66/67 pressed down) everywhere the drill
@@ -1627,6 +1634,12 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       return;
     }
     const at = Date.now();
+    const afterListen = listenSettleRef.current;
+    if (afterListen && (!afterListen.released || at - afterListen.endedAt < armSettleMs)) {
+      said(null, 'listen-settle');
+      return;
+    }
+    listenSettleRef.current = null;
     said('start');
     traceEvent('piano.exercise-armed', { at, held: [], onsets: [], pedal: controller, downbeat: true });
     startCountIn({ reason: 'pedal', downbeatAt: at });
@@ -1728,7 +1741,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // A cued Learn take marked `leadInLoop` (the first timed step of a passage, 2026-11-23) opens on the same
   // free-running beat loop until a key arms its count-in: the retired "Settle into a beat" step, as a lead-in.
   const leadIn = leadInLoop && snapshot.mode === 'cued';
-  const prePulse = snapshot.status === 'prepared' && (snapshot.mode === 'metronome' || leadIn);
+  const prePulse = !listeningNow && snapshot.status === 'prepared' && (snapshot.mode === 'metronome' || leadIn);
   useEffect(() => {
     if (!prePulse || prePulseStopped) return undefined;
     const timer = globalThis.setTimeout(() => setPrePulseStopped(true), PRE_PULSE_LIMIT_MS);
@@ -2248,6 +2261,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const keyboardFooter = (['sequence', 'notation', 'score'].includes(stage)
     || (stage === 'single-note' && presentation?.secondary === 'keyboard-strip'))
     && expected.length > 0 && keyboardDrawn;
+  // Follow's bass pulse is audio only. Show the learner's echo-filtered keys.
+  const demoKeys = demonstration?.phase === 'follow' ? pressedNotes : demo.sounding;
 
   /**
    * The drill chrome, when this run is one set of a multi-set program.
@@ -2565,6 +2580,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
              built from. It is mounted before there is a runtime, deliberately —
              see the guard above. */
           <ScorePassage
+            rhythmGuide={rhythmGuide}
             showCursor={scoreCursorPolicy === 'always' || timed || demo.active}
             musicXml={score.musicXml}
             sourceId={score.id}
@@ -2659,7 +2675,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
            what this board physically is. */
         <footer className="piano-exercise-run__keys">
           <PianoKeyboard
-            activeNotes={demo.active ? demo.sounding : feedbackNotes} targetNotes={demo.active ? NO_TARGETS : targetNotes} wrongNotes={demo.active ? null : wrongNotes} dimTarget={keyboardHint.dim}
+            activeNotes={demo.active ? demoKeys : feedbackNotes} targetNotes={demo.active ? NO_TARGETS : targetNotes} wrongNotes={demo.active ? null : wrongNotes} dimTarget={keyboardHint.dim}
             correctNotes={demo.active ? null : correctNotes}
             keyLabels={demo.active || countingDown ? null : huntLabels}
             pulseTarget={!demo.active && keyboardHint.pulse}

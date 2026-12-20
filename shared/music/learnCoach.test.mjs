@@ -317,10 +317,10 @@ describe('Gold tempo ladder: 50, 70, 85, then score tempo (2026-11-23 late night
   const oldKey = (plan, mode, tempoPercent) => coachTaskKey({ ...choose(plan, 'timed-50'), mode, tempoPercent });
   const skillOf = (p, skill) => p.segments[0].skills.find((item) => item.skill === skill);
 
-  it('taps the rhythm at score tempo, then each hand and both at 50, then 70, 85 and score tempo; no beat step', () => {
+  it('taps the rhythm at half speed, then each hand and both at 50, then 70, 85 and score tempo; no beat step', () => {
     const plan = planOf();
     expect(gold(plan).map(({ skill, mode, tempoPercent, label }) => [skill, mode, tempoPercent, label])).toEqual([
-      ['rhythm', 'cued', 100, 'Tap the rhythm'],
+      ['rhythm', 'cued', 50, 'Tap the rhythm'],
       ['timed-50-rh', 'cued', 50, 'Right hand with the beat'],
       ['timed-50-lh', 'cued', 50, 'Left hand with the beat'],
       ['timed-50', 'cued', 50, 'Play with the beat'],
@@ -337,18 +337,18 @@ describe('Gold tempo ladder: 50, 70, 85, then score tempo (2026-11-23 late night
   });
 
   it('reads the speeds from the config, validated, and lifts slow rungs to the bpm floor', () => {
-    expect(planOf({ goldLadder: { tempos: [60, 80, 100], minBpm: 40 } }).goldTempos).toEqual([60, 80, 100]);
+    expect(planOf({ goldLadder: { tempos: [60, 80, 100], minBpm: 40 } }).goldTempos).toEqual([50, 60, 80, 100]);
     // Invalid (not ascending, not ending at 100, out of range) falls back to the default.
     for (const tempos of [[70, 50, 100], [50, 70, 85], [0, 50, 100], 'fast']) expect(planOf({ goldLadder: { tempos, minBpm: 40 } }).goldTempos).toEqual([50, 70, 85, 100]);
     // 60 bpm at a 100 bpm score is 60%: the 50% rung is lifted to it.
-    expect(planOf({ goldLadder: undefined }).goldTempos).toEqual([60, 70, 85, 100]);
+    expect(planOf({ goldLadder: undefined }).goldTempos).toEqual([50, 60, 70, 85, 100]);
     // A slow score (72 bpm): 50% and 70% would be 36 and 50 bpm, both lifted to 84% (60.5 bpm); 84 sits within
     // ten points of 85, so it merges into it: 85 and score tempo.
     const slow = planOf({ goldLadder: undefined, tempoMap: [{ onsetQuarter: 0, bpm: 72 }] });
-    expect(slow.goldTempos).toEqual([85, 100]);
-    expect(slow.tasks.filter((task) => task.passageId === 'answer' && task.track === 'gold').map((task) => task.skill)).toEqual(['rhythm', 'timed-85', 'mastery']);
-    // Hands alone at the (merged) first speed.
-    expect(slow.tasks.filter((task) => task.passageId === 'opening' && /-(rh|lh)$/.test(task.skill)).map((task) => task.skill)).toEqual(['timed-85-rh', 'timed-85-lh']);
+    expect(slow.goldTempos).toEqual([56, 85, 100]);
+    expect(slow.tasks.filter((task) => task.passageId === 'answer' && task.track === 'gold').map((task) => task.skill)).toEqual(['rhythm', 'timed-56', 'timed-85', 'mastery']);
+    // Hands alone at the introductory speed.
+    expect(slow.tasks.filter((task) => task.passageId === 'opening' && /-(rh|lh)$/.test(task.skill)).map((task) => task.skill)).toEqual(['timed-56-rh', 'timed-56-lh']);
     // A piece with no known tempo keeps the configured speeds.
     expect(planOf({ goldLadder: undefined, tempoMap: [] }).goldTempos).toEqual([50, 70, 85, 100]);
   });
@@ -368,7 +368,7 @@ describe('Gold tempo ladder: 50, 70, 85, then score tempo (2026-11-23 late night
     const slow = planOf({ goldLadder: undefined, segments: [segments[0], { ...segments[0], id: 'more', inMeasure: 4, outMeasure: 7, printedMeasures: ['5', '8'] }, { ...segments[0], id: 'last', inMeasure: 8, outMeasure: 11, printedMeasures: ['9', '12'] }],
       tempoMap: [{ onsetQuarter: 0, bpm: 72 }] });
     const join = slow.segments.find((segment) => segment.kind === 'join' && !segment.final);
-    expect(join.tasks.filter((task) => task.track === 'gold').map((task) => task.tempoPercent)).toEqual([85, 100]);
+    expect(join.tasks.filter((task) => task.track === 'gold').map((task) => task.tempoPercent)).toEqual([56, 85, 100]);
   });
 
   it('writes the score tempo on the coach summary, for readers without the score', async () => {
@@ -389,11 +389,11 @@ describe('Gold tempo ladder: 50, 70, 85, then score tempo (2026-11-23 late night
   });
 
   it('steps the rhythm step down through the slower-beat recovery, and a slower pass clears it', () => {
-    const plan = planOf(); const rhythm = choose(plan, 'rhythm');
+    const plan = planOf({ goldLadder: { minBpm: 40 } }); const rhythm = choose(plan, 'rhythm');
     const timing = { ...bad, criteria: { completeness: 1, cleanliness: 1, placement: 0.2 } };
     let state = outcome(outcome(undefined, plan, rhythm, timing), plan, rhythm, timing);
     const down = projection(plan, state).goldResume;
-    expect(down).toMatchObject({ rhythm: true, tempoPercent: 85, reason: 'slower-beat', depth: 1 });
+    expect(down).toMatchObject({ rhythm: true, tempoPercent: 40, reason: 'slower-beat', depth: 1 });
     state = outcome(outcome(state, plan, down), plan, down);
     // The rhythm step is a warm-up: a slower pass over its bars clears it (was: back up to score tempo, which
     // bounced a child between 100% and 85% for 40 takes, 2026-11-24). It still proves no timed step.
@@ -416,7 +416,7 @@ describe('Gold tempo ladder: 50, 70, 85, then score tempo (2026-11-23 late night
     const p = projection(plan, stateWith(oldKey(plan, 'metronome', 60), oldKey(plan, 'cued', 60), oldKey(plan, 'cued', 80)));
     for (const skill of ['timed-50-rh', 'timed-50-lh', 'timed-50', 'timed-70']) expect(skillOf(p, skill).ready).toBe(true);
     expect(skillOf(p, 'timed-85').ready).toBe(false);
-    expect(p.gold.opening.skill).toBe('rhythm');
+    expect(p.gold.opening.skill).toBe('timed-85');
     expect(p.segments[0].certification.gold).toBeNull();
   });
 
@@ -443,7 +443,8 @@ describe('Gold tempo ladder: 50, 70, 85, then score tempo (2026-11-23 late night
     const slower = oldKey(plan, 'cued', 40);
     const p = projection(plan, stateWith(other, oneHand, slower));
     for (const skill of ['timed-50', 'timed-70', 'timed-85']) expect(skillOf(p, skill).ready).toBe(false);
-    expect(p.gold.opening.skill).toBe('rhythm');
+    expect(skillOf(p, 'rhythm').ready).toBe(true); // The slower full passage covers timing only.
+    expect(p.gold.opening.skill).toBe('timed-50-lh');
   });
 
   describe('a saved Gold step from the old 60/80/100 ladder', () => {
@@ -530,7 +531,7 @@ describe('one hand at a time with the beat (2026-11-22), at the first speed only
     const rhythm = choose(plan, 'rhythm');
     const saved = outcome(outcome(undefined, plan, rhythm), plan, rhythm);
     const { ladder, ...state } = outcome(saved, plan, choose(plan, 'timed-50'), bad);
-    expect(ladder).toBe(3);
+    expect(ladder).toBe(4);
     expect(state.goldResume).toBeTruthy();
     const p = projection(plan, state);
     expect(p.goldResume).toBeNull();

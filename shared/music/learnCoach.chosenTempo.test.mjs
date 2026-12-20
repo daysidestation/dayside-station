@@ -1,3 +1,4 @@
+import { currentStep, stepAccess } from './learnSkipping.mjs';
 import { describe, expect, it } from 'vitest';
 import { createCoachPlan, projectCoach, applyCoachEvent, makeCoachTask, coachTaskKey } from './learnCoach.mjs';
 
@@ -114,6 +115,20 @@ describe('the rhythm step never walls a child', () => {
   it('a slower take is only for the rhythm step: a note step taken down is an ordinary take', () => {
     const task = step(`timed-${tempos.at(-2)}`);
     expect(makeCoachTask(plan, { ...task, tempoPercent: floor - 1, stepTempoPercent: task.tempoPercent }).stepTempoPercent).toBeUndefined();
+  });
+  it('strict mode advances past X before any tap and credits the next pitched pass', () => {
+    let state;
+    for (let i = 0; i < 3; i += 1) state = play(state, step('silver'));
+    const passage = () => projectCoach({ plan, state, dayKey }).segments.find((segment) => segment.id === 'a');
+    expect(currentStep(passage()).skill).toBe('rhythm');
+    state = applyCoachEvent(state, { id: 'skip-early', type: 'skip-rhythm', task: first },
+      { plan, dayKey, now: '2026-11-23T18:00:00Z' });
+    const pitched = goldCued[0];
+    expect(stepAccess(passage(), pitched, 'strict')).toBe('open');
+    expect(readyOf(state).rhythm).toBe(false);
+    state = play(state, pitched);
+    expect(state.evidence.at(-1).passedCredits).toContain(pitched.key);
+    expect(readyOf(play(state, pitched))[pitched.skill]).toBe(true);
   });
   it('skipping earns nothing, moves the lap on and is remembered', () => {
     const before = projectCoach({ plan, state: undefined, dayKey });

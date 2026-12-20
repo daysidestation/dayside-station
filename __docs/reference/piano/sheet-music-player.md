@@ -510,7 +510,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   Paused: **Resume** and **Start over**, and on a free step **Listen**; Start over never appears before
   a take. Listening: **Pause** (↔ **Play**) and **Stop**. Listen always wears the headphones (`listen`),
   never the ▶ of Play and Resume, including as its mark alone beside a result's actions. After a miss the result's actions (below)
-  take the slot. **Skip rhythm** is never offered before a try.
+  take the slot. **Skip rhythm** is also available during the guide and before the first take.
 - **Speed** (`LearnTempoTrack.jsx`, 2026-11-24). One header button showing the chosen percent (with
   the flag at 100%) that opens an opaque **speed sheet**: one button of at least 96px per stop, the
   percent big and, only here, the bpm small beneath; ladder rungs labelled as such, earned rungs filled,
@@ -585,7 +585,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   arrives once. **Its way on is the status line's prompt slot**: on the tablet the coach's buttons, the
   primary (the brightest neutral) the smaller practice the coach recommends after two misses
   (`Practice bar 2`, `Practice the left hand`, `Try a little slower · 75%`), otherwise **Try again**,
-  then **Later** (named "Come back to this later") and, on the rhythm step after any miss, **Skip**
+  then **Later** (named "Come back to this later") and, on the rhythm step, **Skip**
   (named "Skip rhythm"), short words so every way on fits the slot; a key and a pedal mark lead them
   while there are two or fewer, and **Listen** stays beside them as its mark alone; on the office the
   words `Play any key to try again` (the menu holds the rest). **Releasing the keys and
@@ -878,7 +878,7 @@ ringed). Then the generic bar-then-hand ladder.
 `silver` entry in the piece log and the piece gem. A piece log `silver` entry written
 before joins existed (every passage Silver) stays and is never paid twice; that child
 meets the joins next. **Join Gold** unlocks when the join has Silver and both halves are
-Gold: it tests out at score tempo (both hands), then 50%, 75%, 100%. The final join has no
+Gold. It starts at the first unfinished pitched speed with both hands. The final join has no
 Learn Gold: its timed play is Polish, which opens (`piece.polishReady`) when every passage
 and every join below the top is Gold. The final join is reviewed like any other unit, on
 its check, when its freshness comes due (**Review** below; this replaced the old retention
@@ -1001,7 +1001,7 @@ with `id`, `start`, `end`, `silver` and `gold`, and `fresh: { due, nextDueDay, u
 ### Skipping steps
 
 The generated ladder runs right hand, left hand, together, the Silver check, the
-rhythm (score tempo, any key, X noteheads), right hand with the beat and left hand with the beat (cued, at the
+optional rhythm (opening speed, any key, X noteheads), right hand with the beat and left hand with the beat (cued, at the
 first speed only, two-hand passages only: `timed-50-rh`, `timed-50-lh`), then both hands at each speed of the
 Gold ladder (`timed-50`, `timed-70`, `timed-85` by default), then score tempo (Gold). The current step
 is the first one not yet ready. `sheetmusic.learn.skipping` says which other steps a
@@ -1359,8 +1359,8 @@ The standard path is:
 | Join the hands / Find the notes | Pitch, all playable parts | Unpaced |
 | Almost on your own (`nearly`; only before a check whose bar is 1.0: passages and pairs) | Pitch, all playable parts, 95% clean, notes still shown | Unpaced |
 | Play it on your own (Silver) | Pitch, all playable parts, no hints | Unpaced |
-| Tap the rhythm | Timing only, any key | The highest ladder rung at or under `entryBpm` (100% for a piece at or under 100 bpm or with no known tempo), stepped down by the slower-beat recovery |
-| Right / left hand with the beat | Pitch and placement, one hand | The first speed (50%) |
+| Tap the rhythm | Timing only, any key | The same opening pace as the first pitched step |
+| Right / left hand with the beat | Pitch and placement, one hand | The opening speed |
 | Play with the beat | Pitch and placement | The ladder's speeds below 100 (50%, 70%, 85%) |
 | Play at score tempo | Pitch and placement, full passage and every playable part | 100% |
 
@@ -1389,7 +1389,8 @@ record and gate nothing.
 
 **Adaptive entry to Gold** (2026-12-06, after a child met a 200 bpm chime at 100% on his first timed take and failed four takes in a row).
 
-- **Entry speed.** The rhythm step opens at `entryTempoPercent(goldTempos, bpm, entryBpm)`: the highest rung whose beat is at or under `entryBpm`. A 200 bpm piece opens at 50%.
+- **Entry speed.** Generated Gold starts at half speed. `goldEntryPercent` raises this toward 40 BPM, rounding the percent up. It caps the result at 85% and at `entryBpm` converted to percent, rounded down with a minimum of 1%. Unknown tempo uses 50%. At 60 BPM the opening speed is 67%. At 30 BPM it is 85%.
+- **Progression.** X and the first pitched step share that opening speed. Faster configured speeds follow, ending with independent mastery at 100%. A legacy resume that skips unfinished slower work gives way to that work. Earned skills and new manual selections remain available.
 - **A take that never found the cue** (the count restarted to its cap, `piano.exercise-cue-restart-capped`) carries `cueCapped: true` on its result. The coach reads it as one timing miss and slows down at once, where an empty take was silently dropped before.
 - **The cue is judged with half a beat at least** (`cueWindowMs`); note scoring keeps its own window.
 - **A clean leap.** A timed take with every note, cleanliness at least 0.9 and placement at least 0.9 (`isCleanLeap`, `LEAP_DEFAULTS`) also counts as played on the next rung below score tempo, twice: one clean pass proves its own rung and the next. Score tempo is never leapt into.
@@ -1402,13 +1403,13 @@ must be ascending, 1–100, ending at 100, or the default is used (`normalizeGol
 `sheetmusic.learn.minBpm` (default 60) lifts any rung that would play slower than that
 at the score's opening tempo (`goldTemposFor`), and a lifted rung that lands within ten points of the next
 rung (`LIFTED_MERGE_POINTS`) merges into it, so the ladder never shows near-duplicate speeds: at 72 bpm, 50%
-and 70% both lift to 84% and merge into 85% (85, then score tempo); at 100 bpm, 50% lifts to 60% and stays.
+and 70% both lift to 84% and merge into 85% (after the 56% opening step); at 100 bpm, 50% lifts to 60% and stays.
 Score tempo is never dropped, and rungs the floor did not lift stay as configured. The coach summary
 (`learnCoach.summary.baseBpm`, written with each coaching event) carries the score's opening tempo, so the
 home desk applies the same floor and merge without the score.
 The plan carries the result (`plan.goldTempos`, `plan.goldLadder`, posted to the server
 with the plan) and everything reads it from there: the ladder, the joins' Gold
-(`timed-<speed>` at each speed, test out at score tempo first), the slower-beat
+(`timed-<speed>` at each speed), the slower-beat
 recovery (one rung of the plan down at a time; below the first speed the pitch comes
 off, *Tap the rhythm*), the step strip's labels and the desk (`GetPianoDesk` reads
 the same keys and the summary's `baseBpm`). There is no separate beat step any more: the first timed step of a
@@ -1502,19 +1503,18 @@ carries `reason: 'missed-cue'` on `piano.exercise-countdown-started`. The `maxCu
 `ExerciseRun` overrides the cap (tests pass 0).
 
 **Tap the rhythm (a ladder step, and a recovery rung).** The first Gold step, right after the Silver check, is
-the rhythm alone (`skill: rhythm`, `rhythm: true`, cued, at score tempo, `RHYTHM_TEMPO` 100): tapping is easier
-than playing and the rhythm reads truest at score tempo. Two misses of ANY kind (pitch-free, a tap gone missing is a
-rhythm miss too) step it down through the slower-beat recovery (85, 70, 50… the plan's speeds) over the SAME bars and
+optional rhythm alone (`skill: rhythm`, `rhythm: true`, cued). Two misses of any kind trigger slower-beat
+recovery when a slower speed is available. The drill keeps the same bars and
 hands, each speed one level below the step itself (side by side, never nested), so a pass returns to the step it
 cleared and the drill depth is left for the bars, which shrink only at the lowest speed. Two passes at a slower speed clear the rhythm step itself (it is
 a warm-up: `canProve` accepts a rhythm pass at any tempo), so the lap moves on to the timed steps. Until 2026-11-25 a
 missed tap shrank it to one bar at score tempo and a slower pass climbed back up, which kept a child 40 takes on one
 passage. Rhythm takes are judged with Learn's wider full-credit share (0.6, `learnPracticeRequirement(…, { rhythm })`)
-at every tempo, score tempo included. It must be clear before the timed steps. The score is drawn as rhythm only (`toRhythmMusicXml` in
+at every tempo, score tempo included. The learner can skip it immediately. The score is drawn as rhythm only (`toRhythmMusicXml` in
 `Exercises/rhythmOnly.js`, applied by `LearnLab` for any `rhythm` task): every note on its staff's middle line with
 an X notehead, no accidentals, a chord as one note; durations, rests, ties and bars unchanged. Its result copy talks
-about taps (`A tap went missing`, `Tap with the click`), never notes. A real timed take at an equal or faster tempo
-(so, now, score tempo) proves the step (`carryGold`); a rhythm pass proves no timed step, and a ready rhythm step never counts as the faster
+about taps (`A tap went missing`, `Tap with the click`), never notes. Pitched proof over the same material at any speed
+clears rhythm (`carryGold`). A rhythm pass proves no pitched step, and a ready rhythm step never counts as the faster
 proof for the steps above it. The same step is also offered as a recovery rung: When a timed step keeps failing on timing alone and no slower
 step is left (the ladder's first speed), the coach offers one more smaller step before it shrinks the bars: the same
 passage and tempo with **no pitch asked** (`reason: rhythm`, `rhythm: true`, `Tap the rhythm`). Any key counts:
@@ -1534,10 +1534,29 @@ with real takes: a pitchless pass is no credit for the timed step, and a pass re
 It never nests (a rung failed twice falls to the ordinary smaller steps) and gates nothing. Log:
 `piano.learn.rhythm-voice` (`applied`, `voice`, `restored`).
 
+**Reading the X cues.** During Listen, Tap along and the timed response, a teal line travels between
+X columns. It thickens on the click grid even through rests. The next column lights up over its last
+beat. At a line break the indicator waits on the last X and jumps to the next system on its onset.
+Reduced motion keeps the indicator on each X with a steady highlight for the upcoming column.
+Both cues sit behind the judgment colours and marks. `rhythmGuide.js` reads the demonstration
+transport or the timed attempt, including the count-in offset for pickups.
+
+**Listen, follow and echo.** On the generated Gold ladder the first encounter with X and the first pitched
+step each get a guide at the step's opening tempo. For one to four bars, **Listen** plays the melody or one tap
+per X onset. **Tap along** or **Play along** repeats the passage with one bass pulse per onset (MIDI 36,
+velocity 32 fading to 16, up to 90 ms). Five to eight bars and short joins start with follow. Longer spans,
+reviews, retries, drills, higher speeds and mastery go directly to the normal take. A silent piano still shows
+the cursor. Neither practice pass grades input or saves an attempt. At **Your turn** release the keys, then
+press a key or pedal for the usual count-in. The ordinary Listen button remains available.
+
+On touch, Pause and Play control the model. **Skip guide** goes straight to Your turn. **Skip rhythm** moves
+from X to pitched work, including during the model. On the office piano hold both end keys to pause and open
+the menu, then use G4 for Skip guide or A4 for Skip rhythm. Closing resumes playback. The event
+`piano.learn.guide` records `phase` (listen, follow, echo), `tempoPercent` and `rhythm`.
+
 **The rhythm step never walls a child.** Its tempo track also goes down, to the plan's lowest timed rung,
 and a pass at any chosen tempo clears it (a warm-up, not a speed rung; it never proves a timed note step).
-**Skip rhythm** is offered with the result after any miss of the rhythm step or of any drill under it (**Skip** in the status line's prompt slot, a normal secondary button; never before a try):
-skipping earns nothing, and the coach moves on to the unit's next Gold-lap step and never recommends the
+**Skip rhythm** is available before a try and after a miss. Skipping earns nothing, and the coach moves on to the unit's next Gold-lap step and never recommends the
 rhythm step for that unit again (a `skip-rhythm` coach event, kept as `skippedRhythm[unitId]` in coach
 state, accepted by the server; projection `rhythmSkipped`; log `piano.learn.rhythm.skip`). Ornaments never
 ask for untappable taps: the rhythm expectation drops grace notes and merges an event closer than
@@ -2386,8 +2405,8 @@ nothing to do now is a plain empty key in its place:
 | C4 | Resume (over a paused take) · Close |
 | D4 | Pieces: back to the list it came from, same shelf and page (a paused take is abandoned, as Back always did) |
 | E4 / F4 | Previous / Next unit on the path (`Previous · E`, `Next · B`) |
-| G4 | Try again (after a result) |
-| A4 | Come back later, or Skip rhythm after a try of the rhythm step or a drill of it |
+| G4 | Skip guide during Listen or follow, Try again after a result |
+| A4 | Come back later, or Skip rhythm on the rhythm step or a drill of it |
 | B4 | Leave: out of Sheet Music to the launcher's free play |
 
 In the picker only Close and Leave are offered (the picker's own keys browse). The drill's choices are

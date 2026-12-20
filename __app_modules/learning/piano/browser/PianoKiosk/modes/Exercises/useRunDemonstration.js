@@ -18,6 +18,14 @@ let demoLogger = null;
 const logger = () => (demoLogger ??= getLogger().child({ component: 'piano-run-demonstration' }));
 const nowMs = () => globalThis.performance?.now?.() ?? Date.now();
 
+function followPulses(steps, events) {
+  const times = [...new Set(steps.filter(({ index }) => events[index].notes?.length).map(({ t }) => t))].sort((a, b) => a - b);
+  return times.flatMap((t, index) => [
+    { t, type: 'note_on', note: 36, velocity: 32 - Math.round(16 * index / Math.max(1, times.length - 1)) },
+    { t: t + Math.min(90, Math.max(1, (times[index + 1] ?? Infinity) - t - 10)), type: 'note_off', note: 36 },
+  ]);
+}
+
 /**
  * The demonstration timeline of a run's own expectation: one `step` per event (the cursor) and the
  * notes as note_on/note_off, shifted so the first onset lands after `DEMO_LEAD_MS`. The expectation's
@@ -29,7 +37,7 @@ const nowMs = () => globalThis.performance?.now?.() ?? Date.now();
  * at all (a score expectation's untied notes are compiled without one) holds until the next onset, never the
  * 20 ms blip it used to be. buildNoteTimeline lifts each note 10 ms early so a repeated pitch is struck again.
  */
-export function demonstrationTimeline(expectation) {
+export function demonstrationTimeline(expectation, phase) {
   const events = expectation?.events ?? [];
   if (!events.length) return { timeline: [], totalMs: 0 };
   const map = buildTempoMap(expectation.tempoMap);
@@ -41,7 +49,7 @@ export function demonstrationTimeline(expectation) {
     durationQuarters: note.durationQuarters > 0 ? note.durationQuarters
       : event.durationQuarters > 0 ? event.durationQuarters : untilNext(event.onsetQuarter) })));
   const steps = buildStepTimeline(events, map).map((step) => ({ ...step, type: 'step' }));
-  const all = [...steps, ...buildNoteTimeline(notes, map)];
+  const all = [...steps, ...(phase === 'follow' ? followPulses(steps, events) : buildNoteTimeline(notes, map))];
   const first = Math.min(...steps.map((step) => step.t));
   const timeline = all.map((event) => ({ ...event, t: event.t - first + DEMO_LEAD_MS }))
     .sort((a, b) => a.t - b.t || (a.type === 'step' ? -1 : b.type === 'step' ? 1 : 0));
@@ -54,9 +62,9 @@ export function demonstrationTimeline(expectation) {
  * `playing` false pauses it where it is; inactive stops it and silences the piano. `onDone` fires once
  * when it reaches the end. It never touches the take: the run ignores the keys while it is active.
  */
-export default function useRunDemonstration({ expectation, active, playing = true, onDone }) {
+export default function useRunDemonstration({ expectation, active, playing = true, phase, onDone }) {
   const { sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
-  const { timeline, totalMs } = useMemo(() => demonstrationTimeline(expectation), [expectation]);
+  const { timeline, totalMs } = useMemo(() => demonstrationTimeline(expectation, phase), [expectation, phase]);
   const [index, setIndex] = useState(-1);
   const [sounding, setSounding] = useState(NO_NOTES);
   const [progress, setProgress] = useState(0);
@@ -71,6 +79,8 @@ export default function useRunDemonstration({ expectation, active, playing = tru
   const onDoneRef = useRef(onDone); onDoneRef.current = onDone;
   const transport = useScoreTransport({ timeline,
     appClock: true,
+    // Page MIDI cannot recall queued notes. Keep guide output cancellable at the source.
+    ...(phase ? { lookaheadMs: 0, tickMs: 10 } : {}),
     appClockRequires: DEMO_NEEDS,
     // The app's own timing summary for a demonstration: compare with the page clock's.
     onAppEnded: ({ reason, summary }) => {
@@ -110,7 +120,7 @@ export default function useRunDemonstration({ expectation, active, playing = tru
     if (!sent.current) return;
     sendPanic?.();
     // MIDI's timestamp queue cannot be recalled; flush it after the lookahead.
-    globalThis.setTimeout(() => sendPanic?.(), transport.lookaheadMs + 60);
+    if (transport.lookaheadMs) globalThis.setTimeout(() => sendPanic?.(), transport.lookaheadMs + 60);
   }, [sendPanic, transport.lookaheadMs]);
   const { play, pause, stop, seek, getPosition } = transport;
   /**
@@ -165,16 +175,16 @@ export default function useRunDemonstration({ expectation, active, playing = tru
       stop(); setIndex(-1); setSounding(NO_NOTES); setProgress(0);
       if (keyReleased.current) { keyReleased.current = false; outstanding.current.clear(); } else silence();
     };
-  }, [live, seek, stop, silence]);
+  }, [live, phase, seek, stop, silence]);
   useEffect(() => {
     if (!live) return;
     if (playing) play();
     else { pause(); setSounding(NO_NOTES); silence(); }
-  }, [live, playing, play, pause, silence]);
+  }, [live, phase, playing, play, pause, silence]);
   useEffect(() => {
     if (!live || !playing) return undefined;
     const timer = globalThis.setInterval(() => setProgress(Math.min(1, getPosition() / Math.max(1, totalMs))), 100);
     return () => globalThis.clearInterval(timer);
   }, [live, playing, getPosition, totalMs]);
-  return { active: live, index, sounding, progress, totalMs, releaseForKey, releaseKept };
+  return { active: live, getPosition, index, sounding, progress, totalMs, releaseForKey, releaseKept };
 }

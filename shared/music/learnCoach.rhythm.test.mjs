@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCoachPlan, projectCoach, applyCoachEvent, coachTaskKey, entryTempoPercent, rhythmTemposFor } from './learnCoach.mjs';
+import { createCoachPlan, projectCoach, applyCoachEvent, coachTaskKey, goldEntryPercent, rhythmTemposFor } from './learnCoach.mjs';
 
 const segments = [{ id: 'a', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }, { id: 'b', inMeasure: 4, outMeasure: 7, playableParts: ['rh', 'lh'] }];
 const plan = createCoachPlan({ scoreId: 'files:t.musicxml', fingerprint: 'fp', segments, tempoMap: [{ onsetQuarter: 0, bpm: 90 }], goldLadder: { minBpm: 40 } });
@@ -49,13 +49,13 @@ describe('rhythm recovery rung', () => {
   });
 });
 
-describe('the rhythm step (first of the Gold lap, at score tempo)', () => {
+describe('the rhythm step (first of the Gold lap)', () => {
   const plain = createCoachPlan({ scoreId: 'files:t.musicxml', fingerprint: 'fp', segments, tempoMap: [{ onsetQuarter: 0, bpm: 90 }], goldLadder: { minBpm: 40 } });
   const gold = (state) => projectCoach({ plan: plain, state, dayKey }).gold.a;
   const doTwice = (state, task, result = good) => [1, 2].reduce((acc) => applyCoachEvent(acc, { id: `s${++n}`, type: 'outcome', task, result }, { plan: plain, now: '2026-11-23T18:00:00Z', dayKey }), state);
   const stepOf = (skill) => plain.tasks.find((t) => t.passageId === 'a' && t.skill === skill);
-  it('is the first Gold step, pitch-free at score tempo', () => {
-    expect(gold(undefined)).toMatchObject({ skill: 'rhythm', rhythm: true, mode: 'cued', tempoPercent: 100, label: 'Tap the rhythm' });
+  it('is the first Gold step, pitch-free at the opening pace', () => {
+    expect(gold(undefined)).toMatchObject({ skill: 'rhythm', rhythm: true, mode: 'cued', tempoPercent: 50, label: 'Tap the rhythm' });
   });
   it('once clear, the right hand at the first speed comes next (there is no beat step)', () => {
     expect(gold(doTwice(undefined, stepOf('rhythm')))).toMatchObject({ skill: 'timed-50-rh' });
@@ -66,9 +66,9 @@ describe('the rhythm step (first of the Gold lap, at score tempo)', () => {
     const skills = projectCoach({ plan: plain, state, dayKey }).segments[0].skills;
     for (const skill of ['timed-50-rh', 'timed-50', 'timed-85', 'mastery']) expect(skills.find((s) => s.skill === skill).ready).toBe(false);
   });
-  it('playing the real notes in time at score tempo proves the rhythm step; a slower take does not', () => {
+  it('playing the real notes in time at either speed proves the rhythm step', () => {
     const slower = projectCoach({ plan: plain, state: doTwice(undefined, stepOf('timed-85')), dayKey }).segments[0].skills;
-    expect(slower.find((s) => s.skill === 'rhythm').ready).toBe(false);
+    expect(slower.find((s) => s.skill === 'rhythm').ready).toBe(true);
     const state = doTwice(undefined, stepOf('mastery'));
     const skills = projectCoach({ plan: plain, state, dayKey }).segments[0].skills;
     expect(skills.find((s) => s.skill === 'rhythm').ready).toBe(true);
@@ -82,18 +82,18 @@ describe('the rhythm step (first of the Gold lap, at score tempo)', () => {
 });
 
 describe('a missed rhythm step slows down over the same bars, and a slower pass clears it', () => {
-  const plain = createCoachPlan({ scoreId: 'files:t.musicxml', fingerprint: 'fp', segments, tempoMap: [{ onsetQuarter: 0, bpm: 90 }], goldLadder: { minBpm: 40 } });
+  const plain = createCoachPlan({ scoreId: 'files:t.musicxml', fingerprint: 'fp', segments, tempoMap: [{ onsetQuarter: 0, bpm: 200 }], goldLadder: { minBpm: 40 } });
   const go = (state, task, result) => applyCoachEvent(state, { id: `w${++n}`, type: 'outcome', task, result }, { plan: plain, now: '2026-11-24T17:00:00Z', dayKey });
   const tapMissing = { ...good, criteria: { completeness: 0.8, cleanliness: 1, placement: 0.6 }, diagnostics: { expected_notes: 8, matched_notes: 7, wrong_notes: 0, missed_notes: 1 } };
   const rhythm = plain.tasks.find((t) => t.passageId === 'a' && t.skill === 'rhythm');
   const resume = (state) => projectCoach({ plan: plain, state, dayKey }).goldResume;
   it('a tap gone missing twice steps the tempo down, never the bars', () => {
     const state = go(go(undefined, rhythm, tapMissing), rhythm, tapMissing);
-    expect(resume(state)).toMatchObject({ rhythm: true, reason: 'slower-beat', tempoPercent: 85, range: rhythm.range, parts: rhythm.parts, depth: 1 });
+    expect(resume(state)).toMatchObject({ rhythm: true, reason: 'slower-beat', tempoPercent: 40, range: rhythm.range, parts: rhythm.parts, depth: 1 });
   });
   it('down the ladder to its slowest speed, each one level below the step, then the bars shrink', () => {
     let state = go(go(undefined, rhythm, tapMissing), rhythm, tapMissing);
-    for (const tempo of [70, 50]) {
+    for (const tempo of [30, 20]) {
       const drill = resume(state);
       state = go(go(state, drill, tapMissing), drill, tapMissing);
       expect(resume(state)).toMatchObject({ rhythm: true, tempoPercent: tempo, range: rhythm.range, depth: 1 });
@@ -101,16 +101,16 @@ describe('a missed rhythm step slows down over the same bars, and a slower pass 
     const slowest = resume(state);
     state = go(go(state, slowest, tapMissing), slowest, tapMissing);
     const bars = resume(state);
-    expect(bars).toMatchObject({ rhythm: true, tempoPercent: 50, depth: 2 });
+    expect(bars).toMatchObject({ rhythm: true, tempoPercent: 20, depth: 2 });
     expect(bars.range.end - bars.range.start).toBeLessThan(rhythm.range.end - rhythm.range.start);
   });
-  it('a pass at 70% after misses at 100 and 85 clears the step and moves on, never back to the 85% drill', () => {
+  it('a pass at 30% after misses at 50 and 40 clears the step and moves on, never back to the 40% drill', () => {
     let state = go(go(undefined, rhythm, tapMissing), rhythm, tapMissing);
-    const at85 = resume(state);
-    state = go(go(state, at85, tapMissing), at85, tapMissing);
-    const at70 = resume(state);
-    expect(at70).toMatchObject({ tempoPercent: 70 });
-    state = go(go(state, at70, good), at70, good);
+    const at40 = resume(state);
+    state = go(go(state, at40, tapMissing), at40, tapMissing);
+    const at30 = resume(state);
+    expect(at30).toMatchObject({ tempoPercent: 30 });
+    state = go(go(state, at30, good), at30, good);
     const after = projectCoach({ plan: plain, state, dayKey });
     expect(after.segments.find((s) => s.id === 'a').skills.find((s) => s.skill === 'rhythm').ready).toBe(true);
     expect(after.goldResume?.rhythm).not.toBe(true);
@@ -129,21 +129,31 @@ describe('a missed rhythm step slows down over the same bars, and a slower pass 
 describe('the first timed step starts at a speed the child can enter', () => {
   const planAt = (bpm, goldLadder = { minBpm: 40 }) => createCoachPlan({ scoreId: 'files:t.musicxml', fingerprint: 'fp', segments, tempoMap: bpm ? [{ onsetQuarter: 0, bpm }] : [], goldLadder });
   const rhythmOf = (p) => p.tasks.find((t) => t.passageId === 'a' && t.skill === 'rhythm');
-  it('entryTempoPercent picks the highest rung at or under the bpm cap', () => {
-    expect(entryTempoPercent([50, 70, 85, 100], 200, 100)).toBe(50);
-    expect(entryTempoPercent([50, 70, 85, 100], 120, 100)).toBe(70);
-    expect(entryTempoPercent([50, 70, 85, 100], 90, 100)).toBe(100);
-    expect(entryTempoPercent([50, 70, 85, 100], undefined, 100)).toBe(100);
-    expect(entryTempoPercent([50, 70], 400, 100)).toBe(50);
+  it('raises half speed toward 40 bpm within the hard limits', () => {
+    expect([80, 60, 120, undefined].map(bpm => goldEntryPercent(bpm, {}))).toEqual([50, 67, 50, 50]);
+    expect(goldEntryPercent(30, {})).toBe(85);
+    expect(goldEntryPercent(210, { entryBpm: 80 })).toBe(38);
+    expect(goldEntryPercent(20000, {})).toBe(1);
   });
-  it('a fast piece opens its rhythm step on a slower rung; a slow or unknown one stays at score tempo', () => {
-    expect(rhythmOf(planAt(200))).toMatchObject({ rhythm: true, tempoPercent: 50 });
-    expect(rhythmOf(planAt(80))).toMatchObject({ rhythm: true, tempoPercent: 100 });
-    expect(rhythmOf(planAt(null))).toMatchObject({ rhythm: true, tempoPercent: 100 });
+  it.each([[60, 67], [30, 85], [undefined, 50]])('opens both X and pitch below score speed at %s bpm', (bpm, opening) => {
+    const p = planAt(bpm, {});
+    expect(rhythmOf(p).tempoPercent).toBe(opening);
+    expect(p.tasks.find(t => t.track === 'gold' && !t.rhythm).tempoPercent).toBe(opening);
+    expect(p.goldTempos.at(-1)).toBe(100);
+    expect(p.tasks.filter(t => t.track === 'silver').every(t => t.mode === 'free')).toBe(true);
   });
-  it('honours a household ladder and cap', () => {
-    expect(rhythmOf(planAt(200, { tempos: [60, 100], minBpm: 40 }))).toMatchObject({ tempoPercent: 60 });
-    expect(rhythmOf(planAt(200, { minBpm: 40, entryBpm: 160 }))).toMatchObject({ tempoPercent: 70 });
+  it('keeps faster household speeds and skips X from the outset when disabled', () => {
+    const p = createCoachPlan({ ...planAt(200, { tempos: [60, 100], entryBpm: 80 }), standards: { rhythmStep: false } });
+    expect(p.goldTempos).toEqual([40, 60, 100]);
+    expect(projectCoach({ plan: p, dayKey }).gold.a).toMatchObject({ skill: 'timed-40-rh' });
+  });
+  it('keeps a new manual mastery choice but drops a legacy unearned resume even after another event', () => {
+    const saved = applyCoachEvent(undefined, { id: 'sel', type: 'selection', task: step('mastery') }, { plan, dayKey });
+    expect(projectCoach({ plan, state: saved, dayKey }).goldResume.skill).toBe('mastery');
+    const old = { ...saved, ladder: 3 };
+    expect(projectCoach({ plan, state: old, dayKey }).goldResume).toBeNull();
+    const changed = applyCoachEvent(old, { id: 'other', type: 'selection', task: step('silver') }, { plan, dayKey });
+    expect(projectCoach({ plan, state: changed, dayKey }).goldResume).toBeNull();
   });
   it('an old rhythm pass at score tempo still proves the new, slower rung', () => {
     const fast = planAt(200);
@@ -190,7 +200,8 @@ describe('final review fixes: a capped take is not a free pass for broken input,
     expect(state?.retention?.a?.lapses ?? 0).toBe(0);
   });
   it('a Gold resume saved on the old 100% rhythm step is dropped when the step now opens slower', () => {
-    const oldRhythm = slowPlan.tasks.find((t) => t.passageId === 'a' && t.skill === 'rhythm');
+    const oldRhythm = { ...slowPlan.tasks.find((t) => t.passageId === 'a' && t.skill === 'rhythm'), tempoPercent: 100 };
+    oldRhythm.key = coachTaskKey(oldRhythm);
     expect(oldRhythm.tempoPercent).toBe(100);
     const saved = applyCoachEvent(undefined, { id: 'sel', type: 'selection', task: oldRhythm }, { plan: slowPlan, now: '2026-12-06T18:00:00Z', dayKey });
     const resume = projectCoach({ plan: fastPlan, state: saved, dayKey }).goldResume;

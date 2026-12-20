@@ -2784,6 +2784,13 @@
   // A grid, not a wrapping row: a wrapping row is as wide as both lines side by side, which cut the cue at the slot's edge.
   &__cue:has(> .piano-learn-lab__hint) { display: grid; grid-auto-flow: column; justify-content: start; align-items: baseline; column-gap: 0.5rem; row-gap: 0.05rem; }
   &__cue .piano-learn-lab__hint { grid-row: 2; grid-column: 1 / -1; font-size: 0.9rem; font-weight: 700; }
+  // The optional X adds a third action. Stack the start cue and hint so all three stay in the prompt.
+  &:not([data-input='keyboard-only']) &__prompt[data-phase='ready']:has([aria-label='Skip rhythm']) {
+    .piano-learn-lab__cue { display: flex; flex-direction: column; gap: 0; line-height: 1.05; }
+    .piano-learn-lab__action { padding-inline: 0.4rem; font-size: 1rem; }
+    .piano-learn-lab__action .piano-icon { display: none; }
+    @media (min-width: 761px) and (max-width: 1100px) { max-width: 36rem; }
+  }
   &__slot { flex: 0 1 auto; display: flex; align-items: center; gap: 0.5rem; min-width: 0; overflow: hidden; }
   &__slot:empty { display: none; }
   // Paused, the slot is the way back (Resume, Start over): a count it was showing goes with the take.

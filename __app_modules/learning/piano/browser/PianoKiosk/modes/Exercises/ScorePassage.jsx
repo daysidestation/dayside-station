@@ -117,7 +117,7 @@ export function staffBoxesInSvgUnits(staffBoxes = [], unitsPerPx = 1) {
   return staffBoxes.map((box) => ({ ...box, top: scale(box.top), left: scale(box.left), right: scale(box.right), lineSpacing: scale(box.lineSpacing) }));
 }
 
-export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs = [], windowOpen = null, zoom = 1 } = {}) {
+function measureCursor(notes, { staffBoxes = [], activeStaffs = [], zoom = 1 }) {
   const svg = notes.find((note) => note.el?.ownerSVGElement)?.el?.ownerSVGElement;
   const matrix = svg?.getScreenCTM?.();
   if (!matrix) return null;
@@ -136,7 +136,14 @@ export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs =
     return [{ left: start.x, right: end.x, top: start.y, bottom: end.y }];
   });
   const cursor = passageCursorBounds({ noteBounds, staffBoxes, activeStaffs, onsetStaffs: [...new Set(notes.map((note) => note.staff ?? 0))] });
-  if (!cursor) return null;
+  return cursor && { svg, cursor };
+}
+
+export function paintPassageCursor(notes = [], options = {}) {
+  const measured = measureCursor(notes, options);
+  if (!measured) return null;
+  const { svg, cursor } = measured;
+  const { windowOpen } = options;
   const rectangle = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
   rectangle.setAttribute('class', `piano-score-passage__cursor${windowOpen === true ? ' is-window-open' : windowOpen === false ? ' is-window-closed' : ''}`);
   Object.entries(cursor).forEach(([name, value]) => rectangle.setAttribute(name, value));
@@ -144,6 +151,54 @@ export function paintPassageCursor(notes = [], { staffBoxes = [], activeStaffs =
   rectangle.setAttribute('aria-hidden', 'true');
   svg.insertBefore(rectangle, svg.firstChild);
   return rectangle;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function rhythmPosition(start, end, fraction, reduced) {
+  const x = start.x + start.width / 2;
+  if (reduced || !end || end.system !== start.system) return x;
+  return x + (end.x + end.width / 2 - x) * fraction;
+}
+
+// Behind the ink so a tap already judged keeps its colour and its mark.
+function paintRhythmGuide(guide, boxes) {
+  const svg = boxes.find(Boolean)?.svg;
+  if (!svg) return undefined;
+  function rectangle(name, fill) {
+    const el = document.createElementNS(svg.namespaceURI, 'rect');
+    el.setAttribute('class', 'piano-score-passage__' + name);
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('pointer-events', 'none');
+    el.setAttribute('fill', fill);
+    el.setAttribute('rx', 4);
+    svg.insertBefore(el, svg.firstChild);
+    return el;
+  }
+  const sweep = rectangle('sweep', '#087e91');
+  const upcoming = rectangle('upcoming', '#39cddc');
+  const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let frame;
+  function draw() {
+    const { index, fraction, anticipation, pulse } = guide.read();
+    const start = boxes[index];
+    const end = boxes[index + 1];
+    const reduced = motion?.matches;
+    if (start) {
+      const width = reduced ? 4 : 4 + 6 * pulse;
+      sweep.setAttribute('x', rhythmPosition(start, end, fraction, reduced) - width / 2);
+      sweep.setAttribute('width', width);
+      sweep.setAttribute('y', start.y);
+      sweep.setAttribute('height', start.height);
+    }
+    sweep.setAttribute('opacity', start ? 0.85 : 0);
+    if (end && anticipation > 0) {
+      for (const field of ['x', 'y', 'width', 'height']) upcoming.setAttribute(field, end[field]);
+      upcoming.setAttribute('opacity', reduced ? 0.4 : 0.12 + 0.5 * anticipation);
+    } else upcoming.setAttribute('opacity', 0);
+    frame = requestAnimationFrame(draw);
+  }
+  draw();
+  return () => { cancelAnimationFrame(frame); sweep.remove(); upcoming.remove(); };
 }
 
 /**
@@ -219,7 +274,7 @@ export default function ScorePassage({
   musicXml, sourceId, measures = null, onExpectation, onUnrunnable, cursorIndex = 0, wrongMidi = null, showCursor = false,
   verdicts = null, windowOpen = undefined, activeParts: requestedParts = null, rangeIndices = null, tempoPercent = 100,
   keepWholePassage = false, wrongNoteGhosts = false, onNaturalHeight = null, troubleSpots = null, hideNotation = false,
-  fingerings = null, keyReminder = null, leadIn = 0, withPrelude = false,
+  rhythmGuide = null, fingerings = null, keyReminder = null, leadIn = 0, withPrelude = false,
 }) {
   const containerRef = useRef(null);
   const judged = verdicts instanceof Map;
@@ -660,6 +715,19 @@ export default function ScorePassage({
       engravingWidth: layout?.width ?? null, engravingHeight: layout?.height ?? null,
     });
   }, [layout?.height, layout?.width, measures, presentation, sourceId, viewport.height, viewport.width]);
+
+  // Measure once per engraving in SVG units. The camera scales the whole group together.
+  useLayoutEffect(() => {
+    if (!rhythmGuide || !layout || hideNotation) return undefined;
+    const staffBoxes = layout.staffBoxes ?? [];
+    const activeStaffs = [...new Set(layout.steps.flatMap(step => step.notes.map(note => note.staff ?? 0)))];
+    const boxes = rhythmGuide.taps.map(event => {
+      const notes = elsByOnset.get(onsetKey(event.onsetQuarter)) ?? [];
+      const measured = measureCursor(notes, { staffBoxes, activeStaffs, zoom: layout.scale ?? renderScale });
+      return measured && { ...measured.cursor, svg: measured.svg, system: systemForStep({ notes }, staffBoxes) };
+    });
+    return paintRhythmGuide(rhythmGuide, boxes);
+  }, [rhythmGuide, layout, hideNotation, elsByOnset, renderScale]);
 
   // Timed passages need a visible clock cursor even before a note is played.
   // Insert behind the engraved ink, in the SVG's own coordinate system, so
