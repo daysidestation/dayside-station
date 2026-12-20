@@ -4,6 +4,17 @@
 
 Reviewed 20 December 2026 using public documentation and project pages. These are comparisons of documented capabilities, without hands-on product testing. The last column proposes a Dayside Station demonstration. It makes no claim that another system cannot deliver it.
 
+## House and household
+
+[**A household is more than its house.**](../reference/uses/README.md#a-household-is-more-than-its-house) Home automation is one domain alongside finance, education, fitness and entertainment. Home Assistant can participate in an experience when the room or its devices matter. A household comparing mortgage payoff plans can use Dayside Station without involving home automation at all.
+
+For each comparison, ask two questions.
+
+1. **Who understands the activity?** A service can report a loan balance. A [mortgage model](../reference/uses/personal-routines.md#acting-on-records) can explain how the balance would change under a different payment plan. Identify which product or custom code supplies that knowledge.
+2. **Who coordinates the handoff?** A reader recognizes a book, a player reports playback and [School](../reference/school/reading-sessions.md) decides which learner gets credit. Trace what each participant contributes and what the family still has to manage.
+
+The [Home Assistant bridge](../reference/integrations/home-assistant-bridge.md) illustrates how the systems can cooperate. Dayside Station can expose a household decision as a read-only sensor. A home automation can act on that decision without duplicating the rules behind it.
+
 ## What someone could reasonably assemble today
 
 A household with Home Assistant, Plex, Immich, Music Assistant and a family dashboard already has a credible starting point. It can select media, control players, react to devices and track household activity. For a technically inclined family, building the connections may be part of the appeal.

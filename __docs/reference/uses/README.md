@@ -1,5 +1,20 @@
 # What Dayside Station makes practical
 
+## A household is more than its house
+
+The house has lights, speakers and a thermostat. The household has a mortgage, a child learning piano, a family trying to exercise together and a birthday coming up on Saturday.
+
+Home automation is one part of household life. Home Assistant can take care of the lights. Dayside Station also helps the people who live there plan, learn, play and spend time together, even in a house without a single smart bulb.
+
+Two kinds of work make that possible.
+
+- **Depth within a domain.** “What if we paid a little extra each month?” The [mortgage calculator](personal-routines.md#acting-on-records) can compare the payoff date and total interest under different payment plans and assumed rates. The household gets an answer without having to build a financial model.
+- **Coordination across domains.** “Can we watch our show while we work out together?” [Fitness](fitness.md) knows each person's effort target. The player knows where the family left off. Together they can give the group a warning, pause the show if needed and let everyone earn the next scene.
+
+The purpose of an activity determines what counts. Watching a [technique lesson](../fitness/content-modes.md) can be time well spent sitting still. During a group ride, the same stretch of inactivity might be a reason to pause the video.
+
+## What that feels like
+
 A parent starts a birthday slideshow and puts the phone down. A home video comes on. The music fades just in time to hear a child's voice, then rises again over the next photograph. **The person who put the evening together gets to be in it.**
 
 That is the value to look for throughout this catalog. A household chooses what it wants once. Dayside Station handles the timing, remembers the choices and coordinates the devices when the moment comes.
@@ -69,6 +84,6 @@ The household still chooses the music, approves content, connects equipment and 
 
 ## Using this inventory
 
-The first edition has ten demonstration stories and 91 shorter examples. The comparisons describe a plausible way to do the job by hand. They make no claim that another product lacks a feature. An individual shortcut may save only a few clicks. Lead with the examples where the audience can see or hear the difference.
+The catalog has ten demonstration stories and 92 shorter examples. The comparisons describe a plausible way to do the job by hand. They make no claim that another product lacks a feature. An individual shortcut may save only a few clicks. Lead with the examples where the audience can see or hear the difference.
 
 See [coverage and evidence](coverage.md) for what was configured, what needs a demonstration and how to add another use.
