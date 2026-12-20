@@ -2,6 +2,7 @@ package dev.daysidestation.dayside.cap.nativehome;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** Main-thread state for a single sheet. A delayed ask still needs its server request cancelled. */
@@ -11,7 +12,7 @@ final class EscapeFlow {
         long wall();
         boolean foreground();
         void later(long delay, Runnable action);
-        void send(String op, String field, String value, Consumer<JSONObject> done);
+        void send(String op, String field, String value, BooleanSupplier maySend, Consumer<JSONObject> done);
         void status(String text);
         void choice(String name, Runnable pick);
         void granted();
@@ -36,7 +37,7 @@ final class EscapeFlow {
     }
 
     private void cancelRemote(String id) {
-        host.send("cancel", "requestId", id, ignored -> {});
+        host.send("cancel", "requestId", id, () -> true, ignored -> {});
     }
 
     private long start() {
@@ -50,6 +51,10 @@ final class EscapeFlow {
         host.later(delay, () -> {
             if (prompt.matches(id)) fail("Request expired");
         });
+    }
+
+    private BooleanSupplier maySend(long id) {
+        return () -> prompt.current(id, host.elapsed());
     }
 
     private boolean active(long id) {
@@ -68,7 +73,7 @@ final class EscapeFlow {
         if (closed) return;
         long id = start();
         host.status("Checking code…");
-        host.send("code", "code", code, reply -> {
+        host.send("code", "code", code, maySend(id), reply -> {
             if (!active(id)) return;
             if (reply == null) fail("Offline or unavailable");
             else if (EscapeClient.approved("code", reply)) grant(id);
@@ -83,7 +88,7 @@ final class EscapeFlow {
         if (closed) return;
         long id = start();
         host.status("Checking available phones…");
-        host.send("parents", null, null, reply -> {
+        host.send("parents", null, null, maySend(id), reply -> {
             if (!active(id)) return;
             JSONArray parents = reply == null ? null : reply.optJSONArray("parents");
             if (parents == null) { fail("Offline or unavailable"); return; }
@@ -108,7 +113,7 @@ final class EscapeFlow {
     private void ask(String who) {
         long id = start();
         host.status("Waiting for approval…");
-        host.send("ask", "approverId", who, reply -> {
+        host.send("ask", "approverId", who, maySend(id), reply -> {
             String pending = string(reply, "requestId");
             if (!active(id)) {
                 if (!pending.isEmpty()) cancelRemote(pending);
@@ -130,7 +135,7 @@ final class EscapeFlow {
     private void poll(long id) {
         host.later(2000, () -> {
             if (!active(id)) return;
-            host.send("take", "requestId", request, reply -> {
+            host.send("take", "requestId", request, maySend(id), reply -> {
                 if (!active(id)) return;
                 if (reply == null) fail("Offline or unavailable");
                 else if (EscapeClient.approved("take", reply)) grant(id);

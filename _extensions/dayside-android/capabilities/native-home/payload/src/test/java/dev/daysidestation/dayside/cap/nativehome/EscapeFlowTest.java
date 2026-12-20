@@ -2,7 +2,9 @@ package dev.daysidestation.dayside.cap.nativehome;
 
 import org.json.JSONObject;
 import org.junit.Test;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.concurrent.*;
 import static org.junit.Assert.*;
 
 public class EscapeFlowTest implements EscapeFlow.Host {
@@ -24,7 +26,14 @@ public class EscapeFlowTest implements EscapeFlow.Host {
         if (delay == 2000) poll = action;
         else timeout = action;
     }
-    public void send(String op, String field, String value, Consumer<JSONObject> done) {
+    Executor worker = Runnable::run;
+    int codePosts;
+
+    public void send(String op, String field, String value, BooleanSupplier maySend, Consumer<JSONObject> done) {
+        if ("code".equals(op)) worker.execute(() -> {
+            if (maySend.getAsBoolean()) codePosts++;
+        });
+        if ("cancel".equals(op)) assertTrue(maySend.getAsBoolean());
         this.op = op;
         if ("cancel".equals(op)) cancels++;
         else result = done;
@@ -50,6 +59,27 @@ public class EscapeFlowTest implements EscapeFlow.Host {
         result.accept(new JSONObject("{state:'approved'}"));
         assertEquals(0, grants);
         assertEquals(1, cancels);
+    }
+
+    @Test public void backDropsCodeQueuedBehindBlockedPollButStillCancelsPhone() throws Exception {
+        ExecutorService single = Executors.newSingleThreadExecutor();
+        CountDownLatch unblock = new CountDownLatch(1);
+        try {
+            pending();
+            single.submit(() -> { unblock.await(); return null; });
+            worker = single;
+            flow.close();
+            assertEquals(1, cancels);
+            EscapeFlow keypad = new EscapeFlow(this);
+            keypad.code("000000");
+            keypad.close();
+            unblock.countDown();
+            single.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            assertEquals(0, codePosts);
+        } finally {
+            unblock.countDown();
+            single.shutdownNow();
+        }
     }
 
     @Test public void dismissalDuringAskCancelsLateRequest() throws Exception {
@@ -111,6 +141,7 @@ public class EscapeFlowTest implements EscapeFlow.Host {
         result.accept(new JSONObject("{ok:true}"));
         result.accept(new JSONObject("{ok:true}"));
         assertEquals(1, grants);
+        assertEquals(1, codePosts);
     }
 
     @Test public void disconnectedPollClosesAndCancels() throws Exception {

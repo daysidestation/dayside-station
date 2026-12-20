@@ -335,6 +335,7 @@ final class ParentMenu {
                 }
             }
             @Override public void send(String op, String field, String value,
+                                       java.util.function.BooleanSupplier maySend,
                                        java.util.function.Consumer<org.json.JSONObject> done) {
                 Runnable send = () -> {
                     try {
@@ -342,6 +343,7 @@ final class ParentMenu {
                         if (client == null) throw new java.io.IOException();
                         org.json.JSONObject body = new org.json.JSONObject().put("op", op);
                         if (field != null) body.put(field, value);
+                        if (!maySend.getAsBoolean()) return;
                         org.json.JSONObject reply = client.post(body);
                         ui.post(() -> done.accept(reply));
                     } catch (Exception unavailable) {
