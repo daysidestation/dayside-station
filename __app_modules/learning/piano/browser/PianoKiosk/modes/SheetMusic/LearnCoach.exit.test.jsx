@@ -187,7 +187,8 @@ describe('after the exit, nothing on screen leads back to the wall', () => {
   it('a certified unit offers no Practice Bronze on the exit card, on the win, or after it', async () => {
     const strip = {};
     const keys = { input: 'keyboard-only', canListen: false, publishStrip: (source, entry) => { if (entry) strip[source] = entry; } };
-    const initial = bronze();
+    const initial = ['b', 'join:a:b'].reduce((state, id) =>
+      outcomes(state, plan.tasks.find((task) => task.passageId === id && task.assist === 'none'), clean, 2), bronze());
     const timed = projectCoach({ plan }).segments[0].skills.find((skill) => skill.track === 'gold' && skill.mode === 'cued' && !skill.rhythm);
     const api = liveCoach({ initial, keys });
     expect(choices(strip).silver).toBe('Practice Bronze');

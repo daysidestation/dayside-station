@@ -142,7 +142,7 @@ describe('Silver in LearnCoach', () => {
   });
 
   it('offers the manual door as "Practice Bronze" on a certified passage\'s Gold step, and "Back to Gold" while replaying', async () => {
-    mount(undefined, { learn: { passages: { a: { complete: true } } } });
+    mount([seg('a', 0, 3)], { learn: { passages: { a: { complete: true } } } });
     expect(screen.queryByRole('button', { name: 'Silver again' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Without the beat' })).toBeNull();
     await act(async () => { fireEvent.click(button('Practice Bronze')); });
@@ -150,7 +150,7 @@ describe('Silver in LearnCoach', () => {
   });
 
   it('a failed Gold take card names the step back once: exactly one "without the beat" button, and no Practice Silver beside it', async () => {
-    mount(undefined, { learn: { passages: { a: { complete: true } } } });
+    mount([seg('a', 0, 3)], { learn: { passages: { a: { complete: true } } } });
     expect(h.lab.coachingTask.mode).toBe('cued');
     const lost = (id) => ({ ...clean(id), diagnostics: { expected_notes: 8, matched_notes: 3, wrong_notes: 0, missed_notes: 5 }, criteria: { completeness: 0.4, cleanliness: 1, placement: 0.3 } });
     await finish(lost('l1'));

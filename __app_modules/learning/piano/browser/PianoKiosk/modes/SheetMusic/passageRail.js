@@ -163,7 +163,7 @@ export function railModel({ segments = [], projection, selectedId = null, polish
   });
 
   // The task, in a child's words.
-  const goldOpen = (unit) => Boolean(projection?.gold?.[unit.id]);
+  const goldOpen = (unit) => projection?.automaticGold && Boolean(projection.gold?.[unit.id]);
   const captionFor = (found) => {
     if (!found) return null;
     const { unit, kind } = found;

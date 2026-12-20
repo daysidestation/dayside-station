@@ -2,7 +2,7 @@
 
 Choosing a profile on the piano kiosk is free: anyone can pick anyone, parents included, and
 the pick persists like any other. Some *areas* are parent-locked instead. A parent unlocks an
-area for whoever is selected, with the household parent code or by approving on their own
+area for whoever is selected, with a shared or personal OTP or by approving on their own
 phone, and State Gates decides through entitlements.
 
 | Area | Who it applies to | Entitlement | Gate |
@@ -34,13 +34,13 @@ minutes without a touch, key or note, choosing another user, or a new unlock for
 The selected user may be a child, so the proof is about a parent being at the kiosk, not about
 the selected profile.
 
-- **The code** is the household's one parent code, the same TOTP the household tablet's padlock
-  takes (RFC 6238, SHA-1, 30 s, 6 digits, one step of drift either side). It proves "a parent is
-  here", not which one: the claim carries evidence `parent-code:totp` and no actor. The secret is
-  the dayside-android household auth's `placeholders.tablet_totp_secret`, read on each check and
-  never returned or logged, nor the code. A used step never counts again. Three wrong codes in a
-  row are free, then every code (every kiosk) is refused for 30 s, 1, 2, 4 minutes, at most an
-  hour. Attempts run one at a time. A restart forgets the lockout run and the open unlocks.
+- **The code** can come from a shared parent credential, a personal authenticator app
+  or a personal OTP card. A shared code establishes its configured role without naming an actor.
+  A personal credential identifies its owner, whose current eligibility the server checks against the required role.
+  The claim still carries `parent-code:totp` for the selected subject. See
+  [OTP credentials and parent access](otp-credentials.md) for configuration and scope.
+  Replay checks are per credential. Three consecutive wrong codes lock every kiosk in the
+  household for 30 seconds. Further failures double the delay up to one hour.
 - **The phone** names the parent. The kiosk asks a chosen parent (`approverId`); the approvals
   request's subject is that parent, so only they can decide it, with the device-trust biometric
   key, on their own phone (The phone, below: no setup). The request records the kiosk, the selected user and the areas,
@@ -63,7 +63,7 @@ the selected profile.
   m:ss" with "Keep unlocked" (the pad again). Locks are logged as what they are:
   `piano.parent-unlock.{idle,cap,expired}-lock`.
 
-A parent is a household member whose profile has `type: owner` or a `parent`/`guardian` role.
+For the phone and Games profile checks, a parent is a household member whose profile has `type: owner` or a `parent`/`guardian` role.
 
 | Call | Answers |
 |---|---|

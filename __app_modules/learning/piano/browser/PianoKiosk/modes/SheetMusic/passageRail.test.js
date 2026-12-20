@@ -121,6 +121,12 @@ describe('the path', () => {
     expect(railModel({ segments: tomorrow.segments, projection: tomorrow }).target.kind).toBe('next');
   });
 
+  it('labels an already earned passage as free practice while joins are still Silver work', () => {
+    const plan = planOf(2);
+    const state = bronze(plan, null, ['m0-3', 'm4-7']);
+    expect(model(plan, state, 'm0-3').caption).toBe('Play A again');
+  });
+
   it('opens out for Gold once the piece is played through: silver links, A in time', () => {
     const plan = planOf(2);
     let state = bronze(plan, null, ['m0-3', 'm4-7']);

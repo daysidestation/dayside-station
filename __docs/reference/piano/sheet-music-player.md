@@ -3097,6 +3097,13 @@ missed review the unit has already left the queue for the day: the miss lapsed i
 Skip there only drops the drill. The coaching service accepts and persists
 it and logs `piano.learn.review.skip`; the kiosk logs the same event with the take's depth.
 
+**After a review.** On the Bronze and Silver laps, passing or skipping a review sends the kiosk to
+`projection.recommended`. This can be another due review or the next unit. While the card closes, the current
+unit stays on a free check. A saved Gold drill waits for Gold or an explicit choice to practise Gold.
+`projectCoach` sets `automaticGold` for the kiosk, rail and review queue. An available step in a unit's
+Gold ladder alone does not make it eligible for automatic practice. A timed review of an early Gold coin
+waits until the piece reaches Gold and any overnight hold ends.
+
 **A pass** refreshes the unit (`freshnessUpdate`: up one level) and the result card says **Still sharp!** A review check
 is judged on the unit's Silver bar, the same test the refresh uses (`coachFeedback` with `bar`): a take the bar counts,
 under the allowance included, is a pass; one it does not count is not. **Try again** (and the office retry, and the

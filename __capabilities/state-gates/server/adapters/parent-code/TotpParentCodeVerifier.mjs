@@ -1,12 +1,17 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { scopedCredentials } from "../../domain/services/ScopedTotp.mjs";
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { IParentCodeVerifier } from '../../application/ports/IParentCodeVerifier.mjs';
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 /** RFC 4648 base32 (spaces, '=' and case ignored) to bytes; null for anything else. Never echoes it. */
-export function base32Bytes(secret) {
+export function base32Bytes(secret, strict = false) {
   if (typeof secret !== 'string') return null;
-  const text = secret.replace(/[\s=]/g, '').toUpperCase();
+  const compact = secret.replace(/\s/g, '');
+  const text = compact.replace(/=/g, '').toUpperCase();
+  if (strict && (!/^[A-Za-z2-7]+=*$/.test(compact)
+    || ![0, 2, 4, 5, 7].includes(text.length % 8)
+    || (compact.includes('=') && compact.length !== Math.ceil(text.length / 8) * 8))) return null;
   if (!text) return null;
   const out = [];
   let buffer = 0;
@@ -21,6 +26,7 @@ export function base32Bytes(secret) {
       bits -= 8;
     }
   }
+  if (strict && (buffer & ((1 << bits) - 1))) return null;
   return out.length >= 10 ? Buffer.from(out) : null;
 }
 
@@ -34,36 +40,61 @@ export function totpCode(key, step) {
   return String(binary % 1_000_000).padStart(6, '0');
 }
 
-/**
- * The parent code checked against the household's TOTP secret, the one the
- * tablet's padlock is built with. `loadSecret(householdId)` is supplied by
- * composition and read on every check (a rotated secret applies at once); the
- * secret is never returned, logged or cached here.
- */
+// Compare effective SHA-1 HMAC keys, including zero padding and long-key normalization.
+function effectiveKey(key) {
+  const block = Buffer.alloc(64);
+  (key.length > 64 ? createHash('sha1').update(key).digest() : key).copy(block);
+  return block;
+}
+
+/** Read each household's credentials afresh. Never retain secrets between attempts. */
 export class TotpParentCodeVerifier extends IParentCodeVerifier {
   #loadSecret;
-  constructor({ loadSecret }) {
+  #loadCredentials;
+
+  constructor({ loadSecret, loadCredentials = () => undefined }) {
     super();
-    if (typeof loadSecret !== 'function') throw new TypeError('TotpParentCodeVerifier requires loadSecret');
+    if (typeof loadSecret !== 'function' || typeof loadCredentials !== 'function') throw new TypeError('Invalid credential loaders');
     this.#loadSecret = loadSecret;
+    this.#loadCredentials = loadCredentials;
   }
 
-  async #key(householdId) {
-    return base32Bytes(await this.#loadSecret(householdId));
-  }
-
-  async isConfigured(householdId) {
-    return (await this.#key(householdId)) !== null;
-  }
-
-  async matchStep(householdId, code, steps) {
-    const key = await this.#key(householdId);
-    if (!key || typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
-    const given = Buffer.from(code);
-    for (const step of steps) {
-      if (timingSafeEqual(Buffer.from(totpCode(key, step)), given)) return step;
+  async #active(householdId, legacyRole) {
+    try {
+      const entries = scopedCredentials(await this.#loadSecret(householdId), await this.#loadCredentials(householdId), legacyRole);
+      if (!entries) return [];
+      const keys = [];
+      const active = [];
+      for (const { id, owner, kind, secret, enabled, legacy } of entries) {
+        const key = base32Bytes(secret, !legacy);
+        if (!key) return [];
+        const block = effectiveKey(key);
+        if (keys.some(previous => previous.equals(block))) return [];
+        keys.push(block);
+        if (enabled) active.push({ key, proof: { credentialId: id, owner, kind } });
+      }
+      return active;
+    } catch {
+      return [];
     }
-    return null;
+  }
+
+  async isConfigured(householdId, legacyRole, eligible = () => true) {
+    return (await this.#active(householdId, legacyRole)).some(({ proof }) => eligible(proof));
+  }
+
+  async verify(householdId, code, steps, legacyRole) {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
+    const given = Buffer.from(code);
+    let match = null;
+    for (const { key, proof } of await this.#active(householdId, legacyRole)) {
+      for (const step of steps) {
+        if (!timingSafeEqual(Buffer.from(totpCode(key, step)), given)) continue;
+        if (match) return null;
+        match = { ...proof, step };
+      }
+    }
+    return match;
   }
 }
 

@@ -25,6 +25,29 @@ const mastery = (plan, id) => plan.tasks.find((t) => t.passageId === id && t.mas
 const silverOf = (state, plan, id, dayKey = DAY, result = good) => ['right', 'left', 'together', 'silver'].reduce((s, skill) => play(s, plan, step(plan, id, skill), result, dayKey), state);
 
 describe('Stage 3: the projection carries freshness', () => {
+  it('exposes early rhythm only as a manual choice during Silver', () => {
+    const plan = planOf(two);
+    const state = silverOf(silverOf(undefined, plan, 'a'), plan, 'b');
+    const projection = view(plan, state);
+    expect(projection.lap).toBe('silver');
+    expect(projection.goldOnChoice.a.mode).toBe('cued');
+    expect(projection.automaticGold).toBe(false);
+    expect(projection.recommended).toMatchObject({ passageId: 'join:a:b', mode: 'free' });
+  });
+
+  it('defers a timed review of a manually earned Gold until the piece has Silver', () => {
+    const plan = planOf(two);
+    let state = silverOf(undefined, plan, 'a');
+    state = play(play(state, plan, mastery(plan, 'a'), perfect), plan, mastery(plan, 'a'), perfect);
+    const before = view(plan, state, '2026-12-10');
+    expect(before.freshness.a.due).toBe(true);
+    expect(before.lap).toBe('bronze');
+    expect(before.dueReviews).toEqual([]);
+    state = silverOf(state, plan, 'b');
+    state = play(state, plan, check(plan, 'join:a:b'), perfect);
+    expect(view(plan, state, '2026-12-10').dueReviews[0]).toMatchObject({ passageId: 'a', mode: 'cued' });
+  });
+
   it('a certified unit is fresh on its day and due the next; an uncertified unit has none', () => {
     const plan = planOf(two);
     const state = silverOf(undefined, plan, 'a');

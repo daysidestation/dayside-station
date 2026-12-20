@@ -102,10 +102,33 @@ it('fits wood to separate panels and clips snowfall to the clear margins', () =>
   expect(css).toMatch(/__margin--right\s*\{[^}]*var\(--picture-x\) \+ var\(--picture-w\)/);
   expect(css).toContain('var(--picture-top) + var(--picture-h)');
   expect(css).toMatch(/__region--right\s*\{[^}]*weathered-rail\.webp/);
-  expect(css).toMatch(/__footer\s*\{[^}]*weathered-pine\.webp/);
   expect(css).toMatch(/__margin\s*\{[^}]*overflow: hidden/);
   for (const side of ['top', 'bottom', 'left', 'right']) {
     expect(css).toContain('surround-frame__margin--' + side);
   }
   expect(css).toMatch(/__margin::before\s*\{[^}]*animation: christmas-snow-far/);
+});
+
+it('keeps the wood joints on the column and adds a wreath only to an empty fact slot', () => {
+  expect(css).toMatch(/__main\s*\{[^}]*weathered-pine\.webp/);
+  expect(css).toMatch(/__stage::before\s*\{[^}]*height: var\(--placard-inset\)[^}]*weathered-pine\.webp/);
+  expect(css).toMatch(/__fact-slot:empty\s*\{[^}]*fir-wreath\.webp/);
+  expect(css).not.toContain('--joint:');
+});
+
+it('advances both snow depths at 30 steps per second and closes each drift loop', () => {
+  for (const [layer, seconds, distance] of [['far', 19, 300], ['near', 13, 360]]) {
+    const name = 'christmas-snow-' + layer;
+    const frames = css.split('@keyframes ' + name + ' {')[1].split('\n}')[0];
+    const offsets = [...frames.matchAll(/(\d+)%\s*\{/g)].map(m => Number(m[1]));
+    expect(offsets).toEqual(Array.from({ length: 11 }, (_, i) => i * 10));
+    expect(frames).toContain('translate3d(0, ' + distance + 'px, 0)');
+    const timing = css.split('animation: ' + name + ' ')[1].split(';')[0];
+    expect(timing).toContain('steps(' + seconds * 30 / 10 + ')');
+  }
+});
+
+it('shades the entire outside rail independently of the picture-height snow strips', () => {
+  expect(css).toMatch(/__main::before\s*\{[^}]*inset-block: 0;[^}]*width: var\(--outside\);[^}]*linear-gradient/);
+  expect(css).not.toMatch(/__margin--(?:right|left)\s*\{[^}]*box-shadow:\s*inset/);
 });

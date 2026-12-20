@@ -635,7 +635,7 @@ plays a video, and what it lacks is compositing and paint, not script. On
   the rail and four strips around the measured picture. The strips use
   the snapped video offsets and dimensions, and stay hidden while the
   picture shrinks into place. Other layouts retain rail snow only.
-  Each layer moves by transform in steps at about eight updates per second,
+  Each layer moves by transform in steps at 30 updates per second,
   using solid flakes and short tiles (300px and 360px). Check Shield playback
   when changing these bounds or adding animated layers.
 - **Progress moves by transform, at most 4x a second.** The clip band's bar

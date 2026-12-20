@@ -35,7 +35,7 @@ function fitZoom(minLat, maxLat, minLng, maxLng, viewW, viewH, padding = 20) {
   return 1;
 }
 
-const W = 80;
+const W = 112;
 const H = 120;
 
 export default function MiniRouteMap({ polyline, sessionId }) {
@@ -102,10 +102,18 @@ export default function MiniRouteMap({ polyline, sessionId }) {
       <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
         <polyline points={mapData.svgPoints} fill="none" stroke={routeColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
       </svg>
-      <span style={{
-        position: 'absolute', bottom: 1, right: 3,
-        fontSize: '0.45rem', color: 'rgba(255,255,255,0.3)', pointerEvents: 'none',
-      }} title={MAP_ATTRIBUTION_URL}>{MAP_ATTRIBUTION}</span>
+      <a
+        href={MAP_ATTRIBUTION_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        onPointerDown={e => e.stopPropagation()}
+        style={{
+          position: 'absolute', bottom: 0, left: 0, right: 0,
+          padding: '2px 3px', textAlign: 'center',
+          fontSize: '0.75rem', lineHeight: 1.2, color: '#fff', background: '#1a1a2e',
+          textDecoration: 'underline', overflowWrap: 'anywhere',
+        }}
+      >{MAP_ATTRIBUTION}</a>
     </div>
   );
 }

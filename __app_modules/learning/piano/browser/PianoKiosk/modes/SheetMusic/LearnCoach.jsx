@@ -293,7 +293,8 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // While Gold is held (the piece got Silver today) the coach names no Gold step; a child in the Gold lane (who chose "Back to
   // Gold", or whose check just opened Gold) plays the unit's Gold step with the hold set aside (`goldOnChoice`: warm-up first
   // if not played today, a skipped rhythm step left out), never the first undone step.
-  const goldNext = coach.projection.gold?.[segment.id] ?? (lane === 'gold' ? coach.projection.goldOnChoice?.[segment.id] : null) ?? null;
+  const { automaticGold } = coach.projection;
+  const goldNext = coach.projection.goldOnChoice?.[segment.id] ?? coach.projection.gold?.[segment.id] ?? null;
   const silverTask = projected?.skills.find((skill) => skill.assist === 'none') ?? null;
   // Silver played again: the unit is certified, so the coach would hand over Gold. The child's own choice holds the Silver lap.
   const replayStart = certification.silver ? silverReplayStart(projected, access) : null;
@@ -303,7 +304,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const replayTask = certification.silver ? (replayKey ? projected?.skills.find((skill) => skill.key === replayKey) ?? null : goldHeldToday ? replayStart : null) : null;
   // The coach's pick, unless it is Gold work (the Gold lap's walk names the unit; its steps come from `goldNext`/`goldDrill`).
   // A unit opened off the lap's recommendation still plays its hands warm-up first when one is due (R5).
-  const silverNext = (recommended && !isGoldWork(recommended) ? recommended : null) ?? coach.projection.handsWarmUp?.[segment.id]
+  const silverNext = coach.projection.handsWarmUp?.[segment.id]
     ?? projected?.skills.find((task) => task.track === 'silver' && !task.ready);
   // The day's warm-up (R4) comes before any Gold resume, a drill left from another day included.
   const goldFirst = goldNext?.reason === 'warm-up' ? goldNext : goldDrill ?? goldNext;
@@ -323,9 +324,14 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // Read when a held take's wait ends, which can be after a win has arrived.
   const winRef = useRef(winHere); winRef.current = winHere;
   const winAtStart = useRef(null); // the win already offered when the take on screen began, if any
-  const next = winHere ?? (replayKey ? replayTask : null) ?? (lane === 'gold' ? goldFirst : null) ?? thisReview ?? recommendedHere ?? replayTask ?? silverNext ?? goldFirst
-    ?? projected?.skills.find((task) => !task.ready && !task.skipped)
-    ?? (coach.projection.review?.passageId === segment.id ? coach.projection.review : null) ?? segment.tasks?.at(-1) ?? null;
+  // Keep manual Gold choices separate from the automatic continuation. A completed
+  // passage stays on its free check while the review card hands off to the next unit.
+  const fallback = automaticGold || lane === 'gold'
+    ? goldFirst ?? projected?.skills.find((task) => !task.ready && !task.skipped)
+      ?? (coach.projection.review?.passageId === segment.id ? coach.projection.review : null) ?? segment.tasks?.at(-1)
+    : silverTask;
+  const next = winHere ?? (replayKey ? replayTask : null) ?? (lane === 'gold' ? goldFirst : null)
+    ?? thisReview ?? recommendedHere ?? replayTask ?? silverNext ?? fallback ?? null;
   const task = run ?? selected ?? next;
   const taskRef = useRef(task); taskRef.current = task;
   // LISTEN FIRST: judged for the step being played, however it was opened (the recommendation, the rail, Previous / Next).
@@ -460,7 +466,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     if (!live.current) return;
     // A check that opens Gold ("Gold is open") puts the child in the Gold lane. A take outside the Gold lane keeps the lane the
     // child chose (begin sets it), so later takes never drop a child who is going for Gold back onto held-day Silver practice.
-    setLane((was) => (inGoldLane(played) || message.reason === 'gold-open' ? 'gold' : was));
+    setLane((was) => (inGoldLane(played) || (coach.projection.piece.pieceSilver && message.reason === 'gold-open') ? 'gold' : was));
     // Two misses in a row at a chosen tempo go back to the step's own; two on the rhythm step offer the skip.
     const missed = (misses[step.key] ?? 0) + 1;
     setMisses((counts) => ({ ...counts, [step.key]: passed ? 0 : missed }));
@@ -549,6 +555,9 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     if (!result) { setRun(null); setRunNumber((number) => number + 1); }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once per newly offered win
   }, [winHere?.key]);
+  const followReview = useCallback(() => {
+    if (!automaticGold && nextPassage) onPassageChange?.(nextPassage.id);
+  }, [automaticGold, nextPassage, onPassageChange]);
   const momentDone = () => {
     if (!live.current) return;
     const finished = celebrated;
@@ -557,6 +566,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     const won = moment?.task.reason === 'win';
     setMoment(null);
     if (won) { leaveWin(); return; }
+    if (!finished && moment?.task.reason === 'freshness' && !moment.task.depth) return followReview();
     if (!finished) return;
     // What the curtain promised (`behind`) and what happens when it parts. A piece Silver says "Next: Go for Gold" and
     // then, with no next passage, leaves the unit: `after` records which of the two the child got.
@@ -693,14 +703,13 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const atCoachTask = Boolean(certification.silver && task && !isWarmUp(task) && (isGoldWork(task) || task.reason === 'silver-bar'));
   const replaying = Boolean(certification.silver && replayTask && task && !atCoachTask && !isWarmUp(task) && rootOf(task).key === replayTask.key);
   // Where forward goes: the held check while the unit waits on its bar, else its Gold step (the Gold lane, as "Back to Gold" always did).
-  const goldTarget = goldDrill ?? coach.projection.gold?.[segment.id] ?? coach.projection.goldOnChoice?.[segment.id] ?? null;
   const backMove = replayStart && atCoachTask && recovery?.reason !== 'no-beat'
     ? { label: `Practice ${firstWord}`, to: replayStart, go: () => { logger.info('piano.learn.coach.silver-again', { scoreId: score.id, passageId: segment.id, on: true, skill: replayStart.skill });
       begin(replayStart); } } : null;
   const forwardMove = !replaying ? null : checkTask
     ? { label: 'Back to the check', to: checkTask, go: () => { logger.info('piano.learn.coach.silver-again', { scoreId: score.id, passageId: segment.id, on: false, to: 'check' });
       begin(checkTask); } }
-    : { label: 'Back to Gold', to: goldTarget, go: () => { logger.info('piano.learn.coach.silver-again', { scoreId: score.id, passageId: segment.id, on: false });
+    : { label: 'Back to Gold', to: goldFirst, go: () => { logger.info('piano.learn.coach.silver-again', { scoreId: score.id, passageId: segment.id, on: false });
       setReplayKey(null); setLane('gold'); begin(null); setLane('gold'); } };
   // After an exit (its card, the win, the win's card) no move leads back into the unit.
   const silverToggle = !certification.silver || ending || onWin || won ? null
@@ -720,9 +729,16 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // A due review is skippable after one try (owner, 2026-12-01): only on the result card of a take of it (or of a drill under it)
   // played here today. The skip leaves it for today; nothing is earned or lost.
   const reviewTried = Boolean(!ending && !onWin && result && isFreshnessReview(result.task) && result.message?.reason !== 'no-input');
+  const [skippedReview, setSkippedReview] = useState(false);
+  useEffect(() => {
+    if (!skippedReview || thisReview) return;
+    setSkippedReview(false);
+    followReview();
+  }, [skippedReview, thisReview, followReview]);
   const skipReview = () => {
     const review = rootOf(result.task);
     logger.info('piano.learn.review.skip', { userId: coach.profileId, scoreId: score.id, passageId: segment.id, depth: result.task.depth ?? 0 });
+    setSkippedReview(true);
     coach.skipReview?.(review);
     setSelected(null); setRun(null); setResult(null); setMoment(null); setChoice(null); setLane(null); setRunNumber((number) => number + 1);
   };
