@@ -1,3 +1,4 @@
+import { learningAssetBinding, authorizeLearningAsset, permitsLearningAsset } from './learningDispatch.mjs';
 import { intakeBinding, authorizeIntake, permitsIntake } from './intakeDispatch.mjs';
 import { agentBinding, satelliteBinding, permitsSatellite, authorizeSatellite } from './agentDispatch.mjs';
 import { householdTargetAllowed, agendaOwner } from './householdDispatch.mjs';
@@ -47,6 +48,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const boundIntake = intakeBinding(method, path, policy, layer);
     const satellite = satelliteBinding(path, policy);
     const boundDevice = deviceBinding(path, policy, layer);
+    const assetBinding = policy.id === 'learning.read' && learningAssetBinding(path, layer);
     const boundPerson = personalBinding(path, policy) || activityBinding(path, policy) || agentBinding(path, policy)
       || (policy.id === 'home.personal.read' && agendaOwner);
     const stationEffect = method === 'POST' && path === '/api/v1/emulator/effects/:effectId';
@@ -73,7 +75,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
-      || administration || stationActivity || stationEffect || mixed || staff;
+      || assetBinding || administration || stationActivity || stationEffect || mixed || staff;
     if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
     const surfaceId = 'http.' + owner;
     const selector = { surfaceId, channel: 'http', operation };
@@ -88,7 +90,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         const permits = boundIntake ? permitsIntake
           : satellite ? permitsSatellite
           : boundDevice ? permitsDevice
-          : boundPerson ? permitsPersonal : null;
+          : boundPerson ? permitsPersonal : assetBinding ? permitsLearningAsset : null;
         const existing = catalog.projection(action, projectionId);
         if (existing && permits && existing.permits !== permits) return hold();
         if (!existing) catalog.registerProjection({
@@ -104,7 +106,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       const rules = layers.get(layer);
       const prior = rules.get(method);
       const binding = { action, isPersonal, isRoom, boundIntake, satellite, stationEffect, stationActivity,
-        personalBinding: boundPerson, deviceBinding: boundDevice };
+        personalBinding: boundPerson, deviceBinding: boundDevice, assetBinding };
       if (rules.has(method) && (!prior || prior.policy.kind !== kind || prior.policy.owner !== owner
           || Object.keys(binding).some(key => prior[key] !== binding[key]))) {
         opaque.push({ channel: 'http', operation, reason: 'conflicting_router_mount' });
@@ -123,6 +125,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (rule && !rule.keys.some(key => contractBinding(catalog, key))) return res.sendStatus(403);
     if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
+    if (rule.assetBinding) return authorizeLearningAsset({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.boundIntake) return authorizeIntake({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.stationEffect) {
       if (preview || !admittedStationRequest(req) || req.screen?.appId !== 'emulator'

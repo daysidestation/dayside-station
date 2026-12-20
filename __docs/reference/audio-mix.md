@@ -104,6 +104,8 @@ All routes are under `/api/v1/device`.
 | `PUT /:deviceId/mix/content-trim` | `{ selector, db, origin? }` (origin defaults to `local-touch`): sets one content trim, clamped to [−60, +20], whatever it held. Returns `{ ok, selector, db, previous, view }`; broadcasts a `change` with `kind: 'content-trim'` (no channel, so no toast) and logs `audio-mix.content-trim.changed {selector, db, previous, origin}`. Refusals: 400 `INVALID_VALUE`, 404 `DEVICE_NOT_FOUND` / `NO_MIX`. |
 | `PUT /:deviceId/session/mix` | The phone's command path: `config { setting: 'mix' }` to the screen, acked by outcome. If the screen is offline the server applies the change directly. |
 
+With scoped IAM enforcement, a content-trim write requires the screen's verified device credential, `device.control.write` for that screen, and `device.content-trim.write` on the household's `content-trims` resource (ID is the household ID). The requested screen must match the credential's device. This authorizes the shared trim and the screen's returned mix view.
+
 - Every change broadcasts `device-mix:<deviceId>` with `{ type: 'mix-changed', mix, change }`.
 - `origin` is one of `local-touch`, `local-key`, `remote`, `system`, `migration`.
 - The standard toast shows only `remote` and `local-key` changes.

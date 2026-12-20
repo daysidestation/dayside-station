@@ -9,6 +9,9 @@ const device = Object.freeze({
 const service = Object.freeze({
   callerKinds: Object.freeze(['service']), surfaces: Object.freeze(['service']), proof: Object.freeze(['service']),
 });
+const learningMedia = Object.freeze({
+  callerKinds: Object.freeze(['anonymous', 'account']), surfaces: Object.freeze(['browser']), proof: Object.freeze(['open', 'session']),
+});
 const open = Object.freeze({
   callerKinds: Object.freeze(['anonymous']), surfaces: Object.freeze(['browser']), proof: Object.freeze(['open']),
 });
@@ -165,6 +168,14 @@ export function policyForHttp(method, path) {
     if (group === 'household' && route === 'shutdown' && detail === 'status' && read) {
       return policy('household', kind, { action: 'admin.shutdown', authority: 'admin' });
     }
+    if (group === 'household' && route === 'shutdown' && detail === 'cooldowns') {
+      if (read && path === '/api/v1/admin/household/shutdown/cooldowns') {
+        return policy('household', 'data', { action: 'admin.shutdown', authority: 'admin' });
+      }
+      if (method === 'POST' && path === '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release') {
+        return policy('household', 'command', { action: 'admin.shutdown', authority: 'admin', delegated: true });
+      }
+    }
     if (group === 'household' && (!route || route === 'members')) {
       return policy('household', kind, { action: route ? 'admin.profile' : 'admin.roster',
         authority: read ? 'admin' : 'owner' });
@@ -186,6 +197,9 @@ export function policyForHttp(method, path) {
     return null;
   }
 
+  if (method === 'PUT' && path === '/api/v1/device/:deviceId/mix/content-trim') {
+    return policy('device', 'command', { action: 'device.content-trim', credential: device, delegated: true });
+  }
   if (family === 'device' && group === 'station' && method === 'POST'
       && ['redeem', 'challenge', 'session'].includes(route) && !detail) {
     return policy('device', kind, { action: 'device.enrollment', scope: 'system', credential: open, delegated: true });
@@ -240,7 +254,7 @@ export function policyForHttp(method, path) {
     return policy('learning', kind, {action:'learning.preparation', scope:'person',delegated:true});
   }
   if (read && ['/api/v1/learning/images/:id', '/api/v1/learning/images/voice/:id'].includes(path)) {
-    return policy('learning', 'data', { credential: open, delegated: true });
+    return policy('learning', 'data', { credential: learningMedia, delegated: true });
   }
   if (family === 'school') {
     const ladder = ['card-ladder', 'word-ladder'].includes(group);

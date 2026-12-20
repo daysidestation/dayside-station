@@ -35,9 +35,11 @@ export function deviceBinding(path, policy, layer) {
   if (path === '/api/v1/homebot/health' && policy.id === 'homebot.read') return 'homebot';
   if (path === '/api/v1/client-log' && policy.id === 'client-log.write') return 'client-log';
   if (policy.id === 'camera.event.write' && path === '/api/v1/camera/:id/event') return 'camera';
+  if (policy.id === 'admin.shutdown.write' && path === '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release') return 'admin';
   if (policy.owner !== 'device') return false;
+  if (policy.id === 'device.content-trim.write' && path === '/api/v1/device/:deviceId/mix/content-trim') return 'content-trim';
   if (policy.id === 'device.read') {
-    if (path === '/api/v1/device' || path === '/api/v1/device/config') return 'directory';
+    if (path === '/api/v1/device' || path === '/api/v1/device/config' || path === '/api/v1/device/playing') return 'directory';
     if (path === '/api/v1/device/self/input') return 'input';
   }
   const handlers = layer?.route?.stack;
@@ -141,7 +143,12 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     }
     const ctx = { ...identity, surface: 'browser' };
     const resource = { householdId: primary, type: 'device', id };
-    const revalidate = () => runtime.routes.isCurrent(identity)
+    const currentActor = () => {
+      if (rule.action !== 'admin.shutdown.write') return true;
+      const member = runtime.directory.forAccount(primary, identity.actor.id);
+      return member?.active && member.personId === req.user?.sub && member.householdId === primary && req.user?.hid === primary;
+    };
+    const revalidate = () => currentActor() && (req.params.deviceId ?? req.body?.deviceId) === id && runtime.routes.isCurrent(identity)
       && !!runtime.sessionStore.resolve({ householdId: primary, accountId: identity.actor.id, sid: identity.session.id });
     try {
       if (!revalidate()) return res.sendStatus(403);
@@ -157,11 +164,11 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }
   }
-  const targetId = () => binding === 'homebot' ? 'homebot' : binding === 'client-log' ? primary
+  const targetId = () => binding === 'content-trim' ? primary : binding === 'homebot' ? 'homebot' : binding === 'client-log' ? primary
     : binding === 'camera' ? req.params.id
     : binding === 'directory' ? primary : binding === 'input' ? /^fleet:([\w.-]+)$/.exec(req.deviceId)?.[1] : req.params.deviceId;
   const id = targetId();
-  const type = binding === 'homebot' ? 'bot' : binding === 'client-log' ? 'log-sink'
+  const type = binding === 'content-trim' ? 'content-trims' : binding === 'homebot' ? 'bot' : binding === 'client-log' ? 'log-sink'
     : binding === 'camera' ? 'camera' : binding === 'directory' ? 'fleet'
     : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
   const kind = ['camera', 'homebot', 'client-log'].includes(binding) ? 'service' : 'device';
@@ -187,6 +194,20 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
         || !current.grants?.some(grant => grant.action === action && grant.scope === 'resource'
           && grant.resource?.type === type && grant.resource.id === id && grant.effect === 'allow'
           && grant.grantee?.kind === kind && grant.grantee.id === current.id)) return null;
+    if (binding === 'content-trim') {
+      // Trims are shared by the household. Require the household trim grant
+      // and the calling screen's exact device-control grant.
+      if (req.params.deviceId !== current.id) return null;
+      const screen = await req.verifyWorkload('device.control.write', { type: 'device', id: current.id, householdId: primary });
+      if (!screen || ['id', 'kind', 'householdId', 'credentialId', 'version', 'bindingRevision'].some(key => screen[key] !== current[key])
+          || !screen.grants?.some(grant => grant.action === 'device.control.write' && grant.scope === 'resource'
+            && grant.effect === 'allow' && grant.grantee?.kind === 'device' && grant.grantee.id === current.id
+            && grant.resource?.type === 'device' && grant.resource.id === current.id)) return null;
+      const control = await runtime.accessService.authorize({ householdId: primary, actor: { kind, id: current.id }, surface: 'service',
+        credentialGrants: screen.grants, evidence: [{ kind, expiresAt: Date.now() + 30000 }] }, 'device.control.write',
+      { type: 'device', id: current.id, householdId: primary });
+      if (control.effect !== 'allow') return null;
+    }
     if (binding === 'handoff' && req.body?.params?.op === 'commit-stop') {
       const dest = req.body.params.destinationReceipt?.destination;
       if (dest?.kind !== 'device' || !dest.id) return null;
@@ -200,7 +221,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   try {
     const principal = await verify();
     if (!principal) return res.sendStatus(403);
-    if (req.body?.origin !== undefined || (req.deviceIdSource === 'header'
+    if ((req.body?.origin !== undefined && (binding !== 'content-trim' || !['remote', 'local-touch', 'local-key'].includes(req.body.origin))) || (req.deviceIdSource === 'header'
         && req.deviceId !== 'fleet:' + principal.id)) return res.sendStatus(403);
     const ctx = {
       householdId: primary, actor: { kind, id: principal.id }, surface: 'service',

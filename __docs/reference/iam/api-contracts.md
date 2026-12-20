@@ -61,6 +61,8 @@ Keep one reviewed declaration per owner in `api.contract.yml`. The [schema](../.
 4. Test an allowed effect or exact data projection, a denied caller, a foreign target, revocation, unknown selectors and retries. Assert that refused requests disclose no protected data and perform no effect. Register the tests with the [checker](../../../scripts/access/check-api-contracts.mjs). Verify [decision and outcome correlation](../../runbooks/iam-observability.md) using `X-Request-Id`. Exclude tokens, raw payloads and tag IDs from logs.
 5. Recapture the installation and review permission and role deltas, especially authority removal and new pure reads. Retire resolved allowances in the [baseline](../../../scripts/access/api-contract-baseline.json). Never expand an allowance to silence a new gap. Verify the same operation through every transport and record the remaining rollout blockers.
 
+Scoped learning preparation resolves the signed-in person's current membership before the assignment service checks draft ownership and revision. Learning media has released and legacy opaque URLs for audience playback. A private draft asset additionally requires the signed-in account's `learning.read` grant for the `learning-asset` resource and an author or publisher check in the learning service.
+
 ### Reproduce the inventory
 
 Use a clean Linux checkout with dependencies installed, a built frontend and no local `.env`. Follow the [isolated setup](../../runbooks/identity-access-rollout.md#reproduce-the-synthetic-preflight). Run from the repository root. Keep captures private and run one rehearsal at a time.
