@@ -89,31 +89,35 @@ function roleModel(policy, permissions, validatePermissions) {
     const leaves = builtIn ? permissions.filter(p => p.defaultRoles?.includes(id) && eligible(p))
       : role.direct.map(action => byAction.get(action)).filter(eligible);
     const future = builtIn ? [{ path, defaultRole: id }] : [];
+    const futureActions = new Set(builtIn ? leaves.map(p => p.id) : []);
     for (const selector of role.selectors ?? []) {
       // Fixed selections are recorded in direct. Only an explicit future
       // selector can pick up newly reviewed administrator defaults.
       if (!selector.includeFuture) continue;
       future.push({ path, ...selector });
-      leaves.push(...permissions.filter(p => delegable(p) && p.defaultRoles?.includes('admin')
+      const selected = permissions.filter(p => delegable(p) && p.defaultRoles?.includes('admin')
         && p.serviceId === selector.serviceId
-        && (selector.effects === '*' || p.effects.every(effect => selector.effects.includes(effect)))));
+        && (selector.effects === '*' || p.effects.every(effect => selector.effects.includes(effect))));
+      leaves.push(...selected);
+      for (const permission of selected) futureActions.add(permission.id);
     }
     const entries = [...new Set(leaves.map(p => p.id))].map(action => ({ action, path }));
     for (const parent of role.parents) {
       const inherited = walk(parent, path);
       entries.push(...inherited.entries);
       future.push(...inherited.future);
+      for (const action of inherited.futureActions) futureActions.add(action);
     }
-    return { entries, future };
+    return { entries, future, futureActions: [...futureActions] };
   }
 
   return {
     assignments, groupMap, byAction, definitions,
     summaries: [...definitions.values()].map(role => {
-      const { entries, future } = walk(role.id);
+      const { entries, future, futureActions } = walk(role.id);
       return { id: role.id, name: role.name, parents: [...role.parents],
         direct: [...new Set(entries.filter(entry => entry.path.length === 1).map(entry => entry.action))],
-        inherited: entries.filter(entry => entry.path.length > 1), future };
+        inherited: entries.filter(entry => entry.path.length > 1), future, futureActions };
     }),
   };
 }

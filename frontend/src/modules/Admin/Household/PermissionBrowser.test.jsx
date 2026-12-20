@@ -73,3 +73,20 @@ it('keeps the review and history visible with catalog contracts off', () => {
   expect(screen.queryByRole('textbox', { name: 'Search permissions' })).toBeNull();
   expect(resource).toHaveBeenCalledTimes(1);
 });
+
+it('uses projected future actions for fixed selections and inherited built-ins', () => {
+  const fixed = { ...permissions[1], id: 'nfc.fixed', defaultRoles: [] };
+  const ownerOnly = { ...permissions[1], id: 'nfc.owner-default', defaultRoles: ['owner'] };
+  const roles = [
+    { id: 'selector', name: 'Selector', direct: [fixed.id], inherited: [], futureActions: [],
+      future: [{ path: ['selector'], serviceId: 'nfc', effects: ['read'], includeFuture: true }] },
+    { id: 'ancestor', name: 'Ancestor', direct: [ownerOnly.id], inherited: [], futureActions: [],
+      future: [{ path: ['ancestor', 'owner'], defaultRole: 'owner' }] },
+    { id: 'owner', name: 'Owner', direct: [ownerOnly.id], inherited: [], futureActions: [ownerOnly.id], future: [] },
+  ];
+  renderView(<PermissionBrowser permissions={[fixed, ownerOnly]} roles={roles} />);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search permissions' }), { target: { value: fixed.id } });
+  expect(screen.getByText('Reviewed future defaults: None')).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search permissions' }), { target: { value: ownerOnly.id } });
+  expect(screen.getByText('Reviewed future defaults: Owner')).toBeTruthy();
+});

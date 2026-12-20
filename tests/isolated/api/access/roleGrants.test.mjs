@@ -91,6 +91,24 @@ describe('role expansion', () => {
     expect(resolve(snapshot, pat, mixed, resource('course', 'B')).effect).toBe('deny');
   });
 
+  it('projects future leaves from reviewed defaults, including inherited built-ins', () => {
+    const fixed = permission('nfc.fixed', 'nfc', 'device', ['read'], { defaultRoles: [] });
+    const ownerOnly = permission('nfc.owner-only-default', 'nfc', 'device', ['read'], { defaultRoles: ['owner'] });
+    const permissions = [map, read, fixed, ownerOnly];
+    const snapshot = { ...policy, assignments: [], roles: [
+      role('selector', [fixed.id], [], [{ serviceId: 'nfc', effects: ['read'], includeFuture: true }]),
+      role('ancestor', [ownerOnly.id], ['owner']),
+      role('child', [], ['selector', 'ancestor']),
+    ] };
+    const summaries = new Map(describeRoles(snapshot, permissions).map(summary => [summary.id, summary]));
+    expect(summaries.get('selector').direct).toEqual([fixed.id, read.id]);
+    expect(summaries.get('selector').futureActions).toEqual([read.id]);
+    expect(summaries.get('ancestor').direct).toEqual([ownerOnly.id]);
+    expect(summaries.get('ancestor').futureActions).toEqual([map.id, read.id]);
+    expect(summaries.get('child').futureActions).toEqual([read.id, map.id]);
+    expect(summaries.get('owner').futureActions).toEqual([map.id, read.id, ownerOnly.id]);
+  });
+
   it('honors fixed selectors, safe inheritance and restricted permissions', () => {
     const restricted = [...upgraded,
       permission('nfc.private', 'nfc', 'device', ['read'], { sensitive: true }),

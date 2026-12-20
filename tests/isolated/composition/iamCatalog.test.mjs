@@ -131,7 +131,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     identity = identities.home;
     const page = await request(app).get(path).expect(200);
     expect(page.body.catalogAvailable).toBe(true);
-    expect(page.body.roles).toContainEqual(expect.objectContaining({ id: 'admin', direct: expect.any(Array), future: expect.any(Array) }));
+    expect(page.body.roles).toContainEqual(expect.objectContaining({ id: 'admin', direct: expect.any(Array), future: expect.any(Array), futureActions: expect.any(Array) }));
     expect(page.body.permissions).toContainEqual(expect.objectContaining({ personId: 'home-alice', action: 'nfc.tags.map', serviceId: 'nfc', effects: ['write'], access: 'allowed' }));
     expect(page.body.permissions).toContainEqual(expect.objectContaining({ personId: 'home-alice', action: 'nfc.tags.read', access: 'conditional' }));
     const candidate = { householdId, personId: 'home-bob', action: 'finance.overview.read', effect: 'allow' };
