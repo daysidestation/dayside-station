@@ -1,3 +1,4 @@
+import { ChapterRail, useChapters } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // frontend/src/modules/Media/shell/SeekBar.jsx
 // Live seek bar bound to any session controller. Reads the hot position tier
 // (tick-rate updates re-render only this component), holds a local scrub
@@ -32,6 +33,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   const latestSeekAttemptRef = useRef(0);
 
   const item = snapshot?.currentItem;
+  const chapters = useChapters(item);
   const hasItem = Boolean(item);
   const liveItem = capabilities.live === true || item?.isLive === true;
   const duration = Number.isFinite(item?.duration) && item.duration > 0 ? item.duration : 0;
@@ -218,6 +220,8 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   const seekWords = intent?.showIntent ? null : intentWords(intent);
 
   return (
+    <>
+    {canSeek && <ChapterRail key={contextKey} chapters={chapters} seconds={clamped} seek={commitSeek} />}
     <div className="np-seekbar" data-intent={intent?.state ?? undefined}>
       <span className="np-seek-time np-seek-elapsed" data-testid="np-seek-elapsed">{formatTime(clamped)}</span>
       <div
@@ -256,6 +260,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
         <div className="np-command-feedback" data-testid="np-seek-intent-words" role="status">{seekWords}</div>
       )}
     </div>
+    </>
   );
 }
 

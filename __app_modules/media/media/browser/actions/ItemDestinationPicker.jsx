@@ -48,7 +48,7 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
     [adding ? 'queue' : 'play']: item.contentId, title: item.title,
     // Several items ride a GET query to a screen: compacted (id and title, one shared context).
     itemAction: compactCollection({
-      kind: adding ? 'add' : 'playNow', item: { ...item, playContext }, clearRest: !adding && (container || !!collectionItems),
+      kind: adding ? 'add' : 'playNow', item: { ...item, playContext, ...(Number.isFinite(action.startAt) ? { seconds: action.startAt, resume: false } : {}) }, clearRest: !adding && (container || !!collectionItems),
       ...(collectionItems ? { collectionItems } : {}),
     }),
   };

@@ -15,6 +15,13 @@ public class ChaptersTest {
         return new JSONObject().put("chapters", new JSONObject().put("chapters", list).put("durationMs", edges[edges.length - 1]));
     }
 
+    @Test public void previousUsesTheFiveSecondBoundary() throws Exception {
+        Chapters c = Chapters.parse(reply(0, 40239, 934996), 934996);
+        assertEquals(0, c.previousTarget(45239));
+        assertEquals(40239, c.previousTarget(45240));
+        assertEquals(-1, c.nextStart(40239));
+    }
+
     @Test public void theLineSaysWhichChapterAndHowLongIsLeft() throws Exception {
         Chapters c = Chapters.parse(reply(0, 600_000, 1_200_000, 1_800_000), 1_800_000);
         assertEquals(3, c.count());

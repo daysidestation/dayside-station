@@ -1,3 +1,4 @@
+import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // frontend/src/modules/Media/household/PlayedEarlier.jsx
 // "Played earlier" in every screen's queue panel, local or remote (FIND.11a):
 // that screen's plays, newest first, each with picture, title and the time it
@@ -101,7 +102,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
                     ? <img className="played-earlier-thumb" src={row.thumbnail} alt="" loading="lazy" />
                     : <span className="played-earlier-thumb" aria-hidden />}
                   <span className="played-earlier-text">
-                    <span className="played-earlier-name">{title}</span>
+                    <span className="played-earlier-name">{title}<ResumeChapter row={row} /></span>
                     <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
                   </span>
                 </UnstyledButton>

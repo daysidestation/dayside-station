@@ -1,3 +1,4 @@
+import { ChapterContext } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // frontend/src/modules/Media/browse/HomeView.jsx
 // The start page, laid out by job (__docs/reference/media/media-app.md, "Jobs
 // to be done" and "The start page and the household's memory"), most urgent
@@ -189,6 +190,7 @@ export function HomeView({ section = null }) {
         kind={null}
         size={large ? 'large' : 'normal'}
         testId={testId}
+        chapter={rowId === 'carry-on' && <ChapterContext item={entry ?? raw} seconds={entry?.playhead ?? raw.playhead} />}
         meta={startingOnFor(item.id) ?? tileMeta(rowId, raw, entry, nameFor, { editionCount: group?.editions.length ?? 1 })}
         progress={percent}
         // A tile's picture is a look: it opens the item (or its list). The ▶

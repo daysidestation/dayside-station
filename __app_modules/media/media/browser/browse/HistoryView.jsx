@@ -1,3 +1,4 @@
+import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // History (job 6): what the household played, on every screen, as sittings
 // (GET /api/v1/media/household/history). One list grouped by day, one row per
 // sitting: up to three small pictures, its name ("In the car", "Piano lesson ·
@@ -107,7 +108,7 @@ function SittingItems({ sitting, testId, favourites, run, tz }) {
                 ? <img className="history-item-thumb" src={row.thumbnail} alt="" loading="lazy" />
                 : <span className="history-item-thumb" aria-hidden />}
               <span className="history-text">
-                <span className="history-name">{title}</span>
+                <span className="history-name">{title}<ResumeChapter row={row} /></span>
                 {meta ? <span className="history-meta">{meta}</span> : null}
               </span>
             </UnstyledButton>

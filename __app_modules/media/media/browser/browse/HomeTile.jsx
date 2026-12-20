@@ -27,7 +27,7 @@ const PORTRAIT_RATIO = 1.3;
 export { DISC_HOLD_MS };
 
 export function HomeTile({
-  item, title: titleOverride = null, meta = null, size = 'normal', onPicture, pictureLabel,
+  item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
   onVerb, favourite, watched = null, removable = false, testId, progress = null,
   editions = null, onEdition = null, continueLabel = null, kind: kindOverride = null,
   onPlay = null, playLabel = null, playElsewhere = false, onPlayOn = null, playAsks = false,
@@ -147,7 +147,7 @@ export function HomeTile({
           <span className="home-tile-title" title={title} onClick={onPicture} role="presentation">{title}</span>
           {onLine && <span className="home-tile-line home-tile-line--on" data-testid={`${testId}-on`}>{onLine}</span>}
           {metaLines.map((line, i) => (
-            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}>{line}</span>
+            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}>{line}{i === 0 && chapter}</span>
           ))}
         </div>
         <div className="home-tile-more">

@@ -1,3 +1,4 @@
+import { ChapterContext, chapterTarget, useChapters } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // frontend/src/modules/Media/shell/MiniPlayer.jsx
 // The handle on the ambient local session while one exists: a bottom bar with
 // a thin live progress strip along its top edge, the current item (tap → Now
@@ -84,7 +85,7 @@ function SleepTimeLeft({ sleep }) {
 
 export function MiniPlayer() {
   const queuePositionId = useId();
-  const { controller, snapshot, transport } = useSessionController('local');
+  const { controller, snapshot, transport, capabilities } = useSessionController('local');
   const live = usePlaybackPosition(controller);
   const problem = useLocalProblem(controller);
   const sleepLeft = useSleepLeft();
@@ -92,6 +93,7 @@ export function MiniPlayer() {
   const outcomes = useContext(DispatchContext);
   const { push, view } = useNav();
   const item = snapshot?.currentItem;
+  const chapters = useChapters(item);
   const queueItems = Array.isArray(snapshot?.queue?.items) ? snapshot.queue.items : [];
   const queueCount = queueItems.length;
   const displayItem = item ?? queueItems[0] ?? null;
@@ -132,7 +134,8 @@ export function MiniPlayer() {
     where: displayDeviceName(identity?.displayName ?? identity?.name ?? null, { fallback: 'this device' }),
   });
   const repeat = snapshot.config?.repeat ?? 'off';
-  const hasNext = queuePos >= 0
+  const nextChapter = capabilities?.seekable ? chapterTarget(chapters, live.seconds ?? snapshot.position ?? 0, true) : undefined;
+  const hasNext = nextChapter != null || queuePos >= 0
     && (queuePos < queueCount - 1 || (repeat === 'all' && queueCount > 1));
   const duration = item?.duration ?? 0;
   const positionSeconds = live.seconds ?? snapshot.position ?? 0;
@@ -192,7 +195,7 @@ export function MiniPlayer() {
       >
         <span className="mini-player-title-stack">
           <span className="mini-player-title-text">{shownTitle}</span>
-          <span className="mini-player-state" data-testid="mini-state">{stateLine}</span>
+          <span className="mini-player-state" data-testid="mini-state">{stateLine}<ChapterContext item={item} seconds={positionSeconds} /></span>
         </span>
         {queueCount > 1 && (
           // Playing: "2/5". Ready (nothing started yet): "5 queued" — the count is never lost.
@@ -226,7 +229,7 @@ export function MiniPlayer() {
           className={`np-icon-btn${hasNext ? '' : ' mini-next--none'}`}
           aria-label="Next"
           disabled={!hasNext}
-          onClick={() => transport.skipNext?.()}
+          onClick={() => nextChapter != null ? transport.seekAbs(nextChapter) : transport.skipNext?.()}
         >
           <IconPlayerSkipForwardFilled size={18} />
         </Button>

@@ -1,3 +1,4 @@
+import { chapterTarget, useChapters } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // shell/TransportBar.jsx
 // The one control bar bound to any session controller — Now Playing (this
 // device) and a screen's Remote (Peek). Now Playing ruling (2026-11-27): one
@@ -11,6 +12,7 @@
 // Every command is issued through the selected session controller. The
 // optional command adapter lets Peek retain its pending-state policy without
 // creating a second surface.
+import { usePlaybackPosition } from '../controller/usePlaybackPosition.js';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Drawer, Menu, Tooltip, UnstyledButton } from '@mantine/core';
 import {
@@ -380,8 +382,14 @@ export function TransportBar({
   const currentIndex = shownQueueIndex(snapshot, itemIntent);
   // Neighbor checks mirror advancement.js: skipPrev never wraps; skipNext
   // wraps only under repeat='all'.
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0
+  const chapters = useChapters(currentItem);
+  const live = usePlaybackPosition(session.controller);
+  const position = live.seconds ?? snapshot?.position ?? 0;
+  const jump = forward => capabilities?.seekable ? chapterTarget(chapters, position, forward) : undefined;
+  const previousChapter = jump(false);
+  const nextChapter = jump(true);
+  const hasPrev = previousChapter != null || currentIndex > 0;
+  const hasNext = nextChapter != null || currentIndex >= 0
     && (currentIndex < items.length - 1 || (repeat === 'all' && items.length > 1));
 
   const isLive = capabilities?.live === true || currentItem?.isLive === true;
@@ -389,7 +397,7 @@ export function TransportBar({
   const canSeek = !!capabilities?.seekable;
   const seekUnavailableReason = capabilities?.reason ?? 'Seeking is not available for this playback';
 
-  const runCommand = (action, operation) => {
+  const runCommand = (action, operation, seconds) => {
     // Disabled controls are the normal UI boundary; retain this guard for
     // synthetic events and delayed callbacks while a target is unavailable.
     if (!controlsAvailable) return;
@@ -407,7 +415,8 @@ export function TransportBar({
     };
     let pending;
     try {
-      pending = onCommand ? onCommand(action, operation) : operation();
+      if (!onCommand) pending = operation();
+      else pending = seconds == null ? onCommand(action, operation) : onCommand(action, operation, seconds);
     } catch (error) {
       reportFailure(error);
       return;
@@ -440,7 +449,7 @@ export function TransportBar({
             aria-label="Previous"
             data-intent={itemIntentAttr}
             disabled={!controlsAvailable || !hasPrev || isPending('skipPrev')}
-            onClick={() => runCommand('skipPrev', () => transport.skipPrev?.())}
+            onClick={() => previousChapter != null ? runCommand('seekAbs', () => transport.seekAbs(previousChapter), previousChapter) : runCommand('skipPrev', () => transport.skipPrev?.())}
           >
             <IconPlayerSkipBackFilled size={20} />
           </UnstyledButton>
@@ -482,7 +491,7 @@ export function TransportBar({
             aria-label="Next"
             data-intent={itemIntentAttr}
             disabled={!controlsAvailable || !hasNext || isPending('skipNext')}
-            onClick={() => runCommand('skipNext', () => transport.skipNext?.())}
+            onClick={() => nextChapter != null ? runCommand('seekAbs', () => transport.seekAbs(nextChapter), nextChapter) : runCommand('skipNext', () => transport.skipNext?.())}
           >
             <IconPlayerSkipForwardFilled size={20} />
           </UnstyledButton>

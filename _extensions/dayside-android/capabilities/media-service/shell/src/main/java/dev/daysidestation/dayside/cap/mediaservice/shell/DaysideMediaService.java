@@ -154,7 +154,7 @@ public class DaysideMediaService extends MediaLibraryService {
         Chapters c = chapters;
         if (c.isEmpty() || player == null) return;
         int i = c.indexAt(player.getCurrentPosition());
-        if (i != publishedChapter) { publishedChapter = i; emitMetadata(); }
+        if (i != publishedChapter) { publishedChapter = i; emitMetadata(); announceCommands(); }
         widgetUpdates.postDelayed(chapterTick, 2000);
     }
 
@@ -1056,12 +1056,18 @@ public class DaysideMediaService extends MediaLibraryService {
                 if (videoNow() && !TransportRow.advertisesNext(true, player.hasNextMediaItem())) {
                     all = all.buildUpon().remove(Player.COMMAND_SEEK_TO_NEXT).remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).build();
                 }
+                if (!chapters.isEmpty() && all.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+                    Player.Commands.Builder commands = all.buildUpon().add(Player.COMMAND_SEEK_TO_PREVIOUS);
+                    if (chapters.nextStart(player.getCurrentPosition()) >= 0) commands.add(Player.COMMAND_SEEK_TO_NEXT);
+                    return commands.build();
+                }
                 return longForm() ? CarControls.withoutTrackSkips(all) : all;
             }
 
             @Override public boolean isCommandAvailable(int command) {
                 if (videoNow() && (command == Player.COMMAND_SEEK_TO_NEXT || command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
                         && !player.hasNextMediaItem()) return false;
+                if (!chapters.isEmpty() && CarControls.isTrackSkip(command)) return getAvailableCommands().contains(command);
                 return !(longForm() && CarControls.isTrackSkip(command)) && super.isCommandAvailable(command);
             }
 
@@ -1080,6 +1086,13 @@ public class DaysideMediaService extends MediaLibraryService {
 
             /** True when a skip was turned into a 10s jump. Every skip is logged: it is how a car's wheel buttons show up. */
             private boolean skip(String kind, boolean forward) {
+                if (!chapters.isEmpty()) {
+                    long position = player.getCurrentPosition();
+                    long to = forward ? chapters.nextStart(position) : chapters.previousTarget(position);
+                    if (to < 0) return false;
+                    player.seekTo(to);
+                    return true;
+                }
                 boolean jump = longForm();
                 if (!jump) meter.tap(kind, SystemClock.elapsedRealtime());
                 Log.i(TAG, "transport " + kind + (jump ? (forward ? " -> forward-10" : " -> back-10") : " -> track"));

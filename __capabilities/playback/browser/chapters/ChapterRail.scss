@@ -1,0 +1,78 @@
+.book-rail {
+  width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  --chapter-accent: #e4aa3c;
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+  time { white-space: nowrap; }
+  footer { text-align: end; font-size: .85em; opacity: .8; }
+  input { width: 100%; accent-color: var(--chapter-accent); }
+}
+.book-strip {
+  display: flex;
+  touch-action: pan-y;
+  user-select: none;
+  button {
+    box-sizing: border-box;
+    border: 0;
+    background: transparent;
+    padding: 0 0 .55em;
+    min-width: 0;
+    height: 44px;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 1px 4px;
+      height: 4px;
+      border-radius: 3px;
+      background: linear-gradient(to right, currentColor var(--progress), #8886 var(--progress));
+    }
+    &[aria-current] { color: var(--chapter-accent); font-weight: bold; }
+    &[aria-current]::after { height: 8px; }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  }
+  &[data-compact=true] {
+    overflow-x: auto;
+    touch-action: auto;
+    button { flex-shrink: 0; min-width: 10px; height: 26px; }
+  }
+}
+.book-contents {
+  min-width: 0;
+  summary { cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-block: .5em; }
+  > div { max-height: 35vh; overflow: auto; }
+  button {
+    display: flex;
+    width: 100%;
+    gap: 1em;
+    justify-content: space-between;
+    padding: .7em;
+    text-align: start;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    border: 0;
+    cursor: pointer;
+    &:hover, &:focus-visible, &[aria-current] { background: #8883; }
+  }
+}
+.audio-player > .book-rail {
+  position: absolute;
+  inset: auto 5% 4%;
+  width: 90%;
+  z-index: 3;
+  padding: .5em 1em;
+  box-sizing: border-box;
+  border-radius: .6em;
+  background: #101014ed;
+  color: white;
+  font-size: clamp(16px, 1.6vw, 32px);
+}

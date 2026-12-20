@@ -160,7 +160,9 @@ export function useMediaKeyboardHandler(config) {
   // sidecar yields an empty list, which segmentNav treats as the un-segmented
   // case by construction — no flag, no branch here.
   const segmentInput = (position) => ({
-    segments: meta?.surround?.segments,
+    segments: config.chapters?.length
+      ? config.chapters.map(({ start }) => ({ start, contentId: resolveContentId(meta) }))
+      : meta?.surround?.segments,
     contentId: resolveContentId(meta),
     position
   });

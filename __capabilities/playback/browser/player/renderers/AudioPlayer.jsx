@@ -1,3 +1,4 @@
+import { ChapterRail } from '../../chapters.mjs';
 import React, { useMemo, useCallback, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { formatTime } from '../lib/helpers.js';
@@ -164,6 +165,7 @@ function AudioPlayerSurface({
   // A remote timeline (a phone on the hub) keeps the curtain off: its start
   // and end are the phone's, and an unknown length must not read as "the end".
   const shaderState = remoteTimeline ? 'off' : (percent < 0.1 || seconds > duration - 2 ? 'on' : 'off');
+  const chapters = controller.chapters ?? [];
   const knownDuration = Number.isFinite(duration) && duration > 0;
   const timing = remoteTimeline && !knownDuration
     ? formatTime(seconds)
@@ -362,6 +364,7 @@ function AudioPlayerSurface({
           <p className="audio-footer">{footer}</p>
         </div>
       </div>
+      {!remoteTimeline && <ChapterRail key={media.contentId} chapters={chapters} seconds={seconds ?? 0} seek={controller.seekAbsolute} />}
       <audio
         ref={containerRef}
         src={mediaUrl}

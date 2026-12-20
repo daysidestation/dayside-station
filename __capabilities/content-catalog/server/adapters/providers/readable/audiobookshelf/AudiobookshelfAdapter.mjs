@@ -140,6 +140,31 @@ export class AudiobookshelfAdapter {
     return numFiles > 0;
   }
 
+  async getTrackChapters(id) {
+    const localId = this.#stripPrefix(id);
+    if (!localId || localId.startsWith('author:')) return null;
+    let item;
+    try {
+      item = await this.#client.getItem(localId);
+    } catch (error) {
+      if ((error.response?.status ?? error.status) === 404) return null;
+      throw error;
+    }
+    if (!item) return null;
+    const durationMs = Math.round(item.media?.duration * 1000);
+    const marks = item.media?.chapters;
+    return {
+      track: { durationMs },
+      chapters: Number.isFinite(durationMs) && durationMs > 0 && Array.isArray(marks)
+        ? marks.map(mark => ({
+            startMs: Number.isFinite(mark?.start) ? Math.round(mark.start * 1000) : NaN,
+            endMs: Number.isFinite(mark?.end) ? Math.round(mark.end * 1000) : NaN,
+            title: mark?.title,
+          }))
+        : [],
+    };
+  }
+
   /**
    * Get single item by ID
    * @param {string} id - Compound ID (abs:item-123 or abs:author:xyz)

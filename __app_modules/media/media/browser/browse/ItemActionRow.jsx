@@ -1,3 +1,4 @@
+import { ChapterList, useChapters } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // One item's row of play controls: the info view's row 1, shared with the
 // Browse header so a container page and an info page offer the same controls
 // with the same labels. Since 2026-12-01 (owner: "play(dst) UX consolidated")
@@ -126,6 +127,7 @@ export function ItemActionRow({
   item, contentId, collection = false, entry = null, pendingResume = false,
   playRef = null, stopPreview = () => {}, testIds = DEFAULT_TEST_IDS, surface = 'detail',
 }) {
+  const chapters = useChapters(collection ? null : { ...item, contentId });
   const [oneShot, setOneShot] = useState(null);
   const [chooseOpen, setChooseOpen] = useState(false);
   const { dispatchLeafVerb, playContainerAsQueue, addContainerToQueue } = useContentDispatch();
@@ -299,6 +301,11 @@ export function ItemActionRow({
           }}
         />
       </Group>
+      {chapters.length > 0 && <ChapterList chapters={chapters} seconds={entry?.playhead} seek={startAt => {
+        stopPreview();
+        const route = dispatchLeafVerb('playNow', contentId, item, { ...from, startAt });
+        if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from, startAt });
+      }} />}
       <ItemDestinationPicker action={oneShot} onClose={() => setOneShot(null)} />
       {overlays}
     </>

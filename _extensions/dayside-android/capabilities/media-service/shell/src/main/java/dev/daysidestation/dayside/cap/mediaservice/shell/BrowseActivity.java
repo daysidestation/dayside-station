@@ -4756,8 +4756,33 @@ public final class BrowseActivity extends Activity {
         return line;
     }
 
-    /** Chapters: Now playing's chapter list; the book resumes first when it is not the one playing. */
+    /** A single track can open its contents before playback. Multi-part books use the queue. */
     private void chapters() {
+        final String book = parent;
+        final int request = generation;
+        io.execute(() -> {
+            Chapters found;
+            try {
+                found = Chapters.parse(new JSONObject(media.trackChapters(contentIdOf(book), WAIT_MS)), 0);
+            } catch (Exception unavailable) { found = Chapters.NONE; }
+            final Chapters marks = found;
+            main.post(() -> {
+                if (isFinishing() || isDestroyed() || request != generation || !same(book, parent)) return;
+                if (marks.isEmpty()) { openPlayingChapters(); return; }
+                String[] names = new String[marks.count()];
+                for (int i = 0; i < names.length; i++) {
+                    String name = marks.nameOf(i);
+                    names[i] = (name.isEmpty() ? "Chapter " + (i + 1) : (i + 1) + ". " + name)
+                            + " · " + marks.lengthOf(i);
+                }
+                new AlertDialog.Builder(this).setTitle(title).setItems(names, (dialog, i) ->
+                        play("p:" + contentIdOf(book), false, title, subtitle, art, "", marks.starts[i], true))
+                        .setNegativeButton(android.R.string.cancel, null).show();
+            });
+        });
+    }
+
+    private void openPlayingChapters() {
         dev.daysidestation.dayside.shellkit.NowPlayingNote.Entry e = dev.daysidestation.dayside.shellkit.NowPlayingNote.current();
         boolean thisBook = false;
         if (e != null && "local".equals(e.target)) for (JSONObject r : rows) if (e.title.equalsIgnoreCase(r.optString("title"))) thisBook = true;

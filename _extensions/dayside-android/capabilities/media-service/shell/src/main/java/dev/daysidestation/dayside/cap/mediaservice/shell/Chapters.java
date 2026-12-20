@@ -17,7 +17,7 @@ final class Chapters {
     static final Chapters NONE = new Chapters(new long[0], new long[0], new String[0]);
     static final long TOLERANCE_MS = 2000;
     /** Previous goes to this chapter's start when more than this far in, else to the one before. */
-    static final long RESTART_MS = 3000;
+    static final long RESTART_MS = 5000;
     private static final Pattern GENERIC = Pattern.compile("(?i)^(chapter|ch\\.?|part|track)?\\s*\\d+\\s*$");
 
     final long[] starts;

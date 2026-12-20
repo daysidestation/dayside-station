@@ -1454,7 +1454,7 @@ public class NowPlayingActivity extends Activity {
     private BarScope.Mode barMode() { return BarScope.mode(prefs().getString(BarScope.PREF, null)); }
 
     private BarScope.Span barSpan(long position, long duration) {
-        if (chapters.isEmpty() || remote()) return BarScope.span(duration, null, null, position, BarScope.Mode.BOOK);
+        if (chapters.isEmpty()) return BarScope.span(duration, null, null, position, BarScope.Mode.BOOK);
         return BarScope.span(duration, chapters.starts, chapters.ends, position, barMode());
     }
 
@@ -4015,7 +4015,7 @@ public class NowPlayingActivity extends Activity {
         enable(prev, hasItem && canSkipPrevious());
         // A chaptered book: Next goes to the next chapter (the last chapter falls back to the queue's rule).
         MediaController cc = controller;
-        boolean chapterNext = !chapters.isEmpty() && !remote() && cc != null && chapters.nextStart(cc.getCurrentPosition()) >= 0;
+        boolean chapterNext = !chapters.isEmpty() && cc != null && chapters.nextStart(cc.getCurrentPosition()) >= 0;
         boolean hasNext = canSkipNext() || chapterNext;
         // Nothing after it in the queue: Next is dimmed, never a hole (phone 371): the transport stays symmetric.
         // Previous stays: it restarts the item.
@@ -4996,7 +4996,7 @@ public class NowPlayingActivity extends Activity {
         final long started = SystemClock.elapsedRealtime();
         MediaController mc0 = controller;
         long knownMs = NodeItems.durationMs(item, mc0 == null ? C.TIME_UNSET : mc0.getDuration());
-        boolean askChapters = asksChapters && !remote() && !(knownMs > 0 && knownMs < FirstTap.LONG_MS);
+        boolean askChapters = asksChapters && !(knownMs > 0 && knownMs < FirstTap.LONG_MS);
         chaptersPending = askChapters && asksDetail;
         if (!asksDetail) { wave.setSamples(null); return; }
         // A talk has no waveform asked (its stage is the picture or the text; DetailWarm skips it too).
@@ -5746,13 +5746,13 @@ public class NowPlayingActivity extends Activity {
     /** A single-file book with chapters: the queue's place shows its chapters instead. */
     private boolean chapterList() {
         MediaController c = controller;
-        return !chapters.isEmpty() && c != null && c.getMediaItemCount() == 1 && !remote();
+        return !chapters.isEmpty() && c != null && c.getMediaItemCount() == 1;
     }
 
     /** Next / Previous by chapter for a chaptered book; false when there is no chapter to go to. */
     private boolean chapterSkip(boolean forward) {
         MediaController c = controller;
-        if (chapters.isEmpty() || c == null || remote()) return false;
+        if (chapters.isEmpty() || c == null || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return false;
         long pos = c.getCurrentPosition();
         long target = forward ? chapters.nextStart(pos) : chapters.previousTarget(pos);
         if (target < 0) return false;
@@ -5777,7 +5777,7 @@ public class NowPlayingActivity extends Activity {
     /** The rail keeps its place for any long item on this phone (nothing jumps), drawn only in chapter mode. */
     private void railFor(boolean chapterMode, int at) {
         if (rail == null) return;
-        if (chapterMode && !chapters.isEmpty() && !remote()) {
+        if (chapterMode && !chapters.isEmpty()) {
             rail.setState(chapters.count(), at);
             rail.setVisibility(View.VISIBLE);
         } else {
@@ -5786,12 +5786,12 @@ public class NowPlayingActivity extends Activity {
     }
 
     /** A long item on this phone whose chapters are still being asked for keeps the line's and the rail's place. */
-    private boolean chapterPlaceKept() { return longForm() && !remote() && chaptersPending; }
+    private boolean chapterPlaceKept() { return longForm() && chaptersPending; }
 
     /** The chapter line and the seek bar's ticks; the line is reserved while the chapters are asked for. */
     private void renderChapters(long position, long durationMs, float speed) {
         if (chapterLine == null) return;
-        if (chapters.isEmpty() || remote()) {
+        if (chapters.isEmpty()) {
             railFor(false, -1);
             if (!chapterName.isEmpty()) { chapterName = ""; renderNames(); }
             chapterLine.setText("");
@@ -5818,7 +5818,7 @@ public class NowPlayingActivity extends Activity {
         String nowChapter = chapters.nameOf(chapters.indexAt(position));
         if (!nowChapter.equals(chapterName)) { chapterName = nowChapter; renderNames(); }
         // The mini player's second line on every screen: the chapter, while this book plays.
-        NowPlayingNote.detail(LOCAL, chapters.subtitle(position));
+        NowPlayingNote.detail(target, chapters.subtitle(position));
         int at = chapters.indexAt(position);
         railFor(span.chapterMode, at);
         float[] notches = BarScope.notches(chapters.marks(durationMs), wave.getWidth() - wave.getPaddingLeft() - wave.getPaddingRight(),
@@ -7182,7 +7182,7 @@ public class NowPlayingActivity extends Activity {
     /** ⋮'s rows for this phone's own player: sleep timer, text size, progress bar, keep, crossfade. */
     private void phoneRows(dev.daysidestation.dayside.shellkit.ItemSheet sheet, boolean any, MediaItem current, org.json.JSONObject kept) {
         if (!remote() && (any || SleepTimer.isSet())) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_timer, "Sleep timer", SleepTimer.isSet() ? SleepTimer.describeNow() : "", this::chooseSleep);
-        if (!remote() && !chapters.isEmpty()) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_progress_bar, "Progress bar",
+        if (!chapters.isEmpty()) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_progress_bar, "Progress bar",
                 barMode() == BarScope.Mode.BOOK ? "Whole book" : "Chapter", this::chooseBarMode);
         // Keep on this phone: the collection now playing (its list, or the track's album).
         // A video is never kept (it streams from home): no Keep row, and nothing that says why.
@@ -7435,7 +7435,7 @@ public class NowPlayingActivity extends Activity {
     }
 
     private void chooseSleep() {
-        boolean chaptered = !chapters.isEmpty() && controller != null;
+        boolean chaptered = !remote() && !chapters.isEmpty() && controller != null;
         String[] labels = chaptered
                 ? new String[] { "Off", "15 minutes", "30 minutes", "45 minutes", "1 hour", "End of chapter", "At the end of this" }
                 : new String[] { "Off", "15 minutes", "30 minutes", "45 minutes", "1 hour", "At the end of this" };

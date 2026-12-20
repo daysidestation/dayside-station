@@ -1,4 +1,5 @@
 import { dashStartAligned } from '../renderers/dashStreamUrl.js';
+import { useChapters } from '../../chapters/useChapters.js';
 import { toContentSeconds } from '../lib/recovery/contentTimeline.js';
 import { sameRecoveryTarget } from '../lib/recovery/recoveryIdentity.js';
 import { useRef, useEffect, useState, useCallback } from 'react';
@@ -554,6 +555,8 @@ export function useCommonMediaController({
     });
   }, [duration, getMediaEl, segStart, segDuration, assetId, segment, segEnd, recoveryIdentity]);
 
+  const chapters = useChapters(isAudio && !segDuration ? { ...meta, duration } : null);
+
   // Use centralized keyboard handler
   useMediaKeyboardHandler({
     getMediaEl,
@@ -570,6 +573,7 @@ export function useCommonMediaController({
       seek: () => { recoveryIdentity.acceptUserIntent('seek'); },
       seekRelative: () => { recoveryIdentity.acceptUserIntent('seek'); },
     } : undefined,
+    chapters,
     onEnd: onManualEnd,
     onClear,
     cycleThroughClasses,
@@ -1863,6 +1867,14 @@ export function useCommonMediaController({
     shader,
     isStalled,
     isSeeking,
+    chapters,
+    seekAbsolute: target => {
+      const el = getMediaEl();
+      if (!el || !Number.isFinite(target)) return;
+      recoveryIdentity?.acceptUserIntent('seek');
+      el.__seekSource = 'chapter';
+      el.currentTime = target;
+    },
     handleProgressClick,
     stallState,
     elementKey,
