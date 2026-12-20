@@ -2406,6 +2406,12 @@ and the screen remote.
   `playing` op; the home asks on start and every 30 s while it is in front, counts the ids on
   its Devices list (`PlayingCount`), and the badge reads "Devices, 2 playing" to TalkBack
   (shell-kit `AdaptiveNav.badge`). The header's button (a phone, or a tablet on a 600 dp screen) opens **This device**.
+  In scoped mode the phone payload attaches its shell-provisioned phone credential to this
+  exact HTTPS request on the pinned phone origin. The enrolled device needs an explicit
+  `device.read` resource grant for `fleet` with the household ID. Older payloads, an
+  unpaired phone, or an enrollment without this grant cannot read the scoped count.
+  Provision or rotate the owner-bound credential with the reviewed fleet grant and rehearse
+  the count before household cutover.
   - **Screens** and **Speakers:** short tiles, two across a phone (`AdaptiveGrid`, up to four on
     a tablet). A tile: a 48 dp picture, the cover of what it plays or else the device's kind from
     its `type` (TV, PC, tablet, phone; a speaker, or headphones when its name says headset,

@@ -54,6 +54,45 @@ public class ScreenRemoteTest {
         assertFalse("hosts never leave the payload", reply.toString().contains("10.0.0.5"));
     }
 
+    @Test public void playingUsesTheCurrentCredentialOnlyOnItsExactRequest() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> token = new java.util.concurrent.atomic.AtomicReference<>("first");
+        List<Map<String, String>> headers = new ArrayList<>();
+        Http transport = new Http() {
+            @Override public Reply get(String url) {
+                calls.add(url);
+                headers.add(java.util.Collections.emptyMap());
+                return new Reply(200, "{\"devices\": [\"office-tv\"]}");
+            }
+            @Override public Reply get(String url, Map<String, String> requestHeaders) {
+                calls.add(url);
+                headers.add(requestHeaders);
+                return new Reply(200, "{\"devices\": [\"office-tv\"]}");
+            }
+            @Override public Reply postJson(String url, String json) { throw new AssertionError(); }
+            @Override public Reply putJson(String url, String json) { throw new AssertionError(); }
+            @Override public Reply postFile(String url, String contentType, File file, Map<String, String> requestHeaders) {
+                throw new AssertionError();
+            }
+        };
+        ScreenRemote phone = new ScreenRemote(transport, path -> "https://home.example" + path, () -> "Phone")
+                .withPlayingCredential(requestUrl -> {
+                    assertEquals("https://home.example/api/v1/device/playing", requestUrl);
+                    return token.get();
+                });
+        assertEquals("office-tv", phone.playing().getJSONArray("devices").getString(0));
+        token.set("rotated");
+        phone.playing();
+        phone.mix("office-tv");
+        token.set("");
+        phone.playing();
+        assertEquals(java.util.Arrays.asList("https://home.example/api/v1/device/playing", "https://home.example/api/v1/device/playing",
+                "https://home.example/api/v1/device/office-tv/mix", "https://home.example/api/v1/device/playing"), calls);
+        assertEquals("Bearer first", headers.get(0).get("Authorization"));
+        assertEquals("Bearer rotated", headers.get(1).get("Authorization"));
+        assertTrue(headers.get(2).isEmpty());
+        assertTrue(headers.get(3).isEmpty());
+    }
+
     @Test public void aPlayingScreenAnswersItsSnapshot() throws Exception {
         body = "{\"state\":\"playing\",\"position\":12}";
         JSONObject reply = remote.session("office-tv");

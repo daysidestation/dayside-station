@@ -86,6 +86,10 @@ For MQTT, use the household integration's broker URL, namespace `households/<hou
 
 The currently supported broker deliveries are vibration, rider selection and party buzzers. Confirm the receiver has the matching read grant. Repeat after removing the grant, revoking the session and rotating the service credential. Expect no further protected delivery. The legacy ambience controller remains unavailable in scoped mode. Keep promotion blocked for any required unsupported operation.
 
+The Android Devices playing count requires a payload that sends the provisioned phone credential to the pinned HTTPS origin and an owner-bound device enrollment with `device.read` for resource type `fleet` and the household ID. Update the payload and verify the grant, then rehearse the count with the real phone and after revocation. See the [phone reference](../reference/android/phone.md).
+
+Content-trim writes from browser screens remain a scoped cutover blocker. Their `DaysideAPI` requests carry an account token or a station cookie. The current dispatch requires an explicit device workload credential and separate household trim and device control grants. Complete the [station caller migration](../reference/audio-mix.md#scoped-station-rollout) and verify its effect and refusal cases before enabling scoped enforcement for installations that use this control.
+
 ## Live browser policy for a single household using existing sign-in
 
 To restore the previous access rules on the next request, run this on the Docker host.

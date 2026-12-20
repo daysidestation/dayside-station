@@ -155,3 +155,7 @@ What each existing level becomes:
 | `emergency.audio` | `safety: emergency.powerdown` |
 
 `legacyCurves.mjs` (`legacyMasterLevel`) is the conversion the importer and the browser's first-boot import share. An audible legacy level never imports as silent: it floors at the quietest step, 5.
+
+### Scoped station rollout
+
+Browser mixer calls currently use `DaysideAPI`, which attaches the browser's `ds_token` account bearer if signed in. The Android kiosk provisioning path (`StationSession`) supplies a separate HttpOnly station cookie to the WebView. The scoped station middleware presently admits a limited set of station reads and controls, and does not admit the mix content-trim PUT. Consequently station and ordinary browser mix writes remain a rollout blocker for scoped enforcement. A dedicated station adapter must check the pinned HTTPS station origin, current station cookie, exact calling screen ID, and explicit grants for its device control and the household content-trims resource using shared IAM. The cookie should remain HttpOnly. Browser accounts that control household trims need a separately reviewed account action and target grant. Verify both allowed and refused real client requests before enabling scoped mix operation rollout.
