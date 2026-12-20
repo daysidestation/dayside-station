@@ -706,6 +706,7 @@ export default function SurroundFrame({
     : contentId;
   const curtain = useChangeCurtain({
     enabled, contentId: changeId, clip, playing, seeking, position, rootRef, log, gateRef: advanceGateRef,
+    coverFirst: clear && Boolean(clip),
   });
 
   // The measured media width, published as a custom property so the SCSS can

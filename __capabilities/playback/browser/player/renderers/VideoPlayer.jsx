@@ -70,6 +70,7 @@ export function VideoPlayer({
   upscaleEffects = 'auto',
   resilienceBridge,
   introHost = null,
+  prebufferedVideo = null,
   // The intro's frame (SinglePlayer): null for none; true while the picture is
   // inset inside the frame's margin; false while a frame stays up full-bleed
   // (the inset grows back over --ds-motion-reveal). Player.scss.
@@ -166,6 +167,7 @@ export function VideoPlayer({
     cancelMountedPlaybackOperation,
     handleTerminalCandidate
   } = useCommonMediaController({
+    prebufferedVideo,
     start: requestedStartSec,
     playbackRate: playbackRate || media.playbackRate || 1,
     onEnd: advance,
@@ -223,7 +225,7 @@ export function VideoPlayer({
   // takes it instead of creating a <video>, so nothing reloads. Only for the first element of the mount:
   // a hard reset (a new elementKey) gets a fresh <video> as always.
   const [handoff] = useState(() => (!isHls && media?.mediaType !== 'dash_video' && media?.mediaUrl
-    ? takeMediaHandoff(media.mediaUrl) : null));
+    ? prebufferedVideo ?? takeMediaHandoff(media.mediaUrl) : null));
   const handoffElementKeyRef = useRef(elementKey);
   const handoffActive = Boolean(handoff) && elementKey === handoffElementKeyRef.current;
   const handoffHostRef = useRef(null);
@@ -238,6 +240,7 @@ export function VideoPlayer({
     bindVideo(handoff);
     setDisplayReady(true);
     playbackLog('media-handoff.taken', {
+      prebuffered: handoff === prebufferedVideo,
       mediaUrl: media?.mediaUrl ?? null,
       position: Math.round((Number(handoff.currentTime) || 0) * 100) / 100,
       paused: handoff.paused === true,

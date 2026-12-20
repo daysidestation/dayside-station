@@ -109,3 +109,25 @@ describe('useChangeCurtain: the advance gate (nothing changes before the curtain
     expect(result.current).toBe('open');
   });
 });
+
+it('keeps the first covered clip behind velvet until a frame inside its window is presented', () => {
+  vi.useFakeTimers();
+  try {
+    let frame;
+    const video = { requestVideoFrameCallback: vi.fn(cb => { frame = cb; return 1; }), cancelVideoFrameCallback: vi.fn() };
+    const rootRef = { current: { querySelector: () => video, querySelectorAll: () => [] } };
+    const { result } = renderHook(() => useChangeCurtain({
+      enabled: true, coverFirst: true, contentId: 'plex:42#2', clip: CLIP, playing: true,
+      seeking: false, position: 101, rootRef,
+    }));
+    expect(result.current).toBe('closed');
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe('closed');
+    act(() => frame(0, { mediaTime: 0 }));
+    act(() => vi.advanceTimersByTime(250));
+    expect(result.current).toBe('closed');
+    act(() => frame(0, { mediaTime: 101 }));
+    act(() => vi.advanceTimersByTime(250));
+    expect(result.current).toBe('open');
+  } finally { vi.useRealTimers(); }
+});

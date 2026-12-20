@@ -1,3 +1,5 @@
+import { createClipPrebuffer } from './lib/clipPrebuffer.js';
+import { fetchMediaInfo } from './lib/api.js';
 import { deliveryObservationSummary } from './lib/recovery/deliveryObservation.js';
 import { hasNoNativeTimeline, isRemoteTimeline } from './lib/remoteTimeline.js';
 import { heldQueueStart } from './lib/heldQueueStart.js';
@@ -3631,6 +3633,30 @@ const Player = forwardRef(function Player(props, ref) {
     isQueue && Array.isArray(playQueue) && playQueue.length > 1 ? playQueue[1] : null
   ), [isQueue, playQueue]);
 
+  const [clipBuffer] = useState(() => createClipPrebuffer(fetchMediaInfo));
+  useEffect(() => () => clipBuffer.clear(), [clipBuffer]);
+  const clipEnd = activeSource?.segment?.end;
+  const upcomingClip = useMemo(() => {
+    if (!Number.isFinite(clipEnd)) return null;
+    const id = queueSnapshot.executionOrder?.[1];
+    return id == null ? null : queueSnapshot.items.find(item => item.queueItemId === id);
+  }, [queueSnapshot, clipEnd]);
+  useEffect(() => {
+    if (!Number.isFinite(clipEnd) || !upcomingClip?.segment || repeatMode === 'one' || auxiliary) {
+      clipBuffer.clear();
+      return undefined;
+    }
+    // Read the native clock. The clip may start thousands of seconds into a concert.
+    const sample = () => {
+      const el = getLevelingMediaEl();
+      if (!el || el.paused || el.seeking || el.readyState < 3) return;
+      const position = toContentSeconds(el.currentTime, effectiveMeta?.contentTimeline) ?? el.currentTime;
+      void clipBuffer.update(upcomingClip, clipEnd - position).catch(() => clipBuffer.clear());
+    };
+    const timer = setInterval(sample, 500);
+    return () => clearInterval(timer);
+  }, [clipBuffer, clipEnd, upcomingClip, effectiveMeta?.contentTimeline, repeatMode, auxiliary, getLevelingMediaEl]);
+
   // Per-item ambient hoisted above the SinglePlayer remount boundary so it can
   // crossfade between items rather than hard-cut on track change.
   const ambientUrl = effectiveMeta?.ambientUrl || null;
@@ -3664,6 +3690,7 @@ const Player = forwardRef(function Player(props, ref) {
       {...sanitizedSinglePlayerProps}
       {...playerProps}
       nextMedia={nextMedia}
+      clipBuffer={clipBuffer}
     />
   ) : fallbackContent;
 

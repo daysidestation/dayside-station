@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 import AppContainer from '../../../../../frontend/src/modules/AppContainer/AppContainer.jsx';
 import { getRenderer, isMediaFormat } from '../lib/registry.js';
 import { fetchMediaInfo } from '../lib/api.js';
-import { playbackLog } from '../lib/playbackLogger.js';
+import { playbackLog, setPlexSessionIdentity } from '../lib/playbackLogger.js';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { useRefreshableRead } from '../../../../../frontend/src/lib/hooks/useRefreshableRead.js';
@@ -61,6 +61,7 @@ export function SinglePlayer(props = {}) {
     wrapWithContainer = true,
     suppressLocalOverlay = false,
     plexClientSession = null,
+    clipBuffer = null,
     // Opt-in track choice (RQ-STEER-14): the Player passes a resolver that
     // returns the item unchanged unless its owner remembered a choice.
     resolveTracks = null,
@@ -325,6 +326,7 @@ export function SinglePlayer(props = {}) {
     else advance?.();
   }, [introAbandons, abandonsQueue, effectiveContentId, advance, clear]);
 
+  const prebuffered = useRef(null);
   const readVideoInfo = useCallback(async (isCurrent, signal) => {
     setIsReady(false);
     // Held by the intro: fetch nothing yet (re-run when the hold lifts).
@@ -406,7 +408,10 @@ export function SinglePlayer(props = {}) {
 
     let info;
     try {
-      info = await fetchMediaInfo({
+      const prepared = !remountDiagnostics && !shuffle && clipBuffer?.take(play);
+      prebuffered.current = prepared?.video ?? null;
+      if (prepared) setPlexSessionIdentity(prepared.info.plexClientIdentifier);
+      info = prepared?.info ?? await fetchMediaInfo({
         contentId: effectiveContentId,
         plex,
         media,
@@ -521,7 +526,7 @@ export function SinglePlayer(props = {}) {
   // Keep this scoped to the stable lookup inputs. The direct-media bypass and
   // presentation metadata also read values from the committed play snapshot.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
+  }, [clipBuffer, effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
 
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
   useEffect(() => {
@@ -683,7 +688,7 @@ export function SinglePlayer(props = {}) {
           maxResolution={mediaInfo?.maxResolution ?? play?.maxResolution ?? null}
           watchedDurationProvider={getWatchedDuration}
           upscaleEffects={upscaleEffects}
-          {...(PlayerComponent === VideoPlayer ? { introHost, frameInset: frame ? frame.inset === true : null } : {})}
+          {...(PlayerComponent === VideoPlayer ? { introHost, prebufferedVideo: prebuffered.current, frameInset: frame ? frame.inset === true : null } : {})}
         />
       );
       if (!showVideoMeta) return videoEl;

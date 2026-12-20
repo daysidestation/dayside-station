@@ -79,6 +79,7 @@ let _rendererTokenSeq = 0;
  * Handles playback state, progress tracking, stall detection, and media events
  */
 export function useCommonMediaController({
+  prebufferedVideo = null,
   start = 0,
   playbackRate = 1,
   onEnd = () => {},
@@ -131,6 +132,7 @@ export function useCommonMediaController({
   const onStallEvidenceRef = useRef(onStallEvidence);
   onStallEvidenceRef.current = onStallEvidence;
 
+  const initializedBuffer = useRef(null);
   // Global guards persisted across remounts (per assetId)
   if (!useCommonMediaController.__appliedStartByKey) useCommonMediaController.__appliedStartByKey = Object.create(null);
   if (!useCommonMediaController.__lastPosByKey) useCommonMediaController.__lastPosByKey = Object.create(null);
@@ -1477,7 +1479,9 @@ export function useCommonMediaController({
         }
       } else if (Number.isFinite(startTime) && !serverOffsetDash) {
         try {
-          mediaEl.currentTime = startTime;
+          if (mediaEl !== prebufferedVideo || Math.abs(mediaEl.currentTime - startTime) > 0.1) {
+            mediaEl.currentTime = startTime;
+          }
           mcLog().info('playback.start-time-applied', {
             mediaKey: assetId,
             method: 'direct',
@@ -1744,6 +1748,14 @@ export function useCommonMediaController({
     mediaEl.addEventListener('playing', onPlaying);
     mediaEl.addEventListener('pause', onPause);
     mediaEl.addEventListener('play', onResume);
+
+    // A paused prebuffer already emitted loadedmetadata before mounting.
+    // Run the same volume, fade, rate and start logic exactly once.
+    if (mediaEl === prebufferedVideo && initializedBuffer.current !== mediaEl) {
+      initializedBuffer.current = mediaEl;
+      onLoadedMetadata();
+      if (mediaEl.autoplay && mediaEl.paused) mediaEl.play().catch(() => {});
+    }
 
     return () => {
       active = false;

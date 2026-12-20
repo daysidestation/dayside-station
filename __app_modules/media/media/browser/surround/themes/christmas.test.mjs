@@ -87,7 +87,9 @@ describe('Christmas concert materials', () => {
     expect(css).toMatch(/curtain-panel--r::before\s*\{[^}]*scaleX\(-1\)/);
   });
   it('balances the left poster layout and keeps the sprigs transparent to input', () => {
-    expect(css).toContain('pine.jpg');
+    for (const asset of ['pine.jpg', 'velvet.jpg', 'sprigs.webp']) {
+      expect(css).toContain('/api/v1/static/img/surround/christmas/' + asset);
+    }
     expect(css).toContain('--poster-gutter');
     expect(css).toMatch(/sprigs\.webp[^}]*pointer-events: none/);
     expect(css).not.toMatch(/__media::(?:after|before)/);

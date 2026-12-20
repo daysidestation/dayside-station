@@ -212,7 +212,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
    285px holds a 231px poster with 33px and 20px of breathing room. */
 .surround-frame:where(#{$looks}).surround-frame--rail-left:not(.surround-frame--slides, .surround-frame--collapsed, .surround-frame--set):has(.poster-card) {
   --poster-gutter: 3.33%;
-  background: $pine-deep url("./christmas/pine.jpg") center / cover;
+  background: $pine-deep url("/api/v1/static/img/surround/christmas/pine.jpg") center / cover;
   text-shadow: 1px 1px 2px scrim(0.8);
 
   .surround-frame__rail { max-width: calc(var(--rail-w) - var(--poster-gutter)); }
@@ -256,7 +256,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
     position: absolute;
     z-index: 2;
     aspect-ratio: 1;
-    background: url("./christmas/sprigs.webp") no-repeat 0 0 / 200% 200%;
+    background: url("/api/v1/static/img/surround/christmas/sprigs.webp") no-repeat 0 0 / 200% 200%;
     pointer-events: none;
   }
   .poster-card::before {
@@ -290,7 +290,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   content: "";
   position: absolute;
   inset: 0;
-  background: $pine-deep url("./christmas/velvet.jpg") center / 100% 100% no-repeat;
+  background: $pine-deep url("/api/v1/static/img/surround/christmas/velvet.jpg") center / 100% 100% no-repeat;
   box-shadow: inset -2px 0 0 $gilt, inset -4px 0 0 $pine-deep;
 }
 

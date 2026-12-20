@@ -94,7 +94,7 @@ export function onMediaInfoFetched(listener) {
   return () => mediaInfoFetchedListeners.delete(listener);
 }
 
-export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideoBitrate, maxResolution, transcode, adaptive, session, resume, signal }) {
+export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideoBitrate, maxResolution, transcode, adaptive, session, resume, signal, prefetch = false }) {
   signal?.throwIfAborted();
   // Normalize legacy params to contentId — backend handles all source resolution
   const rawContentId = contentId || (plex != null ? String(plex) : null) || media || null;
@@ -174,7 +174,7 @@ export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideo
     // playback logger's context so every subsequent line from this player
     // carries the key that joins our log to Plex's. Passing the field through
     // untouched keeps its three states apart (see setPlexSessionIdentity).
-    if (!signal?.aborted) setPlexSessionIdentity(playResponse?.plexClientIdentifier);
+    if (!prefetch && !signal?.aborted) setPlexSessionIdentity(playResponse?.plexClientIdentifier);
     // A late response still represents a mint by the backend.
     mintLogger().sampled('playback.fetch-media-succeeded', {
       ...requestFacts,

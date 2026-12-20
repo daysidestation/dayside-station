@@ -66,9 +66,9 @@ export function imagesSettled(root) {
  * @returns {'open'|'closed'} closed covers the screen; open is parted.
  */
 export function useChangeCurtain({
-  enabled, contentId, clip, playing, seeking, position, rootRef, log, gateRef = null,
+  enabled, contentId, clip, playing, seeking, position, rootRef, log, gateRef = null, coverFirst = false,
 }) {
-  const [state, setState] = useState('open');
+  const [state, setState] = useState(() => enabled && coverFirst && clip ? 'closed' : 'open');
   const lastId = useRef(null);
   const wasClip = useRef(false);
   const closedAt = useRef(0);
@@ -96,6 +96,11 @@ export function useChangeCurtain({
     lastId.current = contentId;
     const clipChange = isClip || wasClip.current;
     wasClip.current = isClip;
+    if (prev == null && coverFirst && isClip) {
+      closedAt.current = Date.now();
+      setState('closed');
+      return;
+    }
     if (prev == null || prev === contentId || !clipChange) return;
     closedAt.current = Date.now();
     if (pendingFrom.current != null) {
@@ -110,19 +115,45 @@ export function useChangeCurtain({
   // While closed, part it once the new clip is ready (or the rail runs out).
   useEffect(() => {
     if (state !== 'closed') return undefined;
+    let observed, callback, presented = false;
+    function hasFrame() {
+      if (!coverFirst || !live.current.clip) return true;
+      const root = rootRef.current;
+      const video = root?.querySelector?.('.surround-frame__media video')
+        ?? root?.querySelector?.('dash-video')?.shadowRoot?.querySelector('video');
+      if (!video) return false;
+      if (!video.requestVideoFrameCallback) return video.readyState >= 3;
+      if (video !== observed) {
+        if (callback != null) observed?.cancelVideoFrameCallback?.(callback);
+        callback = null;
+        observed = video;
+        presented = false;
+      }
+      if (!presented && callback == null) {
+        callback = video.requestVideoFrameCallback((_, { mediaTime }) => {
+          callback = null;
+          const segment = live.current.clip?.segment;
+          presented = video === observed && mediaTime >= segment?.start - 0.1 && mediaTime < (segment?.end ?? Infinity);
+        });
+      }
+      return presented;
+    }
     const timer = setInterval(() => {
       const waited = Date.now() - closedAt.current;
       if (waited < CURTAIN_MIN_MS) return;
       const arrived = pendingFrom.current == null;
-      const ready = arrived && curtainReady({ ...live.current, imagesLoaded: imagesSettled(rootRef.current) });
+      const ready = arrived && hasFrame() && curtainReady({ ...live.current, imagesLoaded: imagesSettled(rootRef.current) });
       if (!ready && waited < CURTAIN_MAX_MS) return;
       pendingFrom.current = null;
       setState('open');
       if (ready) log?.info?.('surround.curtain.open', { contentId, waitedMs: waited });
       else log?.warn?.('surround.curtain.timeout', { contentId, waitedMs: waited, ...live.current, clip: undefined });
     }, CURTAIN_CHECK_MS);
-    return () => clearInterval(timer);
-  }, [state, contentId]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      clearInterval(timer);
+      if (callback != null) observed?.cancelVideoFrameCallback?.(callback);
+    };
+  }, [state, contentId, coverFirst, rootRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return state;
 }
