@@ -151,6 +151,11 @@ it('validates current household room choices and retains unavailable assignments
   for (const extra of [{level:'art'}, {theme:undefined}, {theme:'gone'}, {target:'other'}, {contentId:'plex:2'}, {tier:'active'}])
     await expect(send({ ...map, trigger: { ...trigger, ...extra } })).rejects.toMatchObject({status:400});
   await send(map);
+  for (const canRemove of [true, false]) {
+    const { admin } = await manager.handle({ ...context, canMap: false, canRemove }, read);
+    expect(admin.ambienceRooms).toBeUndefined();
+    expect(admin.mapping.ambienceSummary).toBe('Ambience · TV · Silent · Christmas');
+  }
   manager.ambienceOptions = async () => { throw new Error('offline'); };
   const saved = (await send(read)).admin;
   expect(saved.mapping.trigger).toEqual(trigger);

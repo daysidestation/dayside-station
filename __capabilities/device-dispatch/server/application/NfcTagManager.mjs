@@ -205,6 +205,16 @@ export class NfcTagManager {
       const { content, ...trigger } = tag.action ?? {};
       mapping = editable && tag.action ? { title, trigger } : { title, protected: true };
     }
+    if (mapping?.trigger?.action === 'ambience' && !context.canMap && this.ambienceOptions) {
+      const { target, level, theme } = mapping.trigger;
+      const room = (await this.#rooms()).find(entry => entry.id === target);
+      const selected = room?.levels.find(entry => entry.id === level);
+      const themeLabel = theme
+        ? selected?.themes.find(entry => entry.id === theme)?.label || theme + ' (unavailable)'
+        : selected?.automatic === false ? 'Automatic (unavailable)' : 'Automatic';
+      mapping.ambienceSummary = ['Ambience', room?.label || target + ' (unavailable)',
+        selected ? level[0].toUpperCase() + level.slice(1) : level + ' (unavailable)', themeLabel].join(' · ');
+    }
     const readerActions = Object.entries(this.triggerConfig?.nfc?.locations ?? {})
       .filter(([, cfg]) => typeof cfg.learner_action === 'string')
       .map(([reader, cfg]) => ({ reader, action: cfg.learner_action }));

@@ -50,8 +50,9 @@ function AmbienceSelect({ label, value = '', options, onChange }) {
   return <NativeSelect label={label} value={value} data={data} onChange={e => onChange(e.currentTarget.value)} />;
 }
 
-export function meaning({ trigger, personId, contentId, title }, readers = [], rooms = []) {
+export function meaning({ ambienceSummary, trigger, personId, contentId, title }, readers = [], rooms = []) {
   if (trigger?.action === 'ambience') {
+    if (ambienceSummary) return ambienceSummary;
     const { room, level, theme } = selections(rooms, trigger);
     const unavailable = id => id + ' (unavailable)';
     return ['Ambience', room?.label || unavailable(trigger.target),
@@ -204,7 +205,7 @@ export default function NfcAssignmentForm({ detail, onSave, onCancel, saving }) 
             <>
               <NativeSelect
                 label="Action"
-                data={choices(actions)}
+                data={choices(actions).filter(option => option.value !== 'ambience' || rooms.length || action === 'ambience')}
                 value={action}
                 onChange={(e) => {
                   reset();

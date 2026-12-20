@@ -149,3 +149,26 @@ it('requires explicit replacement of a removed theme on an automatic-only level'
   change('Theme','');
   expect(screen.getByRole('button', {name: 'Save'}).disabled).toBe(false);
 });
+
+it('hides Ambience for a new assignment when no rooms exist', () => {
+  open({ ambienceRooms: [] });
+  change('Assignment type', 'action');
+  expect(screen.queryByRole('option', { name: 'Ambience' })).toBeNull();
+});
+
+it('requires a theme for a fixed-only level and submits the selection', () => {
+  const { onSave } = open({ ambienceRooms: [{ id: 'tv', label: 'TV', levels: [
+    { id: 'silent', automatic: false, themes: [{ id: 'christmas', label: 'Christmas' }] },
+  ] }] });
+  change('Assignment type', 'action');
+  change('Action', 'ambience');
+  change('Room', 'tv');
+  change('Level', 'silent');
+  expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(true);
+  change('Theme', 'christmas');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByText('Confirm change'));
+  expect(onSave.mock.calls[0][0].trigger).toEqual({
+    action: 'ambience', target: 'tv', level: 'silent', theme: 'christmas',
+  });
+});
