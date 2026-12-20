@@ -47,6 +47,9 @@ function toQueueItem(input, { priority = 'queue' } = {}) {
     ...(input.album != null ? { album: input.album } : {}),
     ...(input.mediaType != null ? { mediaType: input.mediaType } : {}),
     ...(input.contentTimeline ? { contentTimeline: { ...input.contentTimeline } } : {}),
+    ...(input.segment ? { segment: { ...input.segment } } : {}),
+    ...(input.surround ? { surround: input.surround } : {}),
+    ...(input.surroundPart !== undefined ? { surroundPart: input.surroundPart } : {}),
     ...(input.isLive != null ? { isLive: !!input.isLive } : {}),
     // "Keep similar things playing" marks what it added (RQ-STEER-19) and the
     // next-episode countdown recognises episodes (RQ-STEER-20); both are
@@ -126,6 +129,9 @@ function itemFields(entry) {
     ...(entry.album != null ? { album: entry.album } : {}),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
+    ...(entry.segment ? { segment: { ...entry.segment } } : {}),
+    ...(entry.surround ? { surround: entry.surround } : {}),
+    ...(entry.surroundPart !== undefined ? { surroundPart: entry.surroundPart } : {}),
     ...(entry.isLive != null ? { isLive: !!entry.isLive } : {}),
     // PLAY.4a: an explicitly chosen start reaches the Player (see toQueueItem).
     ...(Number.isFinite(entry.seconds) ? { seconds: entry.seconds } : {}),

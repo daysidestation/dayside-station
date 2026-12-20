@@ -143,6 +143,9 @@ curl -s {env.log_store_url}/select/logsql/query -d 'query="station.sequence.appl
 A saved query of `type: surround-segments` turns indexed recordings into a shuffle of
 single pieces: one queue item per timed segment of the sidecars under `params.works`,
 each playing only its own window (`segment: {start, end}`) with the recording's surround.
+That window and surround metadata must remain attached when the query is launched
+through a screen item action; otherwise the recording opens as a whole program
+instead of as the selected piece.
 
 ```yaml
 type: surround-segments
