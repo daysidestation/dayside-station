@@ -6328,6 +6328,10 @@ unavailable}, biometric: {...}}`. Log lines: `BIOMETRIC` notes in `files/shell.l
 (400): <reason>`, `confirm <context>: CONFIRMED by <keyId>`), never a signature,
 nonce or token.
 
+## OTP cards
+
+Open **Devices → Other → OTP cards** to scan a card, name its shortcut or change automatic menu behavior. The [OTP card guide](../nfc/README.md#otp-cards) explains how phone shortcuts, enrollment and the six-digit code work together.
+
 ## Stickers: `nfc-tap`
 
 The phone reads the household's fixed NFC stickers. What a sticker does, who may use it

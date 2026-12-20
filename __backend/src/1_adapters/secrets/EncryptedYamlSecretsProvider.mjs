@@ -176,6 +176,7 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
       if (value) (this.#users[username] ??= {})[service] = value;
     } catch (err) {
       this.#logger?.warn?.('secrets.encrypted.reread_failed', { file: rel, code: err?.code ?? 'unknown' });
+      if (service === 'otp') return null;
     }
     const current = this.getUserAuth(username, service);
     return current ? structuredClone(current) : null;

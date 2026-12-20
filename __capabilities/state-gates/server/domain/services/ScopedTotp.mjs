@@ -33,7 +33,13 @@ export function matchesRole(profile, householdId, { profileTypes = [], profileRo
     || (Array.isArray(profile.roles) && profile.roles.some(role => profileRoles.includes(role)));
 }
 
-export function eligibleCredential({ kind, owner }, { requiredRole, members }) {
+export function eligibleCredential({ kind, owner }, { requiredRole, members }, subjectId = null) {
+  // Only the trusted assignment resolver can produce a shared user proof.
+  // A shared code cannot establish which person presented it.
+  if (owner?.type === 'users') {
+    return kind === 'card' && ids(owner.ids) && owner.ids.length > 1
+      && owner.ids.every(id => members.has(id)) && (subjectId === null || owner.ids.includes(subjectId));
+  }
   return validOwner(kind, owner) && (owner.type === 'role' ? owner.id === requiredRole : members.has(owner.id));
 }
 

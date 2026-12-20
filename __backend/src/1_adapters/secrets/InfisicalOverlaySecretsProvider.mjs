@@ -260,6 +260,19 @@ export class InfisicalOverlaySecretsProvider extends ISecretsProvider {
 
   // ─── Writes (unchanged: they go to the file provider) ──
 
+  // Allow only local assignment metadata. Never write seed material through
+  // an overlay or silently override a configured mapping on a failed fetch.
+  canCommitHouseholdAuth(householdId, service) {
+    return householdId === this.#householdId && service === 'otp-assignments'
+      && !Object.hasOwn(this.#mappings, service) && typeof this.#inner.commitHouseholdAuth === 'function'
+      && !['otp', 'otp-policy'].some(key => this.#lastCause.has(key) || this.#inflight.has(key));
+  }
+
+  commitHouseholdAuth(householdId, service, expected, value) {
+    if (!this.canCommitHouseholdAuth(householdId, service)) return false;
+    return this.#inner.commitHouseholdAuth(householdId, service, expected, value);
+  }
+
   setSecret(key, value) { return this.#inner.setSecret(key, value); }
   setSystemAuth(platform, key, value) { return this.#inner.setSystemAuth(platform, key, value); }
   setUserAuth(username, service, value) { return this.#inner.setUserAuth(username, service, value); }

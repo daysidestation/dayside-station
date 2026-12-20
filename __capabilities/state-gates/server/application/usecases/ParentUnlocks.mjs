@@ -31,8 +31,9 @@ const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.
  *
  * Who proves it. The selected user may be a child, so the proof is about a
  * parent being at the kiosk, not about the selected profile:
- * - the six-digit code proves either a configured role or a current member's
- *   identity. Only the successful audit names a personal credential's user.
+ * - a personal credential identifies one user. Shared roles and cards with
+ *   several assignees never identify an individual. Every user sharing a card
+ *   must qualify, and the selected subject must be among them.
  *   The lockout ladder and serialized attempts are shared by the household.
  * - the phone names the parent: `askPhone` raises an approval that only the
  *   chosen parent (`approverId`) can decide, on their own phone (a device the
@@ -291,7 +292,7 @@ export class ParentUnlocks {
           throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
         }
       }
-      if (proof && !eligibleCredential(proof, policy)) proof = null;
+      if (proof && !eligibleCredential(proof, policy, subjectId)) proof = null;
       const used = this.#usedSteps.get(householdId) ?? new Map();
       for (const [id, step] of used) if (step < steps.at(-1)) used.delete(id);
       const matchedStep = proof?.step ?? null;

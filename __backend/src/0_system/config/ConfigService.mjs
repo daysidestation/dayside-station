@@ -178,8 +178,8 @@ export class ConfigService {
     return this.#requireSecrets('setUserAuth').setUserAuth(username, service, value);
   }
 
-  canCommitHouseholdAuth() {
-    return this.#secretsHandler?.canCommitHouseholdAuth?.() === true;
+  canCommitHouseholdAuth(service, householdId) {
+    return this.#secretsHandler?.canCommitHouseholdAuth?.(householdId, service) === true;
   }
 
   commitHouseholdAuth(service, expected, value, householdId) {

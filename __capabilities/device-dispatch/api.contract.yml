@@ -70,8 +70,8 @@ operations:
     operationId: otp.cards.enroll
     access: protected
     http:
-      summary: Enroll a physical OTP card from an enrolled administrator phone
-      description: HTTPS only. Issue requires a single-use biometric proof. Never log, store or replay the issuance response.
+      summary: Enroll or reassign an OTP card from an enrolled administrator phone
+      description: HTTPS only. Issuing or reassigning requires a single-use biometric proof. Never log, store or replay the issuance response.
       security: [{device: []}]
       requestBody:
         required: true
@@ -81,14 +81,15 @@ operations:
               type: object
               required: [op]
               properties:
-                op: {type: string, enum: [options, issue, confirm, cancel]}
+                op: {type: string, enum: [options, issue, confirm, cancel, assignments, assign]}
                 requestId: {type: string, format: uuid}
-                owner:
-                  type: object
-                  required: [type, id]
-                  properties:
-                    type: {type: string, enum: [user, role]}
-                    id: {type: string}
+                cardId: {type: string}
+                revision: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+                owners:
+                  type: array
+                  minItems: 1
+                  items: {$ref: '#/components/schemas/OtpOwner'}
+                owner: {$ref: '#/components/schemas/OtpOwner'}
                 proof: {$ref: '#/components/schemas/NfcProof'}
                 enrollmentId: {type: string, format: uuid}
                 code: {type: string, pattern: '^[0-9]{6}$'}
@@ -97,7 +98,7 @@ operations:
         '400': {description: Bad request}
         '401': {description: Device authentication failed}
         '403': {description: Not authorized}
-        '409': {description: Request already used or no credential capacity}
+        '409': {description: Stale assignment revision or used request or no credential capacity}
         '410': {description: Enrollment unavailable or expired}
         '422': {description: Wrong code and remaining attempts}
         '428': {description: Biometric signing challenge required}
@@ -188,6 +189,12 @@ operations:
       responses: *responses
 components:
   schemas:
+    OtpOwner:
+      type: object
+      required: [type, id]
+      properties:
+        type: {type: string, enum: [user, role]}
+        id: {type: string}
     NfcProof:
       type: object
       required: [keyId, nonceId, signedAt, signature]

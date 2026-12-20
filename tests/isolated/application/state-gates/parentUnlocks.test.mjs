@@ -11,6 +11,7 @@ import express from 'express';
 import request from '../../../_lib/memory-http/request.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStateGatesModule } from '../../../../__capabilities/state-gates/server/composition.mjs';
+import { YamlSecretsProvider } from '../../../../__backend/src/1_adapters/secrets/YamlSecretsProvider.mjs';
 import { householdOtpLoaders } from '../../../../__backend/src/5_composition/modules/stateGates.mjs';
 import { INSTALLED_STATE_GATES_POLICY } from '../../../../__backend/src/5_composition/modules/installedStateGatesPolicy.mjs';
 import { candidateSteps, lockoutAfter, recordAttempt, emptyGateState, isLockedOut } from '../../../../__capabilities/state-gates/server/domain/index.mjs';
@@ -53,12 +54,20 @@ describe('parent-locked areas through a real State Gates module and the installe
     for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  async function rig({ secret = RFC_SECRET, phoneWired = true, credentials, profile, policy, otp = credentials === undefined ? null : { credentials }, status = null } = {}) {
+  async function rig({ personalCard, secret = RFC_SECRET, phoneWired = true, credentials, profile, policy, otp = credentials === undefined ? null : { credentials }, status = null } = {}) {
     vi.useFakeTimers({ now: T0 });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'parent-unlock-'));
     dirs.push(directory);
     const users = ['parent_1', 'parent_2', 'child_1'];
+    const provider = new YamlSecretsProvider(directory);
+    if (personalCard) {
+      const auth = path.join(directory, 'users/parent_1/auth');
+      fs.mkdirSync(auth, { recursive: true });
+      fs.writeFileSync(path.join(auth, 'otp.yml'), JSON.stringify({ credentials: [personalCard] }));
+    }
     const configService = {
+      getUserHouseholdId: () => HOME,
+      getUserAuthFresh: (service, user) => provider.readUserAuthFresh(user, service),
       getSecretsStatus: () => status,
       getHouseholdAuth: (service, id) => id === HOME ? ({
         'dayside-android': { placeholders: { tablet_totp_secret: secret } },
@@ -133,6 +142,21 @@ describe('parent-locked areas through a real State Gates module and the installe
   const role = { ...appKey, owner: { type: 'role', id: 'parent' } };
   const target = { subjectId: 'child_1', areas: ['curfew'] };
   const otp = (entry) => totpCode(base32Bytes(entry.secret), Math.floor(T0 / 30000));
+
+  it.each(['shared app', 'personal card'])('piano Games grants the owner access with a %s', async source => {
+    const personalCard = { id: card.id, kind: 'card', enabled: true, secret: card.secret,
+      enrollmentStep: Math.floor(T0 / 30000) - 1 };
+    const { gates, unlock, decision } = await rig({ personalCard });
+    try {
+      const code = source === 'shared app' ? codeAt(T0) : otp(card);
+      const response = await unlock({ subjectId: 'parent_1', areas: ['games'], code });
+      expect(response.body.ok).toBe(true);
+      expect(await decision('piano.parent-games', 'parent_1')).toMatchObject({ decision: 'granted' });
+      expect(await decision('piano.parent-games', 'child_1')).not.toMatchObject({ decision: 'granted' });
+    } finally {
+      gates.dispose();
+    }
+  });
 
   it('replays are per credential across kiosks, with personal actor only in successful audit', async () => {
     const { gates, unlock, logs } = await rig({ credentials: [card, appKey] });

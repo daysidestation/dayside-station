@@ -1,3 +1,4 @@
+import { resolveCardAssignments } from './OtpCardAssignments.mjs';
 import { scopedCredentials } from "../../domain/services/ScopedTotp.mjs";
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { IParentCodeVerifier } from '../../application/ports/IParentCodeVerifier.mjs';
@@ -69,17 +70,25 @@ export function activeTotpKeys(legacySecret, credentials, legacyRole) {
 export class TotpParentCodeVerifier extends IParentCodeVerifier {
   #loadSecret;
   #loadCredentials;
+  #loadAssignments;
 
-  constructor({ loadSecret, loadCredentials = () => undefined }) {
+  constructor({ loadSecret, loadCredentials = () => undefined, loadAssignments = () => null }) {
     super();
     if (typeof loadSecret !== 'function' || typeof loadCredentials !== 'function') throw new TypeError('Invalid credential loaders');
     this.#loadSecret = loadSecret;
     this.#loadCredentials = loadCredentials;
+    this.#loadAssignments = loadAssignments;
   }
 
   async #active(householdId, legacyRole) {
     try {
-      return activeTotpKeys(await this.#loadSecret(householdId), await this.#loadCredentials(householdId), legacyRole) ?? [];
+      const legacy = await this.#loadSecret(householdId);
+      const credentials = await this.#loadCredentials(householdId);
+      const active = activeTotpKeys(legacy, credentials, legacyRole);
+      if (!active) return [];
+      const document = await this.#loadAssignments(householdId);
+      if (document == null) return active;
+      return resolveCardAssignments({ householdId, credentials, active, document }).active;
     } catch {
       return [];
     }

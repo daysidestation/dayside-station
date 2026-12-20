@@ -22,6 +22,7 @@ final class OtpEnrollment implements OtpScreen {
         boolean success() { return status == 200 && Boolean.TRUE.equals(body.opt("ok")); }
     }
 
+    private final CardAssignments assignments;
     private final Home home;
     private final Prover prover;
     private final BooleanSupplier active;
@@ -34,6 +35,7 @@ final class OtpEnrollment implements OtpScreen {
     private int attempts = 3;
 
     OtpEnrollment(Home home, Prover prover, BooleanSupplier active, CardProgrammer programmer) {
+        assignments = new CardAssignments(home, prover, active);
         this.home = home;
         this.prover = prover;
         this.active = active;
@@ -49,6 +51,11 @@ final class OtpEnrollment implements OtpScreen {
     }
 
     public String supportStatus() { return programmer.supportStatus(); }
+
+    public List<String> cards() throws Exception { return assignments.load(); }
+    public List<String> choices() { return assignments.options(); }
+    public List<String> current(String card) { return assignments.current(card); }
+    public void assign(String card, List<String> owners) throws Exception { assignments.save(card, owners); }
 
     public String scan(Tag tag) throws Exception {
         require(!scanned && active.getAsBoolean());

@@ -1,6 +1,5 @@
 package dev.daysidestation.dayside.cap.nfctap.shell;
 
-import android.app.Activity;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.os.Bundle;
@@ -8,26 +7,19 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
 import android.text.InputType;
-import android.view.View;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
 import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Foreground only. A second discovery can never replace a card in a running enrollment. */
-public final class OtpActivity extends Activity {
+public final class OtpActivity extends CardSheet {
     private static final String UNKNOWN =
             "The credential may be active. Verify it before enrolling again.";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler timer = new Handler(Looper.getMainLooper());
-    private LinearLayout page;
     private NfcAdapter adapter;
     private OtpScreen flow;
     private final OtpReader reader = new OtpReader(this::enableReader, () -> adapter.disableReaderMode(this));
@@ -38,15 +30,6 @@ public final class OtpActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        ScrollView scroll = new ScrollView(this);
-        page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-        page.setPadding(pad, pad, pad, pad);
-        page.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        scroll.addView(page);
-        setContentView(scroll);
         adapter = NfcAdapter.getDefaultAdapter(this);
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -140,13 +123,14 @@ public final class OtpActivity extends Activity {
     private void enterCode(String prompt) {
         confirming = false;
         show(prompt);
-        EditText input = new EditText(this);
+        EditText input = field("Six-digit code");
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setSaveEnabled(false);
         input.setLongClickable(false);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
-        page.addView(input);
+        page.removeView(input);
+        page.addView(input, page.getChildCount() - 1);
         button("Confirm and activate", () -> {
             String code = input.getText().toString();
             if (!code.matches("[0-9]{6}")) return;
@@ -197,18 +181,15 @@ public final class OtpActivity extends Activity {
     }
 
     private void show(String message) {
-        page.removeAllViews();
-        TextView text = new TextView(this);
-        text.setTextSize(18);
-        text.setText(message);
-        page.addView(text);
-        button(reader.live() && !confirming ? "Cancel" : "Close", this::close);
+        heading("Program a card", message);
+        secondary(reader.live() && !confirming ? "Cancel" : "Close", this::close, false);
     }
 
     private void button(String label, Runnable action) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setOnClickListener(v -> action.run());
-        page.addView(button);
+        int beforeClose = page.getChildCount() - 1;
+        primary(label, action);
+        android.view.View close = page.getChildAt(beforeClose);
+        page.removeView(close);
+        page.addView(close);
     }
 }

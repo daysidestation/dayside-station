@@ -13,7 +13,9 @@ export function commitHouseholdAuthFile({ dataDir, householdId, service, expecte
   const fd = openFileExclusive(lock);
   try {
     closeFileDescriptor(fd);
-    for (const key of service === 'otp' ? ['otp', 'otp-policy', 'dayside-android'] : [service]) {
+    const checks = service === 'otp' ? ['otp', 'otp-policy', 'dayside-android']
+      : service === 'otp-assignments' ? [service, 'otp', 'otp-policy'] : [service];
+    for (const key of checks) {
       const full = path.join(dataDir, relative(key));
       if (fileExists(full.replace(/\.yml$/, '.yaml'))) return false;
       const current = read(relative(key));

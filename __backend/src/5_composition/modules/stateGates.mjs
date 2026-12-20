@@ -16,12 +16,13 @@ export function householdOtpLoaders(configService) {
 
   return {
     loadPolicy: (id) => read('otp-policy', id),
+    loadAssignments: id => read('otp-assignments', id),
     loadCredentials: async (id) => {
       const otp = read('otp', id);
       if (otp != null && (!Object.hasOwn(otp, 'credentials') || !Array.isArray(otp.credentials))) {
         throw new Error('Invalid OTP configuration');
       }
-      const credentials = [...(otp?.credentials ?? [])];
+      const credentials = (otp?.credentials ?? []).map(entry => ({ ...entry, sourceUser: null }));
       // The roster and file location establish ownership. A personal file
       // cannot grant a household role or choose a different principal.
       for (const member of configService.getHouseholdUsers?.(id) ?? []) {
@@ -33,7 +34,7 @@ export function householdOtpLoaders(configService) {
         for (const entry of personal.credentials) {
           if (!entry || entry.enabled !== true || Object.hasOwn(entry, 'owner')) continue;
           if (entry.kind === 'card' && !Number.isSafeInteger(entry.enrollmentStep)) continue;
-          credentials.push({ ...entry, owner: { type: 'user', id: user } });
+          credentials.push({ ...entry, sourceUser: user, owner: { type: 'user', id: user } });
         }
       }
       return credentials;
@@ -117,7 +118,7 @@ export function createPhoneOtpEnrollment({ configService, householdId, getProfil
   const active = record => record && record.active !== false && record.disabled !== true && record.status !== 'inactive'
     && [record.householdId, record.household_id].every(id => id == null || id === householdId);
   return createOtpCardEnrollment({
-    deviceProofs, now,
+    deviceProofs, now, householdId,
     adminOf(deviceId) {
       const phone = configService.getHouseholdDevices(householdId)?.devices?.[deviceId];
       return phone?.otp_admin === true && phone.content_control?.provider === 'phone-inbox' ? phone.owner : null;
@@ -125,9 +126,17 @@ export function createPhoneOtpEnrollment({ configService, householdId, getProfil
     users: () => configService.getHouseholdUsers(householdId)
       .filter(user => typeof user === 'string' || active(user))
       .map(user => typeof user === 'string' ? user : user.username ?? user.userId ?? user.id)
-      .filter(id => validId(id) && active(getProfile(id))),
+      .filter(id => validId(id) && !['.', '..'].includes(id) && active(getProfile(id))
+        && (!configService.getUserHouseholdId || configService.getUserHouseholdId(id) === householdId)),
+    async readCards() {
+      if (!configService.canCommitHouseholdAuth('otp-assignments', householdId)) throw new Error('Assignments unavailable');
+      const credentials = await loaders.loadCredentials(householdId);
+      return { credentials, document: loaders.loadAssignments(householdId), policy: loaders.loadPolicy(householdId),
+        legacy: loaders.loadSecret(householdId) };
+    },
+    commitAssignments: (expected, value) => configService.commitHouseholdAuth('otp-assignments', expected, value, householdId),
     read() {
-      if (!configService.canCommitHouseholdAuth()) throw new Error('Durable storage unavailable');
+      if (!configService.canCommitHouseholdAuth('otp', householdId)) throw new Error('Durable storage unavailable');
       return { policy: loaders.loadPolicy(householdId), legacy: loaders.loadSecret(householdId),
         otp: configService.getHouseholdAuth('otp', householdId) };
     },

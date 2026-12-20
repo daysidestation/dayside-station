@@ -2783,13 +2783,12 @@ public class PhoneHomeActivity extends Activity {
     private String otherLast = "";
 
     private void addOther() {
-        Intent otp = new Intent().setClassName(this, "dev.daysidestation.dayside.cap.nfctap.shell.OtpActivity");
-        if (getPackageManager().resolveActivity(otp, 0) != null) {
-            TextView entry = label("Program an OTP card", Type.LABEL, t.ink);
-            entry.setMinHeight(dp(48));
-            entry.setGravity(Gravity.CENTER_VERTICAL);
-            entry.setOnClickListener(v -> startActivity(otp));
-            column.addView(entry);
+        Intent cards = new Intent().setClassName(this, "dev.daysidestation.dayside.cap.nfctap.shell.CardRegistrationActivity");
+        if (android.os.Build.VERSION.SDK_INT >= 30 && getPackageManager().resolveActivity(cards, 0) != null) {
+            column.addView(new ListItem(this, t).headline("OTP cards")
+                    .supporting("Scan a card or manage its shortcut", 1)
+                    .leadingIcon(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc)
+                    .trailingText("›").onClick(() -> startActivity(cards)));
         }
         otherBox = new LinearLayout(this);
         otherBox.setOrientation(LinearLayout.VERTICAL);
