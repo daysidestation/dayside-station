@@ -1,6 +1,10 @@
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
+// Only adapters reviewed for scoped effect contexts can accept an assumption.
+export const supportsExplorerAssumption = parent => parent.surfaceId === 'http.access' && parent.channel === 'http'
+  && ['GET /api/v1/admin/api-explorer/catalog', 'HEAD /api/v1/admin/api-explorer/catalog'].includes(parent.operation);
+
 export const contractParentKey = ({ surfaceId, channel, operation }) => JSON.stringify([surfaceId, channel, operation]);
 
 export function refuseContract(reason = 'forbidden', evaluated = null) {
@@ -36,12 +40,12 @@ export function workloadPermission(principal, verifyWorkload) {
 
 /** Call after transport authentication and input validation, with server-owned input. */
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
-  operationId = null, revalidate = null, preview = false, verifyPermission = null }) {
+  operationId = null, revalidate = null, preview = false, verifyPermission = null, assumption = null }) {
   const rule = key && catalog.contractOperation(key);
   const run = (binding, effect) => {
     const telemetryTrace = accessService.telemetry?.start({ operationId: rule?.operationId, mode: preview ? 'simulation' : 'live' });
     const dispatch = () => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,
-      accessService, catalog, operationId, revalidate, preview, verifyPermission, telemetryTrace });
+      accessService, catalog, operationId, revalidate, preview, verifyPermission, telemetryTrace, assumption });
     return telemetryTrace ? telemetryTrace.run(dispatch, effectDecision) : dispatch();
   };
   if (!rule?.additionalPermissions?.length) return run(rule, invoke);
@@ -70,7 +74,8 @@ function effectDecision(result) {
 }
 
 async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, accessService, catalog,
-  operationId, revalidate, preview, verifyPermission, telemetryTrace }) {
+  operationId, revalidate, preview, verifyPermission, telemetryTrace, assumption }) {
+  if (assumption && (preview || verifyPermission || rule?.access !== 'protected' || rule.scope === 'system')) refuseContract();
   if (rule?.access === 'refused') refuseContract();
   if (!rule || !['public', 'protected'].includes(rule.access)) refuseContract('unknown_operation');
   if (rule.access === 'public') {
@@ -90,6 +95,16 @@ async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, 
   if (resource.type !== rule.resourceType || resource.householdId !== (rule.scope === 'system' ? null : ctx?.householdId)
       || (rule.scope !== 'system' && !resource.householdId) || (rule.scope === 'person' && !resource.ownerId)) {
     refuseContract('foreign_resource');
+  }
+  if (assumption) {
+    const issuer = ctx;
+    const currentTransport = revalidate;
+    ctx = await assumption.resolve({ identity: issuer, resource, action: rule.action });
+    if (!ctx || !ctx.assumption.actions.includes(rule.action)) refuseContract();
+    // Keep the issuer's original transport pin and re-resolve the handle at
+    // the effect boundary. An unavailable assumption cannot fall back to it.
+    revalidate = async () => (!currentTransport || await currentTransport())
+      && Boolean(await assumption.resolve({ identity: issuer, resource, action: rule.action }));
   }
   if (verifyPermission) {
     const principal = await verifyPermission(rule.action, resource);

@@ -8,6 +8,8 @@ import express from 'express';
 import request from 'supertest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { createAdminRouter } from '#api/v1/routers/admin/index.mjs';
+import { signToken } from '#system/auth/jwt.mjs';
+import { tokenResolver, SESSION_COOKIE } from '#api/middleware/tokenResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAccessFoundation, installedContracts } from '#composition/access/foundation.mjs';
 import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
@@ -61,7 +63,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
         id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' },
       })) });
       identities[householdId] = { householdId, membership: runtime.directory.member(householdId, members[0].personId),
-        actor: { kind: 'account', id: members[0].accountId }, session: { id: `${householdId}-session`, authMethod: 'passkey', proofAt: Date.now() },
+        actor: { kind: 'account', id: members[0].accountId }, session: { id: `${householdId}-session`, authMethod: 'passkey', proofAt: Date.now(), expiresAt: Date.now() + 60000 },
         evidence: [{ kind: 'session', ref: `${householdId}-session`, expiresAt: Date.now() + 60000 }] };
     }
     let identity = identities.home;
@@ -69,7 +71,12 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     let householdId = 'home';
     runtime.routes = { enabledFor: () => true, isCurrent: () => true };
     runtime.eligibilityConflicts = () => false;
-    runtime.sessionStore = { resolve: ({ sid }) => active && sid === identity.session.id ? identity.session : null };
+    runtime.sessionStore = { resolve: ({ sid, householdId, accountId }) => active && sid === identity.session.id
+      && householdId === identity.householdId && accountId === identity.actor.id ? identity.session : null };
+    const jwtConfig = { issuer: 'dayside-fixture', algorithm: 'HS256' };
+    const jwtSecret = 'fixture-key';
+    const authenticate = tokenResolver({ jwtConfig, jwtSecret, sessionStore: runtime.sessionStore,
+      scopedSessions: { memberships: runtime.directory } });
     const api = createPolicyAdministration({ runtime, dataService,
       browserCutover: { surface: () => ({ enabledFor: () => true, revisionFor: () => 1 }) } });
     const capture = await captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
@@ -81,7 +88,9 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
         mountAdministration(admin, api, { path: '/access' });
         mountInspectableRouter(admin, '/api-explorer', createApiExplorerRouter(api.explorer));
         router.use(express.json(), (req, res, next) => {
-          req.authIdentity = identity; req.householdId = householdId; req.user = identity.actor; req.roles = ['admin']; next();
+          req.householdId = householdId;
+          if (req.headers.cookie) return authenticate(req, res, next);
+          req.authIdentity = identity; req.user = identity.actor; req.roles = ['admin']; next();
         });
         router.use('/api/v1', permissionGate({ requireAdmission: enforce, roles: { admin: { apps: ['admin'] } },
           appRoutes: { admin: ['admin/*'] }, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
@@ -109,10 +118,11 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       const extra = (enforce ? ['access.policy.read', 'access.policy.write'] : []).map(action => ({
         id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' },
       }));
+      extra.push({ id: 'explorer.assume.admin', action: 'explorer.assume', scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
       extra.push({ id: 'nfc.map.target', action: 'nfc.tags.map', scope: 'resource', effect: 'allow',
         grantee: { kind: 'role', id: 'admin' }, resource: { type: 'device', id: `${id}-device` } });
       extra.push({ id: 'nfc.read', action: 'nfc.tags.read', scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
-      runtime.policies.activate(id, policy.revision, { ...policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map'], parents: [] }], grants: [...policy.grants, ...extra] });
+      runtime.policies.activate(id, policy.revision, { ...policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map'], parents: [] }, { id: 'reader', name: 'Reader', direct: ['explorer.view'], parents: [] }], grants: [...policy.grants, ...extra] });
     }
     const app = express().use(capture.result);
     const explorerPath = '/api/v1/admin/api-explorer';
@@ -122,6 +132,48 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(explorer.body.openApi.paths['/fixture/nfc.tags.read']).toBeUndefined();
     expect(explorer.body.permissions.map(row => row.id)).not.toContain('nfc.tags.read');
     await request(app).head(explorerPath + '/catalog').expect(200);
+    const selectionBody = { roleId: 'reader', subjectId: 'home-alice', resource: { type: 'app', id: 'admin', householdId: 'home' },
+      reason: 'diagnostics', expiresAt: Date.now() + 30000 };
+    const signed = req => req.set('Cookie', `${SESSION_COOKIE}=${signToken({ aid: identity.actor.id, hid: identity.householdId,
+      sub: identity.membership.personId, sid: identity.session.id }, jwtSecret, { ...jwtConfig, expiresIn: '1h' })}`);
+    const issue = body => signed(request(app).post(explorerPath + '/assumption')).send({ ...selectionBody, ...body });
+    const issued = await issue({}).expect(200);
+    const handle = issued.body.opaqueHandle;
+    expect(handle).toMatch(/^[0-9a-f-]{36}$/);
+    const assumed = (path = explorerPath + '/catalog') => signed(request(app).get(path)).set('X-Explorer-Assumption', handle);
+    const scoped = await assumed().expect(200);
+    expect(scoped.body.permissions.map(row => row.id)).toEqual(['explorer.view']);
+    expect(scoped.body.openApi.paths['/fixture/nfc.tags.map']).toBeUndefined();
+    await assumed('/api/v1/admin/access/catalog').expect(403);
+    await assumed('/api/v1/finance').expect(403);
+    await request(app).post('/fixture/nfc.tags.map').set('X-Explorer-Assumption', handle).expect(403);
+    await request(app).post(explorerPath + '/explain').set('X-Explorer-Assumption', handle).expect(403);
+    await issue({ subjectId: 'home-bob' }).expect(403);
+    await issue({ roleId: 'oculusDei' }).expect(403);
+    await issue({ resource: { type: 'device', id: 'home-device', householdId: 'home' } }).expect(403);
+    const sessionIdentity = identity;
+    identity = { ...identity, session: { ...identity.session, id: 'different-browser' } };
+    await assumed().expect(403);
+    identity = sessionIdentity;
+    active = false;
+    expect([401, 403]).toContain((await assumed()).status);
+    active = true;
+    await signed(request(app).delete(explorerPath + '/assumption')).set('X-Explorer-Assumption', handle).expect(200);
+    await assumed().expect(403);
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', 'unknown').expect(403);
+    const revised = (await issue({}).expect(200)).body.opaqueHandle;
+    const previousPolicy = runtime.policies.read('home');
+    runtime.policies.activate('home', previousPolicy.revision, { ...previousPolicy, grants: previousPolicy.grants.filter(row => row.action !== 'explorer.assume') });
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', revised).expect(403);
+    await issue({}).expect(403);
+    const curtailed = runtime.policies.read('home');
+    runtime.policies.activate('home', curtailed.revision, { ...curtailed, grants: previousPolicy.grants });
+    const currentHandle = (await issue({}).expect(200)).body.opaqueHandle;
+    const realAudit = runtime.audit;
+    runtime.audit = () => false;
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', currentHandle).expect(403);
+    runtime.audit = realAudit;
+
     const explain = body => request(app).post(explorerPath + '/explain').send({ variant: '', params: {}, ...body });
     const explanation = await explain({ operationId: 'nfc.tags.map' }).expect(200);
     const effective = await request(app).post(path + '/effective').send({

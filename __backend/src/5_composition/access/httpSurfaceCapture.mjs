@@ -8,7 +8,7 @@ import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/i
 import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
 import { inheritHttp } from './inheritedHttp.mjs';
-import { contractParentKey, dispatchContract } from './contractDispatch.mjs';
+import { contractParentKey, dispatchContract, supportsExplorerAssumption } from './contractDispatch.mjs';
 import { selectHttpContract } from './routerPolicies.mjs';
 import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
@@ -81,8 +81,13 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
 
   const binding = policyRuntime?.();
   const liveCatalog = typeof catalog === 'function' ? catalog() : catalog;
-  if (policyRuntime && !binding && !liveCatalog) return { result, mounted: [], opaque: [] };
   const root = result.router ?? result;
+  if (policyRuntime && !binding && !liveCatalog) {
+    // Disabled installations cannot interpret an assumption header as an
+    // authorization using the issuer's ordinary legacy grants.
+    if (Array.isArray(root?.stack)) installAssumptionGuard(root, null);
+    return { result, mounted: [], opaque: [] };
+  }
   if (!Array.isArray(root?.stack)) throw new Error('No assembled Express router to inspect');
   const registrations = liveCatalog.inventory();
   const byOperation = new Map();
@@ -306,13 +311,20 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
         if (refusal) earlyTrace.finish(selectKey() ? refusal : { effect: 'deny', reason: 'unknown_operation' });
       });
       const adapter = runtime.contractHttpAdapters?.[contractParentKey(parent)];
+      const handle = req.headers['x-explorer-assumption'];
+      const assuming = handle !== undefined && parent.operation !== 'DELETE /api/v1/admin/api-explorer/assumption';
+      if (assuming && (!runtime.explorerAssumption || !supportsExplorerAssumption(parent) || !adapter)) {
+        runtime.explorerAssumption?.refuse(req.authIdentity, handle);
+        return res.sendStatus(403);
+      }
       const invoke = () => original.call(this, req, res, next);
       const dispatch = ({ ctx, input, resolve, operationId, revalidate, verifyPermission, preview = false, invoke: effect = invoke }) => {
         const key = selectKey();
         dispatched = true;
         return dispatchContract({ key, ctx, input, resolve, operationId, preview, verifyPermission, invoke: effect,
           revalidate: async () => selectKey()?.variant === key?.variant && (!revalidate || await revalidate()),
-          catalog: runtime.catalog, accessService: runtime.accessService });
+          catalog: runtime.catalog, accessService: runtime.accessService,
+          assumption: assuming ? { resolve: input => runtime.explorerAssumption.resolve({ ...input, handle }) } : null });
       };
       try {
         if (typeof adapter === 'function') return await adapter({ req, res, next, parent, selectKey, dispatch, invoke, runtime, primary: binding.primary });
@@ -325,5 +337,31 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
     };
   }
+  if (policyRuntime) installAssumptionGuard(root, binding?.runtime);
   return { result, mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
+}
+
+// These reviewed account handlers consume the authorized context at their
+// effect boundary. Existing device routes and legacy handlers have no such
+// contract: reject the header before they can execute.
+function installAssumptionGuard(root, runtime) {
+  root.use((req, res, next) => {
+    const handle = req.headers['x-explorer-assumption'];
+    if (handle === undefined) return next();
+    const operation = `${req.method} ${req.path}`;
+    const parent = { surfaceId: 'http.access', channel: 'http', operation };
+    const permitted = operation === 'DELETE /api/v1/admin/api-explorer/assumption' || supportsExplorerAssumption(parent);
+    if (typeof handle === 'string' && runtime?.explorerAssumption && permitted
+        && runtime.catalog.contractVariants(parent).length && runtime.contractHttpAdapters?.[contractParentKey(parent)]) {
+      res.once('finish', () => {
+        if (res.statusCode >= 400) runtime.explorerAssumption.refuse(req.authIdentity, handle);
+      });
+      return next();
+    }
+    runtime?.explorerAssumption?.refuse(undefined, handle);
+    return res.sendStatus(403);
+  });
+  const guard = root.stack.pop();
+  // Keep the initial request context so refusals have the normal request ID.
+  root.stack.splice(root.stack[0]?.handle?.[requestContextTarget] ? 1 : 0, 0, guard);
 }

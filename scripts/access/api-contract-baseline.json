@@ -2862,6 +2862,34 @@
       "authority": null
     },
     {
+      "id": "explorer.assume",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/api-explorer/assumption",
+          "variant": "",
+          "operationId": "explorer.assumption.issue"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/api-explorer/assumption",
+          "variant": "",
+          "operationId": "explorer.assumption.revoke"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
       "id": "explorer.simulate",
       "resourceType": "app",
       "scope": "household",

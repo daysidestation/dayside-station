@@ -1,13 +1,13 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
-import { contractParentKey } from './contractDispatch.mjs';
-import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission } from '../../../../__capabilities/iam/server/public.mjs';
+import { contractParentKey, supportsExplorerAssumption } from './contractDispatch.mjs';
+import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption } from '../../../../__capabilities/iam/server/public.mjs';
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
 
 const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/api-explorer/catalog'];
-const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain']];
+const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain'], ['POST', '/api/v1/admin/api-explorer/assumption'], ['DELETE', '/api/v1/admin/api-explorer/assumption']];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
 function householdPermissions(catalog) {
@@ -232,6 +232,50 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     const live = runtime.sessionStore.resolve({ householdId, accountId: actor.id, sid: session.id });
     return !!live && live.authMethod === session.authMethod && live.proofAt === session.proofAt;
   };
+  const assumption = new ExplorerAssumption({
+    clock: runtime.accessService.clock,
+    current,
+    revision: householdId => runtime.policies.readForDecision(householdId).revision,
+    environment: () => process.env.DAYSIDE_ENV ?? 'production',
+    audit: event => runtime.audit({ ...event, requestId: currentRequestContext()?.requestId }),
+    async authorize({ identity, roleId, subjectId, resource, expiresAt }) {
+      const policy = runtime.policies.readForDecision(identity.householdId);
+      const ctx = { ...identity, surface: 'browser' };
+      const canAssume = await runtime.accessService.explain({ ctx, policy, action: 'explorer.assume', resource: adminResource(ctx) });
+      if (canAssume.effect !== 'allow' || canAssume.conditional) return null;
+      const subject = runtime.directory.forAccount(ctx.householdId, subjectId);
+      if (!subject?.active || runtime.eligibilityConflicts(ctx.householdId, subject)) return null;
+      // Another account must independently approve this exact selection. The
+      // existing support-count protocol continues to have its own strict limits.
+      const approval = subjectId !== identity.actor.id
+        ? await runtime.explorerApproval?.({ identity, roleId, subject, resource, expiresAt }) : null;
+      if (subjectId !== identity.actor.id && !approval) return null;
+      const permissions = rolePermissions(runtime.catalog);
+      const role = describeRoles(policy, permissions).find(row => row.id === roleId);
+      if (!role) return null;
+      const entries = [...new Set([...role.direct, ...role.inherited.map(row => row.action)])];
+      const actions = [];
+      for (const action of entries) {
+        const permission = permissions.find(row => row.id === action);
+        const descriptor = runtime.catalog.action(action);
+        if (!isDelegableRolePermission(permission) || permission.resourceType !== resource.type
+            || !descriptor.callerKinds.includes('account') || !descriptor.surfaces.includes('browser')
+            || !descriptor.proof.includes('session')) continue;
+        const targets = await Promise.all(permission.operations.filter(supportsExplorerAssumption).map(row => {
+          const binding = runtime.catalog.contractOperation(row);
+          const requirement = binding?.action === action ? binding : binding?.additionalPermissions?.find(entry => entry.action === action);
+          return resolveTarget(ctx, requirement ?? {}, { id: resource.id });
+        }));
+        if (!targets.some(target => target && ['type', 'id', 'householdId', 'ownerId', 'binding']
+          .every(key => (target[key] ?? null) === (resource[key] ?? null)))) continue;
+        const ceiling = await runtime.accessService.explain({ ctx, policy, action, resource });
+        if (ceiling.effect === 'allow' && !ceiling.conditional) actions.push(action);
+      }
+      return { subject, actions, approver: approval?.approver, expiresAt: Math.min(approval?.expiresAt ?? Infinity,
+        ...identity.evidence.filter(proof => proof.kind === 'session').map(proof => proof.expiresAt), identity.session.proofAt + 300000) };
+    },
+  });
+  runtime.explorerAssumption = assumption;
   const administration = createAdministration({
     ...runtime, history, eligibleTargets, externalSubject, workloadTargets, enrolledWorkloads,
     externalSubjects(identity) {
@@ -305,7 +349,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
   }
   return { ...administration, explorer: {
     catalog: runtime.catalog, accessService: runtime.accessService, policies: runtime.policies, current, resolveTarget,
-    takeDispatch: takeCatalogDispatch,
+    takeDispatch: takeCatalogDispatch, assumption,
     roleIds: policy => describeRoles(policy, rolePermissions(runtime.catalog), { validatePermissions: false }).map(role => role.id),
     async discoverTargets(ctx, rule, policy) {
       if (rule.resolver === 'nfc.device') return explorerNfcTargets(ctx, rule);

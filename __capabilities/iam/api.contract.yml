@@ -31,7 +31,76 @@ permissions:
     callerKinds: [account]
     surfaces: [browser]
     proof: [session]
+  - id: explorer.assume
+    serviceId: iam
+    resourceType: app
+    scope: household
+    defaultRoles: []
+    sensitive: true
+    resolver: iam.admin
+    effects: [write]
+    callerKinds: [account]
+    surfaces: [browser]
+    proof: [session]
 operations:
+  - surfaceId: http.access
+    channel: http
+    operation: POST /api/v1/admin/api-explorer/assumption
+    variant: ''
+    action: explorer.assume
+    operationId: explorer.assumption.issue
+    access: protected
+    http:
+      summary: Issue a scoped, short-lived Explorer assumption
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [roleId, subjectId, resource, reason, expiresAt]
+              properties:
+                roleId: {type: string}
+                subjectId: {type: string}
+                resource:
+                  type: object
+                  required: [type, id, householdId]
+                  properties:
+                    type: {type: string}
+                    id: {type: string}
+                    householdId: {type: string}
+                    ownerId: {type: string}
+                    binding: {type: string}
+                reason: {type: string}
+                expiresAt: {type: integer}
+      responses:
+        '200':
+          description: Opaque assumption handle
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opaqueHandle]
+                properties:
+                  opaqueHandle: {type: string}
+        '403': {description: Assumption refused}
+  - surfaceId: http.access
+    channel: http
+    operation: DELETE /api/v1/admin/api-explorer/assumption
+    variant: ''
+    action: explorer.assume
+    operationId: explorer.assumption.revoke
+    access: protected
+    http:
+      summary: Revoke an Explorer assumption
+      security: [{session: []}]
+      parameters:
+        - {in: header, name: X-Explorer-Assumption, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Assumption revoked}
+        '403': {description: Assumption refused}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/api-explorer/catalog

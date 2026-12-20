@@ -139,6 +139,7 @@ export function policyForHttp(method, path) {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
     if (group === 'api-explorer') {
       if (read && route === 'catalog' && !detail) return policy('access', 'data', { id: 'explorer.view', delegated: true });
+      if (['POST', 'DELETE'].includes(method) && route === 'assumption' && !detail) return policy('access', 'command', { id: 'explorer.assume', delegated: true });
       if (method === 'POST' && route === 'explain' && !detail) return policy('access', 'data', { id: 'explorer.simulate', delegated: true });
       return null;
     }

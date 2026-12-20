@@ -74,3 +74,11 @@ API_CONTRACT_BASELINE_REF="$(git rev-parse origin/main)" npm run api:contracts:c
 ```
 
 Substitute the actual inventory owner for the example. The scaffold defaults to a dry run. Use `--write` instead of `--dry-run` to create missing files and inspect reported collisions. Local checks warn. CI compares against the full base commit SHA and writes `/tmp/api-contract-coverage.json`. Use the pre-change base when reviewing an already merged change.
+
+### Explorer role assumption
+
+With IAM contracts installed, the Explorer accepts a separately authorized `POST /api/v1/admin/api-explorer/assumption` containing `roleId`, `subjectId` (account ID), the exact `resource`, `reason` and `expiresAt` (epoch milliseconds). Grant `explorer.assume` explicitly to the authorized operator. Issuance requires recent strong proof and a current verified browser session, and the selected target and actions must be within the operator's current access. The response contains an `opaqueHandle` held in server memory. The handle expires no later than the session evidence or recent-proof boundary.
+
+Send `X-Explorer-Assumption` on a reviewed operation to use that role within its exact target and household. The installed account adapters currently support `GET` and `HEAD /api/v1/admin/api-explorer/catalog`, where the returned permissions use the scoped role. Other paths refuse the header until their effect handlers have been reviewed for a scoped context. Device credentials, device eligibility, production harness restrictions and existing support-session limits remain independently enforced. Another account must independently approve the exact selection through a trusted server approval adapter. The current installation has no such adapter for Explorer assumptions, so cross-account issuance is refused.
+
+Use the same issuing browser session to revoke a handle with `DELETE /api/v1/admin/api-explorer/assumption` and the header. A changed policy revision, membership, environment, expired evidence, logout or loss of delegation prevents further use. Issuance, use, refusal and revocation use the restricted audit sink. Simulation cannot issue a handle. No client should persist the handle beyond its current session.

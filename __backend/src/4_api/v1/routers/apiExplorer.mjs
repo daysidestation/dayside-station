@@ -94,7 +94,7 @@ function filteredDocument(document, visible) {
   return { openapi: document.openapi, info: document.info, paths, components: reachableComponents(document, paths) };
 }
 
-export function createApiExplorerRouter({ catalog, accessService, resolveTarget, policies, current, roleIds, takeDispatch = () => null, discoverTargets = async () => [] }) {
+export function createApiExplorerRouter({ catalog, accessService, resolveTarget, policies, current, roleIds, takeDispatch = () => null, discoverTargets = async () => [], assumption = null }) {
   const router = Router();
   const rules = () => catalog.inventory().contracts?.filter(rule => rule.channel === 'http' && ordinary(rule)) ?? [];
 
@@ -155,18 +155,21 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
       const ctx = { ...identity, surface: 'browser' };
       const revalidate = () => current(identity);
       const dispatch = takeDispatch(req);
-      const effect = async () => {
+      const effect = async ({ ctx: effective = ctx } = {}) => {
         const policy = policies.readForDecision(ctx.householdId);
         if (action !== 'explorer.view') {
           const view = await accessService.explain({ ctx, action: 'explorer.view', resource: gateResource(ctx), policy });
           if (view.effect !== 'allow' || view.conditional) return { status: 403 };
         }
-        const result = await invoke(ctx, policy);
+        const result = await invoke(effective, policy);
         if (!revalidate()) return { status: 403 };
-        if (policies.readForDecision(ctx.householdId).revision !== policy.revision) return { status: 409 };
+        if (effective.assumption && !await assumption?.resolve({ identity: ctx, handle: req.headers['x-explorer-assumption'],
+          resource: gateResource(ctx), action })) return { status: 403 };
+        if (policies.readForDecision(ctx.householdId).revision !== policy.revision) return { status: effective.assumption ? 403 : 409 };
         return result;
       };
       if (dispatch) return await dispatch({ ctx, revalidate, invoke: effect });
+      if (req.headers['x-explorer-assumption'] !== undefined) return { status: 403 };
       return await accessService.runAuthorized({ ctx, action, resource: gateResource(ctx), revalidate }, effect);
     } catch (error) {
       return { status: accessErrorStatus(error) ?? 503 };
@@ -178,6 +181,17 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
     const result = await gate(req, action, (ctx, policy) => invoke(ctx, policy, req));
     return res.status(result.status ?? 200).json(result);
   };
+
+  router.post('/assumption', handle('explorer.assume', async (ctx, _policy, req) => {
+    const input = req.body;
+    if (!assumption || !only(input, ['roleId', 'subjectId', 'resource', 'reason', 'expiresAt'])
+        || !only(input.resource, ['type', 'id', 'householdId', 'ownerId', 'binding'])) return { status: 403 };
+    const opaqueHandle = await assumption.issue({ ...input, identity: ctx });
+    return opaqueHandle ? { opaqueHandle } : { status: 403 };
+  }));
+  router.delete('/assumption', handle('explorer.assume', async (ctx, _policy, req) => {
+    return assumption?.revoke(req.headers['x-explorer-assumption'], ctx) ? { status: 200 } : { status: 403 };
+  }));
 
   router.get('/catalog', handle('explorer.view', async (ctx, policy) => {
     const document = catalog.openApi();

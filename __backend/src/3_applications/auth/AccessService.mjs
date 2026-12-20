@@ -1,6 +1,6 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { AccessTelemetry } from './AccessTelemetry.mjs';
-import { resolveGrants, expandRoleGrants, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
+import { resolveGrants, expandRoleGrants, rolePermissions, isCurrentExplorerAssumption } from '../../../../__capabilities/iam/server/public.mjs';
 import { checkPolicies } from '../../../../__capabilities/authorization/server/public.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { AccessDecision } from '#domains/access/value-objects/AccessDecision.mjs';
@@ -62,6 +62,21 @@ export class AccessService {
   }
 
   #grantResolver(ctx, policy, roleId = null) {
+    const assumed = ctx.assumption;
+    if (assumed) {
+      const deny = () => ({ effect: 'deny', reason: 'forbidden', sources: [] });
+      if (!isCurrentExplorerAssumption(assumed) || !Array.isArray(policy?.grants)) return deny;
+      const scoped = { ...policy, grants: policy.grants.filter(row => row.effect === 'deny'
+        || (row.grantee.kind === 'role' && row.grantee.id === assumed.roleId)) };
+      const inherited = expandRoleGrants(scoped, rolePermissions(this.catalog), ctx, assumed.roleId);
+      return (context, action, resource, _snapshot, evaluator) => {
+        if (!isCurrentExplorerAssumption(assumed) || assumed.revision !== policy.revision || assumed.expiresAt <= context.now || !assumed.actions.includes(action.id)
+            || !['type', 'id', 'householdId', 'ownerId', 'binding'].every(key => (resource[key] ?? null) === (assumed.resource[key] ?? null))) {
+          return deny();
+        }
+        return resolveGrants(context, action, resource, scoped, evaluator, inherited, assumed.roleId);
+      };
+    }
     const inherited = policy ? expandRoleGrants(policy, rolePermissions(this.catalog), ctx, roleId) : [];
     return (context, action, resource, snapshot, evaluator) =>
       resolveGrants(context, action, resource, snapshot, evaluator, inherited, roleId);
@@ -180,7 +195,7 @@ export class AccessService {
     const required = decision.effect === 'allow' && !readOnly;
     if ((privileged || sensitiveMutation) && (this.audit || required)) {
       try {
-        const receipt = this.audit?.({ ...data, realActor: data.actorId, effectiveActor: data.actorId,
+        const receipt = this.audit?.({ ...data, realActor: ctx.assumption?.realActor ?? data.actorId, effectiveActor: data.actorId,
           membershipRevision: ctx.membership?.revision });
         if (receipt?.then) Promise.resolve(receipt).catch(() => {});
         if (receipt !== true && !(typeof receipt === 'string' && receipt.length)) throw Error('Missing receipt');
