@@ -1,3 +1,4 @@
+import {createDatedSubstitution} from './application/usecases/DatedSubstitution.mjs';
 import path from 'node:path';
 import {AgendaPlanningService, AgendaParticipantContextProvider, AgendaLaunchRefCodec, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
@@ -248,7 +249,8 @@ export function createAgendaRuntime({
   // Identity asks this before purging a guest; identity never imports Agenda.
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
-  return {personReferences,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository};
+  const substitute = createDatedSubstitution({codec, householdId, applyCommands});
+  return {substitute,personReferences,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository};
 }
 
 

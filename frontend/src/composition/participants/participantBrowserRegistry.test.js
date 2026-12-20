@@ -38,3 +38,13 @@ it('accepts only complete Party Games preview data for fresh review', async()=>{
  expect(STALE_PREVIEW).not.toBe(PARTY_PREVIEW);
  expect(registry.resolvePreview({...options,consumer_summary:{...options.consumer_summary,schema:STALE_PREVIEW}})).toBeNull();
 });
+
+it('attaches the lesson runtime and preserves the host return callback', async()=>{
+ const {participantBrowserRegistry}=await import('./participantBrowserRegistry.js');
+ const mount=participantBrowserRegistry.resolve({consumer:{id:'lesson',version:1},output:{schema:'lesson/v1'}});
+ const RoomScreen=()=>null;
+ const onExit=()=>{};
+ const element=mount({RoomScreen,runtimeRef:{provider:'learning',id:'room'},onExit});
+ expect(element.type).toBe(RoomScreen);
+ expect(element.props).toMatchObject({roomId:'room',onExit});
+});

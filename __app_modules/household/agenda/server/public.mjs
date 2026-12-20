@@ -6,3 +6,4 @@
 export { ResolveLaunchSource } from './application/usecases/ResolveLaunchSource.mjs';
 export { OccurrenceId, AgendaContentId } from './domain/ids.mjs';
 export { ParticipantRef } from '../portable/ParticipantRef.mjs';
+export {createDatedSubstitution} from './application/usecases/DatedSubstitution.mjs';

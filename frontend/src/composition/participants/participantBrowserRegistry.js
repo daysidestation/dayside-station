@@ -1,3 +1,4 @@
+import React from 'react';
 import {PARTY_GAMES_PARTICIPANT_KEY, PartyGamesItemExperience, PartyGamesParticipantPassthrough, PartyGamesParticipantPreview, isPartyGamesParticipantPreview} from '../../../../__app_modules/games/party-games/browser/participants.mjs';
 import {createItemExperienceRegistry} from './ItemExperience.js';
 
@@ -41,6 +42,14 @@ export function createParticipantBrowserRegistry(entries = []) {
   } };
 }
 const {previewSchema: partyGamesPreviewSchema, ...partyGamesKey} = PARTY_GAMES_PARTICIPANT_KEY;
+export function LessonItemExperience({runtimeRef, RoomScreen, ...props}) {
+  if (!RoomScreen || runtimeRef?.provider !== 'learning' || !runtimeRef.id) {
+    return React.createElement('button', {onClick:props.onExit}, 'Lesson unavailable. Return');
+  }
+  return React.createElement(RoomScreen, {...props, roomId:runtimeRef.id});
+}
+
+const lesson = {consumer:{id:'lesson',version:1},outputSchema:'lesson/v1',mount:LessonItemExperience};
 /** Experiences by item-type id, for host surfaces that mount one directly (an app route). */
-export const itemExperiences = createItemExperienceRegistry([{itemType:partyGamesKey.consumer.id,mount:PartyGamesItemExperience}]);
-export const participantBrowserRegistry = createParticipantBrowserRegistry([{...partyGamesKey,mount:PartyGamesItemExperience,passthrough:PartyGamesParticipantPassthrough,previewSchema:partyGamesPreviewSchema,preview:PartyGamesParticipantPreview,validatePreview:isPartyGamesParticipantPreview}]);
+export const itemExperiences = createItemExperienceRegistry([{itemType:lesson.consumer.id,mount:lesson.mount},{itemType:partyGamesKey.consumer.id,mount:PartyGamesItemExperience}]);
+export const participantBrowserRegistry = createParticipantBrowserRegistry([lesson,{...partyGamesKey,mount:PartyGamesItemExperience,passthrough:PartyGamesParticipantPassthrough,previewSchema:partyGamesPreviewSchema,preview:PartyGamesParticipantPreview,validatePreview:isPartyGamesParticipantPreview}]);

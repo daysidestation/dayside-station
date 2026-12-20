@@ -16,6 +16,9 @@ function transition(room, command) {
     return { references: [...references, command.referenceId] };
   }
   if (references.length) return command.type === 'return' ? { references: references.slice(0,-1) } : null;
+  if (command.type === 'mode' && !poll && index === 0 && ['anonymous','named','tally'].includes(command.mode)) {
+    return { mode: command.mode };
+  }
   if (command.type === 'roster' && command.roster) {
     return { roster: command.roster, poll: updateSlots(poll, command.roster) };
   }

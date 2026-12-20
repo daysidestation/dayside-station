@@ -35,7 +35,7 @@ export class RunRoom {
   }
 
   // The host authorizes each command and supplies trusted bindings before dispatch.
-  async execute(id, command, viewer) {
+  async execute(id, command, viewer, { beforeSave } = {}) {
     const stored = await this.storage.load(id);
     if (!stored) throw new Error('Unknown room');
     const room = await this.deliver(stored);
@@ -50,6 +50,9 @@ export class RunRoom {
         beatId: beat.id, pollId: poll.id, totals: poll.totals, ...(poll.attributed && { results: poll.results }),
       };
     }
+    // Trusted session changes and acknowledged external assignments share
+    // the command's single commit. Nothing is called for a rejected command.
+    if (beforeSave) await beforeSave(update);
     if (!await this.storage.save(update, room.revision)) return this.read(id, viewer);
     return project(await this.deliver(update), viewer);
   }

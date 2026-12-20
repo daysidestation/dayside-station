@@ -1,3 +1,4 @@
+import { LessonAssignments } from './useRowSettings.jsx';
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
@@ -285,4 +286,12 @@ describe('the planner\'s parameters modal', () => {
     const featured = cellAt('2026-01-04', 'Featured').closest('.item-row');
     expect(within(featured).getByLabelText(/Takes turns by itself/)).toBeTruthy();
   });
+});
+
+it('prepares a dated presenter with a helper', () => {
+  const save = vi.fn();
+  const people = ['alex','bailey'].map(id => ({person:{kind:'user',id},display:{name:id}}));
+  render(<LessonAssignments people={people} date="2030-01-06" input="app:lesson/plants/alex/bailey" onSave={save} />);
+  fireEvent.click(screen.getByText('Assign for this meeting only'));
+  expect(save).toHaveBeenCalledWith('app:lesson/plants/alex/bailey');
 });
