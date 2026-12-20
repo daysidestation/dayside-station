@@ -169,7 +169,7 @@ final class ScreenRemote {
      * {@code wakeable} (it can turn the screen on before content loads), {@code power} (what the power
      * button toggles: "device" or "screen"; left out for none) and {@code volume} (its hardware level
      * steps). Each is carried only when the list says it; all are left out when the list cannot be
-     * read: the phone then calls a player that does not answer "Not answering", and shows no power or
+     * read: the phone then calls a player that does not answer "Status unavailable", and shows no power or
      * volume buttons, rather than guessing.
      */
     private static void addHomeControls(JSONArray items, JSONArray screens) throws org.json.JSONException {

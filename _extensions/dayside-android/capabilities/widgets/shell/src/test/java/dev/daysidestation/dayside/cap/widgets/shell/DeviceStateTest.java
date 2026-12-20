@@ -30,6 +30,12 @@ public class DeviceStateTest {
         assertEquals("no answer", DeviceState.UNKNOWN, DeviceState.of(0, null, true));
     }
 
+    @Test public void anUnreadableReplyDoesNotSayThePlayerIsOff() {
+        assertEquals("Status unavailable", DeviceState.of(0, null, true).word());
+        assertEquals("Status unavailable", DeviceState.of(502, null, false).word());
+        assertEquals("Off", DeviceState.of(503, null, false).word());
+    }
+
     @Test public void offGoesLastAndDimmed() {
         assertEquals(2, DeviceState.OFF.rank());
         assertEquals(0, DeviceState.ASLEEP.rank());

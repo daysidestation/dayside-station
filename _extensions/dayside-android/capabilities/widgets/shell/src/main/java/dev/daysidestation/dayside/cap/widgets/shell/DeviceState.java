@@ -47,7 +47,7 @@ enum DeviceState {
     String word() {
         switch (this) {
             case OFF: return "Off";
-            case UNKNOWN: return "Not answering";
+            case UNKNOWN: return "Status unavailable";
             default: return "";
         }
     }

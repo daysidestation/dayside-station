@@ -2415,7 +2415,7 @@ and the screen remote.
     it), read into one state (`DeviceState`): the title in the accent while **Playing**,
     "Title · paused" (**Paused**), **Ready** (it answers, nothing loaded), **Asleep** (it does
     not answer and home can wake it), **Off** (it does not answer and home cannot: a Bluetooth
-    speaker, the tablet), or "Not answering" (**Unknown**: no answer yet, or the wake path
+    speaker, the tablet), or "Status unavailable" (**Unknown**: no answer yet, or the wake path
     is not known). Whether home can wake it is the household screen list's `wakeable`
     (`GET /api/v1/media/screens`: the device has `device_control` in devices.yml, or the Dayside
     app turns its own screen on), which the payload's `screens` op copies onto each player with

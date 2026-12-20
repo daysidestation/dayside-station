@@ -6,7 +6,7 @@ package dev.daysidestation.dayside.shellkit;
  *
  * <ul>
  * <li>Nothing to say (idle, ready): the icon and the name, no second line.</li>
- * <li>A status to say ("Off", "Not answering"): the icon, the name, the status.</li>
+ * <li>A status to say ("Off", "Status unavailable"): the icon, the name, the status.</li>
  * <li>Playing or paused: the item's thumbnail in the icon's box, the name, a hairline progress bar when the
  *     duration is known (none otherwise: never a made-up bar), and the title (" · paused" when paused).</li>
  * </ul>
