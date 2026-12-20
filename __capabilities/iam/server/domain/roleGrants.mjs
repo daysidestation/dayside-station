@@ -173,7 +173,7 @@ function assignedTo(subject, actor, member, groupMap) {
 
 const sourceId = (source, action) => 'role.' + createHash('sha256').update(JSON.stringify([source, action])).digest('hex');
 
-export function expandRoleGrants(policy, permissions, ctx) {
+export function expandRoleGrants(policy, permissions, ctx, simulatedRole = null) {
   if (!ctx.actor?.id || !ctx.householdId || policy.householdId !== ctx.householdId) return [];
   const { assignments, groupMap, byAction, summaries, definitions } = roleModel(policy, permissions, false);
   const roles = new Map(summaries.map(row => [row.id, row]));
@@ -214,6 +214,14 @@ export function expandRoleGrants(policy, permissions, ctx) {
   function expandFor(actor) {
     const member = eligibleMembership(ctx, actor);
     if (actor.kind === 'account' && !member) return;
+    // A read-only role selection replaces membership bundles and assigned roles.
+    // Actual membership remains available to the independent authority checks.
+    if (simulatedRole !== null) {
+      if (member?.ageClass === 'adult' && roles.has(simulatedRole)) {
+        add(simulatedRole, { kind: 'simulation', id: simulatedRole }, actor, null, builtIns.includes(simulatedRole));
+      }
+      return;
+    }
     const verifiedRoles = (member?.roles ?? []).filter(id => builtIns.includes(id)
       && (id === 'member' || member.ageClass === 'adult'));
     for (const id of verifiedRoles) add(id, { kind: 'membership', id }, actor, null, true);

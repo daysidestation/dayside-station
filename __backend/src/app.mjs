@@ -1,3 +1,4 @@
+import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
@@ -244,6 +245,7 @@ import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { createFrontendStaticRouter, frameAncestorsPolicy } from '#api/middleware/platformHttp.mjs';
 import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
 import { installLearning } from './5_composition/learning.mjs';
+import { createApiExplorerRouter } from "./4_api/v1/routers/apiExplorer.mjs";
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
 import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
@@ -5673,7 +5675,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
-    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog: selectedContracts?.owners.includes('__capabilities/iam') === true });
+    const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
+    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
+    if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
   }
 
   // Test infrastructure router (dev/test only)

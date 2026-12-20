@@ -1,3 +1,4 @@
+import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import express from 'express';
 import request from 'supertest';
 import { expect, it, vi, onTestFinished } from 'vitest';
@@ -13,6 +14,7 @@ import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { workloadResolver } from '#api/middleware/deviceResolver.mjs';
 import { mountAdministration, workloadScope } from '../../../__capabilities/iam/server/public.mjs';
 import { nfcDeviceBinding } from '#composition/access/deviceDispatch.mjs';
+import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
@@ -105,6 +107,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
         phoneNfcTokenCheck }));
       const accessRouter = express.Router();
       mountAdministration(accessRouter, administration, { path: '/access' });
+      mountInspectableRouter(accessRouter, '/api-explorer', createApiExplorerRouter(administration.explorer));
       router.use('/api/v1/admin', accessRouter);
       return router;
     } });

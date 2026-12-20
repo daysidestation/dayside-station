@@ -4,7 +4,7 @@ import { registerCatalogTelemetry } from '#apps/auth/AccessTelemetry.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { resolveApiReference, walkApiDocument } from './apiDocumentTraversal.mjs';
+import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
 import schema from './apiContract.schema.json' with { type: 'json' };
 
 const validate = new Ajv({ allErrors: true, strict: false, ownProperties: true }).compile(schema);

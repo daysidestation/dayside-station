@@ -2829,6 +2829,61 @@
       ],
       "serviceId": "iam",
       "authority": "admin"
+    },
+    {
+      "id": "explorer.view",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [
+        "admin",
+        "owner"
+      ],
+      "operations": [
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/api-explorer/catalog",
+          "variant": "",
+          "operationId": "explorer.catalog.list"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/api-explorer/catalog",
+          "variant": "",
+          "operationId": "explorer.catalog.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "explorer.simulate",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [
+        "admin",
+        "owner"
+      ],
+      "operations": [
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/api-explorer/explain",
+          "variant": "",
+          "operationId": "explorer.operation.explain"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": null
     }
   ]
 }

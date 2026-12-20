@@ -61,10 +61,10 @@ export class AccessService {
     return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants ?? this.#grantResolver(ctx, policy), reviewWithoutSession);
   }
 
-  #grantResolver(ctx, policy) {
-    const inherited = policy ? expandRoleGrants(policy, rolePermissions(this.catalog), ctx) : [];
+  #grantResolver(ctx, policy, roleId = null) {
+    const inherited = policy ? expandRoleGrants(policy, rolePermissions(this.catalog), ctx, roleId) : [];
     return (context, action, resource, snapshot, evaluator) =>
-      resolveGrants(context, action, resource, snapshot, evaluator, inherited);
+      resolveGrants(context, action, resource, snapshot, evaluator, inherited, roleId);
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null, explanation = null) {
@@ -114,7 +114,7 @@ export class AccessService {
       }
       policy = explanation?.policy ?? (this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope));
       const selected = this.selectPolicy?.({ operation: action.id }) ?? null;
-      let grants = this.#grantResolver(working, policy);
+      let grants = this.#grantResolver(working, policy, explanation?.roleId);
       // Capture the selected grant result even where a prior caller/proof check refuses access.
       // Treat it as a grant summary only, and use this same result if IAM reaches grant resolution.
       if (explanation && working.actor?.id && (!this.selectPolicy || selected) && Array.isArray(policy?.grants)) {
@@ -226,10 +226,10 @@ export class AccessService {
   }
 
   /** Read-only explanation for server-resolved context and an optional internally validated policy. */
-  async explain({ ctx, action, resource, policy, operationId = null, telemetryTrace = null }) {
+  async explain({ ctx, action, resource, policy, roleId = null, operationId = null, telemetryTrace = null }) {
     const trace = telemetryTrace ?? this.telemetry.start({ mode: 'simulation' });
     const explain = async () => {
-      const result = await this.#evaluate(ctx ?? {}, action, resource, operationId, { policy });
+      const result = await this.#evaluate(ctx ?? {}, action, resource, operationId, { policy, roleId });
       const sources = Object.freeze([...(result.matchedGrants?.sources ?? [])]);
       const matchedGrants = result.matchedGrants ? Object.freeze({ ...result.matchedGrants, sources }) : null;
       const conditional = result.conditional ?? (!resource || !ctx?.actor?.id || !ctx.householdId && resource.householdId !== null);

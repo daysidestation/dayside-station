@@ -1,13 +1,13 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey } from './contractDispatch.mjs';
-import { createAdministration, bindCatalogDispatch, rolePermissions, isDelegableRolePermission } from '../../../../__capabilities/iam/server/public.mjs';
+import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission } from '../../../../__capabilities/iam/server/public.mjs';
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
 
-const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'];
-const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective']];
+const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/api-explorer/catalog'];
+const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain']];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
 function householdPermissions(catalog) {
@@ -226,7 +226,13 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       kind: 'authorization', receipt: row.receipt, at: row.at, revision: row.revision,
     }))];
   };
-  return createAdministration({
+  const current = identity => {
+    const { householdId, actor, session } = identity;
+    if (!runtime.routes.isCurrent(identity) || runtime.eligibilityConflicts(householdId, identity.membership)) return false;
+    const live = runtime.sessionStore.resolve({ householdId, accountId: actor.id, sid: session.id });
+    return !!live && live.authMethod === session.authMethod && live.proofAt === session.proofAt;
+  };
+  const administration = createAdministration({
     ...runtime, history, eligibleTargets, externalSubject, workloadTargets, enrolledWorkloads,
     externalSubjects(identity) {
       const subjects = new Map();
@@ -260,12 +266,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     },
     permissions: () => householdPermissions(runtime.catalog),
     catalogVersion: () => runtime.catalog.inventory(),
-    current(identity) {
-      const { householdId, actor, session } = identity;
-      if (!runtime.routes.isCurrent(identity) || runtime.eligibilityConflicts(householdId, identity.membership)) return false;
-      const live = runtime.sessionStore.resolve({ householdId, accountId: actor.id, sid: session.id });
-      return !!live && live.authMethod === session.authMethod && live.proofAt === session.proofAt;
-    },
+    current,
     actions(id, services) {
       return householdActions(runtime.catalog, browserCutover, id, services);
     },
@@ -288,4 +289,31 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       }
     },
   });
+  async function explorerNfcTargets(ctx, rule) {
+    const entry = runtime.catalog.permissions().find(permission => permission.id === rule.action);
+    if (!entry) return [];
+    return (await eligibleTargets(ctx, { permissions: [entry], future: [] }))
+      .filter(target => target.ownerId === ctx.membership.personId);
+  }
+  async function resolveTarget(ctx, rule, params) {
+    const resolver = runtime.catalog.contractResolver(rule.resolver);
+    if (!resolver) return null;
+    if (rule.resolver === 'nfc.device') {
+      return (await explorerNfcTargets(ctx, rule)).find(target => target.id === params.deviceId) ?? null;
+    }
+    return resolver(ctx, params);
+  }
+  return { ...administration, explorer: {
+    catalog: runtime.catalog, accessService: runtime.accessService, policies: runtime.policies, current, resolveTarget,
+    takeDispatch: takeCatalogDispatch,
+    roleIds: policy => describeRoles(policy, rolePermissions(runtime.catalog), { validatePermissions: false }).map(role => role.id),
+    async discoverTargets(ctx, rule, policy) {
+      if (rule.resolver === 'nfc.device') return explorerNfcTargets(ctx, rule);
+      const names = [...rule.operation.matchAll(/:([A-Za-z][A-Za-z0-9_]*)/g)].map(match => match[1]);
+      if (names.length !== 1) return [];
+      const ids = new Set([...policy.grants, ...policy.assignments ?? []].filter(row => row.resource?.type === rule.resourceType
+        && (row.action === undefined || row.action === rule.action)).map(row => row.resource.id));
+      return Promise.all([...ids].map(id => resolveTarget(ctx, rule, { [names[0]]: id })));
+    },
+  } };
 }

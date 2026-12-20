@@ -5,6 +5,12 @@ export function bindCatalogDispatch(req, dispatch) {
   catalogDispatches.set(req, dispatch);
 }
 
+export function takeCatalogDispatch(req) {
+  const dispatch = catalogDispatches.get(req);
+  catalogDispatches.delete(req);
+  return dispatch;
+}
+
 export function mountAdministration(router, api, { path = '/', includeCatalog = true } = {}) {
   const prefix = path === '/' ? '' : path;
   const activation = `${prefix}/activate`;
@@ -17,8 +23,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
       const { revision, candidate, digest } = req.body ?? {};
       res.set('Cache-Control', 'no-store');
       if (req.authIdentity?.householdId !== req.householdId) return res.sendStatus(403);
-      const dispatch = catalogDispatches.get(req);
-      catalogDispatches.delete(req);
+      const dispatch = takeCatalogDispatch(req);
       const result = method === 'catalog'
         ? await api.catalog(req.authIdentity, dispatch)
         : method === 'effective' ? await api.effective(req.authIdentity, req.body, dispatch)

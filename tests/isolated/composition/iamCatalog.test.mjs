@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { createAdminRouter } from '#api/v1/routers/admin/index.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAccessFoundation, installedContracts } from '#composition/access/foundation.mjs';
+import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { createPolicyAdministration, iamContracts } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
@@ -76,6 +78,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
           schedulerAdminService: {}, integrationsQueryService: {}, householdAdminService: {}, adminImageService: {},
           adminArtService: { listWorks() {}, patchWork() {} } });
         mountAdministration(admin, api, { path: '/access' });
+        mountInspectableRouter(admin, '/api-explorer', createApiExplorerRouter(api.explorer));
         router.use(express.json(), (req, res, next) => {
           req.authIdentity = identity; req.householdId = householdId; req.user = identity.actor; req.roles = ['admin']; next();
         });
@@ -90,6 +93,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(installedContracts.owners).toContain('__capabilities/iam');
     const observed = inventory({ ...capture, mounted: [...capture.mounted,
       { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' }] }).rows;
+    expect(observed.filter(row => row.operation?.includes('api-explorer'))).toEqual(expect.arrayContaining([expect.objectContaining({ surfaceId: 'http.access' })]));
     expect(runtime.installContracts(observed).issues).toEqual([]);
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.
     const resolve = ctx => ({ type: 'device', id: `${ctx.householdId}-device`, householdId: ctx.householdId });
@@ -110,6 +114,27 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       runtime.policies.activate(id, policy.revision, { ...policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map'], parents: [] }], grants: [...policy.grants, ...extra] });
     }
     const app = express().use(capture.result);
+    const explorerPath = '/api/v1/admin/api-explorer';
+    const explorer = await request(app).get(explorerPath + '/catalog').expect(200);
+    expect(explorer.headers['cache-control']).toBe('no-store');
+    expect(explorer.body.openApi.paths['/fixture/nfc.tags.map']).toBeTruthy();
+    expect(explorer.body.openApi.paths['/fixture/nfc.tags.read']).toBeUndefined();
+    expect(explorer.body.permissions.map(row => row.id)).not.toContain('nfc.tags.read');
+    await request(app).head(explorerPath + '/catalog').expect(200);
+    const explain = body => request(app).post(explorerPath + '/explain').send({ variant: '', params: {}, ...body });
+    const explanation = await explain({ operationId: 'nfc.tags.map' }).expect(200);
+    const effective = await request(app).post(path + '/effective').send({
+      subject: { kind: 'account', id: identity.actor.id }, action: 'nfc.tags.map',
+      resource: { type: 'device', id: 'home-device', householdId: 'home' },
+      revision: runtime.policies.read('home').revision,
+    }).expect(200);
+    expect(explanation.body).toEqual({ ...effective.body, mode: 'simulation' });
+    expect((await explain({ operationId: 'nfc.tags.map', roleId: 'teacher' })).body.roleSources)
+      .toContainEqual(expect.objectContaining({ roleId: 'teacher' }));
+    await explain({ operationId: 'nfc.tags.read', roleId: 'teacher' }).expect(404);
+    active = false;
+    await request(app).get(explorerPath + '/catalog').expect(403);
+    active = true;
     const discovery = await request(app).get(`${path}/catalog`).expect(200);
     const rows = discovery.body.permissions;
     expect(rows.map(r => r.id)).toContain('nfc.tags.map');

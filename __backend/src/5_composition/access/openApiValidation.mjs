@@ -1,5 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020.js';
-import { resolveApiReference, walkApiDocument } from './apiDocumentTraversal.mjs';
+import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
 import openApiSchema from './openapi-3.2-schema-2025-09-17.json' with { type: 'json' };
 
 // The dated OpenAPI Initiative schema is vendored so checks never depend on

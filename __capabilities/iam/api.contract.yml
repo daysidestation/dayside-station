@@ -9,7 +9,92 @@ permissions:
     sensitive: false
     resolver: iam.admin
     effects: [read]
+  - id: explorer.view
+    serviceId: iam
+    resourceType: app
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    resolver: iam.admin
+    effects: [read]
+    callerKinds: [account]
+    surfaces: [browser]
+    proof: [session]
+  - id: explorer.simulate
+    serviceId: iam
+    resourceType: app
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    resolver: iam.admin
+    effects: [read]
+    callerKinds: [account]
+    surfaces: [browser]
+    proof: [session]
 operations:
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/api-explorer/catalog
+    variant: ''
+    action: explorer.view
+    operationId: explorer.catalog.list
+    access: protected
+    http:
+      summary: List authorized API contracts
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Filtered OpenAPI document and permission metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [openApi, permissions]
+                properties:
+                  openApi: {type: object}
+                  permissions: {type: array, items: {$ref: '#/components/schemas/IamPermission'}}
+        '403': {description: Explorer access unavailable}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/api-explorer/catalog
+    variant: ''
+    action: explorer.view
+    operationId: explorer.catalog.head
+    access: protected
+    http:
+      summary: Check Explorer catalog access
+      security: [{session: []}]
+      responses:
+        '200': {description: Explorer catalog accessible}
+        '403': {description: Explorer access unavailable}
+  - surfaceId: http.access
+    channel: http
+    operation: POST /api/v1/admin/api-explorer/explain
+    variant: ''
+    action: explorer.simulate
+    operationId: explorer.operation.explain
+    access: protected
+    http:
+      summary: Simulate the permission for a visible operation
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId, variant, params]
+              properties:
+                operationId: {type: string}
+                variant: {type: string}
+                params: {type: object}
+                roleId: {type: string}
+      responses:
+        '200': {description: Read-only simulated permission decision}
+        '403': {description: Explorer simulation or role unavailable}
+        '404': {description: Selected operation unavailable}
+        '409': {description: Policy revision changed}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/catalog

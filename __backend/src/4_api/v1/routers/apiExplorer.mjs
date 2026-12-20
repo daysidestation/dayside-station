@@ -1,0 +1,224 @@
+import { Router } from 'express';
+import { walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
+import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
+
+const methods = new Set(['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace', 'query']);
+const key = row => JSON.stringify([row.operationId, row.variant]);
+const gateResource = ctx => ({ type: 'app', id: 'admin', householdId: ctx.householdId });
+const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input)
+  && Object.keys(input).every(field => fields.includes(field));
+const ordinary = rule => rule.scope !== 'system'
+  && !rule.effects?.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect));
+
+function validResource(rule, ctx, resource) {
+  return resource?.householdId === ctx.householdId && resource.type === rule.resourceType
+    && typeof resource.id === 'string' && resource.id.length > 0
+    && (rule.scope !== 'person' || resource.ownerId) ? resource : null;
+}
+
+// Copy only reachable component entries. The original compiled document is
+// immutable and has already passed the compiler's example redaction.
+function reachableComponents(document, paths) {
+  const components = Object.create(null);
+  function include(section, name) {
+    const source = document.components?.[section];
+    if (!source || !Object.hasOwn(source, name) || Object.hasOwn(components[section] ?? {}, name)) return;
+    const value = source[name];
+    (components[section] ??= Object.create(null))[name] = value;
+    visit({ components: { [section]: { [name]: value } } });
+  }
+  function visit(fragment) {
+    walkApiDocument(fragment, {
+      reference(ref) {
+        if (!ref.startsWith('#/components/')) return;
+        const [, , section, encoded] = ref.split('/');
+        if (encoded) include(section, encoded.replaceAll('~1', '/').replaceAll('~0', '~'));
+      },
+      security(requirements) {
+        for (const requirement of requirements) {
+          for (const scheme of Object.keys(requirement)) include('securitySchemes', scheme);
+        }
+      },
+    });
+  }
+  visit({ paths });
+  return components;
+}
+
+function filteredDocument(document, visible) {
+  const paths = {};
+  for (const [path, item] of Object.entries(document.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (!methods.has(method)) continue;
+      const variants = operation['x-dayside-iam']?.variants ?? {};
+      const selected = Object.entries(variants).filter(([variant]) => visible.has(key({ operationId: operation.operationId, variant })));
+      if (!selected.length) continue;
+      const filtered = Object.fromEntries(selected.map(([variant, metadata]) => {
+        const actions = visible.get(key({ operationId: operation.operationId, variant }));
+        const { additionalActions, ...rest } = metadata;
+        return [variant, { ...rest, ...(additionalActions ? { additionalActions: additionalActions.filter(action => actions.includes(action)) } : {}) }];
+      }));
+      // Shared prose, examples and response schemas may describe hidden variants
+      // or additional permissions. Retain only safe selector and transport
+      // metadata until the viewer is authorized for the entire operation.
+      const complete = selected.length === Object.keys(variants).length && selected.every(([variant, metadata]) =>
+        (metadata.additionalActions ?? []).every(action => visible.get(key({ operationId: operation.operationId, variant })).includes(action)));
+      const selector = selected[0][1].selector;
+      const selectorSchema = selector && { type: 'string', enum: selected.map(([variant]) => variant) };
+      const safe = complete ? operation : {
+        operationId: operation.operationId,
+        security: operation.security,
+        responses: { default: { description: 'Response' } },
+        parameters: [
+          ...(operation.parameters ?? []).filter(parameter => parameter.in === 'path').map(({ name, in: location, required }) =>
+            ({ name, in: location, required, schema: { type: 'string' } })),
+          ...(selector && selector.in !== 'body' ? [{ name: selector.name, in: selector.in, required: true, schema: selectorSchema }] : []),
+        ],
+        ...(selector?.in === 'body' ? { requestBody: { required: true, content: { 'application/json': {
+          schema: { type: 'object', required: [selector.name], properties: { [selector.name]: selectorSchema } },
+        } } } } : {}),
+      };
+      (paths[path] ??= {})[method] = { ...safe, 'x-dayside-iam': { variants: filtered } };
+    }
+  }
+  return { openapi: document.openapi, info: document.info, paths, components: reachableComponents(document, paths) };
+}
+
+export function createApiExplorerRouter({ catalog, accessService, resolveTarget, policies, current, roleIds, takeDispatch = () => null, discoverTargets = async () => [] }) {
+  const router = Router();
+  const rules = () => catalog.inventory().contracts?.filter(rule => rule.channel === 'http' && ordinary(rule)) ?? [];
+
+  async function resolve(ctx, rule, params) {
+    if (rule.selector && Object.hasOwn(params, rule.selector.name) && params[rule.selector.name] !== rule.selector.value) {
+      return { resource: null, unresolved: false };
+    }
+    try {
+      const input = rule.selector ? { ...params, [rule.selector.name]: rule.selector.value } : params;
+      const raw = await resolveTarget(ctx, rule, input);
+      return { resource: validResource(rule, ctx, raw), unresolved: raw == null };
+    } catch (error) {
+      if (error.code !== 'invalid_access_resource' && error.name !== 'EntityNotFoundError') throw error;
+      return { resource: null, unresolved: Object.keys(params).length === 0 };
+    }
+  }
+
+  async function visiblePermission(ctx, rule, policy, params = {}, resolved = null) {
+    const action = catalog.action(rule.action);
+    if (!action?.callerKinds.includes('account') || !action.surfaces.includes('browser')) return false;
+    const { resource, unresolved } = resolved ?? await resolve(ctx, rule, params);
+    if (!resource && (!unresolved || Object.keys(params).length)) return false;
+    if ((action.authority || action.id.startsWith('admin.')) && (ctx.membership?.ageClass !== 'adult'
+        || !ctx.membership.roles.some(role => role === 'owner' || action.authority !== 'owner' && role === 'admin'))) return false;
+    const candidates = resource ? [resource] : [
+      ...(await discoverTargets(ctx, rule, policy)).map(value => validResource(rule, ctx, value)).filter(Boolean),
+      { type: rule.resourceType, id: null, householdId: ctx.householdId, ownerId: ctx.membership?.personId },
+    ];
+    for (const target of candidates) {
+      const decision = await accessService.explain({ ctx, action: rule.action, policy, resource: target });
+      if (target.id
+        ? decision.effect === 'allow' || (decision.matchedGrants?.effect === 'allow'
+          && ['approval_required', 'strong_sign_in_required'].includes(decision.reason))
+        : decision.conditional && decision.matchedGrants?.effect === 'allow') return true;
+    }
+    return false;
+  }
+
+  async function visibility(ctx, policy) {
+    const visible = new Map();
+    for (const rule of rules()) {
+      if (rule.access === 'public') visible.set(key(rule), []);
+      if (rule.access !== 'protected' || !await visiblePermission(ctx, rule, policy)) continue;
+      const additional = [];
+      for (const permission of rule.additionalPermissions ?? []) {
+        if (ordinary(permission) && await visiblePermission(ctx, { ...rule, ...permission }, policy)) additional.push(permission.action);
+      }
+      visible.set(key(rule), [rule.action, ...additional]);
+    }
+    return visible;
+  }
+
+  async function gate(req, action, invoke) {
+    try {
+      const identity = req.authIdentity;
+      if (!identity?.session || identity.actor?.kind !== 'account' || identity.householdId !== req.householdId
+        || !identity.membership?.active || !current(identity)) return { status: 403 };
+      const ctx = { ...identity, surface: 'browser' };
+      const revalidate = () => current(identity);
+      const dispatch = takeDispatch(req);
+      const effect = async () => {
+        const policy = policies.readForDecision(ctx.householdId);
+        if (action !== 'explorer.view') {
+          const view = await accessService.explain({ ctx, action: 'explorer.view', resource: gateResource(ctx), policy });
+          if (view.effect !== 'allow' || view.conditional) return { status: 403 };
+        }
+        const result = await invoke(ctx, policy);
+        if (!revalidate()) return { status: 403 };
+        if (policies.readForDecision(ctx.householdId).revision !== policy.revision) return { status: 409 };
+        return result;
+      };
+      if (dispatch) return await dispatch({ ctx, revalidate, invoke: effect });
+      return await accessService.runAuthorized({ ctx, action, resource: gateResource(ctx), revalidate }, effect);
+    } catch (error) {
+      return { status: accessErrorStatus(error) ?? 503 };
+    }
+  }
+
+  const handle = (action, invoke) => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const result = await gate(req, action, (ctx, policy) => invoke(ctx, policy, req));
+    return res.status(result.status ?? 200).json(result);
+  };
+
+  router.get('/catalog', handle('explorer.view', async (ctx, policy) => {
+    const document = catalog.openApi();
+    if (!document) return { status: 503 };
+    const visible = await visibility(ctx, policy);
+    const permissions = catalog.permissions().flatMap(permission => {
+      const operations = permission.operations.filter(row => visible.get(key(row))?.includes(permission.id));
+      return operations.length ? [{ ...permission, operations }] : [];
+    });
+    return { openApi: filteredDocument(document, visible), permissions };
+  }));
+
+  router.post('/explain', handle('explorer.simulate', async (ctx, policy, req) => {
+    const refusal = (status, reason, operationId = null) => {
+      accessService.telemetry.start({ mode: 'simulation', operationId }).finish({ effect: 'deny', reason, policyRevision: policy.revision });
+      return { status };
+    };
+    const input = req.body;
+    if (!only(input, ['operationId', 'variant', 'params', 'roleId'])
+        || typeof input.operationId !== 'string' || typeof input.variant !== 'string'
+        || !input.params || typeof input.params !== 'object' || Array.isArray(input.params)
+        || Object.entries(input.params).some(([name, value]) => !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)
+          || /^(?:actor|identity|ctx|policy|session|evidence|proof|authorization|credential|deviceOwner|binding|token|password|secret|__proto__)$/i.test(name)
+          || !['string', 'number', 'boolean'].includes(typeof value)
+          || (['householdId', 'homeId', 'hid', 'household'].includes(name) && value !== ctx.householdId))) return refusal(403, 'forbidden');
+    const visible = await visibility(ctx, policy);
+    const rule = rules().find(row => key(row) === key(input));
+    if (!rule || !visible.has(key(rule))) return refusal(404, 'unknown_operation');
+    if (input.roleId !== undefined && input.roleId !== null
+        && !roleIds(policy).includes(input.roleId)) return refusal(403, 'forbidden', rule.operationId);
+    const trace = accessService.telemetry.start({ mode: 'simulation', operationId: rule.operationId });
+    if (rule.access === 'public') {
+      const result = { effect: 'allow', reason: 'public', sources: [], policyRevision: policy.revision,
+        conditional: false, roleSources: [], exceptions: [], mandatoryLimits: [], unmetConditions: [], mode: 'simulation' };
+      trace.finish(result);
+      return result;
+    }
+    const resolved = await resolve(ctx, rule, input.params);
+    const { resource } = resolved;
+    if (!await visiblePermission(ctx, rule, policy, input.params, resolved)) return refusal(404, 'foreign_resource', rule.operationId);
+    const { matchedGrants, ...decision } = await trace.run(() => accessService.explain({
+      ctx, action: rule.action, policy, roleId: input.roleId ?? null, telemetryTrace: trace,
+      resource: resource ?? { type: rule.resourceType, id: null, householdId: ctx.householdId },
+    }));
+    const operation = Object.values(catalog.openApi().paths).flatMap(path => Object.values(path))
+      .find(row => row.operationId === rule.operationId);
+    const transports = operation?.security ?? [];
+    const browserTransport = transports.some(requirement => Object.keys(requirement).every(scheme => ['session', 'sessionCookie'].includes(scheme)));
+    const missingTransport = browserTransport ? [] : [...new Set(transports.flatMap(requirement => Object.keys(requirement)))];
+    return { ...decision, mode: 'simulation', conditional: decision.conditional || missingTransport.length > 0,
+      unmetConditions: [...new Set([...decision.unmetConditions, ...missingTransport])] };
+  }));
+  return router;
+}

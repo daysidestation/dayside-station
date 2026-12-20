@@ -15,7 +15,7 @@ const schemaArrays = ['allOf', 'anyOf', 'oneOf', 'prefixItems'];
 const schemaChildren = ['items', 'contains', 'propertyNames', 'additionalProperties', 'unevaluatedProperties', 'unevaluatedItems', 'not', 'if', 'then', 'else', 'additionalItems', 'contentSchema'];
 const locationFor = (location, key) => `${location}/${String(key).replaceAll('~', '~0').replaceAll('/', '~1')}`;
 
-export function walkApiDocument(document, { reference = () => {}, schema = () => {}, payload = () => {} } = {}) {
+export function walkApiDocument(document, { reference = () => {}, schema = () => {}, payload = () => {}, security = () => {} } = {}) {
   const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
   const entries = value => isObject(value) ? Object.entries(value) : [];
   const map = (value, location, visit, skipExtensions = false) => {
@@ -75,6 +75,7 @@ export function walkApiDocument(document, { reference = () => {}, schema = () =>
         list('parameters', 'parameter');
         break;
       case 'operation':
+        if (Array.isArray(value.security)) security(value.security);
         list('parameters', 'parameter');
         child('requestBody', 'requestBody');
         children('responses', 'response', true);
