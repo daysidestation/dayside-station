@@ -5,6 +5,7 @@ import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import PermissionBrowser from './PermissionBrowser.jsx';
+import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
 import RoleAssignments from './RoleAssignments.jsx';
 import RoleEditor from './RoleEditor.jsx';
 import EffectiveAccess, { DecisionSummary } from './EffectiveAccess.jsx';
@@ -23,11 +24,8 @@ function Catalog({ roles }) {
 }
 
 function AuthorizedPermissionBrowser({ permissions, roles }) {
-  const { data, loading, error } = useApiResource('api/v1/admin/api-explorer/catalog', {
-    dedupe: false, label: 'Explorer availability', retryTransient: false,
-  });
-  return <PermissionBrowser permissions={permissions} roles={roles}
-    canExplore={!loading && !error && Boolean(data?.openApi) && Array.isArray(data?.permissions)} />;
+  const { catalog } = useExplorerCatalog();
+  return <PermissionBrowser permissions={permissions} roles={roles} canExplore={Boolean(catalog)} />;
 }
 
 function RoleCatalog({ data, busy, onPreview, onDraftChange }) {

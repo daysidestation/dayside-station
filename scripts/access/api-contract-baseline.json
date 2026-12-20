@@ -2873,6 +2873,13 @@
           "operation": "HEAD /api/v1/admin/api-explorer/catalog",
           "variant": "",
           "operationId": "explorer.catalog.head"
+        },
+        {
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/developer/api-explorer",
+          "variant": "",
+          "operationId": "explorer.page"
         }
       ],
       "sensitive": false,

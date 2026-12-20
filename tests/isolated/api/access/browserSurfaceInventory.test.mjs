@@ -65,6 +65,8 @@ it('keeps the protected household access section classified after contract compi
   const operation = catalog.contractOperation(route);
   expect(operation).toMatchObject({ action: 'admin.enter', access: 'protected', operationId: 'iam.access.section' });
   expect(catalog.action(operation.action)).toMatchObject({ authority: 'admin', callerKinds: ['account'], proof: ['session'] });
+  const explorer = { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' };
+  expect(catalog.contractOperation(explorer)).toMatchObject({ action: 'explorer.view', access: 'protected', operationId: 'explorer.page' });
   const plugin = browserRouteInventoryPlugin({
     sourceFile: resolve('frontend/src/main.jsx'),
     applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
@@ -74,5 +76,6 @@ it('keeps the protected household access section classified after contract compi
   plugin.generateBundle.call({ emitFile });
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
   expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(route);
+  expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(explorer);
   expect(readFileSync('frontend/src/main.jsx', 'utf8')).toContain('<Route path="/admin/*" element={<AuthGate app="admin">');
 });

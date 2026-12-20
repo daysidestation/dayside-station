@@ -109,7 +109,8 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     // Install the production IAM declaration from actual assembly observations.
     expect(installedContracts.owners).toContain('__capabilities/iam');
     const observed = inventory({ ...capture, mounted: [...capture.mounted,
-      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' }] }).rows;
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' },
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' }] }).rows;
     expect(observed.filter(row => row.operation?.includes('api-explorer'))).toEqual(expect.arrayContaining([expect.objectContaining({ surfaceId: 'http.access' })]));
     expect(runtime.installContracts(observed).issues).toEqual([]);
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.

@@ -6,7 +6,8 @@ import { MemoryRouter } from 'react-router-dom';
 import PermissionBrowser from './PermissionBrowser.jsx';
 import AccessSettings from './AccessSettings.jsx';
 
-const { resource } = vi.hoisted(() => ({ resource: vi.fn() }));
+const { resource, explorerCatalog } = vi.hoisted(() => ({ resource: vi.fn(), explorerCatalog: vi.fn(() => ({})) }));
+vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: explorerCatalog }));
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 const permissions = ['map', 'read'].map((action) => ({
   id: `nfc.tags.${action}`, serviceId: 'nfc', resourceType: 'device', scope: 'household', sensitive: false,
@@ -15,7 +16,7 @@ const permissions = ['map', 'read'].map((action) => ({
 function renderView(view) {
   return render(<MantineProvider><MemoryRouter>{view}</MemoryRouter></MantineProvider>);
 }
-afterEach(() => { cleanup(); resource.mockReset(); });
+afterEach(() => { cleanup(); resource.mockReset(); explorerCatalog.mockReset(); explorerCatalog.mockReturnValue({}); });
 it('keyboard selects partial branch', () => {
   function Selection() {
     const [selected, setSelected] = useState(['nfc.tags.map']);
@@ -54,8 +55,8 @@ it('catalog failure is shown only after authorized inspect', () => {
 });
 
 it.each([false, true])('separately checks Explorer access (%s)', canExplore => {
+  explorerCatalog.mockReturnValue(canExplore ? { catalog: { openApi: { paths: {} }, permissions: [] } } : { status: 403 });
   resource.mockImplementation(path => {
-    if (path.includes('api-explorer')) return canExplore ? { data: { openApi: {}, permissions: [] } } : { error: { status: 403 } };
     if (path.endsWith('/catalog')) return { data: { permissions } };
     return { data: { householdId: 'home', revision: 1, catalogAvailable: true, roles: [], permissions: [], services: [], history: [], canChange: false } };
   });

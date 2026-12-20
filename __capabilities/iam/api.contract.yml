@@ -320,6 +320,13 @@ operations:
     action: admin.enter
     operationId: iam.access.section
     access: protected
+  - surfaceId: admin
+    channel: spa
+    operation: /admin/developer/api-explorer
+    variant: ''
+    action: explorer.view
+    operationId: explorer.page
+    access: protected
 components:
   schemas:
     IamPermission:

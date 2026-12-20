@@ -1,0 +1,365 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Badge, Box, Button, Checkbox, Code, Grid, Group, Paper, ScrollArea, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Title, PasswordInput } from '@mantine/core';
+import { copyCurl, selectOperation, sendExample } from './request.mjs';
+import { explorerControl, useExplorerCatalog } from './useExplorerCatalog.js';
+import { exampleValue, resolveReference, responseIssues, schemaValidator } from './schema.mjs';
+
+const panel = { withBorder: true, p: 'md', radius: 'md' };
+const pretty = value => JSON.stringify(value, null, 2);
+const methods = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options'];
+const displayCode = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 360, overflow: 'auto' };
+
+function operationsOf(document) {
+  const rows = [];
+  for (const [path, item] of Object.entries(document.paths)) {
+    for (const method of methods) {
+      const entry = item[method];
+      for (const [variant, metadata] of Object.entries(entry?.['x-dayside-iam']?.variants ?? {})) {
+        try {
+          const operation = selectOperation(document, path, method, variant);
+          rows.push({ operation, metadata, key: JSON.stringify([path, method, variant]) });
+        } catch { /* Unsupported transport entries cannot be executed. */ }
+      }
+    }
+  }
+  return rows;
+}
+
+function OperationBrowser({ rows, selected, onSelect }) {
+  const [groupBy, setGroupBy] = useState('service');
+  const [search, setSearch] = useState('');
+  const groups = new Map();
+  for (const row of rows) {
+    const { operation, metadata } = row;
+    const group = groupBy === 'permission' ? metadata.action ?? 'Public' : metadata.serviceId ?? operation.tags?.[0] ?? 'Public';
+    if (![group, operation.path, operation.method, operation.summary, metadata.action, operation.operationId, operation.variant]
+      .some(value => value?.toLowerCase().includes(search.trim().toLowerCase()))) continue;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(row);
+  }
+  return <Paper {...panel} style={{ minWidth: 0 }}>
+    <Stack gap="sm">
+      <Title order={3}>Operations</Title>
+      <Select label="Browse by" value={groupBy} allowDeselect={false} onChange={setGroupBy}
+        data={[{ value: 'service', label: 'Service' }, { value: 'permission', label: 'Permission' }]} />
+      <TextInput label="Search operations" value={search} onChange={event => setSearch(event.currentTarget.value)} />
+      <ScrollArea.Autosize mah={570}>
+        <Stack gap="md">
+          {!groups.size && <Text role="status" c="dimmed">{rows.length ? 'No matching operations.' : 'No operations available.'}</Text>}
+          {[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([group, entries]) => <Stack key={group} gap={4}>
+            <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>{group}</Text>
+            {entries.map(row => <Button key={row.key} variant={selected?.key === row.key ? 'light' : 'subtle'}
+              aria-pressed={selected?.key === row.key} onClick={() => onSelect(row)} fullWidth h="auto" py="xs"
+              styles={{ inner: { justifyContent: 'flex-start' }, label: { whiteSpace: 'normal', textAlign: 'left' } }}>
+              <Stack gap={2} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Text size="xs" fw={700}>{row.operation.method} · {row.operation.summary ?? row.operation.operationId}{row.operation.variant && ` · ${row.operation.variant}`}</Text>
+                <Text size="xs" ff="monospace" c="dimmed">{row.operation.path}</Text>
+              </Stack>
+            </Button>)}
+          </Stack>)}
+        </Stack>
+      </ScrollArea.Autosize>
+    </Stack>
+  </Paper>;
+}
+
+function ResultDecision({ result }) {
+  return <Stack gap={4}>
+    <Group gap="xs"><Badge color={result.conditional ? 'yellow' : result.effect === 'allow' ? 'green' : 'red'}>
+      {result.conditional ? `Conditional · ${result.effect}` : result.effect}</Badge><Text size="sm">{result.reason}</Text></Group>
+    {result.policyRevision !== undefined && <Text size="xs" c="dimmed">Policy revision {result.policyRevision}</Text>}
+    <Text size="sm" fw={600}>Grant sources</Text>
+    {(result.sources ?? []).length ? result.sources.map(source => <Text key={source} size="sm">{source}</Text>) : <Text size="sm" c="dimmed">None</Text>}
+    {(result.roleSources ?? []).map((row, index) => <Text key={index} size="xs">{row.source?.kind} · {(row.paths ?? []).map(path => path.join(' → ')).join(', ')}</Text>)}
+    {(result.unmetConditions ?? []).map(condition => <Text key={condition} size="sm">Required condition: {condition}</Text>)}
+    {(result.exceptions ?? []).map(row => <Text key={row.id} size="sm">Exception {row.id} · {row.effect}</Text>)}
+    {(result.mandatoryLimits ?? []).map(row => <Text key={row.id} size="sm">Mandatory limit {row.id} · {row.effect}</Text>)}
+  </Stack>;
+}
+
+function Simulation({ allowed, result, busy, onSimulate, role, setRole }) {
+  return <Paper {...panel}><Stack gap="sm">
+    <Title order={3}>Simulation</Title>
+    <Text size="sm" c="dimmed">Explain access using the current browser session or a hypothetical role. No operation is executed.</Text>
+    {allowed ? <><TextInput label="Simulated role ID (optional)" value={role} onChange={event => setRole(event.currentTarget.value)} />
+      <Group><Button variant="light" loading={busy} onClick={onSimulate}>Simulate access</Button></Group></>
+      : <Text size="sm">Simulation permission unavailable.</Text>}
+    {result?.error && <Alert role="alert" color="red">{result.error}</Alert>}
+    {result?.data && <ResultDecision result={result.data} />}
+    {result?.data?.additionalPermissions?.decisions?.map(decision => <Paper key={decision.action} {...panel}>
+      <Text fw={600}>{decision.action}</Text><ResultDecision result={decision} /></Paper>)}
+    {result?.data?.additionalPermissions?.unresolved && <Text size="sm">Additional permissions could not be resolved.</Text>}
+    {result?.requestId && <Text size="xs" c="dimmed">Simulation request ID: {result.requestId}</Text>}
+  </Stack></Paper>;
+}
+
+function Assumption({ identity, allowed, active, busy, error, requestId, onIssue, onExit }) {
+  const [role, setRole] = useState('');
+  const [subject, setSubject] = useState(identity.accountId);
+  const [type, setType] = useState('app');
+  const [id, setId] = useState('admin');
+  const [reason, setReason] = useState('');
+  const [minutes, setMinutes] = useState('5');
+  return <Paper {...panel}><Stack gap="sm">
+    <Title order={3}>Live assumption</Title>
+    <Text size="sm" c="dimmed">Requires separately granted permission, recent sign-in and server approval for this exact resource.</Text>
+    {active ? <><Badge color="orange">Assumed role</Badge>
+      <Text size="sm">{active.roleId} · {active.subjectId} · {active.resource.type}/{active.resource.id}</Text>
+      <Text size="sm">Expires {new Date(active.expiresAt).toLocaleTimeString()}</Text>
+      <Group><Button color="orange" variant="light" loading={busy} onClick={onExit}>Exit assumption</Button></Group></>
+      : allowed ? <>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextInput label="Assumed role ID" value={role} onChange={e => setRole(e.currentTarget.value)} />
+          <TextInput label="Subject account ID" value={subject} onChange={e => setSubject(e.currentTarget.value)} />
+          <TextInput label="Resource type" value={type} onChange={e => setType(e.currentTarget.value)} />
+          <TextInput label="Resource ID" value={id} onChange={e => setId(e.currentTarget.value)} />
+        </SimpleGrid>
+        <Select label="Duration" value={minutes} allowDeselect={false} onChange={setMinutes}
+          data={[{ value: '1', label: '1 minute' }, { value: '5', label: '5 minutes' }, { value: '15', label: '15 minutes' }]} />
+        <Textarea label="Reason for assumption" value={reason} maxLength={256} onChange={e => setReason(e.currentTarget.value)} />
+        <Group><Button variant="light" color="orange" loading={busy} disabled={![role, subject, type, id, reason].every(value => value.trim())}
+          onClick={() => onIssue({ roleId: role, subjectId: subject, resource: { type, id, householdId: identity.householdId }, reason, expiresAt: Date.now() + Number(minutes) * 60000 })}>Request assumption</Button></Group>
+      </> : <Text size="sm">Assumption permission unavailable.</Text>}
+    {error && <Alert color="red" role="alert">{error}</Alert>}
+    {requestId && <Text size="xs" c="dimmed">Assumption request ID: {requestId}</Text>}
+  </Stack></Paper>;
+}
+
+function ResponsePanel({ result }) {
+  if (!result) return null;
+  return <Paper {...panel}><Stack gap="sm">
+    <Title order={3}>Response</Title>
+    {result.error ? <Alert color="red" role="alert">{result.error}</Alert> : <>
+      <Group><Badge color={result.status < 400 ? 'green' : 'red'} size="lg">HTTP {result.status}</Badge>
+        <Text size="sm">{Math.round(result.elapsedMs)} ms</Text></Group>
+      {result.requestId && <Text size="sm">Request ID: {result.requestId}</Text>}
+      {Object.entries(result.headers).map(([name, value]) => <Text key={name} size="xs" style={{ overflowWrap: 'anywhere' }}>{name}: {value}</Text>)}
+      {result.issues.length > 0 && <Alert color="yellow" role="alert" title="Schema mismatches">{result.issues.map(issue => <Text key={issue} size="sm">{issue}</Text>)}</Alert>}
+      <Code block style={displayCode}>{pretty(result.body)}</Code>
+    </>}
+  </Stack></Paper>;
+}
+
+function Workspace({ catalog, identity }) {
+  const document = catalog.openApi;
+  const rows = useMemo(() => operationsOf(document), [document]);
+  const validate = useMemo(() => schemaValidator(document), [document]);
+  const [selected, setSelected] = useState(null);
+  const [fields, setFields] = useState({});
+  const [bodyText, setBodyText] = useState('');
+  const [mode, setMode] = useState('session');
+  const [token, setToken] = useState('');
+  const [assumption, setAssumption] = useState(null);
+  const [role, setRole] = useState('');
+  const [simulation, setSimulation] = useState(null);
+  const [result, setResult] = useState(null);
+  const [confirmed, setConfirmed] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [assumptionRequestId, setAssumptionRequestId] = useState(null);
+  const [assumptionError, setAssumptionError] = useState('');
+  const [assumptionBusy, setAssumptionBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const pending = useRef(null);
+  const assumptionPending = useRef(null);
+  useEffect(() => () => { pending.current?.abort(); assumptionPending.current?.abort(); }, []);
+
+  function invalidate() {
+    pending.current?.abort();
+    pending.current = null;
+    setBusy(null);
+    setConfirmed(null);
+    setSimulation(null);
+    setResult(null);
+    setNotice('');
+  }
+  useEffect(() => {
+    if (!assumption) return;
+    const timer = setTimeout(() => {
+      invalidate();
+      setAssumption(null);
+      setAssumptionError('Assumption expired. Select current session or request a new assumption.');
+    }, Math.max(0, assumption.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [assumption]);
+
+  const { operation, metadata } = selected ?? {};
+  const requestBody = resolveReference(document, operation?.requestBody);
+  const media = requestBody?.content?.['application/json'];
+  const assumptionControl = ['explorer.assumption.issue', 'explorer.assumption.revoke'].includes(operation?.operationId);
+  const mutation = !metadata?.effects?.length || metadata.effects.some(effect => effect !== 'read');
+  const permitted = id => catalog.permissions.some(permission => permission.id === id);
+  const errors = [];
+  const params = {};
+  for (const parameter of operation?.parameters ?? []) {
+    const raw = fields[parameter.name];
+    if (raw === undefined || raw === '') {
+      if (parameter.required) errors.push(`${parameter.name} is required.`);
+      continue;
+    }
+    try {
+      const type = resolveReference(document, parameter.schema)?.type;
+      const value = !type || type === 'string' ? raw : JSON.parse(raw);
+      params[parameter.name] = value;
+      const issue = validate(parameter.schema, value, parameter.name);
+      if (issue) errors.push(issue);
+    } catch { errors.push(`${parameter.name} has an invalid value.`); }
+  }
+  let body;
+  if (requestBody && !media) errors.push('This request media type is unsupported.');
+  if (media && bodyText.trim()) {
+    try {
+      body = JSON.parse(bodyText);
+      const issue = validate(media.schema, body, 'JSON body');
+      if (issue) errors.push(issue);
+    } catch { errors.push('JSON body is invalid.'); }
+  } else if (requestBody?.required) errors.push('JSON body is required.');
+  const selector = metadata?.selector;
+  if (selector && (selector.in === 'body' ? body?.[selector.name] : params[selector.name]) !== selector.value) errors.push('The selected operation variant requires its documented selector.');
+  const signature = JSON.stringify([selected?.key, fields, bodyText, mode, token, assumption?.handle, identity.householdId, identity.accountId, identity.sessionId]);
+  const credentialsReady = !assumptionBusy && (mode === 'session' || (mode === 'token' && !!token.trim()) || (mode === 'assumption' && assumption?.expiresAt > Date.now()));
+  const valid = !!operation && !errors.length;
+
+  function choose(row) {
+    invalidate();
+    setSelected(row);
+    const selection = row.metadata.selector;
+    setFields(selection && selection.in !== 'body' ? { [selection.name]: String(selection.value) } : {});
+    setBodyText(selection?.in === 'body' ? pretty({ [selection.name]: selection.value }) : '');
+  }
+  function loadExample() {
+    invalidate();
+    const values = {};
+    for (const parameter of operation.parameters) {
+      const value = exampleValue(document, parameter);
+      if (value !== undefined) values[parameter.name] = typeof value === 'string' ? value : pretty(value);
+    }
+    if (selector && selector.in !== 'body') values[selector.name] = String(selector.value);
+    let example = exampleValue(document, media);
+    if (selector?.in === 'body') example = { ...(example ?? {}), [selector.name]: selector.value };
+    setFields(values);
+    setBodyText(example === undefined ? '' : pretty(example));
+  }
+  async function run(kind) {
+    if (!operation || busy || pending.current || assumptionPending.current || (kind === 'send' && (assumptionControl || !valid || !credentialsReady || (mutation && confirmed !== signature)))) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(kind);
+    if (kind === 'send') { setResult(null); setConfirmed(null); }
+    else setSimulation(null);
+    try {
+      if (kind === 'send') {
+        const response = await sendExample({ operation, params, body, token: mode === 'token' ? token : undefined,
+          handle: mode === 'assumption' ? assumption.handle : undefined, signal: controller.signal });
+        if (!controller.signal.aborted) setResult({ ...response, issues: responseIssues(document, operation, response, validate) });
+      } else {
+        const targetParams = Object.fromEntries(Object.entries(params).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)));
+        if (selector) targetParams[selector.name] = selector.value;
+        const response = await explorerControl('explain', { method: 'POST', body: { operationId: operation.operationId,
+          variant: operation.variant, params: targetParams, roleId: role.trim() || null }, signal: controller.signal });
+        if (!controller.signal.aborted) setSimulation(response.ok ? response : { requestId: response.requestId, error: `Simulation refused (HTTP ${response.status}).` });
+      }
+    } catch {
+      if (!controller.signal.aborted) (kind === 'send' ? setResult : setSimulation)({ error: 'Request unavailable.' });
+    } finally {
+      if (pending.current === controller) { pending.current = null; setBusy(null); }
+    }
+  }
+  async function changeAssumption(input) {
+    if (assumptionPending.current) return;
+    invalidate();
+    setAssumptionError('');
+    setAssumptionRequestId(null);
+    setAssumptionBusy(true);
+    const exitingHandle = assumption?.handle;
+    if (!input) setAssumption(null);
+    const controller = new AbortController();
+    assumptionPending.current = controller;
+    try {
+      const response = await explorerControl('assumption', { method: input ? 'POST' : 'DELETE', body: input,
+        handle: input ? undefined : exitingHandle, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setAssumptionRequestId(response.requestId);
+      if (!response.ok || (input && typeof response.data?.opaqueHandle !== 'string')) {
+        setAssumptionError(`Assumption ${input ? 'refused' : 'exit refused'} (HTTP ${response.status}).`);
+        return;
+      }
+      setToken('');
+      setAssumption(input ? { roleId: input.roleId, subjectId: input.subjectId, resource: input.resource,
+        expiresAt: input.expiresAt, handle: response.data.opaqueHandle } : null);
+      setMode(input ? 'assumption' : 'session');
+    } catch {
+      if (!controller.signal.aborted) setAssumptionError('Assumption request unavailable.');
+    } finally {
+      if (assumptionPending.current === controller) {
+        assumptionPending.current = null;
+        setAssumptionBusy(false);
+      }
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(copyCurl(operation, params, body));
+      setNotice('Redacted cURL copied.');
+    } catch { setNotice('Could not copy cURL.'); }
+  }
+
+  return <Stack gap="md">
+    <Grid align="flex-start" gutter="md">
+      <Grid.Col span={{ base: 12, lg: 4 }}><OperationBrowser rows={rows} selected={selected} onSelect={choose} /></Grid.Col>
+      <Grid.Col span={{ base: 12, lg: 8 }}><Stack style={{ minWidth: 0 }}>
+        <Paper {...panel}><Stack gap="sm">
+          <Title order={3}>Request</Title>
+          {!operation ? <Text c="dimmed">Select an operation to inspect and execute.</Text> : <>
+            <Group gap="xs"><Badge>{operation.method}</Badge><Badge color={mutation ? 'orange' : 'green'}>{metadata.effects?.join(', ') || 'Unclassified effect'}</Badge></Group>
+            <Text ff="monospace" fw={600} style={{ overflowWrap: 'anywhere' }}>{operation.path}</Text>
+            <Text size="sm">{operation.summary ?? operation.operationId}</Text>
+            {operation.description && <Text size="sm">{operation.description}</Text>}
+            <Text size="sm">Permission: {metadata.action ?? 'Public'} · Target type: {metadata.resourceType ?? 'Public'}</Text>
+            <Paper p="sm" bg="var(--mantine-color-default-hover)" radius="sm">
+              <Text size="sm" fw={600}>Target</Text>
+              <Text size="xs" style={{ overflowWrap: 'anywhere' }}>{window.location.origin}{operation.path.replace(/\{([^}]+)\}/g, (placeholder, name) => fields[name] || placeholder)}</Text>
+              <Text size="xs" c="dimmed">Household {identity.householdId}</Text>
+            </Paper>
+            <Text size="xs" c="dimmed">Security: {(operation.security ?? []).map(requirement => Object.keys(requirement).join(' + ') || 'Public').join(' or ') || 'Unspecified'}</Text>
+            {operation.parameters.map(parameter => <TextInput key={parameter.name} label={`${parameter.name} (${parameter.in})`} required={parameter.required}
+              description={parameter.description} value={fields[parameter.name] ?? ''} onChange={event => { invalidate(); setFields({ ...fields, [parameter.name]: event.currentTarget.value }); }} />)}
+            {media && <Textarea label="JSON body" value={bodyText} minRows={5} autosize maxRows={14} onChange={event => { invalidate(); setBodyText(event.currentTarget.value); }} />}
+            <Group><Button variant="light" onClick={loadExample}>Load example</Button></Group>
+            <details><summary>Request and response schemas</summary><Code block style={displayCode}>{pretty({ parameters: operation.parameters, requestBody, responses: operation.responses })}</Code></details>
+            <Select label="Authentication" value={mode} allowDeselect={false} disabled={!!assumption || assumptionBusy} onChange={value => { invalidate(); setMode(value); setToken(''); }}
+              data={[{ value: 'session', label: 'Current browser session' }, { value: 'token', label: 'Memory-only bearer token' }, ...(mode === 'assumption' ? [{ value: 'assumption', label: 'Assumed role' }] : [])]} />
+            {mode === 'token' && <PasswordInput label="Bearer token" autoComplete="off" value={token} onChange={event => { invalidate(); setToken(event.currentTarget.value); }} />}
+            <Text size="sm">Effective caller: {mode === 'assumption' ? assumption?.subjectId ?? 'Assumption expired' : mode === 'token' ? 'Bearer token subject' : identity.accountId}</Text>
+            {errors.length > 0 && <Alert color="yellow" role="alert" title="Request validation">{errors.map(error => <Text key={error} size="sm">{error}</Text>)}</Alert>}
+            {assumptionControl && <Text size="sm">Use the Live assumption controls to issue or revoke a handle.</Text>}
+            {mutation && !assumptionControl && <Checkbox label="Confirm this exact request and its effects" checked={confirmed === signature}
+              disabled={!valid || !credentialsReady || !!busy} onChange={event => setConfirmed(event.currentTarget.checked ? signature : null)} />}
+            <Group>
+              <Button loading={busy === 'send'} disabled={assumptionControl || !valid || !credentialsReady || !!busy || (mutation && confirmed !== signature)} onClick={() => run('send')}>Send request</Button>
+              <Button variant="light" disabled={!valid} onClick={copy}>Copy redacted cURL</Button>
+            </Group>
+            {notice && <Text role="status" size="sm">{notice}</Text>}
+          </>}
+        </Stack></Paper>
+        <ResponsePanel result={result} />
+        {operation && <Simulation allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
+          setRole={value => { invalidate(); setRole(value); }} result={simulation} onSimulate={() => run('simulate')} />}
+        <Assumption identity={identity} allowed={permitted('explorer.assume')} active={assumption} busy={assumptionBusy}
+          error={assumptionError} requestId={assumptionRequestId} onIssue={changeAssumption} onExit={() => changeAssumption()} />
+      </Stack></Grid.Col>
+    </Grid>
+  </Stack>;
+}
+
+export default function ApiExplorer() {
+  const { catalog, identity, key, status, requestId, loading, retry } = useExplorerCatalog();
+  return <Box style={{ minWidth: 0 }}><Stack gap="md">
+    <Title order={2}>API Explorer</Title>
+    {loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={key} catalog={catalog} identity={identity} />
+      : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
+        {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}
+        {requestId && <Text size="xs">Catalog request ID: {requestId}</Text>}
+        <Group mt="xs"><Button variant="light" onClick={retry}>Retry</Button></Group>
+      </Alert>}
+  </Stack></Box>;
+}

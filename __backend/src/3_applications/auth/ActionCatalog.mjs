@@ -276,6 +276,7 @@ export function createFoundationActionCatalog() {
       '/admin/school/review',
       '/admin/school/sessions',
       '/admin/school/planning',
+      '/admin/developer/api-explorer',
       '/admin/system/integrations',
       '/admin/system/integrations/homeassistant/bridge',
       '/admin/system/integrations/:provider',

@@ -29,7 +29,8 @@ import { NOW, bioKey, build, signedAdminProof } from './phoneNfcFixtures.mjs';
 
 function observedWithSpa(capture) {
   return inventory({ ...capture, mounted: [...capture.mounted,
-    { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' }] }).rows;
+    { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' },
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' }] }).rows;
 }
 
 it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', async enforce => {
