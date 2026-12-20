@@ -1,7 +1,6 @@
-import { modules } from '../../../../../../__capabilities/learning/portable/registry.mjs';
+import { modules, validChoiceOptions as options } from '../../../../../../__capabilities/learning/portable/registry.mjs';
 import { korean } from './korean.jsx';
 import { Typed, Choices, Construct, Picture, Listen, Paper } from './modules.jsx';
-const options = modules['choice@1'].validate;
 const any = () => true;
 export const registry = {
   topics: { 'korean@1': korean },

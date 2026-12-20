@@ -3,11 +3,17 @@ const localMedia = src => typeof src === 'string' && /^\/(?![/\\])/.test(src);
 const media = ({ src }) => localMedia(src);
 const text = inputs => nonempty(inputs.text);
 
+export const validChoiceOptions = ({ options }) =>
+  Array.isArray(options) && options.length > 0 && options.every(option => typeof option === 'string');
+
 export const modules = Object.freeze({
   'image@1': { fields: ['src', 'alt'], validate: ({ src, alt }) => localMedia(src) && typeof alt === 'string' && !!alt },
   'text@1': { fields: ['text'], validate: text },
-  'choice@1': { fields: ['options'], input: 'select', validate: ({ options }) =>
-    Array.isArray(options) && options.length > 0 && options.every(option => typeof option === 'string') },
+  'choice@1': {
+    fields: ['prompt', 'options'], input: 'select',
+    validate: inputs => validChoiceOptions(inputs) && (inputs.prompt === undefined || nonempty(inputs.prompt)),
+    validKey: (key, inputs) => Number.isInteger(key) && key >= 0 && key < (inputs?.options?.length ?? 0),
+  },
   'reveal@1': { fields: ['text'], validate: text },
   'video@1': { fields: ['src', 'transcript'], validate: media, audio: true, fallbackField: 'transcript' },
   'audio@1': { fields: ['src', 'transcript'], validate: media, audio: true, fallbackField: 'transcript' },

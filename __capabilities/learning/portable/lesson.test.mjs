@@ -26,3 +26,10 @@ it('negotiates display, response inputs, concurrency and audio per beat', () => 
   expect(negotiate(doc, { ...surface, audio: false })[4].status).toBe('blocked');
   expect(negotiate({ ...doc, beats: [{ ...beats[4], with: { src: '/clip', transcript: 'Narration' } }] }, { ...surface, audio: false })[0].status).toBe('fallback');
 });
+it('validates participation flags, prompts and private choice keys', () => {
+  const choice = { ...beats[2], attributed: true, graded: true, answerKey: 1 };
+  const paths = changes => validateLesson({ ...doc, beats: [{ ...choice, ...changes }] }).map(e => e.path);
+  expect(paths({})).toEqual([]);
+  expect(paths({ attributed: 'yes', graded: 1, answerKey: 2 })).toEqual(['beats[0].attributed', 'beats[0].graded', 'beats[0].answerKey']);
+  expect(paths({ with: { options: ['One', 'Two'], prompt: 1 } })).toEqual(['beats[0].with']);
+});
