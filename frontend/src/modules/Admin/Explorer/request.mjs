@@ -118,6 +118,17 @@ function validCredential(value) {
   return typeof value === 'string' && value.length > 0 && !/[\s\x00-\x1f\x7f]/.test(value);
 }
 
+function redactResponse(value, credential) {
+  if (!credential) return value;
+  if (typeof value === 'string') return value.replaceAll(credential, '[redacted]');
+  if (Array.isArray(value)) return value.map(item => redactResponse(item, credential));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+      [redactResponse(key, credential), redactResponse(item, credential)]));
+  }
+  return value;
+}
+
 export async function sendExample({ operation, params, body, token, handle, signal }) {
   const request = prepare(operation, params, body);
   if ((token != null && !validCredential(token)) || (handle != null && !validCredential(handle))
@@ -142,12 +153,11 @@ export async function sendExample({ operation, params, body, token, handle, sign
     let result = null;
     if (response.ok) {
       const text = await response.text();
-      // Keep any echoed transport credential out of the response display.
-      const safe = [token, handle].reduce((value, credential) =>
-        credential ? value.replaceAll(credential, '[redacted]') : value, text);
-      if (safe) {
-        try { result = JSON.parse(safe); }
-        catch { result = safe; }
+      if (text) {
+        // Decode JSON escapes before redacting echoed credentials in values and keys.
+        try { result = JSON.parse(text); }
+        catch { result = text; }
+        result = redactResponse(result, token ?? handle);
       }
     } else result = `HTTP ${response.status}`;
     signal?.throwIfAborted();

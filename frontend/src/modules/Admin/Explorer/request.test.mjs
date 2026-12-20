@@ -96,3 +96,23 @@ it('binds selected variants and snapshots catalog metadata', async () => {
   await sendExample({ operation, params: { id: 'one' }, body: { op: 'read' } });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it.each([{ token: 'CANARY' }, { handle: 'CANARY' }])('redacts decoded credentials in response keys and values', async credentials => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const payload = '{"nested":[{"prefix-\\u0043ANARY":"\\u0043ANARY","number":3,"ok":true,"null":null}],"plain":"CANARY"}';
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(payload, { headers: { 'Content-Type': 'application/json' } })));
+  const operation = selectOperation(document, path, 'post');
+  const result = await sendExample({ operation, params: { id: 'one' }, ...credentials });
+  expect(result.body).toEqual({
+    nested: [{ 'prefix-[redacted]': '[redacted]', number: 3, ok: true, null: null }],
+    plain: '[redacted]',
+  });
+  expect(JSON.stringify(result.body)).not.toContain('CANARY');
+});
+
+it('redacts credentials in non-JSON response text', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('echo CANARY')));
+  const result = await sendExample({ operation: selectOperation(document, path, 'post'), params: { id: 'one' }, token: 'CANARY' });
+  expect(result.body).toBe('echo [redacted]');
+});
