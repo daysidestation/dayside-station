@@ -334,7 +334,7 @@ public final class NativeHomeCapability implements Capability {
         // Leave an existing locked cast or a session in front during a payload swap.
         HomeHost current = host;
         restoring = policy != null && devicePolicy != null && bool(CLAIM) && bool(LOCK)
-                && book.active() == null && hold() == null && isOwner()
+                && hold() == null && isOwner() && !sessionOwnsForeground()
                 && LOCK_FINGERPRINT.equals(confirmState().optString("confirmed"))
                 && (!"enabled".equals(policy.aliasState()) || !devicePolicy.lockTaskActive()
                     || (current != null && !current.lockTaskActive()));
@@ -472,9 +472,14 @@ public final class NativeHomeCapability implements Capability {
         else if (restoring) restoreHome();
     }
 
+    // A persisted video or space alone cannot tell us whether the kiosk is still locked.
+    private boolean sessionOwnsForeground() {
+        return book.active() != null && (gameRunning() || devicePolicy.lockTaskActive());
+    }
+
     private void restoreHome() {
         if (!running) return;
-        if (hold() != null || !isOwner() || !bool(CLAIM) || !bool(LOCK) || book.active() != null) {
+        if (hold() != null || !isOwner() || !bool(CLAIM) || !bool(LOCK) || sessionOwnsForeground()) {
             restoring = false;
             return;
         }
@@ -605,7 +610,7 @@ public final class NativeHomeCapability implements Capability {
         if (broughtAfterStart) return;
         broughtAfterStart = true;
         long age = device.processAgeMs();
-        if (restoring || book.active() != null || age > FRESH_PROCESS_MS) return;
+        if (restoring || age > FRESH_PROCESS_MS || sessionOwnsForeground()) return;
         if (bringForward(h, game, "lock applied " + (age / 1000) + " s after the process started")) {
             telemetry("home.front_after_start", "processAgeMs", age);
         }
@@ -1500,6 +1505,25 @@ public final class NativeHomeCapability implements Capability {
         }
 
         @Override public boolean visit() { return beginAndroidVisit(); }
+
+        // Reserve a shared step before dispatch so neither pad can race the other.
+        // Personal cards are known only to the server, which must authorize every exit.
+        @Override public boolean reserveEscapeCode(String code) {
+            byte[] key = parentKey();
+            synchronized (gateLock) {
+                long step = Totp.match(key, code, device.now(), Long.MIN_VALUE);
+                if (step < 0) return true;
+                if (step <= gate.lastUsedStep) return false;
+                gate.lastUsedStep = step;
+                try {
+                    write(new File(stateDir, "parent-gate.json"), gate.toJson().toString());
+                    return true;
+                } catch (Exception e) {
+                    note("parent gate not saved: " + e.getClass().getSimpleName());
+                    return false;
+                }
+            }
+        }
 
         @Override public String tryCode(String code) {
             byte[] key = parentKey();

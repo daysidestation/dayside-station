@@ -49,6 +49,7 @@ final class ParentMenu {
     interface Actions {
         /** One code: "open", "wrong", "locked" or "not_set_up". */
         String tryCode(String code);
+        boolean reserveEscapeCode(String code);
         EscapeClient escapeClient();
         boolean visit();
         /** Epoch ms the pad refuses codes until, or 0. */
@@ -344,6 +345,13 @@ final class ParentMenu {
                         org.json.JSONObject body = new org.json.JSONObject().put("op", op);
                         if (field != null) body.put(field, value);
                         if (!maySend.getAsBoolean()) return;
+                        if ("code".equals(op)) {
+                            if (!actions.reserveEscapeCode(value)) {
+                                ui.post(() -> done.accept(new org.json.JSONObject()));
+                                return;
+                            }
+                            if (!maySend.getAsBoolean()) return;
+                        }
                         org.json.JSONObject reply = client.post(body);
                         ui.post(() -> done.accept(reply));
                     } catch (Exception unavailable) {

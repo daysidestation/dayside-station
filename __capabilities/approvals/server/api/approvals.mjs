@@ -60,6 +60,10 @@ export function createApprovalsRouter({ raise, get, grants }) {
       || typeof body.type !== 'string' || !ID.test(body.type) || typeof body.subjectId !== 'string' || !ID.test(body.subjectId) || !deviceId) {
       return res.status(400).json({ ok: false, code: 'BAD_REQUEST' });
     }
+    // Only the authenticated tablet flow may supply the device identity and card label.
+    if (body.type === 'tablet.escape') {
+      return res.status(403).json({ ok: false, code: 'REQUESTER_NOT_ALLOWED' });
+    }
     const result = await raise.execute({ type: body.type, subjectId: body.subjectId, deviceId, item: body.item ?? null, note: body.note ?? null });
     if (result.ok) return res.status(201).json({ requestId: result.requestId, status: result.status, expiresAt: new Date(result.expiresAt).toISOString() });
     return res.status(RAISE_STATUS[result.code] ?? 409).json({ ok: false, code: result.code });

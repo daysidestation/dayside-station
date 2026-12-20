@@ -308,12 +308,44 @@ public class NativeHomeCapabilityTest {
         assertRestartRestoresHome();
     }
 
-    @Test public void restartDuringVideoDoesNotStealForeground() throws Exception {
+    @Test public void bothPadsConsumeSharedStepsButPersonalCodesStillGoOnline() throws Exception {
+        locked();
+        core.settings().set(NativeHomeCapability.PARENT_TOTP, TEST_SECRET);
+        String first = Totp.code(TEST_KEY, Totp.step(clock.now));
+        assertEquals("open", cap.parentForTest().tryCode(first));
+        assertFalse(cap.parentForTest().reserveEscapeCode(first));
+        clock.advance(30000);
+        String second = Totp.code(TEST_KEY, Totp.step(clock.now));
+        assertTrue(cap.parentForTest().reserveEscapeCode(second));
+        assertEquals("wrong", cap.parentForTest().tryCode(second));
+        assertTrue(cap.parentForTest().reserveEscapeCode("000000"));
+    }
+
+    @Test public void restartDuringUnlockedSpaceRestoresHome() throws Exception {
+        confirmedLock();
+        household();
+        assertNull(cap.parentForTest().openSpace("kid-a"));
+        clock.processAge = 1000;
+        clock.homeBrought = 0;
+        dpm.lockTask = false;
+        assertRestartRestoresHome();
+    }
+
+    @Test public void restartDuringUnlockedVideoRestoresHome() throws Exception {
         confirmedLock();
         post("/session", "{\"rev\":1,\"for\":\"kid\",\"experience\":{\"kind\":\"video\",\"ref\":\"plex:12345\"},\"durationMs\":60000}");
         clock.processAge = 1000;
         clock.homeBrought = 0;
         dpm.lockTask = false;
+        assertRestartRestoresHome();
+    }
+
+    @Test public void restartDuringLockedVideoDoesNotStealForeground() throws Exception {
+        confirmedLock();
+        post("/session", "{\"rev\":1,\"for\":\"kid\",\"experience\":{\"kind\":\"video\",\"ref\":\"plex:12345\"},\"durationMs\":60000}");
+        clock.processAge = 1000;
+        clock.homeBrought = 0;
+        dpm.lockTask = true;
         NativeHomeCapability next = restartBackgrounded();
         next.tick();
         assertEquals(0, clock.homeBrought);

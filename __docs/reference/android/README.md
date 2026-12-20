@@ -883,8 +883,9 @@ and **Return to Dayside** to end early. The device keeps its owner and restores
 the kiosk locally on expiry or restart. Administrative holds still take priority.
 
 **Provisioning.** Deploy the [tablet workload and server grants](../iam/devices.md#tablet-escape)
-first. Install a matching native-home kiosk shell and payload with the HTTPS
-origin in the build defaults for `backend.baseUrl` (fallback `webview.startUrl`).
+first. Install a matching native-home kiosk shell and payload with a literal HTTPS
+URL in the build defaults for `backend.baseUrl` (fallback `webview.startUrl`).
+Unresolved placeholders leave `TABLET_ORIGIN` empty and disable exit.
 The device header must match the build's fleet ID. An emulator needs its own
 `-emulator` fleet entry and credential. From an authorized ADB host, run
 

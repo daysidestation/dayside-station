@@ -155,6 +155,13 @@ const ask = () => request(http).post('/approvals/requests').set('X-Dayside-Devic
 const APPROVE_15 = { decision: 'approve', terms: { minutes: 15 }, message: null };
 
 describe('approvals end to end', () => {
+  it('reserves tablet.escape for authenticated internal requests', async () => {
+    const forged = await request(http).post('/approvals/requests').set('X-Dayside-Device', 'fleet:piano')
+      .send({ type: 'tablet.escape', subjectId: 'user_3', item: { label: 'Forged tablet' } });
+    expect(forged.status).toBe(403);
+    expect(cards).toHaveLength(0);
+  });
+
   it('a signed approval turns piano.games on for 15 minutes and off after', async () => {
     expect(await piano()).toMatchObject({ decision: 'denied', degraded: false });
     const raised = await ask();
