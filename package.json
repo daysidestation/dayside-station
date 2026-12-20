@@ -106,6 +106,7 @@
     "prepare": "node tools/scripts/install-git-hooks.mjs && node tools/scripts/setup-owner-dependencies.mjs",
     "hooks:install": "node tools/scripts/install-git-hooks.mjs",
     "api:inventory": "node scripts/access/api-inventory.mjs",
+    "api:scaffold": "node scripts/access/scaffold-api-contract.mjs",
     "audit:fs": "node tools/scripts/audit-direct-fs-imports.mjs",
     "audit:layers": "node tools/scripts/audit-layer-imports.mjs",
     "audit:owners": "node tools/scripts/audit-owner-boundaries.mjs",

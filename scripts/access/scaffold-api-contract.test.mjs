@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { inventory, inventoryOwnerIndex } from './api-inventory.mjs';
+import { compileContracts } from '../../__backend/src/5_composition/access/contractCatalog.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { scaffoldApiContract } from './scaffold-api-contract.mjs';
+
+const owner = '__capabilities/probe';
+const source = `${owner}/router.mjs`;
+const parent = { owner, source, surfaceId: 'probe', channel: 'http', operation: 'POST /items' };
+const capture = { mounted: [
+  { ...parent, variants: ['map', 'remove'] },
+  { ...parent, operation: 'POST /alias' },
+  { ...parent, operation: 'GET /ambiguous' },
+  { ...parent, operation: 'GET /ambiguous' },
+], registrations: { surfaces: [
+  { ...parent, variant: 'map', action: 'probe.map' },
+  { ...parent, operation: 'GET /retired', action: 'probe.retired' },
+] } };
+let root;
+let manifest;
+let stub;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'scaffold-contract-'));
+  mkdirSync(join(root, owner), { recursive: true });
+  writeFileSync(join(root, source), '');
+  manifest = join(root, owner, 'api.contract.yml');
+  stub = join(root, owner, 'api.contract.test.mjs');
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+const generate = (root, mode) => scaffoldApiContract({ owner, mode, inventory: inventory(capture), root });
+
+it('defaults to a dry run and creates neither proposal file', () => {
+  const dry = generate(root);
+  expect(dry.writes).toEqual([]);
+  expect(dry.proposals).toHaveLength(2);
+  expect(existsSync(manifest)).toBe(false);
+  expect(existsSync(stub)).toBe(false);
+});
+
+it('writes unresolved operation variants with stable parent and alias IDs and test TODOs', () => {
+  const written = generate(root, 'write');
+  expect(written.writes).toHaveLength(2);
+  const contract = parse(readFileSync(manifest, 'utf8'));
+  expect(contract).toMatchObject({ owner, version: 1, permissions: [] });
+  expect(contract.operations).toHaveLength(3);
+  const [alias, map, remove] = contract.operations;
+  expect(map.operationId).toBe(remove.operationId);
+  expect(map.operationId).not.toBe(alias.operationId);
+  expect(contract.operations.every(row => row.access === 'unresolved' && row.action === null)).toBe(true);
+  expect(map.reason).toContain('probe.map');
+  const compiled = compileContracts({ catalog: new ActionCatalog(), manifests: [contract], rows: inventory(capture).rows });
+  expect(compiled.permissions).toEqual([]);
+  expect(compiled.issues.filter(issue => issue.code === 'unresolved')).toHaveLength(3);
+  expect(compiled.issues).not.toContainEqual(expect.objectContaining({ code: 'invalid_manifest' }));
+  expect(map.reason).toMatch(/permission.*resolver.*scope.*defaultRoles.*effects/i);
+  const skeleton = readFileSync(stub, 'utf8');
+  expect(skeleton.match(/it\.todo\(/g)).toHaveLength(6);
+  expect(skeleton).toContain('allow');
+  expect(skeleton).toContain('deny');
+  const second = generate(root);
+  expect(second.proposals).toEqual(written.proposals);
+});
+
+it('reports source and preserves both edited files byte for byte on repeat', () => {
+  generate(root, 'write');
+  writeFileSync(manifest, '# contributor edit\n');
+  writeFileSync(stub, '// contributor edit\n');
+  const repeated = generate(root, 'write');
+  expect(repeated.writes).toEqual([]);
+  expect(repeated.collisions).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path: `${owner}/api.contract.yml`, sources: [source] }),
+    expect.objectContaining({ path: `${owner}/api.contract.test.mjs`, sources: [source] }),
+  ]));
+  expect(readFileSync(manifest, 'utf8')).toBe('# contributor edit\n');
+  expect(readFileSync(stub, 'utf8')).toBe('// contributor edit\n');
+});
+
+it('refuses empty inventory and owner paths escaping checkout via symlink', () => {
+  expect(() => scaffoldApiContract({ owner, inventory: { rows: [] }, root })).toThrow(/empty/i);
+  const outsider = mkdtempSync(join(tmpdir(), 'scaffold-outside-'));
+  try {
+    rmSync(join(root, owner), { recursive: true });
+    symlinkSync(outsider, join(root, owner));
+    expect(() => generate(root, 'write')).toThrow(/checkout|contain/i);
+    expect(existsSync(join(outsider, 'api.contract.yml'))).toBe(false);
+  } finally { rmSync(outsider, { recursive: true, force: true }); }
+});
+
+
+it('batches a legacy owner from recorded sources in ascending root order and skips unknown sources', () => {
+  const other = '__app_modules/media/probe';
+  const otherSource = `${other}/server/routes.mjs`;
+  mkdirSync(join(root, other, 'server'), { recursive: true });
+  writeFileSync(join(root, otherSource), '');
+  const rows = [
+    { ...parent, owner: 'legacy', source, observed: true },
+    { ...parent, owner: 'legacy', source: null, observed: true, operation: 'GET /unknown' },
+    { ...parent, owner: 'legacy', source: otherSource, observed: true, operation: 'GET /other' },
+  ];
+  expect(inventoryOwnerIndex(rows)).toEqual(expect.arrayContaining([
+    { owner: 'legacy', source, root: owner },
+    { owner: 'legacy', source: otherSource, root: other },
+    { owner: 'legacy', source: null, root: null },
+  ]));
+  const result = scaffoldApiContract({ owner: 'legacy', inventory: { rows }, root, mode: 'write' });
+  expect(result.writes).toEqual([
+    `${other}/api.contract.yml`, `${other}/api.contract.test.mjs`, `${owner}/api.contract.yml`, `${owner}/api.contract.test.mjs`,
+  ]);
+  expect(result.skipped).toEqual([expect.objectContaining({ operation: 'GET /unknown', reason: 'unknown owner root' })]);
+  expect(parse(readFileSync(join(root, other, 'api.contract.yml'), 'utf8')).owner).toBe(other);
+});
