@@ -210,3 +210,52 @@ it('does not delegate past the administrator’s exact resource ceiling', async 
   expect(lens.targets.flatMap(row => row.actions)).not.toContain(read);
   await preview(assign).expect(403);
 });
+
+it('keeps disjoint credential scopes separate and refuses an action absent from the credential', async () => {
+  const absent = 'lens.rename';
+  actions.push({ ...actions[1], id: absent, operations: [{ action: absent, resolver: 'target' }] });
+  try {
+    const targetB = { ...resource, id: 'B' };
+    const disjoint = { ...enrollment, credentialId: 'lens-disjoint',
+      grants: enrollment.grants.map(grant => grant.action === remove ? { ...grant, resource: targetB } : grant) };
+    enroll(disjoint);
+    const identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
+      session: runtime.sessionStore.resolve(), evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+    credential = (await registry.issue({ ctx: identity, householdId, credentialId: disjoint.credentialId })).credential;
+    const combined = { id: 'combined', name: 'Combined', direct: [read, remove], parents: [] };
+    const remover = { id: 'remover', name: 'Remover', direct: [remove], parents: [] };
+    const missing = { id: 'missing', name: 'Missing', direct: [absent], parents: [] };
+    for (const definition of [combined, remover, missing]) {
+      await publish(await preview({ kind: 'saveRole', role: definition }).expect(200)).expect(200);
+    }
+    const inspected = (await request(app).get(path).expect(200)).body;
+    const lens = inspected.assignmentSubjects.find(row => row.kind === subject.kind && row.id === subject.id);
+    expect(lens.limits).toEqual([read, remove]);
+    expect(lens.targets).toEqual([
+      { ...resource, label: 'A', actions: [read] },
+      { ...targetB, label: 'B', actions: [remove] },
+    ]);
+    const assignment = (definition, target) => ({ kind: 'assign', assignment: {
+      id: 'lens.' + definition.id, roleId: definition.id, subject, resource: target,
+    } });
+    const revision = current().revision;
+    for (const target of [resource, targetB]) {
+      await preview(assignment(combined, target)).expect(403);
+      await preview(assignment(missing, target)).expect(403);
+    }
+    expect(current().revision).toBe(revision);
+    expect(current().assignments ?? []).toEqual([]);
+    expect(effects).toEqual([]);
+
+    // Each valid half remains independently delegable, with no cross-product.
+    await publish(await preview(assignment(role, resource)).expect(200)).expect(200);
+    await publish(await preview(assignment(remover, targetB)).expect(200)).expect(200);
+    await invoke(read, 'A').expect(200);
+    await invoke(remove, 'B').expect(200);
+    await invoke(read, 'B').expect(403);
+    await invoke(remove, 'A').expect(403);
+    await invoke(absent, 'A').expect(403);
+    await invoke(absent, 'B').expect(403);
+    expect(effects).toEqual([read, remove]);
+  } finally { actions.pop(); }
+});
