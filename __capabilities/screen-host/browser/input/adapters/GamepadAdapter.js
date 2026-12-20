@@ -11,6 +11,27 @@ const SEMANTIC_BUTTON_ACTIONS = Object.freeze({
 });
 const roleBindings = new Map();
 let pendingRole = null;
+// A foreground owner gets exclusive semantic input without changing team
+// bindings. The shared poller keeps observing independent pads between views.
+const captures = [];
+export function acquireGamepadCapture(onInput) {
+  const entry = { onInput };
+  captures.push(entry);
+  sharedHost?._clearAllRepeats();
+  return () => {
+    const i = captures.indexOf(entry);
+    if (i >= 0) captures.splice(i, 1);
+  };
+}
+
+export function subscribeGamepadInput(onInput) {
+  const receive = ({ detail }) => {
+    if (detail?.source === 'gamepad' && detail.controller_id) onInput(detail, 'gamepad:' + detail.controller_id);
+  };
+  window.addEventListener('gaming:interaction', receive);
+  return () => window.removeEventListener('gaming:interaction', receive);
+}
+
 let buzzerCaptures = 0;
 export function acquireGamepadBuzzerCapture() {
   buzzerCaptures += 1;
@@ -137,6 +158,9 @@ export class GamepadAdapter {
     // within the dedupe window is dropped. Keyed by `${gpId}__${key}`.
     this._lastFireById = {};
     this._lastFireByController = {};
+    this._modelPeers = new Map();
+    this._captureEdges = new Map();
+    this._distinctPairs = new Set();
     this._onConnected = null;
     this._onDisconnected = null;
     this._onVisibility = null;
@@ -214,6 +238,8 @@ export class GamepadAdapter {
     }
     this._stopPolling();
     this._clearAllRepeats();
+    this._captureEdges.clear();
+    this._distinctPairs.clear();
     this._prevButtons = {};
     this._prevStick = {};
     this._seeded = {};
@@ -266,7 +292,13 @@ export class GamepadAdapter {
     // Drop state for the disconnected gamepad only — leave others' state intact.
     const idx = e?.gamepad?.index;
     const slot = `gamepad:${idx}:${e?.gamepad?.id}`;
+    this._captureEdges.clear();
+    for (const pair of this._distinctPairs) {
+      if (pair.split(':').includes(String(idx))) this._distinctPairs.delete(pair);
+    }
     this._observedSlots = this._observedSlots.filter(value => value !== slot);
+    const peers = this._modelPeers.get(e?.gamepad?.id);
+    if (peers) this._modelPeers.set(e.gamepad.id, peers.filter(index => index !== idx));
     if (e?.gamepad) roleBindings.delete(`${e.gamepad.index}:${e.gamepad.id}`);
     if (idx != null) {
       delete this._prevButtons[idx];
@@ -303,7 +335,14 @@ export class GamepadAdapter {
     // two indices) then loses the same-id dedupe and cannot navigate.
     const gamepads = getActiveGamepads().filter(gp => gp.connected !== false).sort((a, b) => Number(roleBindings.has(`${b.index}:${b.id}`)) - Number(roleBindings.has(`${a.index}:${a.id}`)));
     const slots = gamepads.map(gp => `gamepad:${gp.index}:${gp.id}`);
-    if (JSON.stringify(slots) !== JSON.stringify(this._observedSlots)) logger().info('gamepad.presence-changed', { slots });
+    if (JSON.stringify(slots) !== JSON.stringify(this._observedSlots)) {
+      logger().info('gamepad.presence-changed', { slots });
+      this._modelPeers.clear();
+      for (const gp of gamepads) {
+        if (!this._modelPeers.has(gp.id)) this._modelPeers.set(gp.id, []);
+        this._modelPeers.get(gp.id).push(gp.index);
+      }
+    }
     this._observedSlots = slots; this._observedAt = now;
     for (const gp of gamepads) {
       this._pollOne(gp);
@@ -338,7 +377,7 @@ export class GamepadAdapter {
 
     // A controller bound to a team (or the next press while a bind is pending)
     // is a buzzer: every input is a semantic press, nothing navigates the UI.
-    if (buzzerCaptures > 0 || pendingRole !== null || roleBindings.has(`${gpIdx}:${gp.id}`)) {
+    if (captures.length || buzzerCaptures > 0 || pendingRole !== null || roleBindings.has(`${gpIdx}:${gp.id}`)) {
       this._pollBuzzer(gp, prev, prevStick);
       return;
     }
@@ -424,6 +463,32 @@ export class GamepadAdapter {
     }
   }
 
+  // Compare edges pairwise, not just by model. After the mirror window
+  // closes, any two slots that disagreed are independent until disconnect.
+  // A third slot mirroring one of them must still be suppressed.
+  _claimCapturedEdge(gp, key, now, bound) {
+    const pair = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+    for (const [name, edge] of this._captureEdges) {
+      if (now - edge.time < SAME_ID_DUPLICATE_WINDOW_MS) continue;
+      for (const index of edge.peers) {
+        if (edge.seen.has(index)) continue;
+        for (const seen of edge.seen) this._distinctPairs.add(pair(index, seen));
+      }
+      this._captureEdges.delete(name);
+    }
+    const name = gp.id + '__' + key;
+    let edge = this._captureEdges.get(name);
+    if (!edge) {
+      const peers = this._modelPeers.get(gp.id) ?? [];
+      edge = { time: now, peers, seen: new Set(), accepted: [] };
+      this._captureEdges.set(name, edge);
+    }
+    edge.seen.add(gp.index);
+    if (!bound && edge.accepted.some(index => index !== gp.index && !this._distinctPairs.has(pair(index, gp.index)))) return false;
+    edge.accepted.push(gp.index);
+    return true;
+  }
+
   /**
    * Phantom-enumeration suppression: returns true if this (id, key) hasn't
    * fired within the dedupe window. The same physical 8Bitdo enumerated at
@@ -434,6 +499,7 @@ export class GamepadAdapter {
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     const controllerId = `${gamepad.index}:${gamepad.id}`;
     const bound = roleBindings.has(controllerId);
+    if (captures.length) return this._claimCapturedEdge(gamepad, key, now, bound);
     const modelKey = `${gamepad.id}__${key}`;
     // Independently bound pads are distinct devices even with identical models.
     // Still stamp the model guard so an unbound mirrored slot cannot navigate.
@@ -469,7 +535,7 @@ export class GamepadAdapter {
 
   _emitSemantic(gamepad, buttonIndex, phase, action = SEMANTIC_BUTTON_ACTIONS[buttonIndex] || `button.${buttonIndex}`) {
     const controllerId = `${gamepad.index}:${gamepad.id}`;
-    if (phase === 'press' && pendingRole && (!roleBindings.has(controllerId) || roleBindings.get(controllerId) === pendingRole)) { roleBindings.set(controllerId, pendingRole); logger().info('gamepad.role-bound', { controllerId, role: pendingRole }); pendingRole = null; }
+    if (!captures.length && phase === 'press' && pendingRole && (!roleBindings.has(controllerId) || roleBindings.get(controllerId) === pendingRole)) { roleBindings.set(controllerId, pendingRole); logger().info('gamepad.role-bound', { controllerId, role: pendingRole }); pendingRole = null; }
     const button = buttonIndex == null ? null : gamepad.buttons[buttonIndex];
     const intent = interactionIntent({
       action,
@@ -481,7 +547,8 @@ export class GamepadAdapter {
       role: roleBindings.get(controllerId) || null,
       timestamp: (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(),
     });
-    window.dispatchEvent(new CustomEvent('gaming:interaction', { detail: intent }));
+    if (captures.length) captures.at(-1).onInput(intent, 'gamepad:' + controllerId);
+    else window.dispatchEvent(new CustomEvent('gaming:interaction', { detail: intent }));
     logger().sampled?.('gaming.input.intent', { action: intent.action, phase: intent.phase, controller_id: controllerId, role_binding: intent.role_binding }, { maxPerMinute: 30, aggregate: true });
   }
 

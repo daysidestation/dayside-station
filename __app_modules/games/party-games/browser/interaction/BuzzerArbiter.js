@@ -1,3 +1,5 @@
+import { bindDevice } from '../../../../../__capabilities/household-identity/portable/sessionRoster.mjs';
+
 // Pure first-buzz-wins arbitration + press-to-bind. No React, no I/O —
 // fed by useBuzzers (WS events / fallback keys) and unit-tested directly.
 
@@ -48,12 +50,9 @@ export class BuzzerArbiter {
 
   handleBindPress(slot) {
     if (!this._bindingTeamId) return false;
-    if (this._slotToTeam[slot] && this._slotToTeam[slot] !== this._bindingTeamId) return false;
-    // one slot per team: drop the team's previous binding
-    for (const [s, t] of Object.entries(this._slotToTeam)) {
-      if (t === this._bindingTeamId) delete this._slotToTeam[s];
-    }
-    this._slotToTeam[slot] = this._bindingTeamId;
+    const next = bindDevice(this._slotToTeam, slot, this._bindingTeamId, 'transfer');
+    if (next === this._slotToTeam) return false;
+    this._slotToTeam = next;
     this._bindingTeamId = null;
     return true;
   }
