@@ -83,6 +83,10 @@ function locate(bitmap, sheets) {
     search: for (const b of points) {
       const w = dist(a, b);
       if (w < 19 * a.size || w > 57 * a.size || used.has(b)) continue;
+      // The checksum identifies the top edge. An adjacent card's barcode can
+      // also supply plausible bottom corners. Fit both sides to the decoded
+      // aspect ratio before consuming any marks for this card.
+      let best;
       for (const d of points) {
         const h = dist(a, d);
         if (
@@ -104,11 +108,19 @@ function locate(bitmap, sheets) {
               return bitmap.data[p] + bitmap.data[p + 1] + bitmap.data[p + 2] < 390;
             });
             if (!card || card.frame !== frame) continue;
-            found.push({ ...card, project });
-            for (const p of [a, b, c, d]) used.add(p);
-            break search;
+            const expectedHeight = (w * frame.height) / frame.width;
+            const error =
+              Math.abs(h - expectedHeight) +
+              Math.abs(dist(b, c) - expectedHeight) +
+              Math.abs(dist(c, d) - w);
+            if (!best || error < best.error) best = { error, card, project, c, d };
           }
         }
+      }
+      if (best) {
+        found.push({ ...best.card, project: best.project });
+        for (const p of [a, b, best.c, best.d]) used.add(p);
+        break search;
       }
     }
   }

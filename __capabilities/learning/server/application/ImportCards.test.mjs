@@ -1,4 +1,5 @@
-import { it, expect, onTestFinished } from 'vitest';
+import { randomBytes } from 'node:crypto';
+import { it, expect, onTestFinished, vi } from 'vitest';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { lessonSheets } from '../../../printable-sheets/server/composition.mjs';
@@ -8,6 +9,11 @@ import { audienceBeat } from '../../portable/lesson.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+vi.mock('node:crypto', async (original) => {
+  const crypto = await original();
+  return { ...crypto, randomBytes: vi.fn(crypto.randomBytes) };
+});
 
 function app() {
   const rootDir = mkdtempSync(join(tmpdir(), 'cards-'));
@@ -37,10 +43,18 @@ async function photo(cards, options, change = () => {}) {
     await task.destroy();
   }
 }
-it.each(['3x5', '4x6', 'two-up'])(
-  'reads skewed %s in printed order and isolates missed key pixels',
-  async (testSize) => {
+it.each([
+  ['3x5'],
+  ['4x6'],
+  ['two-up'],
+  // Both second-row barcodes contain square clusters resembling lower corners.
+  ['4x6', '7073bd6bb691'],
+  ['4x6', 'de73186cd3e1'],
+])(
+  'reads skewed %s in printed order and isolates missed key pixels (case %#)',
+  async (testSize, batch) => {
     const { cards, artwork } = app();
+    if (batch) randomBytes.mockReturnValueOnce(Buffer.from(batch, 'hex'));
     const data = await photo(cards, { size: testSize, style: 'blank', count: 2 }, (ctx) => {
       ctx.fillStyle = 'blue';
       ctx.fillRect(552, 170, 80, 30);
