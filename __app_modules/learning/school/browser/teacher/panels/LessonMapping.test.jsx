@@ -9,6 +9,7 @@ vi.mock('../../../../../../__capabilities/screen-host/browser/input.mjs', () => 
     return () => {};
   },
   acquireGamepadInputHost: () => ({ release() {} }),
+  gamepadPresence: () => ({ fresh: true, slots: ['gamepad:0:Twin','gamepad:1:Twin'] }),
   getActionBus: () => ({}),
 }));
 
@@ -25,6 +26,7 @@ it('reviews removed and changed questions before explicit adoption', async () =>
     id: 'attempt',
     index: 0,
     total: 1,
+    requirements: [{id:'q', use:'choice@1', response:'each'}],
     roles: {},
     fixedRoster: true,
     references: [],

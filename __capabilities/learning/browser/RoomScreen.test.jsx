@@ -4,7 +4,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRoom, decide, project } from '../server/domain/Room.mjs';
 import { SessionPicker } from '../../household-identity/browser/public.mjs';
-import { createSessionRoster, applyRosterCommand } from '../../household-identity/portable/sessionRoster.mjs';
+import {
+  createSessionRoster,
+  applyRosterCommand,
+} from '../../household-identity/portable/sessionRoster.mjs';
 import { RoomScreen, PhoneHost, BeatView, beatRegistry } from './public.mjs';
 
 afterEach(cleanup);
@@ -60,6 +63,14 @@ function setup(options = ['Red', 'Green']) {
     pad,
     stack,
     props: {
+      surface: {
+        inputs: ['select'],
+        audio: true,
+        gamepadPresence: () => ({
+          fresh: true,
+          slots: ['gamepad:0:Twin', 'gamepad:1:Twin', 'gamepad:2:Twin'],
+        }),
+      },
       client,
       roomId: 'abc',
       SessionPicker,
@@ -138,7 +149,11 @@ it('pairs into an open poll without host privileges and refreshes after a stale 
 });
 it('rejects expired codes', async () => {
   render(
-    <PhoneHost client={{ pair: vi.fn().mockRejectedValue({ status: 403 }) }} roomId="old" invite="expired" />,
+    <PhoneHost
+      client={{ pair: vi.fn().mockRejectedValue({ status: 403 }) }}
+      roomId="old"
+      invite="expired"
+    />,
   );
   fireEvent.click(screen.getByText('Request controls'));
   await screen.findByText(/scan again/i);
@@ -254,7 +269,11 @@ it('waits for approval, votes by name and revokes the bearer when disconnecting'
   client.read = vi
     .fn(async () => {
       const view = await read();
-      return { ...view, deviceId: 'phone:456', roster: { ...view.roster, bindings: { 'phone:456': 'Ari' } } };
+      return {
+        ...view,
+        deviceId: 'phone:456',
+        roster: { ...view.roster, bindings: { 'phone:456': 'Ari' } },
+      };
     })
     .mockRejectedValueOnce({ status: 403 });
   render(<PhoneHost client={client} roomId="newroom" invite="fresh" />);
@@ -288,11 +307,80 @@ it('RT resumes the manually selected video on a narrated slide', async () => {
   video.play = vi.fn(async () => {});
   let paused = false;
   Object.defineProperty(video, 'paused', { get: () => paused });
-  video.pause = () => { paused = true; };
+  video.pause = () => {
+    paused = true;
+  };
   fireEvent.play(video);
   await pad('rt');
   expect(paused).toBe(true);
   await pad('rt');
   expect(video.play).toHaveBeenCalledOnce();
   expect(audio.play).not.toHaveBeenCalled();
+});
+
+it('removes the previous narrated slide on advance', () => {
+  const beat = { id: 'a', use: 'text@1', with: { text: 'Old' }, narration: '/voice' };
+  const { rerender, container } = render(<BeatView beat={beat} />);
+  rerender(<BeatView beat={{ id: 'b', use: 'text@1', with: { text: 'New' } }} />);
+  expect(container.textContent).toBe('New');
+  expect(container.querySelector('audio')).toBeNull();
+});
+
+it('checks future polls before presentation and recovers when a pad joins', async () => {
+  const { props, client, pad } = setup();
+  let slots = [];
+  const surface = { gamepadPresence: () => ({ fresh: true, slots }), inputs: ['select'], audio: true };
+  render(<RoomScreen {...props} surface={surface} />);
+  await screen.findByText(/Slide 2 .*Connect a controller/);
+  expect(screen.queryByText('First')).toBeNull();
+  await pad('rb');
+  expect(client.command).not.toHaveBeenCalled();
+  slots = ['gamepad:0:Twin'];
+  fireEvent.focus(window);
+  await screen.findByText('First');
+});
+
+it('checks the full assignment against bound connected learners only', async () => {
+  const { props, client } = setup();
+  const view = await client.read();
+  view.fixedRoster = true;
+  view.roster.bindings = { 'gamepad:0:Twin': 'Ari', 'gamepad:1:Twin': 'Kim', 'gamepad:2:Twin': 'Sam' };
+  client.read = async () => view;
+  const surface = {
+    inputs: ['select'],
+    gamepadPresence: () => ({ fresh: true, slots: ['gamepad:0:Twin', 'gamepad:1:Twin', 'gamepad:3:Twin'] }),
+  };
+  render(<RoomScreen {...props} surface={surface} />);
+  await screen.findByText(/Slide 2 .*2 of 3/);
+  expect(screen.queryByText('First')).toBeNull();
+});
+
+it('uses transcript alone when audio is unavailable and blocks missing fallback', async () => {
+  const { props, client } = setup();
+  const beats = [{ id: 'clip', use: 'audio@1', with: { src: '/story', transcript: 'Story' } }];
+  const view = await client.read();
+  client.read = async () => ({
+    ...view,
+    ...project(createRoom({ id: 'abc', lesson: { beats }, roster: view.roster }), 'presenter'),
+  });
+  const { container } = render(<RoomScreen {...props} surface={{ audio: false }} />);
+  await screen.findByText('Story');
+  expect(container.querySelector('audio')).toBeNull();
+  beats.push({ id: 'clip2', use: 'video@1', with: { src: '/movie' } });
+  fireEvent.focus(window);
+  await screen.findByText(/Slide 2 .*Audio unavailable/);
+});
+
+it('blocks a future slide that lacks a renderer or needs more width', async () => {
+  const { props } = setup();
+  const registry = { ...beatRegistry, 'choice@1': { ...beatRegistry['choice@1'], minWidth: 4000 } };
+  const { rerender } = render(<RoomScreen {...props} registry={registry} />);
+  await screen.findByText(/Slide 2 .*Screen too narrow/, {}, { timeout: 1000 });
+  rerender(
+    <RoomScreen
+      {...props}
+      registry={{ ...beatRegistry, 'choice@1': { ...beatRegistry['choice@1'], Component: undefined } }}
+    />,
+  );
+  screen.getByText(/Slide 2 .*Unsupported slide/);
 });

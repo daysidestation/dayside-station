@@ -1,3 +1,4 @@
+import { presentationRequirements } from '../../portable/surfaces.mjs';
 import { audienceBeat } from '../../portable/lesson.mjs';
 import { modules } from '../../portable/registry.mjs';
 import { openPoll, updateSlots, vote, handoff, closePoll, revealPoll, projectPoll } from './Poll.mjs';
@@ -67,6 +68,7 @@ export function project(room, viewer = 'audience', registry = modules) {
       attributed: beat.attributed ?? (mode !== 'anonymous') },
     referenceId: references.at(-1) ?? null, poll: projectPoll(poll) };
   if (viewer === 'presenter') {
+    view.requirements = presentationRequirements(lesson, registry);
     view.roles = room.roster.roles ?? {};
     view.canReveal = poll?.status === 'closed' && beat.answerKey != null;
   }

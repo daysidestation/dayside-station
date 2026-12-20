@@ -177,3 +177,12 @@ it('retries a persisted outcome after acknowledgement loss without scoring twice
   expect(view.scores).toEqual({ a: 1 });
   expect(events).toEqual([events[0], events[0]]);
 });
+
+it('projects only requirement metadata for every pinned slide to presenters', () => {
+  const room = seed();
+  expect(project(room).requirements).toBeUndefined();
+  expect(project(room, 'presenter').requirements).toEqual([
+    {id:'q', use:'choice@1', response:'each'},
+    {id:'end', use:'text@1', response:'none'},
+  ]);
+});

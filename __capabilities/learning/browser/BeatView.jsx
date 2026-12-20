@@ -73,6 +73,7 @@ export function BeatView({
   const Component = resolveModule(beat?.use, beat?.with, registry)?.Component;
   return (
     <article
+      key={beat?.id}
       className="lr-beat"
       onPlayCapture={(event) => {
         for (const media of event.currentTarget.querySelectorAll('video,audio')) {
@@ -83,7 +84,6 @@ export function BeatView({
       {Component ? (
         <Component
           autoPlay={autoPlay && !beat.narration}
-          key={beat.id}
           inputs={beat.with ?? {}}
           poll={poll}
           onVote={onVote}
@@ -93,7 +93,7 @@ export function BeatView({
         <p>Check the slide content</p>
       )}
       {beat?.narration && (
-        <audio data-narration controls key={beat.id} src={beat.narration} autoPlay={autoPlay} />
+        <audio data-narration controls src={beat.narration} autoPlay={autoPlay} />
       )}
     </article>
   );

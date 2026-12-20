@@ -6,6 +6,7 @@ import {
   acquireGamepadCapture,
   acquireGamepadInputHost,
   getActionBus,
+  gamepadPresence,
 } from '../../../../__capabilities/screen-host/browser/input.mjs';
 import { CompanionPanel } from '../../../../__capabilities/gaming/browser/platform/ui/CompanionPanel.jsx';
 import { PARTICIPANT_LAUNCH_API } from '../../../../__capabilities/content-catalog/portable/participant-launch.mjs';
@@ -33,6 +34,7 @@ const client = {
 };
 const mediaUrl = (id) => id && DaysideMediaPath('/api/v1/stream/' + id);
 const input = {
+  surface: { gamepadPresence, inputs: ['select'], audio: typeof Audio !== 'undefined' },
   client,
   mediaUrl,
   SessionPicker,

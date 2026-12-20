@@ -4,6 +4,7 @@ import {
   acquireGamepadCapture,
   acquireGamepadInputHost,
   getActionBus,
+  gamepadPresence,
 } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { RoomScreen } from '../../../../../../__capabilities/learning/browser/public.mjs';
@@ -25,6 +26,7 @@ function AssignedRoom({ api, path, id, onExit }) {
   return createPortal(
     <RoomScreen
       roomId={id}
+      surface={{ gamepadPresence, inputs: ['select'], audio: typeof Audio !== 'undefined' }}
       mediaUrl={(id) => id && '/api/v1/stream/' + id}
       client={client}
       onExit={onExit}

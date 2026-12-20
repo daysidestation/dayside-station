@@ -50,3 +50,8 @@ it('rejects blank choices for Learning while preserving the School option predic
     expect(resolveModule('choice@1',inputs)).toBeNull();
   }
 });
+
+it('requires capacity even for one respondent', () => {
+  const one = { beats: [{ ...beats[2], response: 'one' }] };
+  expect(negotiate(one, {width:800, inputs:['select'], simultaneous:0})[0].status).toBe('blocked');
+});

@@ -19,6 +19,7 @@ const view = {
   references: [],
   index: 0,
   total: 2,
+  requirements: [{id:'first', use:'text@1'}, {id:'second', use:'text@1'}],
   mode: 'anonymous',
 };
 function responses(...results) {

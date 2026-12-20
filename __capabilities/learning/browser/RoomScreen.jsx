@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { BeatView, buttons } from './BeatView.jsx';
+import { usePresentation } from './usePresentation.js';
+import { BeatView, buttons, beatRegistry } from './BeatView.jsx';
 import { useRoom } from './useRoom.js';
 
 function primaryAction({ referenceId, beat, poll, canReveal, index, total }) {
@@ -63,7 +64,8 @@ export function RoomScreen({ roomId, ...props }) {
 
 function Room({
   roomId,
-  registry,
+  registry = beatRegistry,
+  surface = {},
   client,
   token,
   phone = false,
@@ -79,6 +81,7 @@ function Room({
   mediaUrl,
 }) {
   const { view, notice, send, blocked } = useRoom(client, roomId, token);
+  const { warning, transcript } = usePresentation(view, phone ? null : surface, registry);
   const [picking, pick] = useState(false);
   const [cursor, move] = useState(0);
   const listener = useRef();
@@ -158,7 +161,7 @@ function Room({
   const { beat, poll, roster, roles, referenceId, requests = [], deviceId } = view;
   const name = (id) => roster.participants.find((p) => p.participant_id === id)?.display.name ?? id;
   const [label, primary] = primaryAction(view);
-  const open = poll?.status === 'open' && !referenceId;
+  const open = !warning && poll?.status === 'open' && !referenceId;
   const vote = (choice, deviceId) => {
     if (!deviceId) return;
     if ((poll.attributed || view.fixedRoster) && !roster.bindings[deviceId])
@@ -176,7 +179,7 @@ function Room({
           () => approve(p.participant_id),
         ]);
     }
-    for (const ref of view.references)
+    for (const ref of warning ? [] : view.references)
       secondary.push([
         'Read ' + (ref.title || ref.code),
         (deviceId) => send({ type: 'reference', referenceId: ref.id, deviceId }),
@@ -218,7 +221,7 @@ function Room({
       else media?.pause();
       return;
     }
-    if (action === 'button.rb') return send({ ...primary, deviceId: id });
+    if (action === 'button.rb') return !warning && send({ ...primary, deviceId: id });
     if (action === 'button.select') return selected?.[1](id);
     if (action === 'dpad.left' || action === 'dpad.right') {
       if (secondary.length)
@@ -285,8 +288,12 @@ function Room({
       ) : (
         <>
           <section className="lr-stage" onPlayCapture={(event) => { lastTrack.current = event.target; }}>
-            {referenceId ? (
+            {warning ? (
+              <p role="alert">{warning}</p>
+            ) : referenceId ? (
               <Reference autoPlay={!phone} reference={view.reference} mediaUrl={mediaUrl} />
+            ) : transcript ? (
+              <article className="lr-beat"><strong>Transcript</strong><p>{transcript}</p></article>
             ) : (
               <BeatView
                 registry={registry}
@@ -301,7 +308,7 @@ function Room({
               <CompanionPanel title="Scan to host" size={144} url={inviteUrl(roomId, view.invite)} />
             )}
           </section>
-          {!phone &&
+          {!phone && !warning && !transcript &&
             (referenceId
               ? view.reference?.code === 'PX'
               : (beat.narration || ['audio@1', 'video@1'].includes(beat.use))) && <small>RT · Play / pause</small>}
@@ -351,7 +358,7 @@ function Room({
             </nav>
           )}
           <footer>
-            <button className="lr-primary" onClick={() => send({ ...primary, deviceId })}>
+            <button disabled={!!warning} className="lr-primary" onClick={() => send({ ...primary, deviceId })}>
               {!phone && !view.fixedRoster ? 'RB · ' : ''}
               {label}
             </button>
