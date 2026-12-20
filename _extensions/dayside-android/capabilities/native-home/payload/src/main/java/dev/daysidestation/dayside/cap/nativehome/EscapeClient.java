@@ -37,9 +37,9 @@ final class EscapeClient {
         if (parser.nextClean() != 0) throw new IOException();
         // Android's JSONObject accepts non-JSON syntax. Require the exact success
         // envelope for either authorization path, including quoted field names.
-        if (approved("code", reply) && !json.matches("\\s*\\{\\s*\"ok\"\\s*:\\s*true\\s*}\\s*"))
+        if (approved("code", reply) && !json.matches("[ \t\r\n]*\\{[ \t\r\n]*\"ok\"[ \t\r\n]*:[ \t\r\n]*true[ \t\r\n]*\\}[ \t\r\n]*"))
             throw new IOException();
-        if (approved("take", reply) && !json.matches("\\s*\\{\\s*\"state\"\\s*:\\s*\"approved\"\\s*}\\s*"))
+        if (approved("take", reply) && !json.matches("[ \t\r\n]*\\{[ \t\r\n]*\"state\"[ \t\r\n]*:[ \t\r\n]*\"approved\"[ \t\r\n]*\\}[ \t\r\n]*"))
             throw new IOException();
         return reply;
     }

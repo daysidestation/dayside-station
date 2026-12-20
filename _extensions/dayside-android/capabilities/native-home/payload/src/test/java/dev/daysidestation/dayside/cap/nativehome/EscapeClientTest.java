@@ -22,7 +22,10 @@ public class EscapeClientTest {
         assertThrows(Exception.class, () -> EscapeClient.parse(200, "{ok:true}"));
         assertThrows(Exception.class, () -> EscapeClient.parse(200, "{'state':'approved'}"));
         JSONObject code = EscapeClient.parse(200, ok);
-        JSONObject take = new JSONObject().put("state","approved");
+        JSONObject take = EscapeClient.parse(200, "{\"state\": \"approved\"}");
+        assertTrue(EscapeClient.approved("code", EscapeClient.parse(200, "{\"ok\": true}")));
+        assertThrows(Exception.class, () -> EscapeClient.parse(200, "{\"ok\":\ftrue}"));
+        assertThrows(Exception.class, () -> EscapeClient.parse(200, "{\"state\":\f\"approved\"}"));
         assertTrue(EscapeClient.approved("code", code));
         assertTrue(EscapeClient.approved("take", take));
         assertFalse(EscapeClient.approved("cancel", code));
