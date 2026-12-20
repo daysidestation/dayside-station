@@ -65,8 +65,9 @@
   }
 }
 .audio-player > .book-rail {
-  position: absolute;
-  inset: auto 5% 4%;
+  flex: none;
+  align-self: center;
+  margin: 0 auto 2vh;
   width: 90%;
   z-index: 3;
   padding: .5em 1em;
@@ -75,4 +76,11 @@
   background: #101014ed;
   color: white;
   font-size: clamp(16px, 1.6vw, 32px);
+}
+
+.audio-player:has(> .book-rail) {
+  box-sizing: border-box;
+  > .audio-content { flex: 1; min-height: 0; height: auto; }
+  .audio-timing { display: none; }
+  &.blackout > .book-rail { visibility: hidden; }
 }

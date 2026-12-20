@@ -86,7 +86,7 @@ function Rail({ chapters, seconds, seek }) {
     if (Math.abs(e.clientX - d.x) > 4) d.moved = true;
     if (d.moved) setPreview(timeAt(d.bounds, chapters, e.clientX));
   };
-  return <section ref={root} className="book-rail" aria-label="Audiobook chapters">
+  return <section className="book-rail" aria-label="Audiobook chapters">
     <header>
       <ChapterList chapters={chapters} seconds={at} seek={seek} />
       <time>{clock(Math.round(at - current.start))} / {clock(Math.round(current.end - current.start))}</time>
@@ -95,7 +95,7 @@ function Rail({ chapters, seconds, seek }) {
       step="any" value={at} onChange={e => setPreview(e.target.valueAsNumber)}
       onPointerUp={e => { seek(e.currentTarget.valueAsNumber); cancel(); }}
       onPointerCancel={cancel} onKeyUp={e => { if (preview != null) seek(preview); cancel(); }} onBlur={cancel} />}
-    <div className="book-strip" data-compact={compact}
+    <div ref={root} className="book-strip" data-compact={compact}
       onPointerDown={e => {
         if (compact || e.button !== 0 || drag.current) return;
         const bounds = Array.from(e.currentTarget.children, el => el.getBoundingClientRect());
