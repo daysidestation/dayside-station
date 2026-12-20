@@ -143,7 +143,12 @@ describe('join Gold (stage 3)', () => {
     state = goldAll(state, plan, ['p1']);
     expect(proj(plan, state).gold['join:p1:p2']).toBeNull();
     state = goldAll(state, plan, ['p2']);
-    expect(proj(plan, state).gold['join:p1:p2']).toMatchObject({ skill: 'mastery' }); // test out first
+    const firstJoin = proj(plan, state).gold['join:p1:p2'];
+    expect(firstJoin.mode).toBe('cued');
+    expect(firstJoin.tempoPercent).toBeLessThan(100);
+    expect(firstJoin.skill).toBe('timed-50');
+    state = play(state, plan, firstJoin); // A clean leap also proves 70%.
+    expect(proj(plan, state).gold['join:p1:p2'].skill).toBe('timed-85');
   });
   it('a failed test-out walks 50, 70, 85, then score tempo', () => {
     const plan = planOf(4);

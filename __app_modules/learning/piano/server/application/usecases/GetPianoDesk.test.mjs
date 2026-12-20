@@ -248,10 +248,10 @@ test('the desk applies the Gold ladder floor from the tempo the coach summary ca
   const segs = [{ id: 'a', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }];
   const gold = (summary) => projectRecord({ record: record({ learnCoach: summary ? { summary } : undefined }), scoreId: SCORE, segments: segs, dayKey: '2026-11-18' })
     .segments[0].skills.filter((skill) => skill.track === 'gold').map((skill) => skill.skill);
-  // 72 bpm: the slow rungs lift to 84% and merge into 85%, as on the kiosk.
-  assert.deepEqual(gold({ baseBpm: 72 }), ['rhythm', 'timed-85-rh', 'timed-85-lh', 'timed-85', 'mastery']);
-  // 100 bpm: 50% lifts to 60%.
-  assert.deepEqual(gold({ baseBpm: 100 }), ['rhythm', 'timed-60-rh', 'timed-60-lh', 'timed-60', 'timed-70', 'timed-85', 'mastery']);
+  // 72 bpm starts at 56%. the slow rungs lift to 84% and merge into 85%, as on the kiosk.
+  assert.deepEqual(gold({ baseBpm: 72 }), ['rhythm', 'timed-56-rh', 'timed-56-lh', 'timed-56', 'timed-85', 'mastery']);
+  // 100 bpm: 50% precedes the lifted 60% rung.
+  assert.deepEqual(gold({ baseBpm: 100 }), ['rhythm', 'timed-50-rh', 'timed-50-lh', 'timed-50', 'timed-60', 'timed-70', 'timed-85', 'mastery']);
   // An older summary without a tempo keeps the configured speeds.
   assert.deepEqual(gold(null), ['rhythm', 'timed-50-rh', 'timed-50-lh', 'timed-50', 'timed-70', 'timed-85', 'mastery']);
 });
@@ -390,10 +390,10 @@ test('reads the rollout day from the household layer only, never a piece overrid
   const done = { scoreKey: KEY, record: record({ learn: { segments, passages: { ...PROGRESS, 'm0-4': { complete: true } } } }) };
   const learn = (household, piece) => ({ learn: { freshness: { rolloutDay: household }, pieces: { [SCORE]: { freshness: { rolloutDay: piece } } } } });
   const reviewed = deskFor({ a: [done] }, { sheetmusic: learn('2026-01-01', '2027-01-01') }).execute().players[0].piece;
-  assert.equal(reviewed.next.passageId, 'm0-4');
-  assert.equal(reviewed.next.skill, 'mastery');
+  assert.equal(reviewed.passages[0].due, true);
+  assert.equal(reviewed.next.passageId, 'm5-8'); // Bronze still blocks automatic timed reviews.
   const later = deskFor({ a: [done] }, { sheetmusic: learn('2027-01-01', '2026-01-01') }).execute().players[0].piece;
-  assert.notEqual(later.next.skill, 'mastery');
+  assert.equal(later.passages[0].due, false);
 });
 
 // ── Stage 5: due reviews across a child's pieces (one household cap of two) ──

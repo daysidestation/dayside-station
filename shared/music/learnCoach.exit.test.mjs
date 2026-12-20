@@ -105,17 +105,16 @@ describe('the fall budget', () => {
     expect(exitOf(state, 'a')).not.toBeNull();
   });
 
-  it('a first walk down the ladder (100, 85, 70, 50, bars) does not exit', () => {
-    // entryBpm raised so this 120 bpm piece still opens its rhythm step at score tempo (the whole ladder is walked).
-    const plan = createCoachPlan({ scoreId: 'files:e.mxl', fingerprint: 'e', segments: two, tempoMap: [{ onsetQuarter: 0, bpm: 120 }], certification: OLD_SILVER_POLICY,
-      goldLadder: { entryBpm: 120 } });
+  it('a first walk down the ladder (50, 40, 30, 20, bars) does not exit', () => {
+    const plan = createCoachPlan({ scoreId: 'files:e.mxl', fingerprint: 'e', segments: two, tempoMap: [{ onsetQuarter: 0, bpm: 200 }], certification: OLD_SILVER_POLICY,
+      goldLadder: { minBpm: 40 } });
     let state; let task = rhythmOf(plan); const walked = [task.tempoPercent];
     for (let i = 0; i < 4; i += 1) {
       state = twice(state, plan, task, dirty);
       task = state.goldResume;
       walked.push(task.reason === 'slower-beat' ? task.tempoPercent : task.reason);
     }
-    expect(walked).toEqual([100, 85, 70, 50, 'focus-bars']);
+    expect(walked).toEqual([50, 40, 30, 20, 'focus-bars']);
     expect(exitOf(state, 'a')).toBeNull();
     expect(Object.values(state.falls.a.counts)).toEqual([1, 1, 1, 1]);
   });
@@ -183,9 +182,9 @@ describe('nothing smaller: listen first, then the exit', () => {
   it('a timing-only dead end gives listen, then exit', () => {
     const plan = planOf(); const timed = timedOf(plan);
     // The bottom of the timing ladder: a rhythm tap of one bar, one hand, at the slowest speed.
-    const floor = { ...timed, rhythm: true, tempoPercent: 60, range: { start: 0, end: 0 }, parts: ['rh'], depth: 2, reason: 'focus-bars', parent: { ...timed, depth: 1, parent: timed } };
+    const floor = { ...timed, rhythm: true, tempoPercent: 50, range: { start: 0, end: 0 }, parts: ['rh'], depth: 2, reason: 'focus-bars', parent: { ...timed, depth: 1, parent: timed } };
     let state = twice(undefined, plan, floor, late);
-    expect(state.goldResume.tempoPercent).toBe(60);
+    expect(state.goldResume.tempoPercent).toBe(50);
     expect(view(plan, state).goldResume).not.toBeNull();
     expect(wantsListenFirst(state.evidence, state.goldResume, null, state, DAY)).toBe(true);
     state = twice(state, plan, state.goldResume, late);

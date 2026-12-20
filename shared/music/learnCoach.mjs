@@ -77,8 +77,6 @@ export const NO_BEAT_COMPLETENESS = 0.6;
  */
 /** `entryBpm`: the fastest beat a child's FIRST timed step may ask for; a faster piece opens on a slower rung (2026-12-06). */
 export const GOLD_LADDER_DEFAULTS = Object.freeze({ tempos: Object.freeze([50, 70, 85, 100]), minBpm: 60, entryBpm: 100 });
-/** The tempo of the rhythm step (pitch-free, X noteheads): score tempo, stepped down by the slower-beat recovery. */
-export const RHYTHM_TEMPO = 100;
 /**
  * THE FALL BUDGET (2026-12-04, young learners): the step-back off the same step or drill that, this many times in a household
  * day, takes the exit instead of the smaller step. `LISTENED_MISSES` is how many further misses end a step that has nothing
@@ -88,8 +86,8 @@ export const FALL_BUDGET = 3;
 export const LISTENED_MISSES = 2;
 /** Named shifted starts of one step excused in a visit; further ones are misses like any other at a dead end. */
 export const SHIFT_EXCUSES = 4;
-/** Ladder shape a saved state was written under: 2 = each hand with the beat at 50% (2026-11-22). */
-const LADDER_REVISION = 3;
+/** Ladder shape a saved state was written under: 4 introduces slower Gold entry for passages and joins. */
+const LADDER_REVISION = 4;
 const ONE_HAND_BEAT = /^timed-\d+-(rh|lh)$/;
 const MAX_POLICY_PASSES = 20;
 /**
@@ -120,14 +118,11 @@ export function normalizeGoldLadder(raw) {
   return Object.freeze({ tempos, minBpm, entryBpm });
 }
 
-/**
- * The speed the first timed step (the rhythm step) opens on: the highest rung whose beat is at or under `capBpm`,
- * else the slowest rung. A piece with no known tempo, or one already under the cap, opens at 100.
- */
-export function entryTempoPercent(goldTempos, bpm, capBpm) {
-  if (!Number.isFinite(bpm) || bpm <= 0) return 100;
-  const fits = goldTempos.filter((rung) => (bpm * rung) / 100 <= capBpm);
-  return fits.length ? fits.at(-1) : goldTempos[0];
+export function goldEntryPercent(bpm, ladder) {
+  if (!Number.isFinite(bpm) || bpm <= 0) return 50;
+  const target = Math.max(50, Math.ceil(4000 / bpm));
+  const cap = Math.max(1, Math.floor(normalizeGoldLadder(ladder).entryBpm * 100 / bpm));
+  return Math.min(target, 85, cap);
 }
 
 /** A rung the floor lifted is merged into the next one when it lands closer to it than this (percentage points). */
@@ -331,7 +326,9 @@ export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredL
   const policy = normalizeCertification(certification);
   const ladderPolicy = normalizeGoldLadder(goldLadder);
   // The timed steps' speeds, read by every consumer from the plan (never hard-coded): the ladder, recovery, the strip.
-  const goldTempos = goldTemposFor(ladderPolicy, tempoMap);
+  const speeds = goldTemposFor(ladderPolicy, tempoMap);
+  const entry = goldEntryPercent(tempoMap?.[0]?.bpm, ladderPolicy);
+  const goldTempos = authoredLadder ? speeds : [entry, ...speeds.filter((speed) => speed > entry)];
   // Freshness (`sheetmusic.learn.freshness`): drawn only (Stage 3); its rollout day seeds certificates earned before it.
   const plan = { version: COACH_VERSION, scoreId, fingerprint: content, authoredLadder, tempoMap, criteria: { ...criteria }, certification: policy,
     goldLadder: ladderPolicy, goldTempos, freshness: normalizeFreshness(freshness),
@@ -377,9 +374,7 @@ export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredL
       ...nearlyStep(policy.silver.passage, parts),
       { skill: 'silver', label: 'Play it on your own', parts, mode: 'free', track: 'silver', assist: 'none', required: policy.silver.passage.checkPasses, stallSeconds: policy.silver.stallSeconds,
         criteria: { completeness: 1, cleanliness: policy.silver.passage.cleanliness }, unitKind: 'passage', allowance: policy.silver.passage.allowance },
-      // The rhythm alone first (any key, X noteheads, a woodblock), at score tempo: tapping is easier than
-      // playing, and two timing misses step it down through the slower-beat recovery.
-      { skill: 'rhythm', label: 'Tap the rhythm', parts, mode: 'cued', tempoPercent: entryTempoPercent(goldTempos, tempoMap?.[0]?.bpm, ladderPolicy.entryBpm), track: 'gold', rhythm: true },
+      { skill: 'rhythm', label: 'Tap the rhythm', parts, mode: 'cued', tempoPercent: goldTempos[0], track: 'gold', rhythm: true },
       // Each hand with the beat before both (2026-11-22), at the first speed only. The first timed take opens on
       // the free-running beat loop (`leadIn`): what the retired "Settle into a beat" step used to be.
       ...(parts.length > 1 ? parts.filter((part) => part === 'rh' || part === 'lh').map((part) => ({
@@ -414,7 +409,7 @@ export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredL
       { skill: 'silver', label: 'Play it on your own', parts, mode: 'free', track: 'silver', assist: 'none', required: joinBar.checkPasses, stallSeconds: policy.silver.stallSeconds,
         criteria: { completeness: 1, cleanliness: joinBar.cleanliness }, unitKind: joinKind, allowance: joinBar.allowance },
       // A join's Gold is the whole span played in time, both hands, at the ladder's speeds (never the rhythm
-      // or one-hand rungs, which the passages under it already earned). Test out at score tempo first.
+      // or one-hand rungs, which the passages under it already earned).
       // The final join has none: its timed play is Polish.
       ...(join.final ? [] : goldTempos).map((tempoPercent) => ({ track: 'gold', skill: tempoPercent === 100 ? 'mastery' : `timed-${tempoPercent}`,
         label: tempoPercent === 100 ? 'Play at score tempo' : 'Play with the beat', parts, mode: 'cued', tempoPercent,
@@ -482,12 +477,12 @@ function greenTakeWaives(result, task, criterion) {
 
 function canProve(actual, wanted) {
   // A take with no pitch asked proves only its own rhythm step, and the real steps are proved only by real takes.
-  if (Boolean(actual.rhythm) !== Boolean(wanted.rhythm)) return false;
+  if (actual.rhythm && !wanted.rhythm) return false;
   if (!sameRange(actual.range, wanted.range) || !sameParts(actual.parts, wanted.parts)) return false;
   if (wanted.assist === 'none' && actual.assist !== 'none') return false;
   if (wanted.mode === 'free') return true;
   // The rhythm step is a warm-up, not a speed rung (a rhythm pass at any speed keeps it, `carryGold`): a passing
-  // pitch-free take over its bars and hands proves it at any tempo, so "Try a little slower" clears it.
+  // cued take over its bars and hands proves it at any tempo.
   if (wanted.rhythm) return actual.mode === 'cued';
   if (wanted.mode === 'metronome') return actual.mode === 'metronome' || actual.mode === 'cued';
   return actual.mode === 'cued' && actual.tempoPercent >= wanted.tempoPercent;
@@ -601,8 +596,8 @@ function carryGold(state, skills) {
   const covers = (proof, task) => proof.scoreId === task.scoreId && proof.fingerprint === task.fingerprint
     && sameRange(proof.range, task.range) && task.parts.every((part) => proof.parts.includes(part))
     && (proof.mode === 'cued' || (task.mode === 'metronome' && proof.mode === 'metronome'))
-    && Number.isFinite(proof.tempoPercent) && proof.tempoPercent >= task.tempoPercent;
-  // The rhythm step moved from 50% to score tempo (2026-11-23): a rhythm pass at any speed keeps it.
+    && Number.isFinite(proof.tempoPercent) && (task.rhythm || proof.tempoPercent >= task.tempoPercent);
+  // Keep rhythm credit at any prior speed.
   const rhythmEarned = Object.keys(state.achievements).map((key) => { try { return JSON.parse(key); } catch { return null; } })
     .filter((key) => Array.isArray(key) && Array.isArray(key.at(-1)) && key.at(-1)[0] === 'rhythm')
     .map(([scoreId, fingerprint, start, end, parts]) => ({ scoreId, fingerprint, range: { start, end }, parts }));
@@ -766,19 +761,17 @@ function liveResume(plan, segments, saved) {
   return task.review || (task.depth ?? 0) > 0 || !canonical || !parent?.skills.find((item) => item.key === canonical.key)?.ready ? task : null;
 }
 
-/**
- * A Gold resume SAVED BEFORE the ladder gained each hand with the beat at 50%
- * (2026-11-22, `LADDER_REVISION` 2) that sits past one of those steps the child
- * has never tried. Without this, a child saved partway through both hands at 50%
- * resumes it and never meets the steps built for them. States written since carry
- * `ladder: 2`, so a child who now taps a later set keeps that choice.
- */
+// Before revision 4, even a cold join could have a full-speed save. Keep earned
+// progress and explicit reviews. Pre-3 saves also predate separate hand steps.
 function bypassesUntriedGoldStep(segments, state, task) {
-  if (!task || task.review || task.track !== 'gold') return false;
+  if (!task || task.review) return false;
   let root = task;
   while (root.parent) root = root.parent;
   const segment = segments.find((item) => item.id === root.passageId);
-  if (!segment || segment.authoredLadder) return false;
+  if (!segment || segment.authoredLadder || root.review || root.track !== 'gold') return false;
+  const entry = segment.skills.find((skill) => skill.track === 'gold' && !skill.rhythm && !skill.ready);
+  if (entry && root.tempoPercent > entry.tempoPercent) return true;
+  if ((state.ladder ?? 1) >= 3) return false;
   const at = segment.skills.findIndex((skill) => skill.key === root.key);
   if (at < 0) return false;
   const tried = (key) => state.counts?.[key] != null
@@ -970,10 +963,8 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
   const goldStep = (segment) => {
     if (segment.certification.gold || segment.silverGated) return null;
     if (isJoin(segment)) {
-      // Join Gold opens once the join is played through and both halves are Gold; it tests out at score tempo first.
+      // Join Gold opens once the join is played through and both halves are Gold.
       if (!segment.certification.silver || !segment.members.every((id) => segments.find((item) => item.id === id)?.certification.gold)) return null;
-      const timedBefore = current.evidence.some((item) => item.task?.passageId === segment.id && isGoldWork(item.task));
-      return (!timedBefore && segment.skills.find((task) => task.mastery && !task.ready)) || segment.skills.find((task) => task.track === 'gold' && !task.ready) || null;
     }
     return segment.skills.find((task) => task.track === 'gold' && !task.ready && !(task.rhythm && skippedRhythm(segment.id))) ?? null;
   };
@@ -1627,7 +1618,12 @@ export function applyCoachEvent(state, event, options) {
   // A clean leap: the take also counts as played on the rung above, twice (a pass at a faster rung proves every slower one).
   const above = event?.type === 'outcome' && next !== before && validTask(options.plan, event.task) ? leapRung(options.plan, makeCoachTask(options.plan, event.task), event.result) : null;
   if (above) for (const tag of ['leap-a', 'leap-b']) next = applyCoachEventToState(next, { ...event, id: `${event.id}:${tag}`, task: above }, options);
-  return next === before || next === state ? next : { ...next, ladder: LADDER_REVISION };
+  if (next === before || next === state) return next;
+  // An unrelated save must not promote an untouched legacy resume to a new manual choice.
+  if ((before.ladder ?? 1) < LADDER_REVISION && before.goldResume && next.goldResume === before.goldResume) {
+    next = { ...next, goldResume: projectCoach({ ...options, state: before }).goldResume };
+  }
+  return { ...next, ladder: LADDER_REVISION };
 }
 
 function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }) {
