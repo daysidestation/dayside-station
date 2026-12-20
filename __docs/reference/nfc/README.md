@@ -77,7 +77,7 @@ Keep the server’s device eligibility, read, map, remove and tap permissions, l
 
 ## OTP cards
 
-A Person tag selects a profile for a reader. A physical OTP card is a separate [authentication credential](../state-gates/otp-credentials.md) owned by one user. An authenticator app such as 1Password can belong to a user or a configured role. Scanning a card does not register a credential or approve an action. Android smart-card detection and in-app enrollment are separate work.
+A Person tag selects a profile for a reader. A physical OTP card is a separate [authentication credential](../state-gates/otp-credentials.md) that can belong to a user or a household role, just like a 1Password authenticator. Scanning a card does not register a credential or approve an action. Android smart-card detection and in-app enrollment are separate work.
 
 ## Related references
 

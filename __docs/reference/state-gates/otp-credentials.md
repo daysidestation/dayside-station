@@ -8,7 +8,8 @@ A credential has an **owner** and an **authenticator**. The owner determines who
 | Role `coach` | Shared 1Password item | The configured role, with no named actor | Denied |
 | User | Personal 1Password item | The enrolled user | Requires current parent authority |
 | User | Physical OTP card | The enrolled user | Requires current parent authority |
-| Role | Physical OTP card | Invalid configuration | Denied |
+| Role `parent` | Shared physical OTP card | The configured role, with no named actor | Allowed |
+| Role `coach` | Shared physical OTP card | The configured role, with no named actor | Denied |
 
 **Example.** Alex uses a personal code to lift Sam’s curfew. Alex is the actor and Sam is the subject. The server checks that Alex is still a parent. With the shared parent code the subject is still Sam, and the actor is unknown. Selecting Alex’s profile by itself proves nothing.
 
@@ -32,7 +33,7 @@ roles:
 
 The [shipped defaults](../../../__capabilities/state-gates/server/adapters/parent-code/otp-policy.json) apply when the household has no policy. Each supplied top-level field replaces its default. Supplying `roles` replaces the whole mapping. The required role must have a rule. A current household member qualifies through a matching profile role or profile type. An invalid policy, malformed credential list or reported secrets provider outage leaves code entry unavailable. Providers without a health signal rely on their configured data.
 
-In that configuration a coach’s personal code and a shared coach app code work. The legacy parent code cannot satisfy the coach requirement. The current integration governs the six-digit code path. The kiosk’s separate rules for which profiles can use Games and who may approve by phone stay in force.
+In that configuration a coach’s personal code and a shared coach code from either an app or a card work. The legacy parent code cannot satisfy the coach requirement. The current integration governs the six-digit code path. The kiosk’s separate rules for which profiles can use Games and who may approve by phone stay in force.
 
 ## Where credentials live
 
@@ -40,6 +41,11 @@ The existing `dayside-android` household secret `placeholders.tablet_totp_secret
 
 ```yaml
 credentials:
+  - id: shared-coach-card
+    owner: { type: role, id: coach }
+    kind: card
+    enabled: true
+    secret: "<unique private Base32 seed for the shared card>"
   - id: alex-app
     owner: { type: user, id: alex }
     kind: app
@@ -54,7 +60,7 @@ credentials:
 
 The list accepts up to 32 entries in addition to the existing shared code. Every entry needs an explicit `enabled` flag. A disabled entry can omit its seed. The ID `tablet_totp_secret` is reserved. A malformed list or duplicate credential IDs or seeds make the code path unavailable.
 
-An additional shared app credential for the example coach role uses `owner: { type: role, id: coach }`. Use a unique, stable credential ID and a separate secret for each authenticator. To retire a lost card, disable its credential. Leave the person’s app and the shared parent credential alone. Removing a person from the required role prevents their personal codes from authorizing new unlocks. A shared code cannot identify a departing member, so rotate it if they had access.
+Choose `kind` and `owner` independently. Either an app or a card may belong to one user or one role in the household. Use a unique, stable credential ID and a separate secret for each authenticator. To retire a lost card, disable its credential. Leave the person’s app and the shared parent credential alone. Removing a person from the required role prevents their personal codes from authorizing new unlocks. A shared code cannot identify a departing member, so rotate it if they had access.
 
 ## Verification and boundaries
 
@@ -65,4 +71,4 @@ An additional shared app credential for the example coach role uses `owner: { ty
 
 ## NFC registration
 
-The [NFC manager](../nfc/README.md) design separates local ISO-DEP detection from credential setup. A card identifier is never an OTP credential. The proposed enrollment flow starts from the intended user, provisions a dedicated credential, verifies a code from the card and activates the credential only after verification. Scanning a card does not prove a role, authorize a change or register a credential. In-app card provisioning remains future work.
+The [NFC manager](../nfc/README.md) design separates local ISO-DEP detection from credential setup. A card identifier is never an OTP credential. The proposed enrollment flow starts by selecting a user or household role, provisions a dedicated credential, verifies a code from the card and activates the credential only after verification. Scanning a card does not prove a role, authorize a change or register a credential. In-app card provisioning remains future work.

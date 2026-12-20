@@ -1,10 +1,10 @@
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(value);
 const legacyId = 'tablet_totp_secret';
 
-/** A card always belongs to a person. An app may also belong to a role. */
+/** Authenticator kind and credential ownership are independent. */
 function validOwner(kind, owner) {
   if (!['app', 'card'].includes(kind) || !validId(owner?.id)) return false;
-  return owner.type === 'user' || (kind === 'app' && owner.type === 'role');
+  return owner.type === 'user' || owner.type === 'role';
 }
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);

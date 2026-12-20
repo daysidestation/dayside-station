@@ -149,9 +149,10 @@ describe('parent-locked areas through a real State Gates module and the installe
     gates.dispose();
   });
 
-  it('role apps work alone and do not name the selected user', async () => {
-    const { gates, unlock, logs } = await rig({ secret: null, credentials: [role] });
-    expect((await unlock({ ...target, code: otp(role) })).body.ok).toBe(true);
+  it.each(['app', 'card'])('role-owned %s works alone without attributing a user', async kind => {
+    const { gates, unlock, logs } = await rig({ secret: null, credentials: [{ ...role, kind }] });
+    expect((await unlock({ ...target, code: otp(role), actorId: 'parent_1' })).body.ok).toBe(true);
+    expect((await unlock({ ...target, code: otp(role), deviceId: 'other' })).body.reason).toBe('used');
     expect(logs.find(([, event]) => event.endsWith('parent-unlock.opened'))[2]).not.toHaveProperty('actorId');
     gates.dispose();
   });
@@ -179,7 +180,7 @@ describe('parent-locked areas through a real State Gates module and the installe
   });
 
   it('rejects invalid sets, including equivalent keys, without exposing config', async () => {
-    for (const credentials of [null, {}, [{ ...card, enabled: undefined }], [{ ...card, owner: role.owner }],
+    for (const credentials of [null, {}, [{ ...card, enabled: undefined }], [{ ...card, owner: { type: 'other', id: 'parent' } }], [{ ...card, kind: 'other' }],
       [{ ...card, secret: 'invalid!' }], [{ ...card, secret: 'C'.repeat(17) }], [{ ...card, secret: 'C'.repeat(16) + '=C' }], [{ ...card, secret: RFC_SECRET.toLowerCase() }],
       [card, { ...appKey, id: card.id }], [card, { ...appKey, secret: card.secret }],
       [{ ...card, id: 'tablet_totp_secret' }], Array.from({ length: 33 }, (_, i) => ({ ...card, id: String(i), enabled: false, secret: null }))]) {
@@ -202,8 +203,8 @@ describe('parent-locked areas through a real State Gates module and the installe
     expect(await collision.verify(HOME, otp(first), steps)).toBeNull();
   });
 
-  it('a different gate role accepts only its own members and role apps, never an inherited legacy role', async () => {
-    const coach = { ...role, owner: { type: 'role', id: 'coach' } };
+  it.each(['app', 'card'])('a custom gate accepts a matching role-owned %s and rejects other roles', async kind => {
+    const coach = { ...role, kind, owner: { type: 'role', id: 'coach' } };
     const policy = { requiredRole: 'coach', roles: { coach: { profileRoles: ['coach'] } } };
     const { gates, unlock } = await rig({ policy, credentials: [coach, card],
       profile: id => id === 'parent_1' ? { roles: ['coach'] } : null });
