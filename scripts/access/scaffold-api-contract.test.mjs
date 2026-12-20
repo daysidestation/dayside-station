@@ -8,7 +8,7 @@ import { compileContracts } from '../../__backend/src/5_composition/access/contr
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { scaffoldApiContract } from './scaffold-api-contract.mjs';
 
-const owner = '__capabilities/probe';
+const owner = '__capabilities/device-dispatch';
 const source = `${owner}/router.mjs`;
 const parent = { owner, source, surfaceId: 'probe', channel: 'http', operation: 'POST /items' };
 const capture = { mounted: [
@@ -92,7 +92,7 @@ it('refuses empty inventory and owner paths escaping checkout via symlink', () =
 
 
 it('batches a legacy owner from recorded sources in ascending root order and skips unknown sources', () => {
-  const other = '__app_modules/media/probe';
+  const other = '__app_modules/media/art';
   const otherSource = `${other}/server/routes.mjs`;
   mkdirSync(join(root, other, 'server'), { recursive: true });
   writeFileSync(join(root, otherSource), '');
@@ -112,4 +112,33 @@ it('batches a legacy owner from recorded sources in ascending root order and ski
   ]);
   expect(result.skipped).toEqual([expect.objectContaining({ operation: 'GET /unknown', reason: 'unknown owner root' })]);
   expect(parse(readFileSync(join(root, other, 'api.contract.yml'), 'utf8')).owner).toBe(other);
+});
+
+
+it('selects all observed rows sharing a registered root regardless of legacy owner label', () => {
+  const rows = [
+    { ...parent, owner: 'device', observed: true },
+    { ...parent, owner: 'trigger', observed: true, operation: 'POST /trigger' },
+    { ...parent, owner: 'trigger', observed: false, operation: 'GET /retired' },
+  ];
+  const result = scaffoldApiContract({ owner: 'device', inventory: { rows }, root });
+  const contract = parse(result.proposals.find(item => item.path.endsWith('.yml')).bytes);
+  expect(contract.operations.map(row => row.operation)).toEqual(['POST /items', 'POST /trigger']);
+  expect(result.skipped).toEqual([expect.objectContaining({ operation: 'GET /retired', reason: 'unmounted' })]);
+});
+
+it('leaves unregistered module roots unresolved even when the directory exists', () => {
+  const unknown = '__capabilities/unregistered';
+  const unknownSource = `${unknown}/router.mjs`;
+  mkdirSync(join(root, unknown), { recursive: true });
+  writeFileSync(join(root, unknownSource), '');
+  const rows = [
+    { ...parent, owner: 'legacy', source: unknownSource, observed: true },
+    { ...parent, owner: unknown, source: unknownSource, observed: true },
+    { ...parent, owner: unknown, source, observed: true },
+  ];
+  expect(inventoryOwnerIndex(rows).every(entry => entry.root === null)).toBe(true);
+  expect(() => scaffoldApiContract({ owner: 'legacy', inventory: { rows }, root, mode: 'write' })).toThrow(/registered root/);
+  expect(() => scaffoldApiContract({ owner: unknown, inventory: { rows }, root, mode: 'write' })).toThrow(/registered root/);
+  expect(existsSync(join(root, unknown, 'api.contract.yml'))).toBe(false);
 });

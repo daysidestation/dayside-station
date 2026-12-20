@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { PUBLIC_OWNER_ENTRIES } from '../../tools/scripts/owner-entry-policy.mjs';
 
 const channels = ['http', 'ws', 'mqtt', 'job', 'cli', 'spa'];
 import { inventory } from '../../__backend/src/5_composition/access/operationInventory.mjs';
@@ -21,12 +22,21 @@ function moduleRoot(path) {
   return null;
 }
 
+// The same reviewed registry used by the owner boundary audit establishes
+// which application and capability module roots exist. Core source trees
+// are the explicit non-module roots recognized by runtime surface capture.
+const registeredRoots = new Set([
+  '__backend', 'frontend', 'shared', 'tools',
+  ...[...PUBLIC_OWNER_ENTRIES].map(moduleRoot).filter(Boolean),
+]);
+
 export function inventoryOwnerIndex(rows) {
   const entries = new Map();
   for (const { owner, source = null } of rows) {
     if (!owner) continue;
     const explicit = moduleRoot(owner);
-    const root = explicit === owner ? explicit : moduleRoot(source);
+    const candidate = explicit === owner ? explicit : moduleRoot(source);
+    const root = registeredRoots.has(candidate) ? candidate : null;
     const entry = { owner, source, root };
     entries.set(JSON.stringify(entry), entry);
   }

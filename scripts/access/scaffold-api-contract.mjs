@@ -53,12 +53,13 @@ export function scaffoldApiContract({ owner, mode = 'dry-run', inventory, root =
   if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
   const checkout = realpathSync(root);
   const index = inventoryOwnerIndex(inventory.rows);
+  const selectedRoots = new Set(index.filter(entry => entry.root && (entry.owner === owner || entry.root === owner)).map(entry => entry.root));
   const batches = new Map();
   const skipped = [];
   for (const row of inventory.rows) {
     const registered = index.find(entry => entry.owner === row.owner && entry.source === (row.source ?? null));
     const ownerDir = registered?.root;
-    if (row.owner !== owner && ownerDir !== owner) continue;
+    if (row.owner !== owner && !selectedRoots.has(ownerDir)) continue;
     const duplicate = inventory.issues?.some(issue => (issue.source == null || issue.source === row.source) && (
       issue.code === 'duplicate' && issue.operation === row.operation
       || issue.code === 'opaque' && row.channel === 'http' && issue.operation === row.operation.split(' ').slice(1).join(' ')
