@@ -50,7 +50,14 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
       homes: configService.getAllHouseholdIds().map(householdId => ({ householdId, primary: householdId === 'home',
         personIds: ['alice', 'bob'].map(name => `${householdId}-${name}`) })) });
-    const runtime = createAccessFoundation({ configService, dataService, contractRegistry: iamContracts });
+    let now = Date.now();
+    const runtime = createAccessFoundation({ configService, dataService, contractRegistry: iamContracts, clock: () => now });
+    const assumptionAudits = [];
+    const auditSink = runtime.audit;
+    runtime.audit = event => {
+      if (event.action === 'explorer.assume') assumptionAudits.push(event);
+      return auditSink(event);
+    };
     const identities = {};
     for (const householdId of configService.getAllHouseholdIds()) {
       const members = ['alice', 'bob'].map(name => {
@@ -63,8 +70,8 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
         id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' },
       })) });
       identities[householdId] = { householdId, membership: runtime.directory.member(householdId, members[0].personId),
-        actor: { kind: 'account', id: members[0].accountId }, session: { id: `${householdId}-session`, authMethod: 'passkey', proofAt: Date.now(), expiresAt: Date.now() + 60000 },
-        evidence: [{ kind: 'session', ref: `${householdId}-session`, expiresAt: Date.now() + 60000 }] };
+        actor: { kind: 'account', id: members[0].accountId }, session: { id: `${householdId}-session`, authMethod: 'passkey', proofAt: now, expiresAt: now + 60000 },
+        evidence: [{ kind: 'session', ref: `${householdId}-session`, expiresAt: now + 60000 }] };
     }
     let identity = identities.home;
     let active = true;
@@ -133,7 +140,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(explorer.body.permissions.map(row => row.id)).not.toContain('nfc.tags.read');
     await request(app).head(explorerPath + '/catalog').expect(200);
     const selectionBody = { roleId: 'reader', subjectId: 'home-alice', resource: { type: 'app', id: 'admin', householdId: 'home' },
-      reason: 'diagnostics', expiresAt: Date.now() + 30000 };
+      reason: 'diagnostics', expiresAt: now + 30000 };
     const signed = req => req.set('Cookie', `${SESSION_COOKIE}=${signToken({ aid: identity.actor.id, hid: identity.householdId,
       sub: identity.membership.personId, sid: identity.session.id }, jwtSecret, { ...jwtConfig, expiresIn: '1h' })}`);
     const issue = body => signed(request(app).post(explorerPath + '/assumption')).send({ ...selectionBody, ...body });
@@ -146,6 +153,10 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(scoped.body.openApi.paths['/fixture/nfc.tags.map']).toBeUndefined();
     await assumed('/api/v1/admin/access/catalog').expect(403);
     await assumed('/api/v1/finance').expect(403);
+    expect(assumptionAudits.at(-1)).toMatchObject({ realActor: undefined, effectiveActor: 'home-alice', reason: 'assumption_refused' });
+    const invalidCookie = request(app).get(explorerPath + '/catalog').set('Cookie', `${SESSION_COOKIE}=invalid`).set('X-Explorer-Assumption', handle);
+    expect([401, 403]).toContain((await invalidCookie).status);
+    expect(assumptionAudits.at(-1)).toMatchObject({ realActor: undefined, effectiveActor: 'home-alice', reason: 'assumption_refused' });
     await request(app).post('/fixture/nfc.tags.map').set('X-Explorer-Assumption', handle).expect(403);
     await request(app).post(explorerPath + '/explain').set('X-Explorer-Assumption', handle).expect(403);
     await issue({ subjectId: 'home-bob' }).expect(403);
@@ -173,6 +184,17 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     runtime.audit = () => false;
     await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', currentHandle).expect(403);
     runtime.audit = realAudit;
+    const shortHandle = (await issue({ expiresAt: now + 500 }).expect(200)).body.opaqueHandle;
+    now += 501;
+    runtime.audit = event => event.reason === 'assumption_expired' ? false : realAudit(event);
+    await issue({}).expect(403);
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', shortHandle).expect(403);
+    runtime.audit = realAudit;
+    await issue({}).expect(200);
+    expect(assumptionAudits.filter(row => row.reason === 'assumption_expired')).toEqual([
+      expect.objectContaining({ realActor: 'home-alice', effectiveActor: 'home-alice', effect: 'ended' }),
+    ]);
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', shortHandle).expect(403);
 
     const explain = body => request(app).post(explorerPath + '/explain').send({ variant: '', params: {}, ...body });
     const explanation = await explain({ operationId: 'nfc.tags.map' }).expect(200);

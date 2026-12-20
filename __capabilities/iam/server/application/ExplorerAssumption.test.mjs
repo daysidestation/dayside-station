@@ -30,6 +30,8 @@ it('scope or revision changes invalidate assumption', async () => {
   expect(await resolve(handle)).toMatchObject({ actor: { kind: 'account', id: subject }, assumption: { roleId: 'reader', actions: ['library.read'] } });
   const auditRow = audit.mock.calls.at(-1)[0];
   expect(auditRow).toMatchObject({ realActor: issuer, effectiveActor: subject });
+  assumptions.refuse(undefined, handle);
+  expect(audit.mock.calls.at(-1)[0]).toMatchObject({ realActor: undefined, effectiveActor: subject, effect: 'deny' });
   expect(await resolve(handle, { identity: { ...identity, session: { ...identity.session, id: 'different' } } })).toBeNull();
   const other = status(await resolve(handle, { resource: { ...resource, householdId: 'other' } }));
   expect(await resolve(handle, { resource: { ...resource, id: 'foreign' } })).toBeNull();
@@ -62,4 +64,54 @@ it('scope or revision changes invalidate assumption', async () => {
   if (await resolve(last)) failedAuditEffects++;
   expect(failedAuditEffects).toBe(0);
   expect(await issue()).toBeNull();
+});
+
+
+it('retries the two-actor end audit and never restores an ended handle', async () => {
+  let now = 100000;
+  let endAuditAvailable = true;
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'issuer' },
+    membership: { active: true, householdId: 'home', revision: 1, ageClass: 'adult', accountId: 'issuer', personId: 'issuer' },
+    session: { id: 'browser', authMethod: 'passkey', proofAt: now },
+    evidence: [{ kind: 'session', ref: 'browser', expiresAt: now + 60000 }] };
+  const resource = { householdId: 'home', type: 'app', id: 'library' };
+  const subject = { householdId: 'home', active: true, ageClass: 'adult', accountId: 'subject', personId: 'subject', revision: 1 };
+  const persisted = [];
+  const audit = vi.fn(event => {
+    if (event.effect === 'ended' && !endAuditAvailable) return false;
+    persisted.push(event);
+    return 'receipt';
+  });
+  const assumptions = new ExplorerAssumption({ clock: () => now, revision: () => 1,
+    environment: () => 'production', current: () => true, audit,
+    authorize: async () => ({ subject, actions: ['library.read'], approver: subject.accountId, expiresAt: now + 60000 }) });
+  const issue = () => assumptions.issue({ identity, roleId: 'reader', subjectId: subject.accountId,
+    resource, reason: 'diagnostics', expiresAt: now + 500 });
+  const resolve = handle => assumptions.resolve({ identity, handle, resource });
+  const expiredHandle = await issue();
+  now += 501;
+  endAuditAvailable = false;
+  expect(await issue()).toBeNull();
+  expect(audit).toHaveBeenCalledWith(expect.objectContaining({ realActor: 'issuer', effectiveActor: 'subject',
+    effect: 'ended', reason: 'assumption_expired' }));
+  // A backward clock movement cannot restore an expired handle whose end
+  // receipt has not yet been persisted.
+  now -= 501;
+  expect(await resolve(expiredHandle)).toBeNull();
+  endAuditAvailable = true;
+  const next = await issue();
+  expect(typeof next).toBe('string');
+  expect(persisted.filter(row => row.reason === 'assumption_expired')).toEqual([
+    expect.objectContaining({ realActor: 'issuer', effectiveActor: 'subject', effect: 'ended' }),
+  ]);
+  expect(await resolve(expiredHandle)).toBeNull();
+  endAuditAvailable = false;
+  expect(assumptions.revoke(next, identity)).toBe(false);
+  expect(await resolve(next)).toBeNull();
+  endAuditAvailable = true;
+  expect(assumptions.revoke(next, identity)).toBe(true);
+  expect(persisted.filter(row => row.reason === 'assumption_revoked')).toEqual([
+    expect.objectContaining({ realActor: 'issuer', effectiveActor: 'subject', effect: 'ended' }),
+  ]);
+  expect(await resolve(next)).toBeNull();
 });

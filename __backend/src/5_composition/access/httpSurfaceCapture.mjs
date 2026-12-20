@@ -358,6 +358,8 @@ function installAssumptionGuard(root, runtime) {
       });
       return next();
     }
+    // This ingress refusal precedes authentication. The handle cannot
+    // establish the identity of the attempted caller.
     runtime?.explorerAssumption?.refuse(undefined, handle);
     return res.sendStatus(403);
   });
