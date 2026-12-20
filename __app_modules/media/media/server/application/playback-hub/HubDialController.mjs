@@ -38,6 +38,11 @@ export class HubDialController {
     }
     this.#stopVolume(key);
     await this.#serialize(key, async () => {
+      if (action === 'next') {
+        const result = await this.#gateway.playback(device.position.value, 'next');
+        this.#logger.info?.('playback-hub.dial.next', { speaker: key, ok: result.ok, reason: result.reason });
+        return;
+      }
       const slots = await this.#gateway.getStatus();
       const status = slots.find(slot => (slot.position ?? slot.slot) === device.position.value);
       if (!status) throw new Error(`Playback hub speaker ${key} is missing from live status`);

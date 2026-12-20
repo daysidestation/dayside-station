@@ -1,6 +1,6 @@
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
-const ACTIONS = new Set(['toggle', 'volume_up', 'volume_down', 'volume_stop']);
+const ACTIONS = new Set(['toggle', 'next', 'volume_up', 'volume_down', 'volume_stop']);
 
 /** Validated configuration for one MQTT controller attached to a hub speaker. */
 export class HubControls {

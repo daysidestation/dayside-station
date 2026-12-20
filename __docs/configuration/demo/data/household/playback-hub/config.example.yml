@@ -14,7 +14,7 @@ devices:
       mqtt_topic: "zigbee2mqtt-usb/Toy Room Dial/action"
       default_content: "plex:595104"
       actions:
-        toggle: toggle
+        toggle: next
         brightness_move_up: volume_up
         brightness_move_down: volume_down
         brightness_stop: volume_stop
