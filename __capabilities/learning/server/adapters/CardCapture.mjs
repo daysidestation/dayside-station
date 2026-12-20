@@ -109,10 +109,13 @@ function locate(bitmap, sheets) {
             });
             if (!card || card.frame !== frame) continue;
             const expectedHeight = (w * frame.height) / frame.width;
-            const error =
-              Math.abs(h - expectedHeight) +
-              Math.abs(dist(b, c) - expectedHeight) +
-              Math.abs(dist(c, d) - w);
+            // A readable header cannot prove the lower marks are visible.
+            // Reject any edge more than 10% off scale before ranking fits.
+            const left = Math.abs(h - expectedHeight);
+            const right = Math.abs(dist(b, c) - expectedHeight);
+            const bottom = Math.abs(dist(c, d) - w);
+            if (Math.max(left, right) > expectedHeight * 0.1 || bottom > w * 0.1) continue;
+            const error = left + right + bottom;
             if (!best || error < best.error) best = { error, card, project, c, d };
           }
         }

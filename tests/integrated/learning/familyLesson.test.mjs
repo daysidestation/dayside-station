@@ -7,6 +7,11 @@ import request from '../../_lib/memory-http/request.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createLiveBrowserPolicy } from '../../../__backend/src/5_composition/access/liveBrowserPolicy.mjs';
+import { liveBrowserAccess } from '../../../__backend/src/4_api/middleware/liveBrowserAccess.mjs';
+import { permissionGate } from '../../../__backend/src/4_api/middleware/permissionGate.mjs';
+import { createApiRouter } from '../../../__backend/src/4_api/v1/routers/api.mjs';
+import { createAdminRouter } from '../../../__backend/src/4_api/v1/routers/admin/index.mjs';
 import { installLearning } from '../../../__backend/src/5_composition/learning.mjs';
 import { policyForHttp } from '../../../__backend/src/5_composition/access/routerPolicies.mjs';
 import { installParticipantRuntime } from '../../../__backend/src/5_composition/participants/installedRuntime.mjs';
@@ -85,7 +90,14 @@ it('publishes seven paper cards, runs Agenda and credits only the assigned attem
   const dir = mkdtempSync(join(tmpdir(), 'lesson-rehearsal-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const { app, evidence, runtime } = installHousehold(dir);
+  const root = '/api/v1/admin/content/lessons';
+  await request(app).get(root).set('x-fixture-user', 'anonymous').expect(401);
+  await request(app).get(root).set('x-fixture-user', 'member').expect(403);
+  await request(app).get(root).expect(200, []);
   const beats = await publishCards(app);
+  for (const url of [beats[1].with.src, beats[1].narration]) {
+    await request(app).get(url).set('x-fixture-user', 'anonymous').expect(200);
+  }
   await runMeeting(app, beats, runtime);
   const records = () => evidence.listEvidence({ learnerIds: ['alex', 'bailey'] });
   expect(records()).toEqual([]);
@@ -174,21 +186,78 @@ function installHousehold(dir) {
       },
     },
   });
+  const logger = { info() {}, debug() {}, warn() {}, error() {} };
+  const admin = createAdminRouter({
+    logger,
+    listManagementService: {},
+    yamlConfigFileService: {},
+    appsConfigService: {},
+    schedulerAdminService: {},
+    integrationsQueryService: {},
+    householdAdminService: {},
+    adminImageService: {},
+    adminArtService: { listWorks() {}, patchWork() {} },
+    lessonsRouter: learning.router,
+    agendaRouter: runtime.agenda.adminRouter,
+  });
+  const appRoutes = { admin: ['admin/*'] };
+  const policy = createLiveBrowserPolicy({
+    clock: () => Date.parse('2026-11-17T00:00:00Z'),
+    configService: { getAllHouseholdIds: () => ['h'] },
+    sessionStore: { list: () => ['tv', 'member'].map((username) => ({ id: username, username })) },
+    dataService: {
+      system: { readStrictEntry: () => ({ found: true, value: { enabled: true } }) },
+      household: { readStrictEntry: () => ({ value: { household_id: 'h', users: ['tv', 'member'] } }) },
+      user: {
+        readStrictEntry: (_, id) => ({
+          value: { household_id: 'h', birthyear: 1990, roles: id === 'tv' ? ['admin'] : ['parent'] },
+        }),
+      },
+    },
+  });
   const app = express();
   app.use(express.json({ limit: '8mb' }), (req, res, next) => {
-    req.user = { sub: 'tv', hid: 'h', roles: ['parent'] };
+    // Simulate session resolution. Even stale Admin claims must pass the live policy.
+    req.householdId = 'h';
+    const sub = req.get('x-fixture-user') ?? 'tv';
+    if (!req.get('x-phone') && sub !== 'anonymous') {
+      req.roles = ['admin', 'parent'];
+      req.user = {
+        sub,
+        hid: 'h',
+        sid: sub,
+        roles: req.roles,
+        expiresAt: Date.parse('2026-11-18T00:00:00Z'),
+      };
+    }
     next();
   });
-  app.use('/admin', learning.router);
-  app.use('/school', school.router);
-  app.use('/agendas', runtime.agenda.adminRouter);
-  app.use(runtime.participantRouter);
+  app.use(
+    '/api/v1',
+    liveBrowserAccess({ policy, appRoutes }),
+    permissionGate({ roles: { admin: { apps: ['admin'] }, parent: { apps: [] } }, appRoutes }),
+  );
+  app.use('/api/v1/learning/images', learning.images);
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      safeConfig: {},
+      logger,
+      routers: {
+        admin,
+        school: express.Router().use('/guided-lesson', school.router),
+        participantLaunches: runtime.participantRouter,
+      },
+    }),
+  );
   return { app, evidence, runtime };
 }
 async function runMeeting(app, beats, runtime) {
-  await request(app).post('/agendas').send({ title: 'Together', meeting_day: 'monday', series_id: 's' });
+  await request(app)
+    .post('/api/v1/admin/content/agendas')
+    .send({ title: 'Together', meeting_day: 'monday', series_id: 's' });
   const added = await request(app)
-    .post('/agendas/s/commands')
+    .post('/api/v1/admin/content/agendas/s/commands')
     .send({
       op_id: 'setup',
       commands: [
@@ -217,7 +286,7 @@ async function runMeeting(app, beats, runtime) {
       await runtime.agenda.contentAdapter.getList('s', { viewer, participantLaunchVersion: 1 })
     ).items.find((i) => i.metadata?.uid === 'teach');
   const { body: ready } = await request(app)
-    .post('/begin')
+    .post('/api/v1/participant-launches/begin')
     .send({
       ref: (await row()).participantLaunches.open,
       action: 'open',
@@ -225,7 +294,7 @@ async function runMeeting(app, beats, runtime) {
       requestId: 'meeting',
     })
     .expect(200);
-  const path = '/rooms/' + ready.output.data.roomId;
+  const path = '/api/v1/participant-launches/rooms/' + ready.output.data.roomId;
   let view = (await request(app).get(path).expect(200)).body;
   const send = async (type, extra = {}, token) => {
     const req = request(app).post(path);
@@ -291,7 +360,7 @@ async function publishCards(app) {
   const cards = async (action, body) =>
     (
       await request(app)
-        .post('/admin/cards/' + action)
+        .post('/api/v1/admin/content/lessons/cards/' + action)
         .send(body)
         .expect(200)
     ).body;
@@ -335,15 +404,21 @@ async function publishCards(app) {
   expect(beats[1].narration).toContain('/voice/');
   expect(beats[2].id).toBe(items[6].id);
   const save = (draft, expectedRevision) =>
-    request(app).put('/admin/plants/draft').send({ draft, expectedRevision }).expect(200);
+    request(app)
+      .put('/api/v1/admin/content/lessons/plants/draft')
+      .send({ draft, expectedRevision })
+      .expect(200);
   await save({ id: 'plants', author: 'student', objective: 'How a seed grows', beats }, 0);
   const {
     body: { draft, references },
-  } = await request(app).get('/admin/plants/preview').expect(200);
+  } = await request(app).get('/api/v1/admin/content/lessons/plants/preview').expect(200);
   for (const [i, ref] of draft.beats[0].references.entries())
     ref.approval = references[i].matches[0].approval;
   await save(draft, 1);
-  await request(app).post('/admin/plants/publish').send({ expectedRevision: 2 }).expect(200);
+  await request(app)
+    .post('/api/v1/admin/content/lessons/plants/publish')
+    .send({ expectedRevision: 2 })
+    .expect(200);
   return beats;
 }
 
@@ -351,7 +426,7 @@ async function runSchool(app, beats) {
   const post = async (action, body) =>
     (
       await request(app)
-        .post('/school/exchange/alex/test/' + action)
+        .post('/api/v1/school/guided-lesson/exchange/alex/test/' + action)
         .send({ lessonId: 'plants', ...body })
         .expect(200)
     ).body;

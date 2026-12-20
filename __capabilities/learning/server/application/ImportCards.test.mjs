@@ -179,3 +179,19 @@ it('recognizes a rotated cut-out in a later photo without a gateway or a positio
 it('rejects ambiguous keys instead of silently grading the last one', () => {
   expect(() => parseCard({ id: 'a', text: 'POLL What?\nA. Blue\nB. Red\nKEY A\nKEY B' })).toThrow();
 });
+
+it.each(['7073bd6bb691', 'de73186cd3e1'])(
+  'requires a retake when glare hides the first card’s lower marks in batch %s',
+  async (batch) => {
+    const { cards } = app();
+    randomBytes.mockReturnValueOnce(Buffer.from(batch, 'hex'));
+    const data = await photo(cards, { size: '4x6', style: 'blank', count: 2 }, (ctx) => {
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 590, 1224, 44);
+    });
+    const result = await cards.scan({ data, expected: 2 });
+    expect(result.items.map((item) => item.number)).toEqual([2]);
+    expect(result.warning).toMatch(/retake/i);
+  },
+  15000,
+);
