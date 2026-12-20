@@ -421,7 +421,9 @@ export function PlayerBridge() {
         && playerRef.current?.getMediaElement?.() === observedElement
         && playerRef.current?.getMountedContentId?.() === contentId;
 
+      let lastSingalongTime = null;
       const observeNative = (type) => {
+        if (type !== 'timeupdate') lastSingalongTime = null;
         if (!isCurrentMedia()) return false;
         controller.onNativeObservationEvent?.(observedElement, type);
         return true;
@@ -470,7 +472,28 @@ export function PlayerBridge() {
         if (Number.isFinite(contentSeconds)) controller.onPlayerPositionTick(contentSeconds, contentId);
       };
       const observeReady = () => { observeNative('loadeddata'); };
-      const observeTimeUpdate = () => { observeNative('timeupdate'); };
+      const observeTimeUpdate = () => {
+        if (!observeNative('timeupdate') || !contentId.startsWith('singalong:')
+          || observedElement.tagName !== 'AUDIO') return;
+        const mountedGeneration = playerRef.current?.getMountedMediaGeneration?.() ?? null;
+        if (mountedGeneration !== resolvedMediaGeneration) {
+          lastSingalongTime = null;
+          return;
+        }
+        const state = controller.getSnapshot().state;
+        const { paused, seeking, ended, error, readyState, currentTime } = observedElement;
+        if ((state !== 'loading' && state !== 'stalled' && state !== 'paused') || paused || seeking || ended || error
+          || readyState < 3 || !Number.isFinite(currentTime)) {
+          lastSingalongTime = null;
+          return;
+        }
+        const advanced = lastSingalongTime !== null && currentTime > lastSingalongTime;
+        lastSingalongTime = currentTime;
+        // A scroller can start before this listener binds. Recover the Media
+        // UI state using real forward progress without synthesizing a native
+        // playing event for the operation-proof observer.
+        if (advanced) controller.onPlayerStateChange('playing', contentId);
+      };
       const observeEnded = () => { observeNative('ended'); };
       const observeError = () => { observeNative('error'); };
       // The Player can restore full volume as a decoder becomes ready.
