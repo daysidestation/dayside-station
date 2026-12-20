@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createFitnessRouter } from './fitness.mjs';
-import { resolveShowLibraries } from '../application/contentScope.mjs';
+import { FitnessConfigService } from '../application/FitnessConfigService.mjs';
 
 const show = (lib) => ({ title: 'Show', thumbnail: '/t', metadata: { librarySectionID: lib } });
 
@@ -15,7 +15,8 @@ const appWith = ({ lib, config = { plex: { library_id: 14 } } }) => {
   const fitnessPlayableService = {
     getPlayableEpisodes: vi.fn().mockResolvedValue({ compoundId: 'plex:1', containerItem: show(lib), info: {}, parents: {}, items: [] }),
   };
-  const fitnessConfigService = { getShowLibraries: () => resolveShowLibraries(config) };
+  const fitnessConfigService = Object.create(FitnessConfigService.prototype);
+  fitnessConfigService.configProjection = { raw: () => config };
   const app = express();
   app.use('/', createFitnessRouter({
     fitnessContentService, fitnessPlayableService, fitnessConfigService,

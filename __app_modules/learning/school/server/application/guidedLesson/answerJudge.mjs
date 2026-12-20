@@ -1,3 +1,4 @@
+import { scheduleTimeout } from '#system/scheduling/timeout.mjs';
 /**
  * The guided-lesson answer judge. Modelled on CardLadderTypedJudge: rules
  * first, only where they are certain, and the typed-decision model
@@ -116,10 +117,10 @@ export async function judgeAnswer(context, { item, step, target, value, rules, p
       /* A logger fault never fails a judged answer. */
     }
   };
-  let timer;
+  let cancelDeadline;
   try {
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('deadline')), deadlineMs);
+      cancelDeadline = scheduleTimeout(() => reject(new Error('deadline')), deadlineMs);
     });
     const result = await Promise.race([
       decision.evaluate(facts, questionsOf(profile, topic), { timeout: timeoutMs }),
@@ -149,6 +150,6 @@ export async function judgeAnswer(context, { item, step, target, value, rules, p
     log('warn', 'school.guided-lesson.judge-fallback', { error: error?.message ?? String(error) });
     return unsureVerdict('fallback');
   } finally {
-    clearTimeout(timer);
+    cancelDeadline?.();
   }
 }

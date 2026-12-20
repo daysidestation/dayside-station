@@ -12,7 +12,7 @@ const TIMELAPSE_DEFAULTS = Object.freeze({
   title_bar: true, stat_strip: true, archive_frames: false,
 });
 
-import { resolveShowLibraries } from './contentScope.mjs';
+import { resolveShowLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
 
 export function normalizeFitnessConfig(raw, householdId) {
   if (!raw) return null;
@@ -127,6 +127,11 @@ export class FitnessConfigService {
   }
 
   getSuggestionPolicy(householdId) { return fitnessSuggestionPolicy(this.configProjection.raw(householdId) || {}); }
+  showScopeDenial(householdId, item) {
+    const allowed = this.getShowLibraries(householdId);
+    return isShowInScope(item, allowed) ? null : { library: itemLibraryId(item), allowed: [...allowed] };
+  }
+
   getShowLibraries(householdId) { return resolveShowLibraries(this.configProjection.raw(householdId) || {}); }
   getMenuMusicVolume(householdId) { return this.configProjection.raw(householdId)?.menu_music?.volume ?? 0.05; }
   getAccessPolicy(householdId) { return { users: this.configProjection.raw(householdId)?.users || {} }; }
