@@ -14,10 +14,15 @@ let pendingRole = null;
 // A foreground owner gets exclusive semantic input without changing team
 // bindings. The shared poller keeps observing independent pads between views.
 const captures = [];
+// Capture can begin between frames, even for a directly constructed adapter.
+const repeatingAdapters = new Set();
+function cancelNavigationRepeats() {
+  for (const adapter of repeatingAdapters) adapter._clearAllRepeats();
+}
 export function acquireGamepadCapture(onInput) {
   const entry = { onInput };
   captures.push(entry);
-  sharedHost?._clearAllRepeats();
+  cancelNavigationRepeats();
   return () => {
     const i = captures.indexOf(entry);
     if (i >= 0) captures.splice(i, 1);
@@ -35,6 +40,7 @@ export function subscribeGamepadInput(onInput) {
 let buzzerCaptures = 0;
 export function acquireGamepadBuzzerCapture() {
   buzzerCaptures += 1;
+  cancelNavigationRepeats();
   let released = false;
   return () => { if (!released) { released = true; buzzerCaptures -= 1; } };
 }
@@ -554,6 +560,8 @@ export class GamepadAdapter {
 
   _startRepeat(id, mapping) {
     this._stopRepeat(id);
+    if (captures.length || buzzerCaptures) return;
+    repeatingAdapters.add(this);
     this._repeatTimers[id] = setTimeout(() => {
       this._repeatTimers[id] = setInterval(() => {
         this._emit(mapping);
@@ -566,6 +574,7 @@ export class GamepadAdapter {
       clearTimeout(this._repeatTimers[id]);
       clearInterval(this._repeatTimers[id]);
       delete this._repeatTimers[id];
+      if (!Object.keys(this._repeatTimers).length) repeatingAdapters.delete(this);
     }
   }
 

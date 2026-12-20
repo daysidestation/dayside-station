@@ -1,6 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { acquireGamepadCapture } from '../../screen-host/browser/input.mjs';
-import { DaysideMediaPath } from '../../../frontend/src/lib/api.mjs';
 
 const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ';
 const delta = { left: -1, up: -1, right: 1, down: 1 };
@@ -11,7 +9,7 @@ export default function SessionPicker({ anonymous, ...props }) {
 
 // The room supplies a reducer dispatch so multiple presses in one frame
 // resolve against successive roster states, never the last rendered snapshot.
-function NamedPicker({ roster, onCommand, allowGuest = true }) {
+function NamedPicker({ roster, onCommand, acquireCapture, avatarUrl, allowGuest = true }) {
   const people = roster.participants.filter(p => p.identity.kind !== 'anonymous');
   const options = people.map(p => p.participant_id);
   if (allowGuest) options.push(null);
@@ -25,7 +23,7 @@ function NamedPicker({ roster, onCommand, allowGuest = true }) {
       cursors.current = { ...cursors.current, [deviceId]: pad };
       setPads(cursors.current);
     }
-    const release = acquireGamepadCapture(({ phase, action, controller_id }, deviceId) => {
+    const release = acquireCapture(({ phase, action, controller_id }, deviceId) => {
       if (phase !== 'press') return;
       const { options, roster, onCommand } = current.current;
       const held = roster.bindings[deviceId];
@@ -74,18 +72,17 @@ function NamedPicker({ roster, onCommand, allowGuest = true }) {
       window.removeEventListener('gamepaddisconnected', disconnect);
       release();
     };
-  }, []);
+  }, [acquireCapture]);
 
   return <section aria-label="Choose a player" style={{ fontSize: 'clamp(20px, 2vw, 40px)' }}>
     <p>D-pad moves · Select confirms · Back (B) releases</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1em' }}>
       {options.map(id => {
         const display = people.find(p => p.participant_id === id)?.display;
-        const avatar = display?.avatar;
+        const portrait = display?.avatar && avatarUrl?.(display.avatar);
         const taken = Object.values(roster.bindings).includes(id);
         return <div key={JSON.stringify(id)} style={{ textAlign: 'center', padding: '.5em', border: '2px solid', borderRadius: '.5em' }}>
-          {avatar?.kind === 'user-avatar' && <img width="96" height="96" alt={display.name}
-            src={DaysideMediaPath('/static/img/users/' + encodeURIComponent(avatar.userId))} />}
+          {portrait && <img width="96" height="96" alt={display.name} src={portrait} />}
           <div>{display?.name ?? 'Guest'}</div>
           {Object.entries(pads).map(([device, pad]) => {
             const held = roster.bindings[device];

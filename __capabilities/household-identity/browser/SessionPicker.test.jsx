@@ -2,7 +2,7 @@
 import React, { useReducer } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { GamepadAdapter } from '../../screen-host/browser/input.mjs';
+import { GamepadAdapter, acquireGamepadCapture } from '../../screen-host/browser/input.mjs';
 import { createSessionRoster, applyRosterCommand } from '../portable/sessionRoster.mjs';
 import { SessionPicker } from './public.mjs';
 
@@ -18,7 +18,8 @@ function setup(props) {
   function Room() {
     const [state, dispatch] = useReducer(applyRosterCommand, people, createSessionRoster);
     roster = state;
-    return <SessionPicker roster={state} onCommand={dispatch} {...props} />;
+    return <SessionPicker roster={state} onCommand={dispatch} acquireCapture={acquireGamepadCapture}
+      avatarUrl={avatar => "/portraits/" + avatar.userId} {...props} />;
   }
   let time = 100;
   vi.spyOn(performance, 'now').mockImplementation(() => time);
@@ -135,4 +136,15 @@ it('rejects untyped changes and lets the host unassign a role', () => {
   expect(() => applyRosterCommand(roster, request)).toThrow();
   const assigned = applyRosterCommand(roster, { ...request, type: 'assign', role: 'helper' });
   expect(applyRosterCommand(assigned, { ...request, type: 'unassign', role: 'helper' }).roles.Alex).toEqual([]);
+});
+
+it('uses the injected capture and portrait resolver and releases on unmount', ({ onTestFinished }) => {
+  const release = vi.fn();
+  const acquireCapture = vi.fn(() => release);
+  const room = setup({ acquireCapture });
+  onTestFinished(room.dispose);
+  expect(acquireCapture).toHaveBeenCalledOnce();
+  expect(screen.getByAltText('Alex')).toHaveAttribute('src', '/portraits/Alex');
+  room.unmount();
+  expect(release).toHaveBeenCalledOnce();
 });
