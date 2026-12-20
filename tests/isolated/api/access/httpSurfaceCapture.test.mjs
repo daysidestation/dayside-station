@@ -72,7 +72,8 @@ it('keeps conflicting HTTP ownership without explicit caller variants opaque', a
   }
   const { mounted, opaque } = await captureExpressAssembly({ Router: express.Router, catalog, assemble: () =>
     express().post('/items', (_req, res) => res.sendStatus(204)) });
-  expect(mounted).toEqual([{ channel: 'http', surfaceId: 'unattributed-http', operation: 'POST /items' }]);
+  expect(mounted).toEqual([{ channel: 'http', surfaceId: 'unattributed-http', operation: 'POST /items',
+    source: 'tests/isolated/api/access/httpSurfaceCapture.test.mjs' }]);
   expect(opaque).toEqual([{ channel: 'http', parentPath: '/items', reason: 'ambiguous_registration' }]);
 });
 

@@ -1,13 +1,35 @@
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { relative, isAbsolute } from 'node:path';
 import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
-import { inspectableRouterMountPath } from '#system/http/inspectableRouterMount.mjs';
+import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/inspectableRouterMount.mjs';
 import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
 import { inheritHttp } from './inheritedHttp.mjs';
 
 const capturing = new WeakSet();
+const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+function registrationSource() {
+  for (const line of new Error().stack.split('\n').slice(1)) {
+    const match = line.match(/(?:file:\/\/)?(\/[^()]+?):\d+:\d+\)?$/);
+    if (!match) continue;
+    const source = relative(repoRoot, match[1]);
+    if (!source.startsWith('..') && !isAbsolute(source) && !source.includes('node_modules/')
+        && !source.endsWith('/httpSurfaceCapture.mjs')) return source;
+  }
+  return null;
+}
+
+function sourceOwner(source) {
+  const parts = source?.split('/') ?? [];
+  if (parts[0] === '__capabilities') return parts.slice(0, 2).join('/');
+  if (parts[0] === '__app_modules') return parts.slice(0, 3).join('/');
+  if (['__backend', 'frontend', 'shared', 'tools'].includes(parts[0])) return parts[0];
+  return null;
+}
+
 const absent = Symbol('mount path unavailable');
 const concatenated = (parent, child) => `${parent.replace(/\/$/, '')}/${child.replace(/^\/+|\/+$/g, '')}`;
 const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
@@ -20,24 +42,35 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   if ([...prototypes].some(proto => capturing.has(proto))) throw new Error('Express route capture is already active');
   const mounts = new WeakMap();
   const originals = new Map();
+  const sources = new WeakMap();
   for (const prototype of prototypes) {
     const originalUse = prototype.use;
-    originals.set(prototype, originalUse);
+    const originalRoute = prototype.route;
+    originals.set(prototype, { originalUse, originalRoute });
+    prototype.route = function (path) {
+      const route = originalRoute.call(this, path);
+      sources.set(route, registrationSource());
+      return route;
+    };
     capturing.add(prototype);
     prototype.use = function (first, ...args) {
       const start = this.stack.length;
       const result = originalUse.call(this, first, ...args);
       const values = pathsFor(first);
       const paths = typeof values[0] === 'function' ? ['/'] : values;
-      for (const layer of this.stack.slice(start)) mounts.set(layer, paths);
+      for (const layer of this.stack.slice(start)) {
+        mounts.set(layer, paths);
+        sources.set(layer, registrationSource());
+      }
       return result;
     };
   }
   let result;
   try { result = await assemble(); }
   finally {
-    for (const [prototype, originalUse] of originals) {
+    for (const [prototype, { originalUse, originalRoute }] of originals) {
       prototype.use = originalUse;
+      prototype.route = originalRoute;
       capturing.delete(prototype);
     }
   }
@@ -100,6 +133,22 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   }
 
   const headPaths = new Set();
+  function observe(method, path, fixed, layer) {
+    const start = mounted.length;
+    register(method, path, fixed, layer);
+    const source = sources.get(layer?.route ?? layer) ?? null;
+    const owner = sourceOwner(source);
+    const registry = httpSelectorRegistry(layer?.route, method);
+    const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : [];
+    const rows = mounted.slice(start);
+    for (const row of rows) {
+      if (source) row.source = source;
+      if (owner) row.sourceOwner = owner;
+      const operation = `${method} ${path}`;
+      if (row.operation !== operation) row.mountedOperation = operation;
+      if (registry) row.variants = variants;
+    }
+  }
   function visit(router, parent = '/', pathRouters = []) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
     for (const layer of router.stack) {
@@ -113,12 +162,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) register('*', full, true, layer);
+            if (hasFixedRefusal(stack)) observe('*', full, true, layer);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method), layer);
-          if (methods.get && !methods.head && !headPaths.has(full)) register('HEAD', full, fixedRefusalFor('get'), layer);
+          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer);
+          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer);
           if (methods.head) headPaths.add(full);
         }
         continue;
@@ -126,7 +175,15 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       const child = layer.handle?.[requestContextTarget] ?? layer.handle;
       const fixed = isFixedHttpRefusal(child);
       const terminal = fixed || isTerminalHttpMount(child);
-      if (!terminal && !Array.isArray(child?.stack)) continue;
+      if (!terminal && !Array.isArray(child?.stack)) {
+        // A path-scoped opaque handler can itself terminate requests.
+        for (const path of mounts.get(layer) ?? []) {
+          if (typeof path === 'string' && path === '/') continue;
+          opaque.push({ channel: 'http', parentPath: literalPath(path) ? concatenated(parent, path) : parent,
+            reason: 'opaque_middleware', source: sources.get(layer) ?? null });
+        }
+        continue;
+      }
       for (const path of mounts.get(layer) ?? [inspectableRouterMountPath(layer) ?? absent]) {
         if (!literalPath(path)) {
           const kind = terminal ? 'terminal' : 'router';
@@ -137,7 +194,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
         if (fixed) {
           const pattern = fixedHttpPrefixPattern(full);
           const matches = pattern ? matching('*', pattern) : [];
-          if (matches.length === 1 && matches[0].kind === 'unavailable') register('*', pattern, true);
+          if (matches.length === 1 && matches[0].kind === 'unavailable') observe('*', pattern, true, layer);
           else uninspectable(full, pattern ? 'unverified_fixed_prefix' : 'nonliteral_terminal_mount');
         } else if (terminal) registerTerminalPrefix(full);
         else visit(child, full, [...pathRouters, router]);

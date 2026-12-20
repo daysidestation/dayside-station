@@ -1,8 +1,8 @@
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
 
-function key({ surfaceId, channel, operation }) {
-  return JSON.stringify([surfaceId, channel, operation]);
+function key({ surfaceId, channel, operation, variant = '' }) {
+  return JSON.stringify([surfaceId, channel, operation, variant]);
 }
 
 /** Merge the boot capture with the installed owners' current runtime reports. */
@@ -37,7 +37,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
     [name, [...http.registrations[name], ...additions[name]]]));
   return {
     mounted: mounted.map(row => row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'
-      ? workloads.mounted[index++] : row),
+      ? { ...row, ...workloads.mounted[index++] } : row),
     opaque, registrations,
   };
 }
