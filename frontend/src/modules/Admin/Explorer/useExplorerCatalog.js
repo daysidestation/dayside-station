@@ -27,22 +27,28 @@ export function useExplorerIdentity() {
 export function useExplorerCatalog() {
   const identity = useExplorerIdentity();
   const key = identity ? JSON.stringify([scopedSessionKey(identity), identity.policyRevision]) : null;
-  const [result, setResult] = useState(null);
-  const [attempt, setAttempt] = useState(0);
+  const [read, setRead] = useState({ key, generation: 0, result: null });
+  // Reset during rendering so a returning identity cannot render a cached
+  // authorization before the effect that starts its new catalog request.
+  if (read.key !== key) setRead({ key, generation: read.generation + 1, result: null });
+  const generation = read.generation;
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    explorerControl('catalog', { signal: controller.signal }).then(({ data, status, requestId }) => {
+    const settle = result => {
       if (controller.signal.aborted) return;
+      setRead(current => current.key === key && current.generation === generation
+        ? { ...current, result } : current);
+    };
+    explorerControl('catalog', { signal: controller.signal }).then(({ data, status, requestId }) => {
       const catalog = data?.openApi?.paths && typeof data.openApi.paths === 'object'
         && !Array.isArray(data.openApi.paths) && Array.isArray(data.permissions) ? data : null;
-      setResult({ key, attempt, catalog, status, requestId });
-    }).catch(() => {
-      if (!controller.signal.aborted) setResult({ key, attempt, status: 503 });
-    });
+      settle({ catalog, status, requestId });
+    }).catch(() => settle({ status: 503 }));
     return () => controller.abort();
-  }, [key, attempt]);
-  const current = key && result?.key === key && result.attempt === attempt ? result : null;
-  return { identity, key, catalog: current?.catalog, status: key ? current?.status : 403,
-    requestId: current?.requestId, loading: !!key && !current, retry: () => setAttempt(value => value + 1) };
+  }, [key, generation]);
+  const current = key && read.key === key ? read.result : null;
+  return { identity, generation, catalog: current?.catalog, status: key ? current?.status : 403,
+    requestId: current?.requestId, loading: !!key && !current,
+    retry: () => setRead(previous => ({ key, generation: previous.generation + 1, result: null })) };
 }

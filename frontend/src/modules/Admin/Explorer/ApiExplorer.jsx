@@ -352,10 +352,10 @@ function Workspace({ catalog, identity }) {
 }
 
 export default function ApiExplorer() {
-  const { catalog, identity, key, status, requestId, loading, retry } = useExplorerCatalog();
+  const { catalog, identity, generation, status, requestId, loading, retry } = useExplorerCatalog();
   return <Box style={{ minWidth: 0 }}><Stack gap="md">
     <Title order={2}>API Explorer</Title>
-    {loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={key} catalog={catalog} identity={identity} />
+    {loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} />
       : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
         {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}
         {requestId && <Text size="xs">Catalog request ID: {requestId}</Text>}

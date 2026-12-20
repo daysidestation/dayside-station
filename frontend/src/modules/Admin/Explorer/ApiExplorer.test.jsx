@@ -181,3 +181,35 @@ it('browses permissions by keyboard and binds confirmation to token edits', asyn
   await screen.findByText('Request ID: req-1');
   expect(send.mock.calls[0][1]).toMatchObject({ credentials: 'omit', headers: { Authorization: 'Bearer replacement-token' } });
 });
+
+it.each(['denied', 'reduced'])('rechecks a returning identity before exposing a %s catalog', async outcome => {
+  const { fetcher, send } = install();
+  let finishIntermediate;
+  let finishRefresh;
+  fetcher.mockResolvedValueOnce(json(catalog));
+  if (outcome === 'reduced') fetcher.mockReturnValueOnce(new Promise(resolve => { finishIntermediate = resolve; }));
+  fetcher.mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve; }));
+  const { rerender } = render(ui());
+  fireEvent.click(await screen.findByRole('button', { name: /Update fixture/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Confirm this exact request/ }));
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled();
+
+  rerender(ui(outcome === 'denied' ? { ...identity, state: 'loading' } : { ...identity, sessionId: 'intermediate' }));
+  expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
+  rerender(ui(identity));
+  expect(screen.queryByRole('button', { name: /Update fixture/ })).toBeNull();
+  expect(screen.getByText('Loading authorized operations…')).toBeVisible();
+  if (finishIntermediate) {
+    expect(fetcher.mock.calls[1][1].signal.aborted).toBe(true);
+    await act(async () => finishIntermediate(json(catalog)));
+    expect(screen.queryByRole('button', { name: /Update fixture/ })).toBeNull();
+  }
+  await act(async () => finishRefresh(outcome === 'denied'
+    ? json({}, 403) : json({ openApi: { paths: {} }, permissions: [] })));
+  expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Update fixture/ })).toBeNull();
+  if (outcome === 'denied') expect(screen.getByRole('alert')).toHaveTextContent('API Explorer access denied');
+  else expect(screen.getByText('No operations available.')).toBeVisible();
+  expect(send).not.toHaveBeenCalled();
+});

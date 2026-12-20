@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import PermissionBrowser from './PermissionBrowser.jsx';
 import AccessSettings from './AccessSettings.jsx';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import { AccessSessionContext } from '../../Auth/useAccessSession.js';
 
 const { resource, explorerCatalog } = vi.hoisted(() => ({ resource: vi.fn(), explorerCatalog: vi.fn(() => ({})) }));
 vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: explorerCatalog }));
@@ -16,7 +18,7 @@ const permissions = ['map', 'read'].map((action) => ({
 function renderView(view) {
   return render(<MantineProvider><MemoryRouter>{view}</MemoryRouter></MantineProvider>);
 }
-afterEach(() => { cleanup(); resource.mockReset(); explorerCatalog.mockReset(); explorerCatalog.mockReturnValue({}); });
+afterEach(() => { cleanup(); resource.mockReset(); explorerCatalog.mockReset(); explorerCatalog.mockReturnValue({}); vi.unstubAllGlobals(); });
 it('keyboard selects partial branch', () => {
   function Selection() {
     const [selected, setSelected] = useState(['nfc.tags.map']);
@@ -90,4 +92,31 @@ it('uses projected future actions for fixed selections and inherited built-ins',
   expect(screen.getByText('Reviewed future defaults: None')).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name: 'Search permissions' }), { target: { value: ownerOnly.id } });
   expect(screen.getByText('Reviewed future defaults: Owner')).toBeTruthy();
+});
+
+
+it('hides the Explorer permission link while a returning session is reauthorized', async () => {
+  const actual = await vi.importActual('../Explorer/useExplorerCatalog.js');
+  explorerCatalog.mockImplementation(actual.useExplorerCatalog);
+  resource.mockImplementation(path => path.endsWith('/catalog') ? { data: { permissions } } : {
+    data: { householdId: 'home', revision: 1, catalogAvailable: true, roles: [], permissions: [], services: [], history: [] },
+  });
+  let finishRefresh;
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ openApi: { paths: {} }, permissions: [] })))
+    .mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve; }));
+  vi.stubGlobal('fetch', fetcher);
+  const session = { state: 'signed-in', householdId: 'home', accountId: 'account', personId: 'person', sessionId: 'session' };
+  const view = identity => <MantineProvider><MemoryRouter>
+    <PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'home' } }}>
+      <AccessSessionContext.Provider value={identity}><AccessSettings /></AccessSessionContext.Provider>
+    </PublicAuthContext.Provider>
+  </MemoryRouter></MantineProvider>;
+  const { rerender } = render(view(session));
+  expect(await screen.findByRole('link', { name: /Explorer/ })).toBeVisible();
+  rerender(view(null));
+  expect(screen.queryByRole('link', { name: /Explorer/ })).toBeNull();
+  rerender(view(session));
+  expect(screen.queryByRole('link', { name: /Explorer/ })).toBeNull();
+  await act(async () => finishRefresh(new Response('{}', { status: 403 })));
+  expect(screen.queryByRole('link', { name: /Explorer/ })).toBeNull();
 });
