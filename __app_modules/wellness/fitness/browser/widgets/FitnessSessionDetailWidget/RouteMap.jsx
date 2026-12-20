@@ -277,7 +277,7 @@ export default function RouteMap({ polyline, sessionId, distance, elevation, cur
       )}
       {(distanceKm || elevationM != null) && (
         <div style={{
-          position: 'absolute', bottom: 8, left: 0, right: 0,
+          position: 'absolute', bottom: 28, left: 0, right: 0,
           display: 'flex', justifyContent: 'center', gap: '1rem',
           color: 'rgba(255,255,255,0.7)', fontSize: '0.8rem',
           textShadow: '0 1px 4px rgba(0,0,0,0.9)', pointerEvents: 'none',
@@ -304,10 +304,19 @@ export default function RouteMap({ polyline, sessionId, distance, elevation, cur
           </svg>
         </button>
       )}
-      <span style={{
-        position: 'absolute', bottom: 2, right: 4,
-        fontSize: '0.5rem', color: 'rgba(255,255,255,0.3)', pointerEvents: 'none',
-      }} title={MAP_ATTRIBUTION_URL}>{MAP_ATTRIBUTION}</span>
+      <a
+        href={MAP_ATTRIBUTION_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        onPointerDown={e => e.stopPropagation()}
+        onDoubleClick={e => e.stopPropagation()}
+        style={{
+          position: 'absolute', bottom: 2, right: 4,
+          padding: '2px 4px', borderRadius: 3,
+          fontSize: '0.75rem', lineHeight: 1.2, color: '#fff', background: '#1a1a2e',
+          textDecoration: 'underline', cursor: 'pointer',
+        }}
+      >{MAP_ATTRIBUTION}</a>
     </div>
   );
 }

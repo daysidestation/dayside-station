@@ -17,5 +17,5 @@ export const tileUrl = (zoom, x, y) => `https://tile.openstreetmap.org/${zoom}/$
 // parks green), then take the glare off.
 export const DARK_TILE_FILTER = 'invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.6)';
 
-export const MAP_ATTRIBUTION = '© OpenStreetMap';
+export const MAP_ATTRIBUTION = '© OpenStreetMap contributors';
 export const MAP_ATTRIBUTION_URL = 'https://www.openstreetmap.org/copyright';

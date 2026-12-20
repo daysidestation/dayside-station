@@ -120,6 +120,8 @@ $session-row-pad: 0.4rem;
   }
 
   &--map {
+    width: 112px;
+    min-width: 112px;
     overflow: hidden;
     padding: 0;
   }
