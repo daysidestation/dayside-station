@@ -274,3 +274,25 @@ it('waits for approval, votes by name and revokes the bearer when disconnecting'
   expect(client.disconnect).toHaveBeenCalledTimes(2);
   expect(client.disconnect).toHaveBeenCalledWith('newroom', 'ticket');
 });
+
+it('RT resumes the manually selected video on a narrated slide', async () => {
+  const { props, client, pad } = setup();
+  const view = await client.read();
+  view.beat = { id: 'clip', use: 'video@1', with: { src: '/clip' }, narration: '/voice' };
+  client.read = async () => view;
+  const { container } = render(<RoomScreen {...props} />);
+  await screen.findByText(/Play \/ pause/);
+  const video = container.querySelector('video');
+  const audio = container.querySelector('audio');
+  audio.play = vi.fn(async () => {});
+  video.play = vi.fn(async () => {});
+  let paused = false;
+  Object.defineProperty(video, 'paused', { get: () => paused });
+  video.pause = () => { paused = true; };
+  fireEvent.play(video);
+  await pad('rt');
+  expect(paused).toBe(true);
+  await pad('rt');
+  expect(video.play).toHaveBeenCalledOnce();
+  expect(audio.play).not.toHaveBeenCalled();
+});

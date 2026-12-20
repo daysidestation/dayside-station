@@ -110,29 +110,36 @@ async function render({ size, style, count, labels }) {
         h - 6,
         { lineBreak: false },
       );
+    const field = (name, x, y, width, height) => {
+      box(x, y, width, height);
+      if (frame.plain || labels !== false)
+        doc.fontSize(9).fillColor('#647585').text(name, x + 4, y + 5, { lineBreak: false });
+    };
+    const source = (y, width, height) => {
+      field('Code', 0, y, 64, height);
+      field('Reference', 64, y, width - 64, height);
+    };
+    const strip = (y, width) => {
+      source(y, width - 68, 20);
+      field('KEY', width - 68, y, 68, 20);
+    };
+    if (frame.plain) {
+      // Removable label in the left margin, clear of the registration marks.
+      doc.save().translate(-18, 0).rotate(90);
+      strip(0, h);
+      doc.restore();
+    }
     box(c.x, c.y, c.w, c.h);
     doc.translate(c.x, c.y);
     if (style === 'lined')
-      for (let y = 19; y < c.h - 12; y += 19) doc.moveTo(0, y).lineTo(c.w, y).stroke('#c4d0df');
+      for (let y = 19; y < c.h - (labels ? 20 : 12); y += 19) doc.moveTo(0, y).lineTo(c.w, y).stroke('#c4d0df');
     if (style === 'template') {
       const row = c.h / 7;
-      ['POLL', 'A', 'B', 'C', 'D', 'Reference', 'KEY'].forEach((label, i) => {
-        const y = row * i;
-        box(0, y, c.w, row);
-        if (labels !== false)
-          doc
-            .fontSize(9)
-            .fillColor('#647585')
-            .text(label, 4, y + 5, { lineBreak: false });
-      });
+      ['POLL', 'A', 'B', 'C', 'D'].forEach((name, i) => field(name, 0, row * i, c.w, row));
+      source(row * 5, c.w, row);
+      field('KEY', 0, row * 6, c.w, row);
     } else if (labels && !frame.plain) {
-      box(0, c.h - 20, c.w - 68, 20);
-      box(c.w - 68, c.h - 20, 68, 20);
-      doc
-        .fontSize(9)
-        .fillColor('#647585')
-        .text('Reference', 4, c.h - 15)
-        .text('KEY', c.w - 64, c.h - 15);
+      strip(c.h - 20, c.w);
     }
     doc.restore();
   }

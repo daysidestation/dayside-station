@@ -111,6 +111,9 @@
     max-width: 100%;
     border-radius: 0.55em;
   }
+  video:has(+ p) {
+    max-height: 40vh;
+  }
   audio {
     max-width: 100%;
   }

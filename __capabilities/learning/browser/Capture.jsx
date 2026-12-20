@@ -229,7 +229,8 @@ export function Capture({ draft, client, onChange }) {
           </button>
           <small>
             Print Letter at 100%. Cut on outer lines, preserving all four squares. Use placement
-            sheets uncut with ordinary cards inside the frame.
+            sheets with ordinary cards inside the frame. Cut out the optional strip in the margin
+            and attach it to the card. Write SC, PX or WP in Code and the source in Reference.
           </small>
         </details>
         <label>

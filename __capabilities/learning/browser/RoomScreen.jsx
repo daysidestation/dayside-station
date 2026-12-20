@@ -83,6 +83,7 @@ function Room({
   const [cursor, move] = useState(0);
   const listener = useRef();
   const stage = useRef();
+  const lastTrack = useRef();
   const focused = useRef(true);
   const ended = view?.ended;
   const done = useRef(false);
@@ -210,6 +211,7 @@ function Room({
     if (action === 'button.rt') {
       const tracks = Array.from(stage.current?.querySelectorAll('video,audio') ?? []);
       const media = tracks.find((track) => !track.paused)
+        ?? tracks.find((track) => track === lastTrack.current)
         ?? tracks.find((track) => track.hasAttribute('data-narration'))
         ?? tracks[0];
       if (media?.paused) media.play().catch(() => {});
@@ -282,7 +284,7 @@ function Room({
         </>
       ) : (
         <>
-          <section className="lr-stage">
+          <section className="lr-stage" onPlayCapture={(event) => { lastTrack.current = event.target; }}>
             {referenceId ? (
               <Reference autoPlay={!phone} reference={view.reference} mediaUrl={mediaUrl} />
             ) : (
