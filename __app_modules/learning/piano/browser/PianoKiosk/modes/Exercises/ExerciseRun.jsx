@@ -52,7 +52,8 @@ import CountInOverlay from '../SheetMusic/CountInOverlay.jsx';
 import CountUpOverlay from '../SheetMusic/CountUpOverlay.jsx';
 import { beatLoopPosition, BEAT_LOOP_LEAD_MS } from './beatLoop.js';
 import { rhythmNotes, rhythmScoreVerdicts, toRhythmExpectation } from './rhythmOnly.js';
-import useRunDemonstration from './useRunDemonstration.js';
+import { rhythmClock } from './rhythmGuide.js';
+import useRunDemonstration, { DEMO_LEAD_MS } from './useRunDemonstration.js';
 import { withoutEchoes } from '../../midiEchoLedger.js';
 import { isRisingEdge } from '../SheetMusic/pedalEdge.js';
 import { exerciseCountInPlan, countdownPresentation, countUpPresentation, askPace, countInSentence } from '../SheetMusic/countIn.js';
@@ -1075,6 +1076,12 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     const timer = globalThis.setInterval(() => setClockNow(Date.now()), 50);
     return () => globalThis.clearInterval(timer);
   }, [runtime, timed, snapshot.status, snapshot.paused, awaitingTimeline, awaitingEntry, resuming]);
+  const guideLive = demo.active || (timed && (snapshot.status === 'running' || awaitingTimeline));
+  const rhythmGuide = useMemo(() => {
+    if (!rhythmOnly || !guideLive || !scoreExpectation?.events.length || !countIn || !runtime) return null;
+    return rhythmClock(scoreExpectation, countIn,
+      demo.active ? () => demo.getPosition() - DEMO_LEAD_MS : null, runtime.getSnapshot);
+  }, [rhythmOnly, guideLive, scoreExpectation, countIn, runtime, demo.active, demo.getPosition]);
   const countingDown = timeline?.phase === 'countdown';
   const feedbackNotes = timed
     ? timeline.phase !== 'running' ? NO_FEEDBACK_NOTES
@@ -2571,6 +2578,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
              built from. It is mounted before there is a runtime, deliberately —
              see the guard above. */
           <ScorePassage
+            rhythmGuide={rhythmGuide}
             showCursor={scoreCursorPolicy === 'always' || timed || demo.active}
             musicXml={score.musicXml}
             sourceId={score.id}

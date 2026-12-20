@@ -142,7 +142,29 @@ describe('real Learn journey',()=>{
    const phase = (name) => page.locator(`.piano-learn-lab[data-guide="${name}"]`);
    await phase('listen').waitFor();
    expect(await phase('listen').getByRole('button',{name:'Skip rhythm'}).isVisible()).toBe(true);
+   // Before any input, the playhead crosses the gap between two X columns on both staves.
+   await page.waitForFunction(() => {
+     const line = document.querySelector('.piano-score-passage__sweep');
+     const next = document.querySelector('.piano-score-passage__upcoming');
+     if (!line || !next || !Number(next.getAttribute('opacity'))) return false;
+     const x = line.getBoundingClientRect().left;
+     const prior = window.__lastSweepX;
+     window.__lastSweepX = x;
+     if (!(x > prior)) return false;
+     const heads = [...document.querySelectorAll('.piano-score-passage .vf-notehead')].map(el=>el.getBoundingClientRect());
+     return heads.some(b=>b.right < x) && heads.every(b=>x < b.left || x > b.right)
+       && heads.filter(b=>b.left > x && b.left < next.getBoundingClientRect().right).length === 2;
+   }, null, { timeout: 8000 });
+   await page.emulateMedia({reducedMotion:'reduce'});
    await phase('follow').getByText('Tap along').waitFor({timeout:15000});
+   await page.waitForFunction(() => {
+     const line = document.querySelector('.piano-score-passage__sweep');
+     const next = document.querySelector('.piano-score-passage__upcoming');
+     if (!line || !next || Number(next.getAttribute('opacity')) !== 0.4) return false;
+     const b = line.getBoundingClientRect();
+     return b.width > 0 && [...document.querySelectorAll('.piano-score-passage .vf-notehead')]
+       .some(el => Math.abs(el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2 - b.left - b.width / 2) < 4);
+   }, null, {timeout:4000});
    await page.evaluate(async()=>{window.__hold([30]);await new Promise(r=>setTimeout(r,60));window.__hold([]);});
    await phase('echo').getByText('Your turn').waitFor({timeout:15000});
    const guide=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.guide').map(l=>l.data));
@@ -182,6 +204,7 @@ describe('real Learn journey',()=>{
    await page.waitForFunction((t)=>Date.now()>=t,downbeat+80);const firstCursor=await cursorX();
    // Mid-way, past beat 5's window: beats 1-3 green, 4 yellow, 5 missed, the rest not judged yet.
    await page.waitForFunction((t)=>Date.now()>=t,downbeat+5*250+20);
+   const sweepVisible=await page.locator('.piano-score-passage__sweep').isVisible();
    const mid=await heads();const midCursor=await cursorX();
    await page.screenshot({path:path.join(SHOTS,'rhythm-take-midway.png')});
    expect(firstCursor).toHaveLength(1);expect(midCursor).toHaveLength(1);expect(midCursor[0]).toBeGreaterThan(firstCursor[0]);
@@ -193,6 +216,7 @@ describe('real Learn journey',()=>{
    expect(midBeats[4]).toEqual(['piano-note-verdict-unplayed','piano-note-verdict-unplayed']);
    expect(midBeats.slice(6).flat()).toEqual([null,null,null,null]);
    await take;
+   expect(sweepVisible).toBe(true);
    // The result: every head judged by colour; only notes to fix carry a mark (◂ ▸ ○ ×), a right note none (2026-11-24).
    await page.waitForFunction(()=>document.querySelectorAll('.piano-exercise-run__stage .piano-score-passage__drift').length>=4,null,{timeout:10000});
    const done=byBeat(await heads());

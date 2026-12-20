@@ -122,7 +122,7 @@ vi.mock("../../../../../../../__capabilities/music-notation/browser/renderers/Mu
   };
 });
 
-const { default: ScorePassage, fitPassageLayout, balancedSystemBreak, passageCursorBounds, systemBreakMatches, sameCamera, paintPassageCursor } = await import('./ScorePassage.jsx');
+const { default: ScorePassage, fitPassageLayout, balancedSystemBreak, passageCursorBounds, systemBreakMatches, sameCamera, rhythmPosition, paintPassageCursor } = await import('./ScorePassage.jsx');
 
 const midisOf = (expectation) => expectation.events.flatMap((event) => event.notes.map((note) => note.midi));
 const measuresOf = (expectation) => expectation.events.flatMap((event) => event.notes.map((note) => note.measureIndex));
@@ -811,4 +811,13 @@ describe('paintPassageCursor across a zoomed, wrapped score', () => {
     expect(y).toBeGreaterThan(110 + 40); // well clear of system 1's bottom staff
     expect(bottom).toBeLessThanOrEqual(380.5);
   });
+});
+
+it('sweeps with resized geometry, stays on one system across wraps and respects reduced motion', () => {
+  const start = { x: 20, y: 10, width: 20, height: 60, system: 0 };
+  const end = { ...start, x: 120 };
+  expect(rhythmPosition(start, end, 0.5, false)).toBe(80);
+  expect(rhythmPosition(start, { ...end, x: 160 }, 0.5, false)).toBe(100);
+  expect(rhythmPosition(start, { ...end, system: 1, y: 130 }, 0.5, false)).toBe(30);
+  expect(rhythmPosition(start, end, 0.5, true)).toBe(30);
 });

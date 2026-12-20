@@ -1534,6 +1534,13 @@ with real takes: a pitchless pass is no credit for the timed step, and a pass re
 It never nests (a rung failed twice falls to the ordinary smaller steps) and gates nothing. Log:
 `piano.learn.rhythm-voice` (`applied`, `voice`, `restored`).
 
+**Reading the X cues.** During Listen, Tap along and the timed response, a teal line travels between
+X columns. It thickens on the click grid even through rests. The next column lights up over its last
+beat. At a line break the indicator waits on the last X and jumps to the next system on its onset.
+Reduced motion keeps the indicator on each X with a steady highlight for the upcoming column.
+Both cues sit behind the judgment colours and marks. `rhythmGuide.js` reads the demonstration
+transport or the timed attempt, including the count-in offset for pickups.
+
 **Listen, follow and echo.** On the generated Gold ladder the first encounter with X and the first pitched
 step each get a guide at the step's opening tempo. For one to four bars, **Listen** plays the melody or one tap
 per X onset. **Tap along** or **Play along** repeats the passage with one bass pulse per onset (MIDI 36,
