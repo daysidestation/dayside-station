@@ -623,6 +623,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/playback/browser/surround-use-label-floor.mjs': null,
   '__capabilities/playback/browser/surround-typography.mjs': null,
   '__capabilities/playback/browser/surround-dissolve.mjs': null,
+  '__capabilities/playback/browser/chapters.mjs': null,
   '__capabilities/playback/browser/surround-band.mjs': null,
   '__capabilities/playback/browser/surround-segments.mjs': null,
   '__capabilities/playback/browser/surround-place-caption.mjs': null,
