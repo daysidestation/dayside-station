@@ -1,5 +1,5 @@
 /** Installed graph supplied explicitly; the neutral capability owns execution. */
-import {createStateGatesModule as createStateGatesRuntime} from '../../../../__capabilities/state-gates/server/composition.mjs';
+import {createOtpCardEnrollment, validOtpId as validId, createStateGatesModule as createStateGatesRuntime} from '../../../../__capabilities/state-gates/server/composition.mjs';
 import {INSTALLED_STATE_GATES_POLICY} from './installedStateGatesPolicy.mjs';
 export {stateGatesRetryDelay} from '../../../../__capabilities/state-gates/server/composition.mjs';
 
@@ -95,4 +95,27 @@ async function resolveGates(container, { ctx, resource }, now) {
     }
   }
   return { dependentId, hostId, closedGates, validUntil };
+}
+
+export function createPhoneOtpEnrollment({ configService, householdId, getProfile, deviceProofs, now }) {
+  const loaders = householdOtpLoaders(configService);
+  const active = record => record && record.active !== false && record.disabled !== true && record.status !== 'inactive'
+    && [record.householdId, record.household_id].every(id => id == null || id === householdId);
+  return createOtpCardEnrollment({
+    deviceProofs, now,
+    adminOf(deviceId) {
+      const phone = configService.getHouseholdDevices(householdId)?.devices?.[deviceId];
+      return phone?.otp_admin === true && phone.content_control?.provider === 'phone-inbox' ? phone.owner : null;
+    },
+    users: () => configService.getHouseholdUsers(householdId)
+      .filter(user => typeof user === 'string' || active(user))
+      .map(user => typeof user === 'string' ? user : user.username ?? user.userId ?? user.id)
+      .filter(id => validId(id) && active(getProfile(id))),
+    read() {
+      if (!configService.canCommitHouseholdAuth()) throw new Error('Durable storage unavailable');
+      return { policy: loaders.loadPolicy(householdId), legacy: loaders.loadSecret(householdId),
+        otp: configService.getHouseholdAuth('otp', householdId) };
+    },
+    commit: (expected, value) => configService.commitHouseholdAuth('otp', expected, value, householdId),
+  });
 }

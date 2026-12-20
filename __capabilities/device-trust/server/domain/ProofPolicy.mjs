@@ -10,7 +10,7 @@ export const SIGNED_AT_SKEW_MS = 120_000;
 /** An interactive challenge (enrollment, a hello, a tap) lives this long. */
 export const INTERACTIVE_CHALLENGE_TTL_MS = 120_000;
 /** The contexts a challenge is issued for. `enroll` never signs a statement. */
-export const CHALLENGE_CONTEXTS = Object.freeze(['enroll', 'approval:decide', 'nfc:tap', 'nfc:admin', 'push:hello', 'notification:press']);
+export const CHALLENGE_CONTEXTS = Object.freeze(['enroll', 'approval:decide', 'nfc:tap', 'nfc:admin', 'otp:enroll', 'push:hello', 'notification:press']);
 
 /** KeyMint purpose SIGN. */
 const PURPOSE_SIGN = 2;

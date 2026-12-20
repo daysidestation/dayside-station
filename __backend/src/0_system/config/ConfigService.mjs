@@ -178,6 +178,14 @@ export class ConfigService {
     return this.#requireSecrets('setUserAuth').setUserAuth(username, service, value);
   }
 
+  canCommitHouseholdAuth() {
+    return this.#secretsHandler?.canCommitHouseholdAuth?.() === true;
+  }
+
+  commitHouseholdAuth(service, expected, value, householdId) {
+    return this.#requireSecrets('commitHouseholdAuth').commitHouseholdAuth(householdId, service, expected, value);
+  }
+
   setHouseholdAuth(service, value, householdId) {
     if (typeof householdId !== 'string' || !householdId.trim()) throw new Error('householdId required');
     return this.#requireSecrets('setHouseholdAuth').setHouseholdAuth(householdId, service, value);

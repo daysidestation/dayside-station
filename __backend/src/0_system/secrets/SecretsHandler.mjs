@@ -76,6 +76,16 @@ export class SecretsHandler {
     return this.#provider.getHouseholdAuth(householdId, service);
   }
 
+  // Optional synchronous compare-and-commit. Queued, memory-first providers
+  // cannot promise persistence and must never be used as a fallback.
+  canCommitHouseholdAuth() {
+    return typeof this.#provider.commitHouseholdAuth === 'function';
+  }
+
+  commitHouseholdAuth(householdId, service, expected, value) {
+    return this.#provider.commitHouseholdAuth?.(householdId, service, expected, value) === true;
+  }
+
   setHouseholdAuth(householdId, service, value) {
     return this.#provider.setHouseholdAuth(householdId, service, value);
   }

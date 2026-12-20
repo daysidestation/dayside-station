@@ -1,3 +1,5 @@
+export { createOtpCardEnrollment } from './adapters/parent-code/OtpCardEnrollment.mjs';
+export { validId as validOtpId } from './domain/services/ScopedTotp.mjs';
 import defaultOtpPolicy from './adapters/parent-code/otp-policy.json' with { type: 'json' };
 import { matchesRole, otpPolicy } from './domain/services/ScopedTotp.mjs';
 import { StateGatesContainer } from "./application/StateGatesContainer.mjs";

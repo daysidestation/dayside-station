@@ -1,6 +1,7 @@
 // __backend/src/1_adapters/secrets/EncryptedYamlSecretsProvider.mjs
 
 import path from 'path';
+import { commitHouseholdAuthFile } from './commitHouseholdAuth.mjs';
 import { ISecretsProvider } from '#system/secrets/ISecretsProvider.mjs';
 import yaml from 'js-yaml';
 import { fileExists, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
@@ -198,6 +199,15 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
   setUserAuth(username, service, value) {
     this.#writeFile(authFilePath('user', { username, service }), value);
     (this.#users[username] ??= {})[service] = value;
+  }
+
+  commitHouseholdAuth(householdId, service, expected, value) {
+    return commitHouseholdAuthFile({
+      dataDir: this.#dataDir, householdId, service, expected,
+      read: rel => this.#readFile(rel), cached: key => this.getHouseholdAuth(householdId, key),
+      encode: rel => encryptDocument(rel, value, this.#key),
+      publish: () => { (this.#households[householdId] ??= {})[service] = value; },
+    });
   }
 
   setHouseholdAuth(householdId, service, value) {

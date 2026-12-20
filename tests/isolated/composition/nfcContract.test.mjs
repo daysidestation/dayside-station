@@ -1,4 +1,6 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
+import { createPhoneOtpEnrollment } from '#composition/modules/stateGates.mjs';
 import request from 'supertest';
 import { expect, it, vi, onTestFinished } from 'vitest';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
@@ -15,6 +17,7 @@ import { mountAdministration, workloadScope } from '../../../__capabilities/iam/
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
+import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { createPhoneNfcTagAdmin, createPhoneNfcTapIngress } from '../../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
@@ -36,7 +39,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const taps = createPhoneNfcTapIngress({ triggerDispatchService: { handleEvent }, triggerConfig: h.registry,
     ownerOf: () => device.owner, deviceProofs, tagAdmin: admin, logger });
 
-  const actions = ['nfc.tags.map', 'nfc.tags.remove', 'nfc.tags.read', 'nfc.taps.submit'];
+  const actions = ['otp.cards.enroll', 'nfc.tags.map', 'nfc.tags.remove', 'nfc.tags.read', 'nfc.taps.submit'];
   const grant = (action, kind, id) => ({ id: action + '.' + kind, action, effect: 'allow',
     grantee: { kind, id }, scope: 'resource', resource: { type: 'device', id: 'phone' } });
   const credentialGrants = actions.map(action => grant(action, 'device', 'phone'));
@@ -50,6 +53,9 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     getHouseholdAuth: (_ref, householdId) => householdId === 'home' ? { phone: { token: configuredToken }, 'other-phone': { token: configuredOtherToken } } : null,
     getHouseholdDevices: () => ({ devices: { phone: { ...device, content_control: { provider: 'phone-inbox' } } } }) };
 
+  const otp = createPhoneOtpEnrollment({ householdId: 'home', deviceProofs, now: () => NOW,
+    configService: { ...configService, canCommitHouseholdAuth: () => true, getHouseholdUsers: () => [device.owner],
+      getHouseholdAuth: () => null }, getProfile: () => ({ active: true }) });
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
     homes: [{ householdId: 'home', primary: true, personIds: [member.personId] }] });
@@ -96,7 +102,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
       router.use('/api/v1', permissionGate({ requireAdmission: enforce,
         roles: {}, appRoutes: {}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       router.use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
-        phoneNfcTokenCheck }));
+        phoneNfcTokenCheck, phoneOtpEnrollment: otp, otpRegistry: registry, otpTlsProxyIp: '127.0.0.1' }));
       const accessRouter = express.Router();
       mountAdministration(accessRouter, administration, { path: '/access' });
       router.use('/api/v1/admin', accessRouter);
@@ -111,6 +117,11 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const legacy = express().use(legacyCapture.result);
   const legacyPost = (payload, token = 'legacy-token') => request(legacy).post(path + 'phone/nfc/admin')
     .set('Authorization', 'Bearer ' + token).send(payload);
+  const enrollment = (server, body, token = issue.credential, protocol = 'https') =>
+    request(server).post(path + 'phone/otp/enroll').set('X-Dayside-Device', 'fleet:phone')
+      .set('X-Forwarded-Proto', protocol).set('Authorization', 'Bearer ' + token).send(body);
+  const options = { op: 'options' };
+  await enrollment(legacy, options).expect(403);
   const legacyBody = { ...body, requestId: 'req-legacy1', uid: '04ee' };
   expect((await legacyPost(legacyBody)).body.status).toBe('mapped');
   const before = [await legacyPost({ ...body, op: 'delete' }), await legacyPost(body, 'wrong')];
@@ -146,6 +157,10 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   expect(installedContracts.owners).toContain('__capabilities/device-dispatch');
   const compiled = runtime.installContracts(inventory(capture).rows);
   expect(compiled.issues).toEqual([]);
+  expect(validateApiDocument(compiled.openApi)).toEqual([]);
+  expect(compiled.permissions.find(p => p.id === 'otp.cards.enroll')).toMatchObject({
+    sensitive: true, defaultRoles: [], effects: ['provision'],
+  });
   expect(runtime.contractsReady()).toBe(true);
   expect(dataService.system.readStrict('auth/nfc-contract-active')).toMatchObject({ reviewId: 'synthetic-review' });
   dataService.system.writeAtomic('auth/nfc-contract-review', { approved: false });
@@ -157,6 +172,29 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     .toEqual(['nfc.tags.read']);
   installPolicy(runtime);
   const app = express().use(capture.result);
+  await enrollment(app, options).expect(403);
+  device.otp_admin = true;
+  await enrollment(app, options, 'wrong').expect(401);
+  await request(app).post(path + 'phone/otp/enroll').set('X-Forwarded-Proto', 'https').send(options).expect(401);
+  await enrollment(app, options).set('X-Dayside-Device', 'fleet:someone-else').expect(401);
+  await enrollment(app, options, issue.credential, 'http').expect(403);
+  await enrollment(app, options).expect(403);
+  const setRoles = (roles, revision) => runtime.memberships.write('home', {
+    householdId: 'home', schema: 'household-memberships/v1', revision, members: [{ ...member, roles, revision }],
+  });
+  setRoles(['admin'], 2);
+  const otpRequest = { op: 'issue', owner: { type: 'user', id: device.owner }, requestId: randomUUID() };
+  const start = await enrollment(app, otpRequest).expect(428);
+  const signed = { ...otpRequest, proof: signedAdminProof(start.body.subject, start.body.challenge, { context: 'otp:enroll' }) };
+  const result = await enrollment(app, signed);
+  expect(result.status).toBe(200);
+  expect(result.headers['cache-control']).toContain('no-store');
+  expect(typeof result.body.secret).toBe('string');
+  await enrollment(app, signed).expect(403);
+  grants = grants.filter(g => !(g.action === 'otp.cards.enroll' && g.grantee.kind === 'person'));
+  installPolicy(runtime);
+  await enrollment(app, options).expect(403);
+  setRoles(['teacher'], 3);
   const post = (suffix, body, token = issue.credential, id = 'phone') =>
     request(app).post(path + id + '/nfc/' + suffix).set('Authorization', 'Bearer ' + token).send(body);
   await post('admin', { ...legacyBody, requestId: 'req-legacy2' }, 'legacy-token').expect(401);

@@ -1,4 +1,4 @@
-const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(value);
+export const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(value);
 const legacyId = 'tablet_totp_secret';
 
 /** Authenticator kind and credential ownership are independent. */
@@ -49,11 +49,12 @@ export function scopedCredentials(legacySecret, entries = [], legacyRole) {
   for (const item of entries) {
     if (!validId(item?.id) || ids.has(item.id) || typeof item.enabled !== 'boolean'
       || !validOwner(item.kind, item.owner)) return null;
+    if (item.enrollmentStep !== undefined && (!Number.isSafeInteger(item.enrollmentStep) || item.enrollmentStep < 0)) return null;
     ids.add(item.id);
     if (!item.enabled && item.secret == null) continue;
     if (typeof item.secret !== 'string' || item.secret.length > 256) return null;
     result.push({ id: item.id, kind: item.kind, owner: { type: item.owner.type, id: item.owner.id },
-      secret: item.secret, enabled: item.enabled });
+      secret: item.secret, enabled: item.enabled, enrollmentStep: item.enrollmentStep });
   }
   return result;
 }

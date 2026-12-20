@@ -69,6 +69,19 @@ Choose `kind` and `owner` independently. Either an app or a card may belong to o
 - An Android tablet checking its local padlock offline still uses its original shared secret. The server does not copy personal seeds onto tablets. Browser sign-in, biometric approvals and garage fingerprint checks keep their existing policies.
 - [1Password](https://support.1password.com/one-time-passwords/) and a [Protectimus Slim NFC](https://www.protectimus.com/token/slim/) use different setup tools. Both can generate a code for the same verification flow. Each authenticator needs its own seed under [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.html#section-3). A Slim NFC holds one seed, so provisioning it can replace a previous setup.
 
-## NFC registration
+## Card enrollment
 
-The [NFC manager](../nfc/README.md) design separates local ISO-DEP detection from credential setup. A card identifier is never an OTP credential. The proposed enrollment flow starts by selecting a user or household role, provisions a dedicated credential, verifies a code from the card and activates the credential only after verification. Scanning a card does not prove a role, authorize a change or register a credential. In-app card provisioning remains future work.
+Enrollment is opt-in for the primary household. It requires the [installed device contracts](../iam/api-contracts.md#deployment-settings) and an enrolled `phone-inbox` credential bound to a current adult admin or owner. Set `otp_admin: true` on that phone in `devices.yml`. Give its credential a resource grant for `otp.cards.enroll` on that device. Grant that same action on the device to both the phone and its owner in household IAM policy. No role grants it by default. The phone owner must have confirmed its active biometric-per-use key.
+
+Use direct HTTPS or set `DAYSIDE_OTP_TLS_PROXY_IP` to the exact socket peer of a dedicated HTTPS terminator. The terminator must replace `X-Forwarded-Proto` and prevent direct traffic from sharing its source address. Disable all request and response body capture, caching and automatic retries on this route, including in the proxy.
+
+The server supports the YAML and encrypted YAML secrets providers. It checks for concurrent changes, then atomically writes the private `otp` document before making the new credential available. Use a single server for each flow and avoid external file edits during enrollment. Infisical and its overlay currently refuse enrollment because they lack a conditional durable write. Existing verification is unchanged.
+
+An enrolled client sends JSON by HTTPS POST to `/api/v1/device/:deviceId/otp/enroll` with the device bearer token and `X-Dayside-Device: fleet:<deviceId>`.
+
+1. Send `{op: "options"}` and choose one of the returned `owners` explicitly. The server offers active household users and roles from the effective OTP policy.
+2. Send `{op: "issue", owner: {type, id}, requestId}` with a new UUID. Sign the 428 challenge with the biometric key using context `otp:enroll`, subject `issue:<type>:<id>:<requestId>` and no decision. Submit the same request with the proof once.
+3. Program the card using the returned Base32 secret and settings (SHA1, six digits, 30 seconds). The secret cannot be retrieved again. Discard it immediately after writing. If the response is lost, start over with a new request and signature. On write failure or cancellation send `{op: "cancel", enrollmentId}`.
+4. Send `{op: "confirm", enrollmentId, code}` with the six digits displayed on the card. Three wrong attempts or 180 seconds end the enrollment. A 422 response reports `attemptsRemaining`. Success consumes the confirmation time step permanently. Wait for the next code before unlocking.
+
+Scanning a card or mapping an [NFC tag](../nfc/README.md) confers no OTP authority. The server verifies possession of the generated secret through the code. It cannot attest which physical card received it.

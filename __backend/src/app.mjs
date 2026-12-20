@@ -191,7 +191,7 @@ import { createPianoMidiWake } from "../../__app_modules/learning/piano/server/c
 import { createPianoBridgeSupervisor, PIANO_BRIDGE_SUPERVISOR_LOG_MODULE } from "../../__app_modules/learning/piano/server/composition/bridge-supervisor.mjs";
 import { createPianoKioskIdleCheckForDevices } from "../../__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs";
 import { createPianoPowerDrill } from "../../__app_modules/learning/piano/server/composition/power-drill.mjs";
-import { createStateGatesModule, householdOtpLoaders } from '#composition/modules/stateGates.mjs';
+import { createStateGatesModule, householdOtpLoaders, createPhoneOtpEnrollment } from '#composition/modules/stateGates.mjs';
 import { createHomeAssistantBridgeModule } from '#composition/modules/homeAssistantBridge.mjs';
 import {randomUUID as supervisionCommandId} from 'node:crypto';
 import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createKioskCooldownNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
@@ -667,6 +667,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // plain JSON.parse would round them to a different activity. Parsed here,
   // ahead of the general parser, which then skips the already-read body.
   app.use('/api/v1/fitness/provider/webhook', express.json({ reviver: stravaJsonReviver }));
+  // Keep parser errors (which may quote fragments of a code or a proof)
+  // out of the general error reporter and constrain this sensitive payload.
+  const parseOtp = express.json({ limit: '4kb', inflate: false });
+  app.use((req, res, next) => {
+    if (!/^\/api\/v1\/device\/[^/]+\/otp\/enroll\/?$/i.test(req.path)) return next();
+    res.set('Cache-Control', 'private, no-store');
+    if (req.method !== 'POST' || !req.is('application/json')) return res.sendStatus(400);
+    return parseOtp(req, res, err => err ? res.sendStatus(400) : next());
+  });
   app.use(selfGuarded(express.json({ limit: '50mb' })));
   app.use(selfGuarded(express.urlencoded({ limit: '50mb', extended: true })));
   // AI usage origin (`http:METHOD /path`) for every ledger row a request
@@ -968,7 +977,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     appRoutes: authConfig?.app_routes || {},
     // Routes whose router checks a phone's own device credential (the location
     // ingest): a phone outside the house network reaches that check.
-    deviceRoutes: authConfig?.device_routes || [],
+    deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll'],
     logger: rootLogger.child({ module: 'permissionGate' })
   }));
 
@@ -3678,6 +3687,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
+    otpRegistry: workloads,
+    phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({
+      configService, householdId, deviceProofs: deviceTrustModule, getProfile: id => userService.getProfile(id),
+    }) : null,
     phoneNfcTokenCheck: createDeviceTokenCheck({
       tokenFor: createHouseholdTokenLookup({
         configService, householdId: mediaOwner,
