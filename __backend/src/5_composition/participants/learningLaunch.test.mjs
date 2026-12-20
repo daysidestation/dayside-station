@@ -339,3 +339,51 @@ it('reports unexpected storage failures without logging private material', async
   expect(logger.error).toHaveBeenCalledWith('learning.room.failed', { method: 'GET' });
   expect(JSON.stringify(logger.error.mock.calls)).not.toContain('secret');
 });
+
+it.each(['transfer', 'disconnect'])(
+  'restores a phone-first presenter to a pad after %s without a second named ballot',
+  async (method) => {
+    const { app } = fixture();
+    const ready = await start(app, { target: { ...target, path: 'plants/alex' } });
+    const path = '/rooms/' + ready.output.data.roomId;
+    const send = (type, revision, extra = {}) =>
+      request(app)
+        .post(path)
+        .send({ type, revision, commandId: type + revision, ...extra });
+    const { invite } = (await send('mode', 0, { mode: 'named' })).body;
+    const { pairId, token } = (
+      await request(app)
+        .post(path + '/pair')
+        .set('x-phone', 'new')
+        .send({ invite })
+    ).body;
+    const read = () => request(app).get(path).set('x-phone', token);
+    expect((await read()).status).toBe(403);
+    await send('approve', 1, { pairId, participantId: 'alex' });
+    const { deviceId } = (await read()).body;
+    const post = (body) => request(app).post(path).set('x-phone', token).send(body);
+    const pollId = (await post({ type: 'open', revision: 2, commandId: 'open' })).body.poll.id;
+    expect(
+      (await post({ type: 'vote', revision: 3, commandId: 'vote', deviceId, pollId, choice: 0 })).body.poll
+        .count,
+    ).toBe(1);
+    let revision = 4;
+    const pad = { deviceId: 'gamepad:1:Twin', participantId: 'alex' };
+    if (method === 'disconnect') {
+      const leave = () =>
+        request(app)
+          .post(path + '/disconnect')
+          .set('x-phone', token)
+          .send({});
+      expect((await leave()).status).toBe(200);
+      expect((await leave()).status).toBe(200);
+      revision++;
+      expect((await send('claim', revision++, pad)).status).toBe(200);
+    } else expect((await send('transfer', revision++, pad)).status).toBe(200);
+    expect((await read()).status).toBe(403);
+    expect((await post({ type: 'close', revision, commandId: 'stale', pollId })).status).toBe(403);
+    expect((await send('vote', revision++, { ...pad, pollId, choice: 1 })).body.poll.count).toBe(1);
+    expect((await send('close', revision++, { ...pad, pollId })).body.poll.totals).toEqual([0, 1]);
+    expect((await send('reveal', revision, { ...pad, pollId })).body.poll.answerKey).toBe(1);
+  },
+);

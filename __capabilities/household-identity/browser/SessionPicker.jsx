@@ -9,7 +9,7 @@ export default function SessionPicker({ anonymous, ...props }) {
 
 // The room supplies a reducer dispatch so multiple presses in one frame
 // resolve against successive roster states, never the last rendered snapshot.
-function NamedPicker({ roster, onCommand, acquireCapture, avatarUrl, allowGuest = true }) {
+function NamedPicker({ roster, onCommand, acquireCapture, avatarUrl, allowGuest = true, allowTransfer = false }) {
   const people = roster.participants.filter(p => p.identity.kind !== 'anonymous');
   const options = people.map(p => p.participant_id);
   if (allowGuest) options.push(null);
@@ -49,13 +49,21 @@ function NamedPicker({ roster, onCommand, acquireCapture, avatarUrl, allowGuest 
         }
         return;
       }
+      if (allowTransfer && action === 'button.y' && pad.attempted && pad.focus &&
+          options.includes(pad.focus) && Object.values(roster.bindings).includes(pad.focus)) {
+        onCommand({ type: 'transfer', deviceId, participantId: pad.focus });
+        update(deviceId, { ...pad, attempted: false });
+        return;
+      }
       if (direction) {
         const index = (options.indexOf(pad.focus) + direction + options.length) % options.length;
         update(deviceId, { label: pad.label, focus: options[index] });
       } else if (confirm && pad.focus === null && options.includes(null)) {
         update(deviceId, { ...pad, name: '', letter: 0 });
       } else if (confirm && options.includes(pad.focus)) {
-        onCommand({ type: 'claim', deviceId, participantId: pad.focus });
+        if (!allowTransfer || !Object.values(roster.bindings).includes(pad.focus)) {
+          onCommand({ type: 'claim', deviceId, participantId: pad.focus });
+        }
         update(deviceId, { ...pad, attempted: true });
       }
     });
@@ -72,7 +80,7 @@ function NamedPicker({ roster, onCommand, acquireCapture, avatarUrl, allowGuest 
       window.removeEventListener('gamepaddisconnected', disconnect);
       release();
     };
-  }, [acquireCapture]);
+  }, [acquireCapture, allowTransfer]);
 
   return <section aria-label="Choose a player" style={{ fontSize: 'clamp(20px, 2vw, 40px)' }}>
     <p>D-pad moves · Select confirms · Back (B) releases</p>
@@ -89,7 +97,7 @@ function NamedPicker({ roster, onCommand, acquireCapture, avatarUrl, allowGuest 
             if ((held ?? pad.focus) !== id) return null;
             return <strong key={device} style={{ display: 'block' }}>
               {held ? '✓ ' : '◀ '}{pad.label}
-              {!held && taken && pad.attempted && ' · Taken, choose again'}
+              {!held && taken && pad.attempted && (allowTransfer ? ' · Taken · Y transfers here and disconnects other devices' : ' · Taken, choose again')}
               {!held && pad.name !== undefined && <div>Nickname {pad.name} [{letters[pad.letter].trim() || 'Space'}] · X deletes · Start joins</div>}
             </strong>;
           })}

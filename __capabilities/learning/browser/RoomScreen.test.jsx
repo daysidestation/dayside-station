@@ -197,3 +197,80 @@ it('extends the preview and room component registry with one descriptor', () => 
   render(<BeatView registry={registry} beat={{ id: 'a', use: 'card@1', with: { title: 'Card one' } }} />);
   screen.getByText('Card one');
 });
+
+it('waits for the mode acknowledgement before claiming the first name', async () => {
+  const { props, pad, client } = setup();
+  let finish;
+  const command = client.command.getMockImplementation();
+  client.command.mockImplementationOnce(
+    (id, c) =>
+      new Promise((resolve) => {
+        finish = () => resolve(command(id, c));
+      }),
+  );
+  render(<RoomScreen {...props} />);
+  await screen.findByText('First');
+  await pad('dpad.right');
+  await pad('select');
+  expect(screen.queryByLabelText('Choose a player')).toBeNull();
+  await act(async () => finish());
+  screen.getByLabelText('Choose a player');
+  await pad('select');
+  expect(client.command.mock.calls.at(-1)[1]).toMatchObject({
+    type: 'claim',
+    revision: 1,
+    participantId: 'Ari',
+  });
+});
+
+it('offers a deliberate transfer to a pad from a phone-bound name', async () => {
+  const { client, props, pad } = setup();
+  const read = client.read;
+  client.read = async () => {
+    const view = await read();
+    return { ...view, roster: { ...view.roster, bindings: { 'phone:123': 'Ari' } } };
+  };
+  render(<RoomScreen {...props} />);
+  await screen.findByText('First');
+  await pad('lb');
+  await pad('select');
+  screen.getByText(/Y transfers/);
+  await pad('y');
+  expect(client.command.mock.calls.at(-1)[1]).toMatchObject({
+    type: 'transfer',
+    participantId: 'Ari',
+    deviceId: 'gamepad:0:Twin',
+  });
+});
+
+it('waits for approval, votes by name and revokes the bearer when disconnecting', async () => {
+  const { client } = setup();
+  await client.command('abc', { type: 'mode', mode: 'named', revision: 0, commandId: 'm' });
+  await client.command('abc', { type: 'next', revision: 1, commandId: 'n' });
+  await client.command('abc', { type: 'open', revision: 2, commandId: 'o' });
+  client.pair = async () => ({ pairId: '456', token: 'ticket' });
+  client.disconnect = vi.fn(async () => ({ disconnected: true })).mockRejectedValueOnce(Error());
+  const read = client.read;
+  client.read = vi
+    .fn(async () => {
+      const view = await read();
+      return { ...view, deviceId: 'phone:456', roster: { ...view.roster, bindings: { 'phone:456': 'Ari' } } };
+    })
+    .mockRejectedValueOnce({ status: 403 });
+  render(<PhoneHost client={client} roomId="newroom" invite="fresh" />);
+  fireEvent.click(screen.getByText('Request controls'));
+  await screen.findByText('456');
+  fireEvent(window, new Event('online'));
+  fireEvent.click(await screen.findByText(/Green/));
+  await act(async () => {});
+  expect(client.command.mock.calls.at(-1)[1]).toMatchObject({
+    type: 'vote',
+    deviceId: 'phone:456',
+    choice: 1,
+  });
+  fireEvent.click(screen.getByText('Disconnect'));
+  fireEvent.click(await screen.findByText(/Retry disconnect/));
+  await screen.findByText('Request controls');
+  expect(client.disconnect).toHaveBeenCalledTimes(2);
+  expect(client.disconnect).toHaveBeenCalledWith('newroom', 'ticket');
+});

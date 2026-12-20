@@ -65,6 +65,7 @@ export function useRoom(client, id, token) {
           localKind = kind;
           if (next.revision !== command.revision + 1) localStart = next.revision;
           accept(next, true);
+          if (alive) return next;
         } catch (e) {
           if (!alive) return;
           setNotice(
@@ -80,6 +81,7 @@ export function useRoom(client, id, token) {
           writing = false;
         }
       });
+      return queue;
     };
     refresh();
     const timer = setInterval(refresh, 1500);
@@ -97,7 +99,7 @@ export function useRoom(client, id, token) {
     blocked,
     notice,
     send: (input) => {
-      if (!blocked) send.current?.(input, view);
+      if (!blocked) return send.current?.(input, view);
     },
   };
 }

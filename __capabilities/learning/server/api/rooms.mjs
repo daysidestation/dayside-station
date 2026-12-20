@@ -28,5 +28,6 @@ export function roomRouter({ rooms, actorFor, logger }) {
   router.get('/:id', serve(rooms.read));
   router.post('/:id', serve(rooms.execute));
   router.post('/:id/pair', serve(rooms.pair));
+  router.post('/:id/disconnect', serve(rooms.disconnect));
   return router;
 }

@@ -35,11 +35,29 @@ export function PhoneHost({ roomId, client, invite, mediaUrl, registry }) {
       setPending(false);
     }
   }
-  function leave() {
+  async function leave() {
+    if (pair) {
+      setPending(true);
+      try {
+        await client.disconnect(roomId, pair.token);
+      } catch {
+        setError('Still connected. Retry disconnect.');
+        return;
+      } finally {
+        setPending(false);
+      }
+    }
+    setError('');
     sessionStorage.removeItem(key);
     setHost(false);
     setPair(null);
   }
+  if (pair && (error || pending))
+    return (
+      <main className="lr-room lr-phone">
+        {pending ? 'Disconnecting…' : <button onClick={leave}>{error}</button>}
+      </main>
+    );
   if (pair || host)
     return (
       <RoomScreen

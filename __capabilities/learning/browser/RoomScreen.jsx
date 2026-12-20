@@ -177,9 +177,9 @@ function Room({
         if (mode !== view.mode)
           secondary.push([
             'Switch to ' + mode,
-            () => {
-              send({ type: 'mode', mode });
-              if (mode !== 'anonymous') pick(true);
+            async () => {
+              const updated = await send({ type: 'mode', mode });
+              if (updated?.mode === mode && mode !== 'anonymous') pick(true);
             },
           ]);
       }
@@ -258,6 +258,7 @@ function Room({
             onCommand={send}
             avatarUrl={avatarUrl}
             allowGuest={!view.agenda}
+            allowTransfer
           />
           <button className="lr-primary" onClick={() => pick(false)}>
             RB · Done

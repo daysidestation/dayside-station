@@ -28,6 +28,7 @@ async function request(id, body, token, path = '') {
 const client = {
   read: (id, token) => request(id, undefined, token),
   command: (id, body, token) => request(id, body, token),
+  disconnect: (id, token) => request(id, {}, token, '/disconnect'),
   pair: (id, invite) => request(id, { invite }, 'new', '/pair'),
 };
 const mediaUrl = (id) => id && DaysideMediaPath('/api/v1/stream/' + id);

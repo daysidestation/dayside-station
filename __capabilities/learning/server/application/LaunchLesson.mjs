@@ -210,6 +210,34 @@ export function createLessonLaunch({
     return { token, pairId };
   }
 
+  // Revocation is idempotent even after a lost response. It must also work
+  // before approval, during a reference, and while Agenda is unavailable.
+  async function disconnect(id, actor) {
+    requireAccess(actor.token);
+    const hash = digest(actor.token);
+    await storage.update(id, (room) => {
+      const phone = room?.phones.find((p) => p.hash === hash);
+      if (!phone) return room;
+      const phones = room.phones.filter((p) => p !== phone);
+      const release = { type: 'release', deviceId: 'phone:' + phone.id };
+      const roster = applyRosterCommand(room.roster, release);
+      if (roster === room.roster) return { ...room, phones };
+      const revision = room.revision + 1;
+      const next = { ...room, phones, roster, revision, lastControl: revision, voters: [] };
+      // Preserve poll slot ownership and any previous ballot. A pending
+      // substitution changes only roles and must not restore a revoked binding.
+      if (room.pendingSubstitution) {
+        const { input } = room.pendingSubstitution;
+        next.pendingSubstitution = {
+          ...room.pendingSubstitution,
+          input: { ...input, revision, roster: applyRosterCommand(input.roster, release) },
+        };
+      }
+      return next;
+    });
+    return { disconnected: true };
+  }
+
   // The intent and original authority are persisted before calling Agenda.
   // If the acknowledgement is lost, replay the same op before any following
   // control can change the room revision. Only a definitive refusal clears it.
@@ -365,6 +393,7 @@ export function createLessonLaunch({
     target,
     registration,
     pair,
+    disconnect,
     read: async (id, actor) => view(await storage.load(id), actor),
     execute: async (id, actor, command) =>
       view(await storage.serialized(id, (tx) => apply(tx, actor, command)), actor),
