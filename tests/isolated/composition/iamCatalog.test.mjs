@@ -33,6 +33,7 @@ const fixturePermissions = [
 const operations = fixturePermissions.map(({ id }) => ({
   surfaceId: 'unattributed-http', channel: 'http', operation: `POST /fixture/${id}`,
   variant: '', action: id, operationId: id, access: 'protected',
+  ...(id === 'nfc.tags.map' ? { additionalActions: ['nfc.tags.read'] } : {}),
   http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } },
 }));
 
@@ -128,7 +129,8 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       resource: { type: 'device', id: 'home-device', householdId: 'home' },
       revision: runtime.policies.read('home').revision,
     }).expect(200);
-    expect(explanation.body).toEqual({ ...effective.body, mode: 'simulation' });
+    expect(explanation.body).toEqual({ ...effective.body, mode: 'simulation', additionalPermissions: { decisions: [], unresolved: true } });
+    expect(explanation.text).not.toContain('nfc.tags.read');
     expect((await explain({ operationId: 'nfc.tags.map', roleId: 'teacher' })).body.roleSources)
       .toContainEqual(expect.objectContaining({ roleId: 'teacher' }));
     await explain({ operationId: 'nfc.tags.read', roleId: 'teacher' }).expect(404);

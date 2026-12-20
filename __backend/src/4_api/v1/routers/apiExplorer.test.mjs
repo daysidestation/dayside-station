@@ -16,14 +16,14 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   const member = { householdId, accountId: 'viewer', personId: 'viewer', active: true, ageClass: 'adult', roles: ['admin'] };
   ctx.membership = member;
   const descriptor = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
-  const ids = ['explorer.view', 'explorer.simulate', 'school.read', 'school.hidden'];
+  const ids = ['explorer.view', 'explorer.simulate', 'school.read', 'school.extra', 'school.hidden'];
   const catalog = new ActionCatalog(ids.map(id => ({ id, ...descriptor })));
   const target = { type: 'app', id: 'admin', householdId };
   const resolveTarget = vi.fn(async (_ctx, rule, params) => ({ ...target,
-    householdId: params.id === 'foreign' ? 'other' : householdId,
+    householdId: params.id === 'foreign' || (rule.action === 'school.extra' && params.id === 'withheld') ? 'other' : householdId,
     id: rule.action.startsWith('explorer.') ? 'admin' : 'school' }));
   const grant = action => ({ id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
-  let policy = { householdId, revision: 1, grants: [grant('explorer.view'), grant('school.read')],
+  let policy = { householdId, revision: 1, grants: [grant('explorer.view'), grant('school.read'), grant('school.extra')],
     roles: [{ id: 'teacher', name: 'Teacher', direct: ['school.read'], parents: [] }], assignments: [], groups: [] };
   const activate = vi.fn(), effect = vi.fn();
   const policies = { readForDecision: () => policy, activate };
@@ -36,16 +36,18 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     operationId: id, action: id, access: 'protected', http: { security: [{ session: [] }],
       responses: { 200: { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/' + id }, example: { $ref: '#/components/schemas/school.hidden' } } } } } } }));
   const mixedHttp = { security: [{ session: [] }], summary: 'Private hidden description',
+    parameters: [{ $ref: '#/components/parameters/MixedId' }],
     requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['op'], properties: {
       op: { type: 'string', enum: ['read', 'hidden'] },
     } }, examples: { hidden: { value: { op: 'hidden', data: 'hidden-canary' } }, read: { value: { op: 'read' } } } } } },
     responses: { 200: { description: 'OK' } } };
   for (const variant of ['read', 'hidden']) operations.push({
-    surfaceId: 'http.fixture', channel: 'http', operation: 'POST /mixed', operationId: 'school.mixed',
-    variant, action: 'school.' + variant, access: 'protected', selector: { in: 'body', name: 'op', value: variant }, http: mixedHttp,
+    surfaceId: 'http.fixture', channel: 'http', operation: 'POST /mixed/:id', operationId: 'school.mixed',
+    variant, action: 'school.' + variant, access: 'protected',
+    ...(variant === 'read' ? { additionalActions: ['school.extra', 'school.hidden'] } : {}), selector: { in: 'body', name: 'op', value: variant }, http: mixedHttp,
   });
   const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/iam', permissions, operations,
-    components: { schemas: Object.fromEntries(ids.map(id => [id, { type: 'object', properties: { token: { type: 'string', example: 'secret-canary' } } }])) } }],
+    components: { parameters: { MixedId: { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'hidden parameter description' } }, schemas: Object.fromEntries(ids.map(id => [id, { type: 'object', properties: { token: { type: 'string', example: 'secret-canary' } } }])) } }],
     rows: operations.map(row => ({ ...row, observed: true })), resolvers: { target: (_ctx, input) => ({ ...target, id: input.id ?? 'school' }) } });
   expect(compiled.issues).toEqual([]);
   const app = express().use(express.json(), withRequestContext((req, _res, next) => {
@@ -62,9 +64,10 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   expect(discovery.body.openApi.paths['/school.hidden']).toBeUndefined();
   expect(discovery.body.openApi.components.schemas['school.hidden']).toBeUndefined();
   expect(discovery.text).not.toContain('secret-canary');
-  const mixed = discovery.body.openApi.paths['/mixed'].post;
+  const mixed = discovery.body.openApi.paths['/mixed/{id}'].post;
   expect(Object.keys(mixed['x-dayside-iam'].variants)).toEqual(['read']);
   expect(JSON.stringify(mixed)).not.toMatch(/hidden|hidden-canary/);
+  expect(mixed.parameters).toEqual([{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }]);
   expect(discovery.body.permissions.map(row => row.id)).not.toContain('school.hidden');
   const denied = await explain('school.read');
   expect(denied.status).toBe(403);
@@ -80,7 +83,21 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     requestId: preview.headers['x-request-id'], operationId: 'school.read', mode: 'simulation',
   }));
   await explain('school.mixed', { variant: 'hidden' }).expect(404);
-  await explain('school.mixed', { variant: 'read' }).expect(200);
+  const optional = await explain('school.mixed', { variant: 'read', params: { id: 'school' } }).expect(200);
+  expect(optional.body.effect).toBe('allow');
+  expect(optional.body.conditional).toBe(false);
+  expect(optional.body.additionalPermissions).toEqual({
+    decisions: [expect.objectContaining({ action: 'school.extra', effect: 'deny', reason: 'forbidden', conditional: false })],
+    unresolved: true,
+  });
+  expect(optional.text).not.toContain('school.hidden');
+  const withheld = await explain('school.mixed', { variant: 'read', params: { id: 'withheld' } }).expect(200);
+  expect(withheld.body).toMatchObject({ effect: 'allow', additionalPermissions: { decisions: [], unresolved: true } });
+  expect(withheld.text).not.toMatch(/school.extra|school.hidden/);
+  const actualOptional = await explain('school.mixed', { variant: 'read', roleId: null, params: { id: 'school' } }).expect(200);
+  expect(actualOptional.body.additionalPermissions.decisions).toEqual([
+    expect.objectContaining({ action: 'school.extra', effect: 'allow', conditional: false }),
+  ]);
   await explain('school.read', { params: { id: 'foreign' } }).expect(404);
   const memberPreview = await explain('school.read', { roleId: 'member' }).expect(200);
   expect(memberPreview.body).toMatchObject({ effect: 'deny', reason: 'forbidden' });
@@ -92,6 +109,13 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   expect((await explain('school.read')).body.effect).toBe('allow');
   expect(await explain('school.read', { policy: {} }).then(res => res.status)).toBe(403);
   expect(await explain('school.read', { roleId: 'oculusDei' }).then(res => res.status)).toBe(403);
+  policy = { ...policy, revision: 4, grants: [...policy.grants, grant('school.hidden')] };
+  const fullyVisible = await explain('school.mixed', { variant: 'read', roleId: null, params: { id: 'school' } }).expect(200);
+  expect(fullyVisible.body.additionalPermissions).toEqual({
+    decisions: [expect.objectContaining({ action: 'school.extra', effect: 'allow' }),
+      expect.objectContaining({ action: 'school.hidden', effect: 'allow' })],
+    unresolved: false,
+  });
   expect(effect).not.toHaveBeenCalled();
   expect(activate).not.toHaveBeenCalled();
 });

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
+import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 const methods = new Set(['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace', 'query']);
@@ -45,6 +45,15 @@ function reachableComponents(document, paths) {
   return components;
 }
 
+function resolveParameter(parameter, document) {
+  const visited = new Set();
+  while (parameter?.$ref && !visited.has(parameter.$ref)) {
+    visited.add(parameter.$ref);
+    parameter = resolveApiReference(parameter.$ref, document);
+  }
+  return parameter;
+}
+
 function filteredDocument(document, visible) {
   const paths = {};
   for (const [path, item] of Object.entries(document.paths)) {
@@ -70,7 +79,8 @@ function filteredDocument(document, visible) {
         security: operation.security,
         responses: { default: { description: 'Response' } },
         parameters: [
-          ...(operation.parameters ?? []).filter(parameter => parameter.in === 'path').map(({ name, in: location, required }) =>
+          ...(operation.parameters ?? []).map(parameter => resolveParameter(parameter, document))
+            .filter(parameter => parameter?.in === 'path').map(({ name, in: location, required }) =>
             ({ name, in: location, required, schema: { type: 'string' } })),
           ...(selector && selector.in !== 'body' ? [{ name: selector.name, in: selector.in, required: true, schema: selectorSchema }] : []),
         ],
@@ -208,17 +218,43 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
     const resolved = await resolve(ctx, rule, input.params);
     const { resource } = resolved;
     if (!await visiblePermission(ctx, rule, policy, input.params, resolved)) return refusal(404, 'foreign_resource', rule.operationId);
-    const { matchedGrants, ...decision } = await trace.run(() => accessService.explain({
-      ctx, action: rule.action, policy, roleId: input.roleId ?? null, telemetryTrace: trace,
-      resource: resource ?? { type: rule.resourceType, id: null, householdId: ctx.householdId },
-    }));
     const operation = Object.values(catalog.openApi().paths).flatMap(path => Object.values(path))
       .find(row => row.operationId === rule.operationId);
     const transports = operation?.security ?? [];
     const browserTransport = transports.some(requirement => Object.keys(requirement).every(scheme => ['session', 'sessionCookie'].includes(scheme)));
     const missingTransport = browserTransport ? [] : [...new Set(transports.flatMap(requirement => Object.keys(requirement)))];
-    return { ...decision, mode: 'simulation', conditional: decision.conditional || missingTransport.length > 0,
-      unmetConditions: [...new Set([...decision.unmetConditions, ...missingTransport])] };
+    async function explainPermission(binding, target, telemetryTrace) {
+      const { matchedGrants, ...decision } = await telemetryTrace.run(() => accessService.explain({
+        ctx, action: binding.action, policy, roleId: input.roleId ?? null, telemetryTrace,
+        resource: target ?? { type: binding.resourceType, id: null, householdId: ctx.householdId },
+      }));
+      return { ...decision, conditional: decision.conditional || missingTransport.length > 0,
+        unmetConditions: [...new Set([...decision.unmetConditions, ...missingTransport])] };
+    }
+    const primary = await explainPermission(rule, resource, trace);
+    const result = { ...primary, mode: 'simulation' };
+    if (rule.additionalPermissions?.length) {
+      const decisions = [];
+      let unresolved = false;
+      for (const permission of rule.additionalPermissions) {
+        // Additional access gates are independently resolved and evaluated.
+        // Their outcome describes optional disclosure, not the primary action.
+        if (!visible.get(key(rule)).includes(permission.action)) {
+          unresolved = true;
+          continue;
+        }
+        const binding = { ...rule, ...permission };
+        const target = await resolve(ctx, binding, input.params);
+        if (!await visiblePermission(ctx, binding, policy, input.params, target)) {
+          unresolved = true;
+          continue;
+        }
+        const additionalTrace = accessService.telemetry.start({ mode: 'simulation', operationId: rule.operationId });
+        decisions.push({ action: permission.action, ...await explainPermission(binding, target.resource, additionalTrace) });
+      }
+      result.additionalPermissions = { decisions, unresolved };
+    }
+    return result;
   }));
   return router;
 }
