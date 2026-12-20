@@ -121,6 +121,7 @@ export function createDeviceApiRouter(config) {
     phoneNfcTaps = null,
     // An admin phone's tag changes (device-dispatch PhoneNfcTagAdmin), the same shape.
     phoneNfcAdmin = null,
+    phoneNfcTokenCheck = null,
     logger = console
   } = config;
 
@@ -139,6 +140,7 @@ export function createDeviceApiRouter(config) {
     phoneInbox: getPhoneInboxService({ logger }),
     phoneNfcTaps,
     phoneNfcAdmin,
+    phoneNfcTokenCheck,
     ambienceRuntime: config.ambienceRuntime ?? null,
     // The audio mix capability (__capabilities/audio-mix): /device/:id/mix routes
     // and the offline fallback for a phone's mix command.

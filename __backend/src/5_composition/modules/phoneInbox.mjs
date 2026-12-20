@@ -58,18 +58,19 @@ export function createDeviceTokenCheck({ tokenFor, now = () => Date.now(), logge
  *     disk is accepted without a restart.
  * @param {{configService:Object, readFresh:(ref:string)=>Object|null, authRefFor:(deviceId:string)=>string}} deps
  */
-export function createHouseholdTokenLookup({ configService, readFresh, authRefFor }) {
+export function createHouseholdTokenLookup({ configService, readFresh, authRefFor, householdId = null }) {
+  const scope = householdId === null ? [] : [householdId];
   return (deviceId, { fresh = false } = {}) => {
     const ref = authRefFor(deviceId) || 'dayside-android';
     if (fresh) {
-      const refresh = configService.refreshHouseholdAuth?.(ref);
+      const refresh = configService.refreshHouseholdAuth?.(ref, ...scope);
       refresh?.catch?.(() => {});
-      if (configService.householdAuthSource?.(ref) !== 'infisical') {
+      if (configService.householdAuthSource?.(ref, ...scope) !== 'infisical') {
         const reread = readFresh?.(ref);
         if (reread) return reread?.[deviceId]?.token || '';
       }
     }
-    return configService.getHouseholdAuth?.(ref)?.[deviceId]?.token || '';
+    return configService.getHouseholdAuth?.(ref, ...scope)?.[deviceId]?.token || '';
   };
 }
 

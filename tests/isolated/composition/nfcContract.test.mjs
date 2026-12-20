@@ -2,18 +2,19 @@ import express from 'express';
 import request from 'supertest';
 import { expect, it, vi, onTestFinished } from 'vitest';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
+import { createDeviceTokenCheck, createHouseholdTokenLookup } from '#composition/modules/phoneInbox.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
-import { NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { workloadResolver } from '#api/middleware/deviceResolver.mjs';
 import { mountAdministration, workloadScope } from '../../../__capabilities/iam/server/public.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
-import { createAccessFoundation, installedContracts } from '#composition/access/foundation.mjs';
+import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { createPhoneNfcTagAdmin, createPhoneNfcTapIngress } from '../../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
@@ -28,8 +29,9 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   const deviceProofs = createDeviceTrustModule({ ownerOf: id => id === 'phone' ? device.owner : null,
     checkDeviceToken: () => true, now: () => NOW, adapters: { keys: new MemoryKeyStore([bioKey]) }, logger });
+  const describeContent = vi.fn(async () => ({ title: 'Synthetic book', thumb: 'synthetic-thumb' }));
   const admin = createPhoneNfcTagAdmin({ tags: h.repo, deviceConfigOf: id => ['phone', 'other-phone'].includes(id) ? device : null,
-    describeContent: async () => ({ title: 'Synthetic book', thumb: 'synthetic-thumb' }), deviceProofs, logger });
+    describeContent, deviceProofs, logger });
   const handleEvent = vi.fn(async () => ({ ok: true, label: 'Synthetic book', phoneResponse: { title: 'Synthetic book' } }));
   const taps = createPhoneNfcTapIngress({ triggerDispatchService: { handleEvent }, triggerConfig: h.registry,
     ownerOf: () => device.owner, deviceProofs, tagAdmin: admin, logger });
@@ -41,20 +43,24 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   let grants = [...credentialGrants, ...actions.map(action => grant(action, 'person', member.personId))];
   const root = mkdtempSync(join(tmpdir(), 'dayside-nfc-contract-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  let configuredToken = 'legacy-token';
+  let configuredOtherToken = '';
   const configService = { getDataDir: () => root, getHouseholdPath: (key, id) => join(root, id, key),
-    getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' };
+    getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home', getDefaultHouseholdId: () => 'home',
+    getHouseholdAuth: (_ref, householdId) => householdId === 'home' ? { phone: { token: configuredToken }, 'other-phone': { token: configuredOtherToken } } : null,
+    getHouseholdDevices: () => ({ devices: { phone: { ...device, content_control: { provider: 'phone-inbox' } } } }) };
+
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
     homes: [{ householdId: 'home', primary: true, personIds: [member.personId] }] });
-  const runtime = createAccessFoundation({ configService, dataService, contractRegistry: installedContracts });
-  const { catalog } = runtime;
-  runtime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member] });
-  runtime.routes = { enabledFor: () => true, isCurrent: () => true };
-  runtime.eligibilityConflicts = () => false;
-  const records = new Map();
+  const choose = () => selectInstalledContracts({ configService, dataService, scopedHouseholds: ['home'] });
+  expect(choose().owners).not.toContain('__capabilities/device-dispatch');
+  const legacyRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
+  legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member] });
+  legacyRuntime.routes = { enabledFor: () => true, isCurrent: () => true };
+  legacyRuntime.eligibilityConflicts = () => false;
   const registry = new ServiceCredentialRegistry({
-    repository: { read: (_home, id) => records.get(id) ?? null,
-      write: (next, _revision, { beforeCommit }) => beforeCommit(() => records.set(next.credentialId, next)) },
+    repository: new YamlServiceCredentialStore({ dataService, householdIds: () => ['home'] }),
     secrets: new NodeServiceCredentialSecrets(), now: Date.now,
     runManagementAuthorized: (_request, effect) => effect(),
     resolveEnrollment: (_home, key) => {
@@ -66,54 +72,103 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   });
   const issue = await registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone-key' });
   const otherIssue = await registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'other-key' });
+  configuredOtherToken = otherIssue.credential;
+  const phoneNfcTokenCheck = createDeviceTokenCheck({ tokenFor: createHouseholdTokenLookup({ configService, householdId: 'home', authRefFor: () => null }) });
   // The second device has standing credential/policy grants, but the owner's
   // assignment targets only phone.
   grants.push(...credentialGrants.map(g => ({ ...g, id: g.id + '.other', grantee: { kind: 'device', id: 'other-phone' },
     resource: { type: 'device', id: 'other-phone' } })));
   const phoneInbox = { serves: id => ['phone', 'other-phone'].includes(id),
-    authorize: (id, token) => ({ ok: token === 'Bearer ' + (id === 'phone' ? issue.credential : otherIssue.credential) }) };
-  const installPolicy = () => {
+    authorize: (id, token) => ({ ok: token === 'Bearer ' + (id === 'phone' ? issue.credential : otherIssue.credential)
+      || (id === 'phone' && token === 'Bearer legacy-token') }) };
+  const installPolicy = runtime => {
     const current = runtime.policies.read('home');
     runtime.policies.activate('home', current.revision, { ...current, grants });
   };
-  const administration = createPolicyAdministration({ runtime, dataService,
+  const captureRuntime = runtime => {
+    const administration = createPolicyAdministration({ runtime, dataService,
     browserCutover: { surface: () => ({ enabledFor: () => false }) } });
-  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    return captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce }), assemble: () => {
       const router = express.Router();
       router.use(express.json(), (req, res, next) => { req.householdId = 'home'; next(); },
         workloadResolver(registry, workloadScope));
       router.use('/api/v1', permissionGate({ requireAdmission: enforce,
         roles: {}, appRoutes: {}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
-      router.use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps }));
+      router.use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
+        phoneNfcTokenCheck }));
       const accessRouter = express.Router();
       mountAdministration(accessRouter, administration, { path: '/access' });
       router.use('/api/v1/admin', accessRouter);
       return router;
     } });
+  };
+  const path = '/api/v1/device/';
+  const body = { requestId: 'req-example1', op: 'map', uid: '04cc', contentId: 'plex:111', lockState: 'unlocked' };
+  const legacyCapture = await captureRuntime(legacyRuntime);
+  const legacyCompiled = legacyRuntime.installContracts(inventory(legacyCapture).rows);
+  expect(legacyCompiled.permissions.some(p => p.id.startsWith('nfc.'))).toBe(false);
+  const legacy = express().use(legacyCapture.result);
+  const legacyPost = (payload, token = 'legacy-token') => request(legacy).post(path + 'phone/nfc/admin')
+    .set('Authorization', 'Bearer ' + token).send(payload);
+  const legacyBody = { ...body, requestId: 'req-legacy1', uid: '04ee' };
+  expect((await legacyPost(legacyBody)).body.status).toBe('mapped');
+  const before = [await legacyPost({ ...body, op: 'delete' }), await legacyPost(body, 'wrong')];
+  device.nfc_admin = false;
+  const disabledBefore = await legacyPost(body);
+  device.nfc_admin = true;
+  const decisions = { submit: true, map: true, remove: true, read: true };
+  const review = { schema: 'nfc-contract-rollout/v1', householdId: 'home', approved: true, reviewId: 'synthetic-review',
+    phones: [{ id: 'phone', credentialId: 'phone-key', owner: device.owner, require: 'unlock', before: decisions, after: { ...decisions, map: false } }] };
+  dataService.system.writeAtomic('auth/nfc-contract-review', review);
+  expect(choose).toThrow('reviewed eligibility parity');
+  review.phones[0].after = decisions;
+  dataService.system.writeAtomic('auth/nfc-contract-review', review);
+  const runtime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
+  const { catalog } = runtime;
+  runtime.routes = { enabledFor: () => true, isCurrent: () => true };
+  runtime.eligibilityConflicts = () => false;
+  const capture = await captureRuntime(runtime);
+  // Migration stages explicit grants in the policy store before contract
+  // compilation. The real compiled catalog validates those rows on activation.
+  dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 1,
+    grants, bindings: [], groupProfiles: [] }, 'home');
+  expect(() => runtime.installContracts(inventory(capture).rows)).toThrow('NFC reviewed credential is unavailable');
+  expect(dataService.system.readStrictEntry('auth/nfc-contract-active').found).toBe(false);
+  configuredToken = issue.credential;
+  dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 1,
+    grants: grants.filter(g => !(g.action === 'nfc.tags.map' && g.grantee.kind === 'person')), bindings: [], groupProfiles: [] }, 'home');
+  expect(() => runtime.installContracts(inventory(capture).rows)).toThrow('NFC reviewed eligibility no longer matches current grants');
+  expect(dataService.system.readStrictEntry('auth/nfc-contract-active').found).toBe(false);
+  dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 2,
+    grants, bindings: [], groupProfiles: [] }, 'home');
   expect(installedContracts.owners).toContain('__capabilities/device-dispatch');
   const compiled = runtime.installContracts(inventory(capture).rows);
   expect(compiled.issues).toEqual([]);
   expect(runtime.contractsReady()).toBe(true);
+  expect(dataService.system.readStrict('auth/nfc-contract-active')).toMatchObject({ reviewId: 'synthetic-review' });
+  dataService.system.writeAtomic('auth/nfc-contract-review', { approved: false });
+  expect(choose().owners).toContain('__capabilities/device-dispatch');
   const read = compiled.permissions.find(p => p.id === 'nfc.tags.read');
   expect(read.operations).toHaveLength(3);
   expect(read.operations.every(op => op.conditional)).toBe(true);
   expect(compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post['x-dayside-iam'].variants.map.additionalActions)
     .toEqual(['nfc.tags.read']);
-  installPolicy();
-  const path = '/api/v1/device/';
+  installPolicy(runtime);
   const app = express().use(capture.result);
   const post = (suffix, body, token = issue.credential, id = 'phone') =>
     request(app).post(path + id + '/nfc/' + suffix).set('Authorization', 'Bearer ' + token).send(body);
-  const body = { requestId: 'req-example1', op: 'map', uid: '04cc', contentId: 'plex:111', lockState: 'unlocked' };
-  // Seeded legacy eligibility decisions are compared before pilot rollout.
-  const legacy = express().use(express.json()).use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps }));
-  const legacyPost = (payload, token = issue.credential) => request(legacy).post(path + 'phone/nfc/admin').set('Authorization', 'Bearer ' + token).send(payload);
-  const before = [await legacyPost({ ...body, op: 'delete' }), await legacyPost(body, 'wrong')];
+  await post('admin', { ...legacyBody, requestId: 'req-legacy2' }, 'legacy-token').expect(401);
+  // Even if someone restores the old independently valid inbox token after
+  // activation, the active contract has no legacy fallback.
+  configuredToken = 'legacy-token';
+  await post('admin', { ...legacyBody, requestId: 'req-legacy2' }, 'legacy-token').expect(403);
+  configuredToken = issue.credential;
+  expect((await post('admin', { ...legacyBody, requestId: 'req-legacy3' })).body.status).toBe('mapped');
   const after = [await post('admin', { ...body, op: 'delete' }), await post('admin', body, 'wrong')];
   expect(after.map(r => r.status)).toEqual(before.map(r => r.status));
   device.nfc_admin = false;
-  expect((await post('admin', body)).status).toBe((await legacyPost(body)).status);
+  expect((await post('admin', body)).status).toBe(disabledBefore.status);
   device.nfc_admin = true;
   const mapped = await post('admin', body);
   expect(mapped.body.admin?.mapping?.title).toBe('Synthetic book');
@@ -131,7 +186,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const unknown = await post('admin', { ...body, op: 'delete' });
   const afterMap = structuredClone(h.disk);
   grants = grants.filter(g => !(g.grantee.kind === 'person' && ['nfc.tags.map', 'nfc.tags.remove'].includes(g.action)));
-  installPolicy();
+  installPolicy(runtime);
   const replay = await post('admin', body);
   const remove = await post('admin', { ...body, op: 'remove', contentId: undefined });
   device.nfc_admin = false;
@@ -139,30 +194,52 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   await post('admin', { ...body, op: 'delete' }).expect(403);
   expect([mapped.status,wrongToken.status,challenge.status,unknown.status]).toEqual([200,401,428,400]);
   expect([replay.status,remove.status,disabled.status]).toEqual([403,403,403]);
+  expect(disabled.body).toMatchObject({ ok: false, status: 'NOT_ADMIN', code: 'NOT_ADMIN' });
   expect(h.disk).toEqual(afterMap);
   device.nfc_admin = true;
   const tap = { tapId: 'tap-example1', uid: '04aa', lockState: 'unlocked' };
   expect((await post('taps', tap)).body.admin?.mapping?.title).toBe('Synthetic book');
+  const sticker = { ...tap, uid: '04bb', tapId: 'tap-sticker-1' };
+  expect((await post('taps', sticker)).body.label).toBe('Synthetic book');
+  expect(handleEvent).toHaveBeenCalledOnce();
   grants = grants.filter(g => g.action !== 'nfc.tags.read');
-  installPolicy();
+  installPolicy(runtime);
   const noView = await post('taps', tap);
   expect(noView.status).toBe(200);
   expect(noView.body).not.toHaveProperty('admin');
   expect(noView.text).not.toContain('Synthetic book');
+  const cachedSticker = await post('taps', sticker);
+  expect(cachedSticker.body).not.toHaveProperty('label');
+  expect(cachedSticker.text).not.toContain('Synthetic book');
   expect(handleEvent).toHaveBeenCalledOnce();
+  const newTap = await post('taps', { ...sticker, tapId: 'tap-sticker-2' });
+  expect(newTap.text).not.toContain('Synthetic book');
+  expect(handleEvent).toHaveBeenCalledTimes(2);
+  const proofTap = { ...sticker, tapId: 'tap-proof-1' };
+  const issued = deviceProofs.issueChallenge({ deviceId: 'phone', context: 'nfc:tap', subject: proofTap.tapId });
+  const tapProof = signedAdminProof(proofTap.tapId, issued.challenge, { context: 'nfc:tap' });
+  const proved = await post('taps', { ...proofTap, proof: tapProof });
+  expect(proved.status).toBe(200);
+  expect(proved.text).not.toContain('Synthetic book');
+  expect(handleEvent).toHaveBeenCalledTimes(3);
+  await post('taps', { ...proofTap, proof: tapProof }).expect(401);
+  await post('taps', proofTap).expect(400);
+  expect(handleEvent).toHaveBeenCalledTimes(3);
   grants.push(grant('nfc.tags.read', 'person', member.personId));
-  installPolicy();
+  installPolicy(runtime);
   grants = grants.filter(g => !(g.action === 'nfc.taps.submit' && g.grantee.kind === 'person'));
-  installPolicy();
+  installPolicy(runtime);
   await post('taps', { ...tap, tapId: 'tap-example2' }).expect(403);
   // Read access alone cannot substitute for map or submit.
   await post('admin', body).expect(403);
   grants = grants.filter(g => g.action !== 'nfc.tags.read');
   grants.push(grant('nfc.tags.map', 'person', member.personId));
-  installPolicy();
-  const writeOnly = await post('admin', body);
+  installPolicy(runtime);
+  describeContent.mockClear();
+  const writeOnly = await post('admin', { ...body, uid: '04ff', requestId: 'req-write-only' });
   expect(writeOnly.status).toBe(200);
   expect(writeOnly.text).not.toMatch(/Synthetic book|synthetic-thumb|admin/);
+  expect(describeContent).not.toHaveBeenCalled();
   const cachedLocked = await post('admin', { ...body, lockState: 'locked' });
   expect(cachedLocked.body.status).toBe('UNLOCK_REQUIRED');
   device.owner = 'other-user';

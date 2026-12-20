@@ -137,13 +137,26 @@ export function bindNfcDispatch(req, dispatch) {
   nfcDispatch.set(req, dispatch);
 }
 
-function nfcAuthorization(req, phoneInbox, deviceId) {
+function nfcTokenVerdict(req, phoneInbox, deviceId, checkToken) {
+  if (!nfcDispatch.has(req) || !checkToken) {
+    return phoneInbox.authorize(deviceId, req.get?.('authorization') ?? req.headers?.authorization);
+  }
+  const token = /^Bearer\s+(\S+)$/i.exec(req.get('authorization')?.trim() ?? '')?.[1];
+  if (!token) return { ok: false, reason: 'no_token' };
+  try {
+    const verdict = checkToken(deviceId, token);
+    return verdict === true ? { ok: true } : { ok: false, reason: typeof verdict === 'string' ? verdict : 'wrong_token' };
+  } catch {
+    return { ok: false, reason: 'check_failed' };
+  }
+}
+
+function nfcAuthorization(req, phoneInbox, deviceId, checkToken) {
   const dispatch = nfcDispatch.get(req);
   if (!dispatch) return {};
-  const token = req.get('authorization');
   return { authorize: ({ ownerKey, current, operationId }, effect) => dispatch({ deviceId, ownerKey, operationId,
     current: () => {
-      const verdict = phoneInbox.authorize(deviceId, token);
+      const verdict = nfcTokenVerdict(req, phoneInbox, deviceId, checkToken);
       return phoneInbox.serves(deviceId) && verdict.ok && !verdict.unauthenticated && current();
     },
   }, effect) };
@@ -151,7 +164,7 @@ function nfcAuthorization(req, phoneInbox, deviceId) {
 
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
-  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, ambienceRuntime = null,
+  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
   audioMix = null } = {}) {
@@ -303,7 +316,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   router.post('/:deviceId/nfc/taps', asyncHandler(async (req, res) => {
     const { deviceId } = req.params;
     if (!phoneInbox?.serves(deviceId)) return notFound(res);
-    const verdict = phoneInbox.authorize(deviceId, req.get?.('authorization') ?? req.headers?.authorization);
+    const verdict = nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck);
     if (!verdict.ok || verdict.unauthenticated) {
       return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason ?? 'no_token'] }));
     }
@@ -314,7 +327,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     let out;
     try {
       out = await phoneNfcTaps.handleTap({
-        ...nfcAuthorization(req, phoneInbox, deviceId),
+        ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck),
         deviceId, uid: body.uid, tapId: body.tapId, lockState: body.lockState, proof: body.proof ?? null,
       });
     } catch (error) {
@@ -343,7 +356,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   router.post('/:deviceId/nfc/admin', asyncHandler(async (req, res) => {
     const { deviceId } = req.params;
     if (!phoneInbox?.serves(deviceId)) return notFound(res);
-    const verdict = phoneInbox.authorize(deviceId, req.get?.('authorization') ?? req.headers?.authorization);
+    const verdict = nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck);
     if (!verdict.ok || verdict.unauthenticated) {
       return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason ?? 'no_token'] }));
     }
@@ -351,12 +364,14 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       return res.status(503).json(buildErrorBody({ error: 'Tag admin is not available yet', code: 'NOT_READY' }));
     }
     const body = isRecord(req.body) ? req.body : {};
-    if (typeof phoneNfcAdmin.isAdmin === 'function' && !phoneNfcAdmin.isAdmin(deviceId)) return res.sendStatus(403);
+    if (typeof phoneNfcAdmin.isAdmin === 'function' && !phoneNfcAdmin.isAdmin(deviceId)) {
+      return res.status(403).json(await phoneNfcAdmin.handle({ deviceId }));
+    }
     if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be map or remove');
     let out;
     try {
       out = await nfcAdminCommands[body.op]({
-        ...nfcAuthorization(req, phoneInbox, deviceId),
+        ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck),
         deviceId, requestId: body.requestId, uid: body.uid, contentId: body.contentId,
         lockState: body.lockState, proof: body.proof ?? null,
       });

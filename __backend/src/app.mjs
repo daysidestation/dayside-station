@@ -740,8 +740,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }) : null;
   let operatorAuthority;
   const startRuntime = registerRuntimeStart ?? (start => start());
+  const selectedContracts = typeof contractRegistry === 'function'
+    ? contractRegistry({ configService, dataService, scopedHouseholds }) : contractRegistry;
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
-    browserCutover, contractRegistry, deferContractInstall: Boolean(registerRuntimeStart),
+    browserCutover, contractRegistry: selectedContracts, deferContractInstall: Boolean(registerRuntimeStart),
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
@@ -3664,6 +3666,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
+    phoneNfcTokenCheck: createDeviceTokenCheck({
+      tokenFor: createHouseholdTokenLookup({
+        configService, householdId: mediaOwner,
+        readFresh: ref => configService.getHouseholdAuth(ref, mediaOwner),
+        authRefFor: deviceId => configService.getDeviceConfig?.(deviceId, mediaOwner)?.content_control?.auth_ref,
+      }),
+      logger: rootLogger.child({ module: 'nfc-phone-token' }),
+    }),
     phoneNfcTaps: { get handleTap() { return phoneNfcTapIngress ? (tap) => phoneNfcTapIngress.handleTap(tap) : undefined; } },
     phoneNfcAdmin: { get isAdmin() { return phoneNfcTagAdmin ? id => phoneNfcTagAdmin.isAdmin(id) : undefined; }, get handle() { return phoneNfcTagAdmin ? (request) => phoneNfcTagAdmin.handle(request) : undefined; } },
     presenceStore,

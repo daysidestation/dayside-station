@@ -111,17 +111,24 @@ export class PhoneNfcTapIngress {
     if (kept) {
       this.#logger.info?.('nfc.phone.tap', { deviceId, tapId, lockState: lock, status: kept.answer.status, replayed: true });
       if (kept.uid !== canonical || kept.lockState !== lock || kept.proved) return this.#bad('tapId already used for another tap');
-      return kept.answer;
+      if (kept.answer.status === 'admin') {
+        // A previously administered tap never becomes an execution on retry.
+        // Refresh its view only under the current read grant and eligibility.
+        return this.#project({ ok: true, status: 'admin', response: phoneNotice('Tag scanned') },
+          authorizeAdditional, async () => {
+            const view = await this.#tagAdmin?.describe({ deviceId, uid: canonical });
+            return view ? this.#adminAnswer(view) : { ok: true, status: 'admin', response: phoneNotice('Tag scanned') };
+          });
+      }
+      return this.#project(kept.answer, authorizeAdditional);
     }
 
-    let hideDescription = false;
     if (!proof && this.#tagAdmin?.isAdmin(deviceId)) {
       let view = null;
       const describe = () => this.#tagAdmin.describe({ deviceId, uid: canonical });
       try { view = authorizeAdditional ? await authorizeAdditional('nfc.tags.read', describe) : await describe(); }
       catch (err) {
         if (authorizeAdditional && err.accessDecision?.effect !== 'deny') throw err;
-        hideDescription = Boolean(authorizeAdditional);
         this.#logger.error?.('nfc.phone.admin.describe_failed', { deviceId, tapId, code: err?.code });
       }
       if (view) {
@@ -135,10 +142,12 @@ export class PhoneNfcTapIngress {
           });
           if (!recorded) return this.#bad('Device enrollment changed');
         }
-        const title = view.state === 'mapped' ? view.mapping?.title ?? 'Mapped tag' : 'New tag, not mapped';
-        return this.#finish(deviceId, tapId, canonical, lock, {
-          ok: true, status: 'admin', admin: view, response: phoneNotice(title, { timeoutSec: 0 }),
-        });
+        const answer = this.#adminAnswer(view);
+        this.#finish(deviceId, tapId, canonical, lock, answer);
+        if (authorizeAdditional) {
+          this.#keep(cacheId, tapId, { answer: { ok: true, status: 'admin' }, uid: canonical, lockState: lock, proved: false });
+        }
+        return this.#project(answer, authorizeAdditional);
       }
     }
 
@@ -167,12 +176,28 @@ export class PhoneNfcTapIngress {
       if (partition !== currentPartition) return this.#bad('Device enrollment changed');
       const outcome = await this.#dispatch.handleEvent(event, { token });
       const answer = this.#answer(outcome, { deviceId, tapId, biometric, proved: !!proof });
-      if (hideDescription && answer.label !== undefined) {
-        delete answer.label;
-        if (answer.response) answer.response = phoneNotice(answer.ok ? 'Done' : 'Sticker response', { vibration: answer.ok ? 'tick' : undefined });
-      }
-      return this.#finish(deviceId, tapId, canonical, lock, answer, outcome, !!proof, cacheId);
+      this.#finish(deviceId, tapId, canonical, lock, answer, outcome, !!proof, cacheId);
+      return this.#project(answer, authorizeAdditional);
     });
+  }
+
+  #adminAnswer(view) {
+    const title = view.state === 'mapped' ? view.mapping?.title ?? 'Mapped tag' : 'New tag, not mapped';
+    return { ok: true, status: 'admin', admin: view, response: phoneNotice(title, { timeoutSec: 0 }) };
+  }
+
+  async #project(answer, authorizeAdditional, materialize = () => answer) {
+    if (!authorizeAdditional) return materialize();
+    try { return await authorizeAdditional('nfc.tags.read', materialize); }
+    catch (error) {
+      if (error.accessDecision?.effect !== 'deny') throw error;
+      const { label, response, admin, ...safe } = answer;
+      // Preserve challenge and proof status. An execution receipt only needs
+      // a generic card when the read grant cannot expose the sticker details.
+      if (response) safe.response = phoneNotice(answer.ok ? 'Done' : 'Sticker response',
+        { vibration: answer.ok ? 'tick' : undefined });
+      return safe;
+    }
   }
 
   #answer(outcome, { deviceId, tapId, biometric, proved }) {

@@ -1,5 +1,7 @@
 import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { createAccessAudit } from '../../../../__capabilities/authorization/server/adapters/AccessAudit.mjs';
+import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { resolveGrants } from '../../../../__capabilities/iam/server/public.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
@@ -10,12 +12,95 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { nfcContracts } from './deviceDispatch.mjs';
 import { iamContracts } from './policyAdministration.mjs';
 
-// The complete boot assembly selects the installed owners explicitly.
+// The complete boot assembly selects installed owners explicitly after migration review.
 export const installedContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers }),
   httpAdapters: Object.freeze({ ...iamContracts.httpAdapters, ...nfcContracts.httpAdapters }),
 });
+const reviewPath = 'auth/nfc-contract-review';
+const activePath = 'auth/nfc-contract-active';
+const rolloutSchema = 'nfc-contract-rollout/v1';
+
+/**
+ * The primary household's NFC pilot is opt-in. A reviewed decision receipt
+ * covers the exact currently served fleet, including valid authenticated
+ * submissions and each admin operation. Persist the activation separately
+ * after successful assembly so later review removal cannot restore legacy
+ * authority.
+ */
+export function selectInstalledContracts({ configService, dataService, scopedHouseholds }) {
+  const primary = configService.getDefaultHouseholdId();
+  const active = dataService.system.readStrictEntry(activePath);
+  if (active.found) {
+    if (active.value?.schema !== rolloutSchema || active.value.householdId !== primary
+        || typeof active.value.reviewId !== 'string' || !active.value.reviewId || !scopedHouseholds.includes(primary)) {
+      throw new Error('Active NFC contract rollout is invalid');
+    }
+    return installedContracts;
+  }
+  const review = dataService.system.readStrictEntry(reviewPath);
+  if (!review.found) return iamContracts;
+  const receipt = review.value;
+  const credentialStore = new YamlServiceCredentialStore({ dataService, householdIds: () => configService.getAllHouseholdIds() });
+  const secrets = new NodeServiceCredentialSecrets();
+  const tokenFor = (id, device) => configService.getHouseholdAuth(device.content_control.auth_ref || 'dayside-android', primary)?.[id]?.token;
+  const configuredPhones = () => Object.entries(configService.getHouseholdDevices(primary)?.devices ?? {})
+    .filter(([, device]) => device.content_control?.provider === 'phone-inbox');
+  const valid = phones => receipt?.schema === rolloutSchema && receipt.householdId === primary && receipt.approved === true
+    && typeof receipt.reviewId === 'string' && receipt.reviewId.length > 0 && scopedHouseholds.includes(primary)
+    && Array.isArray(receipt.phones) && receipt.phones.length === phones.length
+    && phones.every(([id, device]) => {
+      const rows = receipt.phones.filter(phone => phone?.id === id);
+      if (rows.length !== 1) return false;
+      const row = rows[0];
+      const admin = device.nfc_admin === true;
+      const level = ['none', 'unlock', 'biometric'].includes(device.nfc_admin_require) ? device.nfc_admin_require : 'unlock';
+      const authenticated = Boolean(tokenFor(id, device));
+      return (!authenticated || typeof device.owner === 'string' && device.owner.length > 0
+          && typeof row.credentialId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(row.credentialId))
+        && row.owner === (device.owner ?? null) && row.require === level
+        && ['submit', 'map', 'remove', 'read'].every(action => {
+          const eligible = authenticated && (action === 'submit' || admin);
+          return row.before?.[action] === eligible && row.after?.[action] === eligible;
+        });
+    });
+  if (!valid(configuredPhones())) throw new Error('NFC contract activation requires reviewed eligibility parity');
+  return Object.freeze({ ...installedContracts, onInstall({ catalog, directory, policies }) {
+    // The compiled actions now exist. Verify the reviewed positive decisions
+    // against the actual configured token, enrollment and current policy.
+    // Review attests the independent hardware/signing checks.
+    const phones = configuredPhones();
+    if (!valid(phones)) throw new Error('NFC contract activation requires reviewed eligibility parity');
+    for (const [id, device] of phones) {
+      const row = receipt.phones.find(phone => phone.id === id);
+      if (!row.after.submit) continue;
+      const credential = credentialStore.read(primary, row.credentialId);
+      const member = credential?.owner && directory.forAccount(primary, credential.owner.accountId);
+      if (!credential || credential.revoked || credential.kind !== 'device' || credential.id !== id
+          || !credential.usages.includes('phone-inbox') || !secrets.matches(tokenFor(id, device), credential.verifierDigest)
+          || !member?.active || member.personId !== credential.owner.personId || member.storageKey !== row.owner) {
+        throw new Error('NFC reviewed credential is unavailable');
+      }
+      const ctx = { actor: { kind: 'device', id }, householdId: primary, deviceOwner: credential.owner, membership: member };
+      const resource = { type: 'device', id, householdId: primary, ownerId: member.personId };
+      const policy = policies.readForDecision(primary);
+      for (const name of ['submit', 'map', 'remove', 'read']) {
+        if (!row.after[name]) continue;
+        const action = name === 'submit' ? 'nfc.taps.submit' : 'nfc.tags.' + name;
+        if (!credential.grants.some(grant => grant.action === action && grant.scope === 'resource'
+              && grant.resource?.type === 'device' && grant.resource.id === id && grant.effect === 'allow')
+            || resolveGrants(ctx, catalog.action(action), resource, policy).effect !== 'allow') {
+          throw new Error('NFC reviewed eligibility no longer matches current grants');
+        }
+      }
+    }
+    if (!dataService.system.writeAtomic(activePath, { schema: rolloutSchema, householdId: primary, reviewId: receipt.reviewId })) {
+      throw new Error('Cannot persist NFC contract activation');
+    }
+  } });
+}
+
 const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Object.freeze({}) });
 
 export function createAccessFoundation({
@@ -32,10 +117,10 @@ export function createAccessFoundation({
     }
     const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers });
     if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
+    contractRegistry.onInstall?.({ catalog, directory: membershipRuntime.directory, policies });
     ready = true;
     return compiled;
   }
-  if (contractRows) installContracts(contractRows);
   const membershipRuntime = createMembershipRuntime({
     configService, dataService, clock, logger,
     validateMemberships: (householdId, roster) => bindings.assertValidMembership(householdId, roster),
@@ -66,6 +151,7 @@ export function createAccessFoundation({
     audit,
     memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   });
+  if (contractRows) installContracts(contractRows);
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
   return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts, contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
 }

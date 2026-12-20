@@ -62,7 +62,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // Catalog discovery already has an embedded administrator guard in both modes.
     const catalogDiscovery = owner === 'access' && action === 'admin.enter' && path === '/api/v1/admin/access/catalog';
     const nfcContract = boundDevice === 'phone' && method === 'POST'
-      && /^\/api\/v1\/device\/:deviceId\/nfc\/(?:admin|taps)$/.test(path);
+      && /^\/api\/v1\/device\/:deviceId\/nfc\/(?:admin|taps)$/.test(path)
+      && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner)$/.test(path));

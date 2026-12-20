@@ -55,6 +55,7 @@ export function splitContentId(contentId) {
 export class PhoneNfcTagAdmin {
   #tags; #adminOf; #describeContent; #recordObserved; #issueChallenge; #verifyProof; #clock; #logger;
   #answers = new Map();
+  #projections = new WeakMap();
 
   /**
    * @param {Object} deps
@@ -141,19 +142,44 @@ export class PhoneNfcTagAdmin {
     };
     const run = effect => authorize ? authorize({ ownerKey: policy.ownerKey, current, operationId: requestId }, effect) : effect({});
     return run(async ({ authorizeAdditional, partition = null }) => {
-      const result = await this.#change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof, subject, run, partition });
-      if (!result.admin || !authorizeAdditional) return result;
-      try {
-        return await authorizeAdditional('nfc.tags.read', () => result);
-      } catch (error) {
-        if (error.accessDecision?.effect !== 'deny') throw error;
-        const { admin, response, created, changed, ...safe } = result;
-        return { ...safe, response: phoneNotice(op === 'map' ? 'Mapped tag' : 'Mapping removed', { vibration: 'tick' }) };
-      }
+      // A map uses the optional description to seed its note only when read
+      // access permits that lookup. The mutation itself still requires map.
+      const read = async effect => {
+        if (!authorizeAdditional) return effect();
+        try { return await authorizeAdditional('nfc.tags.read', effect); }
+        catch (error) {
+          if (error.accessDecision?.effect !== 'deny') throw error;
+          return null;
+        }
+      };
+      let info;
+      const describeForWrite = async () => {
+        info = await read(() => this.#safeDescribe(cid));
+        return info;
+      };
+      const result = await this.#change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof,
+        subject, run, partition, describeForWrite });
+      if (!result.ok) return result;
+      const projected = await read(async () => {
+        const cached = this.#projections.get(result);
+        if (cached) return cached;
+        const after = this.#tags.describeNfcTag(canonical);
+        const view = op === 'map' ? await this.#view(canonical, after, info ?? undefined)
+          : { state: 'unmapped', uid: canonical, note: after.note };
+        const response = op === 'map'
+          ? phoneNotice(`Mapped: ${view.mapping?.title ?? view.note ?? cid}`, { vibration: 'tick' })
+          : phoneNotice('Mapping removed', { vibration: 'tick' });
+        const projection = { ...result, admin: view, response };
+        this.#projections.set(result, projection);
+        return projection;
+      });
+      if (projected) return projected;
+      const { created, changed, ...safe } = result;
+      return { ...safe, response: phoneNotice(op === 'map' ? 'Mapped tag' : 'Mapping removed', { vibration: 'tick' }) };
     });
   }
 
-  async #change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof, subject, run, partition }) {
+  async #change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof, subject, run, partition, describeForWrite }) {
     const gate = await this.#gate({ deviceId, level: policy.require, lock, proof, subject });
     if (gate) return this.#finish(deviceId, requestId, canonical, op, gate);
 
@@ -172,25 +198,19 @@ export class PhoneNfcTagAdmin {
 
       try {
         if (op === 'map') {
-          const info = await this.#safeDescribe(cid);
+          const info = await describeForWrite();
           const out = await run(({ partition: writePartition = null }) => {
             if (writePartition !== partition) return null;
             return this.#tags.setNfcContent(canonical, content, { noteIfEmpty: info?.title ?? '' });
           });
           if (!out) return this.#bad('Device enrollment changed');
-          const after = this.#tags.describeNfcTag(canonical);
-          const view = await this.#view(canonical, after, info);
           return this.#finish(deviceId, requestId, canonical, op, {
-            ok: true, status: 'mapped', created: out.created, admin: view,
-            response: phoneNotice(`Mapped: ${view.mapping?.title ?? view.note ?? cid}`, { vibration: 'tick' }),
+            ok: true, status: 'mapped', created: out.created,
           }, { created: out.created }, cacheSubject);
         }
         const out = await this.#tags.removeNfcContent(canonical, { scannedAt: this.#formatScannedAt(this.#clock()) });
-        const after = this.#tags.describeNfcTag(canonical);
         return this.#finish(deviceId, requestId, canonical, op, {
           ok: true, status: 'removed', changed: out.removed,
-          admin: { state: 'unmapped', uid: canonical, note: after.note },
-          response: phoneNotice('Mapping removed', { vibration: 'tick' }),
         }, {}, cacheSubject);
       } catch (err) {
         if (err?.accessDecision || ['stale_revision', 'policy_adapter_unavailable', 'store_unreadable'].includes(err?.code)) throw err;
