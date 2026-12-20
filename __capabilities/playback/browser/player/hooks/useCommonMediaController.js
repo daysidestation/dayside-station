@@ -1,3 +1,4 @@
+import { dashStartAligned } from '../renderers/dashStreamUrl.js';
 import { toContentSeconds } from '../lib/recovery/contentTimeline.js';
 import { sameRecoveryTarget } from '../lib/recovery/recoveryIdentity.js';
 import { useRef, useEffect, useState, useCallback } from 'react';
@@ -1392,16 +1393,17 @@ export function useCommonMediaController({
 
       mediaEl.dataset.key = assetId;
 
-      // DASH resume: the stream request carries ?start=<seconds> so Plex transcodes from
-      // the resume position, but the MPD still declares the full timeline (0 to full
-      // duration). Segments before it are empty/0-byte, so we MUST client-side seek.
-      // Use startTime if provided, otherwise extract start from the stream URL.
+      // A server offset selects the encoded range. The manifest can still
+      // use the full timeline, so check the element before skipping a seek.
       const streamSrc = isDash ? (containerRef.current?.getAttribute?.('src') || meta.mediaUrl || '') : '';
       const urlOffsetMatch = isDash ? streamSrc.match(/[?&]start=(\d+)/) : null;
       const urlOffset = urlOffsetMatch ? Number(urlOffsetMatch[1]) : 0;
       const dashSeekTarget = (Number.isFinite(startTime) && startTime > 0) ? startTime : urlOffset;
+      const serverOffsetDash = isDash
+        && /(?:\?|&)transport=dash(?:&|#|$)/.test(streamSrc)
+        && urlOffset > 0 && dashStartAligned(mediaEl.currentTime, dashSeekTarget);
 
-      if (!rendererOperation && isDash && dashSeekTarget > 0) {
+      if (!rendererOperation && isDash && dashSeekTarget > 0 && !serverOffsetDash) {
         {
           const container = containerRef.current;
           let seekApplied = false;
@@ -1410,6 +1412,10 @@ export function useCommonMediaController({
             seekApplied = true;
             mediaEl.removeEventListener('loadedmetadata', onLoaded);
             mediaEl.removeEventListener('timeupdate', onTimeUpdate);
+            if (dashStartAligned(mediaEl.currentTime, dashSeekTarget)) {
+              lastSeekIntentRef.current = null;
+              return;
+            }
             try {
               if (container?.api?.seek) {
                 container.api.seek(dashSeekTarget);
@@ -1438,7 +1444,7 @@ export function useCommonMediaController({
           // If metadata already loaded (e.g. hardReset reload), seek immediately
           if (mediaEl.readyState >= 1) applySeek('immediate');
         }
-      } else if (Number.isFinite(startTime)) {
+      } else if (Number.isFinite(startTime) && !serverOffsetDash) {
         try {
           mediaEl.currentTime = startTime;
           mcLog().info('playback.start-time-applied', {
@@ -1452,6 +1458,14 @@ export function useCommonMediaController({
           // from polluting drift calculations on subsequent pause/resume seeks
           lastSeekIntentRef.current = null;
         } catch (_) {}
+      } else if (serverOffsetDash) {
+        mcLog().info('playback.start-time-applied', {
+          mediaKey: assetId,
+          method: 'dash-server-offset',
+          intent: dashSeekTarget,
+          actual: mediaEl.currentTime,
+          drift: Math.abs(mediaEl.currentTime - dashSeekTarget)
+        });
       }
       
       // A resilience remount that was deliberately paused must come back paused —

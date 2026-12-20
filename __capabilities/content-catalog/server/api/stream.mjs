@@ -72,6 +72,7 @@ export function createNeutralStreamRouter({ mintPlaybackStream, releaseStreamSes
         startSec: one(q.start),
         session: one(q.session),
         streamSessionId: one(q.streamSession),
+        transport: one(q.transport),
         ...(Object.keys(caps).length ? { caps } : {}),
         ...(tracks ? { tracks } : {}),
       });

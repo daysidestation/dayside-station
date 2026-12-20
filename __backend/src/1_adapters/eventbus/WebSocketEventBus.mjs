@@ -12,6 +12,7 @@
  * @module infrastructure/eventbus
  */
 
+import { createClipQueueWire } from '#shared-contracts/media/clipQueueWire.mjs';
 import { WebSocketServer } from 'ws';
 import { nowTs, nowTs24 } from '#system/utils/index.mjs';
 import crypto from 'crypto';
@@ -551,7 +552,8 @@ export class WebSocketEventBus {
           if (ws.readyState !== ws.OPEN) continue;
           const subs = meta.subscriptions;
           if (subs.has(topic) || subs.has('*')) {
-            ws.send(msg);
+            const echo = kind === 'device-state' && meta.clipWire ? meta.clipWire.echo(message) : message;
+            ws.send(echo === message ? msg : JSON.stringify(echo));
             sentCount++;
           }
         }
@@ -1090,6 +1092,15 @@ export class WebSocketEventBus {
     }
 
     if (this.#socketAccess) return this.#scopedInput(this.#clients.get(clientId), message);
+
+    if (message?.topic === 'device-state') {
+      const meta = this.#clients.get(clientId)?.meta;
+      if (meta) {
+        meta.clipWire ??= createClipQueueWire();
+        message = meta.clipWire.receive(message);
+        if (!message) return;
+      }
+    }
 
     // Handle built-in bus commands
     if (message.type === 'bus_command') {

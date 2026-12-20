@@ -103,3 +103,10 @@ describe('clipKey', () => {
     expect(clipKey(null)).toBe('');
   });
 });
+
+it('reads the next song from the live queue without requesting a deep copy', () => {
+  const handle = handleAt(0);
+  handle.peekQueueSnapshot = handle.getQueueSnapshot;
+  delete handle.getQueueSnapshot;
+  expect(clipContext(CLIP, handle).next.title).toBe('Second Carol');
+});

@@ -3131,9 +3131,30 @@ export class PlexAdapter {
    *   item's own video (direct play or stream copy).
    * @param {string} ratingKey
    * @param {{ quality?: string, startSec?: number, session?: string|null,
+   *   transport?: 'hls'|'dash',
    *   streamSessionId?: string|null, caps?: object, tracks?: object|null }} request
    */
-  async mintStream(ratingKey, { quality = 'auto', startSec = 0, session = null, streamSessionId = null, caps = {}, tracks = null } = {}) {
+  async mintStream(ratingKey, { quality = 'auto', startSec = 0, session = null, transport = null, streamSessionId = null, caps = {}, tracks = null } = {}) {
+    if (transport && transport !== this.protocol) {
+      const alternate = new PlexAdapter({
+        host: this.host,
+        token: this.token,
+        protocol: transport,
+        platform: this.platform,
+        proxyPath: this.proxyPath,
+        mediaProgressMemory: this.mediaProgressMemory,
+        mediaKeyResolver: this.mediaKeyResolver,
+      }, {
+        httpClient: this.#httpClient,
+        curriculumEnrichment: this.#curriculumEnrichment,
+        logger: this.logger,
+      });
+      // Reuse the authenticated client; only the stream profile changes.
+      alternate.client = this.client;
+      return alternate.mintStream(ratingKey, {
+        quality, startSec, session, streamSessionId, caps, tracks,
+      });
+    }
     const key = String(ratingKey).replace(/^plex:/, '');
     let item;
     try {

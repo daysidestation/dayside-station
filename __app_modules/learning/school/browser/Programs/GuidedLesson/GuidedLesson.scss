@@ -358,9 +358,9 @@
     }
     &.gl-complete {
       opacity: 1;
-      background: #dff3e4;
-      color: #1e7a3c;
-      border-color: #1e7a3c;
+      background: paper.$correct-bg;
+      color: paper.$correct-ink;
+      border-color: paper.$correct-ink;
     }
   }
   > .gl-row {
@@ -444,9 +444,9 @@
 .guided-lesson .gl-pagedone {
   margin-top: 1rem;
   padding: 1.25rem;
-  border: 2px solid var(--teal, #2a7d6f);
+  border: 2px solid var(--teal, #{paper.$teal});
   border-radius: 1rem;
-  background: #fff;
+  background: paper.$surface;
   ul {
     list-style: none;
     margin: 0.75rem 0;
@@ -460,7 +460,7 @@
     align-items: flex-start;
     padding: 0.75rem;
     border-radius: 0.75rem;
-    background: #f4f7f6;
+    background: paper.$subtle-surface;
     font-size: 1.1rem;
   }
   input[type='checkbox'] {
@@ -478,21 +478,21 @@
 .guided-lesson .gl-leave {
   margin: 0.75rem 0;
   padding: 1rem 1.25rem;
-  border: 2px solid var(--teal, #2a7d6f);
+  border: 2px solid var(--teal, #{paper.$teal});
   border-radius: 1rem;
-  background: #fff;
+  background: paper.$surface;
   font-size: 1.15rem;
 }
 
 .guided-lesson .gl-exercises {
   margin: 0.25rem 0 0.75rem;
   button[aria-current='step'] {
-    border-color: var(--teal, #2a7d6f);
+    border-color: var(--teal, #{paper.$teal});
     font-weight: 700;
   }
   button.gl-complete {
-    background: #dff3e4;
-    color: #1e7a3c;
+    background: paper.$correct-bg;
+    color: paper.$correct-ink;
   }
 }
 
@@ -509,7 +509,7 @@
     align-items: flex-start;
     padding: 0.75rem;
     border-radius: 0.75rem;
-    background: #f4f7f6;
+    background: paper.$subtle-surface;
     font-size: 1.1rem;
   }
   input[type='checkbox'] {
@@ -549,9 +549,9 @@
   }
   button[aria-pressed='true'],
   button[aria-pressed='true']:hover {
-    background: #dff3e4;
-    color: #1e7a3c;
-    border-color: #1e7a3c;
+    background: paper.$correct-bg;
+    color: paper.$correct-ink;
+    border-color: paper.$correct-ink;
     box-shadow: none;
   }
 }

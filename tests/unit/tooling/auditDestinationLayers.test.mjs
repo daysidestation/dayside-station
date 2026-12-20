@@ -191,3 +191,23 @@ test('declared server entry layers apply source rules to the public files', () =
   assert.ok(rules(scanAstViolations('__app_modules/personal/gratitude/server/public.mjs', "import { spawn } from 'node:child_process';")).includes('composition-no-direct-runtime-io'));
   assert.ok(rules(scanAstViolations('__capabilities/household-identity/server/public.mjs', "import fs from 'node:fs';")).includes('apps-no-fs'));
 });
+
+test('layer audits temporarily warn on API imports and timers without masking other regressions', (t) => {
+  const repo = repository(t);
+  const script = 'audit-layer-imports.mjs';
+  const server = '__capabilities/gratitude/server';
+  put(repo, server + '/api/router.mjs', "export * from '../application/UseCase.mjs';");
+  put(repo, server + '/application/UseCase.mjs', 'setTimeout(run, 100);');
+  execFileSync('git', ['add', '.'], { cwd: repo });
+  for (const args of [[], ['--staged']]) {
+    const result = cli(repo, script, ...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /api-no-apps +1 .*WARNING/);
+    assert.match(result.stdout, /apps-no-global-timers +1 .*WARNING/);
+    assert.equal(cli(repo, script, ...args, '--strict').status, 1);
+  }
+  put(repo, server + '/domain/Item.mjs', 'export const now = Date.now();');
+  const failed = cli(repo, script);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /domains-no-ambient-clock +1 .*REGRESSION/);
+});

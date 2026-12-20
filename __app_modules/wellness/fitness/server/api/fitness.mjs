@@ -54,7 +54,6 @@ import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { toListItem } from "../../../../../__capabilities/content-catalog/server/api/list.mjs";
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
-import { isShowInScope, itemLibraryId } from '../application/contentScope.mjs';
 
 const EXERCISE_FACETS = Object.freeze(['group', 'muscle', 'equipment', 'q']);
 function parseExerciseFacets(query = {}) {
@@ -574,10 +573,10 @@ export function createFitnessRouter(config) {
   // Content scope: the fitness app only opens shows from the libraries named in
   // fitness config `content_scope.show_libraries` (default: the fitness library).
   const denyOutOfScopeShow = (req, res, showId, item) => {
-    const allowed = fitnessConfigService?.getShowLibraries?.(req.query.household || defaultHouseholdId);
-    if (!allowed || isShowInScope(item, allowed)) return false;
+    const denial = fitnessConfigService?.showScopeDenial?.(req.query.household || defaultHouseholdId, item);
+    if (!denial) return false;
     logger.warn?.('fitness.content_scope.denied', {
-      showId: String(showId), library: itemLibraryId(item), allowed: [...allowed],
+      showId: String(showId), ...denial,
     });
     res.status(403).json({ error: 'Show is not in the fitness library', code: 'out_of_scope' });
     return true;
