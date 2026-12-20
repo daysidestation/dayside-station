@@ -35,7 +35,7 @@ import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import AdminNav from './AdminNav.jsx';
 
-it.each(['primary', 'secondary'])('shows Access in scoped %s admin navigation only', householdId => {
+it.each(['primary', 'secondary'])('shows Identity & Access in scoped %s admin navigation only', householdId => {
   function render(sessionMode) {
     return renderToStaticMarkup(<MemoryRouter initialEntries={['/admin/household/access']}>
       <PublicAuthContext.Provider value={{ data: { householdId, sessionMode } }}>
@@ -44,5 +44,6 @@ it.each(['primary', 'secondary'])('shows Access in scoped %s admin navigation on
     </MemoryRouter>);
   }
   expect(render('scoped')).toContain('href="/admin/household/access"');
+  expect(render('scoped')).toContain('Identity &amp; Access');
   expect(render('legacy')).not.toContain('href="/admin/household/access"');
 });

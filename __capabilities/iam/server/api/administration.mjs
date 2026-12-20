@@ -20,6 +20,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
       catalogDispatches.delete(req);
       const result = method === 'catalog'
         ? await api.catalog(req.authIdentity, dispatch)
+        : method === 'inspect' ? await api.inspect(req.authIdentity, { catalogAvailable: includeCatalog })
         : await api[method](req.authIdentity, method === 'preview' ? candidate : digest, revision);
       res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(result);
     };

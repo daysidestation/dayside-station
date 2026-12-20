@@ -105,6 +105,7 @@ function AdminApp() {
 
               {/* Household */}
               <Route path="household/access" element={<AccessSettings />} />
+              <Route path="household/access/:section" element={<AccessSettings />} />
               <Route path="household/members" element={<MembersIndex />} />
               <Route path="household/members/:username" element={<MemberEditor />} />
               <Route path="household/sessions" element={<SessionsIndex />} />

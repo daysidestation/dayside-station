@@ -62,3 +62,12 @@ it('uses server response correlation for restore preview, activation and stale-e
   fireEvent.click(screen.getByRole('button', { name: 'Refresh policy' }));
   expect(reload).toHaveBeenCalledTimes(1);
 });
+
+it('retains the preview support reference if its response body cannot be parsed', async () => {
+  call.mockReset();
+  call.mockResolvedValueOnce({ ok: true, headers: new Headers({ 'X-Request-Id': 'unreadable-preview' }),
+    json: async () => { throw new SyntaxError('invalid json'); } });
+  render(<MantineProvider><AccessSettings /></MantineProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Preview restore revision 1' }));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('unreadable-preview'));
+});

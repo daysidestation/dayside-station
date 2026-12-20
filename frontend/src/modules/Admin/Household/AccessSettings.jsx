@@ -1,12 +1,39 @@
-import React, { useState, useRef } from 'react';
-import { Button, Group, Stack, Table, Text, Title } from '@mantine/core';
+import React, { useState, useRef, useContext } from 'react';
+import { Alert, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
+import { Link, useParams } from 'react-router-dom';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import PermissionBrowser from './PermissionBrowser.jsx';
 import PolicyReview, { explain } from './PolicyReview.jsx';
 
 const path = 'api/v1/admin/access';
 
+const sections = ['permissions', 'roles', 'assignments', 'effective', 'history'];
+
+function Catalog({ roles }) {
+  const { data, loading, error, reload } = useApiResource(path + '/catalog', { dedupe: false, label: 'permission catalog' });
+  if (loading) return <Text>Loading permission catalog…</Text>;
+  if (error || !data?.permissions) return <Alert color="red" role="alert">Permission catalog unavailable.
+    <Button variant="subtle" onClick={reload}>Retry</Button></Alert>;
+  return <AuthorizedPermissionBrowser permissions={data.permissions} roles={roles} />;
+}
+
+function AuthorizedPermissionBrowser({ permissions, roles }) {
+  const { data, loading, error } = useApiResource('api/v1/admin/api-explorer/catalog', {
+    dedupe: false, label: 'Explorer availability', retryTransient: false,
+  });
+  return <PermissionBrowser permissions={permissions} roles={roles}
+    canExplore={!loading && !error && Boolean(data?.openApi) && Array.isArray(data?.permissions)} />;
+}
+
 export default function AccessSettings() {
+  const householdId = useContext(PublicAuthContext)?.data?.householdId;
+  return <ScopedAccessSettings key={householdId ?? 'current'} householdId={householdId} />;
+}
+
+function ScopedAccessSettings({ householdId }) {
+  const { section } = useParams();
   const { data, loading, error, reload } = useApiResource(path, { dedupe: false, label: 'access' });
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -22,6 +49,7 @@ export default function AccessSettings() {
     setMessage('');
     setFailure(null);
     setPreview(null);
+    let requestId;
     try {
       const method = 'POST';
       const response = candidate
@@ -29,7 +57,7 @@ export default function AccessSettings() {
           revision: data.revision, candidate: { ...candidate, householdId: data.householdId },
         } })
         : await daysideApiResponse(path + '/activate', { method, data: { revision: preview.revision, digest: preview.digest } });
-      const requestId = response.headers.get('X-Request-Id');
+      requestId = response.headers.get('X-Request-Id');
       if (view.current !== scope) return;
       if (!response.ok) {
         setFailure({ status: response.status, requestId, scope });
@@ -43,7 +71,7 @@ export default function AccessSettings() {
         reload();
       }
     } catch {
-      if (view.current === scope) setFailure({ status: 503, scope });
+      if (view.current === scope) setFailure({ status: 503, requestId, scope });
     } finally {
       setBusy(false);
     }
@@ -56,17 +84,37 @@ export default function AccessSettings() {
   }
 
   if (loading) return <Text>Loading permissions…</Text>;
-  if (error || !data?.permissions) return <Text>Access settings unavailable.</Text>;
-  const currentPreview = preview?.householdId === data.householdId && preview.revision === data.revision ? preview : null;
+  if (error || !data?.permissions || (householdId && data.householdId !== householdId)) {
+    return <Alert color="red" role="alert">Access settings unavailable.</Alert>;
+  }
+  const catalogAvailable = data.catalogAvailable === true;
+  const active = catalogAvailable ? (sections.includes(section) ? section : 'permissions') : 'legacy';
+  const show = name => active === 'legacy' || active === name;
+  const currentPreview = data.canChange !== false && preview?.householdId === data.householdId && preview.revision === data.revision ? preview : null;
   return <Stack>
-    <Title order={2}>Household permission review · {data.householdId}</Title>
+    <Title order={2}>{catalogAvailable ? 'Identity & Access' : 'Household permission review'} · {data.householdId}</Title>
+    {catalogAvailable && <Group component="nav" gap="xs" aria-label="Identity & Access sections">
+      {sections.map(name => <Button key={name} component={Link} to={`/admin/household/access/${name}`}
+        variant={active === name ? 'filled' : 'light'} aria-current={active === name ? 'page' : undefined}>
+        {name[0].toUpperCase() + name.slice(1)}</Button>)}
+    </Group>}
+    {catalogAvailable && !data.canChange && <Text c="dimmed">Read-only access. Publishing requires permission and recent sign-in proof.</Text>}
+    {active === 'permissions' && <Catalog key={`${data.householdId}:${data.revision}`} roles={data.roles} />}
+    {active === 'roles' && <Stack>{(data.roles ?? []).map(role => <Paper key={role.id} withBorder p="md">
+      <Title order={3}>{role.name}</Title>
+      <Text>Direct permissions: {role.direct.join(', ') || 'None'}</Text>
+      <Text>Inherited permissions: {role.inherited.map(entry => `${entry.action} (${entry.path.join(' → ')})`).join(', ') || 'None'}</Text>
+      <Text>Future defaults: {role.future.map(entry => entry.defaultRole ?? `${entry.serviceId} (${Array.isArray(entry.effects) ? entry.effects.join(', ') : entry.effects})`).join(', ') || 'None'}</Text>
+    </Paper>)}</Stack>}
+    {show('effective') && <>
     <Text>Policy revision {data.revision}. Inherit removes the personal exception created here.</Text>
     <Text>Conditional access requires live checks such as sign-in, resource ownership and approvals.
       Unavailable means this member cannot sign in to use the operation.</Text>
+    </>}
     {message && <Text role="status">{message}</Text>}
     <PolicyReview preview={currentPreview} busy={busy} failure={failure?.scope === view.current ? failure : null} onPublish={() => submit()}
       onCancel={() => setPreview(null)} onRefresh={refresh} />
-    <Table>
+    {show('effective') && <Table.ScrollContainer minWidth={700}><Table>
       <Table.Thead><Table.Tr><Table.Th>Person</Table.Th><Table.Th>Permission</Table.Th>
         <Table.Th>Grant and sources</Table.Th><Table.Th>Access</Table.Th><Table.Th>Personal exceptions</Table.Th>
       </Table.Tr></Table.Thead>
@@ -74,16 +122,17 @@ export default function AccessSettings() {
         <Table.Td>{row.personId}</Table.Td><Table.Td>{row.action}{row.service && ' · ' + row.service}</Table.Td>
         <Table.Td>{explain(row)}</Table.Td><Table.Td>{row.access}</Table.Td>
         <Table.Td>{row.exceptions.map(item => item.effect).join(', ') || 'None'}
-          {row.editable && <Group gap="xs">{['allow', 'deny', 'inherit'].map(effect =>
+          {row.editable && data.canChange !== false && <Group gap="xs">{['allow', 'deny', 'inherit'].map(effect =>
             <Button key={effect} size="xs" variant="light" disabled={busy}
               onClick={() => submit({ personId: row.personId, action: row.action, effect })}>Preview {effect}</Button>)}</Group>}
         </Table.Td>
       </Table.Tr>)}</Table.Tbody>
-    </Table>
-    {data.services.length > 0 && <Title order={3}>Delegated services</Title>}
-    {data.services.map(row => <Text key={row.service}>{row.service} · {row.mode}</Text>)}
-    <Title order={3}>Audit history</Title>
-    {data.history.map(row => <Group key={row.receipt}>
+    </Table></Table.ScrollContainer>}
+    {(active === 'assignments' || (show('effective') && data.services.length > 0)) && <Title order={3}>Delegated services</Title>}
+    {active === 'assignments' && !data.services.length && <Text c="dimmed">No delegated services.</Text>}
+    {(show('effective') || show('assignments')) && data.services.map(row => <Text key={row.service}>{row.service} · {row.mode}</Text>)}
+    {show('history') && <Title order={3}>Audit history</Title>}
+    {show('history') && data.history.map(row => <Group key={row.receipt}>
       <Text>{new Date(row.at).toLocaleString()} · {row.kind === 'published'
         ? `Published revision ${row.newRevision} (${row.affectedCount} affected subjects)${row.sourceRevision !== undefined ? ` · restored revision ${row.sourceRevision}` : ''}`
         : `Authorized a change to revision ${row.revision}`}</Text>

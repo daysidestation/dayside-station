@@ -1,3 +1,4 @@
+import { describeRoles } from '../domain/roleGrants.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
 
 const denied = { status: 403 };
@@ -84,9 +85,11 @@ export function createAdministration({ hash, policies, directory, accessService,
     }, null, mode);
   }
 
-  function inspect(identity) {
+  function inspect(identity, { catalogAvailable = false } = {}) {
     return review(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated, canChange }) => ({
-      householdId, revision: policy.revision, canChange, services: delegated, history: history(householdId),
+      householdId, revision: policy.revision, canChange, catalogAvailable,
+      ...(catalogAvailable ? { roles: describeRoles(policy, permissions(householdId), { validatePermissions: false }) } : {}),
+      services: delegated, history: history(householdId),
       permissions: await Promise.all(members.flatMap(member => enabled.map(async descriptor => ({
         personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
         service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
