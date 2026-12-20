@@ -242,6 +242,7 @@ import { withCallDefaults } from '#adapters/ai/callDefaults.mjs';
 import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { createFrontendStaticRouter, frameAncestorsPolicy } from '#api/middleware/platformHttp.mjs';
 import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
+import { installLearning } from './5_composition/learning.mjs';
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
 import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
@@ -2414,6 +2415,21 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { gamingRouter } = createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger });
 
   v1Routers.gaming = gamingRouter;
+  // Self-hosted Wikipedia (kiwix-backed, plain-text) proxy. URL from services.yml;
+  // router is skipped entirely when no wikipedia service is declared.
+  const wikipediaUrl = configService.resolveServiceUrl('wikipedia');
+  const encyclopedia = wikipediaUrl ? new WikipediaAdapter({
+    baseUrl: wikipediaUrl,
+    logger: rootLogger.child({ module: 'wikipedia' }),
+  }) : null;
+  if (encyclopedia) {
+    v1Routers.wikipedia = createWikipediaRouter({
+      wikipediaService: new WikipediaService({ encyclopedia }),
+      logger: rootLogger.child({ module: 'wikipedia-api' }),
+    });
+  }
+
+  const learning = installLearning({ dataService, householdId, contentRegistry, encyclopedia });
   const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
   v1Routers.participantLaunches=participantRuntime.participantRouter;
   const { GetPublicPresentationCatalog } = await import("./3_applications/presentation/GetPublicPresentationCatalog.mjs");
@@ -2478,20 +2494,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   server?.once?.('close', () => pianoGamesModule.container.dispose());
   v1Routers['piano-games'] = pianoGamesModule.router;
-
-  // Self-hosted Wikipedia (kiwix-backed, plain-text) proxy. URL from services.yml;
-  // router is skipped entirely when no wikipedia service is declared.
-  const wikipediaUrl = configService.resolveServiceUrl('wikipedia');
-  if (wikipediaUrl) {
-    const encyclopedia = new WikipediaAdapter({
-      baseUrl: wikipediaUrl,
-      logger: rootLogger.child({ module: 'wikipedia' }),
-    });
-    v1Routers.wikipedia = createWikipediaRouter({
-      wikipediaService: new WikipediaService({ encyclopedia }),
-      logger: rootLogger.child({ module: 'wikipedia-api' }),
-    });
-  }
 
   // School router (banks/sessions + materials framework) is constructed below
   // after the shared content adapters have been registered.
@@ -5619,6 +5621,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Admin router - combined content, images, and eventbus management
   v1Routers.admin = createAdminRouter({
+    lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
     kioskCooldowns:kioskCooldownService,

@@ -1,0 +1,15 @@
+/**
+ * @typedef {object} LessonPorts
+ * @property {{read: (id:string)=>Promise<object>, append: (id:string, state:object, event:object)=>Promise<boolean>, publication:(id:string, entry:object)=>Promise<object>}} repository
+ * @property {Record<string, (query:string)=>Promise<Array<{id:string,title:string,material?:object,canStore?:boolean,pinnedId?:string,url?:string}>>>} providers
+ * @property {(value:object)=>string} fingerprint Fingerprint of the canonical provider result including rights.
+ */
+export class LessonError extends Error {
+  constructor(message, details = []) {
+    super(message);
+    this.details = details;
+  }
+}
+export class MissingLesson extends LessonError {}
+export class RevisionConflict extends LessonError {}
+export class Forbidden extends LessonError {}
