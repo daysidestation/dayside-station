@@ -2,6 +2,31 @@
 import {createStateGatesModule as createStateGatesRuntime} from '../../../../__capabilities/state-gates/server/composition.mjs';
 import {INSTALLED_STATE_GATES_POLICY} from './installedStateGatesPolicy.mjs';
 export {stateGatesRetryDelay} from '../../../../__capabilities/state-gates/server/composition.mjs';
+
+export function householdOtpLoaders(configService) {
+  function read(service, id) {
+    // File providers have no status. Infisical retains "ready" with a
+    // lastCause after a failed refresh, so check both before trusting absence.
+    const status = configService.getSecretsStatus?.();
+    if (status != null && (status.state !== 'ready' || status.lastCause != null)) {
+      throw new Error('OTP configuration unavailable');
+    }
+    return configService.getHouseholdAuth(service, id);
+  }
+
+  return {
+    loadPolicy: (id) => read('otp-policy', id),
+    loadCredentials: (id) => {
+      const otp = read('otp', id);
+      if (otp == null) return [];
+      if (typeof otp !== 'object' || Array.isArray(otp) || !Object.hasOwn(otp, 'credentials')
+        || !Array.isArray(otp.credentials)) throw new Error('Invalid OTP configuration');
+      return otp.credentials;
+    },
+    loadSecret: (id) => read('dayside-android', id)?.placeholders?.tablet_totp_secret ?? null,
+  };
+}
+
 export async function createStateGatesModule({
   configService, eventBus, householdId, clock = { now: () => Date.now() }, logger = console,
   roleIds = [], producerPrincipals = {},

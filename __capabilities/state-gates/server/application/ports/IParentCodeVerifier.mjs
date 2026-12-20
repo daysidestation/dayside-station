@@ -1,16 +1,9 @@
-/**
- * Checks a six-digit parent code against the household's secret. The secret
- * never leaves the adapter; the application only learns which step matched.
- */
+/** Secret material never crosses this boundary. */
 export class IParentCodeVerifier {
-  /** @returns {Promise<boolean>} whether a secret is configured for the household */
-  async isConfigured(_householdId) { throw new Error('IParentCodeVerifier.isConfigured must be implemented'); }
-  /**
-   * @param {string} _householdId
-   * @param {string} _code six digits
-   * @param {number[]} _steps the time steps that may match, newest first
-   * @returns {Promise<number|null>} the matched step, or null
-   */
-  async matchStep(_householdId, _code, _steps) { throw new Error('IParentCodeVerifier.matchStep must be implemented'); }
+  /** Whether at least one active credential satisfies the gate policy. */
+  async isConfigured(_householdId, _legacyRole, _eligible) { throw new Error('IParentCodeVerifier.isConfigured must be implemented'); }
+
+  /** @returns {Promise<{credentialId:string, owner:{type:string,id:string}, kind:string, step:number}|null>} */
+  async verify(_householdId, _code, _steps, _legacyRole) { throw new Error('IParentCodeVerifier.verify must be implemented'); }
 }
 export default IParentCodeVerifier;

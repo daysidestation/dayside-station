@@ -191,7 +191,7 @@ import { createPianoMidiWake } from "../../__app_modules/learning/piano/server/c
 import { createPianoBridgeSupervisor, PIANO_BRIDGE_SUPERVISOR_LOG_MODULE } from "../../__app_modules/learning/piano/server/composition/bridge-supervisor.mjs";
 import { createPianoKioskIdleCheckForDevices } from "../../__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs";
 import { createPianoPowerDrill } from "../../__app_modules/learning/piano/server/composition/power-drill.mjs";
-import { createStateGatesModule } from '#composition/modules/stateGates.mjs';
+import { createStateGatesModule, householdOtpLoaders } from '#composition/modules/stateGates.mjs';
 import { createHomeAssistantBridgeModule } from '#composition/modules/homeAssistantBridge.mjs';
 import {randomUUID as supervisionCommandId} from 'node:crypto';
 import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createKioskCooldownNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
@@ -1999,13 +1999,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       'kiosk-friction-tracker': kioskFrictionStateGatesPrincipal,
       approvals: approvalsStateGatesPrincipal,
     },
-    // The parent code (six digits from the parent's authenticator) is the
-    // household tablet's: the same TOTP secret, kept in the dayside-android
-    // household auth as placeholders.tablet_totp_secret (Infisical-backed). Read
-    // on every check, never logged or returned. A parent is a profile with
-    // type owner or a parent role (ProfileParentDirectory).
+    // Private OTP credentials and the role rule for code entry. The legacy
+    // tablet secret has an independent role binding in that policy.
     parentCode: {
-      loadSecret: (id) => configService.getHouseholdAuth('dayside-android', id)?.placeholders?.tablet_totp_secret ?? null,
+      ...householdOtpLoaders(configService),
       listUserIds: (id) => (configService.getHouseholdUsers(id) ?? [])
         .map((u) => (typeof u === 'string' ? u : (u?.username ?? u?.userId ?? u?.id))).filter(Boolean),
       getProfile: (userId) => userService.getProfile(userId),

@@ -1,3 +1,5 @@
+import defaultOtpPolicy from './adapters/parent-code/otp-policy.json' with { type: 'json' };
+import { matchesRole, otpPolicy } from './domain/services/ScopedTotp.mjs';
 import { StateGatesContainer } from "./application/StateGatesContainer.mjs";
 import {
   AuthenticatedStateGatesIngress,
@@ -62,7 +64,7 @@ export async function createStateGatesModule({
   // Cursors older than compactedThrough get the 410 the design already handles.
   journalRetention = { maxEntries: 500, maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
   retryPolicy: retryPolicyInput = {},
-  // Parent-locked kiosk areas (ParentUnlocks): `{loadSecret(householdId),
+  // Parent-locked kiosk areas (ParentUnlocks): `{loadSecret(householdId), loadCredentials?(householdId),
   // listUserIds(householdId), getProfile(userId)}` for the household parent
   // code. Absent, the routes are not mounted (the publishers are still
   // declared, and nothing can assert them). Its optional `phone:
@@ -252,7 +254,16 @@ export async function createStateGatesModule({
     resolvePublisher: principal => Object.entries(principals).find(([, fixedPrincipal]) => fixedPrincipal === principal)?.[0] ?? null,
   });
   const parentUnlocks = parentCode ? new ParentUnlocks({
-    verifier: new TotpParentCodeVerifier({ loadSecret: parentCode.loadSecret }),
+    resolveCodePolicy: async (id) => {
+      const policy = otpPolicy(await parentCode.loadPolicy?.(id), defaultOtpPolicy);
+      if (!policy) return null;
+      const members = new Set();
+      for (const userId of await parentCode.listUserIds(id) ?? []) {
+        if (matchesRole(await parentCode.getProfile(userId), id, policy.rule)) members.add(userId);
+      }
+      return { requiredRole: policy.requiredRole, legacyRole: policy.legacyRole, members };
+    },
+    verifier: new TotpParentCodeVerifier({ loadSecret: parentCode.loadSecret, loadCredentials: parentCode.loadCredentials }),
     directory: new ProfileParentDirectory({ listUserIds: parentCode.listUserIds, getProfile: parentCode.getProfile }),
     observe: (id, method, assertion) => ingress.observe(id, method === 'phone' ? parentPhonePrincipal : parentCodePrincipal, assertion),
     ...(parentCode.phone ? { phone: parentCode.phone } : {}),

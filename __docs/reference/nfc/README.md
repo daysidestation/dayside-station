@@ -75,6 +75,10 @@ Paths below are relative to the household data directory. The phone reads a tag 
 
 Keep the server’s device eligibility, read, map, remove and tap permissions, lock rules and biometric checks in effect. Management reads must never fall back to execution. A failed read should report the failure and offer Retry.
 
+## OTP cards
+
+A Person tag selects a profile for a reader. A physical OTP card is a separate [authentication credential](../state-gates/otp-credentials.md) owned by one user. An authenticator app such as 1Password can belong to a user or a configured role. Scanning a card does not register a credential or approve an action. Android smart-card detection and in-app enrollment are separate work.
+
 ## Related references
 
 - [Phone NFC dispatch and lock behavior](../android/phone.md#stickers-nfc-tap)

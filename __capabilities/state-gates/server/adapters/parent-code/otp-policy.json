@@ -1,0 +1,7 @@
+{
+  "requiredRole": "parent",
+  "legacyRole": "parent",
+  "roles": {
+    "parent": { "profileTypes": ["owner"], "profileRoles": ["parent", "guardian"] }
+  }
+}

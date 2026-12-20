@@ -11,9 +11,10 @@ import express from 'express';
 import request from '../../../_lib/memory-http/request.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStateGatesModule } from '../../../../__capabilities/state-gates/server/composition.mjs';
+import { householdOtpLoaders } from '../../../../__backend/src/5_composition/modules/stateGates.mjs';
 import { INSTALLED_STATE_GATES_POLICY } from '../../../../__backend/src/5_composition/modules/installedStateGatesPolicy.mjs';
 import { candidateSteps, lockoutAfter, recordAttempt, emptyGateState, isLockedOut } from '../../../../__capabilities/state-gates/server/domain/index.mjs';
-import { base32Bytes, totpCode } from '../../../../__capabilities/state-gates/server/adapters/parent-code/TotpParentCodeVerifier.mjs';
+import { TotpParentCodeVerifier, base32Bytes, totpCode } from '../../../../__capabilities/state-gates/server/adapters/parent-code/TotpParentCodeVerifier.mjs';
 import { isParentProfile } from '../../../../__capabilities/state-gates/server/adapters/parent-code/ProfileParentDirectory.mjs';
 
 const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
@@ -52,12 +53,18 @@ describe('parent-locked areas through a real State Gates module and the installe
     for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  async function rig({ secret = RFC_SECRET, phoneWired = true } = {}) {
+  async function rig({ secret = RFC_SECRET, phoneWired = true, credentials, profile, policy, otp = credentials === undefined ? null : { credentials }, status = null } = {}) {
     vi.useFakeTimers({ now: T0 });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'parent-unlock-'));
     dirs.push(directory);
     const users = ['parent_1', 'parent_2', 'child_1'];
     const configService = {
+      getSecretsStatus: () => status,
+      getHouseholdAuth: (service, id) => id === HOME ? ({
+        'dayside-android': { placeholders: { tablet_totp_secret: secret } },
+        'otp-policy': policy,
+        otp,
+      })[service] : null,
       getHouseholdPath: (rel) => path.join(directory, rel),
       reloadHouseholdAppConfig: () => null,
       getHouseholdAppConfig: () => null,
@@ -94,9 +101,9 @@ describe('parent-locked areas through a real State Gates module and the installe
       clock: { now: () => Date.now() }, logger, producerPrincipals: principals,
       installedPolicy: INSTALLED_STATE_GATES_POLICY,
       parentCode: {
-        loadSecret: () => secret,
+        ...householdOtpLoaders(configService),
         listUserIds: () => users,
-        getProfile: (id) => (id.startsWith('parent') ? { type: 'owner', name: `Parent ${id.slice(-1)}` } : { type: 'family_member', name: `Kid ${id.slice(-1)}` }),
+        getProfile: profile ?? ((id) => (id.startsWith('parent') ? { type: 'owner', name: `Parent ${id.slice(-1)}` } : { type: 'family_member', name: `Kid ${id.slice(-1)}` })),
         ...(phoneWired ? { phone } : {}),
       },
     });
@@ -120,6 +127,131 @@ describe('parent-locked areas through a real State Gates module and the installe
     });
     return { gates, app, decision, unlock, lock, ask, poll, handoff, logs, phone, keys, key };
   }
+
+  const card = { id: 'personal-card', kind: 'card', owner: { type: 'user', id: 'parent_1' }, enabled: true, secret: 'A'.repeat(32) };
+  const appKey = { ...card, id: 'personal-app', kind: 'app', secret: 'B'.repeat(32) };
+  const role = { ...appKey, owner: { type: 'role', id: 'parent' } };
+  const target = { subjectId: 'child_1', areas: ['curfew'] };
+  const otp = (entry) => totpCode(base32Bytes(entry.secret), Math.floor(T0 / 30000));
+
+  it('replays are per credential across kiosks, with personal actor only in successful audit', async () => {
+    const { gates, unlock, logs } = await rig({ credentials: [card, appKey] });
+    for (const code of [otp(card), otp(appKey), codeAt(T0)]) {
+      const response = await unlock({ ...target, code, actorId: 'parent_2' });
+      expect(response.body.ok).toBe(true);
+      expect(response.body).not.toHaveProperty('actorId');
+      expect((await unlock({ ...target, code, deviceId: 'other' })).body.reason).toBe('used');
+    }
+    const audits = logs.filter(([, event]) => event === 'state-gates.parent-unlock.opened');
+    expect(audits.map(([, , fields]) => fields.actorId)).toEqual(['parent_1', 'parent_1', undefined]);
+    const visible = JSON.stringify([logs, await gates.parentUnlocks.status(HOME)]);
+    for (const value of [card.id, card.secret, otp(card), appKey.secret, otp(appKey)]) expect(visible).not.toContain(value);
+    gates.dispose();
+  });
+
+  it('role apps work alone and do not name the selected user', async () => {
+    const { gates, unlock, logs } = await rig({ secret: null, credentials: [role] });
+    expect((await unlock({ ...target, code: otp(role) })).body.ok).toBe(true);
+    expect(logs.find(([, event]) => event.endsWith('parent-unlock.opened'))[2]).not.toHaveProperty('actorId');
+    gates.dispose();
+  });
+
+  it('disabled, missing and demoted owners share the ordinary wrong-code lockout', async () => {
+    let current = { roles: ['guardian'] };
+    const { gates, unlock } = await rig({ credentials: [card, { ...appKey, enabled: false }],
+      profile: id => id === 'parent_1' ? current : null });
+    expect((await unlock({ ...target, code: otp(appKey) })).body.reason).toBe('wrong');
+    for (current of [null, { roles: [] }]) {
+      expect((await unlock({ ...target, code: otp(card) })).body.reason).toBe('wrong');
+    }
+    expect((await unlock({ ...target, code: codeAt(T0) })).body.reason).toBe('locked');
+    gates.dispose();
+  });
+
+  it('checks current roles on every use and never resolves by display name', async () => {
+    let profile = { roles: ['parent'], name: 'Original' };
+    const { gates, unlock } = await rig({ credentials: [card, appKey], profile: id => id === 'parent_1' ? profile : null });
+    profile.name = 'Renamed';
+    expect((await unlock({ ...target, code: otp(card) })).body.ok).toBe(true);
+    profile = { roles: [] };
+    expect((await unlock({ ...target, code: otp(appKey) })).body.reason).toBe('wrong');
+    gates.dispose();
+  });
+
+  it('rejects invalid sets, including equivalent keys, without exposing config', async () => {
+    for (const credentials of [null, {}, [{ ...card, enabled: undefined }], [{ ...card, owner: role.owner }],
+      [{ ...card, secret: 'invalid!' }], [{ ...card, secret: 'C'.repeat(17) }], [{ ...card, secret: 'C'.repeat(16) + '=C' }], [{ ...card, secret: RFC_SECRET.toLowerCase() }],
+      [card, { ...appKey, id: card.id }], [card, { ...appKey, secret: card.secret }],
+      [{ ...card, id: 'tablet_totp_secret' }], Array.from({ length: 33 }, (_, i) => ({ ...card, id: String(i), enabled: false, secret: null }))]) {
+      const verifier = new TotpParentCodeVerifier({ loadSecret: () => RFC_SECRET, loadCredentials: () => credentials });
+      expect(await verifier.isConfigured(HOME, 'parent')).toBe(false);
+    }
+  });
+
+  it('returns only the scoped proof, refusing ambiguous matches', async () => {
+    const verifier = new TotpParentCodeVerifier({ loadSecret: () => null, loadCredentials: id => id === HOME ? [card] : [] });
+    const steps = candidateSteps(T0);
+    expect(await verifier.verify(HOME, otp(card), steps)).toEqual({ credentialId: card.id, kind: card.kind, owner: card.owner, step: steps[1] });
+    expect(await verifier.verify('other', otp(card), steps)).toBeNull();
+    // Synthetic pair with equal six-digit output at T0.
+    const first = { ...card, secret: 'SR'.padStart(32, 'A') };
+    const second = { ...appKey, secret: 'XXU'.padStart(32, 'A') };
+    expect(otp(first)).toEqual(otp(second));
+    const collision = new TotpParentCodeVerifier({ loadSecret: () => null, loadCredentials: () => [first, second] });
+    expect(await collision.isConfigured(HOME)).toBe(true);
+    expect(await collision.verify(HOME, otp(first), steps)).toBeNull();
+  });
+
+  it('a different gate role accepts only its own members and role apps, never an inherited legacy role', async () => {
+    const coach = { ...role, owner: { type: 'role', id: 'coach' } };
+    const policy = { requiredRole: 'coach', roles: { coach: { profileRoles: ['coach'] } } };
+    const { gates, unlock } = await rig({ policy, credentials: [coach, card],
+      profile: id => id === 'parent_1' ? { roles: ['coach'] } : null });
+    expect((await unlock({ ...target, code: codeAt(T0) })).body.reason).toBe('wrong');
+    for (const entry of [coach, card]) expect((await unlock({ ...target, code: otp(entry) })).body.ok).toBe(true);
+    gates.dispose();
+    const otherGate = await rig({ credentials: [coach] });
+    expect((await otherGate.unlock({ ...target, code: otp(coach) })).body.reason).toBe('wrong');
+    otherGate.gates.dispose();
+  });
+
+  it('invalid policies and ineligible-only sets are unavailable', async () => {
+    for (const options of [{ policy: {} }, { policy: { requiredRole: 'parent', typo: true } }, { policy: { requiredRole: 'unknown' } }, { policy: { roles: [] } },
+      { profile: () => ({ type: 'owner', active: false }) }, { profile: () => ({ type: 'owner', householdId: 'other' }) },
+      { credentials: [{ ...card, owner: { type: 'user', id: 'parent_missing' } }] }]) {
+      const { gates } = await rig({ secret: null, credentials: [card], ...options });
+      expect((await gates.parentUnlocks.status(HOME)).configured).toBe(false);
+      gates.dispose();
+    }
+  });
+
+  it('retired credentials can omit the seed', async () => {
+    const { gates, unlock } = await rig({ credentials: [{ ...card, enabled: false, secret: undefined }] });
+    expect((await unlock({ ...target, code: codeAt(T0) })).body.ok).toBe(true);
+    gates.dispose();
+  });
+
+  it('rejects malformed private OTP envelopes even with a valid legacy code', async () => {
+    for (const otp of [{ credential: [card] }, [card], {}, { credentials: null }, { credentials: {} }]) {
+      const { gates, unlock } = await rig({ otp });
+      expect((await gates.parentUnlocks.status(HOME)).configured).toBe(false);
+      expect((await unlock({ ...target, code: codeAt(T0) })).status).toBe(503);
+      gates.dispose();
+    }
+  });
+
+  it('cannot fall back to shipped roles during a secrets outage, and recovers when ready', async () => {
+    const status = { state: 'unavailable' };
+    const { gates, unlock } = await rig({ status, policy: null });
+    expect((await gates.parentUnlocks.status(HOME)).configured).toBe(false);
+    expect((await unlock({ ...target, code: codeAt(T0) })).status).toBe(503);
+    status.state = 'ready';
+    status.lastCause = 'timeout';
+    expect((await unlock({ ...target, code: codeAt(T0) })).status).toBe(503);
+    status.lastCause = null;
+    expect((await unlock({ ...target, code: codeAt(T0) })).body.ok).toBe(true);
+    gates.dispose();
+  });
 
   it('activates the installed graph with both areas', async () => {
     const { gates } = await rig();

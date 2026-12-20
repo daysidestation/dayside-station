@@ -1,3 +1,4 @@
+import { eligibleCredential } from '../../domain/services/ScopedTotp.mjs';
 import {
   PARENT_UNLOCK_AREAS, candidateSteps, emptyGateState, isLockedOut,
   isParentCodeShape, isParentPhoneKey, isParentUnlockArea, isPresenceDeviceId, parentUnlockPeriod, recordAttempt,
@@ -30,10 +31,9 @@ const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.
  *
  * Who proves it. The selected user may be a child, so the proof is about a
  * parent being at the kiosk, not about the selected profile:
- * - the six-digit code is the household's one parent code (the tablet padlock's
- *   TOTP), so it proves "a parent is here", not which one; the claim carries
- *   evidence `parent-code:totp` and no actor. Wrong codes are counted per
- *   household with the tablet's lockout ladder; attempts run one at a time.
+ * - the six-digit code proves either a configured role or a current member's
+ *   identity. Only the successful audit names a personal credential's user.
+ *   The lockout ladder and serialized attempts are shared by the household.
  * - the phone names the parent: `askPhone` raises an approval that only the
  *   chosen parent (`approverId`) can decide, on their own phone (a device the
  *   device file says they own) with its unlock key: device trust's active,
@@ -60,6 +60,8 @@ const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.
  */
 export class ParentUnlocks {
   #verifier; #directory; #observe; #phone; #now; #idleMs; #maxMs; #logger;
+  #resolveCodePolicy;
+  #usedSteps = new Map();
   #gates = new Map();
   #unlocks = new Map();
   #requests = new Map();
@@ -67,7 +69,7 @@ export class ParentUnlocks {
   #queue = new Map();
 
   constructor({
-    verifier, directory, observe, now, idleMs = PARENT_UNLOCK_IDLE_MS, maxMs = PARENT_UNLOCK_MAX_MS,
+    verifier, resolveCodePolicy, directory, observe, now, idleMs = PARENT_UNLOCK_IDLE_MS, maxMs = PARENT_UNLOCK_MAX_MS,
     phone = null, logger = null,
   }) {
     if (!verifier || !directory || typeof observe !== 'function' || typeof now !== 'function') {
@@ -76,6 +78,7 @@ export class ParentUnlocks {
     if (phone && (typeof phone.devicesOwnedBy !== 'function' || typeof phone.keysOf !== 'function')) {
       throw new TypeError('The phone method requires devicesOwnedBy and keysOf');
     }
+    this.#resolveCodePolicy = resolveCodePolicy;
     this.#verifier = verifier; this.#directory = directory; this.#observe = observe; this.#now = now;
     this.#phone = phone;
     this.#idleMs = idleMs; this.#maxMs = maxMs; this.#logger = logger;
@@ -144,7 +147,7 @@ export class ParentUnlocks {
   }
 
   /** Opens (or widens) the kiosk's unlock for the user, locking another user's first. */
-  async #open(householdId, { subjectId, deviceId, areas, method, nowMs }) {
+  async #open(householdId, { subjectId, deviceId, areas, method, nowMs, actorId }) {
     const key = `${householdId}|${deviceId}`;
     const previous = this.#unlocks.get(key);
     if (previous && previous.subjectId !== subjectId) await this.#lockUnlock(householdId, deviceId, previous, nowMs);
@@ -168,7 +171,7 @@ export class ParentUnlocks {
       throw appError('The parent gate is not available', 'PARENT_CODE_UNAVAILABLE', 503);
     }
     this.#unlocks.set(key, unlock);
-    this.#log('info', 'opened', { householdId, subjectId, deviceId, areas: [...unlock.areas], method, validUntil });
+    this.#log('info', 'opened', { householdId, subjectId, deviceId, areas: [...unlock.areas], method, validUntil, ...(actorId ? { actorId } : {}) });
     return { ok: true, validUntil, areas: [...unlock.areas], capUntil: unlock.openedAt + this.#maxMs, capForMs: this.#maxMs };
   }
 
@@ -187,6 +190,15 @@ export class ParentUnlocks {
     if (failure) throw failure;
   }
 
+  async #codePolicy(householdId) {
+    try {
+      const policy = await this.#resolveCodePolicy(householdId);
+      if (policy && await this.#verifier.isConfigured(householdId, policy.legacyRole,
+        proof => eligibleCredential(proof, policy))) return policy;
+    } catch { /* Configuration and directory errors must never expose credential data. */ }
+    return null;
+  }
+
   /**
    * What a kiosk needs, and the one truth it follows: who the parents are,
    * whether the code can be checked, each parent's phone, the code lockout
@@ -196,8 +208,7 @@ export class ParentUnlocks {
    */
   async status(householdId, { deviceId = null } = {}) {
     const parents = await this.#parents(householdId);
-    let configured = false;
-    try { configured = await this.#verifier.isConfigured(householdId); } catch { configured = false; }
+    const configured = Boolean(await this.#codePolicy(householdId));
     const nowMs = this.#now();
     const gate = this.#gates.get(householdId) ?? emptyGateState();
     const locked = isLockedOut(gate, nowMs);
@@ -269,24 +280,22 @@ export class ParentUnlocks {
         this.#notifyLater(householdId, { subjectId, deviceId, areas: list });
         return { ok: false, reason: 'locked', lockedOutUntil: gate.lockedOutUntilMs, lockedOutForMs: gate.lockedOutUntilMs - nowMs };
       }
-      let configured;
-      try { configured = await this.#verifier.isConfigured(householdId); } catch { configured = false; }
-      if (!configured) {
-        this.#log('error', 'not-configured', { householdId });
-        throw appError('The parent code is not set up', 'PARENT_CODE_UNAVAILABLE', 503);
-      }
-      let matchedStep = null;
+      const policy = await this.#codePolicy(householdId);
+      if (!policy) throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
+      const steps = candidateSteps(nowMs);
+      let proof = null;
       if (isParentCodeShape(code)) {
         try {
-          // Every step in the window, used ones too: a code already used is
-          // "wait for the next code", not a wrong try (it counts toward no lockout).
-          matchedStep = await this.#verifier.matchStep(householdId, code, candidateSteps(nowMs));
-        } catch (error) {
-          this.#log('error', 'verifier-failed', { householdId, error: error.message });
-          throw appError('The parent code cannot be checked', 'PARENT_CODE_UNAVAILABLE', 503);
+          proof = await this.#verifier.verify(householdId, code, steps, policy.legacyRole);
+        } catch {
+          throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
         }
       }
-      if (matchedStep != null && matchedStep <= gate.lastUsedStep) {
+      if (proof && !eligibleCredential(proof, policy)) proof = null;
+      const used = this.#usedSteps.get(householdId) ?? new Map();
+      for (const [id, step] of used) if (step < steps.at(-1)) used.delete(id);
+      const matchedStep = proof?.step ?? null;
+      if (proof && matchedStep <= (used.get(proof.credentialId) ?? -Infinity)) {
         this.#log('info', 'code-reused', { householdId, subjectId, deviceId });
         return { ok: false, reason: 'used' };
       }
@@ -299,7 +308,10 @@ export class ParentUnlocks {
         if (lockedOutUntil) this.#notifyLater(householdId, { subjectId, deviceId, areas: list });
         return { ok: false, reason: 'wrong', ...(lockedOutUntil ? { lockedOutUntil, lockedOutForMs: lockedOutUntil - nowMs } : {}) };
       }
-      return this.#open(householdId, { subjectId, deviceId, areas: list, method: 'code', nowMs });
+      used.set(proof.credentialId, matchedStep);
+      this.#usedSteps.set(householdId, used);
+      const actorId = proof.owner.type === 'user' ? proof.owner.id : undefined;
+      return this.#open(householdId, { subjectId, deviceId, areas: list, method: 'code', nowMs, actorId });
     });
   }
 
