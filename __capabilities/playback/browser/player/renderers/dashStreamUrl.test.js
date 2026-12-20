@@ -51,3 +51,9 @@ describe('withExplicitStart', () => {
     expect(withExplicitStart(null, 5)).toBe(null);
   });
 });
+
+it('seeks an offset DASH manifest still at zero and leaves an aligned clock alone', async () => {
+  const { dashStartAligned } = await import('./dashStreamUrl.js');
+  expect(dashStartAligned(0, 2148.4)).toBe(false);
+  expect(dashStartAligned(2148.42, 2148.4)).toBe(true);
+});

@@ -99,3 +99,8 @@ export function withSegmentStream(info, { contentId, session, maxVideoBitrate, m
     format: 'dash_video',
   };
 }
+
+// A Plex offset can leave the element on the full recording's clock at zero.
+export function dashStartAligned(current, target) {
+  return current > 0 && Math.abs(current - target) < 0.25;
+}

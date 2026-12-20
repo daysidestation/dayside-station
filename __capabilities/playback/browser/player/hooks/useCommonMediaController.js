@@ -1,3 +1,4 @@
+import { dashStartAligned } from '../renderers/dashStreamUrl.js';
 import { toContentSeconds } from '../lib/recovery/contentTimeline.js';
 import { sameRecoveryTarget } from '../lib/recovery/recoveryIdentity.js';
 import { useRef, useEffect, useState, useCallback } from 'react';
@@ -1392,18 +1393,15 @@ export function useCommonMediaController({
 
       mediaEl.dataset.key = assetId;
 
-      // DASH resume normally needs a client seek because the MPD declares the
-      // full source timeline. Segmented queue clips are different: their
-      // neutral stream request carries transport=dash and Plex's offset makes
-      // segment zero the clip boundary, so a second seek would reposition the
-      // decoder unnecessarily.
+      // A server offset selects the encoded range. The manifest can still
+      // use the full timeline, so check the element before skipping a seek.
       const streamSrc = isDash ? (containerRef.current?.getAttribute?.('src') || meta.mediaUrl || '') : '';
       const urlOffsetMatch = isDash ? streamSrc.match(/[?&]start=(\d+)/) : null;
       const urlOffset = urlOffsetMatch ? Number(urlOffsetMatch[1]) : 0;
       const dashSeekTarget = (Number.isFinite(startTime) && startTime > 0) ? startTime : urlOffset;
       const serverOffsetDash = isDash
         && /(?:\?|&)transport=dash(?:&|#|$)/.test(streamSrc)
-        && urlOffset > 0;
+        && urlOffset > 0 && dashStartAligned(mediaEl.currentTime, dashSeekTarget);
 
       if (!rendererOperation && isDash && dashSeekTarget > 0 && !serverOffsetDash) {
         {
@@ -1414,6 +1412,10 @@ export function useCommonMediaController({
             seekApplied = true;
             mediaEl.removeEventListener('loadedmetadata', onLoaded);
             mediaEl.removeEventListener('timeupdate', onTimeUpdate);
+            if (dashStartAligned(mediaEl.currentTime, dashSeekTarget)) {
+              lastSeekIntentRef.current = null;
+              return;
+            }
             try {
               if (container?.api?.seek) {
                 container.api.seek(dashSeekTarget);
@@ -1460,9 +1462,9 @@ export function useCommonMediaController({
         mcLog().info('playback.start-time-applied', {
           mediaKey: assetId,
           method: 'dash-server-offset',
-          intent: urlOffset,
+          intent: dashSeekTarget,
           actual: mediaEl.currentTime,
-          drift: 0
+          drift: Math.abs(mediaEl.currentTime - dashSeekTarget)
         });
       }
       

@@ -149,9 +149,9 @@ instead of as the selected piece.
 
 For Plex video clips that arrive with a progressive MP4 URL, the player replaces
 that transport with the neutral DASH stream route and passes the clip start to
-Plex before playback. The client does not seek again: Plex's DASH offset makes
-the first segment the clip boundary. This avoids a deep byte-range request into
-the long recording and avoids a second decoder reposition. Non-Plex clip
+Plex before playback. When metadata loads the client checks the media clock.
+A full-duration manifest still at zero needs a seek to the clip start. A clock
+already at that position needs no further repositioning. Non-Plex clip
 transports remain unchanged.
 
 ```yaml
