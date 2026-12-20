@@ -9,7 +9,7 @@ import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
-import { nfcContracts } from './deviceDispatch.mjs';
+import { nfcContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs';
 import { iamContracts } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
@@ -157,5 +157,6 @@ export function createAccessFoundation({
   });
   if (contractRows) installContracts(contractRows);
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
-  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts, contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
+  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts,
+    nfcAssignmentDevices: createNfcAssignmentDirectory({ configService, dataService, directory: membershipRuntime.directory }), contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
 }

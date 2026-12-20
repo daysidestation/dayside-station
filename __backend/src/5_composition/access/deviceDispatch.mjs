@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { hasEmbeddedDeviceCheck, bindNfcDispatch } from '#api/v1/routers/device.mjs';
@@ -230,9 +232,43 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
 // The router supplies only the token-authenticated device and the current
 // configuration owner. The credential registry independently pins the enrollment.
 const nfcPath = '/api/v1/device/:deviceId/nfc/';
+export const nfcDeviceBinding = principal => createHash('sha256').update(JSON.stringify([
+  principal.householdId, principal.id, principal.credentialId, principal.bindingRevision,
+  principal.owner?.accountId, principal.owner?.personId,
+])).digest('hex');
+// Authoring and live dispatch use the same current enrollment, credential,
+// device configuration and verified owner when a grant pins a phone binding.
+export function createNfcAssignmentDirectory({ configService, dataService, directory }) {
+  const secrets = new NodeServiceCredentialSecrets();
+  return householdId => {
+    const devices = configService.getHouseholdDevices?.(householdId)?.devices ?? {};
+    if (!Object.keys(devices).length) return [];
+    const credentialStore = new YamlServiceCredentialStore({ dataService, householdIds: () => configService.getAllHouseholdIds() });
+    const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];
+    return entries.filter(row => row.kind === 'device' && devices[row.id] && row.usages?.includes('phone-inbox')
+      && entries.filter(entry => entry.id === row.id && entry.kind === row.kind).length === 1).flatMap(row => {
+      const phone = devices[row.id];
+      if (phone.content_control?.provider !== 'phone-inbox') return [];
+      const principal = credentialStore.read(householdId, row.credentialId);
+      if (!principal || principal.revoked || principal.id !== row.id || principal.kind !== 'device'
+          || !principal.usages.includes('phone-inbox')) return [];
+      const currentNfcGrants = principal.grants.filter(grant => grant.action.startsWith('nfc.'));
+      if (currentNfcGrants.some(grant => !row.grants?.some(item => item.action === grant.action
+          && item.scope === grant.scope && item.grantee?.kind === 'device' && item.grantee.id === principal.id
+          && item.resource?.type === grant.resource?.type && item.resource?.id === grant.resource?.id
+          && (item.effect === undefined || item.effect === 'allow')))) return [];
+      const member = directory.forAccount(householdId, principal.owner?.accountId);
+      const token = configService.getHouseholdAuth(phone.content_control.auth_ref || 'dayside-android', householdId)?.[row.id]?.token;
+      if (!member?.active || member.personId !== principal.owner?.personId || member.personId !== row.ownerPersonId
+          || member.storageKey !== phone.owner || !token || !secrets.matches(token, principal.verifierDigest)) return [];
+      return [{ principal, enrollment: row, label: phone.label ?? phone.name ?? row.id, nfcAdmin: phone.nfc_admin === true }];
+    });
+  };
+}
+
 const nfcTarget = (ctx, input) => ctx.actor?.kind === 'device' && ctx.actor.id === input.deviceId
   && ctx.deviceOwner?.personId ? { type: 'device', id: input.deviceId, householdId: ctx.householdId,
-    ownerId: ctx.deviceOwner.personId } : null;
+    ownerId: ctx.deviceOwner.personId, ...(ctx.nfcBinding ? { binding: ctx.nfcBinding } : {}) } : null;
 
 export const nfcContracts = Object.freeze({
   owners: Object.freeze(['__capabilities/device-dispatch']),
@@ -260,9 +296,19 @@ export const nfcContracts = Object.freeze({
         const principal = await verify(rule.action, target);
         if (!principal) refuseContract();
         const pinned = workloadPermission(principal, verify);
-        const revalidate = async () => Boolean(await pinned(rule.action, target));
+        const binding = () => {
+          try {
+            const enrolled = runtime.nfcAssignmentDevices?.(primary).find(row => row.principal.id === deviceId);
+            return enrolled && nfcDeviceBinding(enrolled.principal) === nfcDeviceBinding(principal) ? nfcDeviceBinding(principal) : undefined;
+          } catch {
+            // Pinned assignments cannot match an unverifiable enrollment.
+            return undefined;
+          }
+        };
+        const verifiedBinding = binding();
+        const revalidate = async () => Boolean(await pinned(rule.action, target)) && binding() === verifiedBinding;
         const ctx = { householdId: primary, actor: { kind: 'device', id: deviceId }, surface: 'service',
-          deviceOwner: principal.owner, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
+          deviceOwner: principal.owner, nfcBinding: verifiedBinding, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
         const partition = JSON.stringify([primary, principal.owner.personId, principal.owner.accountId,
           principal.credentialId, principal.bindingRevision, principal.version]);
         return dispatch({ ctx, input: { deviceId }, operationId, revalidate, verifyPermission: pinned,

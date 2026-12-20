@@ -1,10 +1,11 @@
 import React, { useState, useRef, useContext } from 'react';
-import { Alert, Button, Group, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Button, Group, Paper, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { Link, useParams } from 'react-router-dom';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import PermissionBrowser from './PermissionBrowser.jsx';
+import TargetPicker from './TargetPicker.jsx';
 import RoleEditor from './RoleEditor.jsx';
 import PolicyReview, { explain } from './PolicyReview.jsx';
 
@@ -35,6 +36,50 @@ function RoleCatalog({ data, busy, onPreview, onDraftChange }) {
     <Button variant="subtle" onClick={reload}>Retry</Button></Alert>;
   return <RoleEditor roles={data.roles ?? []} permissions={catalog.permissions} roleActions={data.roleActions ?? []}
     canChange={data.canChange === true} busy={busy} onPreview={onPreview} onDraftChange={onDraftChange} />;
+}
+
+function EligibleTargets({ householdId, roleId, subject, busy, onPreview, onDraftChange }) {
+  const { data, loading, error, reload } = useApiResource(path + '/targets?roleId=' + encodeURIComponent(roleId),
+    { dedupe: false, label: 'eligible assignment targets' });
+  if (loading) return <Text role="status">Loading eligible targets…</Text>;
+  if (error || !data?.targets) return <Alert role="alert" color="red">Eligible targets unavailable.
+    <Button variant="subtle" onClick={reload}>Retry</Button></Alert>;
+  return <TargetPicker householdId={householdId} subject={subject} roleId={roleId} targets={data.targets}
+    busy={busy} onPreview={onPreview} onDraftChange={onDraftChange} />;
+}
+
+function Assignments({ data, busy, onPreview, onDraftChange }) {
+  const [subjectKey, setSubjectKey] = useState(null);
+  const [roleId, setRoleId] = useState(null);
+  const subjects = data.assignmentSubjects ?? [];
+  const subject = subjects.find(row => JSON.stringify([row.kind, row.id]) === subjectKey);
+  const roles = data.roles ?? [];
+  const assignments = data.assignments ?? [];
+  return <Stack>
+    <Title order={3}>Role assignments</Title>
+    {!assignments.length && <Text c="dimmed">No role assignments.</Text>}
+    {assignments.map(row => <Paper key={row.id} withBorder p="md">
+      <Group justify="space-between" align="start">
+        <Stack gap={4} style={{ overflowWrap: 'anywhere' }}>
+          <Text fw={600}>{roles.find(role => role.id === row.roleId)?.name ?? row.roleId}</Text>
+          <Text size="sm">{row.subject.kind} · {row.subject.id}</Text>
+          <Text size="sm">{row.resource ? row.resource.type + ' · ' + row.resource.id : 'Household'}</Text>
+        </Stack>
+        {data.canChange && <Button variant="light" color="red" disabled={busy}
+          onClick={() => onPreview({ kind: 'revoke', assignmentId: row.id })}>Preview revoke</Button>}
+      </Group>
+    </Paper>)}
+    {data.canChange && <Paper withBorder p="md"><Stack>
+      <Title order={4}>Grant a role</Title>
+      <Select label="Subject" placeholder="Choose a person" data={subjects.map(row => ({ value: JSON.stringify([row.kind, row.id]), label: row.label }))}
+        value={subjectKey} disabled={busy} onChange={value => { setSubjectKey(value); onDraftChange(); }} searchable required />
+      <Select label="Role" placeholder="Choose a role" data={roles.filter(row => row.definition).map(row => ({ value: row.id, label: row.name }))}
+        value={roleId} disabled={busy} onChange={value => { setRoleId(value); onDraftChange(); }} searchable required />
+      {subject && roleId && <EligibleTargets key={JSON.stringify([data.householdId, roleId, subjectKey])}
+        householdId={data.householdId} roleId={roleId} subject={{ kind: subject.kind, id: subject.id }}
+        busy={busy} onPreview={onPreview} onDraftChange={onDraftChange} />}
+    </Stack></Paper>}
+  </Stack>;
 }
 
 export default function AccessSettings() {
@@ -141,6 +186,8 @@ function ScopedAccessSettings({ householdId }) {
         </Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </Table></Table.ScrollContainer>}
+    {active === 'assignments' && <Assignments key={`${data.householdId}:${data.revision}`} data={data}
+      busy={busy} onPreview={submit} onDraftChange={invalidateDraft} />}
     {(active === 'assignments' || (show('effective') && data.services.length > 0)) && <Title order={3}>Delegated services</Title>}
     {active === 'assignments' && !data.services.length && <Text c="dimmed">No delegated services.</Text>}
     {(show('effective') || show('assignments')) && data.services.map(row => <Text key={row.service}>{row.service} · {row.mode}</Text>)}

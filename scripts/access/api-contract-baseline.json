@@ -2793,6 +2793,20 @@
           "operation": "HEAD /api/v1/admin/access/catalog",
           "variant": "",
           "operationId": "iam.catalog.head"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/access/targets",
+          "variant": "",
+          "operationId": "iam.targets.list"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/access/targets",
+          "variant": "",
+          "operationId": "iam.targets.head"
         }
       ],
       "sensitive": false,

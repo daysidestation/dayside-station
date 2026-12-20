@@ -46,7 +46,7 @@ beforeEach(() => {
   identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
     session: { id: 'session', authMethod: 'passkey', proofAt: Date.now() }, evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
   api = createAdministration({ ...runtime, hash: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
-    history: () => [], current: () => true, permissions: () => leaves, actions: () => descriptors, services: () => [] });
+    history: () => [], current: () => true, eligibleTargets: async () => ['A', 'B'].map(id => ({ type: 'device', id, label: id, householdId })), permissions: () => leaves, actions: () => descriptors, services: () => [] });
   app = express().use(express.json(), (req, _res, next) => { req.authIdentity = identity; req.householdId = householdId; next(); });
   app.use(mountAdministration(express.Router(), api));
 });

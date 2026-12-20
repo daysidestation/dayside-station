@@ -12,6 +12,7 @@ import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapt
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { workloadResolver } from '#api/middleware/deviceResolver.mjs';
 import { mountAdministration, workloadScope } from '../../../__capabilities/iam/server/public.mjs';
+import { nfcDeviceBinding } from '#composition/access/deviceDispatch.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
@@ -276,6 +277,24 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   device.owner = 'other-user';
   await post('admin', body).expect(403);
   device.owner = 'user_1';
+  // The actual mounted NFC resolver must supply the same current enrollment
+  // identity as Admin authoring. A valid token on a removed enrollment cannot
+  // reuse a previously authorized assignment.
+  const enrollment = { kind: 'device', id: 'phone', credentialId: 'phone-key', usages: ['phone-inbox'],
+    ownerPersonId: member.personId, grants: credentialGrants };
+  dataService.household.writeAtomic('auth/workloads', { entries: [enrollment] }, 'home');
+  grants = grants.filter(g => !(g.action === 'nfc.tags.map' && g.grantee.kind === 'person'));
+  const snapshot = runtime.policies.read('home');
+  runtime.policies.activate('home', snapshot.revision, { ...snapshot, grants,
+    roles: [{ id: 'scoped-map', name: 'Map', direct: ['nfc.tags.map'], parents: [] }],
+    assignments: [{ id: 'map-on-phone', roleId: 'scoped-map', subject: { kind: 'person', id: member.personId },
+      subjectAccountId: member.accountId, resource: { type: 'device', id: 'phone' }, targetBinding: nfcDeviceBinding(issue.metadata) }],
+  });
+  const pinnedMap = { ...body, uid: '04fa', requestId: 'req-pinned-map' };
+  await post('admin', pinnedMap).expect(200);
+  dataService.household.writeAtomic('auth/workloads', { entries: [] }, 'home');
+  await post('admin', pinnedMap).expect(403);
+  dataService.household.writeAtomic('auth/workloads', { entries: [enrollment] }, 'home');
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone-key', expectedVersion: 1 });
   await post('admin', body).expect(403);
   await post('taps', tap).expect(403);

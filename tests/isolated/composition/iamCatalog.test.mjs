@@ -105,7 +105,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       extra.push({ id: 'nfc.map.target', action: 'nfc.tags.map', scope: 'resource', effect: 'allow',
         grantee: { kind: 'role', id: 'admin' }, resource: { type: 'device', id: `${id}-device` } });
       extra.push({ id: 'nfc.read', action: 'nfc.tags.read', scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
-      runtime.policies.activate(id, policy.revision, { ...policy, grants: [...policy.grants, ...extra] });
+      runtime.policies.activate(id, policy.revision, { ...policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map'], parents: [] }], grants: [...policy.grants, ...extra] });
     }
     const app = express().use(capture.result);
     const discovery = await request(app).get(`${path}/catalog`).expect(200);
@@ -116,10 +116,15 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(discovery.body).toEqual({ permissions: expect.any(Array) });
     expect(discovery.text).not.toMatch(/home-alice|home-bob|home-session|home-device/);
     expect((await request(app).head(`${path}/catalog`)).status).toBe(200);
+    const targets = await request(app).get(`${path}/targets?roleId=teacher`).expect(200);
+    expect(targets.body).toEqual({ targets: [] });
+    expect(targets.headers['cache-control']).toBe('no-store');
+    await request(app).head(`${path}/targets?roleId=teacher`).expect(200);
     active = false;
     const expired = await request(app).get(`${path}/catalog`);
     expect(expired.status).toBe(403);
     await request(app).head(`${path}/catalog`).expect(403);
+    await request(app).get(`${path}/targets?roleId=teacher`).expect(403);
     active = true;
     identity = identities.other;
     await request(app).get(`${path}/catalog`).expect(403);

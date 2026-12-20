@@ -1,13 +1,15 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
 import { describeRoles, isDelegableRolePermission } from '../domain/roleGrants.mjs';
+import { assignmentRole, createAssignmentTargets } from './AssignmentTargets.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
 
 const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], targetVersion = () => null, clock = Date.now }) {
   const pending = new Map();
+  const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, directory, canDelegate, accessService });
 
   async function authorized(identity, action, effect, dispatch, mode = 'live') {
     if (!identity?.householdId || identity.actor?.kind !== 'account'
@@ -42,7 +44,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       && directory.member(householdId, m.personId)?.personId === m.personId);
     const delegated = services(householdId);
     const enabled = actions(householdId, delegated);
-    const version = hash([policy, roster.revision, members, delegated, enabled, permissions(householdId), catalogVersion()]);
+    const version = hash([policy, roster.revision, members, delegated, enabled, permissions(householdId), catalogVersion(), targetVersion(householdId)]);
     return { policy, members, enabled, delegated, version };
   }
 
@@ -120,6 +122,12 @@ export function createAdministration({ hash, policies, directory, accessService,
         }),
         roleActions: canChange ? (await Promise.all(permissions(householdId).map(async entry =>
           await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
+        assignments: (policy.assignments ?? []).map(({ id, roleId, subject, resource }) => ({ id, roleId, subject, resource })),
+        assignmentSubjects: [
+          ...members.filter(member => member.ageClass === 'adult' && member.accountId && member.accountId !== identity.actor.id)
+            .map(member => ({ kind: 'person', id: member.personId, label: member.personId })),
+          ...externalSubjects(identity),
+        ],
       } : {}),
       services: delegated, history: history(householdId),
       permissions: await Promise.all(members.flatMap(member => enabled.map(async descriptor => ({
@@ -173,11 +181,22 @@ export function createAdministration({ hash, policies, directory, accessService,
             : subject.kind === 'group' ? next.groups.find(group => group.id === subject.id)?.personIds ?? [] : [];
         const people = targets.map(id => members.find(m => m.personId === id));
         const gains = row.addedSources.length > 0 || row.addedFuture.length > 0;
-        if (gains && (subject.kind === 'account' && !people.length || people.some(m => !m?.accountId
-          || directory.forAccount(householdId, m.accountId)?.personId !== m.personId))) return denied;
-        if (gains && people.some(m => m?.accountId === identity.actor.id)) return denied;
+        let verifiedTarget;
+        if (gains) {
+          const role = assignmentRole(next, catalog, assignment.roleId);
+          const added = new Set([...row.addedSources.map(source => source.action), ...row.addedFuture.flatMap(source => source.actions)]);
+          const result = await assignmentTargets.verify(identity, policy, next, assignment, role, { added });
+          if (result.status) return result;
+          verifiedTarget = result.target;
+        }
+        if (!verifiedTarget && assignment.resource) {
+          const role = assignmentRole(policy, catalog, assignment.roleId);
+          if (role) verifiedTarget = (await eligibleTargets(identity, role)).find(target => target.householdId === householdId
+            && target.type === assignment.resource.type && target.id === assignment.resource.id
+            && (!assignment.targetBinding || target.binding === assignment.targetBinding));
+        }
         const recipients = people.filter(Boolean).map(member => ({ member, subject: { kind: 'person', id: member.personId } }));
-        if (['device', 'service'].includes(subject.kind)) recipients.push({ subject });
+        if (['device', 'service'].includes(subject.kind) || subject.kind === 'account' && !people.length) recipients.push({ subject });
         for (const action of affected) {
           const entry = byAction.get(action);
           if (!entry || assignment.resource && assignment.resource.type !== entry.resourceType) continue;
@@ -188,10 +207,14 @@ export function createAdministration({ hash, policies, directory, accessService,
             const resolved = recipient.member ? await resourceFor(recipient.member, descriptor) : descriptor.resource;
             const resource = assignment.resource && (resolved.type !== assignment.resource.type || resolved.id !== assignment.resource.id)
               ? { ...assignment.resource, householdId } : resolved;
-            const explain = snapshot => recipient.member ? permission(recipient.member, descriptor, snapshot, resource)
-              : explainFor({ householdId, actor: recipient.subject, surface: 'service' }, descriptor, snapshot, resource);
+            const target = verifiedTarget ?? resource;
+            const explain = async snapshot => {
+              const decision = recipient.member ? await permission(recipient.member, descriptor, snapshot, target)
+                : await explainFor({ householdId, actor: recipient.subject, surface: 'service' }, descriptor, snapshot, target);
+              return assignment.resource && !verifiedTarget ? { ...decision, access: 'unavailable' } : decision;
+            };
             const key = hash([recipient.subject, action, resource]);
-            if (!changes.has(key)) changes.set(key, { subject: recipient.subject, action, resource,
+            if (!changes.has(key)) changes.set(key, { subject: recipient.subject, action, resource: { type: target.type, id: target.id, householdId },
               before: await explain(policy), after: await explain(next) });
           }
         }
@@ -200,18 +223,78 @@ export function createAdministration({ hash, policies, directory, accessService,
     return { roleChanges, changes: [...changes.values()] };
   }
 
+  async function prepareAssignments(identity, state, next, { assignmentEdit }) {
+    const { householdId, policy, members, permission, explainFor, resourceFor } = state;
+    const catalog = permissions(householdId);
+    const previous = new Map((policy.assignments ?? []).map(row => [row.id, row]));
+    const desired = new Map((next.assignments ?? []).map(row => [row.id, row]));
+    const changes = new Map();
+    const assignmentChanges = [];
+    const changed = [...new Set([...previous.keys(), ...desired.keys()])].filter(id =>
+      !same(previous.get(id) ?? null, desired.get(id) ?? null));
+    const verified = new Map();
+    for (const id of changed) {
+      const row = desired.get(id);
+      if (!row) continue;
+      const result = await assignmentTargets.verify(identity, policy, next, row, assignmentRole(next, catalog, row.roleId), { newGrant: assignmentEdit });
+      if (result.status) return result;
+      desired.set(id, result.assignment);
+      verified.set(id, result.target);
+    }
+    const candidate = { ...next, assignments: [...desired.values()] };
+    for (const id of changed) {
+      const before = previous.get(id), after = desired.get(id);
+      for (const [row, snapshot] of [[before, policy], [after, candidate]]) {
+        if (!row) continue;
+        const role = assignmentRole(snapshot, catalog, row.roleId);
+        if (!role) continue;
+        const target = !row.resource ? null : row === after ? verified.get(id)
+          : (await eligibleTargets(identity, role)).find(t => t.householdId === householdId && t.type === row.resource.type
+              && t.id === row.resource.id && (!row.targetBinding || t.binding === row.targetBinding));
+        const recipients = row.subject.kind === 'group'
+          ? (snapshot.groups.find(group => group.id === row.subject.id)?.personIds ?? []).map(id => ({ kind: 'person', id }))
+          : [row.subject];
+        for (const subject of recipients) {
+          const member = members.find(m => subject.kind === 'person' ? m.personId === subject.id : subject.kind === 'account' && m.accountId === subject.id);
+          const recipient = member ? { kind: 'person', id: member.personId } : subject;
+          for (const entry of role.permissions) {
+            const descriptor = state.enabled.find(item => item.id === entry.id) ?? { id: entry.id, resource: { type: entry.resourceType, id: null, householdId } };
+            const resource = target ?? (row.resource ? { ...row.resource, householdId }
+              : member ? await resourceFor(member, descriptor) : descriptor.resource);
+            const key = hash([recipient, entry.id, resource.type, resource.id]);
+            const explain = async snapshot => {
+              const decision = member ? await permission(member, descriptor, snapshot, resource)
+                : await explainFor({ householdId, actor: subject, surface: 'browser' }, descriptor, snapshot, resource);
+              return row.resource && !target ? { ...decision, access: 'unavailable' } : decision;
+            };
+            changes.set(key, { subject: recipient, action: entry.id, resource: { type: resource.type, id: resource.id, householdId },
+              before: await explain(policy), after: await explain(candidate) });
+          }
+        }
+      }
+      const project = row => row ? { id: row.id, roleId: row.roleId, subject: row.subject, resource: row.resource } : null;
+      assignmentChanges.push({ before: project(before), after: project(after) });
+    }
+    return { next: { ...next, assignments: [...desired.values()] }, assignmentChanges, changes: [...changes.values()] };
+  }
+
   async function prepare(identity, candidate, state, catalogAvailable) {
     const { householdId, policy, members, enabled, permission, editable, resourceFor } = state;
     if (!candidate || candidate.householdId !== householdId
         || requireRecentProof(identity.session, 'grants.change', clock()) !== 'allow') return denied;
     const restore = candidate.kind === 'restore';
     const roleEdit = ['saveRole', 'retireRole'].includes(candidate.kind);
-    if (roleEdit && !catalogAvailable) return denied;
+    const assignmentEdit = ['assign', 'revoke'].includes(candidate.kind);
+    if ((roleEdit || assignmentEdit) && !catalogAvailable) return denied;
     let next = policy;
     let normalized;
     const edits = [];
     if (roleEdit) {
       next = applyRoleChange(policy, candidate, permissions(householdId));
+      normalized = candidate;
+    } else if (assignmentEdit) {
+      next = assignmentTargets.apply(policy, candidate, permissions(householdId));
+      if (!next) return denied;
       normalized = candidate;
     } else if (restore) {
       if (Object.keys(candidate).some(key => !['householdId', 'kind', 'sourceRevision'].includes(key))
@@ -220,10 +303,14 @@ export function createAdministration({ hash, policies, directory, accessService,
       const snapshot = policies.recoverySnapshot?.(householdId, candidate.sourceRevision);
       if (!snapshot) return stale;
       // Validate every restored field using its current authoring authority.
-      if (['bindings', 'groupProfiles', 'assignments', 'groups'].some(field => !same(policy[field] ?? [], snapshot[field] ?? []))) return denied;
+      if (['bindings', 'groupProfiles', 'groups'].some(field => !same(policy[field] ?? [], snapshot[field] ?? []))) return denied;
       if (!same(policy.roles ?? [], snapshot.roles ?? [])) {
         if (!catalogAvailable) return denied;
         next = { ...next, roles: snapshot.roles };
+      }
+      if (!same(policy.assignments ?? [], snapshot.assignments ?? [])) {
+        if (!catalogAvailable) return denied;
+        next = { ...next, assignments: snapshot.assignments };
       }
       const old = new Map(policy.grants.map(g => [g.id, g]));
       const wanted = new Map(snapshot.grants.map(g => [g.id, g]));
@@ -256,12 +343,20 @@ export function createAdministration({ hash, policies, directory, accessService,
       changes.push({ subject: { kind: 'person', id: member.personId }, action: descriptor.id, resource,
         before: await permission(member, descriptor, policy, resource), after: await permission(member, descriptor, next, resource) });
     }
+    const assignmentResult = assignmentEdit || !same(policy.assignments ?? [], next.assignments ?? [])
+      ? await prepareAssignments(identity, state, next, { assignmentEdit: candidate.kind === 'assign' }) : null;
+    if (assignmentResult?.status) return assignmentResult;
+    if (assignmentResult) {
+      next = assignmentResult.next;
+      changes.push(...assignmentResult.changes);
+    }
     const roleResult = roleEdit || !same(policy.roles ?? [], next.roles ?? []) ? await prepareRoleChanges(identity, state, next) : null;
     if (roleResult?.status) return roleResult;
     if (roleResult) changes.push(...roleResult.changes);
     const diff = restore ? { kind: 'restore', sourceRevision: candidate.sourceRevision }
-      : roleEdit ? { kind: candidate.kind } : { personId: candidate.personId, action: candidate.action, effect: candidate.effect, before: changes[0].before, after: changes[0].after };
+      : roleEdit || assignmentEdit ? { kind: candidate.kind } : { personId: candidate.personId, action: candidate.action, effect: candidate.effect, before: changes[0].before, after: changes[0].after };
     if (roleResult) diff.roleChanges = roleResult.roleChanges;
+    if (assignmentResult) diff.assignmentChanges = assignmentResult.assignmentChanges;
     return { normalized, next, diff, changes };
   }
 
@@ -272,7 +367,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       if (requireRecentProof(identity.session, 'grants.change', clock()) !== 'allow') return denied;
       if (expectedDigest !== undefined && pending.get(expectedDigest)?.version !== version) return stale;
       const prepared = await prepare(identity, candidate, state, catalogAvailable);
-      if (prepared.status) return prepared;
+      if (prepared.status) return expectedDigest !== undefined && ['assign', 'revoke', 'restore', 'saveRole'].includes(candidate?.kind) && prepared.status === 403 ? stale : prepared;
       const { normalized, next, diff, changes } = prepared;
       const roleActions = (diff.roleChanges ?? []).flatMap(row => [
         ...[...row.addedSources, ...row.removedSources].map(source => source.action),
@@ -301,7 +396,10 @@ export function createAdministration({ hash, policies, directory, accessService,
         if (reviewState(householdId).version !== version) return stale;
         const updated = policies.activate(householdId, revision, next, {
           receipt, at: clock(), ...actor,
-          subjects: [...new Map(changes.map(row => [hash(row.subject), row.subject])).values()],
+          subjects: [...new Map([
+            ...changes.map(row => row.subject),
+            ...(diff.assignmentChanges ?? []).flatMap(row => [row.before?.subject, row.after?.subject].filter(Boolean)),
+          ].map(subject => [hash(subject), subject])).values()],
           actions: [...new Set([...changes.map(row => row.action), ...roleActions])],
           scopes: changes.map(({ action, resource }) => ({ action, resource })),
           ...(normalized.kind === 'restore' ? { sourceRevision: normalized.sourceRevision } : {}),
@@ -314,6 +412,13 @@ export function createAdministration({ hash, policies, directory, accessService,
 
   return {
     inspect,
+    targets: (identity, roleId, dispatch) => authorized(identity, 'admin.enter', async () => {
+      const policy = policies.readForDecision(identity.householdId);
+      const role = assignmentRole(policy, permissions(identity.householdId), roleId);
+      if (!role) return denied;
+      const targets = await assignmentTargets.targets(identity, policy, role);
+      return { targets: targets.map(({ type, id, label }) => ({ type, id, label })) };
+    }, dispatch),
     catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => ({ permissions: permissions(identity.householdId) }), dispatch),
     preview: (identity, candidate, revision, { catalogAvailable = true } = {}) => change(identity, candidate, revision, undefined, catalogAvailable),
     activate: (identity, digest, revision, { catalogAvailable = true } = {}) => change(identity, pending.get(digest)?.candidate, revision, digest ?? null, catalogAvailable),

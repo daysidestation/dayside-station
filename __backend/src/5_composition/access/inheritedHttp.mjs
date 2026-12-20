@@ -60,7 +60,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // The nested policy and credential handlers independently check
     // grants.change, proof freshness and policy revisions before mutations.
     // Catalog discovery already has an embedded administrator guard in both modes.
-    const catalogDiscovery = owner === 'access' && action === 'admin.enter' && path === '/api/v1/admin/access/catalog';
+    const catalogDiscovery = owner === 'access' && action === 'admin.enter' && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'].includes(path);
     const nfcContract = boundDevice === 'phone' && method === 'POST'
       && /^\/api\/v1\/device\/:deviceId\/nfc\/(?:admin|taps)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];

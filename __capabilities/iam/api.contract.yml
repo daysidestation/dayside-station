@@ -50,6 +50,55 @@ operations:
           description: Permission catalog accessible
         '403':
           description: Administrator session or access unavailable
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/targets
+    variant: ''
+    action: admin.enter
+    operationId: iam.targets.list
+    access: protected
+    http:
+      summary: List eligible role assignment targets
+      security: [{session: []}]
+      parameters:
+        - {in: query, name: roleId, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Current targets within the administrator's delegation scope
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [targets]
+                properties:
+                  targets:
+                    type: array
+                    items:
+                      type: object
+                      required: [type, id, label]
+                      properties:
+                        type: {type: string}
+                        id: {type: string}
+                        label: {type: string}
+        '403':
+          description: Administrator access or role unavailable
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/targets
+    variant: ''
+    action: admin.enter
+    operationId: iam.targets.head
+    access: protected
+    http:
+      summary: Check eligible target discovery access
+      security: [{session: []}]
+      parameters:
+        - {in: query, name: roleId, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Eligible target discovery available
+        '403':
+          description: Administrator access or role unavailable
 components:
   schemas:
     IamPermission:

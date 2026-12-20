@@ -36,6 +36,14 @@ export default function PolicyReview({ preview, busy, failure, onPublish, onCanc
         {change.after ? <RoleSummary role={change.after} /> : <Text size="sm">This role will be retired.</Text>}
       </Stack>
     </Paper>)}
+    {(preview.diff?.assignmentChanges ?? []).map(({ before, after }) => {
+      const assignment = after ?? before;
+      return <Paper key={assignment.id} withBorder p="sm">
+        <Text fw={600}>{after ? 'Assign' : 'Revoke'} {assignment.roleId}</Text>
+        <Text size="sm">{assignment.subject.kind} · {assignment.subject.id}</Text>
+        <Text size="sm">{assignment.resource ? assignment.resource.type + ' · ' + assignment.resource.id : 'Household'}</Text>
+      </Paper>;
+    })}
     {!preview.changes?.length && preview.diff?.roleChanges?.length > 0 && <Text size="sm">No assigned subjects affected.</Text>}
     <Table.ScrollContainer minWidth={650}><Table>
       <Table.Thead><Table.Tr><Table.Th>Affected subject</Table.Th><Table.Th>Permission</Table.Th><Table.Th>Resource</Table.Th>

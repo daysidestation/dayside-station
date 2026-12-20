@@ -1,6 +1,7 @@
 function matches(grant, ctx, action, resource) {
   if (grant.action !== action.id || (grant.resourceType && grant.resourceType !== resource.type)) return false;
   if (grant.resource && (grant.resource.type !== resource.type || grant.resource.id !== resource.id)) return false;
+  if (grant.targetBinding && grant.targetBinding !== resource.binding) return false;
   const { actor, membership } = ctx;
   if (grant.scope === 'self' && (!resource.ownerId || resource.ownerId !== membership?.personId)) return false;
   const { kind, id } = grant.grantee;

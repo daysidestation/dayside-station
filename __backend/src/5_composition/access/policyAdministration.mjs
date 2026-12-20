@@ -2,8 +2,9 @@ import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey } from './contractDispatch.mjs';
 import { createAdministration, bindCatalogDispatch } from '../../../../__capabilities/iam/server/public.mjs';
+import { nfcDeviceBinding } from './deviceDispatch.mjs';
 
-const catalogPath = '/api/v1/admin/access/catalog';
+const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
 function householdPermissions(catalog) {
@@ -14,15 +15,15 @@ function householdPermissions(catalog) {
 export const iamContracts = Object.freeze({
   owners: Object.freeze(['__capabilities/iam']),
   resolvers: Object.freeze({ 'iam.admin': adminResource }),
-  httpAdapters: Object.freeze(Object.fromEntries(['GET', 'HEAD'].map(method => [
-    contractParentKey({ surfaceId: 'http.access', channel: 'http', operation: `${method} ${catalogPath}` }),
+  httpAdapters: Object.freeze(Object.fromEntries(catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [
+    contractParentKey({ surfaceId: 'http.access', channel: 'http', operation: `${method} ${path}` }),
     ({ req, dispatch, invoke }) => {
       // The mounted handler verifies the administrator and current session,
       // then uses this closure to resolve and authorize the compiled permission.
       bindCatalogDispatch(req, dispatch);
       return invoke();
     },
-  ]))),
+  ])))),
 });
 
 function householdActions(catalog, browserCutover, householdId, services) {
@@ -84,6 +85,63 @@ function householdActions(catalog, browserCutover, householdId, services) {
 }
 
 export function createPolicyAdministration({ runtime, dataService, browserCutover }) {
+  function enrolledDevices(householdId) {
+    return householdPermissions(runtime.catalog).some(entry => entry.serviceId === 'nfc')
+      ? runtime.nfcAssignmentDevices?.(householdId) ?? [] : [];
+  }
+
+  // Only relationships explicitly naming this household can identify an
+  // external account. Every role leaf and the exact target must be shared.
+  function externalSubject(identity, accountId, role, resource) {
+    if (!resource) return null;
+    const state = runtime.delegation.snapshot();
+    for (const share of state?.shares ?? []) {
+      if (share.hostId !== identity.householdId) continue;
+      const member = runtime.directory.member(share.homeId, share.personId);
+      if (member?.accountId !== accountId || member.householdId === identity.householdId) continue;
+      if (role.permissions.every(entry => runtime.delegation.participationFor(member.personId, identity.householdId, entry.id, Date.now(), resource.id))) {
+        return { ...member, external: true };
+      }
+    }
+    return null;
+  }
+
+  async function eligibleTargets(identity, role) {
+    const { householdId } = identity;
+    if (!role.permissions.length) return [];
+    const candidates = enrolledDevices(householdId);
+    const targets = [];
+    for (const { principal, enrollment, label, nfcAdmin } of candidates) {
+      const candidate = { type: 'device', id: principal.id, householdId };
+      const ctx = { householdId, actor: { kind: 'device', id: principal.id }, surface: 'service',
+        deviceOwner: principal.owner, nfcBinding: nfcDeviceBinding(principal) };
+      const allowed = grant => (grant.effect === undefined || grant.effect === 'allow') && grant.grantee?.kind === 'device'
+        && grant.grantee.id === candidate.id && grant.scope === 'resource'
+        && grant.resource?.type === candidate.type && grant.resource.id === candidate.id;
+      let target;
+      for (const entry of role.permissions) {
+        if (entry.serviceId !== 'nfc' || entry.resourceType !== 'device'
+            || (!nfcAdmin && entry.id !== 'nfc.taps.submit')
+            || !principal.grants.some(grant => grant.action === entry.id && allowed(grant))
+            || !enrollment.grants?.some(grant => grant.action === entry.id && allowed(grant))) {
+          target = null;
+          break;
+        }
+        const operation = runtime.catalog.contractOperation(entry.operations[0]);
+        const binding = operation?.action === entry.id ? operation : operation?.additionalPermissions?.find(row => row.action === entry.id);
+        const resolver = runtime.catalog.contractResolver(binding?.resolver);
+        const resolved = resolver && await resolver(ctx, { deviceId: principal.id });
+        if (!resolved || resolved.type !== candidate.type || resolved.id !== candidate.id
+            || resolved.householdId !== householdId || resolved.binding !== ctx.nfcBinding) {
+          target = null;
+          break;
+        }
+        target = { ...resolved, label };
+      }
+      if (target) targets.push(target);
+    }
+    return targets;
+  }
   const history = id => {
     const committed = (runtime.policies.read(id).changes ?? []).map(row => ({
       kind: 'published', receipt: row.receipt, at: row.at, oldRevision: row.oldRevision, newRevision: row.newRevision,
@@ -96,7 +154,31 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     }))];
   };
   return createAdministration({
-    ...runtime, history,
+    ...runtime, history, eligibleTargets, externalSubject,
+    externalSubjects(identity) {
+      const subjects = new Map();
+      for (const share of runtime.delegation.snapshot()?.shares ?? []) {
+        if (share.hostId !== identity.householdId || !runtime.delegation.participationFor(
+          share.personId, identity.householdId, share.action, Date.now(), share.resource)) continue;
+        const member = runtime.directory.member(share.homeId, share.personId);
+        if (member?.ageClass === 'adult' && member.accountId && member.accountId !== identity.actor.id) {
+          subjects.set(member.accountId, { kind: 'account', id: member.accountId, label: member.personId + ' (external)' });
+        }
+      }
+      return [...subjects.values()];
+    },
+    targetVersion(householdId) {
+      // The version is consumed by the existing preview/publication fingerprint
+      // at both write-boundary checks. Persist no enrollment or credential data.
+      const shares = (runtime.delegation.snapshot()?.shares ?? []).filter(row => row.hostId === householdId);
+      return [
+        enrolledDevices(householdId).map(({ principal, enrollment, label, nfcAdmin }) => ({
+          binding: nfcDeviceBinding(principal), version: principal.version, grants: principal.grants,
+          enrollment, label, nfcAdmin,
+        })),
+        shares.map(share => [share, runtime.directory.member(share.homeId, share.personId), share.expiresAt > Date.now()]),
+      ];
+    },
     permissions: () => householdPermissions(runtime.catalog),
     catalogVersion: () => runtime.catalog.inventory(),
     current(identity) {

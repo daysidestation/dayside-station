@@ -79,7 +79,11 @@ function roleModel(policy, permissions, validatePermissions) {
   }
   const assignmentIds = new Set();
   for (const assignment of assignments) {
-    if (!only(assignment, ['id', 'roleId', 'subject', 'resource']) || !isAccessIdentifier(assignment.id)
+    if (!only(assignment, ['id', 'roleId', 'subject', 'resource', 'targetBinding', 'subjectAccountId', 'subjectHomeId', 'subjectPersonId']) || !isAccessIdentifier(assignment.id)
+        || (assignment.targetBinding !== undefined && (!assignment.resource || !isResourceId(assignment.targetBinding)))
+        || (assignment.subjectAccountId !== undefined && (assignment.subject?.kind !== 'person' || !isAccessIdentifier(assignment.subjectAccountId)))
+        || (assignment.subjectHomeId !== undefined && (assignment.subject?.kind !== 'account' || !isAccessIdentifier(assignment.subjectHomeId)))
+        || (assignment.subjectPersonId !== undefined && (assignment.subject?.kind !== 'account' || !isAccessIdentifier(assignment.subjectPersonId)))
         || assignmentIds.has(assignment.id) || !definitions.has(assignment.roleId)
         || !only(assignment.subject, ['kind', 'id']) || !subjectKinds.includes(assignment.subject.kind)
         || !isAccessIdentifier(assignment.subject.id)
@@ -159,7 +163,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
   const { assignments, groupMap, byAction, summaries, definitions } = roleModel(policy, permissions, false);
   const roles = new Map(summaries.map(row => [row.id, row]));
   const grants = [];
-  function add(roleId, source, actor, resource, membershipRole = false) {
+  function add(roleId, source, actor, resource, membershipRole = false, targetBinding) {
     const role = roles.get(roleId);
     const paths = new Map();
     for (const leaf of [...role.direct.map(action => ({ action, path: [roleId] })), ...role.inherited]) {
@@ -183,6 +187,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
         id: sourceId(source, action), action, grantee: { kind: actor.kind, id: actor.id },
         scope: resource ? 'resource' : 'household', resource, resourceType: byAction.get(action).resourceType,
         effect: 'allow', mandatory: false, roleId, paths: entries, source,
+        ...(targetBinding ? { targetBinding } : {}),
       });
     }
   }
@@ -194,8 +199,11 @@ export function expandRoleGrants(policy, permissions, ctx) {
     for (const id of verifiedRoles) add(id, { kind: 'membership', id }, actor, null, true);
     for (const assignment of assignments) {
       if (!assignedTo(assignment.subject, actor, member, groupMap)) continue;
+      if (assignment.subjectPersonId && assignment.subjectPersonId !== member?.personId) continue;
+      if (assignment.subjectHomeId && assignment.subjectHomeId !== member?.householdId) continue;
+      if (assignment.subjectAccountId && member?.accountId !== assignment.subjectAccountId) continue;
       if (builtIns.includes(assignment.roleId) && !verifiedRoles.includes(assignment.roleId)) continue;
-      add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource);
+      add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource, false, assignment.targetBinding);
     }
   }
 
