@@ -88,6 +88,10 @@ If confirmation returns HTTP 500 with `COMMIT_UNCERTAIN`, the new credential is 
 
 Scanning a card or mapping an [NFC tag](../nfc/README.md) confers no OTP authority. The server verifies possession of the generated secret through the code. It cannot attest which physical card received it.
 
+## Piano Games
+
+The piano submits six digits to `POST /api/v1/state-gates/parent-unlock` for the selected profile and the Games area. A valid shared app code or eligible personal card code can grant `piano.parent-games` once the server runs the scoped verifier. A server loading only `tablet_totp_secret` accepts the legacy code alone. Test a fresh code after enrollment. A [phone shortcut](../nfc/README.md#otp-cards) is optional and cannot grant Games access.
+
 ## Personal credentials from user auth
 
 With a file-backed user secrets provider, a household member's private `users/<username>/auth/otp.yml` may also supply a `credentials` list. Each entry has a globally unique credential ID, `kind`, `enabled` and a private Base32 `secret`. Omit `owner`. The verifier derives the user from the household roster and the file location. Entries that supply their own owner are ignored. Shared role credentials belong in household auth.

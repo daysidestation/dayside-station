@@ -77,7 +77,22 @@ Keep the server’s device eligibility, read, map, remove and tap permissions, l
 
 ## OTP cards
 
-A Person tag selects a profile for a reader. A physical OTP card is a separate [authentication credential](../state-gates/otp-credentials.md) that can belong to a user or a household role, just like a 1Password authenticator. Scanning a card does not register a credential or approve an action. On Android open **Devices → Other → Program an OTP card** for a foreground support check. The [Protectimus Slim MINI](https://www.protectimus.com/token/slim/) is reprogrammable, but Dayside has no verified protocol for identifying or writing it. The scan leaves the card unchanged and requests no seed.
+An OTP card has two independent uses. Its **six-digit display** proves access through a [server credential](../state-gates/otp-credentials.md). Its **NFC identifier** lets a phone recognize a card and open a menu. You can use the display without linking a phone. A Person tag just selects a profile for a reader.
+
+### Scan and link a card on Android
+
+1. Unlock the phone and open **Devices → Other → OTP cards**. Wait for **Ready to scan**.
+2. Press the card’s button and hold it against the back of the phone. Dayside vibrates and opens the menu. If it misses, lift the card clear and try again.
+3. For **Card detected**, check the offered credential before selecting **Link this card**. Give the shortcut a recognizable name and confirm with biometrics. **Name card** alone saves a label when no credential reference is available.
+4. Scan again to see its saved name and previous scan. **Rename card** and **Remove shortcut** affect this phone only. Removing a shortcut leaves the credential active.
+
+The older message “Not linked on this phone” means the phone has no shortcut for that NFC identifier. The card may already generate valid codes. A suggested credential comes from a locally supplied reference containing only a user ID and credential ID. The scan cannot prove which secret the card holds. Confirm a physical card by checking a displayed code against the server.
+
+**Automatic menu** is optional and off by default. When enabled, Android can launch Dayside for NFC-A / ISO-DEP tags. Dayside only shows a menu for a known identifier while unlocked. Other smart cards can match the Android filter, so leave this off if you use another reader. Android’s background NDEF check can time out before delivery. The foreground scanner skips that check. It reads no OTP, writes nothing to the card and sends no identifier to the sticker API.
+
+### Program a card
+
+**Program a card** checks writer support. The [Protectimus Slim Mini](https://www.protectimus.com/blog/program-protectimus-slim-nfc/) currently requires an external writer. Use a fresh private Base32 seed, SHA-1, six digits and a 30-second interval. Verify a displayed code before activation. Reprogramming replaces the secret. For everyday sign-in, read the display directly. The writer app can be removed.
 
 To add a model, implement `CardProgrammer` in the Android nfc-tap payload using a verified vendor protocol. Require positive model identification and a single live connection through the acknowledged write. Abort on loss or substitution. Test with a simulated session before enabling hardware support. The user chooses an owner, confirms key replacement with biometrics and enters the displayed six digits to activate. If confirmation is uncertain, verify the credential before enrolling again.
 
