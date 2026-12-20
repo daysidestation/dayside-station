@@ -900,7 +900,7 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
   const pieceSilverDay = pieceSilver ? String(current.achievements[finalUnit.tasks.find((task) => task.assist === 'none')?.key]?.dayKey ?? '') : '';
   const goldHeld = Boolean(plan.certification?.goldHoldOvernight === true && dayKey && /^\d{4}-\d{2}-\d{2}$/.test(pieceSilverDay) && pieceSilverDay >= String(dayKey).slice(0, 10));
   const goldOpensOn = goldHeld ? new Date(Date.parse(`${pieceSilverDay}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) : null;
-  const lap =passages.some((segment) => !segment.certification.silver) ? 'bronze'
+  const lap = passages.some((segment) => !segment.certification.silver) ? 'bronze'
     : !pieceSilver && joinLap.length > 0 ? 'silver' : goldLap.some((segment) => !segment.certification.gold) ? 'gold' : 'diamond';
   const lapUnits = lap === 'bronze' ? passages : lap === 'silver' ? joinLap : lap === 'gold' ? goldLap : [];
   const lapProgress = lap === 'diamond' ? { done: 0, total: 1 }
@@ -967,8 +967,8 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
       && (goldLineage(item.task) || (item.task.mode === 'free' && item.passedCredits.includes(item.task.key))));
   const warmUp = (segment) => makeCoachTask(plan, { passageId: segment.id, skill: 'warm-up', label: 'Warm up', parts: segment.playableParts,
     range: { start: segment.inMeasure, end: segment.outMeasure }, mode: 'free', criteria: { ...plan.criteria }, track: 'gold', reason: 'warm-up', depth: 0 });
-  const goldStep = (segment, held = goldHeld) => {
-    if (held || segment.certification.gold || segment.silverGated) return null;
+  const goldStep = (segment) => {
+    if (segment.certification.gold || segment.silverGated) return null;
     if (isJoin(segment)) {
       // Join Gold opens once the join is played through and both halves are Gold; it tests out at score tempo first.
       if (!segment.certification.silver || !segment.members.every((id) => segments.find((item) => item.id === id)?.certification.gold)) return null;
@@ -977,13 +977,16 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
     }
     return segment.skills.find((task) => task.track === 'gold' && !task.ready && !(task.rhythm && skippedRhythm(segment.id))) ?? null;
   };
-  const goldMap = by((segment) => { const step = goldStep(segment); return step && !playedToday(segment) ? warmUp(segment) : step; });
-  // The unit's Gold step with the consolidation hold set aside: what a child who CHOOSES Gold on the held day plays (the
-  // kiosk's "Back to Gold", or the Gold lane after a check that opens Gold). Same warm-up and skipped-rhythm rules as
-  // `gold`, and identical to it when nothing is held. The hold still governs what is RECOMMENDED.
-  const goldOnChoice = goldHeld
-    ? by((segment) => { const step = goldStep(segment, false); return step && !playedToday(segment) ? warmUp(segment) : step; })
-    : goldMap;
+  // Manual choices can precede piece Silver. Only the current lap may assign a
+  // timed step, including a review or a saved drill. Compute the warm-up once.
+  const automaticGold = (lap === 'gold' || lap === 'diamond') && !goldHeld;
+  const goldOnChoice = by((segment) => {
+    const step = goldStep(segment);
+    return step && !playedToday(segment) ? warmUp(segment) : step;
+  });
+  // The unit's ladder is also used to inspect progress before its lap starts.
+  // A rung here is not permission to recommend it.
+  const goldMap = goldHeld ? by(() => null) : goldOnChoice;
   // The Gold lap in order, units set aside today last (like the Bronze and Silver laps), so a set-aside moves on.
   // Each stop: a held unit's clean check (Silver earned under an older bar, the new one not met), else its next Gold step.
   // A join waits for both halves' Gold; units set aside today go to the back. ONE target for the rail, the home strip and
@@ -991,7 +994,7 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
   const halvesGold = (segment) => !isJoin(segment) || segment.members.every((id) => byId.get(id)?.certification.gold);
   // A join with no Silver yet (the piece was played through first) is a stop on its next Silver step once its halves have Gold.
   const stopTask = (segment) => (segment.silverGated ? segment.skills.find((task) => task.assist === 'none') ?? null
-    : isJoin(segment) && !segment.certification.silver ? nextStep(segment) ?? null : goldMap[segment.id]);
+    : isJoin(segment) && !segment.certification.silver ? nextStep(segment) ?? null : automaticGold ? goldMap[segment.id] : null);
   const goldStops = pieceSilver ? goldLap.filter((segment) => !segment.certification.gold && halvesGold(segment) && stopTask(segment)) : [];
   const offeredGold = goldStops.filter((segment) => !exitedToday(segment.id));
   const nextGold = [...offeredGold.filter((segment) => !setAsideToday(segment.id)), ...offeredGold.filter((segment) => setAsideToday(segment.id))][0] ?? null;
@@ -1003,6 +1006,7 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
   const freshness = by((segment) => unitFreshness(plan, current, segment, dayKey));
   const reviewOf = (segment) => {
     if (!segment.certification.gold) return segment.tasks.find((task) => task.assist === 'none') ?? segment.tasks.find((task) => task.completes) ?? null;
+    if (!automaticGold) return null;
     const timed = segment.tasks.filter((task) => task.track === 'gold' && task.mode === 'cued' && !task.rhythm && sameParts(task.parts, segment.playableParts));
     return timed.find((task) => task.mastery) ?? [...timed].sort((a, b) => b.tempoPercent - a.tempoPercent)[0] ?? null;
   };
@@ -1032,6 +1036,7 @@ export function projectCoach({ plan, state, legacy = {}, dayKey, reviewedElsewhe
     exitedToday: by((segment) => exitedToday(segment.id)),
     exhaustedToday: !chosenNext && [...open, ...goldStops].some((segment) => exitedToday(segment.id)),
     goldResume: ((task) => ((current.ladder ?? 1) < LADDER_REVISION && bypassesUntriedGoldStep(segments, current, task) ? null : task))(liveResume(plan, segments, current.goldResume)),
+    automaticGold,
     gold: goldMap,
     // R5: each unit's hands warm-up when one is due now (the right hand, then the left), else null.
     handsWarmUp: by(handsWarmUp),

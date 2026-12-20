@@ -693,9 +693,13 @@ describe('due reviews', () => {
  const plan2 = createCoachPlan({ scoreId: 'score', fingerprint: 'fp', certification: { testOutFirst: false, ...OLD_SILVER_POLICY, goldHoldOvernight: true }, freshness: { rolloutDay: '2026-11-01' },
   segments: [{ id: 'a', barLabel: 'Bars 1–4', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }, { id: 'b', barLabel: 'Bars 5–8', inMeasure: 4, outMeasure: 7, playableParts: ['rh', 'lh'] }] });
  const task = (id, skill) => plan2.tasks.find((t) => t.passageId === id && t.skill === skill);
- const reviewCoach = () => {
+ const reviewCoach = ({ allBronze = false } = {}) => {
   let n = 0;
   let state = ['right', 'left', 'together', 'silver'].reduce((s, skill) => applyCoachEvent(s, { id: `y${n += 1}`, type: 'outcome', task: task('a', skill), result: passed }, { plan: plan2, now: '2026-11-30T18:00:00Z', dayKey: '2026-11-30' }), null);
+  if (allBronze) for (const skill of ['right', 'left', 'together', 'silver']) {
+    state = applyCoachEvent(state, { id: `b${n += 1}`, type: 'outcome', task: task('b', skill), result: passed },
+      { plan: plan2, now: `${DAY}T17:00:00Z`, dayKey: DAY });
+  }
   const apply = (event) => { state = applyCoachEvent(state, event, { plan: plan2, now: `${DAY}T18:00:00Z`, dayKey: DAY }); };
   return { profileId: 'learner4', loaded: true, get projection() { return projectCoach({ plan: plan2, state, dayKey: DAY }); }, get state() { return state; }, saveStatus: 'saved',
    selectTask: vi.fn(), setAside: vi.fn(), skipRhythm: vi.fn(),
@@ -718,6 +722,27 @@ describe('due reviews', () => {
   expect(onPassageChange).toHaveBeenCalledWith('a');
   expect(h.log.info).toHaveBeenCalledWith('piano.learn.review.open', expect.objectContaining({ passageId: 'a', from: 'b' }));
  });
+ it('after a Bronze review on the Silver lap, moves to the join without staging a beat', async () => {
+  const coach = reviewCoach({ allBronze: true });
+  const onPassageChange = vi.fn();
+  expect(coach.projection.lap).toBe('silver');
+  render(at('a', coach, { onPassageChange }));
+  await outcome({ ...missed, assessmentId: 'review-first-try' });
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await outcome({ ...passed, assessmentId: 'review-before-join' });
+  expect(coach.projection.recommended.passageId).toBe('join:a:b');
+  expect(h.lab.coachingTask.mode).toBe('free');
+  act(() => h.lab.onCardDone());
+  expect(onPassageChange).toHaveBeenCalledWith('join:a:b');
+ });
+ it('keeps a saved rhythm drill out of the default after a review, including on reopen', () => {
+  const coach = reviewCoach({ allBronze: true });
+  coach.skipReview(coach.projection.recommended);
+  coach.state.goldResume = task('a', 'rhythm');
+  expect(coach.projection.goldResume.skill).toBe('rhythm');
+  render(at('a', coach));
+  expect(h.lab.coachingTask.track).toBe('silver');
+ });
  it('a passing review says "Still sharp!" with no ceremony, and earns nothing', async () => {
   const coach = reviewCoach();
   const before = { ...coach.state.achievements };
@@ -732,13 +757,16 @@ describe('due reviews', () => {
  });
  it('Skip is offered only after one try, on the result card, and leaves the review for today', async () => {
   const coach = reviewCoach();
-  render(at('a', coach));
+  const onPassageChange = vi.fn();
+  render(at('a', coach, { onPassageChange }));
   expect(screen.queryByRole('button', { name: 'Skip the quick check' })).toBeNull();
   await outcome({ ...missed, assessmentId: 'review-miss' });
   fireEvent.click(screen.getByRole('button', { name: 'Skip the quick check' }));
   expect(coach.skipReview).toHaveBeenCalledWith(expect.objectContaining({ passageId: 'a', review: true, reason: 'freshness' }));
   expect(h.log.info).toHaveBeenCalledWith('piano.learn.review.skip', expect.objectContaining({ passageId: 'a' }));
   expect(coach.state.reviewSkipped).toEqual({ a: DAY });
+  expect(h.lab.coachingTask.mode).toBe('free');
+  expect(onPassageChange).toHaveBeenCalledWith('b');
   expect(h.lab.coachingTask.review).toBeFalsy();
  });
  it('a passed no-beat drill returns to its Gold step, not to the review recommended meanwhile', async () => {
