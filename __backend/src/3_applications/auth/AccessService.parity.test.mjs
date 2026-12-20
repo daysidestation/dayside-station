@@ -58,7 +58,10 @@ it('grant alone never proves access', async () => {
   logger.sampled.mockClear();
   const preview = await service.explain(request);
   expect(preview).toMatchObject({ effect: 'allow', reason: 'granted', policyRevision: 1, sources: ['member-grant'], conditional: false });
-  expect(logger.info).not.toHaveBeenCalled();
+  expect(logger.info.mock.calls).toEqual([
+    ['iam.decision', expect.objectContaining({ effect: 'allow', mode: 'simulation' })],
+    ['iam.outcome', expect.objectContaining({ effect: 'allow', mode: 'simulation', outcome: 'simulated' })],
+  ]);
   expect(logger.sampled).not.toHaveBeenCalled();
   expect(f.audit).not.toHaveBeenCalled();
   expect(consume).not.toHaveBeenCalled();

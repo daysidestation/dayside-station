@@ -1,0 +1,128 @@
+import { expect, it, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import { ActionCatalog } from './ActionCatalog.mjs';
+import { AccessService } from './AccessService.mjs';
+import { AccessTelemetry, correlateTriggerLogger, refusalForStatus } from './AccessTelemetry.mjs';
+import { compileContracts } from '#backend/src/5_composition/access/contractCatalog.mjs';
+import { contractParentKey } from '#backend/src/5_composition/access/contractDispatch.mjs';
+import { captureExpressAssembly } from '#backend/src/5_composition/access/httpSurfaceCapture.mjs';
+import { inventory } from '#backend/src/5_composition/access/operationInventory.mjs';
+import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
+import { currentRequestContext } from '#system/runtime/requestContext.mjs';
+import { health } from '../../../../scripts/access/iam-health.mjs';
+
+it('isolates concurrent traces and redacts canaries', async () => {
+  const catalog = new ActionCatalog();
+  const events = [];
+  const logger = { info: (event, data) => events.push({ event, data }) };
+  const triggerLogger = correlateTriggerLogger(logger);
+  const actor = { kind: 'account', id: 'CANARY-actor' };
+  const membership = { accountId: actor.id, personId: 'CANARY-person', householdId: 'home',
+    active: true, ageClass: 'adult', roles: ['admin'], revision: 1 };
+  const grant = { id: 'fixture', action: 'fixture.write', scope: 'household', effect: 'allow',
+    grantee: { kind: 'role', id: 'admin' } };
+  let auditFailureWrites = 0;
+  const receipts = [];
+  let tick = 0;
+  const accessService = new AccessService({ catalog, clock: Date.now, monotonicClock: () => ++tick,
+    logger, memberships: { forAccount: () => membership },
+    policies: { read: () => ({ householdId: 'home', revision: 7, grants: [grant] }) },
+    audit: event => {
+      if (event.actorId === 'CANARY-failing-actor') throw Error('CANARY-audit');
+      receipts.push(event);
+      return 'restricted-receipt';
+    },
+  });
+  const parent = { surfaceId: 'unattributed-http', channel: 'http', operation: 'POST /api/v1/fixture' };
+  const permission = { id: 'fixture.write', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
+    defaultRoles: [], sensitive: true, effects: ['write'], resolver: 'fixture',
+    authority: 'admin', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  const operation = { ...parent, variant: '', action: permission.id, operationId: 'fixture.write',
+    access: 'protected', http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } };
+  const ctx = id => ({ householdId: 'home', actor: { kind: 'account', id }, surface: 'browser',
+    evidence: [{ kind: 'session', ref: 'CANARY-session', expiresAt: Date.now() + 60000 }] });
+  const runtime = { catalog, accessService, contractHttpAdapters: {
+    [contractParentKey(parent)]: async ({ req, res, dispatch }) => {
+      if (req.body.early) return res.sendStatus(403);
+      const preview = Boolean(req.body.preview);
+      const result = await dispatch({ ctx: ctx(req.body.fail ? 'CANARY-failing-actor' : actor.id), preview,
+        input: { rawUid: req.body.rawUid }, operationId: 'CANARY-proof-key',
+        invoke: async () => {
+          await new Promise(resolve => setImmediate(resolve));
+          if (req.body.fail) auditFailureWrites++;
+          if (req.body.effectFails) throw Error('CANARY-effect-error');
+          if (req.body.proofRefused) return { ok: false, status: 'PROOF_REFUSED', payload: 'CANARY-proof' };
+          expect(currentRequestContext().requestId).toBe(res.get('X-Request-Id'));
+          triggerLogger.info('trigger.fired', { rawUid: req.body.rawUid, actor: actor.id });
+          return { done: true };
+        },
+      });
+      return res.json(result);
+    },
+  } };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, enforce: false }), assemble: () => {
+      const app = express();
+      app.use(withRequestContext((_req, _res, next) => next(),
+        status => accessService.telemetry.start().finish(refusalForStatus(status))));
+      app.use(express.json());
+      app.use(withRequestContext((_req, _res, next) => next()));
+      app.post('/api/v1/fixture', (_req, res) => res.sendStatus(500));
+      return app;
+    } });
+  const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch',
+    permissions: [permission], operations: [operation] }], rows: inventory(capture).rows,
+    resolvers: { fixture: () => ({ householdId: 'home', type: 'fixture', id: 'CANARY-private-target' }) } });
+  expect(compiled.issues).toEqual([]);
+  const send = body => request(capture.result).post('/api/v1/fixture').set('X-Request-Id', 'CANARY-forged')
+    .set('Authorization', 'Bearer CANARY-token').send({ rawUid: 'CANARY-uid', body: 'CANARY-body', ...body });
+  const responses = await Promise.all([send({}), send({ fail: true }), send({ preview: true })]);
+  expect(responses.map(response => response.status)).toEqual([200, 503, 200]);
+  const completed = events.filter(e => e.event === 'iam.outcome').map(e => e.data);
+  expect(new Set(completed.map(e=>e.requestId)).size).toBe(3);
+  expect(JSON.stringify(events)).not.toMatch(/CANARY|Bearer |rawUid/);
+  expect(auditFailureWrites).toBe(0);
+  expect(health(events).alerts).toContain('audit_failed');
+  expect(completed.map(e => e.requestId).sort()).toEqual(responses.map(r => r.headers['x-request-id']).sort());
+  expect(completed).toContainEqual(expect.objectContaining({ mode: 'simulation', operationId: 'fixture.write', outcome: 'simulated' }));
+  expect(completed).toContainEqual(expect.objectContaining({ mode: 'live', operationId: 'fixture.write', policyRevision: 7,
+    catalogVersion: expect.stringMatching(/^[0-9a-f]{64}$/), durationMs: expect.any(Number), outcome: 'completed' }));
+  expect(receipts).toHaveLength(1);
+  expect(receipts[0].requestId).toBe(responses[0].headers['x-request-id']);
+  expect(events.find(e => e.event === 'trigger.fired').data).toEqual({ requestId: responses[0].headers['x-request-id'] });
+  const early = await send({ early: true }).expect(403);
+  const earlyEvents = events.filter(e => e.data.requestId === early.headers['x-request-id']);
+  expect(earlyEvents.map(e => e.event)).toEqual(['iam.decision', 'iam.outcome']);
+  expect(earlyEvents.at(-1)).toMatchObject({ data: { reason: 'forbidden', outcome: 'refused' } });
+  await send({ effectFails: true }).expect(503);
+  expect(events.at(-1)).toMatchObject({ event: 'iam.outcome', data: { reason: 'effect_failed', outcome: 'failed' } });
+  await send({ proofRefused: true }).expect(200);
+  expect(events.at(-1)).toMatchObject({ event: 'iam.outcome', data: { reason: 'unauthenticated', outcome: 'refused' } });
+  const audit = accessService.audit;
+  accessService.audit = undefined;
+  await send({ fail: true }).expect(503);
+  expect(events.at(-1)).toMatchObject({ event: 'iam.outcome', data: { reason: 'audit_failed' } });
+  expect(auditFailureWrites).toBe(0);
+  accessService.audit = audit;
+  expect(JSON.stringify(events)).not.toMatch(/CANARY|Bearer |rawUid/);
+  logger.info = () => { throw Error('CANARY-logger'); };
+  await send({}).expect(200);
+});
+
+it('aggregates only enumerated dimensions and alerts on the observation window', () => {
+  const logger = { info: vi.fn() };
+  const telemetry = new AccessTelemetry({ logger, catalog: new ActionCatalog() });
+  telemetry.observeDecision({ requestId: 'CANARY-request', operationId: 'CANARY-op', mode: 'CANARY-mode',
+    effect: 'CANARY-effect', reason: 'CANARY-reason', policyRevision: 'CANARY-revision',
+    catalogVersion: 'CANARY-version', durationMs: -1, outcome: 'CANARY-outcome' });
+  expect(JSON.stringify(logger.info.mock.calls)).not.toContain('CANARY');
+  const events = ['unknown_operation', 'drift', 'stale_revision', 'store_unreadable', 'audit_failed'].map(reason => ({
+    event: 'iam.outcome', data: { mode: 'live', effect: 'deny', reason, durationMs: 20 },
+  }));
+  const result = health(events);
+  expect(result.alerts.sort()).toEqual(['audit_failed', 'drift', 'unavailable', 'unmapped']);
+  expect(result.counts.stale).toBe(1);
+  expect(result.counts.unmapped).toBe(1);
+  expect(result.latency['<=50']).toBe(5);
+});

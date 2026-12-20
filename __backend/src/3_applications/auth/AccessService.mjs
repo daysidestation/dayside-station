@@ -1,3 +1,5 @@
+import { currentRequestContext } from '#system/runtime/requestContext.mjs';
+import { AccessTelemetry } from './AccessTelemetry.mjs';
 import { resolveGrants } from '../../../../__capabilities/iam/server/public.mjs';
 import { checkPolicies } from '../../../../__capabilities/authorization/server/public.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
@@ -50,8 +52,8 @@ function audienceFor(projection, ctx) {
 }
 
 export class AccessService {
-  constructor({ audit, catalog, policies, memberships, clock, logger, approvals = null, domains = {}, strongSignIn = null, selectPolicy = null, installationAuthority = null }) {
-    Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority });
+  constructor({ audit, catalog, policies, memberships, clock, logger, approvals = null, domains = {}, strongSignIn = null, selectPolicy = null, installationAuthority = null, monotonicClock, telemetry = new AccessTelemetry({ logger, catalog, monotonicClock }) }) {
+    Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority, telemetry });
   }
 
   #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = resolveGrants, reviewWithoutSession = false) {
@@ -159,21 +161,25 @@ export class AccessService {
       action: id(action), resourceType: id(resource?.type), resourceId: id(resource?.id),
       subjectPersonId: id(resource?.ownerId), approverId: id(approverId),
       effect: decision.effect, reason: decision.reason, policyRevision: decision.policyRevision,
+      requestId: currentRequestContext()?.requestId,
     };
     const descriptor = this.catalog.action(action);
-    if (this.audit && (descriptor?.authority || descriptor?.scope === 'system' || action.startsWith('admin.'))) {
+    const privileged = descriptor?.authority || descriptor?.scope === 'system' || (typeof action === 'string' && action.startsWith('admin.'));
+    const permission = this.catalog.permissions?.().find(row => row.id === action);
+    const readOnly = permission ? permission.effects.every(effect => effect === 'read')
+      : action === 'admin.enter' || descriptor?.proof.includes('open');
+    const sensitiveMutation = permission?.sensitive && !readOnly;
+    if ((privileged || sensitiveMutation) && (this.audit || !readOnly)) {
       try {
-        if (!this.audit({ ...data, realActor: data.actorId, effectiveActor: data.actorId,
-          membershipRevision: ctx.membership?.revision })) throw Error('Missing receipt');
+        const receipt = this.audit?.({ ...data, realActor: data.actorId, effectiveActor: data.actorId,
+          membershipRevision: ctx.membership?.revision });
+        if (receipt?.then) Promise.resolve(receipt).catch(() => {});
+        if (receipt !== true && !(typeof receipt === 'string' && receipt.length)) throw Error('Missing receipt');
       } catch {
-        throw new ApplicationError('Audit unavailable', { code: 'policy_adapter_unavailable' });
+        const error = new ApplicationError('Audit unavailable', { code: 'policy_adapter_unavailable' });
+        error.accessDecision = makeDecision('unavailable', 'audit_failed', decision.policyRevision);
+        throw error;
       }
-    }
-    if (decision.effect === 'allow') {
-      if (this.logger?.sampled) this.logger.sampled('access.decision', data, { level: 'debug', maxPerMinute: 120 });
-      else this.logger?.debug?.('access.decision', data);
-    } else {
-      this.logger?.info?.('access.decision', data);
     }
   }
 
@@ -201,68 +207,86 @@ export class AccessService {
   }
 
   async authorize(ctx, action, resource) {
-    const evaluated = await this.#evaluate(ctx, action, resource);
-    this.#audit(ctx, action, evaluated);
-    return evaluated.decision;
+    const trace = this.telemetry.start();
+    return trace.run(async () => {
+      const evaluated = await this.#evaluate(ctx, action, resource);
+      this.#audit(ctx, action, evaluated);
+      trace.record(evaluated.decision);
+      return evaluated.decision;
+    });
   }
 
   /** Read-only explanation for server-resolved context and an optional internally validated policy. */
-  async explain({ ctx, action, resource, policy, operationId = null }) {
-    const result = await this.#evaluate(ctx ?? {}, action, resource, operationId, { policy });
-    const sources = Object.freeze([...(result.matchedGrants?.sources ?? [])]);
-    const matchedGrants = result.matchedGrants ? Object.freeze({ ...result.matchedGrants, sources }) : null;
-    const conditional = result.conditional ?? (!resource || !ctx?.actor?.id || !ctx.householdId && resource.householdId !== null);
-    return Object.freeze({
-      ...result.decision,
-      sources,
-      conditional,
-      matchedGrants,
-    });
+  async explain({ ctx, action, resource, policy, operationId = null, telemetryTrace = null }) {
+    const trace = telemetryTrace ?? this.telemetry.start({ mode: 'simulation' });
+    const explain = async () => {
+      const result = await this.#evaluate(ctx ?? {}, action, resource, operationId, { policy });
+      const sources = Object.freeze([...(result.matchedGrants?.sources ?? [])]);
+      const matchedGrants = result.matchedGrants ? Object.freeze({ ...result.matchedGrants, sources }) : null;
+      const conditional = result.conditional ?? (!resource || !ctx?.actor?.id || !ctx.householdId && resource.householdId !== null);
+      trace.record(result.decision);
+      return Object.freeze({
+        ...result.decision,
+        sources,
+        conditional,
+        matchedGrants,
+      });
+    };
+    return telemetryTrace ? explain() : trace.run(explain);
   }
 
   async resolveDataContext(ctx, action, resource, projectionId, revalidate = null) {
-    const projection = this.catalog.projection(action, projectionId);
-    if (!projection) {
-      const decision = makeDecision('deny', 'unregistered_projection');
-      this.#audit(ctx, action, { decision });
-      requireAllowed(decision);
-    }
+    const trace = this.telemetry.start();
+    return trace.run(async () => {
+      const projection = this.catalog.projection(action, projectionId);
+      if (!projection) {
+        const decision = makeDecision('deny', 'unregistered_projection');
+        this.#audit(ctx, action, { decision });
+        requireAllowed(decision);
+      }
 
-    const result = await this.#evaluate(ctx, action, resource);
-    if (result.decision.effect === 'allow' && projection.permits
-      && !await projection.permits({ ctx: result.ctx, resource: result.resource, subject: result.subject ?? null })) {
-      result.decision = makeDecision('deny', 'forbidden', result.decision.policyRevision);
-    }
-    this.#audit(ctx, action, result);
-    requireAllowed(result.decision);
-    if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
-    this.#assertFresh(result);
-    return Object.freeze({
-      householdId: result.scope, actor: Object.freeze({ kind: ctx.actor.kind, id: ctx.actor.id }),
-      subjectPersonId: result.resource.ownerId, resource: result.resource, audience: audienceFor(projection, result.ctx),
-      projectionId: projection.id, policyRevision: result.decision.policyRevision,
+      const result = await this.#evaluate(ctx, action, resource);
+      if (result.decision.effect === 'allow' && projection.permits
+        && !await projection.permits({ ctx: result.ctx, resource: result.resource, subject: result.subject ?? null })) {
+        result.decision = makeDecision('deny', 'forbidden', result.decision.policyRevision);
+      }
+      this.#audit(ctx, action, result);
+      trace.record(result.decision);
+      requireAllowed(result.decision);
+      if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
+      this.#assertFresh(result);
+      return Object.freeze({
+        householdId: result.scope, actor: Object.freeze({ kind: ctx.actor.kind, id: ctx.actor.id }),
+        subjectPersonId: result.resource.ownerId, resource: result.resource, audience: audienceFor(projection, result.ctx),
+        projectionId: projection.id, policyRevision: result.decision.policyRevision,
+      });
     });
   }
 
-  async runAuthorized({ ctx, action, resource, operationId = null, revalidate = null }, effect) {
-    const result = await this.#evaluate(ctx, action, resource, operationId);
-    this.#audit(ctx, action, result);
-    requireAllowed(result.decision);
-    if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
-    this.#assertFresh(result);
-    if (result.requiredApproval) {
-      const proof = await this.approvals.consume({
-        ...result.input, ctx: result.ctx, action, policyRevision: result.decision.policyRevision,
-      });
+  async runAuthorized({ ctx, action, resource, operationId = null, revalidate = null, telemetryTrace = null }, effect) {
+    const trace = telemetryTrace ?? this.telemetry.start();
+    const run = async () => {
+      const result = await this.#evaluate(ctx, action, resource, operationId);
+      this.#audit(ctx, action, result);
+      trace.record(result.decision);
+      requireAllowed(result.decision);
       if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
       this.#assertFresh(result);
-      if (proof?.status === 'replay') return proof.result;
-      if (proof?.status !== 'consumed') requireAllowed(makeDecision('challenge', 'approval_required', result.decision.policyRevision));
-    }
-    // Consume one-shot policy grants synchronously at the effect boundary.
-    for (const consume of result.consumers ?? []) {
-      if (consume() !== true) requireAllowed(makeDecision('deny', 'stale_revision'));
-    }
-    return effect({ ctx: result.ctx, resource: result.resource, decision: result.decision });
+      if (result.requiredApproval) {
+        const proof = await this.approvals.consume({
+          ...result.input, ctx: result.ctx, action, policyRevision: result.decision.policyRevision,
+        });
+        if (revalidate && !await revalidate()) requireAllowed(makeDecision('deny', 'unauthenticated'));
+        this.#assertFresh(result);
+        if (proof?.status === 'replay') return proof.result;
+        if (proof?.status !== 'consumed') requireAllowed(makeDecision('challenge', 'approval_required', result.decision.policyRevision));
+      }
+      // Consume one-shot policy grants synchronously at the effect boundary.
+      for (const consume of result.consumers ?? []) {
+        if (consume() !== true) requireAllowed(makeDecision('deny', 'stale_revision'));
+      }
+      return effect({ ctx: result.ctx, resource: result.resource, decision: result.decision });
+    };
+    return telemetryTrace ? run() : trace.run(run);
   }
 }

@@ -1,11 +1,12 @@
 /**
  * withRequestContext — run a router (or any handler) inside a request
- * context holding the caller's User-Agent and `X-Dayside-Device` header
+ * context holding the server-generated request ID, caller's User-Agent and `X-Dayside-Device` header
  * (see #system/runtime/requestContext.mjs).
  *
- * Wraps rather than `app.use`s so only the routers that need it pay for it.
- * Mount after the body parsers (a parser finishes outside any context).
+ * Mount at ingress and re-enter the same context after body parsing, since
+ * parsers may finish on a stream event outside the original async context.
  */
+import { randomUUID } from 'node:crypto';
 import { runWithRequestContext } from '../../runtime/requestContext.mjs';
 
 const header = (req, name) => {
@@ -19,12 +20,25 @@ const header = (req, name) => {
  */
 export const requestContextTarget = Symbol('request-context handler');
 
-export function withRequestContext(handler) {
+const requestStore = Symbol('server request context');
+
+export function withRequestContext(handler, onRefusal = null) {
   const wrapped = function requestContextHandler(req, res, next) {
-    return runWithRequestContext(
-      { userAgent: header(req, 'User-Agent'), device: header(req, 'X-Dayside-Device') },
-      () => handler(req, res, next),
-    );
+    if (!req[requestStore]) {
+      let observed = false;
+      const requestId = randomUUID();
+      const context = { requestId, userAgent: header(req, 'User-Agent'), device: header(req, 'X-Dayside-Device'),
+        markIAMObserved: () => { observed = true; } };
+      Object.defineProperty(req, requestStore, { value: context });
+      res.setHeader('X-Request-Id', requestId);
+      if (onRefusal) res.once('finish', () => queueMicrotask(() => {
+        // Mounted contract handlers can emit a more specific refusal on finish.
+        if (!observed && [401, 403, 503].includes(res.statusCode)) {
+          runWithRequestContext(context, () => onRefusal(res.statusCode));
+        }
+      }));
+    }
+    return runWithRequestContext(req[requestStore], () => handler(req, res, next));
   };
   Object.defineProperty(wrapped, requestContextTarget, { value: handler });
   return wrapped;

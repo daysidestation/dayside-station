@@ -1,4 +1,6 @@
 import Ajv from 'ajv';
+import { createHash } from 'node:crypto';
+import { registerCatalogTelemetry } from '#apps/auth/AccessTelemetry.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -389,5 +391,14 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   catalog.installContracts({
     actions: [...actions.values()], operations: immutable(structuredClone(operations)), ...result, resolvers: usedResolvers, legacy,
   });
+  const canonical = value => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(name => [name, canonical(value[name])])) : value;
+  const version = createHash('sha256').update(JSON.stringify(canonical({
+    actions: [...actions.values()].sort((a, b) => a.id.localeCompare(b.id)),
+    operations: [...operations].sort((a, b) => key(a).localeCompare(key(b))),
+    permissions: [...permissionDTOs].sort((a, b) => a.id.localeCompare(b.id)),
+    openApi: documentation,
+  }))).digest('hex');
+  registerCatalogTelemetry(catalog, version, operations);
   return result;
 }

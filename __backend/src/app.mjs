@@ -235,6 +235,7 @@ import { WakeScreenForBroadcast } from '#apps/devices/services/WakeScreenForBroa
 import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
 
 // HTTP middleware
+import { refusalForStatus, correlateTriggerLogger } from '#apps/auth/AccessTelemetry.mjs';
 import { errorHandlerMiddleware, requestLoggerMiddleware, aiOriginMiddleware, withRequestContext, exceptPaths, crossSiteGuard, corsOptionsFor, originAllowList } from "./0_system/http/middleware/index.mjs";
 import { runWithOrigin } from "./0_system/runtime/aiContext.mjs";
 import { scopedGateway } from '#apps/common/ports/IAIGateway.mjs';
@@ -603,6 +604,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
 
   const app = express();
+  app.use(withRequestContext((_req, _res, next) => next(), status => {
+    scopedAuthRuntime?.accessService.telemetry.start().finish(refusalForStatus(status));
+  }));
 
   // Trust the reverse proxy in front of us, so `req.ip` is the CLIENT's address
   // rather than the docker peer's. Never set before, which is part of why every
@@ -657,7 +661,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   try { configuredOrigins = configService.get('http.allowed_origins') || []; } catch { configuredOrigins = []; }
   const allowedOrigins = originAllowList(configuredOrigins, { logger: crossSiteLogger });
   app.use(selfGuarded(crossSiteGuard({ allowedOrigins, logger: crossSiteLogger })));
-  app.use(selfGuarded(cors(corsOptionsFor(allowedOrigins))));
+  app.use(selfGuarded(cors({ ...corsOptionsFor(allowedOrigins), exposedHeaders: ['X-Request-Id'] })));
   // Strava webhooks carry 64-bit ids (object_id, owner_id) from 2027-06-01;
   // plain JSON.parse would round them to a different activity. Parsed here,
   // ahead of the general parser, which then skips the already-read body.
@@ -667,7 +671,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // AI usage origin (`http:METHOD /path`) for every ledger row a request
   // causes. After the body parsers on purpose: they finish on a stream event
   // outside any context opened before them.
-  app.use(aiOriginMiddleware());
+  app.use(withRequestContext(aiOriginMiddleware()));
 
   // Skip WebSocket paths from Express middleware
   app.use((req, res, next) => {
@@ -3672,7 +3676,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         readFresh: ref => configService.getHouseholdAuth(ref, mediaOwner),
         authRefFor: deviceId => configService.getDeviceConfig?.(deviceId, mediaOwner)?.content_control?.auth_ref,
       }),
-      logger: rootLogger.child({ module: 'nfc-phone-token' }),
+      logger: correlateTriggerLogger(rootLogger.child({ module: 'nfc-phone-token' })),
     }),
     phoneNfcTaps: { get handleTap() { return phoneNfcTapIngress ? (tap) => phoneNfcTapIngress.handleTap(tap) : undefined; } },
     phoneNfcAdmin: { get isAdmin() { return phoneNfcTagAdmin ? id => phoneNfcTagAdmin.isAdmin(id) : undefined; }, get handle() { return phoneNfcTagAdmin ? (request) => phoneNfcTagAdmin.handle(request) : undefined; } },
@@ -3935,7 +3939,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // A sticker's `when:` reads the household clock and its target's last state.
     timezone: () => configService.getHouseholdTimezone?.(householdId) ?? null,
     livenessService: deviceLivenessService,
-    logger: rootLogger.child({ module: 'trigger' }),
+    logger: correlateTriggerLogger(rootLogger.child({ module: 'trigger' })),
   });
   // The phone's NFC sticker taps (POST /api/v1/device/:id/nfc/taps): fired at the
   // `phone` reader location as the device's owner; `require: biometric` stickers
@@ -3953,7 +3957,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       return item ? { title: item.title ?? null, thumb: item.thumbnail ?? undefined } : null;
     },
     deviceProofs: deviceTrustModule,
-    logger: rootLogger.child({ module: 'nfc-phone-admin' }),
+    logger: correlateTriggerLogger(rootLogger.child({ module: 'nfc-phone-admin' })),
   });
   phoneNfcTapIngress = createPhoneNfcTapIngress({
     triggerDispatchService,
@@ -3961,7 +3965,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     tagAdmin: phoneNfcTagAdmin,
     ownerOf: (deviceId) => configService.getDeviceConfig?.(deviceId)?.owner ?? null,
     deviceProofs: deviceTrustModule,
-    logger: rootLogger.child({ module: 'nfc-phone' }),
+    logger: correlateTriggerLogger(rootLogger.child({ module: 'nfc-phone' })),
   });
   // The school reachability check can now answer for real (it has been
   // returning "could not tell" for every projection until this line).

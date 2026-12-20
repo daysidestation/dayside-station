@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-const fields = ['realActor', 'effectiveActor', 'approver', 'householdId', 'action', 'reason', 'effect',
+const fields = ['requestId', 'realActor', 'effectiveActor', 'approver', 'householdId', 'action', 'reason', 'effect',
   'membershipRevision', 'policyRevision', 'expiresAt', 'approverRevision', 'requesterRevision'];
 
 // Synchronous persistence keeps the final freshness check and the effect in one turn.

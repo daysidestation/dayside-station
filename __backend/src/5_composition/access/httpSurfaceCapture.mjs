@@ -10,6 +10,7 @@ import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
 import { contractParentKey, dispatchContract } from './contractDispatch.mjs';
 import { selectHttpContract } from './routerPolicies.mjs';
+import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 const capturing = new WeakSet();
@@ -285,17 +286,30 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       // A layer under multiple literal mounts has separate operation keys.
       // Ambiguous aliases cannot inherit another mount's contract.
       const matches = candidates.filter(candidate => matchesMount(candidate.prefixes, req.baseUrl, req.path) && candidate.routeMatcher(req.path) !== null);
-      if (matches.length !== 1) return res.sendStatus(403);
+      if (matches.length !== 1) {
+        runtime.accessService.telemetry?.start().finish({ effect: 'deny', reason: 'drift' });
+        return res.sendStatus(403);
+      }
       const { parent, legacyKey } = matches[0];
       if (!runtime.catalog.contractVariants(parent).length) {
         if (runtime.catalog.legacySurface(legacyKey) && !runtime.catalog.surface(legacyKey)) return res.sendStatus(403);
         return legacy.call(this, req, res, next);
       }
       const selectKey = () => selectHttpContract(runtime.catalog, parent, req);
+      let dispatched = false;
+      const earlyTrace = runtime.accessService.telemetry?.start({
+        operationId: runtime.catalog.contractVariants(parent)[0]?.operationId,
+      });
+      if (earlyTrace) res.once('finish', () => {
+        if (dispatched) return;
+        const refusal = refusalForStatus(res.statusCode);
+        if (refusal) earlyTrace.finish(selectKey() ? refusal : { effect: 'deny', reason: 'unknown_operation' });
+      });
       const adapter = runtime.contractHttpAdapters?.[contractParentKey(parent)];
       const invoke = () => original.call(this, req, res, next);
       const dispatch = ({ ctx, input, resolve, operationId, revalidate, verifyPermission, preview = false, invoke: effect = invoke }) => {
         const key = selectKey();
+        dispatched = true;
         return dispatchContract({ key, ctx, input, resolve, operationId, preview, verifyPermission, invoke: effect,
           revalidate: async () => selectKey()?.variant === key?.variant && (!revalidate || await revalidate()),
           catalog: runtime.catalog, accessService: runtime.accessService });

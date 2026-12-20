@@ -15,7 +15,7 @@ describe('withRequestContext', () => {
     app.use('/api', withRequestContext(inner));
     app.get('/plain', (req, res) => res.json({ ctx: currentRequestContext() }));
     const wrapped = await request(app).get('/api/x').set('User-Agent', 'HomeAssistant/2026.9 aiohttp/3.9').set('X-Dayside-Device', 'browser:abc');
-    expect(wrapped.body).toEqual({ userAgent: 'HomeAssistant/2026.9 aiohttp/3.9', device: 'browser:abc' });
+    expect(wrapped.body).toEqual({ userAgent: 'HomeAssistant/2026.9 aiohttp/3.9', device: 'browser:abc', requestId: wrapped.headers['x-request-id'] });
     expect((await request(app).get('/plain')).body).toEqual({ ctx: null });
   });
 });

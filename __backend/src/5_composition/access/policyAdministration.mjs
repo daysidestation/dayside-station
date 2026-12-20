@@ -1,3 +1,4 @@
+import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey } from './contractDispatch.mjs';
 import { createAdministration, bindCatalogDispatch } from '../../../../__capabilities/iam/server/public.mjs';
@@ -104,10 +105,18 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
         .map(({ service, mode }) => ({ service, mode }));
     },
     audit(event) {
-      const receipt = runtime.audit(event);
-      const entry = { receipt, at: Date.now(), revision: event.policyRevision, actor: event.realActor };
-      const entries = [entry, ...history(event.householdId)].slice(0, 50);
-      return dataService.household.writeAtomic('auth/policy-audit', { entries }, event.householdId);
+      try {
+        const receipt = runtime.audit({ ...event, requestId: currentRequestContext()?.requestId });
+        if (!receipt) throw Error('Missing receipt');
+        const entry = { receipt, at: Date.now(), revision: event.policyRevision, actor: event.realActor };
+        const entries = [entry, ...history(event.householdId)].slice(0, 50);
+        const saved = dataService.household.writeAtomic('auth/policy-audit', { entries }, event.householdId);
+        if (saved !== true && !(Number.isInteger(saved) && saved > 0)) throw Error('Audit unavailable');
+        return saved;
+      } catch {
+        runtime.accessService.telemetry.start().finish({ effect: 'unavailable', reason: 'audit_failed', policyRevision: event.policyRevision });
+        return false;
+      }
     },
   });
 }

@@ -34,8 +34,12 @@ export function workloadPermission(principal, verifyWorkload) {
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
   operationId = null, revalidate = null, preview = false, verifyPermission = null }) {
   const rule = key && catalog.contractOperation(key);
-  const run = (binding, effect) => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,
-    accessService, catalog, operationId, revalidate, preview, verifyPermission });
+  const run = (binding, effect) => {
+    const telemetryTrace = accessService.telemetry?.start({ operationId: rule?.operationId, mode: preview ? 'simulation' : 'live' });
+    const dispatch = () => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,
+      accessService, catalog, operationId, revalidate, preview, verifyPermission, telemetryTrace });
+    return telemetryTrace ? telemetryTrace.run(dispatch, effectDecision) : dispatch();
+  };
   if (!rule?.additionalPermissions?.length) return run(rule, invoke);
   return run(rule, result => invoke({
     ...result,
@@ -47,10 +51,28 @@ export async function dispatchContract({ key, ctx, input, resolve, invoke, acces
   }));
 }
 
+// Some effect handlers return typed refusals rather than throwing. Project
+// only their bounded outcome, never the response payload or exception text.
+function effectDecision(result) {
+  if (result?.ok !== false) return undefined;
+  switch (result.status) {
+    case 'CONFIRMATION_REQUIRED': return { effect: 'challenge', reason: 'approval_required' };
+    case 'PROOF_REFUSED': return { effect: 'deny', reason: 'unauthenticated' };
+    case 'UNLOCK_REQUIRED':
+    case 'NOT_ADMIN': return { effect: 'deny', reason: 'forbidden' };
+    case 'FAILED': return { effect: 'unavailable', reason: 'effect_failed' };
+    default: return { effect: 'deny', reason: 'effect_refused' };
+  }
+}
+
 async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, accessService, catalog,
-  operationId, revalidate, preview, verifyPermission }) {
+  operationId, revalidate, preview, verifyPermission, telemetryTrace }) {
+  if (rule?.access === 'refused') refuseContract();
   if (!rule || !['public', 'protected'].includes(rule.access)) refuseContract('unknown_operation');
-  if (rule.access === 'public') return preview ? undefined : invoke();
+  if (rule.access === 'public') {
+    telemetryTrace?.record({ effect: 'allow', reason: 'public' });
+    return preview ? undefined : invoke();
+  }
   const resolver = catalog.contractResolver(rule.resolver);
   if (!resolver || (resolve && resolve !== resolver)) refuseContract('unbound_resource');
   const verified = await resolver(ctx, input);
@@ -75,9 +97,9 @@ async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, 
   }
   if (preview) {
     if (revalidate && !await revalidate()) refuseContract('unauthenticated');
-    const decision = await accessService.explain({ ctx, action: rule.action, resource, operationId });
-    if (decision.effect !== 'allow' || decision.conditional) refuseContract(decision.reason);
+    const decision = await accessService.explain({ ctx, action: rule.action, resource, operationId, telemetryTrace });
+    if (decision.effect !== 'allow' || decision.conditional) refuseContract(decision.conditional && decision.effect === 'allow' ? 'conditional' : decision.reason);
     return decision;
   }
-  return accessService.runAuthorized({ ctx, action: rule.action, resource, operationId, revalidate }, invoke);
+  return accessService.runAuthorized({ ctx, action: rule.action, resource, operationId, revalidate, telemetryTrace }, invoke);
 }
