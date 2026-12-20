@@ -239,7 +239,9 @@ export function createQueueRouter(config) {
     const finalId = outcome.finalId;
     const audioConfig = outcome.audio;
     if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId, start });
+    res.vary('X-Clip-Details');
     const { items, totalDuration, startIndex } = queuePresentationService.prepare({
+      progressiveClips: req.get('X-Clip-Details') === 'progressive',
       containerId: finalId,
       items: outcome.items,
       limit,

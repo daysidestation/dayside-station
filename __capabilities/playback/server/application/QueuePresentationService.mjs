@@ -19,7 +19,7 @@ export class QueuePresentationService {
    *   `limit` the window starts there, so `?limit=1` names the part to play.
    * @returns {{ items: Array, totalDuration: number, startIndex?: number }}
    */
-  prepare({ containerId, items, limit = null, startId = null }) {
+  prepare({ containerId, items, limit = null, startId = null, progressiveClips = false }) {
     const plan = this.planner?.({
       surroundStore: this.store,
       containerId,
@@ -32,14 +32,23 @@ export class QueuePresentationService {
     const from = limit && startAt > 0 ? startAt : 0;
     const selected = limit ? ordered.slice(from, from + limit) : ordered;
     const launch = listLaunchOf(containerId);
-    const prepared = selected.map((entry) => withQueuedPlayContext(entry, launch)).map((item) => {
+    const recordings = new Map();
+    const first = limit ? 0 : Math.max(0, startAt);
+    const prepared = selected.map((entry) => withQueuedPlayContext(entry, launch)).map((item, index) => {
       try {
         const part = plan?.surroundFor.get(item.id) ?? null;
         // A clip (a surround-segments query item, `<contentId>#<n>`) names the
         // recording it was cut from in `contentId`; the sidecar is the
         // recording's, so that is the id to look up.
         const recordingId = item.contentId ?? item.id;
-        const surround = part?.payload ?? (plan?.refused ? null : this.store?.lookup(recordingId, item.title, item));
+        // A segmented Plex query uses the recording's own sidecar. Container
+        // plans and non-clip queues keep their existing per-item semantics.
+        const compact = progressiveClips && selected.length >= 32 && !part && item.segment
+          && /^plex:\d+$/.test(recordingId) && item.id?.startsWith(recordingId + '#');
+        const surround = compact && recordings.has(recordingId)
+          ? recordings.get(recordingId)
+          : part?.payload ?? (plan?.refused ? null : this.store?.lookup(recordingId, item.title, item));
+        if (compact) recordings.set(recordingId, surround);
         if (!surround) return item;
         const result = { ...item, surround };
         if (part) Object.assign(result, { surroundPart: part.part, resumePosition: null, resume: false });
@@ -48,6 +57,10 @@ export class QueuePresentationService {
           // clip's, so point the frame at the recording's slot on it.
           const slot = (surround.timeline?.parts ?? []).findIndex((p) => String(p?.contentId) === String(recordingId));
           if (slot >= 0) result.surroundPart = slot;
+        }
+        if (compact && index !== first && index !== first + 1) {
+          const { title, year } = surround.piece ?? {};
+          result.surround = { clipRecording: recordingId, piece: { title, year } };
         }
         this.logger?.debug?.('surround.attach', {
           contentId: item.id,

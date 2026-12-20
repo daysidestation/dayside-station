@@ -1,3 +1,4 @@
+import { useClipDetails } from './hooks/useClipDetails.js';
 import { createClipPrebuffer } from './lib/clipPrebuffer.js';
 import { fetchMediaInfo } from './lib/api.js';
 import { deliveryObservationSummary } from './lib/recovery/deliveryObservation.js';
@@ -137,7 +138,7 @@ const isShuffleParam = (v) => v === true || v === 1 || v === '1' || v === 'true'
 async function resolveQueueCommand(contentId, { clearRest, containerAware = false, shuffle = false, startItem = null, quality, signal }) {
   if (clearRest || containerAware) {
     try {
-      const queue = await DaysideAPI(`api/v1/queue/${contentId}${queueRequestQuery({ shuffle, startItem })}`, {}, 'GET', { signal });
+      const queue = await DaysideAPI(`api/v1/queue/${contentId}${queueRequestQuery({ shuffle, startItem })}`, {}, 'GET', { signal, headers: { 'X-Clip-Details': 'progressive' } });
       if (signal.aborted) return null;
       if (Array.isArray(queue?.items) && queue.items.length > (clearRest ? 0 : 1)) {
         const items = queue.items.map(item => item.format === 'audio' || item.mediaType === 'audio'
@@ -558,9 +559,11 @@ const Player = forwardRef(function Player(props, ref) {
     return ensureEntryGuid(activeSource);
   }, [activeSource]);
 
+  const clipDetails = useClipDetails(queueSnapshot, activeSource);
   const singlePlayerProps = useMemo(() => {
     if (!activeSource) return null;
     const cloned = { ...activeSource };
+    if (cloned.surround?.clipRecording) cloned.surround = clipDetails;
     if (!cloned.guid && currentMediaGuid) {
       cloned.guid = currentMediaGuid;
     }
@@ -609,7 +612,7 @@ const Player = forwardRef(function Player(props, ref) {
     cloned.upscaleEffects = resolvedUpscaleEffects;
 
     return cloned;
-  }, [activeSource, currentMediaGuid, play, queue, maxVideoBitrate, maxResolution, transcode, adaptive]);
+  }, [activeSource, clipDetails, currentMediaGuid, play, queue, maxVideoBitrate, maxResolution, transcode, adaptive]);
 
   const requestedRendererContentId = singlePlayerProps?.contentId != null
     ? String(singlePlayerProps.contentId)
@@ -871,7 +874,13 @@ const Player = forwardRef(function Player(props, ref) {
     clearRemountTimer();
   }, [currentMediaGuid, requestedRendererContentId, cancelPendingRendererOperation, clearRemountTimer]);
 
-  const effectiveMeta = resolvedMeta || singlePlayerProps || null;
+  // A jump can resolve the media before its concert details arrive.
+  const effectiveMeta = useMemo(() => {
+    if (resolvedMeta && !resolvedMeta.surround && clipDetails && activeSource?.surround?.clipRecording) {
+      return { ...resolvedMeta, surround: clipDetails };
+    }
+    return resolvedMeta || singlePlayerProps || null;
+  }, [resolvedMeta, singlePlayerProps, clipDetails, activeSource]);
   // A paused TV episode on a screen offers its season (Down) and show (Up).
   const episodePlace = useMemo(() => episodePlaceToOpen(effectiveMeta), [effectiveMeta]);
   const plexId = queue?.plex || play?.plex || effectiveMeta?.plex || effectiveMeta?.assetId || null;

@@ -267,7 +267,7 @@ describe('saved queries are containers', () => {
       { fetchImpl },
     );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl).toHaveBeenCalledWith('/api/v1/queue/query:tabernacle-songs');
+    expect(fetchImpl).toHaveBeenCalledWith('/api/v1/queue/query:tabernacle-songs', { headers: { 'X-Clip-Details': 'progressive' } });
     expect(out.map((i) => i.contentId)).toEqual(['plex:1#8', 'plex:2#8']);
     expect(out[0].segment).toEqual({ start: 10, end: 100 });
     expect(out[0].surround).toEqual({ frame: 'tabernacle' });

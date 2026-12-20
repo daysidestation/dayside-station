@@ -297,3 +297,24 @@ describe('queue router container expansion', () => {
     expect(res.body.items.every((i) => i.surround === undefined)).toBe(true);
   });
 });
+
+describe('progressive concert queue', () => {
+  it('keeps the first pair and song windows, with one lookup per recording', async () => {
+    const items = Array.from({ length: 36 }, (_, i) => {
+      const contentId = 'plex:' + (1 + i % 3);
+      return { ...makeItem(contentId + '#' + i, 'Song ' + i), contentId, segment: { start: i, end: i + 1 } };
+    });
+    const lookup = vi.fn(id => id === 'plex:eroica' ? null : PAYLOAD);
+    const app = makeApp({ items, surroundStore: { lookup } });
+    const url = '/api/v1/queue/query:winter';
+    const { body } = await request(app).get(url).set('X-Clip-Details', 'progressive').expect(200);
+    expect(body.items.slice(0, 2).map(i => i.surround)).toEqual([PAYLOAD, PAYLOAD]);
+    expect(body.items[2].surround).toEqual({ clipRecording: 'plex:3', piece: { title: PAYLOAD.piece.title } });
+    expect(body.items[3].surround.clipRecording).toBe('plex:1');
+    expect(lookup.mock.calls.filter(([id]) => id === 'plex:1')).toHaveLength(1);
+    const full = await request(app).get(url).expect(200);
+    expect(full.body.items[2].surround).toEqual(PAYLOAD);
+    const songs = list => list.map(({ surround, ...song }) => song);
+    expect(songs(body.items)).toEqual(songs(full.body.items));
+  });
+});

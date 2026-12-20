@@ -323,7 +323,8 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         if (contentRef) {
           // startItem: a hand-off names the item it was on; the list starts there.
           const response = await withTimeout(
-            DaysideAPI(`api/v1/queue/${contentRef}${queueRequestQuery({ shuffle: isShuffle, startItem: sourceObj.startItem })}`),
+            DaysideAPI(`api/v1/queue/${contentRef}${queueRequestQuery({ shuffle: isShuffle, startItem: sourceObj.startItem })}`, {}, 'GET',
+              { headers: { 'X-Clip-Details': 'progressive' } }),
             queueFetchTimeoutMs,
             'fetch-timeout',
             { contentRef }
