@@ -156,3 +156,16 @@ it('validates current household room choices and retains unavailable assignments
   expect(saved.mapping.trigger).toEqual(trigger);
   await send({ op: 'remove', uid: read.uid, revision: saved.revision });
 });
+
+it('saves Automatic without adding a theme on read', async () => {
+  const { send, manager } = setup();
+  manager.targetAllowed = id => id === 'tv';
+  manager.ambienceOptions = async () => [{ id: 'tv', label: 'TV', levels: [{ id: 'silent', themes: [] }] }];
+  const read = { op: 'read', uid: '04aa' };
+  const { admin: { revision } } = await send(read);
+  const trigger = { action: 'ambience', target: 'tv', level: 'silent' };
+  await send({ op: 'map', uid: read.uid, revision, trigger });
+  const saved = (await send(read)).admin.mapping.trigger;
+  expect(saved).toStrictEqual(trigger);
+  expect(saved).not.toHaveProperty('theme');
+});
