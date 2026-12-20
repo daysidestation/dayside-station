@@ -7,14 +7,16 @@ import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { iamContracts } from './policyAdministration.mjs';
 
-// Owners and their resource resolvers are explicitly installed by composition.
-const installedContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Object.freeze({}) });
+// The complete boot assembly selects the installed owners explicitly.
+export const installedContracts = iamContracts;
+const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Object.freeze({}) });
 
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
   catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
-  contractRegistry = installedContracts, contractRows, deferContractInstall = false,
+  contractRegistry = emptyContracts, contractRows, deferContractInstall = false,
 }) {
   let ready = !deferContractInstall && !contractRegistry.owners.length;
   function installContracts(rows) {

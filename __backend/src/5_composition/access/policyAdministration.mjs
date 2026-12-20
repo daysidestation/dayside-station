@@ -1,4 +1,28 @@
-import { createAdministration } from '../../../../__capabilities/iam/server/public.mjs';
+import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
+import { contractParentKey } from './contractDispatch.mjs';
+import { createAdministration, bindCatalogDispatch } from '../../../../__capabilities/iam/server/public.mjs';
+
+const catalogPath = '/api/v1/admin/access/catalog';
+const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
+
+function householdPermissions(catalog) {
+  return catalog.permissions().filter(permission => permission.scope !== 'system'
+    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)));
+}
+
+export const iamContracts = Object.freeze({
+  owners: Object.freeze(['__capabilities/iam']),
+  resolvers: Object.freeze({ 'iam.admin': adminResource }),
+  httpAdapters: Object.freeze(Object.fromEntries(['GET', 'HEAD'].map(method => [
+    contractParentKey({ surfaceId: 'http.access', channel: 'http', operation: `${method} ${catalogPath}` }),
+    ({ req, dispatch, invoke }) => {
+      // The mounted handler verifies the administrator and current session,
+      // then uses this closure to resolve and authorize the compiled permission.
+      bindCatalogDispatch(req, dispatch);
+      return invoke();
+    },
+  ]))),
+});
 
 function householdActions(catalog, browserCutover, householdId, services) {
   const finance = browserCutover.surface('finance-household');
@@ -6,16 +30,31 @@ function householdActions(catalog, browserCutover, householdId, services) {
   const { actions, surfaces } = catalog.inventory();
   const operations = surfaces.filter(row => row.surfaceId === 'finance-household' && (row.channel === 'http' || row.action === 'finance.enter'));
   const rows = [];
-  const permissions = new Map(catalog.permissions().map(permission => [permission.id, permission]));
+  const permissions = new Map(householdPermissions(catalog).map(permission => [permission.id, permission]));
   for (const action of actions) {
     if (action.scope === 'system' || !action.callerKinds.includes('account')) continue;
     const add = (type, id, editable = false) => rows.push({ ...action, resource: { type, id, householdId }, editable });
     const permission = permissions.get(action.id);
     if (permission) {
-      // Catalog review can describe an action without inventing a concrete
-      // target. The evaluator will report the missing target as conditional.
+      const binding = catalog.contractOperation(permission.operations[0]);
+      const resolver = catalog.contractResolver(binding?.resolver);
       rows.push({ ...action, serviceId: permission.serviceId, effects: permission.effects,
-        resource: { type: permission.resourceType, id: null, householdId }, editable: false });
+        resource: { type: permission.resourceType, id: null, householdId }, editable: false,
+        async resolveResource(ctx) {
+          try {
+            const resolved = await resolver(ctx, {});
+            if (!resolved) return null;
+            const target = new ResourceRef(resolved);
+            if (target.type === permission.resourceType && target.householdId === householdId
+                && (permission.scope !== 'person' || target.ownerId)) return target;
+          } catch (error) {
+            // A target-specific resolver may require operation input. Review
+            // retains a conditional decision when no target is verified.
+            if (error.code !== 'invalid_access_resource') throw error;
+          }
+          return null;
+        },
+      });
       continue;
     }
     switch (action.id) {
@@ -45,6 +84,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
   const history = id => dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
   return createAdministration({
     ...runtime, history,
+    permissions: () => householdPermissions(runtime.catalog),
     current(identity) {
       const { householdId, actor, session } = identity;
       return runtime.routes.isCurrent(identity) && !runtime.eligibilityConflicts(householdId, identity.membership)

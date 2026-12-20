@@ -1,0 +1,76 @@
+version: 1
+owner: __capabilities/iam
+permissions:
+  - id: admin.enter
+    serviceId: iam
+    resourceType: app
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    resolver: iam.admin
+    effects: [read]
+operations:
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/catalog
+    variant: ''
+    action: admin.enter
+    operationId: iam.catalog.list
+    access: protected
+    http:
+      summary: List household permission metadata
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Permission definitions available for household administration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [permissions]
+                properties:
+                  permissions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IamPermission'
+        '403':
+          description: Administrator session or access unavailable
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/catalog
+    variant: ''
+    action: admin.enter
+    operationId: iam.catalog.head
+    access: protected
+    http:
+      summary: Check household permission discovery access
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Permission catalog accessible
+        '403':
+          description: Administrator session or access unavailable
+components:
+  schemas:
+    IamPermission:
+      type: object
+      required: [id, serviceId, resourceType, scope, defaultRoles, sensitive, effects, operations]
+      properties:
+        id: {type: string}
+        serviceId: {type: string}
+        resourceType: {type: string}
+        scope: {type: string, enum: [household, person]}
+        defaultRoles: {type: array, items: {type: string}}
+        sensitive: {type: boolean}
+        effects: {type: array, items: {type: string}}
+        operations:
+          type: array
+          items:
+            type: object
+            required: [surfaceId, channel, operation, variant, operationId]
+            properties:
+              surfaceId: {type: string}
+              channel: {type: string}
+              operation: {type: string}
+              variant: {type: string}
+              operationId: {type: string}

@@ -10,6 +10,10 @@ __backend/node_modules
 /__capabilities/*/server/node_modules
 /__capabilities/*/browser/node_modules
 *.yml
+# Service API declarations are source-controlled contracts.
+!/__capabilities/**/api.contract.yml
+!/__app_modules/**/api.contract.yml
+!/__backend/**/api.contract.yml
 !/__docs/assets/assets.manifest.yml
 # SchoolCalc GUI source assets are required to reproduce its native build.
 !/__app_modules/learning/school/satellites/ti86-app/gui/icons.yml

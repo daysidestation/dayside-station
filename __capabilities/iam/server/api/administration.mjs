@@ -1,3 +1,10 @@
+const catalogDispatches = new WeakMap();
+
+// Only the installed contract adapter can supply this request-bound closure.
+export function bindCatalogDispatch(req, dispatch) {
+  catalogDispatches.set(req, dispatch);
+}
+
 export function mountAdministration(router, api, { path = '/' } = {}) {
   const prefix = path === '/' ? '' : path;
   const activation = `${prefix}/activate`;
@@ -9,11 +16,16 @@ export function mountAdministration(router, api, { path = '/' } = {}) {
     return async (req, res) => {
       const { revision, candidate, digest } = req.body ?? {};
       if (req.authIdentity?.householdId !== req.householdId) return res.sendStatus(403);
-      const result = await api[method](req.authIdentity, method === 'preview' ? candidate : digest, revision);
+      const dispatch = catalogDispatches.get(req);
+      catalogDispatches.delete(req);
+      const result = method === 'catalog'
+        ? await api.catalog(req.authIdentity, dispatch)
+        : await api[method](req.authIdentity, method === 'preview' ? candidate : digest, revision);
       res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(result);
     };
   }
   router.get(path, handle('inspect'));
+  router.get(`${prefix}/catalog`, handle('catalog'));
   router.post(`${prefix}/preview`, handle('preview'));
   router.post(activation, handle('activate'));
   return router;
