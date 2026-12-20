@@ -68,6 +68,9 @@ it('queues phone results in order, restores after interruption and resets crop c
   expect(await screen.findByDisplayValue('Oak')).toBeTruthy();
   await screen.findByAltText('Private full scan');
   fireEvent.click(screen.getByLabelText(/Keep drawing/));
+  const alt = screen.getByLabelText('Audience image description');
+  expect(alt.value).toBe('');
+  fireEvent.change(alt, { target: { value: 'Oak' } });
   fireEvent.click(screen.getByLabelText(/I checked/));
   fireEvent.change(screen.getByRole('slider'), { target: { value: '50' } });
   expect(screen.getByText('Add slide').disabled).toBe(true);
@@ -85,4 +88,65 @@ it('queues phone results in order, restores after interruption and resets crop c
   );
   expect(saved.pendingCards).toEqual([items[1]]);
   expect(client.crop).toHaveBeenCalledWith({ scan: 'a', confirmed: true, end: 50 });
+});
+it('replaces a marked drawing with fresh approved alt text and keeps edits made during crop', async () => {
+  const old = {
+    id: 'card',
+    use: 'image@1',
+    with: { src: '/old', alt: 'Tree' },
+    narration: '/voice',
+  };
+  let saved = {
+    objective: 'Before',
+    beats: [old],
+    pendingCards: [{ scan: 'again', number: 1, id: 'card', text: 'Oak\nKFY B' }],
+  };
+  let resolve;
+  const client = {
+    view: async () => 'data:image/jpeg;base64,AA==',
+    crop: () => new Promise((r) => (resolve = r)),
+  };
+  function Editor() {
+    const [draft, set] = React.useState(saved);
+    const update = (changes) => set((saved = { ...draft, ...changes }));
+    return (
+      <>
+        <button onClick={() => update({ objective: 'After' })}>Edit objective</button>
+        <Capture draft={draft} client={client} onChange={update} />
+      </>
+    );
+  }
+  render(<Editor />);
+  await screen.findByAltText('Private full scan');
+  fireEvent.click(screen.getByLabelText(/Replace this slide/));
+  fireEvent.click(screen.getByLabelText(/Keep drawing/));
+  const alt = screen.getByLabelText('Audience image description');
+  expect(alt.value).toBe('');
+  fireEvent.change(alt, { target: { value: 'Tree' } });
+  fireEvent.click(screen.getByLabelText(/I checked/));
+  fireEvent.change(alt, { target: { value: 'Oak' } });
+  expect(screen.getByText('Replace slide').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText(/I checked/));
+  fireEvent.click(screen.getByText('Replace slide'));
+  fireEvent.click(screen.getByText('Edit objective'));
+  resolve('/new');
+  await waitFor(() => expect(saved.pendingCards).toEqual([]));
+  expect(saved.objective).toBe('After');
+  expect(saved.beats[0]).toMatchObject({
+    id: 'card',
+    narration: '/voice',
+    with: { src: '/new', alt: 'Oak' },
+  });
+  expect(JSON.stringify(saved.beats)).not.toContain('KFY');
+});
+it.each(['audio@1', 'video@1'])('avoids competing autoplay for %s', (use) => {
+  const { container } = render(
+    <BeatView autoPlay beat={{ use, id: 'voice', with: { src: '/clip' }, narration: '/voice' }} />,
+  );
+  expect(container.querySelectorAll('[autoplay]')).toHaveLength(1);
+});
+it('disables labels for placement sheets', () => {
+  render(<Capture client={{}} draft={{ beats: [] }} onChange={() => {}} />);
+  fireEvent.change(screen.getByLabelText('Paper'), { target: { value: 'placement' } });
+  expect(screen.getByLabelText('Print field labels').disabled).toBe(true);
 });

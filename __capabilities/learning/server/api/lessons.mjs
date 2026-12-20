@@ -1,5 +1,10 @@
 import express from 'express';
-import { LessonError, MissingLesson, RevisionConflict, Forbidden } from '../application/ports/LessonPorts.mjs';
+const statuses = {
+  lesson_invalid: 422,
+  lesson_missing: 404,
+  lesson_conflict: 409,
+  lesson_forbidden: 403,
+};
 
 export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish }) {
   const router = express.Router();
@@ -15,9 +20,8 @@ export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish }) 
     try {
       res.json(await operation(req.params, req.body ?? {}, res.locals.lessonActor));
     } catch (error) {
-      if (!(error instanceof LessonError)) return next(error);
-      const status = error instanceof RevisionConflict ? 409 : error instanceof MissingLesson ? 404 :
-        error instanceof Forbidden ? 403 : 422;
+      if (!Object.hasOwn(statuses, error?.code)) return next(error);
+      const status = statuses[error.code];
       res.status(status).json({ error: error.message, details: error.details });
     }
   };
@@ -30,7 +34,7 @@ export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish }) 
   })));
   router.get('/:id/draft', handle(({ id }) => lessons.getDraft(id)));
   router.put('/:id/draft', handle(({ id }, { draft, expectedRevision }) => {
-    if (draft?.id !== id) throw new LessonError('Invalid draft ID');
+    if (draft?.id !== id) throw Object.assign(Error('Invalid draft ID'), { code: 'lesson_invalid', details: [] });
     return lessons.saveDraft(draft, expectedRevision);
   }));
   router.get('/:id/preview', handle(({ id }) => lessons.preview(id)));

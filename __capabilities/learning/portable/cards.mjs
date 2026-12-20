@@ -1,4 +1,4 @@
-export function parseCard({ id, text }, src) {
+export function parseCard({ id, text, alt }, src) {
   const beat = { id, references: [] };
   const lines = [],
     options = [];
@@ -43,15 +43,21 @@ export function parseCard({ id, text }, src) {
     };
   }
   if (key !== undefined) throw Error('Add POLL and lettered choices or remove the key');
-  if (src) return { ...beat, use: 'image@1', with: { src, alt: content || 'Card ' + id } };
+  if (src) {
+    if (!alt?.trim()) throw Error('Describe the drawing for the audience');
+    return { ...beat, use: 'image@1', with: { src, alt } };
+  }
   if (!content) throw Error('Add a transcription or select artwork');
   return { ...beat, use: 'text@1', with: { text: content } };
 }
 
-export function insertCard(beats, card, index = beats.length, reuse = false, src) {
+export function insertCard(beats, card, index, mode, src) {
   const old = beats.find((b) => b.id === card.id);
-  if (old && !reuse) throw Error('Duplicate marked card');
+  if (old && mode !== 'move' && mode !== 'replace') throw Error('Duplicate marked card');
   const next = beats.filter((b) => b.id !== card.id);
-  next.splice(index, 0, old ?? parseCard(card, src));
+  const replacing = old && mode === 'replace';
+  const slide = old && !replacing ? old : parseCard(card, src);
+  if (replacing && old.narration) slide.narration = old.narration;
+  next.splice(index ?? (replacing ? beats.indexOf(old) : next.length), 0, slide);
   return next;
 }

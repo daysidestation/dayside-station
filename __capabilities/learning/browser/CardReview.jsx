@@ -7,6 +7,7 @@ export function CardReview({ client, card, beats, change, discard, accept }) {
   const [image, setImage] = useState('');
   const [failed, setFailed] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [replace, setReplace] = useState(false);
   const [art, setArt] = useState(false);
   const [end, setEnd] = useState(75);
   const [position, setPosition] = useState('');
@@ -26,10 +27,11 @@ export function CardReview({ client, card, beats, change, discard, accept }) {
   }, [client, card.scan]);
   const existing = beats.find((b) => b?.id === card.id);
   const locked = /^\s*POLL\b|\bKEY\b/im.test(card.text);
-  const useArt = art && !locked && !existing;
+  const moving = existing && !replace;
+  const useArt = art && !locked && !moving;
   let beat, error;
   try {
-    beat = existing ?? parseCard(card, useArt ? '/preview' : null);
+    beat = moving ? existing : parseCard(card, useArt ? '/preview' : null);
   } catch (e) {
     error = e.message;
   }
@@ -41,12 +43,27 @@ export function CardReview({ client, card, beats, change, discard, accept }) {
         <img src={image} style={{ width: '100%', maxWidth: 640 }} alt="Private full scan" />
       )}
       <button onClick={discard}>Discard card for retake</button>
-      {existing ? (
-        <p>
-          Duplicate marked card. Move the existing slide with its edits and narration or discard
-          this scan.
-        </p>
-      ) : (
+      {existing && (
+        <>
+          <p>
+            Duplicate marked card. Move the existing slide with its edits, or replace its content
+            and references. Both keep narration.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={replace}
+              onChange={(e) => {
+                setChecked(false);
+                setReplace(e.target.checked);
+                setPosition('');
+              }}
+            />{' '}
+            Replace this slide with the retake
+          </label>
+        </>
+      )}
+      {!moving && (
         <>
           <label>
             Transcription
@@ -73,52 +90,71 @@ export function CardReview({ client, card, beats, change, discard, accept }) {
                   setArt(e.target.checked);
                 }}
               />{' '}
-              Keep drawing with transcription as image description
+              Keep drawing
             </label>
           )}
           {useArt && (
-            <label>
-              Keep top {end}%
-              <input
-                type="range"
-                min="10"
-                max="100"
-                value={end}
-                onChange={(e) => {
-                  setEnd(+e.target.value);
-                  setChecked(false);
-                }}
-              />
-            </label>
+            <>
+              <label>
+                Keep top {end}%
+                <input
+                  type="range"
+                  min="10"
+                  max="100"
+                  value={end}
+                  onChange={(e) => {
+                    setEnd(+e.target.value);
+                    setChecked(false);
+                  }}
+                />
+              </label>
+              <strong>Audience preview</strong>
+              {image && (
+                <img
+                  alt={card.alt || 'Proposed audience crop'}
+                  src={image}
+                  style={{
+                    width: '100%',
+                    maxWidth: 640,
+                    clipPath: 'inset(0 0 ' + (100 - end) + '% 0)',
+                  }}
+                />
+              )}
+              <label>
+                Audience image description
+                <textarea
+                  value={card.alt ?? ''}
+                  onChange={(e) => {
+                    setChecked(false);
+                    change({ alt: e.target.value });
+                  }}
+                />
+              </label>
+            </>
           )}
         </>
       )}
       {error && <p role="alert">{error}</p>}
       {beat && (
         <>
-          <strong>Audience preview</strong>
-          {useArt ? (
-            <img
-              alt="Proposed audience crop"
-              src={image}
-              style={{
-                width: '100%',
-                maxWidth: 640,
-                clipPath: 'inset(0 0 ' + (100 - end) + '% 0)',
-              }}
-            />
-          ) : (
-            <div className="lr-stage">
-              <BeatView beat={audienceBeat(beat)} />
-            </div>
+          {!useArt && (
+            <>
+              <strong>Audience preview</strong>
+              <div className="lr-stage">
+                <BeatView beat={audienceBeat(beat)} />
+              </div>
+              {moving && beat.use === 'image@1' && <p>Image description · {beat.with.alt}</p>}
+            </>
           )}
+          {existing && replace && existing.narration && <audio controls src={existing.narration} />}
           {beat.answerKey !== undefined && (
             <small>Private answer · {beat.with.options[beat.answerKey]}</small>
           )}
           <label>
             Slide position
             <select value={position} onChange={(e) => setPosition(e.target.value)}>
-              <option value="">Last</option>
+              <option value="">{existing && replace ? 'Current position' : 'Last'}</option>
+              {existing && replace && <option value={beats.length - 1}>Last</option>}
               {beats
                 .filter((b) => b !== existing)
                 .map((b, i) => (
@@ -142,13 +178,13 @@ export function CardReview({ client, card, beats, change, discard, accept }) {
             disabled={!checked || !image}
             onClick={() =>
               accept({
-                existing,
+                mode: moving ? 'move' : existing ? 'replace' : 'add',
                 index: position === '' ? undefined : +position,
                 end: useArt ? end : null,
               })
             }
           >
-            {existing ? 'Move existing slide' : 'Add slide'}
+            {moving ? 'Move existing slide' : existing ? 'Replace slide' : 'Add slide'}
           </button>
         </>
       )}

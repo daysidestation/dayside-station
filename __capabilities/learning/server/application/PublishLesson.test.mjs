@@ -110,3 +110,11 @@ it('retains incomplete choices as drafts but rejects blank choices at preview an
  expect((await api.preview('seed')).errors).toMatchObject([{path:'beats[0].with'}]);
  await expect(api.publish('seed',1,parent)).rejects.toThrow();
 });
+
+it('exposes stable application error codes for the Admin transport',async()=>{
+  const api=service();
+  await expect(api.getDraft('seed')).rejects.toMatchObject({code:'lesson_missing'});
+  await expect(api.saveDraft(lesson,1)).rejects.toMatchObject({code:'lesson_conflict'});
+  await expect(api.publish('seed',0,null)).rejects.toMatchObject({code:'lesson_forbidden'});
+  await expect(api.getDraft('..')).rejects.toMatchObject({code:'lesson_invalid'});
+});

@@ -33,6 +33,8 @@ it('uses authenticated household claims on the installed authoring router', asyn
   user = { sub: parent.id, hid: 'other', roles: parent.roles };
   await save().expect(403);
   user.hid = 'home';
+  await request(app).get('/seed/draft').expect(404);
+  await request(app).put('/other/draft').send({ draft: lesson, expectedRevision: 0 }).expect(422);
   await save().expect(200);
   await save().expect(409);
   await request(app).get('/seed/preview').expect(200);

@@ -208,7 +208,10 @@ function Room({
     if (action === 'button.start') return onExit?.();
     if (action === 'button.lb' && !referenceId) return pick(true);
     if (action === 'button.rt') {
-      const media = stage.current?.querySelector('video,audio');
+      const tracks = Array.from(stage.current?.querySelectorAll('video,audio') ?? []);
+      const media = tracks.find((track) => !track.paused)
+        ?? tracks.find((track) => track.hasAttribute('data-narration'))
+        ?? tracks[0];
       if (media?.paused) media.play().catch(() => {});
       else media?.pause();
       return;

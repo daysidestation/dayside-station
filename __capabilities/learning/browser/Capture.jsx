@@ -212,7 +212,12 @@ export function Capture({ draft, client, onChange }) {
             </label>
           </div>
           <label>
-            <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} />{' '}
+            <input
+              type="checkbox"
+              disabled={style === 'placement'}
+              checked={labels}
+              onChange={(e) => setLabels(e.target.checked)}
+            />{' '}
             Print field labels
           </label>
           <button
@@ -262,7 +267,7 @@ export function Capture({ draft, client, onChange }) {
               onChange({ pendingCards: [{ ...card, ...values }, ...queue.slice(1)] })
             }
             discard={() => onChange({ pendingCards: queue.slice(1) })}
-            accept={({ index, end, existing }) =>
+            accept={({ index, end, mode }) =>
               run(async () => {
                 const src = end
                   ? await client.crop({ scan: card.scan, end, confirmed: true })
@@ -270,9 +275,9 @@ export function Capture({ draft, client, onChange }) {
                 const latest = current.current;
                 if (latest.queue[0] !== card || latest.beats !== beats)
                   throw Error('Draft changed. Check this card again.');
-                onChange({
-                  beats: insertCard(beats, card, index, !!existing, src),
-                  pendingCards: queue.slice(1),
+                latest.onChange({
+                  beats: insertCard(beats, card, index, mode, src),
+                  pendingCards: latest.queue.slice(1),
                 });
               })
             }

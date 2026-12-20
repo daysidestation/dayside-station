@@ -7,11 +7,12 @@
  * @property {(value:object)=>string} fingerprint Fingerprint of the canonical provider result including rights.
  */
 export class LessonError extends Error {
+  code = 'lesson_invalid';
   constructor(message, details = []) {
     super(message);
     this.details = details;
   }
 }
-export class MissingLesson extends LessonError {}
-export class RevisionConflict extends LessonError {}
-export class Forbidden extends LessonError {}
+export class MissingLesson extends LessonError { code = 'lesson_missing'; }
+export class RevisionConflict extends LessonError { code = 'lesson_conflict'; }
+export class Forbidden extends LessonError { code = 'lesson_forbidden'; }

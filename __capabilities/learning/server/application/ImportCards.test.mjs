@@ -111,7 +111,7 @@ it('assigns fresh plain identities and retains marked edits across seven slides'
   expect(beats).toHaveLength(7);
   expect(beats[2].id).toBe(first.id);
   expect(() => insertCard(beats, marked)).toThrow(/duplicate/i);
-  beats = insertCard(beats, { id: marked.id, text: 'new' }, 6, true);
+  beats = insertCard(beats, { id: marked.id, text: 'new' }, 6, 'move');
   expect(beats[6]).toEqual(marked);
   expect(audienceBeat(beats[6]).narration).toBe(marked.narration);
 }, 20000);
@@ -129,18 +129,38 @@ it('reconstructs questions from labeled fields and excludes private text', () =>
 });
 
 it('recognizes a rotated cut-out in a later photo without a gateway or a position hint', async () => {
-  const { cards } = app();
+  const { cards, artwork } = app();
   const data = await photo(cards, { size: '3x5', style: 'lined', count: 2 });
   const [original] = (await cards.scan({ data, ocr: true })).items;
   const camera = createCanvas(480, 805);
   const ctx = camera.getContext('2d');
   ctx.rotate(Math.PI / 2);
   ctx.drawImage(await loadImage(data), 230, 40, 805, 480, 0, -480, 805, 480);
+  ctx.fillStyle = 'blue';
+  ctx.fillRect(265, -245, 90, 70);
   const [rotated] = (await cards.scan({ data: camera.toDataURL('image/jpeg', 0.96), ocr: false }))
     .items;
   expect(rotated.id).toBe(original.id);
   expect(rotated.scan).not.toBe(original.scan);
   expect(rotated.text).toBe('');
+  const old = {
+    id: original.id,
+    use: 'image@1',
+    with: { src: '/old', alt: 'Tree' },
+    narration: '/voice',
+  };
+  const src = await cards.crop({ scan: rotated.scan, end: 90, confirmed: true });
+  const [replacement] = insertCard([old], { ...rotated, alt: 'Blue tree' }, 0, 'replace', src);
+  expect(replacement).toMatchObject({
+    id: original.id,
+    narration: '/voice',
+    with: { src, alt: 'Blue tree' },
+  });
+  const changed = await loadImage(await artwork.read(replacement.with.src.split('/').pop()));
+  const pixels = createCanvas(changed.width, changed.height).getContext('2d');
+  pixels.drawImage(changed, 0, 0);
+  const colors = pixels.getImageData(0, 0, changed.width, changed.height).data;
+  expect(colors.some((value, i) => i % 4 === 2 && value - colors[i - 2] > 150)).toBe(true);
 }, 10000);
 it('rejects ambiguous keys instead of silently grading the last one', () => {
   expect(() => parseCard({ id: 'a', text: 'POLL What?\nA. Blue\nB. Red\nKEY A\nKEY B' })).toThrow();
