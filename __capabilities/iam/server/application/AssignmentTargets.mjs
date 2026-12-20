@@ -47,9 +47,10 @@ export function createAssignmentTargets({ eligibleTargets, externalSubject, dire
     return external ? [external] : null;
   }
 
-  async function verify(identity, policy, next, assignment, role, { newGrant = false, added = null } = {}) {
+  async function verify(identity, policy, next, assignment, role, { newGrant = false, added = null, memberIds = null } = {}) {
     if (!role) return denied;
-    const people = await recipients(identity, next, assignment, role);
+    const people = memberIds === null ? await recipients(identity, next, assignment, role)
+      : memberIds.map(id => directory.member(identity.householdId, id));
     if (!people || people.some(member => !member?.active || member.ageClass !== 'adult' || !member.accountId
         || member.accountId === identity.actor.id
         || (!member.external && directory.forAccount(identity.householdId, member.accountId)?.personId !== member.personId))) return denied;
@@ -80,7 +81,7 @@ export function createAssignmentTargets({ eligibleTargets, externalSubject, dire
     const subjectPersonId = assignment.subject.kind === 'account' ? people[0]?.personId : undefined;
     const subjectMembers = assignment.subject.kind === 'group'
       ? people.map(({ personId, accountId }) => ({ personId, accountId })) : undefined;
-    if (subjectMembers && !newGrant) {
+    if (subjectMembers && !newGrant && memberIds === null) {
       // New group membership is a separate reviewed policy change. Existing
       // pins must still name the same active accounts, even during restore.
       if (assignment.subjectMembers) {

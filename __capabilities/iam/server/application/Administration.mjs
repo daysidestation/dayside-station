@@ -1,6 +1,7 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
-import { describeRoles, isDelegableRolePermission } from '../domain/roleGrants.mjs';
+import { describeRoles, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
 import { assignmentRole, createAssignmentTargets } from './AssignmentTargets.mjs';
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
 
 const denied = { status: 403 };
@@ -112,6 +113,10 @@ export function createAdministration({ hash, policies, directory, accessService,
     return true;
   }
 
+  const rosterSubject = member => ({ kind: 'person', id: member.personId, label: member.personId, profileKey: member.storageKey });
+  const assignmentMember = member => member.ageClass === 'adult' && Boolean(member.accountId);
+  const projectAssignment = ({ id, roleId, subject, resource }) => ({ id, roleId, subject, resource });
+
   function inspect(identity, { catalogAvailable = false } = {}) {
     return review(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated, canChange }) => ({
       householdId, revision: policy.revision, canChange, catalogAvailable,
@@ -122,10 +127,34 @@ export function createAdministration({ hash, policies, directory, accessService,
         }),
         roleActions: canChange ? (await Promise.all(permissions(householdId).map(async entry =>
           await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
-        assignments: (policy.assignments ?? []).map(({ id, roleId, subject, resource }) => ({ id, roleId, subject, resource })),
+        assignments: (policy.assignments ?? []).map(projectAssignment),
+        subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity)],
+        groups: (policy.groups ?? []).map(group => ({
+          ...group, personIds: group.personIds.filter(id => members.some(member => member.personId === id)),
+        })),
+        membershipGroups: [...new Set(members.flatMap(member => member.groups ?? []))].map(id => ({
+          id, personIds: members.filter(member => member.groups?.includes(id)).map(member => member.personId),
+        })),
+        membershipSources: members.map(member => ({ personId: member.personId, roles: member.roles })),
+        directAssignments: (policy.assignments ?? []).flatMap(row =>
+          members.filter(member => row.subject.kind === 'person' && row.subject.id === member.personId
+            || row.subject.kind === 'account' && row.subject.id === member.accountId)
+            .map(member => ({ ...projectAssignment(row), personId: member.personId }))),
+        derivedAssignments: (policy.assignments ?? []).filter(row => row.subject.kind === 'group').flatMap(row =>
+          members.filter(member => policy.groups?.find(group => group.id === row.subject.id)?.personIds.includes(member.personId)
+            && (!row.subjectMembers || (assignmentMember(member) && row.subjectMembers.some(pin => pin.personId === member.personId && pin.accountId === member.accountId))))
+            .map(member => ({ ...projectAssignment(row), personId: member.personId, groupId: row.subject.id }))),
+        groupMemberIds: members.filter(assignmentMember).map(member => member.personId),
+        householdRoles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).filter(role => {
+          const assigned = assignmentRole(policy, permissions(householdId), role.id);
+          return assigned?.permissions.every(entry => entry.resourceType === 'household');
+        }).map(role => role.id),
         assignmentSubjects: [
-          ...members.filter(member => member.ageClass === 'adult' && member.accountId && member.accountId !== identity.actor.id)
-            .map(member => ({ kind: 'person', id: member.personId, label: member.personId })),
+          ...members.filter(member => assignmentMember(member) && member.accountId !== identity.actor.id)
+            .map(rosterSubject),
+          ...(policy.groups ?? []).filter(group => group.personIds.every(id =>
+            members.some(member => member.personId === id && assignmentMember(member) && member.accountId !== identity.actor.id)))
+            .map(group => ({ kind: 'group', id: group.id, label: group.id + ' (group)' })),
           ...externalSubjects(identity),
         ],
       } : {}),
@@ -223,7 +252,63 @@ export function createAdministration({ hash, policies, directory, accessService,
     return { roleChanges, changes: [...changes.values()] };
   }
 
-  async function prepareAssignments(identity, state, next, { assignmentEdit }) {
+  // Retained members retain their original pins, including a pin to a revoked account.
+  async function prepareGroups(identity, state, next, { restore }) {
+    const { policy, householdId, members } = state;
+    const prior = new Map((policy.groups ?? []).map(group => [group.id, group]));
+    const desired = new Map((next.groups ?? []).map(group => [group.id, group]));
+    const groupChanges = [];
+    const groupAssignments = new Map();
+    const previous = new Map((policy.assignments ?? []).map(row => [row.id, row]));
+    const withoutPins = row => {
+      const { subjectMembers, ...rest } = row;
+      return rest;
+    };
+    for (const id of new Set([...prior.keys(), ...desired.keys()])) {
+      const before = prior.get(id), after = desired.get(id);
+      if (same(before ?? null, after ?? null)) continue;
+      if (after && (!isAccessIdentifier(id) || !Array.isArray(after.personIds)
+          || Object.keys(after).some(key => !['id', 'personIds'].includes(key))
+          || (!before && members.some(member => member.personId === id || member.groups?.includes(id))))) return denied;
+      const added = (after?.personIds ?? []).filter(personId => !before?.personIds.includes(personId));
+      const removed = (before?.personIds ?? []).filter(personId => !after?.personIds.includes(personId));
+      if (added.some(personId => !members.some(member => member.personId === personId && assignmentMember(member)))) return denied;
+      groupChanges.push({ id, added, removed });
+    }
+    const assignments = [];
+    for (const row of next.assignments ?? []) {
+      const old = previous.get(row.id);
+      const delta = row.subject.kind === 'group' && groupChanges.find(group => group.id === row.subject.id);
+      if (!delta || !old || !same(withoutPins(old), withoutPins(row))) {
+        assignments.push(row);
+        continue;
+      }
+      let pins = old.subjectMembers?.filter(pin => !delta.removed.includes(pin.personId));
+      let target;
+      if (delta.added.length) {
+        // Legacy unpinned rows need an explicit revoke and reassignment before
+        // they can receive new people. Never silently pin existing accounts.
+        if (!pins) return denied;
+        const verified = await assignmentTargets.verify(identity, policy, next, old,
+          assignmentRole({ ...next, assignments: [] }, permissions(householdId), old.roleId), { memberIds: delta.added });
+        if (verified.status) return verified;
+        pins = [...pins, ...verified.assignment.subjectMembers];
+        target = verified.target;
+      }
+      if (restore && !same(pins ?? null, row.subjectMembers ?? null)) {
+        // Historical roster order may differ, but account evidence must match.
+        if (!pins || !row.subjectMembers || pins.length !== row.subjectMembers.length
+            || pins.some(pin => !row.subjectMembers.some(other => same(pin, other)))) return denied;
+      }
+      assignments.push({ ...row, ...(pins ? { subjectMembers: pins } : {}) });
+      groupAssignments.set(row.id, target);
+    }
+    const candidate = { ...next, assignments };
+    validateRolePolicy(candidate, permissions(householdId));
+    return { next: candidate, groupChanges, groupAssignments };
+  }
+
+  async function prepareAssignments(identity, state, next, { assignmentEdit, groupAssignments = new Map() }) {
     const { householdId, policy, members, permission, explainFor, resourceFor } = state;
     const catalog = permissions(householdId);
     const previous = new Map((policy.assignments ?? []).map(row => [row.id, row]));
@@ -231,11 +316,19 @@ export function createAdministration({ hash, policies, directory, accessService,
     const changes = new Map();
     const assignmentChanges = [];
     const changed = [...new Set([...previous.keys(), ...desired.keys()])].filter(id =>
-      !same(previous.get(id) ?? null, desired.get(id) ?? null));
+      !same(previous.get(id) ?? null, desired.get(id) ?? null) || groupAssignments.has(id));
     const verified = new Map();
     for (const id of changed) {
       const row = desired.get(id);
       if (!row) continue;
+      if (groupAssignments.has(id)) {
+        verified.set(id, groupAssignments.get(id));
+        continue;
+      }
+      const old = previous.get(id);
+      if (!assignmentEdit && old?.subject.kind === 'group' && row.subject.kind === 'group'
+          && old.subject.id === row.subject.id && old.subjectMembers && row.subjectMembers
+          && old.subjectMembers.some(pin => row.subjectMembers.some(other => other.personId === pin.personId && other.accountId !== pin.accountId))) return denied;
       const result = await assignmentTargets.verify(identity, policy, next, row, assignmentRole(next, catalog, row.roleId), { newGrant: assignmentEdit });
       if (result.status) return result;
       desired.set(id, result.assignment);
@@ -248,11 +341,15 @@ export function createAdministration({ hash, policies, directory, accessService,
         if (!row) continue;
         const role = assignmentRole(snapshot, catalog, row.roleId);
         if (!role) continue;
-        const target = !row.resource ? null : row === after ? verified.get(id)
-          : (await eligibleTargets(identity, role)).find(t => t.householdId === householdId && t.type === row.resource.type
+        const target = !row.resource ? null : (row === after && verified.get(id))
+          || (await eligibleTargets(identity, role)).find(t => t.householdId === householdId && t.type === row.resource.type
               && t.id === row.resource.id && (!row.targetBinding || t.binding === row.targetBinding));
+        const groupRecipients = row.subject.kind === 'group'
+          ? snapshot.groups.find(group => group.id === row.subject.id)?.personIds ?? [] : [];
+        const otherSnapshot = snapshot === policy ? candidate : policy;
+        const otherMembers = otherSnapshot.groups?.find(group => group.id === row.subject.id)?.personIds ?? [];
         const recipients = row.subject.kind === 'group'
-          ? (snapshot.groups.find(group => group.id === row.subject.id)?.personIds ?? []).map(id => ({ kind: 'person', id }))
+          ? groupRecipients.filter(id => !groupAssignments.has(row.id) || !otherMembers.includes(id)).map(id => ({ kind: 'person', id }))
           : [row.subject];
         for (const subject of recipients) {
           const member = members.find(m => subject.kind === 'person' ? m.personId === subject.id : subject.kind === 'account' && m.accountId === subject.id);
@@ -273,7 +370,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         }
       }
       const project = row => row ? { id: row.id, roleId: row.roleId, subject: row.subject, resource: row.resource } : null;
-      assignmentChanges.push({ before: project(before), after: project(after) });
+      if (!groupAssignments.has(id)) assignmentChanges.push({ before: project(before), after: project(after) });
     }
     return { next: { ...next, assignments: [...desired.values()] }, assignmentChanges, changes: [...changes.values()] };
   }
@@ -285,7 +382,8 @@ export function createAdministration({ hash, policies, directory, accessService,
     const restore = candidate.kind === 'restore';
     const roleEdit = ['saveRole', 'retireRole'].includes(candidate.kind);
     const assignmentEdit = ['assign', 'revoke'].includes(candidate.kind);
-    if ((roleEdit || assignmentEdit) && !catalogAvailable) return denied;
+    const groupEdit = candidate.kind === 'saveGroup';
+    if ((roleEdit || assignmentEdit || groupEdit) && !catalogAvailable) return denied;
     let next = policy;
     let normalized;
     const edits = [];
@@ -296,6 +394,15 @@ export function createAdministration({ hash, policies, directory, accessService,
       next = assignmentTargets.apply(policy, candidate, permissions(householdId));
       if (!next) return denied;
       normalized = candidate;
+    } else if (groupEdit) {
+      const group = candidate.group;
+      if (Object.keys(candidate).some(key => !['householdId', 'kind', 'group'].includes(key))
+          || !group || Object.keys(group).some(key => !['id', 'personIds'].includes(key))
+          || !isAccessIdentifier(group.id) || !Array.isArray(group.personIds)
+          || !group.personIds.every(isAccessIdentifier)) return denied;
+      const normalizedGroup = { id: group.id, personIds: [...new Set(group.personIds)] };
+      next = { ...policy, groups: [...(policy.groups ?? []).filter(row => row.id !== group.id), normalizedGroup] };
+      normalized = { householdId, kind: 'saveGroup', group: normalizedGroup };
     } else if (restore) {
       if (Object.keys(candidate).some(key => !['householdId', 'kind', 'sourceRevision'].includes(key))
           || !Number.isSafeInteger(candidate.sourceRevision) || candidate.sourceRevision < 0) return denied;
@@ -303,7 +410,11 @@ export function createAdministration({ hash, policies, directory, accessService,
       const snapshot = policies.recoverySnapshot?.(householdId, candidate.sourceRevision);
       if (!snapshot) return stale;
       // Validate every restored field using its current authoring authority.
-      if (['bindings', 'groupProfiles', 'groups'].some(field => !same(policy[field] ?? [], snapshot[field] ?? []))) return denied;
+      if (['bindings', 'groupProfiles'].some(field => !same(policy[field] ?? [], snapshot[field] ?? []))) return denied;
+      if (!same(policy.groups ?? [], snapshot.groups ?? [])) {
+        if (!catalogAvailable) return denied;
+        next = { ...next, groups: snapshot.groups };
+      }
       if (!same(policy.roles ?? [], snapshot.roles ?? [])) {
         if (!catalogAvailable) return denied;
         next = { ...next, roles: snapshot.roles };
@@ -343,8 +454,12 @@ export function createAdministration({ hash, policies, directory, accessService,
       changes.push({ subject: { kind: 'person', id: member.personId }, action: descriptor.id, resource,
         before: await permission(member, descriptor, policy, resource), after: await permission(member, descriptor, next, resource) });
     }
-    const assignmentResult = assignmentEdit || !same(policy.assignments ?? [], next.assignments ?? [])
-      ? await prepareAssignments(identity, state, next, { assignmentEdit: candidate.kind === 'assign' }) : null;
+    const groupResult = groupEdit || !same(policy.groups ?? [], next.groups ?? [])
+      ? await prepareGroups(identity, state, next, { restore }) : null;
+    if (groupResult?.status) return groupResult;
+    if (groupResult) next = groupResult.next;
+    const assignmentResult = assignmentEdit || groupResult || !same(policy.assignments ?? [], next.assignments ?? [])
+      ? await prepareAssignments(identity, state, next, { assignmentEdit: candidate.kind === 'assign', groupAssignments: groupResult?.groupAssignments }) : null;
     if (assignmentResult?.status) return assignmentResult;
     if (assignmentResult) {
       next = assignmentResult.next;
@@ -354,7 +469,8 @@ export function createAdministration({ hash, policies, directory, accessService,
     if (roleResult?.status) return roleResult;
     if (roleResult) changes.push(...roleResult.changes);
     const diff = restore ? { kind: 'restore', sourceRevision: candidate.sourceRevision }
-      : roleEdit || assignmentEdit ? { kind: candidate.kind } : { personId: candidate.personId, action: candidate.action, effect: candidate.effect, before: changes[0].before, after: changes[0].after };
+      : roleEdit || assignmentEdit || groupEdit ? { kind: candidate.kind } : { personId: candidate.personId, action: candidate.action, effect: candidate.effect, before: changes[0].before, after: changes[0].after };
+    if (groupResult) diff.groupChanges = groupResult.groupChanges;
     if (roleResult) diff.roleChanges = roleResult.roleChanges;
     if (assignmentResult) diff.assignmentChanges = assignmentResult.assignmentChanges;
     return { normalized, next, diff, changes };
@@ -367,7 +483,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       if (requireRecentProof(identity.session, 'grants.change', clock()) !== 'allow') return denied;
       if (expectedDigest !== undefined && pending.get(expectedDigest)?.version !== version) return stale;
       const prepared = await prepare(identity, candidate, state, catalogAvailable);
-      if (prepared.status) return expectedDigest !== undefined && ['assign', 'revoke', 'restore', 'saveRole'].includes(candidate?.kind) && prepared.status === 403 ? stale : prepared;
+      if (prepared.status) return expectedDigest !== undefined && ['assign', 'revoke', 'restore', 'saveRole', 'saveGroup'].includes(candidate?.kind) && prepared.status === 403 ? stale : prepared;
       const { normalized, next, diff, changes } = prepared;
       const roleActions = (diff.roleChanges ?? []).flatMap(row => [
         ...[...row.addedSources, ...row.removedSources].map(source => source.action),
@@ -398,6 +514,7 @@ export function createAdministration({ hash, policies, directory, accessService,
           receipt, at: clock(), ...actor,
           subjects: [...new Map([
             ...changes.map(row => row.subject),
+            ...(diff.groupChanges ?? []).flatMap(row => [...row.added, ...row.removed].map(id => ({ kind: 'person', id }))),
             ...(diff.assignmentChanges ?? []).flatMap(row => [row.before?.subject, row.after?.subject].filter(Boolean)),
           ].map(subject => [hash(subject), subject])).values()],
           actions: [...new Set([...changes.map(row => row.action), ...roleActions])],

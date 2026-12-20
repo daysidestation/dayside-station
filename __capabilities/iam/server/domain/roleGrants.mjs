@@ -173,7 +173,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
   const { assignments, groupMap, byAction, summaries, definitions } = roleModel(policy, permissions, false);
   const roles = new Map(summaries.map(row => [row.id, row]));
   const grants = [];
-  function add(roleId, source, actor, resource, membershipRole = false, targetBinding) {
+  function add(roleId, source, actor, resource, membershipRole = false, targetBinding, groupId) {
     const role = roles.get(roleId);
     const paths = new Map();
     for (const leaf of [...role.direct.map(action => ({ action, path: [roleId] })), ...role.inherited]) {
@@ -196,7 +196,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
       grants.push({
         id: sourceId(source, action), action, grantee: { kind: actor.kind, id: actor.id },
         scope: resource ? 'resource' : 'household', resource, resourceType: byAction.get(action).resourceType,
-        effect: 'allow', mandatory: false, roleId, paths: entries, source,
+        effect: 'allow', mandatory: false, roleId, paths: entries, source: groupId ? { ...source, groupId } : source,
         ...(targetBinding ? { targetBinding } : {}),
       });
     }
@@ -215,8 +215,13 @@ export function expandRoleGrants(policy, permissions, ctx) {
       if (assignment.subjectPersonId && assignment.subjectPersonId !== member?.personId) continue;
       if (assignment.subjectHomeId && assignment.subjectHomeId !== member?.householdId) continue;
       if (assignment.subjectAccountId && member?.accountId !== assignment.subjectAccountId) continue;
-      if (builtIns.includes(assignment.roleId) && !verifiedRoles.includes(assignment.roleId)) continue;
-      add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource, false, assignment.targetBinding);
+      // Reviewed bundles contain ordinary permissions only. Keep the behavior
+      // of legacy unpinned built-in rows and require adults for verified grants.
+      const pinned = assignment.subjectAccountId || assignment.subjectPersonId || assignment.subjectMembers;
+      if (pinned && member?.ageClass !== 'adult') continue;
+      if (builtIns.includes(assignment.roleId) && !pinned && !verifiedRoles.includes(assignment.roleId)) continue;
+      add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource, false, assignment.targetBinding,
+        assignment.subject.kind === 'group' ? assignment.subject.id : undefined);
     }
   }
 

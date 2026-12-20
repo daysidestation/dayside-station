@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useContext } from 'react';
 import { SectionCard } from '../../../lib/ui/cards.jsx';
 import { useParams } from 'react-router-dom';
 import {
@@ -19,6 +19,7 @@ import EditorReadRegion from '../shared/EditorReadRegion.jsx';
 import { useUnsavedGuard } from '../shared/useUnsavedGuard.js';
 import GuardedLink from '../shared/GuardedLink.jsx';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
 
 const AVAILABLE_ROLES = ['sysadmin', 'admin', 'parent', 'member', 'kiosk'];
@@ -26,11 +27,15 @@ const AVAILABLE_ROLES = ['sysadmin', 'admin', 'parent', 'member', 'kiosk'];
 function MemberEditor() {
   const { username } = useParams();
   const sessionKey = useAdminSessionKey();
-  return <MemberEditorSession key={JSON.stringify([sessionKey, username])} username={username} sessionKey={sessionKey} />;
+  const householdId = useContext(PublicAuthContext)?.data?.householdId;
+  return <MemberEditorSession key={JSON.stringify([sessionKey, householdId, username])} username={username} sessionKey={sessionKey} householdId={householdId} />;
 }
 
-function MemberEditorSession({ username, sessionKey }) {
+function MemberEditorSession({ username, sessionKey, householdId }) {
   const { data, loading, error, reload } = useApiResource(`/api/v1/admin/household/members/${username}`);
+
+  const { data: access } = useApiResource('api/v1/admin/access', { dedupe: false, label: 'member access', retryTransient: false });
+  const person = access?.catalogAvailable === true && (!householdId || access.householdId === householdId) && access.subjects?.find(row => row.kind === 'person' && row.profileKey === username);
 
   const back = (
     <Anchor
@@ -53,12 +58,12 @@ function MemberEditorSession({ username, sessionKey }) {
       reload={reload}
       back={back}
     >
-      {data?.member && <MemberDraft username={username} sessionKey={sessionKey} initialProfile={data.member} authStatus={data.authStatus} />}
+      {data?.member && <MemberDraft username={username} sessionKey={sessionKey} initialProfile={data.member} authStatus={data.authStatus} accessLink={person && '/admin/household/access/assignments?' + new URLSearchParams({ household: access.householdId, person: person.id })} />}
     </EditorReadRegion>
   );
 }
 
-function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
+function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessLink }) {
   const { generateInvite } = useAdminHousehold();
 
   const draftKey = adminDraftOwnerKey('member', sessionKey, username);
@@ -178,6 +183,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
         </Alert>
       )}
 
+      {accessLink && <Anchor component={GuardedLink} to={accessLink}>Review role assignments and membership sources</Anchor>}
       <Divider />
 
       {/* Tabbed editor */}
@@ -406,7 +412,8 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
             <SectionCard variant="form" title="Roles">
               <MultiSelect
                 label="Assigned Roles"
-                description="Controls what this user can access"
+                description={accessLink ? "Legacy profile roles. Review verified membership and permission bundles in Identity & Access." : "Controls what this user can access"}
+                readOnly={Boolean(accessLink)}
                 data={AVAILABLE_ROLES}
                 value={getField('roles') || []}
                 onChange={(value) => updateField('roles', value)}

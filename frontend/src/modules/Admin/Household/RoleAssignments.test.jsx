@@ -1,0 +1,51 @@
+import React from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import RoleAssignments from './RoleAssignments.jsx';
+import AccessSettings from './AccessSettings.jsx';
+
+const { resource, call, reload } = vi.hoisted(() => ({ resource: vi.fn(), call: vi.fn(), reload: vi.fn() }));
+vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
+vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: call }));
+afterEach(cleanup);
+const pat = { kind: 'person', id: 'pat', label: 'Pat' };
+const group = { kind: 'group', id: 'Staff', label: 'Staff (group)' };
+const assignment = { id: 'staff.teacher', roleId: 'teacher', subject: { kind: 'group', id: 'Staff' }, resource: { type: 'device', id: 'A' } };
+const data = {
+  householdId: 'home', revision: 1, catalogAvailable: true, canChange: true, permissions: [], services: [], history: [],
+  subjects: [pat], assignmentSubjects: [pat, group], groupMemberIds: ['pat'],
+  groups: [{ id: 'Staff', personIds: ['pat'] }], membershipSources: [{ personId: 'pat', roles: ['member'] }],
+  roles: [{ id: 'teacher', name: 'Teacher', definition: {}, direct: ['nfc.tags.map'] }],
+  assignments: [assignment], derivedAssignments: [{ ...assignment, personId: 'pat', groupId: 'Staff' }],
+};
+
+it('shows membership and group-derived assignments for the resolved member and previews a group removal', () => {
+  const onPreview = vi.fn();
+  render(<MantineProvider><RoleAssignments data={data} personId="pat" onPreview={onPreview} onDraftChange={() => {}} /></MantineProvider>);
+  expect(screen.getByText('Pat · member')).toBeTruthy();
+  expect(screen.getByText('Pat · Teacher · Staff · device · A')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Staff' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear group members' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview group change' }));
+  expect(onPreview).toHaveBeenCalledWith({ kind: 'saveGroup', group: { id: 'Staff', personIds: [] } });
+});
+
+it('sends group changes through shared preview and publication with support reference', async () => {
+  resource.mockReturnValue({ data, reload });
+  call.mockImplementation(async path => ({ ok: true, headers: new Headers({ 'X-Request-Id': 'group-review' }),
+    json: async () => path.endsWith('/preview') ?
+      { digest: 'group-digest', diff: { kind: 'saveGroup', groupChanges: [{ id: 'policy.Team', added: [], removed: [] }] }, changes: [] }
+      : { revision: 2 } }));
+  render(<MantineProvider><MemoryRouter initialEntries={['/admin/household/access/assignments']}><Routes>
+    <Route path="/admin/household/access/:section" element={<AccessSettings />} />
+  </Routes></MemoryRouter></MantineProvider>);
+  fireEvent.change(screen.getByLabelText('New group name'), { target: { value: 'Team' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview group change' }));
+  expect(await screen.findByText('Support reference group-review')).toBeTruthy();
+  expect(screen.getByText('Added members: None')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Publish policy' }));
+  await screen.findByText(/Policy published/);
+  expect(call).toHaveBeenLastCalledWith('api/v1/admin/access/activate', { method: 'POST', data: { revision: 1, digest: 'group-digest' } });
+});

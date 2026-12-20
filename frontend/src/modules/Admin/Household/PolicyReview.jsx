@@ -2,7 +2,14 @@ import React from 'react';
 import { RoleSummary, futureLabel } from './RoleEditor.jsx';
 import { Alert, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
 
-export const explain = row => row.sources?.length ? row.effect + ' via ' + row.sources.join(', ') : 'No matching grant';
+export const explain = row => {
+  if (!row.sources?.length) return 'No matching grant';
+  const explanations = new Map((row.roleSources ?? []).map(({ id, paths, source }) => [
+    id, (source.kind === 'membership' ? 'Membership · ' : source.groupId ? 'Group ' + source.groupId + ' · ' : 'Direct assignment · ')
+      + paths.map(path => path.join(' → ')).join(', '),
+  ]));
+  return row.effect + ' via ' + row.sources.map(id => explanations.get(id) ?? id).join(', ');
+};
 
 function Decision({ decision }) {
   return <>{explain(decision)} ({decision.access ?? decision.effect})</>;
@@ -35,6 +42,11 @@ export default function PolicyReview({ preview, busy, failure, onPublish, onCanc
         {change.removedFuture?.map((source, index) => <Text key={`future-remove:${index}`} size="sm">Removed future default · {futureLabel(source)}</Text>)}
         {change.after ? <RoleSummary role={change.after} /> : <Text size="sm">This role will be retired.</Text>}
       </Stack>
+    </Paper>)}
+    {(preview.diff?.groupChanges ?? []).map(group => <Paper key={group.id} withBorder p="md">
+      <Title order={4}>{group.id}</Title>
+      <Text size="sm">Added members: {group.added.join(', ') || 'None'}</Text>
+      <Text size="sm">Removed members: {group.removed.join(', ') || 'None'}</Text>
     </Paper>)}
     {(preview.diff?.assignmentChanges ?? []).map(({ before, after }) => {
       const assignment = after ?? before;
