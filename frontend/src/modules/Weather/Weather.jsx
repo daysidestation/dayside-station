@@ -7,284 +7,344 @@ const codes = {
   "0": {
     day: {
       description: "Sunny",
-      image: "http://openweathermap.org/img/wn/01d@2x.png"
+      icon: "sun"
     },
     night: {
       description: "Clear",
-      image: "http://openweathermap.org/img/wn/01n@2x.png"
+      icon: "moon"
     }
   },
   "1": {
     day: {
       description: "Mainly Sunny",
-      image: "http://openweathermap.org/img/wn/01d@2x.png"
+      icon: "sun"
     },
     night: {
       description: "Mainly Clear",
-      image: "http://openweathermap.org/img/wn/01n@2x.png"
+      icon: "moon"
     }
   },
   "2": {
     day: {
       description: "Partly Cloudy",
-      image: "http://openweathermap.org/img/wn/02d@2x.png"
+      icon: "partly-sunny"
     },
     night: {
       description: "Partly Cloudy",
-      image: "http://openweathermap.org/img/wn/02n@2x.png"
+      icon: "partly-clear"
     }
   },
   "3": {
     day: {
       description: "Cloudy",
-      image: "http://openweathermap.org/img/wn/03d@2x.png"
+      icon: "cloud"
     },
     night: {
       description: "Cloudy",
-      image: "http://openweathermap.org/img/wn/03n@2x.png"
+      icon: "cloud"
     }
   },
   "45": {
     day: {
       description: "Foggy",
-      image: "http://openweathermap.org/img/wn/50d@2x.png"
+      icon: "fog"
     },
     night: {
       description: "Foggy",
-      image: "http://openweathermap.org/img/wn/50n@2x.png"
+      icon: "fog"
     }
   },
   "48": {
     day: {
       description: "Rime Fog",
-      image: "http://openweathermap.org/img/wn/50d@2x.png"
+      icon: "fog"
     },
     night: {
       description: "Rime Fog",
-      image: "http://openweathermap.org/img/wn/50n@2x.png"
+      icon: "fog"
     }
   },
   "51": {
     day: {
       description: "Light Drizzle",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Light Drizzle",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "53": {
     day: {
       description: "Drizzle",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Drizzle",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "55": {
     day: {
       description: "Heavy Drizzle",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Heavy Drizzle",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "56": {
     day: {
       description: "Light Freezing Drizzle",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Light Freezing Drizzle",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "57": {
     day: {
       description: "Freezing Drizzle",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Freezing Drizzle",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "61": {
     day: {
       description: "Light Rain",
-      image: "http://openweathermap.org/img/wn/10d@2x.png"
+      icon: "rain-day"
     },
     night: {
       description: "Light Rain",
-      image: "http://openweathermap.org/img/wn/10n@2x.png"
+      icon: "rain-night"
     }
   },
   "63": {
     day: {
       description: "Rain",
-      image: "http://openweathermap.org/img/wn/10d@2x.png"
+      icon: "rain-day"
     },
     night: {
       description: "Rain",
-      image: "http://openweathermap.org/img/wn/10n@2x.png"
+      icon: "rain-night"
     }
   },
   "65": {
     day: {
       description: "Heavy Rain",
-      image: "http://openweathermap.org/img/wn/10d@2x.png"
+      icon: "rain-day"
     },
     night: {
       description: "Heavy Rain",
-      image: "http://openweathermap.org/img/wn/10n@2x.png"
+      icon: "rain-night"
     }
   },
   "66": {
     day: {
       description: "Light Freezing Rain",
-      image: "http://openweathermap.org/img/wn/10d@2x.png"
+      icon: "rain-day"
     },
     night: {
       description: "Light Freezing Rain",
-      image: "http://openweathermap.org/img/wn/10n@2x.png"
+      icon: "rain-night"
     }
   },
   "67": {
     day: {
       description: "Freezing Rain",
-      image: "http://openweathermap.org/img/wn/10d@2x.png"
+      icon: "rain-day"
     },
     night: {
       description: "Freezing Rain",
-      image: "http://openweathermap.org/img/wn/10n@2x.png"
+      icon: "rain-night"
     }
   },
   "71": {
     day: {
       description: "Light Snow",
-      image: "http://openweathermap.org/img/wn/13d@2x.png"
+      icon: "snow"
     },
     night: {
       description: "Light Snow",
-      image: "http://openweathermap.org/img/wn/13n@2x.png"
+      icon: "snow"
     }
   },
   "73": {
     day: {
       description: "Snow",
-      image: "http://openweathermap.org/img/wn/13d@2x.png"
+      icon: "snow"
     },
     night: {
       description: "Snow",
-      image: "http://openweathermap.org/img/wn/13n@2x.png"
+      icon: "snow"
     }
   },
   "75": {
     day: {
       description: "Heavy Snow",
-      image: "http://openweathermap.org/img/wn/13d@2x.png"
+      icon: "snow"
     },
     night: {
       description: "Heavy Snow",
-      image: "http://openweathermap.org/img/wn/13n@2x.png"
+      icon: "snow"
     }
   },
   "77": {
     day: {
       description: "Snow Grains",
-      image: "http://openweathermap.org/img/wn/13d@2x.png"
+      icon: "snow"
     },
     night: {
       description: "Snow Grains",
-      image: "http://openweathermap.org/img/wn/13n@2x.png"
+      icon: "snow"
     }
   },
   "80": {
     day: {
       description: "Light Showers",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Light Showers",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "81": {
     day: {
       description: "Showers",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Showers",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "82": {
     day: {
       description: "Heavy Showers",
-      image: "http://openweathermap.org/img/wn/09d@2x.png"
+      icon: "showers"
     },
     night: {
       description: "Heavy Showers",
-      image: "http://openweathermap.org/img/wn/09n@2x.png"
+      icon: "showers"
     }
   },
   "85": {
     day: {
       description: "Light Snow Showers",
-      image: "http://openweathermap.org/img/wn/13d@2x.png"
+      icon: "snow"
     },
     night: {
       description: "Light Snow Showers",
-      image: "http://openweathermap.org/img/wn/13n@2x.png"
+      icon: "snow"
     }
   },
   "86": {
     day: {
       description: "Snow Showers",
-      image: "http://openweathermap.org/img/wn/13d@2x.png"
+      icon: "snow"
     },
     night: {
       description: "Snow Showers",
-      image: "http://openweathermap.org/img/wn/13n@2x.png"
+      icon: "snow"
     }
   },
   "95": {
     day: {
       description: "Thunderstorm",
-      image: "http://openweathermap.org/img/wn/11d@2x.png"
+      icon: "storm"
     },
     night: {
       description: "Thunderstorm",
-      image: "http://openweathermap.org/img/wn/11n@2x.png"
+      icon: "storm"
     }
   },
   "96": {
     day: {
       description: "Light Thunderstorms With Hail",
-      image: "http://openweathermap.org/img/wn/11d@2x.png"
+      icon: "storm"
     },
     night: {
       description: "Light Thunderstorms With Hail",
-      image: "http://openweathermap.org/img/wn/11n@2x.png"
+      icon: "storm"
     }
   },
   "99": {
     day: {
       description: "Thunderstorm With Hail",
-      image: "http://openweathermap.org/img/wn/11d@2x.png"
+      icon: "storm"
     },
     night: {
       description: "Thunderstorm With Hail",
-      image: "http://openweathermap.org/img/wn/11n@2x.png"
+      icon: "storm"
     }
   }
 };
+
+// Original weather symbols, drawn locally without external image requests.
+function WeatherIcon({ icon, description }) {
+  const sunny = ["sun", "partly-sunny", "rain-day"].includes(icon);
+  const moonlit = ["moon", "partly-clear", "rain-night"].includes(icon);
+  const clear = icon === "sun" || icon === "moon";
+
+  return (
+    <svg
+      width="100"
+      height="100"
+      viewBox="0 0 64 64"
+      role="img"
+      aria-label={description}
+      style={{ margin: "-2ex", display: "block" }}
+    >
+      <g transform={clear ? undefined : "translate(-6 -6) scale(0.8)"}>
+        {sunny && (
+          <g stroke="#f4b942" strokeWidth="2.5" strokeLinecap="round">
+            <circle cx="32" cy="32" r="10" fill="#f4b942" />
+            <path d="M32 13v5 M32 46v5 M13 32h5 M46 32h5 M19 19l4 4 M41 41l4 4 M19 45l4-4 M41 23l4-4" />
+          </g>
+        )}
+        {moonlit && (
+          <path
+            d="M38 13a19 19 0 1 0 13 26C34 44 25 26 38 13Z"
+            fill="#d9e5f6"
+            stroke="#899cb8"
+            strokeWidth="1.5"
+          />
+        )}
+      </g>
+      {!clear && (
+        <path
+          d="M18 40a8 8 0 0 1-2-16 12 12 0 0 1 23-3 10 10 0 1 1 8 19Z"
+          transform={icon === "cloud" ? "translate(0 5)" : undefined}
+          fill="#c3cedb"
+          stroke="#8294a9"
+          strokeWidth="1.5"
+        />
+      )}
+      {["showers", "rain-day", "rain-night"].includes(icon) && (
+        <path d="M23 45l-3 7 M33 45l-3 7 M43 45l-3 7" stroke="#4ba9ed" strokeWidth="3" strokeLinecap="round" />
+      )}
+      {icon === "fog" && (
+        <path d="M15 45h34 M20 51h25" stroke="#a7b8c6" strokeWidth="2.5" strokeLinecap="round" />
+      )}
+      {icon === "snow" && (
+        <g stroke="#8bbfe8" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M22 44v8 M18.5 46l7 4 M18.5 50l7-4" />
+          <path d="M32 50v8 M28.5 52l7 4 M28.5 56l7-4" />
+          <path d="M42 44v8 M38.5 46l7 4 M38.5 50l7-4" />
+        </g>
+      )}
+      {icon === "storm" && (
+        <path d="M33 38l-9 12h8l-3 9 13-14h-9l4-7Z" fill="#f4b942" stroke="#c38d1e" />
+      )}
+    </svg>
+  );
+}
 
 export default function Weather({ weatherData: weatherDataProp }) {
   const screenData = useScreenData('weather');
@@ -360,11 +420,9 @@ export default function Weather({ weatherData: weatherDataProp }) {
         <tr>
           <td style={{ padding: "1rem", border: "0", textAlign: "center" }} align="center" width={"50%"}>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <img
-                src={currentWeather.image}
-                alt={currentWeather.description}
-                style={{ margin: "-2ex", display: "block" }}
-              />
+              {currentWeather.icon && (
+                <WeatherIcon icon={currentWeather.icon} description={currentWeather.description} />
+              )}
               <div
                 style={{
                   fontSize: "2.5rem",
