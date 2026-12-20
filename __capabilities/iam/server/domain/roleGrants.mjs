@@ -18,7 +18,7 @@ const ordinary = p => p?.scope === 'household' && p.sensitive === false
   && p.effects?.length > 0 && p.effects.every(effect => ordinaryEffects.includes(effect));
 const authority = p => p.authority || p.id.startsWith('admin.')
   || ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage'].includes(p.id);
-const delegable = p => ordinary(p) && !authority(p);
+export const isDelegableRolePermission = p => ordinary(p) && !authority(p);
 
 // Keep the existing permission DTO; internal callers enrich it using the
 // authoritative action descriptor when validating and expanding household roles.
@@ -48,7 +48,7 @@ function roleModel(policy, permissions, validatePermissions) {
         || !uniqueIds(role.direct) || !uniqueIds(role.parents)
         || !Array.isArray(role.selectors ?? [])) invalid('Invalid role definition');
     for (const id of role.direct) {
-      if (validatePermissions && !delegable(byAction.get(id))) invalid('Unknown or restricted role action');
+      if (validatePermissions && !isDelegableRolePermission(byAction.get(id))) invalid('Unknown or restricted role action');
     }
     for (const entry of role.selectors ?? []) {
       if (!only(entry, ['serviceId', 'effects', 'includeFuture']) || !isAccessIdentifier(entry.serviceId)
@@ -84,8 +84,8 @@ function roleModel(policy, permissions, validatePermissions) {
     const role = definitions.get(id);
     const path = [...ancestors, id];
     const builtIn = builtIns.includes(id);
-    const eligible = p => !builtIn ? delegable(p)
-      : ancestors.length ? delegable(p) && p.defaultRoles?.includes('admin') : ordinary(p);
+    const eligible = p => !builtIn ? isDelegableRolePermission(p)
+      : ancestors.length ? isDelegableRolePermission(p) && p.defaultRoles?.includes('admin') : ordinary(p);
     const leaves = builtIn ? permissions.filter(p => p.defaultRoles?.includes(id) && eligible(p))
       : role.direct.map(action => byAction.get(action)).filter(eligible);
     const future = builtIn ? [{ path, defaultRole: id }] : [];
@@ -95,7 +95,7 @@ function roleModel(policy, permissions, validatePermissions) {
       // selector can pick up newly reviewed administrator defaults.
       if (!selector.includeFuture) continue;
       future.push({ path, ...selector });
-      const selected = permissions.filter(p => delegable(p) && p.defaultRoles?.includes('admin')
+      const selected = permissions.filter(p => isDelegableRolePermission(p) && p.defaultRoles?.includes('admin')
         && p.serviceId === selector.serviceId
         && (selector.effects === '*' || p.effects.every(effect => selector.effects.includes(effect))));
       leaves.push(...selected);
@@ -157,7 +157,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
       const permission = byAction.get(leaf.action);
       // Built-in authority is only derivable from independently verified
       // household membership; custom/workload assignments cannot inherit it.
-      if (!membershipRole && !delegable(permission)) continue;
+      if (!membershipRole && !isDelegableRolePermission(permission)) continue;
       // Workload assignments remain fixed. Their credential must independently
       // name each permitted action and target.
       if (actor.kind !== 'account' && !definitions.get(leaf.path.at(-1)).direct.includes(leaf.action)) continue;

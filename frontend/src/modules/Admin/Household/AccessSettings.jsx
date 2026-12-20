@@ -1,10 +1,11 @@
 import React, { useState, useRef, useContext } from 'react';
-import { Alert, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Button, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { Link, useParams } from 'react-router-dom';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import PermissionBrowser from './PermissionBrowser.jsx';
+import RoleEditor from './RoleEditor.jsx';
 import PolicyReview, { explain } from './PolicyReview.jsx';
 
 const path = 'api/v1/admin/access';
@@ -27,6 +28,15 @@ function AuthorizedPermissionBrowser({ permissions, roles }) {
     canExplore={!loading && !error && Boolean(data?.openApi) && Array.isArray(data?.permissions)} />;
 }
 
+function RoleCatalog({ data, busy, onPreview, onDraftChange }) {
+  const { data: catalog, loading, error, reload } = useApiResource(path + '/catalog', { dedupe: false, label: 'permission catalog' });
+  if (loading) return <Text>Loading permission catalog…</Text>;
+  if (error || !catalog?.permissions) return <Alert color="red" role="alert">Permission catalog unavailable.
+    <Button variant="subtle" onClick={reload}>Retry</Button></Alert>;
+  return <RoleEditor roles={data.roles ?? []} permissions={catalog.permissions} roleActions={data.roleActions ?? []}
+    canChange={data.canChange === true} busy={busy} onPreview={onPreview} onDraftChange={onDraftChange} />;
+}
+
 export default function AccessSettings() {
   const householdId = useContext(PublicAuthContext)?.data?.householdId;
   return <ScopedAccessSettings key={householdId ?? 'current'} householdId={householdId} />;
@@ -40,10 +50,12 @@ function ScopedAccessSettings({ householdId }) {
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState(null);
   const view = useRef(null);
+  const draftVersion = useRef(0);
   view.current = data ? `${data.householdId}:${data.revision}` : null;
 
   async function submit(candidate) {
     const scope = view.current;
+    const generation = draftVersion.current;
     if (!candidate && (preview?.householdId !== data.householdId || preview?.revision !== data.revision)) return;
     setBusy(true);
     setMessage('');
@@ -58,28 +70,33 @@ function ScopedAccessSettings({ householdId }) {
         } })
         : await daysideApiResponse(path + '/activate', { method, data: { revision: preview.revision, digest: preview.digest } });
       requestId = response.headers.get('X-Request-Id');
-      if (view.current !== scope) return;
+      if (view.current !== scope || generation !== draftVersion.current) return;
       if (!response.ok) {
         setFailure({ status: response.status, requestId, scope });
         return;
       }
       if (candidate) {
         const result = await response.json();
-        if (view.current === scope) setPreview({ ...result, requestId, revision: data.revision, householdId: data.householdId });
+        if (view.current === scope && generation === draftVersion.current) setPreview({ ...result, requestId, revision: data.revision, householdId: data.householdId });
       } else {
         setMessage(`Policy published.${requestId ? ` Support reference ${requestId}` : ''}`);
         reload();
       }
     } catch {
-      if (view.current === scope) setFailure({ status: 503, requestId, scope });
+      if (view.current === scope && generation === draftVersion.current) setFailure({ status: 503, requestId, scope });
     } finally {
       setBusy(false);
     }
   }
 
-  function refresh() {
+  function invalidateDraft() {
+    draftVersion.current += 1;
     setPreview(null);
     setFailure(null);
+  }
+
+  function refresh() {
+    invalidateDraft();
     reload();
   }
 
@@ -100,12 +117,8 @@ function ScopedAccessSettings({ householdId }) {
     </Group>}
     {catalogAvailable && !data.canChange && <Text c="dimmed">Read-only access. Publishing requires permission and recent sign-in proof.</Text>}
     {active === 'permissions' && <Catalog key={`${data.householdId}:${data.revision}`} roles={data.roles} />}
-    {active === 'roles' && <Stack>{(data.roles ?? []).map(role => <Paper key={role.id} withBorder p="md">
-      <Title order={3}>{role.name}</Title>
-      <Text>Direct permissions: {role.direct.join(', ') || 'None'}</Text>
-      <Text>Inherited permissions: {role.inherited.map(entry => `${entry.action} (${entry.path.join(' → ')})`).join(', ') || 'None'}</Text>
-      <Text>Future defaults: {role.future.map(entry => entry.defaultRole ?? `${entry.serviceId} (${Array.isArray(entry.effects) ? entry.effects.join(', ') : entry.effects})`).join(', ') || 'None'}</Text>
-    </Paper>)}</Stack>}
+    {active === 'roles' && <RoleCatalog key={`${data.householdId}:${data.revision}`} data={data}
+      busy={busy} onPreview={submit} onDraftChange={invalidateDraft} />}
     {show('effective') && <>
     <Text>Policy revision {data.revision}. Inherit removes the personal exception created here.</Text>
     <Text>Conditional access requires live checks such as sign-in, resource ownership and approvals.

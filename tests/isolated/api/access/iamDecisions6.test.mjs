@@ -69,7 +69,7 @@ it('links the household navigation item to the registered admin route', () => {
   const source = path => readFileSync(new URL('../../../../frontend/src/' + path + '.jsx', import.meta.url), 'utf8');
   const nav = source('modules/Admin/AdminNav');
   const app = source('Apps/AdminApp');
-  const operation = nav.match(/label: 'Access'.*to: '([^']+)'/)[1];
+  const operation = nav.match(/label: 'Identity & Access'.*to: '([^']+)'/)[1];
   expect(app).toContain('path="' + operation.slice('/admin/'.length) + '" element={<AccessSettings />}');
   expect(createFoundationActionCatalog().surface({ surfaceId: 'admin', channel: 'spa', operation }).action).toBe('admin.enter');
   for (const jsx of [app, nav, source('modules/Admin/Household/AccessSettings')]) transformSync(jsx, { loader: 'jsx' });

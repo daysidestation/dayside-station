@@ -1,5 +1,6 @@
 import React from 'react';
-import { Alert, Button, Group, Stack, Table, Text, Title } from '@mantine/core';
+import { RoleSummary, futureLabel } from './RoleEditor.jsx';
+import { Alert, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
 
 export const explain = row => row.sources?.length ? row.effect + ' via ' + row.sources.join(', ') : 'No matching grant';
 
@@ -22,7 +23,21 @@ export default function PolicyReview({ preview, busy, failure, onPublish, onCanc
   return <Stack gap="sm">
     <Title order={3}>{sourceRevision !== undefined ? `Restore revision ${sourceRevision}` : 'Review policy change'}</Title>
     <Text>Publish as a new revision of policy revision {preview.revision}.</Text>
-    <Table>
+    {(preview.diff?.roleChanges ?? []).map(change => <Paper key={change.roleId} withBorder p="md">
+      <Stack gap="xs" style={{ overflowWrap: 'anywhere' }}>
+        <Title order={4}>{change.after?.name ?? change.before?.name}</Title>
+        <Text size="sm">Added permissions: {change.added.join(', ') || 'None'}</Text>
+        <Text size="sm">Removed permissions: {change.removed.join(', ') || 'None'}</Text>
+        {change.before && change.after && change.before.name !== change.after.name && <Text size="sm">Previous name: {change.before.name}</Text>}
+        {change.addedSources?.map(source => <Text key={`add:${source.action}:${source.path.join('/')}`} size="sm">Added source · {source.action} · {source.path.join(' → ')}</Text>)}
+        {change.removedSources?.map(source => <Text key={`remove:${source.action}:${source.path.join('/')}`} size="sm">Removed source · {source.action} · {source.path.join(' → ')}</Text>)}
+        {change.addedFuture?.map((source, index) => <Text key={`future-add:${index}`} size="sm">Added future default · {futureLabel(source)}</Text>)}
+        {change.removedFuture?.map((source, index) => <Text key={`future-remove:${index}`} size="sm">Removed future default · {futureLabel(source)}</Text>)}
+        {change.after ? <RoleSummary role={change.after} /> : <Text size="sm">This role will be retired.</Text>}
+      </Stack>
+    </Paper>)}
+    {!preview.changes?.length && preview.diff?.roleChanges?.length > 0 && <Text size="sm">No assigned subjects affected.</Text>}
+    <Table.ScrollContainer minWidth={650}><Table>
       <Table.Thead><Table.Tr><Table.Th>Affected subject</Table.Th><Table.Th>Permission</Table.Th><Table.Th>Resource</Table.Th>
         <Table.Th>Before</Table.Th><Table.Th>After</Table.Th></Table.Tr></Table.Thead>
       <Table.Tbody>{(preview.changes ?? []).map((change, index) => <Table.Tr key={`${change.subject.kind}:${change.subject.id}:${change.action}:${index}`}>
@@ -30,7 +45,7 @@ export default function PolicyReview({ preview, busy, failure, onPublish, onCanc
         <Table.Td>{change.resource?.type}{change.resource?.id && ` · ${change.resource.id}`}</Table.Td>
         <Table.Td><Decision decision={change.before} /></Table.Td><Table.Td><Decision decision={change.after} /></Table.Td>
       </Table.Tr>)}</Table.Tbody>
-    </Table>
+    </Table></Table.ScrollContainer>
     {preview.requestId && <Text size="sm">Support reference {preview.requestId}</Text>}
     <Group>
       <Button disabled={busy} onClick={onPublish}>Publish policy</Button>
