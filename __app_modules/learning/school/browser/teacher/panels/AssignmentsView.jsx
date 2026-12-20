@@ -1,3 +1,4 @@
+import LessonMapping from './LessonMapping.jsx';
 import GuidedLessonProgress from './GuidedLessonProgress.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolDialogFrame } from '../../portal/SchoolDialogFrame.jsx';
@@ -150,7 +151,16 @@ export default function AssignmentsView({ learnerId, learnerName, refreshKey = 0
                   <ul>{otherPrograms.map((entry, index) => (
                     <li key={`${entry.programId ?? 'program'}-${entry.corpusId ?? index}`}>
                       {labelize(entry.title ?? entry.programId ?? 'program')}
-                      {entry.programId === "guided-lesson" && <GuidedLessonProgress learnerId={learnerId} courseId={entry.courseId} />}
+                      {entry.programId === "guided-lesson" && (
+                        <>
+                          <GuidedLessonProgress learnerId={learnerId} courseId={entry.courseId} />
+                          <LessonMapping
+                            key={learnerId + "/" + entry.courseId}
+                            learnerId={learnerId}
+                            courseId={entry.courseId}
+                          />
+                        </>
+                      )}
                     </li>
                   ))}</ul>
                 </div>

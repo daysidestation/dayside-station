@@ -28,7 +28,9 @@ function Assignments({ view, send }) {
           ))}
         </select>
         {selected && view.canHelp && (
-          <button onClick={() => send({ type: 'help', participantId: selected })}>Help with slides</button>
+          <button onClick={() => send({ type: 'help', participantId: selected })}>
+            Help with slides
+          </button>
         )}
         {selected && view.canTakeOver && (
           <button onClick={() => send({ type: 'takeover', participantId: selected })}>
@@ -41,7 +43,8 @@ function Assignments({ view, send }) {
 }
 
 function Reference({ reference, mediaUrl, autoPlay }) {
-  const src = reference?.code === 'PX' && reference.mode !== 'unavailable' && mediaUrl?.(reference.sourceId);
+  const src =
+    reference?.code === 'PX' && reference.mode !== 'unavailable' && mediaUrl?.(reference.sourceId);
   return (
     <article className="lr-beat">
       <h2>{reference?.title}</h2>
@@ -130,7 +133,11 @@ function Room({
   }, [view?.index, view?.referenceId, view?.poll?.id]);
 
   useEffect(() => move(0), [view?.requests?.join(',')]);
-  const exit = <button onClick={onExit}>{phone ? 'Disconnect' : 'Start · Exit'}</button>;
+  const exit = (
+    <button onClick={onExit}>
+      {phone ? 'Disconnect' : view?.fixedRoster ? 'Exit' : 'Start · Exit'}
+    </button>
+  );
   listener.current = (action) => {
     if (action === 'button.start') onExit?.();
   };
@@ -153,7 +160,8 @@ function Room({
   const open = poll?.status === 'open' && !referenceId;
   const vote = (choice, deviceId) => {
     if (!deviceId) return;
-    if (poll.attributed && !roster.bindings[deviceId]) return pick(true);
+    if ((poll.attributed || view.fixedRoster) && !roster.bindings[deviceId])
+      return !view.fixedRoster && pick(true);
     send({ type: 'vote', deviceId, choice, pollId: poll.id });
   };
   const secondary = [];
@@ -172,7 +180,7 @@ function Room({
         'Read ' + (ref.title || ref.code),
         (deviceId) => send({ type: 'reference', referenceId: ref.id, deviceId }),
       ]);
-    if (!phone && !view.index && !poll)
+    if (!view.fixedRoster && !phone && !view.index && !poll)
       for (const mode of ['anonymous', 'named', 'tally']) {
         if (mode !== view.mode)
           secondary.push([
@@ -193,9 +201,10 @@ function Room({
   const selected = secondary[cursor] ?? secondary[0];
   listener.current = (action, id) => {
     if (action === 'disconnect') {
-      if (!picking && roster.bindings[id]) send({ type: 'release', deviceId: id });
+      if (!view.fixedRoster && !picking && roster.bindings[id]) send({ type: 'release', deviceId: id });
       return;
     }
+    if (view.fixedRoster && ['button.start', 'button.lb', 'button.rb'].includes(action)) return;
     if (action === 'button.start') return onExit?.();
     if (action === 'button.lb' && !referenceId) return pick(true);
     if (action === 'button.rt') {
@@ -243,7 +252,11 @@ function Room({
           {Object.entries(roster.bindings)
             .map(
               ([device, holder]) =>
-                (device.startsWith('phone:') ? 'Phone' : 'P' + (Number(device.split(':')[1]) + 1)) +
+                (device === 'teacher'
+                  ? 'Teacher'
+                  : device.startsWith('phone:')
+                    ? 'Phone'
+                    : 'P' + (Number(device.split(':')[1]) + 1)) +
                 ' · ' +
                 name(holder),
             )
@@ -284,9 +297,9 @@ function Room({
             )}
           </section>
           {!phone &&
-            (referenceId ? view.reference?.code === 'PX' : ['audio@1', 'video@1'].includes(beat.use)) && (
-              <small>RT · Play / pause</small>
-            )}
+            (referenceId
+              ? view.reference?.code === 'PX'
+              : ['audio@1', 'video@1'].includes(beat.use)) && <small>RT · Play / pause</small>}
           {view.mode === 'tally' && (
             <div className="lr-line">
               {Object.entries(view.scores).map(([id, score]) => (
@@ -313,7 +326,9 @@ function Room({
             <nav className="lr-tools">
               {!phone && (
                 <>
-                  <button onClick={() => move((cursor + secondary.length - 1) % secondary.length)}>◀</button>
+                  <button onClick={() => move((cursor + secondary.length - 1) % secondary.length)}>
+                    ◀
+                  </button>
                   <button onClick={() => move((cursor + 1) % secondary.length)}>▶</button>
                 </>
               )}
@@ -332,10 +347,12 @@ function Room({
           )}
           <footer>
             <button className="lr-primary" onClick={() => send({ ...primary, deviceId })}>
-              {!phone ? 'RB · ' : ''}
+              {!phone && !view.fixedRoster ? 'RB · ' : ''}
               {label}
             </button>
-            {!phone && !referenceId && <button onClick={() => pick(true)}>LB · Names</button>}
+            {!view.fixedRoster && !phone && !referenceId && (
+              <button onClick={() => pick(true)}>LB · Names</button>
+            )}
             {!referenceId && <Assignments view={view} send={send} />}
             {exit}
           </footer>

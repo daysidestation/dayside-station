@@ -13,7 +13,13 @@ export class RunRoom {
     if (existing) return project(existing, viewer);
     const [lesson, roster] = await Promise.all([this.content(launch), this.roster(launch)]);
     const room = createRoom({ id, mode, lesson, roster });
-    if (!await this.storage.save({ ...room, updatedAt: this.clock() }, null)) return this.read(id, viewer);
+    if (
+      !(await this.storage.save(
+        { ...room, ...(launch.policy && { policy: launch.policy }), updatedAt: this.clock() },
+        null,
+      ))
+    )
+      return this.read(id, viewer);
     return project(room, viewer);
   }
 
@@ -26,10 +32,16 @@ export class RunRoom {
   // Acknowledging delivery leaves the public control revision unchanged.
   // Any concurrent replay uses the same eventId at the consumer.
   async deliver(room) {
-    const { pendingOutcome, ...acknowledged } = room;
-    if (!pendingOutcome) return room;
-    if (!this.outcome) throw new Error('Pending room outcome requires a consumer');
-    await this.outcome(pendingOutcome);
+    const { pendingOutcome, pendingEvidence, ...acknowledged } = room;
+    if (!pendingOutcome && !pendingEvidence) return room;
+    if (pendingEvidence) {
+      if (this.evidence === familyEvidence) throw new Error('Missing evidence consumer');
+      await this.evidence(pendingEvidence);
+    }
+    if (pendingOutcome) {
+      if (!this.outcome) throw new Error('Pending room outcome requires a consumer');
+      await this.outcome(pendingOutcome);
+    }
     if (await this.storage.save(acknowledged, room.revision)) return acknowledged;
     return this.storage.load(room.id);
   }
@@ -44,16 +56,70 @@ export class RunRoom {
     const { lesson, poll, index } = next;
     const beat = lesson.beats[index];
     const update = { ...next, updatedAt: this.clock() };
-    if (this.outcome && (command.type === 'reveal' || (command.type === 'close' && beat.answerKey == null))) {
+    if (command.type === 'close' && room.policy && beat.graded && poll.attributed) {
+      update.pendingEvidence = {
+        attemptId: id,
+        policy: room.policy,
+        roster: room.roster,
+        poll,
+        beat,
+        lesson: { id: lesson.id, revision: lesson.revision },
+        closedAt: update.updatedAt,
+      };
+    }
+    if (
+      this.outcome &&
+      (command.type === 'reveal' || (command.type === 'close' && beat.answerKey == null))
+    ) {
       update.pendingOutcome = {
-        eventId: 'outcome/' + poll.id, roomId: id, lessonId: lesson.id, publicationRevision: lesson.revision,
-        beatId: beat.id, pollId: poll.id, totals: poll.totals, ...(poll.attributed && { results: poll.results }),
+        eventId: 'outcome/' + poll.id,
+        roomId: id,
+        lessonId: lesson.id,
+        publicationRevision: lesson.revision,
+        beatId: beat.id,
+        pollId: poll.id,
+        totals: poll.totals,
+        ...(poll.attributed && { results: poll.results }),
       };
     }
     // Trusted session changes and acknowledged external assignments share
     // the command's single commit. Nothing is called for a rejected command.
     if (beforeSave) await beforeSave(update);
-    if (!await this.storage.save(update, room.revision)) return this.read(id, viewer);
+    if (!(await this.storage.save(update, room.revision))) return this.read(id, viewer);
     return project(await this.deliver(update), viewer);
   }
+}
+
+export function createAssignedRooms({ repository, evidence, clock, newId }) {
+  const runner = (storage) =>
+    new RunRoom({
+      storage,
+      evidence,
+      clock,
+      roster: (launch) => launch.roster,
+      content: (launch) => launch.lesson,
+    });
+  return {
+    start(launch) {
+      const id = newId();
+      return repository.serialized(id, (tx) => runner(tx).start({ ...launch, id }, 'presenter'));
+    },
+    access(id, authorize, command) {
+      return repository.serialized(id, async (tx) => {
+        const room = await tx.load();
+        await authorize(room?.policy, room?.roster);
+        const service = runner(tx);
+        const view = command
+          ? await service.execute(id, command, 'presenter')
+          : await service.read(id, 'presenter');
+        return {
+          ...view,
+          roster: room.roster,
+          references: [],
+          fixedRoster: true,
+          deviceId: room.roster.bindings.teacher ? 'teacher' : undefined,
+        };
+      });
+    },
+  };
 }
