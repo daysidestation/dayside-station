@@ -111,6 +111,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     if (direct || !path.startsWith('/api/v1/')) return direct ?? [];
     return byOperation.get(`${method} ${path.slice('/api/v1'.length)}`) ?? [];
   }
+  function unavailableMarker(row, path, fixedRefusal) {
+    if (row?.kind !== 'unavailable') return {};
+    if (fixedRefusal) return { unavailable: true };
+    uninspectable(path, 'unavailable_handler_unverified');
+    return {};
+  }
   function register(method, path, fixedRefusal = false, layer = null, variants = null) {
     const matches = matching(method, path);
     // Bind explicit variant registrations against the dispatcher selector keys
@@ -119,13 +125,15 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       const surfaces = new Set(matches.map(row => row.surfaceId));
       const parents = matches.filter(row => !row.variant);
       if (parents.length > 1) uninspectable(path, 'ambiguous_registration');
-      if (parents.length === 1) mounted.push({ channel: 'http', surfaceId: parents[0].surfaceId, operation: parents[0].operation, variant: '' });
+      if (parents.length === 1) mounted.push({ channel: 'http', surfaceId: parents[0].surfaceId, operation: parents[0].operation, variant: '',
+        ...unavailableMarker(parents[0], path, fixedRefusal) });
       for (const variant of variants) {
         const candidates = matches.filter(row => row.variant === variant);
         if (candidates.length > 1) uninspectable(path, 'ambiguous_registration');
         const candidate = candidates.length === 1 ? candidates[0] : null;
         mounted.push({ channel: 'http', operation: candidate?.operation ?? `${method} ${path}`, variant,
-          surfaceId: candidate?.surfaceId ?? (surfaces.size === 1 ? [...surfaces][0] : 'unattributed-http') });
+          surfaceId: candidate?.surfaceId ?? (surfaces.size === 1 ? [...surfaces][0] : 'unattributed-http'),
+          ...unavailableMarker(candidate, path, fixedRefusal) });
       }
       return;
     }
@@ -142,10 +150,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       return;
     }
     const row = matches.length === 1 ? matches[0] : null;
-    const unavailable = row?.kind === 'unavailable';
-    if (unavailable && !fixedRefusal) uninspectable(path, 'unavailable_handler_unverified');
     mounted.push({ channel: 'http', surfaceId: row?.surfaceId ?? 'unattributed-http',
-      operation: row?.operation ?? `${method} ${path}`, ...(unavailable && fixedRefusal && { unavailable: true }) });
+      operation: row?.operation ?? `${method} ${path}`, ...unavailableMarker(row, path, fixedRefusal) });
   }
 
   const headPaths = new Set();

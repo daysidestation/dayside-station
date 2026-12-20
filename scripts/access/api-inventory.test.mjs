@@ -95,3 +95,22 @@ it('reports unresolved source audit counts even when a mounted suffix matches an
     expect.objectContaining({ code: 'source-unverified', operation: 'USE /nested', count: 1 }),
   ]));
 });
+
+it.each(['', 'map'])('reports a live dispatcher registered as unavailable (variant %j)', async unavailableVariant => {
+  const operation = 'POST /api/v1/device/:deviceId/nfc/admin';
+  const path = operation.slice('POST '.length);
+  const base = { surfaceId: 'device', channel: 'http', operation, owner: '__capabilities/device-dispatch' };
+  const catalog = { inventory: () => ({ actions: [], projections: [], surfaces: ['', 'map', 'remove'].map(variant => ({
+    ...base, variant, kind: variant === unavailableVariant ? 'unavailable' : 'command',
+    action: variant === unavailableVariant ? null : 'nfc.change',
+  })) }) };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    return express.Router().use('/api/v1/device', createDeviceRouter({
+      phoneInbox: { serves: () => true, authorize: () => ({ ok: true }) },
+      phoneNfcAdmin: { handle: async input => ({ status: input.op }) },
+    }));
+  } });
+  expect(capture.opaque).toContainEqual({ channel: 'http', parentPath: path, reason: 'unavailable_handler_unverified' });
+  expect(capture.mounted.find(row => row.operation === operation && row.variant === unavailableVariant)).not.toHaveProperty('unavailable', true);
+  expect(inventory(capture).issues).toContainEqual(expect.objectContaining({ code: 'opaque', operation: path }));
+});
