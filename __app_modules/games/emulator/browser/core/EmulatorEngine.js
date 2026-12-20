@@ -9,6 +9,7 @@
 
 import { loadEmulatorJS, resetEmulatorJSLoader } from "./loadEmulatorJS.js";
 import { assertProtectedBoot, createNativeCheckpointBridge, prepareProtectedAssets } from "./nativeCheckpoint.js";
+import { nativeExport } from "./nativeExport.js";
 import getLogger from '@/lib/logging/Logger.js';
 
 let _log;
@@ -273,7 +274,7 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
   function getWramBase() {
     if (!ready || !(checkpointBridge || memoryExport)) return null;
     const m = instance.gameManager.Module;
-    const pointer = m._dayside_memory_data_v1?.(2), size = m._dayside_memory_size_v1?.(2);
+    const pointer = nativeExport(m, 'memory_data_v1')?.(2), size = nativeExport(m, 'memory_size_v1')?.(2);
     return Number.isInteger(pointer) && pointer > 0 && Number.isInteger(size) && size > 0
       && pointer + size <= m.HEAPU8.length ? pointer : null;
   }
@@ -287,11 +288,11 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
   function getMemoryRegions() {
     if (!ready || !(checkpointBridge || memoryExport)) return {};
     const m = instance.gameManager.Module, heapLen = m.HEAPU8.length, out = {};
-    const sram = m._dayside_memory_data_v1?.(0), sramSize = m._dayside_memory_size_v1?.(0);
+    const sram = nativeExport(m, 'memory_data_v1')?.(0), sramSize = nativeExport(m, 'memory_size_v1')?.(0);
     if (Number.isInteger(sram) && sram > 0 && Number.isInteger(sramSize) && sramSize > 0 && sram + sramSize <= heapLen) out.sram = sram;
-    if (m._dayside_memory_map_version_v1?.() === 1) {
+    if (nativeExport(m, 'memory_map_version_v1')?.() === 1) {
       out.map = (addr) => {
-        const ptr = m._dayside_memory_region_ptr_v1(addr), len = m._dayside_memory_region_len_v1(addr);
+        const ptr = nativeExport(m, 'memory_region_ptr_v1')(addr), len = nativeExport(m, 'memory_region_len_v1')(addr);
         return Number.isInteger(ptr) && ptr > 0 && len > 0 && ptr + len <= m.HEAPU8.length ? ptr : null;
       };
     }
