@@ -5,10 +5,15 @@ export class HubDialController {
   #sendHubCommand;
   #logger;
   #timers;
+  #getSnapshot;
+  #pending = new Map();
+  #levels = new Map();
+  #inputs = Promise.resolve();
+  #generation = 0;
   #active = new Map();
   #queues = new Map();
 
-  constructor({ configRepository, gateway, sendHubCommand, logger = console, timers = globalThis } = {}) {
+  constructor({ configRepository, gateway, sendHubCommand, getSnapshot = () => null, logger = console, timers = globalThis } = {}) {
     if (!configRepository?.getConfig || !gateway?.getStatus || !gateway?.playback || !sendHubCommand?.execute) {
       throw new TypeError('HubDialController requires configRepository, gateway, and sendHubCommand');
     }
@@ -17,10 +22,24 @@ export class HubDialController {
     this.#sendHubCommand = sendHubCommand;
     this.#logger = logger;
     this.#timers = timers;
+    this.#getSnapshot = getSnapshot;
   }
 
-  async handleAction(topic, sourceAction) {
-    const config = await this.#configRepository.getConfig();
+  handleAction(topic, sourceAction) {
+    // Preserve MQTT order across asynchronous config reads. Never make a release
+    // wait for a previous speaker request before it can cancel repeats.
+    const generation = this.#generation;
+    const receivedAt = Date.now();
+    const input = this.#inputs.then(async () => {
+      const config = await this.#configRepository.getConfig();
+      if (generation !== this.#generation) return { result: false };
+      return { result: this.#apply(config, topic, sourceAction, receivedAt) };
+    });
+    this.#inputs = input.then(() => {}, () => {});
+    return input.then(({ result }) => result);
+  }
+
+  async #apply(config, topic, sourceAction, receivedAt) {
     const device = config.devices.find(item => item.controls?.mqttTopic === topic);
     if (!device) return false;
     const controls = device.controls;
@@ -32,8 +51,9 @@ export class HubDialController {
       return true;
     }
     if (action === 'volume_up' || action === 'volume_down') {
+      if (Date.now() - receivedAt >= controls.timeoutMs) return false;
+      this.#startRepeat(device, action, receivedAt);
       await this.#adjustVolume(device, action);
-      this.#startRepeat(device, action);
       return true;
     }
     this.#stopVolume(key);
@@ -55,42 +75,86 @@ export class HubDialController {
     return true;
   }
 
-  async #adjustVolume(device, direction) {
-    await this.#serialize(device.color.value, async () => {
-      const slots = await this.#gateway.getStatus();
-      const status = slots.find(slot => (slot.position ?? slot.slot) === device.position.value);
-      if (!status) throw new Error(`Playback hub speaker ${device.color.value} is missing from live status`);
-      const bounds = device.volumeBounds;
-      const current = Number(status.volume ?? bounds.default);
-      const delta = direction === 'volume_up' ? device.controls.step : -device.controls.step;
-      const value = bounds.clamp(current + delta, { explicit: true });
-      await this.#gateway.playback(device.position.value, 'volume', { volume: value });
+  #adjustVolume(device, direction) {
+    const key = device.color.value;
+    const delta = direction === 'volume_up' ? device.controls.step : -device.controls.step;
+    const pending = this.#pending.get(key);
+    if (pending) {
+      pending.delta += delta;
+      return pending.done;
+    }
+
+    // One outstanding write and at most one follow-up per speaker. Include
+    // turns arriving during a slow initial status read in the first write.
+    const batch = { delta, started: Date.now(), generation: this.#generation };
+    this.#pending.set(key, batch);
+    batch.done = this.#serialize(key, async () => {
+      try {
+        if (this.#pending.get(key) !== batch) return;
+        const slot = device.position.value;
+        const current = await this.#currentVolume(device);
+        if (this.#pending.get(key) !== batch) return;
+        this.#pending.delete(key);
+        if (Date.now() - batch.started >= device.controls.timeoutMs) {
+          this.#logger.warn?.('playback-hub.dial.volume_expired', { speaker: key });
+          return;
+        }
+        const volume = device.volumeBounds.clamp(current + batch.delta, { explicit: true });
+        if (volume === current) return;
+        const result = await this.#gateway.playback(slot, 'volume', { volume });
+        if (result?.ok === false) throw new Error(result.reason || 'Volume rejected');
+        if (batch.generation !== this.#generation) return;
+        const applied = result?.body?.volume ?? volume;
+        this.#levels.set(key, { volume: applied, at: Date.now() });
+        this.#logger.info?.('playback-hub.dial.volume', {
+          speaker: key, volume: applied, elapsedMs: Date.now() - batch.started,
+        });
+      } catch (error) {
+        if (batch.generation !== this.#generation) return;
+        this.#pending.delete(key);
+        this.#levels.delete(key);
+        this.#stopVolume(key);
+        throw error;
+      }
     });
+    return batch.done;
   }
 
-  #startRepeat(device, direction) {
-    const key = device.color.value;
-    const old = this.#active.get(key);
-    if (old) {
-      old.direction = direction;
-      old.expires = Date.now() + device.controls.timeoutMs;
-      return;
+  async #currentVolume(device) {
+    const recent = this.#levels.get(device.color.value);
+    if (recent && Date.now() - recent.at < device.controls.timeoutMs) return recent.volume;
+    const matches = slot => (slot.position ?? slot.slot) === device.position.value;
+    // The broadcaster polls every 3 s. Allow 500 ms of scheduling jitter.
+    const snapshot = this.#getSnapshot();
+    if (snapshot && Date.now() - snapshot.fetchedAt <= 3500 && (!recent || snapshot.fetchedAt > recent.at)) {
+      const volume = snapshot.devices.find(matches)?.volume;
+      if (Number.isFinite(volume)) return volume;
     }
-    const record = { direction, expires: Date.now() + device.controls.timeoutMs, timer: null };
-    const tick = async () => {
-      if (this.#active.get(key) !== record) return;
-      if (Date.now() >= record.expires) return this.#stopVolume(key);
-      try { await this.#adjustVolume(device, record.direction); }
-      catch (error) { this.#logger.warn?.('playback-hub.dial.volume_failed', { speaker: key, error: error.message }); this.#stopVolume(key); return; }
-      record.timer = this.#timers.setTimeout(tick, device.controls.repeatMs);
+    const status = (await this.#gateway.getStatus()).find(matches);
+    if (!Number.isFinite(status?.volume)) throw new Error('No live volume for ' + device.color.value);
+    return status.volume;
+  }
+
+  #startRepeat(device, direction, receivedAt) {
+    const key = device.color.value;
+    this.#stopVolume(key);
+    const expires = receivedAt + device.controls.timeoutMs;
+    const tick = () => {
+      if (this.#active.get(key) !== timer) return;
+      if (Date.now() >= expires) return this.#stopVolume(key);
+      this.#adjustVolume(device, direction).catch(error => {
+        this.#logger.warn?.('playback-hub.dial.volume_failed', { speaker: key, error: error.message });
+      });
+      timer = this.#timers.setTimeout(tick, device.controls.repeatMs);
+      this.#active.set(key, timer);
     };
-    record.timer = this.#timers.setTimeout(tick, device.controls.repeatMs);
-    this.#active.set(key, record);
+    let timer = this.#timers.setTimeout(tick, device.controls.repeatMs);
+    this.#active.set(key, timer);
   }
 
   #stopVolume(key) {
     const record = this.#active.get(key);
-    if (record) this.#timers.clearTimeout(record.timer);
+    if (record !== undefined) this.#timers.clearTimeout(record);
     this.#active.delete(key);
   }
 
@@ -102,6 +166,9 @@ export class HubDialController {
   }
 
   disconnect() {
+    this.#generation++;
+    this.#pending.clear();
+    this.#levels.clear();
     for (const key of this.#active.keys()) this.#stopVolume(key);
   }
 

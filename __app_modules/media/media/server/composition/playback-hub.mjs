@@ -64,6 +64,7 @@ export async function createPlaybackHubServices(config) {
     const topics = hubConfig.devices.map(device => device.controls?.mqttTopic).filter(Boolean);
     if (topics.length) {
       const controller = new HubDialController({
+        getSnapshot: () => container.broadcaster.getLastSnapshot(),
         configRepository,
         gateway,
         sendHubCommand: new SendHubCommand({ headsetHubGateway: gateway, hubConfigRepository: configRepository, logger }),
