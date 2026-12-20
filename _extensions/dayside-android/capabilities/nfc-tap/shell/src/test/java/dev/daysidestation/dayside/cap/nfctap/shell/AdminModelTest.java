@@ -11,6 +11,10 @@ import org.junit.Test;
 import java.util.List;
 
 public class AdminModelTest {
+    @Test public void olderServerHasNoAmbienceRooms() {
+        assertEquals(0, AdminModel.of(null, "04aa").ambienceRooms.length());
+    }
+
     @Test public void aMappedTagShowsItsTitleAndContent() throws Exception {
         AdminModel m = AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"04a1b2c3d4e5f6\",\"note\":\"Ear\","
                 + "\"mapping\":{\"contentId\":\"plex:674686\",\"title\":\"The Ear Book\"}}"), null);
