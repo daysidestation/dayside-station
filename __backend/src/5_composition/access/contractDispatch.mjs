@@ -96,8 +96,12 @@ async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, 
     if (!principal) refuseContract('forbidden');
     ctx = { ...ctx, credentialGrants: principal.grants };
     const currentTransport = revalidate;
-    revalidate = async () => (!currentTransport || await currentTransport())
-      && Boolean(await verifyPermission(rule.action, resource));
+    revalidate = async () => {
+      if (currentTransport && !await currentTransport()) return false;
+      const current = await verifyPermission(rule.action, resource);
+      return Boolean(current) && principal.grants.every(grant => !grant.workloadBinding
+        || current.grants.some(row => row.id === grant.id && row.workloadBinding === grant.workloadBinding));
+    };
   }
   if (preview) {
     if (revalidate && !await revalidate()) refuseContract('unauthenticated');

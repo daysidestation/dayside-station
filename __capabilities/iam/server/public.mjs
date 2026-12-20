@@ -6,4 +6,4 @@ export { resolveGrants } from './domain/resolveGrants.mjs';
 export { Provisioning } from './application/Provisioning.mjs';
 export { createAdministration, mountAdministration, bindCatalogDispatch } from './composition.mjs';
 export { workloadScope } from './application/WorkloadScope.mjs';
-export { expandRoleGrants, describeRoles, validateRolePolicy, rolePermissions } from './domain/roleGrants.mjs';
+export { expandRoleGrants, describeRoles, validateRolePolicy, rolePermissions, isDelegableRolePermission } from './domain/roleGrants.mjs';

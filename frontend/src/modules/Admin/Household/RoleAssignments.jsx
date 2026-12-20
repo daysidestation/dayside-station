@@ -3,6 +3,7 @@ import { Alert, Button, Group, MultiSelect, Paper, Select, Stack, Text, TextInpu
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import TargetPicker from './TargetPicker.jsx';
 
+const workloadCategory = row => row?.category && row.category[0].toUpperCase() + row.category.slice(1);
 const path = 'api/v1/admin/access';
 const assignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + '.' + Math.random().toString(36).slice(2)));
 
@@ -68,8 +69,12 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
   const derived = (data.derivedAssignments ?? []).filter(row => !selectedPerson || row.personId === selectedPerson.id);
   const membership = (data.membershipSources ?? []).filter(row => !selectedPerson || row.personId === selectedPerson.id);
   const label = (kind, id) => (data.subjects ?? []).find(row => row.kind === kind && row.id === id)?.label ?? id;
+  const workload = workloadCategory(subject);
   const bundle = roles.find(row => row.id === roleId);
   const householdRole = (data.householdRoles ?? []).includes(roleId);
+  const actions = [...new Set([...(bundle?.direct ?? []), ...(bundle?.inherited ?? []).map(row => row.action)])];
+  const workloadTargets = workload && !bundle?.future?.length && actions.length
+    ? (subject.targets ?? []).filter(target => actions.every(action => target.actions.includes(action))) : [];
   return <Stack>
     <Title order={3}>Role assignments{selectedPerson ? ' · ' + selectedPerson.label : ''}</Title>
     <Text size="sm">Permission bundles grant ordinary operations. Membership determines household authority and is managed separately.</Text>
@@ -81,18 +86,23 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
     </Stack></Paper>
     <Title order={4}>Direct assignments</Title>
     {!visible.length && <Text c="dimmed">No direct role assignments.</Text>}
-    {visible.map(row => <Paper key={row.id} withBorder p="md">
-      <Group justify="space-between" align="start">
-        <Stack gap={4} style={{ overflowWrap: 'anywhere' }}>
-          <Text fw={600}>{roles.find(role => role.id === row.roleId)?.name ?? row.roleId}</Text>
-          <Text size="sm">{row.subject.kind} · {label(row.subject.kind, row.subject.id)}</Text>
-          <Text size="sm">{row.resource ? row.resource.type + ' · ' + row.resource.id : 'Household'}</Text>
-          {row.available === false && <Text size="sm" c="dimmed">Unavailable source</Text>}
-        </Stack>
-        {data.canChange && <Button variant="light" color="red" disabled={busy}
-          onClick={() => onPreview({ kind: 'revoke', assignmentId: row.id })}>Preview revoke</Button>}
-      </Group>
-    </Paper>)}
+    {visible.map(row => {
+      const assignedSubject = (data.subjects ?? []).find(subject => subject.kind === row.subject.kind && subject.id === row.subject.id);
+      const category = workloadCategory(assignedSubject);
+      return <Paper key={row.id} withBorder p="md">
+        <Group justify="space-between" align="start">
+          <Stack gap={4} style={{ overflowWrap: 'anywhere' }}>
+            <Text fw={600}>{roles.find(role => role.id === row.roleId)?.name ?? row.roleId}</Text>
+            <Text size="sm">{category ?? row.subject.kind} · {label(row.subject.kind, row.subject.id)}</Text>
+            <Text size="sm">{row.resource ? row.resource.type + ' · ' + row.resource.id : 'Household'}</Text>
+            {category && <Text size="sm" c="dimmed">Credential limits: {(assignedSubject.limits ?? []).join(', ')}</Text>}
+            {row.available === false && <Text size="sm" c="dimmed">Unavailable source</Text>}
+          </Stack>
+          {data.canChange && <Button variant="light" color="red" disabled={busy}
+            onClick={() => onPreview({ kind: 'revoke', assignmentId: row.id })}>Preview revoke</Button>}
+        </Group>
+      </Paper>;
+    })}
     <Paper withBorder p="md"><Stack gap="xs">
       <Title order={4}>Group-derived assignments</Title>
       {!derived.length && <Text size="sm" c="dimmed">No group-derived role assignments.</Text>}
@@ -116,16 +126,20 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
     </Stack></Paper>}
     {data.canChange && <Paper withBorder p="md"><Stack>
       <Title order={4}>Grant a role</Title>
-      <Select label="Subject" placeholder="Choose a person or group" data={subjects.map(row => ({ value: JSON.stringify([row.kind, row.id]), label: row.label }))}
+      <Select label="Subject" placeholder="Choose a subject" data={subjects.map(row => ({ value: JSON.stringify([row.kind, row.id]), label: workloadCategory(row) ? workloadCategory(row) + ' · ' + row.label : row.label }))}
         value={subjectKey} disabled={busy} onChange={value => { setSubjectKey(value); onDraftChange(); }} searchable required />
       <Select label="Role" placeholder="Choose a role" data={roles.filter(row => row.definition || row.direct?.length || row.inherited?.length)
         .map(row => ({ value: row.id, label: row.name + (row.definition ? '' : ' (permission bundle)') }))}
         value={roleId} disabled={busy} onChange={value => { setRoleId(value); onDraftChange(); }} searchable required />
-      {subject && bundle && householdRole && subject.kind !== 'account' && <Button disabled={busy}
+      {workload && <Text size="sm" style={{ overflowWrap: 'anywhere' }}>Credential limits: {(subject.limits ?? []).join(', ')}</Text>}
+      {subject && bundle && !workload && householdRole && subject.kind !== 'account' && <Button disabled={busy}
         onClick={() => onPreview({ kind: 'assign', assignment: {
           id: assignmentId(), roleId, subject: { kind: subject.kind, id: subject.id }, resource: null,
         } })}>Preview assignment</Button>}
-      {subject && roleId && !householdRole && <EligibleTargets key={JSON.stringify([data.householdId, roleId, subjectKey])}
+      {workload && bundle && <TargetPicker householdId={data.householdId} roleId={roleId}
+        subject={{ kind: subject.kind, id: subject.id }} targets={workloadTargets} busy={busy}
+        onPreview={onPreview} onDraftChange={onDraftChange} />}
+      {subject && !workload && roleId && !householdRole && <EligibleTargets key={JSON.stringify([data.householdId, roleId, subjectKey])}
         householdId={data.householdId} roleId={roleId} subject={{ kind: subject.kind, id: subject.id }}
         busy={busy} onPreview={onPreview} onDraftChange={onDraftChange} />}
     </Stack></Paper>}

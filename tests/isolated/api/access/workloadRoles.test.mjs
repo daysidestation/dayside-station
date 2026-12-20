@@ -1,0 +1,212 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
+import { createAccessFoundation } from '#composition/access/foundation.mjs';
+import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
+import { dispatchContract, workloadPermission } from '#composition/access/contractDispatch.mjs';
+import { nfcContracts, nfcDeviceBinding } from '#composition/access/deviceDispatch.mjs';
+import { createWorkloads } from '#composition/access/workloads.mjs';
+import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
+import { workloadScope, mountAdministration } from '../../../../__capabilities/iam/server/public.mjs';
+
+const householdId = 'home';
+const read = 'lens.read', remove = 'lens.remove';
+const resource = { type: 'device', id: 'A' };
+const subject = { kind: 'service', id: 'Lens' };
+const role = { id: 'reader', name: 'Reader', direct: [read], parents: [] };
+const actions = [read, remove].map(id => ({ id, resourceType: 'device', serviceId: 'lens', scope: 'household',
+  callerKinds: ['account', 'service'], surfaces: ['browser', 'service'], proof: ['session', 'service'],
+  sensitive: false, effects: [id === read ? 'read' : 'write'], defaultRoles: ['admin'], operations: [{ action: id, resolver: 'target' }] }));
+const adminActions = ['admin.enter', 'grants.change'].map(id => ({ id, scope: 'household', authority: 'admin',
+  callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] }));
+const catalog = { permissions: () => actions, action: id => [...actions, ...adminActions].find(row => row.id === id),
+  inventory: () => ({ actions: [...adminActions, ...actions], surfaces: [] }), contractOperation: row => row,
+  contractResolver: id => id === 'nfc.device' ? nfcContracts.resolvers[id] : (_ctx, input) => ({ ...resource, id: input.id ?? resource.id, householdId }) };
+let root, runtime, dataService, app, registry, credential, enrollment, effects, configService, expireAtBoundary, administration;
+const path = '/api/v1/admin/access';
+const current = () => runtime.policies.read(householdId);
+const preview = candidate => request(app).post(path + '/preview').send({ revision: current().revision, candidate: { householdId, ...candidate } });
+const publish = draft => request(app).post(path + '/activate').send({ revision: current().revision, digest: draft.body.digest });
+const assign = { kind: 'assign', assignment: { id: 'lens.reader', roleId: role.id, subject, resource } };
+function enroll(row = enrollment) { dataService.household.writeAtomic('auth/workloads', { entries: [row] }, householdId); }
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'dayside-workload-roles-'));
+  configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path),
+    getAllHouseholdIds: () => ['home', 'other'], householdExists: id => ['home', 'other'].includes(id) };
+  dataService = new DataService({ configService });
+  dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1, homes: [
+    { householdId, primary: true, personIds: ['ola', 'ada', 'pat'] }, { householdId: 'other', primary: false, personIds: [] },
+  ] });
+  runtime = createAccessFoundation({ dataService, configService, catalog });
+  runtime.memberships.write(householdId, { householdId, schema: 'household-memberships/v1', revision: 1,
+    members: ['ola', 'ada', 'pat'].map(personId => ({ householdId, personId, accountId: personId, storageKey: personId,
+      ageClass: 'adult', active: true, revision: 1, roles: personId === 'ola' ? ['owner', 'admin'] : personId === 'ada' ? ['admin'] : ['member'] })) });
+  runtime.policies.activate(householdId, 0, { roles: [role],
+    grants: adminActions.map(({ id }) => ({ id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
+  const identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
+    session: { id: 'session', authMethod: 'passkey', proofAt: Date.now() }, evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+  runtime.routes = { isCurrent: () => true };
+  runtime.eligibilityConflicts = () => false;
+  runtime.sessionStore = { resolve: () => identity.session };
+  registry = createWorkloads({ runtime, dataService, householdIds: () => ['home', 'other'] });
+  enrollment = { ...subject, category: 'agent', label: 'Limited agent', credentialId: 'lens-secret-id',
+    usages: ['lens'], grants: [read, remove].map(action => ({ id: action, action, grantee: subject, scope: 'resource', resource })),
+    expiresAt: Date.now() + 60000, secret: 'never-display' };
+  enroll();
+  credential = (await registry.issue({ ctx: identity, householdId, credentialId: enrollment.credentialId })).credential;
+  effects = [];
+  expireAtBoundary = false;
+  app = express().use(express.json(), withRequestContext((req, _res, next) => { req.authIdentity = identity; req.householdId = householdId; next(); }));
+  administration = createPolicyAdministration({ runtime, dataService, browserCutover: { surface: () => ({ enabledFor: () => false }) } });
+  app.use(path, mountAdministration(express.Router(), administration));
+  app.post('/invoke/:action/:id', async (req, res) => {
+    const target = { ...resource, id: req.params.id, householdId };
+    const verify = workloadScope(registry, householdId, req.get('Authorization'));
+    const principal = await verify(req.params.action, target);
+    if (!principal) return res.sendStatus(403);
+    try {
+      const descriptor = catalog.action(req.params.action);
+      const ctx = { householdId, actor: { kind: principal.kind, id: principal.id },
+        surface: 'service', evidence: [{ kind: principal.kind, expiresAt: Date.now() + 1000 }] };
+      if (principal.kind === 'device') {
+        ctx.deviceOwner = principal.owner;
+        const device = runtime.nfcAssignmentDevices(householdId).find(row => row.principal.id === principal.id);
+        if (device) ctx.nfcBinding = nfcDeviceBinding(device.principal);
+      }
+      let verifications = 0;
+      const pinned = workloadPermission(principal, async (action, resource) => {
+        if (++verifications === 2 && expireAtBoundary) enroll({ ...enrollment, expiresAt: Date.now() - 1 });
+        return verify(action, resource);
+      });
+      await dispatchContract({
+        catalog, accessService: runtime.accessService, ctx,
+        key: { access: 'protected', action: descriptor.id, resolver: descriptor.operations[0].resolver,
+          scope: 'household', resourceType: 'device' },
+        input: { id: target.id, deviceId: target.id }, verifyPermission: pinned,
+        invoke: () => effects.push(req.params.action),
+      });
+      res.sendStatus(200);
+    } catch { res.sendStatus(403); }
+  });
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+const invoke = (action, id = resource.id) => request(app).post('/invoke/' + action + '/' + id).set('Authorization', credential);
+
+it('limited agent loses next call with the same credential', async () => {
+  const inspected = (await request(app).get(path).expect(200)).body;
+  const subjects = inspected.subjects;
+  expect(subjects).toContainEqual(expect.objectContaining({ ...subject, category: 'agent', limits: expect.arrayContaining([read, remove]) }));
+  expect(JSON.stringify(inspected)).not.toContain(credential);
+  expect(JSON.stringify(inspected)).not.toContain(enrollment.credentialId);
+  expect(JSON.stringify(inspected)).not.toContain('never-display');
+  const draft = await preview(assign).expect(200);
+  expect(draft.headers['x-request-id']).toBeTruthy();
+  expect(draft.body.changes[0].after.effect).toBe('allow');
+  expect(draft.body.changes[0].after.access).toBe('conditional');
+  expect(effects).toHaveLength(0);
+  await publish(draft).expect(200);
+  const saved = current();
+  expect((await request(app).get(path).expect(200)).body.assignments[0]).toMatchObject({ available: true });
+  const allowed = await invoke(read);
+  const denied = await invoke(remove);
+  await invoke(read, 'B').expect(403);
+  await preview({ kind: 'saveRole', role: { ...role, direct: [read, remove] } }).expect(403);
+  await preview({ kind: 'saveRole', role: { ...role, parents: ['admin'] } }).expect(403);
+  await publish(await preview({ kind: 'revoke', assignmentId: assign.assignment.id }).expect(200)).expect(200);
+  const revoked = await invoke(read);
+  expect([allowed.status, denied.status, revoked.status]).toEqual([200, 403, 403]);
+  expect(effects).toHaveLength(1);
+  await publish(await preview({ kind: 'restore', sourceRevision: saved.revision }).expect(200)).expect(200);
+  enroll({ ...enrollment, expiresAt: Date.now() - 1 });
+  await invoke(read).expect(403);
+  expect((await request(app).get(path).expect(200)).body.assignments[0]).toMatchObject({ available: false });
+  await publish(await preview({ kind: 'revoke', assignmentId: assign.assignment.id }).expect(200)).expect(200);
+  await preview({ kind: 'restore', sourceRevision: saved.revision }).expect(403);
+});
+
+it('refuses a scope change, stale enrollment and an unverified actor kind', async () => {
+  await preview({ ...assign, assignment: { ...assign.assignment, resource: null } }).expect(403);
+  await preview({ ...assign, assignment: { ...assign.assignment, resource: { ...resource, id: 'B' } } }).expect(403);
+  await preview({ ...assign, assignment: { ...assign.assignment, subject: { ...subject, kind: 'device' } } }).expect(403);
+  const draft = await preview(assign).expect(200);
+  enroll({ ...enrollment, expiresAt: Date.now() - 1 });
+  await publish(draft).expect(409);
+});
+
+it('revalidates enrollment at the effect boundary and keeps role editing disabled by default', async () => {
+  await publish(await preview(assign).expect(200)).expect(200);
+  expireAtBoundary = true;
+  await invoke(read).expect(403);
+  expect(effects).toEqual([]);
+  app.use('/off', mountAdministration(express.Router(), administration, { includeCatalog: false }));
+  const inspected = (await request(app).get('/off').expect(200)).body;
+  expect(inspected).not.toHaveProperty('subjects');
+  await request(app).post('/off/preview').send({ revision: current().revision,
+    candidate: { householdId, kind: 'revoke', assignmentId: 'lens.reader' } }).expect(403);
+});
+
+it('requires the current exact credential and keeps independent device-owner and target checks', async () => {
+  const exact = { kind: 'device', id: 'A' };
+  const action = { ...actions[0], id: 'nfc.tags.read', serviceId: 'nfc', callerKinds: ['account', 'device'],
+    proof: ['session', 'device'], relationship: 'device-owner', operations: [{ action: 'nfc.tags.read', resolver: 'nfc.device' }] };
+  const deviceRole = { id: 'phone-reader', name: 'Phone reader', direct: [action.id], parents: [] };
+  actions.push(action);
+  try {
+    const deviceEnrollment = { ...exact, credentialId: 'phone-key', ownerPersonId: 'pat', usages: ['phone-inbox'],
+      grants: [{ id: 'phone.read', action: action.id, grantee: exact, scope: 'resource', resource }] };
+    dataService.household.writeAtomic('auth/workloads', { entries: [enrollment, deviceEnrollment] }, householdId);
+    const identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
+      session: runtime.sessionStore.resolve(), evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+    const phone = (await registry.issue({ ctx: identity, householdId, credentialId: deviceEnrollment.credentialId })).credential;
+    configService.getHouseholdAuth = () => ({ A: { token: phone } });
+    const configured = { owner: 'pat', nfc_admin: true, content_control: { provider: 'phone-inbox' } };
+    configService.getHouseholdDevices = () => ({ devices: { A: configured } });
+    runtime.policies.activate(householdId, current().revision, { ...current(), roles: [role, deviceRole],
+      grants: [...current().grants, { id: 'owner.read', action: action.id, grantee: { kind: 'person', id: 'pat' },
+        scope: 'resource', resource, effect: 'allow' }] });
+    const deviceAssign = { kind: 'assign', assignment: { id: 'phone.reader', roleId: deviceRole.id, subject: exact, resource } };
+    expect((await request(app).get(path).expect(200)).body.subjects).toContainEqual(expect.objectContaining({ ...exact, category: 'device', limits: [action.id] }));
+    await publish(await preview(deviceAssign).expect(200)).expect(200);
+    const call = () => request(app).post('/invoke/' + action.id + '/A').set('Authorization', phone);
+    await call().expect(200);
+    configured.nfc_admin = false;
+    // The real NFC router independently checks nfc_admin. Here removal of the
+    // current configured device binding exercises the shared pinned grant.
+    configService.getHouseholdDevices = () => ({ devices: {} });
+    await call().expect(403);
+    configService.getHouseholdDevices = () => ({ devices: { A: configured } });
+    configured.nfc_admin = true;
+    runtime.policies.activate(householdId, current().revision, { ...current(), grants: current().grants.filter(row => row.id !== 'owner.read') });
+    await call().expect(403);
+  } finally { actions.pop(); }
+});
+
+it('refuses a new service credential with the same actor ID until explicitly regranted', async () => {
+  await publish(await preview(assign).expect(200)).expect(200);
+  const saved = current();
+  const replacement = { ...enrollment, credentialId: 'replacement-lens' };
+  enroll(replacement);
+  const identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
+    session: runtime.sessionStore.resolve(), evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+  const next = (await registry.issue({ ctx: identity, householdId, credentialId: replacement.credentialId })).credential;
+  await invoke(read).expect(403);
+  await request(app).post('/invoke/' + read + '/A').set('Authorization', next).expect(403);
+  await publish(await preview({ kind: 'revoke', assignmentId: assign.assignment.id }).expect(200)).expect(200);
+  await preview({ kind: 'restore', sourceRevision: saved.revision }).expect(403);
+});
+
+it('does not delegate past the administrator’s exact resource ceiling', async () => {
+  const snapshot = current();
+  runtime.policies.activate(householdId, snapshot.revision, { ...snapshot,
+    grants: [...snapshot.grants, { id: 'deny.ada.read', action: read, grantee: { kind: 'person', id: 'ada' },
+      scope: 'resource', resource, effect: 'deny', mandatory: false }] });
+  const inspected = (await request(app).get(path).expect(200)).body;
+  const lens = inspected.subjects.find(row => row.kind === subject.kind && row.id === subject.id);
+  expect(lens.targets.flatMap(row => row.actions)).not.toContain(read);
+  await preview(assign).expect(403);
+});

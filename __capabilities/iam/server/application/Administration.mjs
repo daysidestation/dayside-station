@@ -1,6 +1,6 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
 import { describeRoles, expandRoleGrants, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
-import { assignmentRole, createAssignmentTargets } from './AssignmentTargets.mjs';
+import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
 
@@ -8,9 +8,9 @@ const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], targetVersion = () => null, clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, clock = Date.now }) {
   const pending = new Map();
-  const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, directory, canDelegate, accessService });
+  const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService });
 
   async function authorized(identity, action, effect, dispatch, mode = 'live') {
     if (!identity?.householdId || identity.actor?.kind !== 'account'
@@ -117,7 +117,7 @@ export function createAdministration({ hash, policies, directory, accessService,
   const assignmentMember = member => member.ageClass === 'adult' && Boolean(member.accountId);
   const projectAssignment = ({ id, roleId, subject, resource }) => ({ id, roleId, subject, resource });
 
-  function assignmentProjections(policy, members, catalog) {
+  function assignmentProjections(policy, members, catalog, workloads) {
     const byPerson = new Map(members.map(member => [
       member.personId,
       new Set(expandRoleGrants(policy, catalog, {
@@ -128,6 +128,14 @@ export function createAdministration({ hash, policies, directory, accessService,
     const assignments = (policy.assignments ?? []).map(row => {
       const projected = projectAssignment(row);
       const groupId = row.subject.kind === 'group' ? row.subject.id : null;
+      if (workloadSubject(row.subject)) {
+        const workload = workloads.find(w => w.kind === row.subject.kind && w.id === row.subject.id);
+        if (!row.workloadBinding) return projected;
+        const available = workload && (!row.targetBinding || row.targetBinding === workload.binding)
+          && expandRoleGrants(policy, catalog, { householdId: policy.householdId, actor: row.subject,
+            credentialGrants: workload.grants }).some(grant => grant.source.id === row.id);
+        return { ...projected, available: Boolean(available) };
+      }
       if (!['person', 'account', 'group'].includes(row.subject.kind)) return projected;
       const group = groupId && policy.groups?.find(item => item.id === groupId);
       const recipients = members.filter(member => row.subject.kind === 'person' ? row.subject.id === member.personId
@@ -151,48 +159,65 @@ export function createAdministration({ hash, policies, directory, accessService,
   }
 
   function inspect(identity, { catalogAvailable = false } = {}) {
-    return review(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated, canChange }) => ({
-      householdId, revision: policy.revision, canChange, catalogAvailable,
-      ...(catalogAvailable ? {
-        roles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).map(role => {
-          const definition = policy.roles?.find(row => row.id === role.id);
-          return { ...role, canChange: canChange && Boolean(definition), ...(definition ? { definition } : {}) };
-        }),
-        roleActions: canChange ? (await Promise.all(permissions(householdId).map(async entry =>
-          await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
-        ...assignmentProjections(policy, members, permissions(householdId)),
-        subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity)],
-        groups: (policy.groups ?? []).map(group => ({
-          ...group, personIds: group.personIds.filter(id => members.some(member => member.personId === id)),
-        })),
-        membershipGroups: [...new Set(members.flatMap(member => member.groups ?? []))].map(id => ({
-          id, personIds: members.filter(member => member.groups?.includes(id)).map(member => member.personId),
-        })),
-        membershipSources: members.map(member => ({ personId: member.personId, roles: member.roles })),
-        groupMemberIds: members.filter(assignmentMember).map(member => member.personId),
-        householdRoles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).filter(role => {
-          const assigned = assignmentRole(policy, permissions(householdId), role.id);
-          return assigned?.permissions.every(entry => entry.resourceType === 'household');
-        }).map(role => role.id),
-        assignmentSubjects: [
-          ...members.filter(member => assignmentMember(member) && member.accountId !== identity.actor.id)
-            .map(rosterSubject),
-          ...(policy.groups ?? []).filter(group => group.personIds.every(id =>
-            members.some(member => member.personId === id && assignmentMember(member) && member.accountId !== identity.actor.id)))
-            .map(group => ({ kind: 'group', id: group.id, label: group.id + ' (group)' })),
-          ...externalSubjects(identity),
-        ],
-      } : {}),
-      services: delegated, history: history(householdId),
-      permissions: await Promise.all(members.flatMap(member => enabled.map(async descriptor => ({
-        personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
-        service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
-        ...(descriptor.serviceId ? { serviceId: descriptor.serviceId, effects: descriptor.effects } : {}),
-        ...await permission(member, descriptor),
-        exceptions: policy.grants.filter(g => g.action === descriptor.id && g.grantee.kind === 'person'
-          && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
-      })))),
-    }));
+    return review(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated, canChange }) => {
+      const workloads = catalogAvailable ? enrolledWorkloads(householdId) : [];
+      const workloadSubjects = await Promise.all(workloads.map(async ({ kind, id, label, category, grants }) => {
+        const targets = [];
+        for (const entry of permissions(householdId).filter(entry => isDelegableRolePermission(entry)
+          && grants.some(grant => grant.action === entry.id))) {
+          const available = await assignmentTargets.targets(identity, policy, { permissions: [entry], future: [] }, { kind, id });
+          for (const { type, id, label } of available) {
+            const target = targets.find(row => row.type === type && row.id === id);
+            if (target) target.actions.push(entry.id);
+            else targets.push({ type, id, label, actions: [entry.id] });
+          }
+        }
+        return { kind, id, label, category, limits: [...new Set(grants.map(grant => grant.action))], targets };
+      }));
+      return {
+        householdId, revision: policy.revision, canChange, catalogAvailable,
+        ...(catalogAvailable ? {
+          roles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).map(role => {
+            const definition = policy.roles?.find(row => row.id === role.id);
+            return { ...role, canChange: canChange && Boolean(definition), ...(definition ? { definition } : {}) };
+          }),
+          roleActions: canChange ? (await Promise.all(permissions(householdId).map(async entry =>
+            await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
+          ...assignmentProjections(policy, members, permissions(householdId), workloads),
+          subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity), ...workloadSubjects],
+          groups: (policy.groups ?? []).map(group => ({
+            ...group, personIds: group.personIds.filter(id => members.some(member => member.personId === id)),
+          })),
+          membershipGroups: [...new Set(members.flatMap(member => member.groups ?? []))].map(id => ({
+            id, personIds: members.filter(member => member.groups?.includes(id)).map(member => member.personId),
+          })),
+          membershipSources: members.map(member => ({ personId: member.personId, roles: member.roles })),
+          groupMemberIds: members.filter(assignmentMember).map(member => member.personId),
+          householdRoles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).filter(role => {
+            const assigned = assignmentRole(policy, permissions(householdId), role.id);
+            return assigned?.permissions.every(entry => entry.resourceType === 'household');
+          }).map(role => role.id),
+          assignmentSubjects: [
+            ...members.filter(member => assignmentMember(member) && member.accountId !== identity.actor.id)
+              .map(rosterSubject),
+            ...(policy.groups ?? []).filter(group => group.personIds.every(id =>
+              members.some(member => member.personId === id && assignmentMember(member) && member.accountId !== identity.actor.id)))
+              .map(group => ({ kind: 'group', id: group.id, label: group.id + ' (group)' })),
+            ...externalSubjects(identity),
+            ...workloadSubjects,
+          ],
+        } : {}),
+        services: delegated, history: history(householdId),
+        permissions: await Promise.all(members.flatMap(member => enabled.map(async descriptor => ({
+          personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
+          service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
+          ...(descriptor.serviceId ? { serviceId: descriptor.serviceId, effects: descriptor.effects } : {}),
+          ...await permission(member, descriptor),
+          exceptions: policy.grants.filter(g => g.action === descriptor.id && g.grantee.kind === 'person'
+            && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
+        })))),
+      };
+    });
   }
 
   const same = (left, right) => hash(left) === hash(right);
@@ -208,6 +233,12 @@ export function createAdministration({ hash, policies, directory, accessService,
     });
     return { ...policy, grants };
   }
+
+  const targetsFor = (identity, role, subject) => workloadSubject(subject)
+    ? workloadTargets(identity, role, subject) : eligibleTargets(identity, role);
+
+  const workloadContext = (householdId, actor, target) => ({ householdId, actor, surface: 'service',
+    credentialGrants: target?.credentialGrants, deviceOwner: target?.deviceOwner });
 
   async function prepareRoleChanges(identity, state, next) {
     const { householdId, policy, members, permission, resourceFor, explainFor } = state;
@@ -245,7 +276,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         }
         if (!verifiedTarget && assignment.resource) {
           const role = assignmentRole(policy, catalog, assignment.roleId);
-          if (role) verifiedTarget = (await eligibleTargets(identity, role)).find(target => target.householdId === householdId
+          if (role) verifiedTarget = (await targetsFor(identity, role, assignment.subject)).find(target => target.householdId === householdId
             && target.type === assignment.resource.type && target.id === assignment.resource.id
             && (!assignment.targetBinding || target.binding === assignment.targetBinding));
         }
@@ -264,7 +295,7 @@ export function createAdministration({ hash, policies, directory, accessService,
             const target = verifiedTarget ?? resource;
             const explain = async snapshot => {
               const decision = recipient.member ? await permission(recipient.member, descriptor, snapshot, target)
-                : await explainFor({ householdId, actor: recipient.subject, surface: 'service' }, descriptor, snapshot, target);
+                : await explainFor(workloadContext(householdId, recipient.subject, verifiedTarget), descriptor, snapshot, target);
               return assignment.resource && !verifiedTarget ? { ...decision, access: 'unavailable' } : decision;
             };
             const key = hash([recipient.subject, action, resource]);
@@ -368,7 +399,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         const role = assignmentRole(snapshot, catalog, row.roleId);
         if (!role) continue;
         const target = !row.resource ? null : (row === after && verified.get(id))
-          || (await eligibleTargets(identity, role)).find(t => t.householdId === householdId && t.type === row.resource.type
+          || (await targetsFor(identity, role, row.subject)).find(t => t.householdId === householdId && t.type === row.resource.type
               && t.id === row.resource.id && (!row.targetBinding || t.binding === row.targetBinding));
         const groupRecipients = row.subject.kind === 'group'
           ? snapshot.groups.find(group => group.id === row.subject.id)?.personIds ?? [] : [];
@@ -387,7 +418,8 @@ export function createAdministration({ hash, policies, directory, accessService,
             const key = hash([recipient, entry.id, resource.type, resource.id]);
             const explain = async snapshot => {
               const decision = member ? await permission(member, descriptor, snapshot, resource)
-                : await explainFor({ householdId, actor: subject, surface: 'browser' }, descriptor, snapshot, resource);
+                : await explainFor(workloadSubject(subject) ? workloadContext(householdId, subject, target)
+                  : { householdId, actor: subject, surface: 'browser' }, descriptor, snapshot, resource);
               return row.resource && !target ? { ...decision, access: 'unavailable' } : decision;
             };
             changes.set(key, { subject: recipient, action: entry.id, resource: { type: resource.type, id: resource.id, householdId },

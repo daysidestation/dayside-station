@@ -79,7 +79,7 @@ function roleModel(policy, permissions, validatePermissions) {
   }
   const assignmentIds = new Set();
   for (const assignment of assignments) {
-    if (!only(assignment, ['id', 'roleId', 'subject', 'resource', 'targetBinding', 'subjectAccountId', 'subjectHomeId', 'subjectPersonId', 'subjectMembers']) || !isAccessIdentifier(assignment.id)
+    if (!only(assignment, ['id', 'roleId', 'subject', 'resource', 'targetBinding', 'subjectAccountId', 'subjectHomeId', 'subjectPersonId', 'subjectMembers', 'workloadBinding', 'workloadActions']) || !isAccessIdentifier(assignment.id)
         || (assignment.targetBinding !== undefined && (!assignment.resource || !isResourceId(assignment.targetBinding)))
         || (assignment.subjectAccountId !== undefined && (assignment.subject?.kind !== 'person' || !isAccessIdentifier(assignment.subjectAccountId)))
         || (assignment.subjectHomeId !== undefined && (assignment.subject?.kind !== 'account' || !isAccessIdentifier(assignment.subjectHomeId)))
@@ -91,6 +91,11 @@ function roleModel(policy, permissions, validatePermissions) {
         || (assignment.resource !== null && (!only(assignment.resource, ['type', 'id'])
           || !isAccessIdentifier(assignment.resource.type) || !isResourceId(assignment.resource.id)))) {
       invalid('Invalid role assignment');
+    }
+    if (assignment.workloadBinding !== undefined || assignment.workloadActions !== undefined) {
+      if (!['device', 'service'].includes(assignment.subject.kind) || !assignment.resource
+          || !isResourceId(assignment.workloadBinding) || !uniqueIds(assignment.workloadActions)
+          || !assignment.workloadActions.length) invalid('Invalid workload assignment evidence');
     }
     if (assignment.subjectMembers !== undefined) {
       const pins = assignment.subjectMembers;
@@ -173,7 +178,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
   const { assignments, groupMap, byAction, summaries, definitions } = roleModel(policy, permissions, false);
   const roles = new Map(summaries.map(row => [row.id, row]));
   const grants = [];
-  function add(roleId, source, actor, resource, membershipRole = false, targetBinding, groupId) {
+  function add(roleId, source, actor, resource, membershipRole = false, targetBinding, groupId, assignment) {
     const role = roles.get(roleId);
     const paths = new Map();
     for (const leaf of [...role.direct.map(action => ({ action, path: [roleId] })), ...role.inherited]) {
@@ -184,6 +189,11 @@ export function expandRoleGrants(policy, permissions, ctx) {
       // Workload assignments remain fixed. Their credential must independently
       // name each permitted action and target.
       if (actor.kind !== 'account' && !definitions.get(leaf.path.at(-1)).direct.includes(leaf.action)) continue;
+      if (assignment?.workloadBinding && (!assignment.workloadActions.includes(leaf.action)
+          || !ctx.credentialGrants?.some(grant => grant.workloadBinding === assignment.workloadBinding
+            && grant.grantee?.kind === actor.kind && grant.grantee.id === actor.id
+            && grant.action === leaf.action && grant.scope === 'resource'
+            && grant.resource?.type === resource.type && grant.resource.id === resource.id))) continue;
       if (resource && resource.type !== permission.resourceType) continue;
       const entries = paths.get(leaf.action) ?? [];
       if (!entries.some(path => JSON.stringify(path) === JSON.stringify(leaf.path))) entries.push(leaf.path);
@@ -221,7 +231,7 @@ export function expandRoleGrants(policy, permissions, ctx) {
       if (pinned && member?.ageClass !== 'adult') continue;
       if (builtIns.includes(assignment.roleId) && !pinned && !verifiedRoles.includes(assignment.roleId)) continue;
       add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource, false, assignment.targetBinding,
-        assignment.subject.kind === 'group' ? assignment.subject.id : undefined);
+        assignment.subject.kind === 'group' ? assignment.subject.id : undefined, assignment);
     }
   }
 

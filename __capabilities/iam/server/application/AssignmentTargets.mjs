@@ -2,6 +2,7 @@ import { describeRoles, isDelegableRolePermission, validateRolePolicy } from '..
 
 const denied = { status: 403 };
 const only = (row, fields) => row && Object.keys(row).every(key => fields.includes(key));
+export const workloadSubject = subject => ['device', 'service'].includes(subject?.kind);
 const equalTarget = (a, b) => a?.type === b?.type && a?.id === b?.id;
 
 export function assignmentRole(policy, catalog, roleId) {
@@ -12,10 +13,10 @@ export function assignmentRole(policy, catalog, roleId) {
   return permissions.length ? { ...role, permissions } : null;
 }
 
-export function createAssignmentTargets({ eligibleTargets, externalSubject, directory, canDelegate, accessService }) {
-  async function targets(identity, policy, role) {
+export function createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService }) {
+  async function targets(identity, policy, role, subject) {
     if (!role || new Set(role.permissions.map(entry => entry.resourceType)).size !== 1) return [];
-    const rows = await eligibleTargets(identity, role);
+    const rows = workloadSubject(subject) ? await workloadTargets(identity, role, subject) : await eligibleTargets(identity, role);
     const result = [];
     for (const target of rows) {
       if (target.householdId !== identity.householdId || !target.id || !target.label
@@ -49,6 +50,21 @@ export function createAssignmentTargets({ eligibleTargets, externalSubject, dire
 
   async function verify(identity, policy, next, assignment, role, { newGrant = false, added = null, memberIds = null } = {}) {
     if (!role) return denied;
+    if (workloadSubject(assignment.subject)) {
+      // Workload roles are explicit, resource-bound and fixed at publication.
+      // A definition edit cannot silently expand an existing delegation.
+      if (!assignment.resource || added || role.future.length) return denied;
+      const available = await targets(identity, policy, role, assignment.subject);
+      const target = available.find(row => equalTarget(row, assignment.resource));
+      if (!target || !target.workloadBinding) return denied;
+      const workloadActions = role.permissions.map(entry => entry.id);
+      if (!newGrant && (assignment.workloadBinding !== target.workloadBinding
+          || assignment.targetBinding !== target.binding
+          || !workloadActions.every(action => assignment.workloadActions?.includes(action)))) return denied;
+      return { people: [], target, assignment: { ...assignment, workloadBinding: target.workloadBinding,
+        workloadActions: newGrant ? workloadActions : assignment.workloadActions,
+        ...(target.binding ? { targetBinding: target.binding } : {}) } };
+    }
     const people = memberIds === null ? await recipients(identity, next, assignment, role)
       : memberIds.map(id => directory.member(identity.householdId, id));
     if (!people || people.some(member => !member?.active || member.ageClass !== 'adult' || !member.accountId

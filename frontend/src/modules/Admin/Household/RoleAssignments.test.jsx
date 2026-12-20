@@ -85,3 +85,37 @@ it('shows an external assignment without asserting local source availability and
   fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
   expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'external.teacher' });
 });
+
+it('shows agent scope and previews a workload revoke', () => {
+  const onPreview = vi.fn();
+  const agent = { kind: 'service', id: 'Lens', category: 'agent', label: 'Limited agent', limits: ['lens.read'] };
+  const workload = { ...assignment, id: 'lens.reader', subject: { kind: 'service', id: 'Lens' } };
+  render(<MantineProvider><RoleAssignments data={{ ...data, subjects: [...data.subjects, agent], assignments: [workload] }}
+    onPreview={onPreview} onDraftChange={() => {}} /></MantineProvider>);
+  expect(screen.getByText(/Agent · Limited agent/)).toBeTruthy();
+  expect(screen.getByText(/lens.read/)).toBeTruthy();
+  expect(screen.getByText('device · A')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
+  expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'lens.reader' });
+});
+
+it('publishes a workload revocation through the shared review and reloads the assignments', async () => {
+  const agent = { kind: 'service', id: 'Lens', category: 'agent', label: 'Limited agent', limits: ['lens.read'] };
+  const workload = { ...assignment, id: 'lens.reader', subject: { kind: 'service', id: 'Lens' } };
+  resource.mockReturnValue({ data: { ...data, subjects: [...data.subjects, agent], assignments: [workload] }, reload });
+  reload.mockClear();
+  call.mockImplementation(async endpoint => ({ ok: true, headers: new Headers({ 'X-Request-Id': 'workload-review' }),
+    json: async () => endpoint.endsWith('/preview') ? {
+      digest: 'revoke-digest', diff: { kind: 'revoke', assignmentChanges: [{ before: workload, after: null }] }, changes: [],
+    } : { revision: 2 } }));
+  render(<MantineProvider><MemoryRouter initialEntries={['/admin/household/access/assignments']}><Routes>
+    <Route path="/admin/household/access/:section" element={<AccessSettings />} />
+  </Routes></MemoryRouter></MantineProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
+  expect(await screen.findByText('Support reference workload-review')).toBeTruthy();
+  expect(call).toHaveBeenLastCalledWith('api/v1/admin/access/preview', { method: 'POST',
+    data: { revision: 1, candidate: { householdId: 'home', kind: 'revoke', assignmentId: workload.id } } });
+  fireEvent.click(screen.getByRole('button', { name: 'Publish policy' }));
+  await screen.findByText(/Policy published/);
+  expect(reload).toHaveBeenCalled();
+});

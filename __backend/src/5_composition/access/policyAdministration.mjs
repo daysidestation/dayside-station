@@ -1,7 +1,9 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey } from './contractDispatch.mjs';
-import { createAdministration, bindCatalogDispatch } from '../../../../__capabilities/iam/server/public.mjs';
+import { createAdministration, bindCatalogDispatch, rolePermissions, isDelegableRolePermission } from '../../../../__capabilities/iam/server/public.mjs';
+import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
 
 const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'];
@@ -85,6 +87,31 @@ function householdActions(catalog, browserCutover, householdId, services) {
 }
 
 export function createPolicyAdministration({ runtime, dataService, browserCutover }) {
+  function enrolledWorkloads(householdId) {
+    const permissions = new Map(rolePermissions(runtime.catalog).filter(isDelegableRolePermission).map(entry => [entry.id, entry]));
+    if (!permissions.size) return [];
+    const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];
+    const repository = new YamlServiceCredentialStore({ dataService, householdIds: () => [householdId] });
+    const devices = enrolledDevices(householdId);
+    return entries.filter(row => ['service', 'device'].includes(row.kind)
+      && entries.filter(other => other.kind === row.kind && other.id === row.id).length === 1
+      && entries.filter(other => other.credentialId === row.credentialId).length === 1).flatMap(row => {
+      const principal = repository.read(householdId, row.credentialId);
+      const device = row.kind === 'device' ? devices.find(device => device.principal.credentialId === row.credentialId) : null;
+      const grants = workloadEnrollmentGrants(principal, row, Date.now()).filter(grant => {
+        const permission = permissions.get(grant.action);
+        const action = runtime.catalog.action(grant.action);
+        return permission && permission.resourceType === grant.resource.type && action?.callerKinds.includes(row.kind)
+          && (row.kind === 'service' || device && grant.resource.type === 'device' && grant.resource.id === row.id
+            && permission.serviceId === 'nfc' && (device.nfcAdmin || grant.action === 'nfc.taps.submit'));
+      });
+      if (!grants.length) return [];
+      return [{ kind: row.kind, id: row.id, label: typeof row.label === 'string' && row.label.trim() ? row.label : row.id,
+        category: row.kind === 'service' && row.category === 'agent' ? 'agent' : row.kind,
+        version: principal.version, grants, ...(device ? { deviceOwner: device.principal.owner, binding: nfcDeviceBinding(device.principal) } : {}) }];
+    });
+  }
+
   function enrolledDevices(householdId) {
     return householdPermissions(runtime.catalog).some(entry => entry.serviceId === 'nfc')
       ? runtime.nfcAssignmentDevices?.(householdId) ?? [] : [];
@@ -142,6 +169,20 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     }
     return targets;
   }
+  async function workloadTargets(identity, role, subject) {
+    if (!role?.permissions.length || role.future.length) return [];
+    const workload = enrolledWorkloads(identity.householdId).find(row => row.kind === subject.kind && row.id === subject.id);
+    if (!workload) return [];
+    const candidates = workload.kind === 'device' ? await eligibleTargets(identity, role)
+      : workload.grants.map(grant => ({ ...grant.resource, householdId: identity.householdId, label: grant.resource.id }));
+    return candidates.flatMap(target => {
+      const grants = role.permissions.map(entry => workload.grants.find(grant => grant.action === entry.id
+        && grant.resource.type === target.type && grant.resource.id === target.id));
+      if (grants.some(grant => !grant)) return [];
+      return [{ ...target, deviceOwner: workload.deviceOwner, workloadBinding: grants[0].workloadBinding, credentialGrants: grants }];
+    });
+  }
+
   const history = id => {
     const committed = (runtime.policies.read(id).changes ?? []).map(row => ({
       kind: 'published', receipt: row.receipt, at: row.at, oldRevision: row.oldRevision, newRevision: row.newRevision,
@@ -154,7 +195,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     }))];
   };
   return createAdministration({
-    ...runtime, history, eligibleTargets, externalSubject,
+    ...runtime, history, eligibleTargets, externalSubject, workloadTargets, enrolledWorkloads,
     externalSubjects(identity) {
       const subjects = new Map();
       for (const share of runtime.delegation.snapshot()?.shares ?? []) {
@@ -172,6 +213,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       // at both write-boundary checks. Persist no enrollment or credential data.
       const shares = (runtime.delegation.snapshot()?.shares ?? []).filter(row => row.hostId === householdId);
       return [
+        enrolledWorkloads(householdId),
         enrolledDevices(householdId).map(({ principal, enrollment, label, nfcAdmin }) => ({
           binding: nfcDeviceBinding(principal), version: principal.version, grants: principal.grants,
           enrollment, label, nfcAdmin,
