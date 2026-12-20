@@ -1,14 +1,10 @@
 /**
- * TicketIcon — an arcade ticket: a stub with notched ends and a star.
+ * TicketIcon — an independently drawn vertical admission pass with a
+ * perforated edge and abstract issue marks.
  *
- * Ported from an SVG Repo ticket (512 viewBox). The source was red with a
- * darker inner panel and a gold star; here the body colour is a parameter and
- * the inner panel is derived from it, so a "blue ticket" and a "red ticket"
- * (denominations, see the economy taxonomy) are the same component.
- *
- * No document-level ids, no gradients, so instances can repeat freely.
- * Flat fills only — this is not a `currentColor` glyph and is deliberately
- * not part of `School/home/icons/Icon.jsx`.
+ * The geometry is original to this component and was designed without
+ * reusing the prior SVG Repo path. Source code is covered by the repository's
+ * MIT license; the previous source asset remains rights-unverified.
  */
 import { useId } from 'react';
 import { relight } from './iconColor.js';
@@ -22,13 +18,13 @@ export default function TicketIcon({
   className = '',
 }) {
   const titleId = `ticket-${useId().replace(/[^a-zA-Z0-9]/g, '')}-title`;
-  const panel = relight(color, 0.37);
+  const shade = relight(color, 0.37);
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
-      viewBox="0 0 512 512"
+      viewBox="0 0 64 64"
       className={`ticket-icon${className ? ` ${className}` : ''}`}
       {...(label
         ? { role: 'img', 'aria-labelledby': titleId }
@@ -37,19 +33,11 @@ export default function TicketIcon({
       {label && <title id={titleId}>{label}</title>}
       <path
         fill={color}
-        d="M492.8,150.4c-21.174,0-38.4-17.226-38.4-38.4V92.8H57.6V112c0,21.174-17.226,38.4-38.4,38.4H0v211.2h19.2c21.174,0,38.4,17.226,38.4,38.4v19.2h396.8V400c0-21.174,17.226-38.4,38.4-38.4H512V150.4H492.8z"
+        d="M18 4h28a5 5 0 0 1 5 5v11a6 6 0 0 0 0 12v19a5 5 0 0 1-5 5H18a5 5 0 0 1-5-5V32a6 6 0 0 0 0-12V9a5 5 0 0 1 5-5Z"
       />
-      <rect x="89.6" y="128" width="332.8" height="256" fill={panel} />
-      <polygon
-        fill={star}
-        points="321.958,357.499 256,322.822 190.043,357.499 202.641,284.054 149.277,232.037 223.021,221.325 256,154.501 288.979,221.325 362.723,232.037 309.361,284.054"
-      />
-      <g fill={notch}>
-        <rect x="25.6" y="198.4" width="25.6" height="38.4" />
-        <rect x="25.6" y="275.2" width="25.6" height="38.4" />
-        <rect x="460.8" y="198.4" width="25.6" height="38.4" />
-        <rect x="460.8" y="275.2" width="25.6" height="38.4" />
-      </g>
+      <path fill={notch} d="M32 9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm0 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm0 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm0 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm0 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm0 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z" />
+      <circle cx="22" cy="19" r="3" fill={star} />
+      <path fill={shade} d="M19 29h8v3h-8zm0 7h8v3h-8zm0 7h8v3h-8zm15-13h10v3H34zm0 7h10v3H34zm0 7h7v3h-7z" />
     </svg>
   );
 }
