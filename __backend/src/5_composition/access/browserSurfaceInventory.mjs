@@ -28,7 +28,7 @@ export function inspectBuiltBrowserSurfaces(manifest, catalog) {
   const mounted = [];
   const opaque = [];
   const missing = reason => opaque.push({ channel: 'spa', reason });
-  const registered = new Map(catalog.surfaces().filter(row => row.channel === 'spa')
+  const registered = new Map([...catalog.surfaces(), ...(catalog.inventory?.().contracts ?? [])].filter(row => row.channel === 'spa')
     .map(row => [row.operation, row.surfaceId]));
   function add(operation, developmentOnly = false) {
     const expected = registered.get(operation);

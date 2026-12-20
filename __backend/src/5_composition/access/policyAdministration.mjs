@@ -7,6 +7,7 @@ import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.m
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
 
 const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'];
+const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective']];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
 function householdPermissions(catalog) {
@@ -17,7 +18,7 @@ function householdPermissions(catalog) {
 export const iamContracts = Object.freeze({
   owners: Object.freeze(['__capabilities/iam']),
   resolvers: Object.freeze({ 'iam.admin': adminResource }),
-  httpAdapters: Object.freeze(Object.fromEntries(catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [
+  httpAdapters: Object.freeze(Object.fromEntries(catalogOperations.map(([method, path]) => [
     contractParentKey({ surfaceId: 'http.access', channel: 'http', operation: `${method} ${path}` }),
     ({ req, dispatch, invoke }) => {
       // The mounted handler verifies the administrator and current session,
@@ -25,7 +26,7 @@ export const iamContracts = Object.freeze({
       bindCatalogDispatch(req, dispatch);
       return invoke();
     },
-  ])))),
+  ]))),
 });
 
 function householdActions(catalog, browserCutover, householdId, services) {
@@ -135,7 +136,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
 
   async function eligibleTargets(identity, role) {
     const { householdId } = identity;
-    if (!role.permissions.length) return [];
+    if (!role.permissions.length || role.permissions.some(entry => entry.serviceId !== 'nfc' || entry.resourceType !== 'device')) return [];
     const candidates = enrolledDevices(householdId);
     const targets = [];
     for (const { principal, enrollment, label, nfcAdmin } of candidates) {
@@ -147,8 +148,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
         && grant.resource?.type === candidate.type && grant.resource.id === candidate.id;
       let target;
       for (const entry of role.permissions) {
-        if (entry.serviceId !== 'nfc' || entry.resourceType !== 'device'
-            || (!nfcAdmin && entry.id !== 'nfc.taps.submit')
+        if ((!nfcAdmin && entry.id !== 'nfc.taps.submit')
             || !principal.grants.some(grant => grant.action === entry.id && allowed(grant))
             || !enrollment.grants?.some(grant => grant.action === entry.id && allowed(grant))) {
           target = null;
@@ -175,12 +175,44 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     if (!workload) return [];
     const candidates = workload.kind === 'device' ? await eligibleTargets(identity, role)
       : workload.grants.map(grant => ({ ...grant.resource, householdId: identity.householdId, label: grant.resource.id }));
-    return candidates.flatMap(target => {
+    const verified = [];
+    for (const target of candidates) {
       const grants = role.permissions.map(entry => workload.grants.find(grant => grant.action === entry.id
         && grant.resource.type === target.type && grant.resource.id === target.id));
-      if (grants.some(grant => !grant)) return [];
-      return [{ ...target, deviceOwner: workload.deviceOwner, workloadBinding: grants[0].workloadBinding, credentialGrants: grants }];
-    });
+      if (grants.some(grant => !grant)) continue;
+      let resource = target;
+      if (workload.kind === 'service') {
+        const ctx = { householdId: identity.householdId, actor: { kind: workload.kind, id: workload.id },
+          surface: 'service', credentialGrants: grants };
+        // Use only enrollment-selected IDs. The registered resolver must
+        // independently recognize the exact target under this household.
+        for (const entry of role.permissions) {
+          const operation = runtime.catalog.contractOperation(entry.operations[0]);
+          const binding = operation?.action === entry.id ? operation : operation?.additionalPermissions?.find(row => row.action === entry.id);
+          const resolver = runtime.catalog.contractResolver(binding?.resolver);
+          const resolved = resolver && await resolver(ctx, { id: target.id, deviceId: target.id });
+          if (!resolved || resolved.householdId !== identity.householdId || resolved.type !== target.type || resolved.id !== target.id
+              || (entry.scope === 'person' && !resolved.ownerId)) {
+            resource = null;
+            break;
+          }
+          let verifiedResource;
+          try { verifiedResource = new ResourceRef(resolved); }
+          catch (error) {
+            if (error.code !== 'invalid_access_resource') throw error;
+            resource = null;
+            break;
+          }
+          if (resource !== target && (resource.ownerId !== verifiedResource.ownerId || resource.binding !== verifiedResource.binding)) {
+            resource = null;
+            break;
+          }
+          resource = { ...verifiedResource, label: target.label };
+        }
+      }
+      if (resource) verified.push({ ...resource, deviceOwner: workload.deviceOwner, workloadBinding: grants[0].workloadBinding, credentialGrants: grants });
+    }
+    return verified;
   }
 
   const history = id => {
@@ -220,6 +252,11 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
         })),
         shares.map(share => [share, runtime.directory.member(share.homeId, share.personId), share.expiresAt > Date.now()]),
       ];
+    },
+    matrixActions(householdId) {
+      return householdPermissions(runtime.catalog).map(entry => ({
+        ...runtime.catalog.action(entry.id), resource: { type: entry.resourceType, id: null, householdId },
+      }));
     },
     permissions: () => householdPermissions(runtime.catalog),
     catalogVersion: () => runtime.catalog.inventory(),

@@ -2807,6 +2807,20 @@
           "operation": "HEAD /api/v1/admin/access/targets",
           "variant": "",
           "operationId": "iam.targets.head"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/effective",
+          "variant": "",
+          "operationId": "iam.effective.explain"
+        },
+        {
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/access/:section",
+          "variant": "",
+          "operationId": "iam.access.section"
         }
       ],
       "sensitive": false,

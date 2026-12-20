@@ -1,6 +1,9 @@
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { iamContracts } from '#composition/access/policyAdministration.mjs';
 import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
 import { browserRouteInventoryPlugin } from '../../../../frontend/scripts/browser-route-inventory.mjs';
 
@@ -50,4 +53,26 @@ it('keeps new screen apps, development routes and changed production paths unres
   const report = inspectBuiltBrowserSurfaces(manifest, createFoundationActionCatalog());
   expect(report.mounted.every(row => row.surfaceId === 'unattributed-spa')).toBe(true);
   expect(report.classifications['screen-app:new-app']).toBe('unknown');
+});
+
+it('keeps the protected household access section classified after contract compilation', () => {
+  const catalog = createFoundationActionCatalog();
+  const manifests = loadContractManifests(iamContracts.owners);
+  const rows = manifests.flatMap(manifest => manifest.operations.map(row => ({ ...row, observed: true })));
+  const result = compileContracts({ catalog, manifests, rows, resolvers: iamContracts.resolvers });
+  expect(result.issues).toEqual([]);
+  const route = { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' };
+  const operation = catalog.contractOperation(route);
+  expect(operation).toMatchObject({ action: 'admin.enter', access: 'protected', operationId: 'iam.access.section' });
+  expect(catalog.action(operation.action)).toMatchObject({ authority: 'admin', callerKinds: ['account'], proof: ['session'] });
+  const plugin = browserRouteInventoryPlugin({
+    sourceFile: resolve('frontend/src/main.jsx'),
+    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
+    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
+  });
+  const emitFile = vi.fn();
+  plugin.generateBundle.call({ emitFile });
+  const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
+  expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(route);
+  expect(readFileSync('frontend/src/main.jsx', 'utf8')).toContain('<Route path="/admin/*" element={<AuthGate app="admin">');
 });

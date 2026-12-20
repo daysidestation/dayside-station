@@ -233,11 +233,23 @@ export class AccessService {
       const sources = Object.freeze([...(result.matchedGrants?.sources ?? [])]);
       const matchedGrants = result.matchedGrants ? Object.freeze({ ...result.matchedGrants, sources }) : null;
       const conditional = result.conditional ?? (!resource || !ctx?.actor?.id || !ctx.householdId && resource.householdId !== null);
+      const unmetConditions = [];
+      const baseProof = { account: 'session', device: 'device', service: 'service' }[ctx?.actor?.kind];
+      if (conditional && baseProof && !result.ctx?.evidence?.some(proof => proof.kind === baseProof && proof.expiresAt > result.ctx.now)) {
+        unmetConditions.push(baseProof);
+      }
+      if (result.decision.reason === 'approval_required') unmetConditions.push('approval');
+      if (result.decision.reason === 'strong_sign_in_required') unmetConditions.push('strong_sign_in');
+      if (conditional && result.decision.reason === 'foreign_resource') unmetConditions.push('verified_resource');
       trace.record(result.decision);
       return Object.freeze({
         ...result.decision,
         sources,
         conditional,
+        roleSources: Object.freeze([...(matchedGrants?.roleSources ?? [])]),
+        exceptions: Object.freeze([...(matchedGrants?.exceptions ?? [])]),
+        mandatoryLimits: Object.freeze([...(matchedGrants?.mandatoryLimits ?? [])]),
+        unmetConditions: Object.freeze(unmetConditions),
         matchedGrants,
       });
     };

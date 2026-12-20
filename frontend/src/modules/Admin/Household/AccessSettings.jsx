@@ -7,6 +7,7 @@ import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import PermissionBrowser from './PermissionBrowser.jsx';
 import RoleAssignments from './RoleAssignments.jsx';
 import RoleEditor from './RoleEditor.jsx';
+import EffectiveAccess, { DecisionSummary } from './EffectiveAccess.jsx';
 import PolicyReview, { explain } from './PolicyReview.jsx';
 
 const path = 'api/v1/admin/access';
@@ -126,7 +127,9 @@ function ScopedAccessSettings({ householdId }) {
     {active === 'permissions' && <Catalog key={`${data.householdId}:${data.revision}`} roles={data.roles} />}
     {active === 'roles' && <RoleCatalog key={`${data.householdId}:${data.revision}`} data={data}
       busy={busy} onPreview={submit} onDraftChange={invalidateDraft} />}
+    {active === 'effective' && <EffectiveAccess data={data} onRefresh={refresh} />}
     {show('effective') && <>
+    {active === 'effective' && <Title order={3}>Personal exceptions and permission review</Title>}
     <Text>Policy revision {data.revision}. Inherit removes the personal exception created here.</Text>
     <Text>Conditional access requires live checks such as sign-in, resource ownership and approvals.
       Unavailable means this member cannot sign in to use the operation.</Text>
@@ -140,7 +143,7 @@ function ScopedAccessSettings({ householdId }) {
       </Table.Tr></Table.Thead>
       <Table.Tbody>{data.permissions.map(row => <Table.Tr key={row.personId + ':' + row.action + ':' + row.service}>
         <Table.Td>{row.personId}</Table.Td><Table.Td>{row.action}{row.service && ' · ' + row.service}</Table.Td>
-        <Table.Td>{explain(row)}</Table.Td><Table.Td>{row.access}</Table.Td>
+        <Table.Td>{explain(row)}</Table.Td><Table.Td><DecisionSummary decision={row} /></Table.Td>
         <Table.Td>{row.exceptions.map(item => item.effect).join(', ') || 'None'}
           {row.editable && data.canChange !== false && <Group gap="xs">{['allow', 'deny', 'inherit'].map(effect =>
             <Button key={effect} size="xs" variant="light" disabled={busy}

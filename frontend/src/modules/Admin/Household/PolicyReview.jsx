@@ -1,4 +1,5 @@
 import React from 'react';
+import { DecisionSummary } from './EffectiveAccess.jsx';
 import { RoleSummary, futureLabel } from './RoleEditor.jsx';
 import { Alert, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
 
@@ -12,7 +13,8 @@ export const explain = row => {
 };
 
 function Decision({ decision }) {
-  return <>{explain(decision)} ({decision.access ?? decision.effect})</>;
+  if (!decision.effective?.sources) return <>{explain(decision)} ({decision.access ?? decision.effect})</>;
+  return <Stack gap="xs"><Text size="sm">{explain(decision)}</Text><DecisionSummary decision={decision} /></Stack>;
 }
 
 export default function PolicyReview({ preview, busy, failure, onPublish, onCancel, onRefresh }) {

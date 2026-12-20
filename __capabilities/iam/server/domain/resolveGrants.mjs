@@ -21,8 +21,14 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
   const revision = policy?.revision;
   const result = (effect, reason, rows = []) => {
     const roleSources = rows.filter(row => row.paths).map(({ id, roleId, paths, source }) => ({ id, roleId, paths, source }));
+    const mandatoryLimits = rows.filter(row => row.effect === 'deny' && row.mandatory !== false)
+      .map(({ id, effect }) => ({ id, effect }));
+    const exceptions = rows.filter(row => !row.source && row.mandatory === false
+      && ['person', 'account', 'device', 'service'].includes(row.grantee.kind)).map(({ id, effect }) => ({ id, effect }));
     return { effect, reason, revision, sources: [...new Set(rows.map(row => row.id))].sort(),
-      ...(roleSources.length ? { roleSources } : {}) };
+      ...(roleSources.length ? { roleSources } : {}),
+      ...(exceptions.length ? { exceptions } : {}),
+      ...(mandatoryLimits.length ? { mandatoryLimits } : {}) };
   };
   const system = action.scope === 'system';
   if (!Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(policy.grants)
@@ -41,8 +47,9 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
       descriptor, resource, policy, evaluator, roleGrants);
     if (owner.effect !== 'allow') return owner;
     const roleSources = [...device.roleSources ?? [], ...owner.roleSources ?? []];
+    const exceptions = [...device.exceptions ?? [], ...owner.exceptions ?? []];
     return { ...owner, sources: [...new Set([...device.sources, ...owner.sources])].sort(),
-      ...(roleSources.length ? { roleSources } : {}) };
+      ...(roleSources.length ? { roleSources } : {}), ...(exceptions.length ? { exceptions } : {}) };
   }
   const applicable = row => matches(row, ctx, action, resource);
   const mandatory = row => row.effect === 'deny' && row.mandatory !== false;

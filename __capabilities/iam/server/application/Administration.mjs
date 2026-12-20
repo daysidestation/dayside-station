@@ -8,7 +8,7 @@ const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], clock = Date.now }) {
   const pending = new Map();
   const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService });
 
@@ -46,10 +46,35 @@ export function createAdministration({ hash, policies, directory, accessService,
     const delegated = services(householdId);
     const enabled = actions(householdId, delegated);
     const version = hash([policy, roster.revision, members, delegated, enabled, permissions(householdId), catalogVersion(), targetVersion(householdId)]);
-    return { policy, members, enabled, delegated, version };
+    return { householdId, policy, members, enabled, delegated, version };
   }
 
-  function review(identity, action, effect, mode) {
+  // The viewer's verified context is available only for that same account.
+  function memberContext(identity, member) {
+    return member.accountId === identity.actor.id
+      ? { ...identity, surface: 'browser' }
+      : { householdId: identity.householdId, actor: { kind: 'account', id: member.accountId }, surface: 'browser' };
+  }
+
+  async function memberResource(identity, member, descriptor) {
+    return descriptor.resolveResource
+      ? await descriptor.resolveResource(memberContext(identity, member)) ?? descriptor.resource
+      : { ...descriptor.resource, ownerId: descriptor.relationship === 'subject' ? member.personId : null };
+  }
+
+  async function projectDecision(ctx, descriptor, snapshot, resource, unavailable = false, catalogAvailable = true) {
+    const { matchedGrants, ...effective } = await accessService.explain({ ctx, action: descriptor.id, resource, policy: snapshot });
+    const { exceptions: _exceptions, mandatoryLimits: _limits, ...grant } = matchedGrants
+      ?? { effect: 'deny', reason: effective.reason, sources: [], revision: effective.policyRevision };
+    const access = unavailable ? 'unavailable'
+      : effective.conditional || effective.effect === 'challenge' ? 'conditional'
+        : effective.effect === 'allow' ? 'allowed' : effective.effect === 'unavailable' ? 'unavailable' : 'denied';
+    return { ...grant, access, effective: catalogAvailable ? effective : {
+      effect: effective.effect, reason: effective.reason, policyRevision: effective.policyRevision, conditional: effective.conditional,
+    } };
+  }
+
+  function review(identity, action, effect, mode, catalogAvailable = true) {
     return authorized(identity, action, async (_input, trace) => {
       const { householdId } = identity;
       const state = reviewState(householdId);
@@ -63,28 +88,11 @@ export function createAdministration({ hash, policies, directory, accessService,
       const editable = (member, descriptor) => canChange && descriptor?.editable === true && member.ageClass === 'adult'
         && !!member.accountId && member.accountId !== identity.actor.id
         && directory.forAccount(householdId, member.accountId)?.personId === member.personId;
-      const contextFor = membership => {
-        // Only the authenticated viewer has a verified session. Remote member reviews
-        // supply no session or membership evidence to the shared evaluator.
-        return membership.accountId === identity.actor.id
-          ? { ...identity, surface: 'browser' }
-          : { householdId, actor: { kind: 'account', id: membership.accountId }, surface: 'browser' };
-      };
-      const resourceFor = async (membership, descriptor) => descriptor.resolveResource
-        ? await descriptor.resolveResource(contextFor(membership)) ?? descriptor.resource
-        : { ...descriptor.resource, ownerId: descriptor.relationship === 'subject' ? membership.personId : null };
-      const explainFor = async (ctx, descriptor, snapshot, resource, unavailable = false) => {
-        const effective = await accessService.explain({ ctx, action: descriptor.id, resource, policy: snapshot });
-        const grant = effective.matchedGrants ?? { effect: 'deny', reason: effective.reason, sources: [], revision: effective.policyRevision };
-        const access = unavailable ? 'unavailable'
-          : effective.conditional || effective.effect === 'challenge' ? 'conditional'
-            : effective.effect === 'allow' ? 'allowed' : effective.effect === 'unavailable' ? 'unavailable' : 'denied';
-        return { ...grant, access, effective: {
-          effect: effective.effect, reason: effective.reason, policyRevision: effective.policyRevision, conditional: effective.conditional,
-        } };
-      };
+      const resourceFor = (membership, descriptor) => memberResource(identity, membership, descriptor);
+      const explainFor = (ctx, descriptor, snapshot, resource, unavailable) =>
+        projectDecision(ctx, descriptor, snapshot, resource, unavailable, catalogAvailable);
       const permission = async (membership, descriptor, snapshot = policy, resource) => explainFor(
-        contextFor(membership), descriptor, snapshot, resource ?? await resourceFor(membership, descriptor),
+        memberContext(identity, membership), descriptor, snapshot, resource ?? await resourceFor(membership, descriptor),
         !membership.accountId || membership.ageClass !== 'adult');
       return effect({ householdId, ...state, permission, editable, resourceFor, explainFor, canChange, trace });
     }, null, mode);
@@ -158,8 +166,93 @@ export function createAdministration({ hash, policies, directory, accessService,
     return { assignments, directAssignments, derivedAssignments, unavailableAssignments };
   }
 
+  async function effectiveResources(identity, state, subject, descriptor) {
+    const { householdId, members } = state;
+    const member = members.find(row => subject.kind === 'person' ? row.personId === subject.id
+      : subject.kind === 'account' && row.accountId === subject.id);
+    const entry = permissions(householdId).find(row => row.id === descriptor.id);
+    const role = entry && { permissions: [entry], future: [] };
+    if (workloadSubject(subject)) {
+      if (!role) return [];
+      return (await workloadTargets(identity, role, subject)).map(resource => ({
+        resource, ctx: workloadContext(householdId, subject, resource),
+      }));
+    }
+    const targets = role ? await eligibleTargets(identity, role) : [];
+    if (member) {
+      const resource = await memberResource(identity, member, descriptor);
+      return [...(resource.id ? [resource] : []), ...targets].map(resource => ({ resource, ctx: memberContext(identity, member) }));
+    }
+    if (subject.kind !== 'account' || !role || !externalSubjects(identity).some(row => row.kind === subject.kind && row.id === subject.id)) return [];
+    const external = [];
+    for (const resource of targets) {
+      if (await externalSubject(identity, subject.id, role, resource)) {
+        external.push({ resource, ctx: { householdId, actor: subject, surface: 'browser' } });
+      }
+    }
+    return external;
+  }
+
+  function effectiveDescriptors(state) {
+    return [...state.enabled, ...matrixActions(state.householdId).filter(row => !state.enabled.some(existing => existing.id === row.id))];
+  }
+
+  async function effectiveChoices(identity, state, subjects) {
+    const descriptors = effectiveDescriptors(state);
+    return Promise.all(subjects.filter(subject => subject.kind !== 'group').map(async ({ kind, id, label }) => {
+      const subject = { kind, id };
+      const actions = new Map();
+      for (const descriptor of descriptors) {
+        const callerKind = kind === 'person' ? 'account' : kind;
+        if (!descriptor.callerKinds?.includes(callerKind)) continue;
+        for (const { resource } of await effectiveResources(identity, state, subject, descriptor)) {
+          if (resource.householdId !== state.householdId || !resource.id) continue;
+          const row = actions.get(descriptor.id) ?? { id: descriptor.id, resources: [] };
+          if (!row.resources.some(target => target.type === resource.type && target.id === resource.id)) {
+            row.resources.push({ type: resource.type, id: resource.id, label: resource.label ?? resource.id });
+          }
+          actions.set(descriptor.id, row);
+        }
+      }
+      return { ...subject, label, actions: [...actions.values()] };
+    }));
+  }
+
+  function effective(identity, input, dispatch) {
+    return authorized(identity, 'admin.enter', async () => {
+      const only = (value, fields) => value && typeof value === 'object' && !Array.isArray(value)
+        && Object.keys(value).every(key => fields.includes(key));
+      if (!only(input, ['subject', 'action', 'resource', 'revision'])
+          || !only(input.subject, ['kind', 'id']) || !only(input.resource, ['type', 'id', 'householdId'])
+          || !['person', 'account', 'device', 'service'].includes(input.subject.kind)
+          || !isAccessIdentifier(input.subject.id) || !isAccessIdentifier(input.action)
+          || !isAccessIdentifier(input.resource.type) || typeof input.resource.id !== 'string'
+          || (input.resource.householdId !== undefined && input.resource.householdId !== identity.householdId)
+          || !Number.isSafeInteger(input.revision) || input.revision < 0) return denied;
+      const state = reviewState(identity.householdId);
+      if (input.revision !== state.policy.revision) return stale;
+      const candidates = [];
+      for (const descriptor of effectiveDescriptors(state).filter(row => row.id === input.action)) {
+        candidates.push(...(await effectiveResources(identity, state, input.subject, descriptor)).map(row => ({ ...row, descriptor })));
+      }
+      const target = candidates.find(({ resource }) => resource.householdId === state.householdId
+        && resource.type === input.resource.type && resource.id === input.resource.id);
+      if (!target) return denied;
+      const result = await projectDecision(target.ctx, target.descriptor, state.policy, target.resource);
+      if (reviewState(state.householdId).version !== state.version) return stale;
+      if (!current(identity)) return denied;
+      const receipt = audit({ householdId: state.householdId, realActor: identity.actor.id,
+        effectiveActor: identity.actor.id, subjectKind: input.subject.kind, subjectId: input.subject.id,
+        action: 'admin.enter', reviewedAction: target.descriptor.id, effect: result.effective.effect,
+        reason: result.effective.reason, policyRevision: result.effective.policyRevision });
+      if (typeof receipt !== 'string' || !receipt) return unavailable;
+      return result.effective;
+    }, dispatch, 'simulation');
+  }
+
   function inspect(identity, { catalogAvailable = false } = {}) {
-    return review(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated, canChange }) => {
+    return review(identity, 'admin.enter', async state => {
+      const { householdId, policy, members, enabled, permission, editable, delegated, canChange } = state;
       const workloads = catalogAvailable ? enrolledWorkloads(householdId) : [];
       const workloadSubjects = await Promise.all(workloads.map(async ({ kind, id, label, category, grants }) => {
         const targets = [];
@@ -185,6 +278,7 @@ export function createAdministration({ hash, policies, directory, accessService,
             await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
           ...assignmentProjections(policy, members, permissions(householdId), workloads),
           subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity), ...workloadSubjects],
+          effectiveSubjects: await effectiveChoices(identity, state, [...members.map(rosterSubject), ...externalSubjects(identity), ...workloadSubjects]),
           groups: (policy.groups ?? []).map(group => ({
             ...group, personIds: group.personIds.filter(id => members.some(member => member.personId === id)),
           })),
@@ -217,7 +311,7 @@ export function createAdministration({ hash, policies, directory, accessService,
             && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
         })))),
       };
-    });
+    }, 'live', catalogAvailable);
   }
 
   const same = (left, right) => hash(left) === hash(right);
@@ -582,11 +676,12 @@ export function createAdministration({ hash, policies, directory, accessService,
         pending.delete(digest);
         return { revision: updated.revision };
       });
-    }, expectedDigest === undefined ? 'simulation' : 'live');
+    }, expectedDigest === undefined ? 'simulation' : 'live', catalogAvailable);
   }
 
   return {
     inspect,
+    effective,
     targets: (identity, roleId, dispatch) => authorized(identity, 'admin.enter', async () => {
       const policy = policies.readForDecision(identity.householdId);
       const role = assignmentRole(policy, permissions(identity.householdId), roleId);

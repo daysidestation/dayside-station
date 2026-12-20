@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 const fields = ['requestId', 'realActor', 'effectiveActor', 'approver', 'householdId', 'action', 'reason', 'effect',
-  'membershipRevision', 'policyRevision', 'expiresAt', 'approverRevision', 'requesterRevision'];
+  'subjectKind', 'subjectId', 'reviewedAction', 'membershipRevision', 'policyRevision', 'expiresAt', 'approverRevision', 'requesterRevision'];
 
 // Synchronous persistence keeps the final freshness check and the effect in one turn.
 export function createAccessAudit(append, clock = Date.now) {

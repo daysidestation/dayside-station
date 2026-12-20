@@ -112,6 +112,13 @@ it('limited agent loses next call with the same credential', async () => {
   await publish(draft).expect(200);
   const saved = current();
   expect((await request(app).get(path).expect(200)).body.assignments[0]).toMatchObject({ available: true });
+  const selection = { subject, action: read, resource: { ...resource, householdId }, revision: saved.revision };
+  const explained = await request(app).post(path + '/effective').send(selection).expect(200);
+  const revokePreview = await preview({ kind: 'revoke', assignmentId: assign.assignment.id }).expect(200);
+  expect(explained.body).toEqual(revokePreview.body.changes[0].before.effective);
+  expect(explained.body).toMatchObject({ effect: 'deny', conditional: true, unmetConditions: ['service'],
+    roleSources: [expect.objectContaining({ paths: [[role.id]], source: { kind: 'assignment', id: assign.assignment.id } })] });
+  expect(effects).toEqual([]);
   const allowed = await invoke(read);
   const denied = await invoke(remove);
   await invoke(read, 'B').expect(403);
@@ -238,6 +245,10 @@ it('keeps disjoint credential scopes separate and refuses an action absent from 
     const assignment = (definition, target) => ({ kind: 'assign', assignment: {
       id: 'lens.' + definition.id, roleId: definition.id, subject, resource: target,
     } });
+    expect(inspected.effectiveSubjects.find(row => row.kind === subject.kind && row.id === subject.id).actions).toEqual([
+      { id: read, resources: [{ ...resource, label: 'A' }] },
+      { id: remove, resources: [{ ...targetB, label: 'B' }] },
+    ]);
     const revision = current().revision;
     for (const target of [resource, targetB]) {
       await preview(assignment(combined, target)).expect(403);
@@ -250,6 +261,11 @@ it('keeps disjoint credential scopes separate and refuses an action absent from 
     // Each valid half remains independently delegable, with no cross-product.
     await publish(await preview(assignment(role, resource)).expect(200)).expect(200);
     await publish(await preview(assignment(remover, targetB)).expect(200)).expect(200);
+    for (const [action, target, status] of [[read, resource, 200], [remove, targetB, 200],
+      [read, targetB, 403], [remove, resource, 403], [absent, resource, 403]]) {
+      await request(app).post(path + '/effective').send({ subject, action, resource: { ...target, householdId }, revision: current().revision }).expect(status);
+    }
+    expect(effects).toEqual([]);
     await invoke(read, 'A').expect(200);
     await invoke(remove, 'B').expect(200);
     await invoke(read, 'B').expect(403);

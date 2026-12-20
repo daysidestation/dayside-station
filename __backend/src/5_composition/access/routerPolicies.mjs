@@ -138,8 +138,9 @@ export function policyForHttp(method, path) {
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
     if (group === 'access') {
-      if (read && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'].includes(path))
-        return policy('access', kind, { id: 'admin.enter', authority: 'admin', delegated: true });
+      if ((read && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'].includes(path))
+          || (method === 'POST' && path === '/api/v1/admin/access/effective'))
+        return policy('access', 'data', { id: 'admin.enter', authority: 'admin', delegated: true });
       const scope = route === 'workloads' ? 'system' : 'household';
       return policy('access', kind, { action: route === 'workloads' ? 'installation.workloads' : 'access.policy',
         scope, authority: scope === 'system' ? null : 'admin', delegated: true });

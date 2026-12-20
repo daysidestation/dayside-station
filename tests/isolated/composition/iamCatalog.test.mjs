@@ -88,7 +88,8 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       } });
     // Install the production IAM declaration from actual assembly observations.
     expect(installedContracts.owners).toContain('__capabilities/iam');
-    const observed = inventory(capture).rows;
+    const observed = inventory({ ...capture, mounted: [...capture.mounted,
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' }] }).rows;
     expect(runtime.installContracts(observed).issues).toEqual([]);
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.
     const resolve = ctx => ({ type: 'device', id: `${ctx.householdId}-device`, householdId: ctx.householdId });
@@ -97,6 +98,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       rows: observed, resolvers: { ...iamContracts.resolvers, 'nfc.tags.map': resolve, 'nfc.tags.read': () => ({ type: 'device', id: 'other-device', householdId: 'other' }),
         'nfc.tags.submit': () => null, 'nfc.install': () => null } });
     expect(compiled.issues).toEqual([]);
+    expect(compiled.openApi.paths[path + '/effective'].post).toMatchObject({ operationId: 'iam.effective.explain' });
     for (const id of ['home', 'other']) {
       const policy = runtime.policies.read(id);
       const extra = (enforce ? ['access.policy.read', 'access.policy.write'] : []).map(action => ({
@@ -120,13 +122,20 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(targets.body).toEqual({ targets: [] });
     expect(targets.headers['cache-control']).toBe('no-store');
     await request(app).head(`${path}/targets?roleId=teacher`).expect(200);
+    const selection = { subject: { kind: 'person', id: 'home-alice' }, action: 'nfc.tags.map',
+      resource: { type: 'device', id: 'home-device', householdId: 'home' }, revision: runtime.policies.read('home').revision };
+    const explained = await request(app).post(path + '/effective').send(selection).expect(200);
+    expect(explained.body).toMatchObject({ effect: 'allow', reason: 'granted', conditional: false, policyRevision: selection.revision });
+    expect(explained.headers['cache-control']).toBe('no-store');
     active = false;
+    await request(app).post(path + '/effective').send(selection).expect(403);
     const expired = await request(app).get(`${path}/catalog`);
     expect(expired.status).toBe(403);
     await request(app).head(`${path}/catalog`).expect(403);
     await request(app).get(`${path}/targets?roleId=teacher`).expect(403);
     active = true;
     identity = identities.other;
+    await request(app).post(path + '/effective').send(selection).expect(403);
     await request(app).get(`${path}/catalog`).expect(403);
     householdId = 'other';
     expect((await request(app).get(`${path}/catalog`).expect(200)).body).toEqual(discovery.body);
@@ -136,6 +145,10 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     identity = identities.home;
     const page = await request(app).get(path).expect(200);
     expect(page.body.catalogAvailable).toBe(true);
+    expect(page.body.effectiveSubjects).toContainEqual(expect.objectContaining({
+      kind: 'person', id: 'home-alice', actions: expect.arrayContaining([expect.objectContaining({ id: 'nfc.tags.map',
+        resources: [{ type: 'device', id: 'home-device', label: 'home-device' }] })]),
+    }));
     expect(page.body.roles).toContainEqual(expect.objectContaining({ id: 'admin', direct: expect.any(Array), future: expect.any(Array), futureActions: expect.any(Array) }));
     expect(page.body.permissions).toContainEqual(expect.objectContaining({ personId: 'home-alice', action: 'nfc.tags.map', serviceId: 'nfc', effects: ['write'], access: 'allowed' }));
     expect(page.body.permissions).toContainEqual(expect.objectContaining({ personId: 'home-alice', action: 'nfc.tags.read', access: 'conditional' }));

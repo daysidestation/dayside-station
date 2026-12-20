@@ -99,6 +99,73 @@ operations:
           description: Eligible target discovery available
         '403':
           description: Administrator access or role unavailable
+  - surfaceId: http.access
+    channel: http
+    operation: POST /api/v1/admin/access/effective
+    variant: ''
+    action: admin.enter
+    operationId: iam.effective.explain
+    access: protected
+    http:
+      summary: Explain effective access for a verified household selection
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject, action, resource, revision]
+              properties:
+                subject:
+                  type: object
+                  additionalProperties: false
+                  required: [kind, id]
+                  properties:
+                    kind: {type: string, enum: [person, account, device, service]}
+                    id: {type: string}
+                action: {type: string}
+                resource:
+                  type: object
+                  additionalProperties: false
+                  required: [type, id]
+                  properties:
+                    type: {type: string}
+                    id: {type: string}
+                    householdId: {type: string}
+                revision: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Read-only decision with matching grants and unmet conditions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [effect, reason, sources, policyRevision, conditional]
+                properties:
+                  effect: {type: string, enum: [allow, deny, challenge, unavailable]}
+                  reason: {type: string}
+                  sources: {type: array, items: {type: string}}
+                  policyRevision: {type: integer, nullable: true}
+                  conditional: {type: boolean}
+                  roleSources: {type: array, items: {type: object}}
+                  exceptions: {type: array, items: {type: object}}
+                  mandatoryLimits: {type: array, items: {type: object}}
+                  unmetConditions: {type: array, items: {type: string}}
+        '403':
+          description: Administrator session or selected subject or resource unavailable
+        '409':
+          description: Policy revision or verified directory changed
+        '503':
+          description: Policy store unavailable
+  - surfaceId: admin
+    channel: spa
+    operation: /admin/household/access/:section
+    variant: ''
+    action: admin.enter
+    operationId: iam.access.section
+    access: protected
 components:
   schemas:
     IamPermission:

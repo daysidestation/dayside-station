@@ -21,6 +21,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
       catalogDispatches.delete(req);
       const result = method === 'catalog'
         ? await api.catalog(req.authIdentity, dispatch)
+        : method === 'effective' ? await api.effective(req.authIdentity, req.body, dispatch)
         : method === 'targets' ? await api.targets(req.authIdentity, req.query.roleId, dispatch)
         : method === 'inspect' ? await api.inspect(req.authIdentity, { catalogAvailable: includeCatalog })
         : await api[method](req.authIdentity, method === 'preview' ? candidate : digest, revision, { catalogAvailable: includeCatalog });
@@ -31,6 +32,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
   if (includeCatalog) {
     router.get(`${prefix}/catalog`, handle('catalog'));
     router.get(`${prefix}/targets`, handle('targets'));
+    router.post(`${prefix}/effective`, handle('effective'));
   }
   router.post(`${prefix}/preview`, handle('preview'));
   router.post(activation, handle('activate'));

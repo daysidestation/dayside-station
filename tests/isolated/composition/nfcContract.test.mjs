@@ -22,6 +22,11 @@ import { createDeviceTrustModule } from '../../../__capabilities/device-trust/se
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
 import { NOW, bioKey, build, signedAdminProof } from './phoneNfcFixtures.mjs';
 
+function observedWithSpa(capture) {
+  return inventory({ ...capture, mounted: [...capture.mounted,
+    { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' }] }).rows;
+}
+
 it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', async enforce => {
   const h = build();
   const device = { owner: 'user_1', nfc_admin: true, nfc_admin_require: 'unlock' };
@@ -107,7 +112,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const path = '/api/v1/device/';
   const body = { requestId: 'req-example1', op: 'map', uid: '04cc', contentId: 'plex:111', lockState: 'unlocked' };
   const legacyCapture = await captureRuntime(legacyRuntime);
-  const legacyCompiled = legacyRuntime.installContracts(inventory(legacyCapture).rows);
+  const legacyCompiled = legacyRuntime.installContracts(observedWithSpa(legacyCapture));
   expect(legacyCompiled.permissions.some(p => p.id.startsWith('nfc.'))).toBe(false);
   const legacy = express().use(legacyCapture.result);
   const legacyPost = (payload, token = 'legacy-token') => request(legacy).post(path + 'phone/nfc/admin')
@@ -135,17 +140,17 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   // compilation. The real compiled catalog validates those rows on activation.
   dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 1,
     grants, bindings: [], groupProfiles: [] }, 'home');
-  expect(() => runtime.installContracts(inventory(capture).rows)).toThrow('NFC reviewed credential is unavailable');
+  expect(() => runtime.installContracts(observedWithSpa(capture))).toThrow('NFC reviewed credential is unavailable');
   expect(dataService.system.readStrictEntry('auth/nfc-contract-active').found).toBe(false);
   configuredToken = issue.credential;
   dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 1,
     grants: grants.filter(g => !(g.action === 'nfc.tags.map' && g.grantee.kind === 'person')), bindings: [], groupProfiles: [] }, 'home');
-  expect(() => runtime.installContracts(inventory(capture).rows)).toThrow('NFC reviewed eligibility no longer matches current grants');
+  expect(() => runtime.installContracts(observedWithSpa(capture))).toThrow('NFC reviewed eligibility no longer matches current grants');
   expect(dataService.system.readStrictEntry('auth/nfc-contract-active').found).toBe(false);
   dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 2,
     grants, bindings: [], groupProfiles: [] }, 'home');
   expect(installedContracts.owners).toContain('__capabilities/device-dispatch');
-  const compiled = runtime.installContracts(inventory(capture).rows);
+  const compiled = runtime.installContracts(observedWithSpa(capture));
   expect(compiled.issues).toEqual([]);
   expect(runtime.contractsReady()).toBe(true);
   expect(dataService.system.readStrict('auth/nfc-contract-active')).toMatchObject({ reviewId: 'synthetic-review' });
