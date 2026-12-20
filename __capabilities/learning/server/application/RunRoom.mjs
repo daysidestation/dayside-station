@@ -23,19 +23,34 @@ export class RunRoom {
     return project(room, viewer);
   }
 
+  // Acknowledging delivery leaves the public control revision unchanged.
+  // Any concurrent replay uses the same eventId at the consumer.
+  async deliver(room) {
+    const { pendingOutcome, ...acknowledged } = room;
+    if (!pendingOutcome) return room;
+    if (!this.outcome) throw new Error('Pending room outcome requires a consumer');
+    await this.outcome(pendingOutcome);
+    if (await this.storage.save(acknowledged, room.revision)) return acknowledged;
+    return this.storage.load(room.id);
+  }
+
   // The host authorizes each command and supplies trusted bindings before dispatch.
   async execute(id, command, viewer) {
-    const room = await this.storage.load(id);
-    if (!room) throw new Error('Unknown room');
+    const stored = await this.storage.load(id);
+    if (!stored) throw new Error('Unknown room');
+    const room = await this.deliver(stored);
     const next = decide(room, command);
     if (next === room) return project(room, viewer);
-    if (!await this.storage.save({ ...next, updatedAt: this.clock() }, room.revision)) return this.read(id, viewer);
     const { lesson, poll, index } = next;
     const beat = lesson.beats[index];
-    if (command.type === 'reveal' || (command.type === 'close' && beat.answerKey == null)) {
-      await this.outcome?.({ roomId: id, lessonId: lesson.id, publicationRevision: lesson.revision,
-        beatId: beat.id, pollId: poll.id, totals: poll.totals, ...(poll.attributed && { results: poll.results }) });
+    const update = { ...next, updatedAt: this.clock() };
+    if (this.outcome && (command.type === 'reveal' || (command.type === 'close' && beat.answerKey == null))) {
+      update.pendingOutcome = {
+        eventId: 'outcome/' + poll.id, roomId: id, lessonId: lesson.id, publicationRevision: lesson.revision,
+        beatId: beat.id, pollId: poll.id, totals: poll.totals, ...(poll.attributed && { results: poll.results }),
+      };
     }
-    return project(next, viewer);
+    if (!await this.storage.save(update, room.revision)) return this.read(id, viewer);
+    return project(await this.deliver(update), viewer);
   }
 }

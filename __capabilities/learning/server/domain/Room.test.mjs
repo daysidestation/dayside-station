@@ -140,3 +140,40 @@ it('a preconnected companion may edit the existing ballot after pairing', () => 
   const paired = send(start, 'roster', { roster: { participants, bindings: { phone: 'a', pad: 'a' } } });
   expect(send(vote(paired, 'phone', 1), 'close').poll.totals).toEqual([0,1]);
 });
+
+it('keeps the cast pad ballot when joining a pre-bound phone with no ballot', () => {
+  const start = open(seed({}, { roster: { participants, bindings: { phone: 'a' } } }));
+  const paired = send(vote(start, 'pad', 0), 'roster', { roster });
+  expect(vote(paired, 'phone', 0)).toBe(paired);
+  const changed = vote(paired, 'phone', 1);
+  expect(vote(changed, 'pad', 1)).toBe(changed);
+  expect(send(changed, 'close').poll.totals).toEqual([0,1]);
+});
+
+it('retries a persisted outcome after acknowledgement loss without scoring twice', async () => {
+  let saved = send(vote(open(seed({}, { mode: 'tally' })), 'pad', 0), 'close');
+  const action = command(saved, 'reveal');
+  const events = [];
+  const ports = {
+    clock: () => 50,
+    storage: { load: async () => saved, save: async (room, previous) => {
+      if (previous !== saved.revision) return false;
+      saved = JSON.parse(JSON.stringify(room));
+      return true;
+    } },
+    outcome: event => {
+      events.push(event);
+      if (events.length === 1) throw new Error('lost acknowledgement');
+    },
+  };
+  await expect(new RunRoom(ports).execute('r', action)).rejects.toThrow('lost acknowledgement');
+  expect(saved.pendingOutcome).toEqual(events[0]);
+  expect(events[0].eventId).toEqual(expect.any(String));
+  expect(project(saved)).not.toHaveProperty('pendingOutcome');
+  const restarted = new RunRoom(ports);
+  await restarted.execute('r', action);
+  expect(saved.pendingOutcome).toBeUndefined();
+  const view = await restarted.execute('r', action);
+  expect(view.scores).toEqual({ a: 1 });
+  expect(events).toEqual([events[0], events[0]]);
+});

@@ -23,22 +23,24 @@ export function openPoll(room, beat, devices = []) {
 }
 
 // A first claim can identify an existing slot for companion deduplication.
-// Never reassign a known slot or combine two already cast ballots.
+// Never change a known holder or combine two already cast ballots.
 export function updateSlots(poll, roster) {
   if (poll?.status !== 'open' || poll.attributed) return poll;
   const voted = new Set(poll.ballots.map(ballot => ballot.respondent));
   const slotsByOwner = new Map(poll.slots.filter(s => s.owner).map(s => [s.owner, s.index]));
   // Give a cast ballot priority over an unused companion, regardless of
   // the order in which the host supplies the updated bindings.
-  const candidates = poll.slots.filter(s => !s.retired && !s.owner)
-    .sort((a, b) => Number(voted.has(b.index)) - Number(voted.has(a.index)));
-  for (const slot of candidates) {
+  for (const slot of poll.slots) {
+    if (slot.retired || slot.owner) continue;
     const owner = holder(roster, slot.deviceId);
-    if (owner && !slotsByOwner.has(owner)) slotsByOwner.set(owner, slot.index);
+    const previous = slotsByOwner.get(owner);
+    if (owner && (previous === undefined || (voted.has(slot.index) && !voted.has(previous)))) {
+      slotsByOwner.set(owner, slot.index);
+    }
   }
   let slots = poll.slots.map(slot => {
-    const owner = holder(roster, slot.deviceId);
-    if (!owner || slot.owner || slot.retired) return slot;
+    const owner = slot.owner ?? holder(roster, slot.deviceId);
+    if (!owner || (slot.retired && !slot.owner)) return slot;
     const index = slotsByOwner.get(owner);
     if (index !== slot.index && voted.has(slot.index)) return slot;
     return { ...slot, owner, index };
