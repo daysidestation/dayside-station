@@ -4,8 +4,9 @@ import { configureMeal, prepareMeal } from './preflight/meal.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 import { tmpdir } from 'node:os';
 import { install, withBackend } from './preflight/install.mjs';
 import { rehearseBridge } from './preflight/bridge.mjs';
@@ -29,6 +30,36 @@ function command(env, ...args) {
   const refusal = stderr?.match(/Operator request returned (\d{3}) ([a-z_]+)/);
   if (refusal) result.refusal = { status: Number(refusal[1]), code: refusal[2] };
   return result;
+}
+
+// Capture only from the same outbound-fenced, disposable installation as
+// rehearsal. Exercise both starter and reviewed NFC configurations.
+async function captureInstalled(out) {
+  if (existsSync('.env') || process.platform !== 'linux' || !existsSync('frontend/dist/index.html')) {
+    throw new Error('Capture requires a clean Linux checkout and built frontend');
+  }
+  const env = await install(root, { ownerPassword: randomBytes(32).toString('hex') });
+  configureMeal(env);
+  const cli = (...args) => command(env, 'tools/cli/identity-access.cli.mjs', ...args);
+  const capture = () => withBackend(env, cli, async () => {
+    const result = cli('surface-inventory');
+    if (result.exit !== 0 || !result.value?.mounted?.length) throw new Error('Surface inventory unavailable');
+    return result.value;
+  });
+  const starter = await capture();
+  const auth = join(env.DAYSIDE_DATA_PATH, 'system/auth');
+  mkdirSync(auth, { recursive: true });
+  writeFileSync(join(auth, 'nfc-contract-review.yml'), JSON.stringify({
+    schema: 'nfc-contract-rollout/v1', householdId: 'default', approved: true, reviewId: 'synthetic-empty-fleet', phones: [],
+  }));
+  const reviewed = await capture();
+  const owners = report => [...new Set(report.registrations.contracts?.map(row => row.owner) ?? [])].sort();
+  if (!owners(starter).includes('__capabilities/iam') || owners(starter).includes('__capabilities/device-dispatch')
+      || !owners(reviewed).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/device-dispatch')) {
+    throw new Error('Unexpected contract owners during starter/reviewed capture');
+  }
+  writeFileSync(out, JSON.stringify(reviewed, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), mounted: reviewed.mounted.length }) + '\n');
 }
 
 async function installed() {
@@ -127,14 +158,20 @@ async function installed() {
 }
 
 try {
-  const result = await installed();
-  result.fixtures = fixtures(root);
-  result.scenariosPassed = result.coverage.exit === 0 && !result.unverified.length && result.fixtures.passed
-    && result.anonymousChangedEntries === 0 && result.restartVerified;
-  console.log(JSON.stringify(result, null, 2));
-  // The synthetic environment has no seven-day observation history.
-  process.exitCode = process.argv[2] === '--verify-scenarios' && result.scenariosPassed ? 0 : 2;
-} catch {
+  const { values } = parseArgs({ options: { 'capture-only': { type: 'string' }, 'verify-scenarios': { type: 'boolean' } } });
+  if (values['capture-only']) {
+    await captureInstalled(values['capture-only']);
+  } else {
+    const result = await installed();
+    result.fixtures = fixtures(root);
+    result.scenariosPassed = result.coverage.exit === 0 && !result.unverified.length && result.fixtures.passed
+      && result.anonymousChangedEntries === 0 && result.restartVerified;
+    console.log(JSON.stringify(result, null, 2));
+    // The synthetic environment has no seven-day observation history.
+    process.exitCode = values['verify-scenarios'] && result.scenariosPassed ? 0 : 2;
+  }
+} catch (error) {
+  if (process.argv.includes('--capture-only')) process.stderr.write(error.message + '\n');
   console.log(JSON.stringify({ promotion: 'blocked', error: 'incomplete_installed_rehearsal' }));
   process.exitCode = 1;
 } finally {

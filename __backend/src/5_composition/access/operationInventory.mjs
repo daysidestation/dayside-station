@@ -7,7 +7,9 @@ export function inventory(capture) {
   if (!Array.isArray(registrations)) throw new Error('Missing surface registrations');
   const issues = [];
   const rows = [];
-  const report = (code, row) => issues.push({ code, source: row.source ?? null, operation: row.mountedOperation ?? row.operation ?? row.parentPath ?? null });
+  const report = (code, row) => issues.push({ code, source: row.source ?? null, operation: row.mountedOperation ?? row.operation ?? row.parentPath ?? null,
+    owner: row.owner ?? row.sourceOwner ?? null, surfaceId: row.surfaceId ?? null, channel: row.channel ?? null,
+    variant: row.variant ?? '', action: row.action ?? row.inheritedPolicy?.action ?? null, ...(row.reason ? { reason: row.reason } : {}) });
   const registered = new Map();
   for (const row of registrations) {
     if (registered.has(key(row))) report('duplicate', row);
@@ -42,7 +44,7 @@ export function inventory(capture) {
       const owner = entry?.owner ?? row.owner ?? row.sourceOwner ?? null;
       if (!owner) report('missing-owner', row);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action } : {}), source: row.source ?? entry?.source ?? null, observed: true };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true };
       rows.push(observation);
       observed.set(identity, observation);
     }

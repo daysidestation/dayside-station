@@ -381,15 +381,15 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   const legacy = [...observed.values()].flatMap(row => {
     if (declared.has(key(row))) return [];
     const registered = catalog.legacySurface(row);
-    if (registered && registered.action === row.action) return [row];
+    if (registered && (registered.action ?? null) === (row.action ?? null)) return [row];
     if (!row.legacyOperation) return [];
     const alias = { ...row, operation: row.legacyOperation };
     const legacyBinding = catalog.legacySurface(alias);
-    return legacyBinding && legacyBinding.action === row.legacyAction ? [alias] : [];
+    return legacyBinding && (legacyBinding.action ?? null) === (row.legacyAction ?? null) ? [alias] : [];
   });
-  const result = { permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(documentation)), issues };
+  const result = { operations: immutable(structuredClone(operations)), permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(documentation)), issues };
   catalog.installContracts({
-    actions: [...actions.values()], operations: immutable(structuredClone(operations)), ...result, resolvers: usedResolvers, legacy,
+    actions: [...actions.values()], ...result, resolvers: usedResolvers, legacy,
   });
   const canonical = value => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(name => [name, canonical(value[name])])) : value;

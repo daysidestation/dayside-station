@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs, isDeepStrictEqual } from 'node:util';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { installedContracts } from '#composition/access/foundation.mjs';
+import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
+
+const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'));
+const operationKey = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
+const tuple = row => [row.owner ?? null, row.surfaceId ?? null, row.channel ?? null, row.operation ?? row.mountedOperation ?? row.parentPath ?? null,
+  row.variant ?? '', row.action ?? row.inheritedPolicy?.action ?? null, row.source ?? null];
+export const gapKey = issue => JSON.stringify([issue.code, ...tuple(issue), issue.reason ?? null]);
+const roles = ['admin', 'member', 'owner'];
+const effects = ['read', 'write', 'execute', 'impersonate', 'inject', 'clock', 'provision'];
+const identity = permission => ({ id: permission.id, serviceId: permission.serviceId, resourceType: permission.resourceType,
+  scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, operations: sort(permission.operations ?? []) });
+const pureReads = permissions => sort(permissions.filter(p => p.effects?.length === 1 && p.effects[0] === 'read')
+  .flatMap(p => p.operations.map(operation => ({ serviceId: p.serviceId, id: p.id, ...operation }))));
+
+function roleChanges(before, after) {
+  // Default bundles are inherited by all assignees of the named role. At
+  // this stage the catalog defines explicit base-role defaults; household
+  // custom role assignments are deliberately outside this synthetic report.
+  return roles.flatMap(role => {
+    const effective = permissions => sort(permissions.filter(p => p.defaultRoles?.includes(role)).map(identity));
+    const previous = effective(before), current = effective(after);
+    if (JSON.stringify(previous) === JSON.stringify(current)) return [];
+    const reviewRequired = current.some(item => !previous.some(old => JSON.stringify(old) === JSON.stringify(item)));
+    return [{ role, before: previous, after: current, reviewRequired }];
+  });
+}
+
+export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {} }) {
+  if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
+  if (!['local', 'ci'].includes(mode)) throw new Error('Mode must be local or ci');
+  const issues = [];
+  const rows = inventory.rows.filter(row => row.observed === true);
+  if (!rows.length) throw new Error('No mounted operations in API inventory');
+  const observed = new Map(rows.map(row => [operationKey(row), row]));
+  const declarations = new Map((compiled.operations ?? compiled.declarations ?? []).map(row => [operationKey(row), row]));
+  const bindings = new Map((inventory.bindings ?? []).map(row => [operationKey(row), row]));
+  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector'];
+  if (!compiled.issues?.length) bindingFields.push('resourceType', 'scope', 'resolver', 'effects', 'serviceId', 'additionalPermissions');
+  const permissions = new Map((compiled.permissions ?? []).map(row => [row.id, row]));
+  const legacy = new Map((baseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
+  const counts = new Map();
+  function report(code, row, legacyEligible = false, detail = undefined) {
+    const [owner, surfaceId, channel, operation, variant, action, source] = tuple(row);
+    const location = source ?? (owner?.includes('/') ? `${owner}/api.contract.yml` : 'installed surface inventory');
+    const issue = { code, owner, surfaceId, channel, operation, variant, action, source, ...(row.reason ? { reason: row.reason } : {}),
+      ...(detail === undefined ? {} : { detail }) };
+    const key = gapKey(issue);
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    const known = legacyEligible && count <= (legacy.get(key) ?? 0);
+    issues.push({ ...issue, location, legacyEligible, legacy: known, severity: known || mode === 'local' ? 'warning' : 'error',
+      remediation: code === 'missing-declaration' && owner ? `npm run api:scaffold -- --owner ${JSON.stringify(owner)} --dry-run`
+        : `Review ${location}; npm run api:contracts:check` });
+  }
+  for (const row of rows) {
+    const id = operationKey(row);
+    const declaration = declarations.get(id);
+    if (!declaration) { report('missing-declaration', row, true); continue; }
+    const binding = bindings.get(id);
+    if (!binding || bindingFields.some(field => !isDeepStrictEqual(binding[field], declaration[field]))
+        || JSON.stringify(sort(binding.additionalActions ?? [])) !== JSON.stringify(sort(declaration.additionalActions ?? []))) {
+      report('missing-binding', { ...declaration, source: row.source });
+    }
+    if (!['protected', 'public', 'refused'].includes(declaration.access)) report('unresolved', { ...declaration, source: row.source });
+    if (declaration.access === 'protected' && !compiled.issues?.length) {
+      for (const action of [declaration.action, ...declaration.additionalActions ?? []]) {
+        const permission = permissions.get(action);
+        if (!permission || !permission.operations.some(operation => operationKey(operation) === id)) {
+          report('missing-permission', { ...declaration, action, source: row.source });
+        }
+      }
+    }
+  }
+  for (const [id, declaration] of declarations) {
+    if (!observed.has(id)) report('orphan-declaration', declaration);
+  }
+  for (const [id, binding] of bindings) {
+    if (!declarations.has(id)) report('orphan-binding', { ...binding, source: observed.get(id)?.source });
+  }
+  for (const permission of permissions.values()) {
+    const row = { action: permission.id, owner: declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner };
+    if (!['person', 'household', 'system'].includes(permission.scope)) report('invalid-scope', row);
+    if (!Array.isArray(permission.defaultRoles) || permission.defaultRoles.some(role => !roles.includes(role))) report('invalid-role', row);
+    if (!permission.effects?.length || permission.effects.some(effect => !effects.includes(effect))) report('invalid-effects', row);
+    for (const operation of permission.operations ?? []) {
+      const declaration = declarations.get(operationKey(operation));
+      if (!declaration || ![declaration.action, ...declaration.additionalActions ?? []].includes(permission.id)) report('orphan-permission', { ...operation, ...row });
+    }
+  }
+  for (const issue of compiled.issues ?? []) {
+    const row = rows.find(row => row.operation === issue.operation && row.variant === (issue.variant ?? ''));
+    report(issue.code === 'unobserved_operation' ? 'orphan-declaration' : issue.code,
+      { ...row, ...issue, source: row?.source ?? (issue.owner ? `${issue.owner}/api.contract.yml` : null) }, false, issue.detail);
+  }
+  if (compiled.openApi) {
+    for (const issue of validateApiDocument(compiled.openApi)) report(issue.code, { source: 'OpenAPI', operation: issue.location }, false, issue.detail);
+  }
+  for (const issue of inventory.issues ?? []) {
+    // The inventory's exact legacy registrations may be relative aliases of
+    // mounted paths. Keep those diagnostics visible with their original keys.
+    report(issue.code, issue, ['unmapped', 'unmounted', 'opaque'].includes(issue.code), issue.count);
+  }
+  for (const [code, entries] of Object.entries(inventory.coverage ?? {})) {
+    if (!Array.isArray(entries) || code === 'opaque') continue;
+    for (const entry of entries) report(code, entry, code === 'pendingEnforcement');
+  }
+  for (const [owner, result] of Object.entries(tests)) {
+    if (result.failed || !result.passed) report('integration-tests', { owner, source: result.files.join(', ') }, false, result);
+  }
+  const previousGaps = new Map((previousBaseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
+  for (const [key, count] of legacy) {
+    if (count > (previousGaps.get(key) ?? 0)) report('baseline-expanded', { source: 'scripts/access/api-contract-baseline.json' }, false, { key, count });
+  }
+  const retiredGaps = [...legacy].filter(([key, count]) => (counts.get(key) ?? 0) < count)
+    .map(([key, count]) => ({ key: JSON.parse(key), before: count, after: counts.get(key) ?? 0 }));
+  const roleDeltas = roleChanges(previousBaseline.permissions ?? [], compiled.permissions ?? []);
+  const previousPermissions = new Map((previousBaseline.permissions ?? []).map(p => [p.id, p]));
+  const permissionDeltas = sort([...new Set([...previousPermissions.keys(), ...permissions.keys()])]).flatMap(id => {
+    const old = previousPermissions.get(id), current = permissions.get(id);
+    const before = old ? identity(old) : null, after = current ? identity(current) : null;
+    if (JSON.stringify(before) === JSON.stringify(after)) return [];
+    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive']
+      .some(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]))));
+    return [{ id, before, after, reviewRequired }];
+  });
+  const before = pureReads(previousBaseline.permissions ?? []), after = pureReads(compiled.permissions ?? []);
+  const pureReadChanges = { added: after.filter(row => !before.some(old => JSON.stringify(old) === JSON.stringify(row))),
+    removed: before.filter(row => !after.some(current => JSON.stringify(current) === JSON.stringify(row))) };
+  const services = {};
+  const ownerSummary = owner => services[owner ?? '(unattributed)'] ??= { mounted: 0, contracts: 0, unknowns: 0, authentication: {}, securitySchemes: [], serviceIds: [], scopes: {}, examples: 0, tests: tests[owner] ?? null };
+  for (const row of rows) {
+    const summary = ownerSummary(row.owner);
+    summary.mounted++;
+    const declared = declarations.get(operationKey(row));
+    if (!declared) { summary.unknowns++; continue; }
+    if (!compiled.issues?.length) summary.contracts++;
+    summary.authentication[declared.access] = (summary.authentication[declared.access] ?? 0) + 1;
+    const permission = permissions.get(declared.action);
+    if (permission && !summary.serviceIds.includes(permission.serviceId)) summary.serviceIds.push(permission.serviceId);
+    const scope = permission?.scope;
+    if (scope) summary.scopes[scope] = (summary.scopes[scope] ?? 0) + 1;
+  }
+  for (const op of Object.values(compiled.openApi?.paths ?? {}).flatMap(path => Object.values(path))) {
+    const declaration = [...declarations.values()].find(row => row.operationId === op.operationId);
+    if (!declaration) continue;
+    const summary = ownerSummary(declaration.owner);
+    const content = [op.requestBody, ...Object.values(op.responses ?? {})].flatMap(item => Object.values(item?.content ?? {}));
+    summary.examples += [...content, ...op.parameters ?? []].reduce((n, media) => n + Object.keys(media.examples ?? {}).length + Number(Object.hasOwn(media, 'example')), 0);
+    summary.securitySchemes = sort(new Set([...summary.securitySchemes, ...op.security?.flatMap(requirement => Object.keys(requirement)) ?? []]));
+  }
+  const reviewRequired = roleDeltas.some(row => row.reviewRequired) || permissionDeltas.some(row => row.reviewRequired);
+  const reviewed = new Map((baseline.permissions ?? []).map(permission => [permission.id, permission]));
+  for (const permission of permissions.values()) {
+    const previous = reviewed.get(permission.id);
+    if (!previous || JSON.stringify(identity(previous)) !== JSON.stringify(identity(permission))
+        || (permission.defaultRoles ?? []).some(role => !previous.defaultRoles?.includes(role))) {
+      report('unreviewed-permission-change', { source: 'scripts/access/api-contract-baseline.json', action: permission.id }, false,
+        { before: previous ?? null, after: permission, reviewRequired: true });
+    }
+  }
+  return { exitCode: issues.some(issue => issue.severity === 'error') ? 1 : 0, reviewRequired, roleDeltas, permissionDeltas, pureReadChanges, retiredGaps,
+    services: Object.fromEntries(Object.entries(services).sort(([a], [b]) => a.localeCompare(b))), issues: sort(issues) };
+}
+
+export function compileInventory(inventory) {
+  const declaredOwners = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', ':(glob)**/api.contract.yml'], { encoding: 'utf8' })
+    .split('\n').filter(path => path && existsSync(path)).map(path => path.slice(0, -'/api.contract.yml'.length));
+  const owners = sort(new Set([...installedContracts.owners, ...declaredOwners]));
+  const manifests = loadContractManifests(owners);
+  const result = compileContracts({ catalog: new ActionCatalog(inventory.actions ?? []), manifests, rows: inventory.rows, resolvers: installedContracts.resolvers });
+  // A rejected compiler result deliberately publishes no permissions or
+  // executable bindings. Keep source declarations for drift diagnostics.
+  return { ...result, declarations: manifests.flatMap(manifest => Array.isArray(manifest.operations)
+    ? manifest.operations.map(operation => ({ ...operation, owner: manifest.owner })) : []) };
+}
+
+const registeredTests = {
+  '__capabilities/iam': ['tests/isolated/composition/iamCatalog.test.mjs'],
+  '__capabilities/device-dispatch': ['tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],
+};
+function runIntegrationTests(operations) {
+  const owners = sort(new Set(operations.map(row => row.owner)));
+  const directory = mkdtempSync(join(tmpdir(), 'api-contract-tests-'));
+  try {
+    return Object.fromEntries(owners.map((owner, index) => {
+      const local = `${owner}/api.contract.test.mjs`;
+      const files = [...registeredTests[owner] ?? [], ...(existsSync(local) ? [local] : [])];
+      const out = join(directory, `${index}.json`);
+      if (!files.length) return [owner, { files, passed: 0, failed: 1 }];
+      const run = spawnSync('npm', ['run', 'test:file', '--', ...files, '--reporter=json', `--outputFile=${out}`], { encoding: 'utf8', timeout: 180000 });
+      const result = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
+      return [owner, { files, passed: result.numPassedTests ?? 0, failed: Math.max(result.numFailedTests ?? 0, run.status === 0 ? 0 : 1), pending: result.numPendingTests ?? 0 }];
+    }));
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let outputPath;
+  try {
+    const { values } = parseArgs({ options: { mode: { type: 'string', default: 'local' }, inventory: { type: 'string', default: '/tmp/api-inventory.json' }, out: { type: 'string' } } });
+    outputPath = values.out;
+    const inventory = JSON.parse(readFileSync(values.inventory, 'utf8'));
+    if (!inventory.rows?.length || !Array.isArray(inventory.bindings) || !Array.isArray(inventory.actions)) throw new Error('Missing or empty installed API inventory');
+    const baseline = JSON.parse(readFileSync(new URL('./api-contract-baseline.json', import.meta.url), 'utf8'));
+    const ref = process.env.API_CONTRACT_BASELINE_REF;
+    let previousBaseline = baseline;
+    if (ref && !/^0+$/.test(ref)) {
+      if (!/^[a-f0-9]{40}$/.test(ref)) throw new Error('Invalid API contract baseline commit');
+      const path = 'scripts/access/api-contract-baseline.json';
+      const exists = execFileSync('git', ['ls-tree', ref, '--', path], { encoding: 'utf8' }).trim();
+      if (exists) previousBaseline = JSON.parse(execFileSync('git', ['show', `${ref}:${path}`], { encoding: 'utf8' }));
+    }
+    const compiled = compileInventory(inventory);
+    const result = checkApiContracts({ inventory, compiled, baseline, previousBaseline, mode: values.mode, tests: runIntegrationTests(compiled.operations ?? []) });
+    if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
+    for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant} ${issue.location} — ${issue.remediation}\n`);
+    process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
+    process.exitCode = result.exitCode;
+  } catch (error) {
+    if (outputPath) writeFileSync(outputPath, JSON.stringify({ exitCode: 1, issues: [{ code: 'checker-failed', detail: error.message }] }, null, 2) + '\n');
+    process.stderr.write(`check-api-contracts: ${error.message}\n`);
+    process.exitCode = 1;
+  }
+}

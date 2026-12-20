@@ -3,8 +3,7 @@ import { hasInventoryOwner } from '../../__backend/src/5_composition/access/rele
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { ActionCatalog } from '../../__backend/src/3_applications/auth/ActionCatalog.mjs';
-import { checkSurfaceCoverage } from '../../__backend/src/5_composition/access/surfaceCatalog.mjs';
+import { checkSurfaceCoverage, inventoryCatalog } from '../../__backend/src/5_composition/access/surfaceCatalog.mjs';
 
 try {
   const { values } = parseArgs({
@@ -13,9 +12,7 @@ try {
   if (!values.inventory) throw new Error('Pass --inventory <capture.json> from the installed surface rehearsal');
   const { mounted, registrations, opaque = [] } = JSON.parse(readFileSync(values.inventory, 'utf8'));
   if (!Array.isArray(opaque) || !Array.isArray(mounted) || mounted.length === 0 || !registrations) throw new Error('Invalid or empty surface capture');
-  const catalog = new ActionCatalog(registrations.actions);
-  for (const row of registrations.projections) catalog.registerProjection(row);
-  for (const row of registrations.surfaces) catalog.registerSurface(row);
+  const catalog = inventoryCatalog(registrations);
   const report = checkSurfaceCoverage({ catalog, mounted, opaque });
   report.unowned = catalog.surfaces().filter(row => !hasInventoryOwner(row.owner));
   report.ok = report.ok && !report.unowned.length;

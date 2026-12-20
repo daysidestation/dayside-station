@@ -48,3 +48,48 @@ jobs:
           tests/unit/tooling/esmDestinationServer.test.mjs
       - name: Verify existing architecture rules
         run: node node_modules/vitest/vitest.mjs run --config tests/unit/tooling/vitest.audit.config.mjs
+
+  api-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            __backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install native build and isolation dependencies
+        run: sudo apt-get update && sudo apt-get install -y libseccomp2 libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev python3 pkg-config ffmpeg
+      - name: Install application dependencies
+        run: |
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm ci --prefix __backend --legacy-peer-deps --no-audit --no-fund
+          npm ci --prefix frontend --legacy-peer-deps --no-audit --no-fund
+      - name: Build frontend for installed capture
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run build --prefix frontend
+      - name: Check contract drift tests
+        run: npm run test:file -- scripts/access/check-api-contracts.test.mjs scripts/access/api-inventory.test.mjs
+      - name: Capture disposable installed operations
+        run: |
+          node scripts/access/rehearse-installed.mjs --capture-only /tmp/api-contract-capture.json
+          npm run api:inventory -- --capture /tmp/api-contract-capture.json --out /tmp/api-inventory.json
+          npm run api:scaffold -- --owner __capabilities/iam --inventory /tmp/api-inventory.json --dry-run
+      - name: Compare installed operations with contracts
+        if: always()
+        env:
+          API_CONTRACT_BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-contract-coverage
+          path: /tmp/api-contract-coverage.json
