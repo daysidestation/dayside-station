@@ -1,0 +1,199 @@
+// @vitest-environment dayside-dom
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createRoom, decide, project } from '../server/domain/Room.mjs';
+import { SessionPicker } from '../../household-identity/browser/public.mjs';
+import { createSessionRoster, applyRosterCommand } from '../../household-identity/portable/sessionRoster.mjs';
+import { RoomScreen, PhoneHost, BeatView, beatRegistry } from './public.mjs';
+
+afterEach(cleanup);
+function setup(options = ['Red', 'Green']) {
+  const participants = ['Ari', 'Kim', 'Sam'].map((id) => ({
+    key: id,
+    participant_id: id,
+    display: { name: id, avatar: null },
+    identity: { kind: 'user', id },
+  }));
+  const beats = ['First', 'Second', 'Third', 'Fourth', 'Last'].map((text) => ({
+    id: text,
+    use: 'text@1',
+    with: { text },
+  }));
+  beats[1] = {
+    id: 'vote',
+    use: 'choice@1',
+    response: 'each',
+    with: { options },
+    answerKey: 1,
+  };
+  let room = createRoom({ id: 'abc', lesson: { beats }, roster: createSessionRoster(participants) });
+  const read = async () => ({
+    ...project(room, 'presenter'),
+    roster: room.roster,
+    references: [{ id: 'ref', title: 'Notes' }],
+    reference: { material: { text: 'The source' } },
+  });
+  const command = vi.fn(async (id, c) => {
+    if (c.type === 'claim') c = { ...c, type: 'roster', roster: applyRosterCommand(room.roster, c) };
+    room = decide(room, c);
+    return read();
+  });
+  const stack = [];
+  const acquireCapture = (f) => {
+    stack.push(f);
+    return () => stack.splice(stack.indexOf(f), 1);
+  };
+  const press = (key, i = 0) =>
+    stack.at(-1)(
+      { phase: 'press', action: key.includes('.') ? key : 'button.' + key, controller_id: i + ':Twin' },
+      'gamepad:' + i + ':Twin',
+    );
+  const pad = (...args) =>
+    act(async () => {
+      press(...args);
+    });
+  const client = { read, command };
+  return {
+    client,
+    press,
+    pad,
+    stack,
+    props: {
+      client,
+      roomId: 'abc',
+      SessionPicker,
+      acquireCapture,
+      acquireHost: () => ({ release: vi.fn() }),
+    },
+  };
+}
+
+it('runs five beats, suspends for a reference, counts three unclaimed pads and releases capture', async () => {
+  const { props, press, pad, stack, client } = setup();
+  const exit = vi.fn();
+  render(<RoomScreen {...props} onExit={exit} />);
+  await screen.findByText('First');
+  fireEvent.blur(window);
+  await pad('rb');
+  expect(client.command).not.toHaveBeenCalled();
+  await act(async () => fireEvent.focus(window));
+  await pad('select');
+  screen.getByText('The source');
+  await pad('rb');
+  screen.getByText('First');
+  await pad('rb');
+  await pad('rb');
+  await act(async () => {
+    press('a');
+    press('b', 1);
+    press('b', 2);
+  });
+  expect((await client.read()).poll.count).toBe(3);
+  await pad('rb');
+  await pad('rb');
+  expect((await client.read()).poll.answerKey).toBe(1);
+  for (const label of ['Third', 'Fourth', 'Last']) {
+    await pad('rb');
+    screen.getByText(label);
+  }
+  await pad('rb');
+  expect(exit).toHaveBeenCalled();
+  expect(stack).toHaveLength(0);
+});
+
+it('lets pads claim names and leave the picker without a pointer', async () => {
+  const { props, pad, press, client } = setup();
+  render(<RoomScreen {...props} />);
+  await screen.findByText('First');
+  await pad('lb');
+  await act(async () => {
+    press('select');
+    press('dpad.right', 1);
+    press('select', 1);
+  });
+  expect(Object.values((await client.read()).roster.bindings)).toEqual(['Ari', 'Kim']);
+  await pad('rb');
+  await pad('rb');
+  expect((await client.read()).index).toBe(1);
+});
+
+it('pairs into an open poll without host privileges and refreshes after a stale control', async () => {
+  const { client } = setup();
+  await client.command('abc', { type: 'next', commandId: '1', revision: 0 });
+  await client.command('abc', { type: 'open', commandId: '2', revision: 1 });
+  client.pair = vi.fn(async () => ({ pairId: '123', token: 'ticket' }));
+  const read = client.read;
+  client.read = vi.fn(async () => ({ ...(await read()), deviceId: 'phone:123', canTakeOver: false }));
+  render(<PhoneHost client={client} roomId="abc" invite="fresh" />);
+  fireEvent.click(screen.getByText('Request controls'));
+  await screen.findByText('Close poll');
+  expect(screen.queryByText(/take over/i)).toBeNull();
+  expect(client.read).toHaveBeenCalledWith('abc', 'ticket');
+  await client.command('abc', { type: 'end', commandId: '3', revision: 2 });
+  client.command.mockRejectedValueOnce({ status: 409 });
+  fireEvent.click(screen.getByText('Close poll'));
+  await screen.findByText('Lesson ended');
+  expect(client.command.mock.calls.at(-1)[2]).toBe('ticket');
+});
+it('rejects expired codes', async () => {
+  render(
+    <PhoneHost client={{ pair: vi.fn().mockRejectedValue({ status: 403 }) }} roomId="old" invite="expired" />,
+  );
+  fireEvent.click(screen.getByText('Request controls'));
+  await screen.findByText(/scan again/i);
+});
+
+it('keeps help independent of takeover and retries the same dated operation after a lost acknowledgement', async () => {
+  const { client } = setup();
+  const read = client.read;
+  client.read = async () => ({ ...(await read()), canTakeOver: true, canHelp: true, agenda: true });
+  client.command.mockRejectedValueOnce({ status: 503 }).mockRejectedValueOnce({ status: 403 });
+  render(<PhoneHost client={client} roomId="signed" />);
+  fireEvent.click(screen.getByText('Use signed-in host account'));
+  fireEvent.click(await screen.findByText('Change assignments'));
+  fireEvent.change(screen.getByLabelText('Participant'), { target: { value: 'Kim' } });
+  screen.getByText('Help with slides');
+  fireEvent.click(screen.getByText(/Take over this meeting/));
+  await screen.findByRole('alert');
+  const [first, second] = client.command.mock.calls;
+  expect(first).toEqual(second);
+  expect(first[1]).toMatchObject({ type: 'takeover', participantId: 'Kim', revision: 0 });
+});
+
+it('approves a companion for a named ballot using only TV pad buttons', async () => {
+  const { client, props, pad } = setup();
+  const read = client.read;
+  client.read = async () => ({ ...(await read()), requests: ['code'] });
+  render(<RoomScreen {...props} />);
+  await screen.findByText('First');
+  await pad('dpad.right');
+  await pad('select');
+  expect(client.command.mock.calls[0][1]).toMatchObject({
+    type: 'approve',
+    pairId: 'code',
+    participantId: 'Ari',
+  });
+});
+
+it('selects additional options with D-pad and Select', async () => {
+  const { props, pad, client } = setup(['A', 'B', 'C', 'D', 'E', 'F']);
+  render(<RoomScreen {...props} />);
+  await screen.findByText('First');
+  await pad('rb');
+  await pad('rb');
+  await pad('dpad.left');
+  screen.getByText(/Vote 6 · F/);
+  await pad('select');
+  await pad('rb');
+  expect((await client.read()).poll.totals).toEqual([0, 0, 0, 0, 0, 1]);
+});
+
+it('extends the preview and room component registry with one descriptor', () => {
+  const registry = {
+    ...beatRegistry,
+    'card@1': { validate: ({ title }) => !!title, Component: ({ inputs }) => <p>{inputs.title}</p> },
+  };
+  render(<BeatView registry={registry} beat={{ id: 'a', use: 'card@1', with: { title: 'Card one' } }} />);
+  screen.getByText('Card one');
+});

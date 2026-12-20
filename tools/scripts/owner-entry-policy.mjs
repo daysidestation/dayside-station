@@ -1,5 +1,7 @@
 /** Reviewed build-time visibility and executable server layer; no discovery. */
 export const OWNER_ENTRY_POLICY = Object.freeze({
+  '__capabilities/learning/portable/participantConsumer.mjs': null,
+  '__capabilities/learning/browser/public.mjs': null,
   '__capabilities/learning/server/composition.mjs': 'composition',
   '__capabilities/learning/server/public.mjs': 'domain',
   '__capabilities/learning/portable/registry.mjs': null,

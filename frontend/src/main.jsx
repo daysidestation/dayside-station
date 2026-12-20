@@ -65,6 +65,7 @@ const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
 const SetupWizard = React.lazy(() => import('./modules/Auth/SetupWizard.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));
+const LessonPhone = React.lazy(() => import('./composition/participants/learning.jsx').then(m=>({default:m.LessonPhone})));
 const PartyGamesHost = React.lazy(() => import("../../__app_modules/games/party-games/browser/host.mjs"));
 const PartyGamesVerifier = React.lazy(() => import("../../__app_modules/games/party-games/browser/verifier.mjs"));
 const loadScreenRenderer = () => import('./composition/screens/index.js');
@@ -259,6 +260,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             first subscription) — no WebSocketProvider needed. Commands go out via HTTP. */}
         {/* A child's page on the tablet (a tap on their photo panel): school today and chess. */}
         <Route path="/tablet/kid/:userId" element={<TabletKidPage />} />
+        <Route path="/learning/host/:roomId" element={<LessonPhone />} />
         <Route path="/party-games/host/:sessionId" element={<PartyGamesHost />} />
         <Route path="/party-games/verify/:sessionId" element={<PartyGamesVerifier />} />
         <Route path="/setup" element={<SetupWizard onComplete={() => window.location.href = '/'} />} />

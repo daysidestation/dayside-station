@@ -16,6 +16,7 @@ export const SCREEN_APP_DEFINITIONS = Object.freeze({
   websocket: { label: 'WebSocket', param: { name: 'topic' } },
   'weekly-review': { label: 'Weekly Review', param: null },
   'party-games': { label: 'Party Games', param: { name: 'definitionId' } },
+  lesson: { label: 'Lesson', param: { name: 'lessonPath' } },
   school: { label: 'School', param: null },
   controllers: { label: 'Controllers', param: null },
   bank: { label: 'Bank', param: { name: 'person' } },
