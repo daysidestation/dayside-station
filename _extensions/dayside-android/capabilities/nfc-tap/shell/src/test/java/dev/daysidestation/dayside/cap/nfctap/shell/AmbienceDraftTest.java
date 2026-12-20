@@ -5,13 +5,21 @@ import org.json.*;
 import org.junit.Test;
 
 public class AmbienceDraftTest {
-    @Test public void changingLevelClearsTheme() throws Exception {
+    private AmbienceDraft savedChristmas() throws Exception {
         JSONArray rooms = new JSONArray("[{id:'tv',levels:[{id:'silent',automatic:false,themes:[{id:'christmas'}]},{id:'active'}]},{id:'desk',levels:[{id:'silent'}]}]");
         JSONObject savedTrigger = new JSONObject("{action:'ambience',target:'tv',level:'silent',theme:'christmas'}");
-        AmbienceDraft draft = new AmbienceDraft(rooms, savedTrigger);
-        assertEquals("christmas", draft.fields().getString("theme"));
+        return new AmbienceDraft(rooms, savedTrigger);
+    }
+
+    @Test public void fixedOnlyLevelRequiresTheme() throws Exception {
+        AmbienceDraft draft = savedChristmas();
         draft.selectTheme("");
         assertThrows(IllegalArgumentException.class, () -> draft.fields());
+    }
+
+    @Test public void changingLevelClearsTheme() throws Exception {
+        AmbienceDraft draft = savedChristmas();
+        assertEquals("christmas", draft.fields().getString("theme"));
         draft.selectLevel("active");
         JSONObject trigger = TagAssignmentEditor.build("action", draft.fields().put("contentId","plex:42")).getJSONObject("trigger");
         assertEquals(3, trigger.length());
