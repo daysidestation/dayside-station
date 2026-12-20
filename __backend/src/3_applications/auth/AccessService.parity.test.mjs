@@ -107,3 +107,32 @@ it('explains an internal candidate using the same evaluator and strong sign-in',
   expect(f.consume).not.toHaveBeenCalled();
   expect(f.domainConsume).not.toHaveBeenCalled();
 });
+
+it('keeps definitive policy denials when a remote account has no verified session', async () => {
+  const f = fixture();
+  const ctx = { ...f.ctx, evidence: [] };
+  const input = { ctx, action: f.action, resource: f.resource };
+  expect(await f.service.explain(input)).toMatchObject({
+    effect: 'deny', reason: 'unauthenticated', conditional: true, sources: ['member-grant'],
+  });
+  f.update({ ...f.policy(), grants: [f.allow, f.deny] });
+  expect(await f.service.explain(input)).toMatchObject({
+    effect: 'deny', reason: 'explicit_denial', conditional: false, sources: ['mandatory-denial'],
+  });
+  f.update({ ...f.policy(), grants: [] });
+  expect(await f.service.explain(input)).toMatchObject({
+    effect: 'deny', reason: 'forbidden', conditional: false, sources: [],
+  });
+  f.update({ ...f.policy(), grants: [f.allow] });
+  f.memberships.forAccount.mockReturnValue({ ...f.membership, roles: ['member'], revision: 2 });
+  expect(await f.service.explain(input)).toMatchObject({
+    effect: 'deny', reason: 'forbidden', conditional: false, sources: ['member-grant'],
+  });
+  expect(await f.service.authorize(ctx, f.action, f.resource)).toMatchObject({
+    effect: 'deny', reason: 'unauthenticated',
+  });
+  expect(f.strongSignIn).not.toHaveBeenCalled();
+  expect(f.check).not.toHaveBeenCalled();
+  expect(f.inspect).not.toHaveBeenCalled();
+  expect(f.consume).not.toHaveBeenCalled();
+});

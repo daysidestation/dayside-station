@@ -15,7 +15,7 @@ function delegationMatches(ctx, action, resource) {
 }
 
 /** Evaluate a single registered action over a verified caller and an owned resource. */
-export function decideAccess(ctx, action, resource, policy, evaluator, resolveGrants) {
+export function decideAccess(ctx, action, resource, policy, evaluator, resolveGrants, reviewWithoutSession = false) {
   const revision = Number.isSafeInteger(policy?.revision) ? policy.revision : null;
   const decision = (effect, reason) => new AccessDecision({ effect, reason, policyRevision: revision });
   if (!action?.id) return decision('deny', 'unknown_action');
@@ -32,7 +32,10 @@ export function decideAccess(ctx, action, resource, policy, evaluator, resolveGr
   }
   const hasProof = kind => (ctx.evidence ?? []).some(proof => proof.kind === kind
     && Number.isFinite(ctx.now) && Number.isFinite(proof.expiresAt) && proof.expiresAt > ctx.now);
-  if (baseProof[actor.kind] && !hasProof(baseProof[actor.kind])) return decision('deny', 'unauthenticated');
+  const missingBaseProof = baseProof[actor.kind] && !hasProof(baseProof[actor.kind]);
+  // A remote account review can establish independent denials with current
+  // membership and policy. Missing session evidence still prevents any allow.
+  if (missingBaseProof && !(reviewWithoutSession && actor.kind === 'account')) return decision('deny', 'unauthenticated');
   if (!system && actor.kind === 'account'
     && (!membership?.active || membership.householdId !== ctx.householdId || membership.accountId !== actor.id)) {
     return decision('deny', 'forbidden');
@@ -54,6 +57,7 @@ export function decideAccess(ctx, action, resource, policy, evaluator, resolveGr
   const open = actor.kind === 'anonymous' && action.proof.includes('open');
   if (grants.effect === 'deny' && !(open && grants.reason === 'forbidden')) return decision('deny', grants.reason);
 
+  if (missingBaseProof) return decision('deny', 'unauthenticated');
   if (open || action.proof.some(kind => kind !== 'open' && hasProof(kind))) return decision('allow', 'granted');
   const expectedChallenges = action.proof.filter(kind => challengeProofs.has(kind));
   if (expectedChallenges.length) {

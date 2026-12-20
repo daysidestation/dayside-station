@@ -37,6 +37,7 @@ it.each(['primary', 'secondary'])('Preview and publish policy (%s)', async house
   expect(page.body.householdId).toBe(householdId);
   await request(app).post('/preview').send({ revision: 1, candidate: { ...candidate, householdId: 'foreign' } }).expect(403);
   const { digest, diff } = await api.preview(actor, candidate, 1);
+  expect(diff.before).toMatchObject({ effect: 'deny', access: 'denied', effective: { effect: 'deny', reason: 'forbidden', conditional: false } });
   expect(diff.after).toMatchObject({ effect: 'allow', access: 'conditional', effective: { effect: 'deny', reason: 'unauthenticated', conditional: true } });
   const previewWrites = activate.mock.calls.length;
   const foreign = await api.preview(actor, { ...candidate, householdId: 'foreign' }, 1);
@@ -117,12 +118,20 @@ it('requires explicit management authority and rejects a competing persisted rev
     expect((await api.preview(actor, candidate, 1)).status).toBe(403);
     expect((await api.inspect(actor)).permissions.some(row => row.editable)).toBe(false);
     const grants = [grant('admin.enter'), grant('grants.change')];
-    policies.activate(householdId, 1, { grants });
+    const remoteGrant = (action, effect) => ({ ...grant(action), id: 'bob.' + action, effect, mandatory: false,
+      grantee: { kind: 'person', id: 'bob' } });
+    const reviewGrants = [...grants, remoteGrant('finance.overview.read', 'deny'), remoteGrant('admin.enter', 'allow')];
+    policies.activate(householdId, 1, { grants: reviewGrants });
     const page = await api.inspect(actor);
     expect(page.permissions).toEqual(expect.arrayContaining([
       expect.objectContaining({ personId: 'kid', action: 'access.sessions.self', editable: false, access: 'unavailable' }),
       expect.objectContaining({ personId: 'alice', action: 'admin.enter', access: 'allowed' }),
-      expect.objectContaining({ personId: 'bob', action: 'finance.transaction.write', editable: false }),
+      expect.objectContaining({ personId: 'bob', action: 'finance.transaction.write', editable: false,
+        access: 'denied', effect: 'deny', effective: { effect: 'deny', reason: 'forbidden', conditional: false, policyRevision: 2 } }),
+      expect.objectContaining({ personId: 'bob', action: 'finance.overview.read', access: 'denied', effect: 'deny',
+        effective: { effect: 'deny', reason: 'explicit_denial', conditional: false, policyRevision: 2 } }),
+      expect.objectContaining({ personId: 'bob', action: 'admin.enter', access: 'denied', effect: 'allow',
+        effective: { effect: 'deny', reason: 'forbidden', conditional: false, policyRevision: 2 } }),
     ]));
     for (const changes of [{ action: 'grants.change' }, { personId: 'kid' }, { action: 'finance.transaction.write' }]) {
       expect((await api.preview(actor, { ...candidate, ...changes }, 2)).status).toBe(403);

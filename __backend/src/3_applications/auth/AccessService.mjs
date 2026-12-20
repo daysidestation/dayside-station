@@ -54,9 +54,9 @@ export class AccessService {
     Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority });
   }
 
-  #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = resolveGrants) {
+  #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = resolveGrants, reviewWithoutSession = false) {
     if (this.selectPolicy && !selected) return makeDecision('unavailable', 'policy_adapter_unavailable');
-    return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants);
+    return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants, reviewWithoutSession);
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null, explanation = null) {
@@ -92,6 +92,9 @@ export class AccessService {
         || Boolean(baseProof && !working.evidence.some(item => item.kind === baseProof
           && Number.isFinite(item.expiresAt) && item.expiresAt > now));
     }
+    const reviewWithoutSession = Boolean(result.conditional && !incomplete
+      && (action.scope !== 'person' || resource.ownerId)
+      && working.actor?.kind === 'account' && working.actor.id && working.surface);
     let policy;
     try {
       if (context.actor?.kind === 'account' && context.actor.id) {
@@ -109,15 +112,19 @@ export class AccessService {
       }
       if (incomplete) return { ...result, decision: makeDecision('deny', 'foreign_resource', policy?.revision) };
       if (this.approvals?.inspect && this.approvals?.consume) working.availableProofs = this.approvals.kinds ?? [];
-      let decision = this.#decide(working, action, resource, policy, selected, grants);
-      if (decision.effect !== 'allow' && decision.effect !== 'challenge') return { ...result, decision };
+      let decision = this.#decide(working, action, resource, policy, selected, grants, reviewWithoutSession);
+      if (reviewWithoutSession) result.conditional = decision.reason === 'unauthenticated';
+      const needsSession = reviewWithoutSession && result.conditional;
+      if (!needsSession && decision.effect !== 'allow' && decision.effect !== 'challenge') return { ...result, decision };
       if (resource.ownerId) {
         const subject = this.memberships.member(scope, resource.ownerId);
         if (!subject?.active || subject.householdId !== scope) {
-          return { ...result, decision: makeDecision('deny', 'foreign_resource', policy.revision) };
+          return { ...result, conditional: false, decision: makeDecision('deny', 'foreign_resource', policy.revision) };
         }
         result.subject = subject;
       }
+
+      if (needsSession) return { ...result, decision };
 
       if (decision.effect === 'challenge' && input.approvalId && operationId) {
         const proof = await this.approvals.inspect({ ...input, ctx: working, action: action.id, policyRevision: policy.revision });
