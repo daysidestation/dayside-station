@@ -5649,7 +5649,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
-    v1Routers.admin.use('/access', mountAdministration(express.Router(), administration));
+    mountAdministration(v1Routers.admin, administration, { path: '/access' });
   }
 
   // Test infrastructure router (dev/test only)

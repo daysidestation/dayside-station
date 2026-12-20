@@ -1,4 +1,10 @@
-export function mountAdministration(router, api) {
+export function mountAdministration(router, api, { path = '/' } = {}) {
+  const prefix = path === '/' ? '' : path;
+  const activation = `${prefix}/activate`;
+  if (router.stack.some(layer => layer.route?.path === activation && layer.route.methods.post)) {
+    throw new Error(`Duplicate household policy activation mount: ${activation}`);
+  }
+
   function handle(method) {
     return async (req, res) => {
       const { revision, candidate, digest } = req.body ?? {};
@@ -7,8 +13,8 @@ export function mountAdministration(router, api) {
       res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(result);
     };
   }
-  router.get('/', handle('inspect'));
-  router.post('/preview', handle('preview'));
-  router.post('/activate', handle('activate'));
+  router.get(path, handle('inspect'));
+  router.post(`${prefix}/preview`, handle('preview'));
+  router.post(activation, handle('activate'));
   return router;
 }
