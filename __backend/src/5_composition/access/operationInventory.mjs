@@ -74,4 +74,3 @@ export function inventory(capture) {
   issues.sort(compare);
   return { rows, issues };
 }
-
