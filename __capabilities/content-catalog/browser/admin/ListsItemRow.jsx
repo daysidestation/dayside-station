@@ -77,7 +77,7 @@ function ListsItemRow({
 
   const navigate = useNavigate();
   const { type: currentListType } = useParams();
-  const { flatItems, contentInfoMap, inUseImages } = useListsContext();
+  const { flatItems, contentInfoMap, inUseImages, resolveListEditor } = useListsContext();
 
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -343,6 +343,8 @@ function ListsItemRow({
 
       <div className="col-preview">
         {allowSublistNavigation && item.action === 'List' && item.input && (() => {
+          const editorUrl = resolveListEditor?.(item.input.trim());
+          if (editorUrl === null) return null;
           const match = item.input.match(/^([^:]+):\s*(.+)$/);
           const listName = match ? match[2].trim() : item.input.trim();
           if (!listName) return null;
@@ -351,7 +353,7 @@ function ListsItemRow({
               variant="subtle"
               size="sm"
               color="violet"
-              onClick={() => { log.info('navigate.sublist', { index: item.index, listName }); navigate(`/admin/content/lists/${currentListType}/${listName}`); }}
+              onClick={() => { log.info('navigate.sublist', { index: item.index, listName }); navigate(editorUrl ?? `/admin/content/lists/${currentListType}/${listName}`); }}
               title={`Open list: ${listName}`}
             >
               <IconLayoutList size={14} />

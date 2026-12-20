@@ -3,6 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { agendaEditorUrl } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import ListsIndex from './ListsIndex.jsx';
 import ListsFolder from './ListsFolder.jsx';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
@@ -40,8 +41,8 @@ function openFolder({ showIndex = false } = {}) {
     <Link to="/admin/content/lists/watchlists">Browse watchlists</Link>
     <Routes>
       <Route path="/admin/content/lists/:type" element={showIndex ? <ListsIndex /> : <span>Collection</span>} />
-      <Route path="/admin/content/lists/:type/:name" element={<ListsFolder />} />
-      <Route path="/admin/content/agendas/:id" element={<span>Agenda</span>} />
+      <Route path="/admin/content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} />} />
+      <Route path="/admin/content/agendas/meeting" element={<span>Agenda</span>} />
     </Routes>
   </MemoryRouter></MantineProvider>);
 }
@@ -191,4 +192,30 @@ it('keeps a cross-section edit open without writing when the item has no stable 
 
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save Changes' })).toBeEnabled());
   expect(DaysideAPI.mock.calls.filter(([, , method]) => method !== 'GET')).toEqual([]);
+});
+
+function openListRow(input) {
+  const items = [{ label: 'Meeting', action: 'List', input }];
+  DaysideAPI.mockImplementation(async path => path === api + '/first'
+    ? { title: 'First', sections: [{ items }] } : { title: 'Meeting', sections: [] });
+  openFolder();
+}
+
+it('opens an agenda without fetching a menu of the same name', async () => {
+  openListRow('agenda:meeting');
+  fireEvent.click(await screen.findByTitle('Open list: meeting'));
+  expect(await screen.findByText('Agenda')).toBeInTheDocument();
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).not.toContain(api + '/meeting');
+});
+
+it('keeps a regular sublist of the same name in the menu editor', async () => {
+  openListRow('menu:meeting');
+  fireEvent.click(await screen.findByTitle('Open list: meeting'));
+  await waitFor(() => expect(DaysideAPI.mock.calls.map(([path]) => path)).toContain(api + '/meeting'));
+});
+
+it('does not offer menu navigation for a malformed agenda ID', async () => {
+  openListRow('agenda:meeting/bogus');
+  await screen.findByTestId('item-row-0-0');
+  expect(screen.queryByTitle('Open list: meeting/bogus')).toBeNull();
 });

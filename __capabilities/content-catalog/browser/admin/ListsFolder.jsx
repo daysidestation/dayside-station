@@ -90,9 +90,9 @@ function dualCollisionDetection(args) {
   return closestCenter(args);
 }
 
-function ListsFolder() {
+function ListsFolder({ resolveListEditor }) {
   const { type, name: listName } = useParams();
-  return <FolderEditor key={JSON.stringify([type, listName])} type={type} listName={listName} />;
+  return <FolderEditor key={JSON.stringify([type, listName])} type={type} listName={listName} resolveListEditor={resolveListEditor} />;
 }
 
 function ContentDragPreview({ value, pickedInfo }) {
@@ -105,7 +105,7 @@ function ContentDragPreview({ value, pickedInfo }) {
   );
 }
 
-function FolderEditor({ type, listName }) {
+function FolderEditor({ type, listName, resolveListEditor }) {
   const navigate = useNavigate();
   const {
     sections, setSections, flatItems, reading, error, readError, canEditList, listMetadata,
@@ -422,12 +422,13 @@ function FolderEditor({ type, listName }) {
 
   // Context value must be defined before any early returns (React hooks rules)
   const contextValue = useMemo(() => ({
+    resolveListEditor,
     sections,
     flatItems,
     contentInfoMap,
     setContentInfo,
     inUseImages,
-  }), [sections, flatItems, contentInfoMap, setContentInfo, inUseImages]);
+  }), [resolveListEditor, sections, flatItems, contentInfoMap, setContentInfo, inUseImages]);
 
   if (reading && !readError && !listMetadata) {
     return (
