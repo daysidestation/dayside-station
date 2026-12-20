@@ -317,6 +317,9 @@ public class ShellService extends Service implements ShellServer.Host {
             if (origin == null || origin.isEmpty() || !origin.equals(phoneOrigin())) return "";
             return onEmulator() && !BuildConfig.INBOX_EMULATOR ? "" : ProvisionActivity.phoneToken(ShellService.this);
         }
+        @Override public String tabletCredential(String origin) {
+            return TabletCredential.read(ShellService.this, origin);
+        }
         @Override public File payloadDir() {
             PayloadLoader l = loader;
             return l == null ? new File(getFilesDir(), "payloads") : l.store().dir();

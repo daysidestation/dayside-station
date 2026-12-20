@@ -536,7 +536,16 @@ final class HomeScreen implements HomeController {
         ui.postDelayed(turn, PanelPlan.untilNextTurn(System.currentTimeMillis()));
     }
 
+    void cancelEscape() {
+        if (parent != null) parent.cancelEscape();
+    }
+
+    @Override public void onBack() {
+        if (parent != null && parent.isOpen()) parent.close();
+    }
+
     @Override public void onPaused() {
+        cancelEscape();
         running = false;
         ui.removeCallbacks(turn);
     }

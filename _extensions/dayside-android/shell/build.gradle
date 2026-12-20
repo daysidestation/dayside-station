@@ -46,8 +46,10 @@ android {
                 buildConfigField "String", "STATION_ORIGIN", groovy.json.JsonOutput.toJson(origin.toString())
                 def base = d.defaults.get("backend.baseUrl") ?: start
                 def backend = base.startsWith("https://") && !base.contains("{") ? new URI(base) : null
-                def phone = d.controlBind == "none" && backend?.host && !backend.userInfo ? "https://" + backend.host.toLowerCase(Locale.ROOT) + (backend.port in [-1,443] ? "" : ":" + backend.port) : ""
-                buildConfigField "String", "PHONE_ORIGIN", groovy.json.JsonOutput.toJson(phone)
+                def pin = backend?.host && !backend.userInfo ? "https://" + backend.host.toLowerCase(Locale.ROOT) + (backend.port in [-1,443] ? "" : ":" + backend.port) : ""
+                buildConfigField "String", "PHONE_ORIGIN", groovy.json.JsonOutput.toJson(d.controlBind == "none" ? pin : "")
+                def tablet = d.controlBind != "none" && d.capabilities.contains("native-home") ? pin : ""
+                buildConfigField "String", "TABLET_ORIGIN", groovy.json.JsonOutput.toJson(tablet)
                 def required = d.defaults.getOrDefault("phone.bindingRequired", false)
                 if (!(required instanceof Boolean || required in ["true", "false"])) {
                     throw new GradleException("phone.bindingRequired must be true or false for ${d.id}")

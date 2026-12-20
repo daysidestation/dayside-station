@@ -225,6 +225,18 @@ public class NativeHomeCapabilityTest {
         assertTrue(host.lockTask);
     }
 
+    @Test public void localParentAndUsbCannotReleaseOwner() throws Exception {
+        confirmedLock();
+        policy.calls.clear();
+        core.settings().set(NativeHomeCapability.PARENT_TOTP, TEST_SECRET);
+        assertEquals("open", cap.parentForTest().tryCode(Totp.code(TEST_KEY, Totp.step(clock.now))));
+        core.events().publish("usb-key", new JSONObject().put("event", "verified")
+                .put("keyId", "test").put("label", "Test"));
+        assertFalse(policy.calls.contains("clear"));
+        assertTrue(host.lockTask);
+        assertNull(cap.parentForTest().escapeClient());
+    }
+
     @Test public void visitLeavesSettingsAloneAndCanEndEarly() throws Exception {
         confirmedLock();
         assertTrue(cap.beginAndroidVisit());

@@ -30,6 +30,9 @@ public interface ShellServices {
     default String phoneOrigin() { return ""; }
     default String phoneCredential(String origin) { return ""; }
 
+    /** Native Home's workload only, bound to the installed HTTPS backend. */
+    default String tabletCredential(String origin) { return ""; }
+
     /** Directory payloads live in. A payload may keep its own state beneath it. */
     File payloadDir();
 

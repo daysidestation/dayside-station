@@ -17,4 +17,6 @@ public interface HomeController {
     void onResumed();
 
     void onPaused();
+
+    default void onBack() { }
 }

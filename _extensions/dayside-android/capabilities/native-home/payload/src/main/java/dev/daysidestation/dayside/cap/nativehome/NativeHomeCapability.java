@@ -986,6 +986,8 @@ public final class NativeHomeCapability implements Capability {
 
     /** The screen went off or on. Off while open for an adult starts the grace; on checks it. */
     void screenChanged(Boolean on) {
+        // Android delivers the screen receiver on the main thread.
+        if (!Boolean.TRUE.equals(on)) screen.cancelEscape();
         if (Boolean.TRUE.equals(on)) {
             checkAndroidVisit();
             sleptTooLong();
@@ -1483,6 +1485,22 @@ public final class NativeHomeCapability implements Capability {
     }
 
     final class ParentActions implements ParentMenu.Actions {
+        @Override public EscapeClient escapeClient() {
+            if (!running || !lockApplied || openFor != null || book.active() != null) return null;
+            try {
+                String origin = backend.baseUrl();
+                String device = core.deviceId();
+                if (backend.onEmulator()) device = dev.daysidestation.dayside.core.Emulator.twin(device);
+                if (!("fleet:" + device).equals(backend.deviceHeader())) return null;
+                EscapeClient client = new EscapeClient(origin, device, core.shell().tabletCredential(origin));
+                return client.available() ? client : null;
+            } catch (RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
+        @Override public boolean visit() { return beginAndroidVisit(); }
+
         @Override public String tryCode(String code) {
             byte[] key = parentKey();
             ParentGate.Result r;
