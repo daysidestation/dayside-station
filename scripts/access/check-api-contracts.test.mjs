@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkApiContracts, gapKey } from './check-api-contracts.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { checkSurfaceCoverage, inventoryCatalog } from '#composition/access/surfaceCatalog.mjs';
 import { inventory as normalizeInventory } from './api-inventory.mjs';
 
@@ -13,6 +13,23 @@ const permission = { id: row.action, serviceId: 'fixture', resourceType: 'fixtur
   operations: [{ surfaceId: row.surfaceId, channel: row.channel, operation: row.operation, variant: '', operationId: declaration.operationId }] };
 const fixture = () => ({ inventory: { rows: [{ ...row }], issues: [], bindings: [{ ...declaration }] },
   compiled: { operations: [{ ...declaration }], permissions: [structuredClone(permission)], issues: [] }, baseline: { gaps: [], permissions: [structuredClone(permission)] }, mode: 'ci' });
+
+function validManifest() {
+  const { owner: _owner, source: _source, observed: _observed, resolver: _resolver, ...operation } = declaration;
+  const { operations: _operations, ...p } = permission;
+  return { owner, version: 1, operations: [operation], permissions: [{ ...p, resolver: 'fixture', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] }] };
+}
+
+function compiledFixture(manifest) {
+  const input = fixture();
+  input.compiled = compileContracts({ catalog: new ActionCatalog(), manifests: [manifest], rows: input.inventory.rows, resolvers: { fixture: () => {} } });
+  expect(input.compiled.issues).toEqual([]);
+  input.inventory.bindings = structuredClone(input.compiled.operations);
+  input.baseline.permissions = structuredClone(input.compiled.permissions);
+  expect(checkApiContracts(input).exitCode).toBe(0);
+  return input;
+}
+
 
 describe('contract drift', () => {
   it('accepts a clean fixture and identifies a new operation and selector separately', () => {
@@ -37,26 +54,47 @@ describe('contract drift', () => {
     expect(drift.issues.map(issue => issue.code)).toEqual(expect.arrayContaining(['missing-binding', 'orphan-declaration']));
   });
 
-  it.each(['scope', 'resolver', 'defaultRoles', 'effects', 'unresolved'])('rejects compiler validation failures for %s', field => {
-    const input = fixture();
-    const { owner: _owner, source: _source, observed: _observed, resolver: _resolver, ...operation } = declaration;
-    const { operations: _operations, ...p } = permission;
-    const manifest = { owner, version: 1, operations: [operation], permissions: [{ ...p, resolver: 'fixture', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] }] };
-    if (field === 'scope') delete manifest.permissions[0].scope;
-    if (field === 'resolver') manifest.permissions[0].resolver = 'absent';
-    if (field === 'defaultRoles') manifest.permissions[0].defaultRoles = ['absent'];
-    if (field === 'effects') delete manifest.permissions[0].effects;
-    if (field === 'unresolved') Object.assign(manifest.operations[0], { access: 'unresolved', action: null, reason: 'review' });
+  it.each([
+    ['scope', 'invalid_manifest', manifest => { delete manifest.permissions[0].scope; }],
+    ['resolver', 'missing_resolver', manifest => { manifest.permissions[0].resolver = 'absent'; }],
+    ['defaultRoles', 'invalid_manifest', manifest => { manifest.permissions[0].defaultRoles = ['absent']; }],
+    ['effects', 'invalid_manifest', manifest => { delete manifest.permissions[0].effects; }],
+    ['unresolved', 'unresolved', manifest => { Object.assign(manifest.operations[0], { access: 'unresolved', action: null, reason: 'review' }); }],
+  ])('rejects compiler validation failures for %s', (_field, code, mutate) => {
+    const manifest = validManifest();
+    const input = compiledFixture(manifest);
+    mutate(manifest);
     input.compiled = compileContracts({ catalog: new ActionCatalog(), manifests: [manifest], rows: input.inventory.rows, resolvers: { fixture: () => {} } });
-    expect(checkApiContracts(input).exitCode).toBe(1);
+    expect(input.compiled.issues.map(issue => issue.code)).toContain(code);
+    const drift = checkApiContracts(input);
+    expect(drift.issues).toContainEqual(expect.objectContaining({ code, severity: 'error', owner }));
+    expect(drift.exitCode).toBe(1);
   });
 
-  it('reports widening with before and after effective role permissions', () => {
-    const input = fixture();
-    input.baseline.permissions[0].scope = 'person';
-    const widened = checkApiContracts(input);
+  it('reports a widened permission scope using two valid no-default declarations', () => {
+    const manifest = validManifest();
+    manifest.permissions[0].defaultRoles = [];
+    const after = compiledFixture(manifest);
+    manifest.permissions[0].scope = 'person';
+    const before = compiledFixture(manifest);
+    after.baseline.permissions = before.compiled.permissions;
+    const widened = checkApiContracts(after);
+    expect(widened.exitCode).toBe(1);
     expect(widened.reviewRequired).toBe(true);
-    expect(widened.roleDeltas).toContainEqual(expect.objectContaining({ role: 'admin', before: [expect.objectContaining({ scope: 'person' })], after: [expect.objectContaining({ scope: 'household' })], reviewRequired: true }));
+    expect(widened.permissionDeltas).toContainEqual(expect.objectContaining({ id: permission.id, before: expect.objectContaining({ scope: 'person' }), after: expect.objectContaining({ scope: 'household' }), reviewRequired: true }));
+    expect(widened.roleDeltas).toEqual([]);
+  });
+
+  it('reports a widened default role using valid household declarations', () => {
+    const manifest = validManifest();
+    const after = compiledFixture(manifest);
+    manifest.permissions[0].defaultRoles = [];
+    const before = compiledFixture(manifest);
+    after.baseline.permissions = before.compiled.permissions;
+    const widened = checkApiContracts(after);
+    expect(widened.exitCode).toBe(1);
+    expect(widened.reviewRequired).toBe(true);
+    expect(widened.roleDeltas).toContainEqual(expect.objectContaining({ role: 'admin', before: [], after: [expect.objectContaining({ scope: 'household', id: permission.id })], reviewRequired: true }));
   });
 });
 
@@ -77,6 +115,37 @@ it('only permits exact reviewed legacy gaps and detects excess opaque observatio
   expect(checkApiContracts(input).exitCode).toBe(1);
 });
 
+it('requires retired legacy allowances to be removed and rejects reintroduction', () => {
+  const input = fixture();
+  const missing = { ...row, operation: 'fixture.old' };
+  const opaque = { code: 'opaque', channel: 'http', operation: '/old', source: 'fixture.mjs', reason: 'opaque_middleware' };
+  input.inventory.rows.push(missing);
+  input.inventory.issues.push(opaque, opaque);
+  const report = checkApiContracts(input);
+  const missingIssue = report.issues.find(issue => issue.code === 'missing-declaration');
+  const opaqueIssue = report.issues.find(issue => issue.code === 'opaque');
+  const oldBaseline = { ...input.baseline, gaps: [
+    { key: JSON.parse(gapKey(missingIssue)), count: 1 },
+    { key: JSON.parse(gapKey(opaqueIssue)), count: 2 },
+  ] };
+  input.baseline = oldBaseline;
+  expect(checkApiContracts(input).exitCode).toBe(0);
+  input.inventory.rows.pop();
+  input.inventory.issues.pop();
+  const retired = checkApiContracts(input);
+  expect(retired.exitCode).toBe(1);
+  expect(retired.issues.filter(issue => issue.code === 'baseline-retired')).toHaveLength(2);
+  expect(retired.retiredGaps.map(gap => [gap.before, gap.after])).toEqual(expect.arrayContaining([[1, 0], [2, 1]]));
+  input.baseline = { ...oldBaseline, gaps: [{ key: JSON.parse(gapKey(opaqueIssue)), count: 1 }] };
+  expect(checkApiContracts({ ...input, previousBaseline: oldBaseline }).exitCode).toBe(0);
+  input.inventory.rows.push(missing);
+  input.inventory.issues.push(opaque);
+  const reintroduced = checkApiContracts(input);
+  expect(reintroduced.exitCode).toBe(1);
+  expect(reintroduced.issues.filter(issue => issue.severity === 'error').map(issue => issue.code)).toEqual(expect.arrayContaining(['missing-declaration', 'opaque']));
+  expect(checkApiContracts({ ...input, baseline: oldBaseline, previousBaseline: input.baseline }).issues.map(issue => issue.code)).toContain('baseline-expanded');
+});
+
 it('validates OpenAPI 3.2, references and example bodies with the payload validator', () => {
   const input = fixture();
   input.compiled.openApi = { openapi: '3.2.0', info: { title: 'Fixture', version: '1' }, paths: { '/fixture': { post: {
@@ -92,6 +161,22 @@ it('validates OpenAPI 3.2, references and example bodies with the payload valida
   expect(checkApiContracts(input).issues.map(issue => issue.code)).toContain('invalid-reference');
   input.compiled.openApi.info.version = 1;
   expect(checkApiContracts(input).issues.map(issue => issue.code)).toContain('invalid-openapi');
+});
+
+it('does not interpret example payload, enum, const or default properties as document structures', () => {
+  const value = { schema: { type: 'literal' }, $ref: 'user-selected-item', examples: [{ $ref: 'a literal example' }] };
+  const schema = { type: 'object', properties: { schema: { type: 'object' }, $ref: { type: 'string' }, examples: { type: 'array' } }, default: value, enum: [value], const: value };
+  const document = { openapi: '3.2.0', info: { title: 'Fixture', version: '1' }, paths: { '/fixture': { post: {
+    requestBody: { content: { 'application/json': { schema, examples: { direct: { value }, reused: { $ref: '#/components/examples/Literal' } } } } },
+    responses: { 200: { description: 'OK' } },
+  } } }, components: { examples: { Literal: { dataValue: value } }, schemas: { Unused: { type: 'string' } } } };
+  expect(validateApiDocument(document)).toEqual([]);
+  document.components.schemas.Unused.type = 'invalid-type';
+  expect(validateApiDocument(document)).toContainEqual(expect.objectContaining({ code: 'invalid-payload-schema', location: '/components/schemas/Unused' }));
+  document.components.schemas.Unused = { type: 'string', pattern: '[' };
+  expect(validateApiDocument(document)).toContainEqual(expect.objectContaining({ code: 'invalid-payload-schema', location: '/components/schemas/Unused' }));
+  document.components.schemas.Unused = { properties: { nested: { $ref: '#/components/schemas/Absent' } } };
+  expect(validateApiDocument(document)).toContainEqual(expect.objectContaining({ code: 'invalid-reference', location: '/components/schemas/Unused/properties/nested' }));
 });
 
 it('preserves fixed refusal registrations across compilation and serialized coverage', () => {

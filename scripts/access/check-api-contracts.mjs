@@ -61,7 +61,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const known = legacyEligible && count <= (legacy.get(key) ?? 0);
     issues.push({ ...issue, location, legacyEligible, legacy: known, severity: known || mode === 'local' ? 'warning' : 'error',
       remediation: code === 'missing-declaration' && owner ? `npm run api:scaffold -- --owner ${JSON.stringify(owner)} --dry-run`
-        : `Review ${location}; npm run api:contracts:check` });
+        : code === 'baseline-retired' ? `Remove or reduce the resolved allowance in ${location}; npm run api:contracts:check`
+          : `Review ${location}; npm run api:contracts:check` });
   }
   for (const row of rows) {
     const id = operationKey(row);
@@ -124,6 +125,9 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   }
   const retiredGaps = [...legacy].filter(([key, count]) => (counts.get(key) ?? 0) < count)
     .map(([key, count]) => ({ key: JSON.parse(key), before: count, after: counts.get(key) ?? 0 }));
+  for (const gap of retiredGaps) {
+    report('baseline-retired', { source: 'scripts/access/api-contract-baseline.json' }, false, gap);
+  }
   const roleDeltas = roleChanges(previousBaseline.permissions ?? [], compiled.permissions ?? []);
   const previousPermissions = new Map((previousBaseline.permissions ?? []).map(p => [p.id, p]));
   const permissionDeltas = sort([...new Set([...previousPermissions.keys(), ...permissions.keys()])]).flatMap(id => {

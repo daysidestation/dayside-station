@@ -1,4 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020.js';
+import { resolveApiReference, walkApiDocument } from './apiDocumentTraversal.mjs';
 import openApiSchema from './openapi-3.2-schema-2025-09-17.json' with { type: 'json' };
 
 // The dated OpenAPI Initiative schema is vendored so checks never depend on
@@ -11,17 +12,11 @@ const documentSchema = JSON.parse(JSON.stringify(openApiSchema).replaceAll('"$dy
 const validateDocument = ajv.compile(documentSchema);
 const details = errors => (errors ?? []).map(error => `${error.instancePath} ${error.message}`);
 
-function resolve(ref, document) {
-  if (typeof ref !== 'string' || !ref.startsWith('#/')) return undefined;
-  return ref.slice(2).split('/').map(segment => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
-    .reduce((target, segment) => target && Object.hasOwn(target, segment) ? target[segment] : undefined, document);
-}
-
-export function validateApiPayload(schema, payload, document) {
-  const root = { allOf: [schema], components: document.components ?? {} };
+function withPayloadValidator(schema, document, check) {
+  // JSON pointers in Schema Objects are relative to the OpenAPI document.
+  const root = { ...document, allOf: [schema] };
   try {
-    const validate = ajv.compile(root);
-    return validate(payload) ? [] : details(validate.errors);
+    return check(ajv.compile(root));
   } catch (error) {
     return [error.message];
   } finally {
@@ -29,30 +24,28 @@ export function validateApiPayload(schema, payload, document) {
   }
 }
 
+export function validateApiPayload(schema, payload, document) {
+  return withPayloadValidator(schema, document, validate => validate(payload) ? [] : details(validate.errors));
+}
+
 export function validateApiDocument(document) {
   const issues = [];
   if (!validateDocument(document)) issues.push({ code: 'invalid-openapi', detail: details(validateDocument.errors) });
-  function visit(value, location) {
-    if (!value || typeof value !== 'object') return;
-    if (Object.hasOwn(value, '$ref') && resolve(value.$ref, document) === undefined) {
-      issues.push({ code: 'invalid-reference', detail: value.$ref, location });
-    }
-    if (value.schema !== undefined) {
-      if (!ajv.validateSchema(value.schema)) issues.push({ code: 'invalid-payload-schema', location, detail: details(ajv.errors) });
-      const examples = [];
-      if (Object.hasOwn(value, 'example')) examples.push(['example', value.example]);
-      for (const [name, example] of Object.entries(value.examples ?? {})) {
-        const item = example?.$ref ? resolve(example.$ref, document) : example;
-        if (item && Object.hasOwn(item, 'value')) examples.push([name, item.value]);
-        if (item && Object.hasOwn(item, 'dataValue')) examples.push([name, item.dataValue]);
+  walkApiDocument(document, {
+    reference(ref, location) {
+      const target = resolveApiReference(ref, document);
+      if (target === null || (typeof target !== 'object' && typeof target !== 'boolean')) {
+        issues.push({ code: 'invalid-reference', detail: ref, location });
       }
-      for (const [name, payload] of examples) {
-        const errors = validateApiPayload(value.schema, payload, document);
-        if (errors.length) issues.push({ code: 'invalid-example', location: `${location}/${name}`, detail: errors });
-      }
-    }
-    for (const [name, child] of Object.entries(value)) visit(child, `${location}/${name}`);
-  }
-  visit(document, '');
+    },
+    schema(value, location) {
+      const errors = withPayloadValidator(value, document, () => []);
+      if (errors.length) issues.push({ code: 'invalid-payload-schema', location, detail: errors });
+    },
+    payload(schema, value, location) {
+      const errors = validateApiPayload(schema, value, document);
+      if (errors.length) issues.push({ code: 'invalid-example', location, detail: errors });
+    },
+  });
   return issues;
 }

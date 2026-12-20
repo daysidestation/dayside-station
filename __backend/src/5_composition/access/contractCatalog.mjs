@@ -4,6 +4,7 @@ import { registerCatalogTelemetry } from '#apps/auth/AccessTelemetry.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { resolveApiReference, walkApiDocument } from './apiDocumentTraversal.mjs';
 import schema from './apiContract.schema.json' with { type: 'json' };
 
 const validate = new Ajv({ allErrors: true, strict: false, ownProperties: true }).compile(schema);
@@ -79,7 +80,7 @@ function sanitizedDocument(openApi) {
   // Component examples and schemas referenced by a sensitive parameter must
   // also be sanitized when they have a generic name and are shared elsewhere.
   for (const [ref, isExample] of sensitiveReferences) {
-    const target = resolveReference(ref, document);
+    const target = resolveApiReference(ref, document);
     if (!target || typeof target !== 'object') continue;
     const sanitized = isExample ? sanitizeNamedExample(target, true, sensitiveReferences)
       : sanitizeDocumentation(target, sensitiveReferences, true);
@@ -91,29 +92,14 @@ function sanitizedDocument(openApi) {
   return document;
 }
 
-function resolveReference(ref, document) {
-  if (typeof ref !== 'string' || !ref.startsWith('#/')) return undefined;
-  const segments = ref.slice(2).split('/').map(segment => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
-  return segments.reduce((target, segment) => target && Object.hasOwn(target, segment) ? target[segment] : undefined, document);
-}
-
 function dereference(value, document) {
   const seen = new Set();
   while (value && typeof value === 'object' && Object.hasOwn(value, '$ref')) {
     if (seen.has(value.$ref)) return undefined;
     seen.add(value.$ref);
-    value = resolveReference(value.$ref, document);
+    value = resolveApiReference(value.$ref, document);
   }
   return value;
-}
-
-function references(value, document, report, row) {
-  if (!value || typeof value !== 'object') return;
-  if (Object.hasOwn(value, '$ref')) {
-    const target = resolveReference(value.$ref, document);
-    if (target === null || (typeof target !== 'object' && typeof target !== 'boolean')) report('invalid_reference', row, value.$ref);
-  }
-  for (const item of Object.values(value)) references(item, document, report, row);
 }
 
 function sameConstraint(left, right) {
@@ -361,7 +347,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     if (!permission.operations.length) report('missing_operation', permission, permission.id);
   }
   const documentation = sanitizedDocument(openApi);
-  references(documentation, documentation, report);
+  walkApiDocument(documentation, { reference(ref) {
+    const target = resolveApiReference(ref, documentation);
+    if (target === null || (typeof target !== 'object' && typeof target !== 'boolean')) report('invalid_reference', null, ref);
+  } });
   if (issues.length) return { permissions: [], openApi: null, issues };
 
   const operations = [...declared.values()].map(({ http: _http, ...entry }) => {

@@ -137,7 +137,7 @@ it('keeps non-HTTP operations in IAM and sanitizes HTTP examples while preservin
   for (const row of declaration.operations.filter(row => row.channel === 'http')) {
     row.http.requestBody.content['application/json'] = {
       schema: { $ref: '#/components/schemas/Selection' },
-      example: { op: 'map', token: 'synthetic-canary', unrelated: 'fixture' },
+      example: { op: 'map', token: 'synthetic-canary', unrelated: 'fixture', schema: 'literal', $ref: 'literal-user-input' },
     };
   }
   const compiled = compileContracts({ catalog, manifests: [declaration], rows: [...rows, ...mountedRows([declaration.operations.at(-1)])], resolvers });
@@ -147,7 +147,7 @@ it('keeps non-HTTP operations in IAM and sanitizes HTTP examples while preservin
   expect(catalog.surface({ ...parent, operation: 'POST /retired' })).toBeNull();
   expect(Object.keys(compiled.openApi.paths)).toEqual(['/api/v1/device/{deviceId}/nfc/admin']);
   expect(compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post.requestBody.content['application/json'])
-    .toEqual({ schema: { $ref: '#/components/schemas/Selection' }, example: { op: 'map', token: '[redacted]', unrelated: 'fixture' } });
+    .toEqual({ schema: { $ref: '#/components/schemas/Selection' }, example: { op: 'map', token: '[redacted]', unrelated: 'fixture', schema: 'literal', $ref: 'literal-user-input' } });
 });
 
 it('restricts owner loading to the installed repository', () => {
