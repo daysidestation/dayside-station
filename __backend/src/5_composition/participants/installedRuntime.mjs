@@ -65,11 +65,11 @@ export function installParticipantRuntime({
  }]));
  if (enabled===true) apps['party-games']=createPartyGamesTargetResolver({gamingApplication:gaming.gamingApplication,householdId});
  let agenda;
- const rooms=learning && installRooms({learning,householdId,directory:peopleDirectory,
+ const rooms=learning && installRooms({learning,householdId,directory:peopleDirectory,logger,
   substitute:input=>agenda.substitute(input),
   actorFor:req=>{
    const token=req.get('x-phone');
-   if (!req.user?.sub && !req.screen?.id) return {token};
+   if (token!==undefined || (!req.user?.sub && !req.screen?.id)) return {token};
    const viewer=screenOrUserViewerFor(req,householdId);
    const host=!!req.user?.sub && viewerFor({user:req.user,householdId:req.householdId},householdId).role==='host';
    return {token,host,id:viewer.participant_id,viewer};

@@ -17,8 +17,8 @@ export function createLearning({ rootDir, providers, snapshotPolicy, reportFailu
 
 export { scriptureProvider, plexProvider, wikipediaProvider } from './adapters/ReferenceProviders.mjs';
 
-export function installRooms({learning,actorFor,...ports}) {
+export function installRooms({learning,actorFor,logger,...ports}) {
   const rooms = createLessonLaunch({...ports,lessons:learning.lessons,storage:new RoomRepository(learning.rootDir),
     digest:value=>createHash('sha256').update(value).digest('hex'),secret:randomUUID,now:()=>Date.now()});
-  return {...rooms,router:roomRouter({rooms,actorFor})};
+  return {...rooms,router:roomRouter({rooms,actorFor,logger})};
 }

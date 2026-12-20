@@ -24,10 +24,16 @@ const lesson = {
   revision: 2,
   beats: [{ id: 'a', use: 'choice@1', with: { options: ['a', 'b'] }, response: 'each', answerKey: 1 }],
 };
-function fixture({ enabled = true, participants = people, publication = lesson } = {}) {
+function fixture({
+  enabled = true,
+  participants = people,
+  publication = lesson,
+  root,
+  logger = { info() {}, warn() {}, error() {} },
+} = {}) {
   let now = '2026-11-17T00:00:00Z';
-  const dir = mkdtempSync(join(tmpdir(), 'learning-'));
-  afterCleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = root ?? mkdtempSync(join(tmpdir(), 'learning-'));
+  if (!root) afterCleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const configService = {
     getDefaultHouseholdId: () => 'h',
     getHouseholdPath: () => dir,
@@ -59,7 +65,7 @@ function fixture({ enabled = true, participants = people, publication = lesson }
       definitions: {},
       manifestStore: {},
     },
-    logger: { info() {}, warn() {}, error() {} },
+    logger,
     clock: () => new Date(now),
   });
   const app = express();
@@ -68,7 +74,7 @@ function fixture({ enabled = true, participants = people, publication = lesson }
     if (req.get('x-screen')) {
       req.screen = { id: req.get('x-screen') };
       req.roles = ['parent'];
-    } else if (!req.get('x-phone')) req.user = { sub: 'tv', hid: 'h', roles: ['parent'] };
+    } else req.user = { sub: 'tv', hid: 'h', roles: ['parent'] };
     next();
   });
   app.use('/agendas', runtime.agenda.adminRouter);
@@ -123,8 +129,14 @@ it('starts once, pairs only on confirmation and preserves simultaneous votes', a
       .set('x-phone', token)
       .send({ type: 'close', revision: 4, commandId: 'close', pollId });
   let pollId;
+  expect((await request(app).get(path).set('x-phone', token)).status).toBe(403);
+  expect((await request(app).get(path).set('x-phone', 'invalid')).status).toBe(403);
   expect((await control()).status).toBe(403);
   expect((await send('approve', 0, { pairId: phone.body.pairId, participantId: 'alex' })).status).toBe(200);
+  expect((await request(app).get(path).set('x-phone', token)).body).toMatchObject({
+    canHelp: false,
+    canTakeOver: false,
+  });
   const opened = await send('open', 1);
   expect(opened.body.beat.answerKey).toBeUndefined();
   pollId = opened.body.poll.id;
@@ -175,7 +187,7 @@ it('expires QR invitations and pending requests, and rejects anonymous authority
   }
 });
 it('returns to the meeting row and retries an acknowledged once selection without changing the rotation', async () => {
-  const { app, runtime, advance } = fixture();
+  const { app, runtime, advance, dir } = fixture();
   await request(app).post('/agendas').send({ title: 'Together', meeting_day: 'monday', series_id: 's' });
   const added = await request(app)
     .post('/agendas/s/commands')
@@ -219,7 +231,9 @@ it('returns to the meeting row and retries an acknowledged once selection withou
       .post(path)
       .send({ type, revision, participantId, commandId: type + revision });
   const real = runtime.agenda.substitute;
+  let storedAtDispatch;
   const substitute = vi.spyOn(runtime.agenda, 'substitute').mockImplementationOnce(async (input) => {
+    storedAtDispatch = JSON.parse(readFileSync(join(dir, '.rooms', ready.launch_id + '.json'), 'utf8'));
     await real(input);
     throw Error('lost');
   });
@@ -230,12 +244,27 @@ it('returns to the meeting row and retries an acknowledged once selection withou
   expect(substitute).not.toHaveBeenCalled();
   expect((await change('takeover', 1, 'casey')).status).toBe(503);
   expect((await request(app).get(path)).body.roles.bailey).toEqual(['presenter']);
+  expect(storedAtDispatch.pendingSubstitution.operation).toEqual(substitute.mock.calls[0][0]);
+  expect(storedAtDispatch.roster.roles.bailey).toEqual(['presenter']);
+  const restart = fixture({ root: dir });
+  restart.advance('2026-11-24T00:00:00Z');
+  const replay = vi.spyOn(restart.runtime.agenda, 'substitute').mockRejectedValueOnce(Error('offline'));
+  expect(
+    (await request(restart.app).post(path).send({ type: 'end', revision: 1, commandId: 'blocked' })).status,
+  ).toBe(503);
+  expect(
+    (await request(restart.app).post(path).send({ type: 'open', revision: 1, commandId: 'intervening' }))
+      .status,
+  ).toBe(409);
+  expect(replay.mock.calls[0]).toEqual(substitute.mock.calls[0]);
+  expect(replay.mock.calls[1]).toEqual(substitute.mock.calls[0]);
   expect((await change('takeover', 1, 'casey')).body.roles.casey).toEqual(['presenter']);
-  expect(substitute.mock.calls[0]).toEqual(substitute.mock.calls[1]);
+  expect(substitute).toHaveBeenCalledTimes(1);
   expect((await row()).id).toBe('app:lesson/plants/casey');
   await close('2026-12-01');
   expect((await row()).id).toBe('app:lesson/plants/bailey');
   expect((await change('takeover', 2, 'alex')).status).toBe(409);
+  expect((await change('help', 2, 'bailey')).body.roles.bailey).toEqual(['helper']);
   expect((await request(app).get(path)).body.roles.casey).toEqual(['presenter']);
 });
 
@@ -279,4 +308,34 @@ it('allows the TV to choose tally before the first beat and enforces the present
   expect((await send('open', 3, { deviceId: 'other' })).status).toBe(403);
   expect((await send('open', 3, { deviceId: 'pad' })).body.poll.attributed).toBe(true);
   expect((await send('mode', 4, { mode: 'anonymous' })).status).toBe(409);
+});
+
+it('rejects absent planned presenters during setup', async () => {
+  const { app } = fixture();
+  const body = { action: 'open', target: { ...target, path: 'plants/absent' } };
+  expect((await request(app).post('/inspect').send(body)).status).toBe(422);
+  expect(
+    (
+      await request(app)
+        .post('/begin')
+        .send({ ...body, intent: 'new', requestId: 'invalid' })
+    ).status,
+  ).toBe(422);
+});
+
+it('reports unexpected storage failures without logging private material', async () => {
+  const logger = { warn() {}, info() {}, error: vi.fn() };
+  const publication = {
+    ...lesson,
+    beats: [{ ...lesson.beats[0], references: [{ id: 'source', code: 'WP' }] }],
+  };
+  const { app, dir } = fixture({ logger, publication });
+  const result = await start(app, { target });
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(join(dir, '.rooms', result.launch_id + '.json'), 'secret source text');
+  const response = await request(app).get('/rooms/' + result.launch_id);
+  expect(response.status).toBe(500);
+  expect(response.body).toEqual({ code: 'internal_error' });
+  expect(logger.error).toHaveBeenCalledWith('learning.room.failed', { method: 'GET' });
+  expect(JSON.stringify(logger.error.mock.calls)).not.toContain('secret');
 });

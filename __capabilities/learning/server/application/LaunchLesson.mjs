@@ -106,8 +106,10 @@ export function createLessonLaunch({
           participants,
         });
       },
-      async prepareSetup({ target }) {
-        const { lessonId } = resolve(target.path);
+      async prepareSetup({ target, participantContext }) {
+        const { lessonId, presenter } = resolve(target.path);
+        if (presenter && !participantContext.participants.some((p) => p.participant_id === presenter))
+          fail('participant_context_required');
         const { revision } = await lessons.getPublished(lessonId);
         const setup = { schema: 'lesson/v1', data: { lessonId, revision } };
         return {
@@ -208,13 +210,41 @@ export function createLessonLaunch({
     return { token, pairId };
   }
 
+  // The intent and original authority are persisted before calling Agenda.
+  // If the acknowledgement is lost, replay the same op before any following
+  // control can change the room revision. Only a definitive refusal clears it.
+  async function acknowledge(transaction, pending, next) {
+    try {
+      await substitute(pending.operation);
+    } catch (error) {
+      if (error.code === 'occurrence_closed' || error.name === 'ValidationError') {
+        const { pendingSubstitution, ...original } = await transaction.load();
+        await transaction.save(original, original.revision);
+        fail('revision_conflict');
+      }
+      fail('service_unavailable');
+    }
+    delete next.pendingSubstitution;
+    next.lastControl = next.revision;
+    next.voters = [];
+  }
+
   async function apply(transaction, actor, command) {
-    const room = await transaction.load();
+    let room = await transaction.load();
     const { tv, phone } = access(room, actor);
+    if (!command || typeof command !== 'object') fail('invalid_request');
     const { type, participantId, commandId, revision, deviceId } = command;
     if (typeof commandId !== 'string' || !/^[\w.:-]{1,128}$/.test(commandId) || !Number.isSafeInteger(revision))
       fail('invalid_request');
     const runner = new RunRoom({ clock: now, storage: transaction, outcome, evidence });
+    const pending = room.pendingSubstitution;
+    if (pending) {
+      await runner.execute(room.id, pending.input, 'presenter', {
+        beforeSave: (next) => acknowledge(transaction, pending, next),
+      });
+      room = await transaction.load();
+      if (room.pendingSubstitution) fail('service_unavailable');
+    }
     if (room.commandIds.includes(commandId)) return runner.deliver(room);
     if (room.ended) fail('revision_conflict');
     const controls = ['open', 'close', 'reveal', 'next', 'end', 'reference', 'return'];
@@ -258,6 +288,22 @@ export function createLessonLaunch({
       !room.lesson.beats[room.index].references?.some((r) => r.id === command.referenceId)
     )
       fail('invalid_reference');
+    if (
+      ['claim', 'transfer', 'pair', 'release', 'guest'].includes(type) &&
+      (typeof deviceId !== 'string' || !deviceId.trim() || deviceId !== deviceId.trim())
+    )
+      fail('invalid_request');
+    if (
+      type === 'guest' &&
+      (typeof command.nickname !== 'string' || !command.nickname.trim() || command.nickname.trim().length > 32)
+    )
+      fail('invalid_request');
+    if (
+      (['claim', 'transfer', 'pair', 'takeover', 'help'].includes(type) ||
+        (type === 'approve' && participantId != null)) &&
+      !room.roster.participants.some((p) => p.participant_id === participantId)
+    )
+      fail('invalid_request');
     let roster = room.roster;
     let phones = room.phones;
     if (type === 'approve') {
@@ -297,11 +343,14 @@ export function createLessonLaunch({
           const opId = 'lesson-' + digest(JSON.stringify([room.id, commandId, participantId]));
           const helpers = room.helpers.filter((id) => id !== participantId);
           const value = ['app:lesson', room.lesson.id, participantId, ...helpers].join('/');
-          try {
-            await substitute({ source: room.source, opId, viewer: actor.viewer, value });
-          } catch (error) {
-            fail(error.code === 'occurrence_closed' ? 'revision_conflict' : 'service_unavailable');
-          }
+          const pendingSubstitution = {
+            input,
+            operation: { source: room.source, opId, viewer: actor.viewer, value },
+          };
+          const original = await transaction.load();
+          if (!(await transaction.save({ ...original, pendingSubstitution }, original.revision)))
+            fail('revision_conflict');
+          await acknowledge(transaction, pendingSubstitution, next);
         }
         next.phones = phones;
         next.lastControl = type === 'vote' ? room.lastControl : next.revision;
