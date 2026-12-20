@@ -265,7 +265,8 @@ export async function createStateGatesModule({
       }
       return { requiredRole: policy.requiredRole, legacyRole: policy.legacyRole, members };
     },
-    verifier: new TotpParentCodeVerifier({ loadSecret: parentCode.loadSecret, loadCredentials: parentCode.loadCredentials }),
+    verifier: new TotpParentCodeVerifier({ loadSecret: parentCode.loadSecret, loadCredentials: parentCode.loadCredentials,
+      loadAssignments: parentCode.loadAssignments }),
     directory: new ProfileParentDirectory({ listUserIds: parentCode.listUserIds, getProfile: parentCode.getProfile }),
     observe: (id, method, assertion) => ingress.observe(id, method === 'phone' ? parentPhonePrincipal : parentCodePrincipal, assertion),
     ...(parentCode.phone ? { phone: parentCode.phone } : {}),

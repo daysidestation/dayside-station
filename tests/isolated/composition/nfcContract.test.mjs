@@ -53,9 +53,12 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     getHouseholdAuth: (_ref, householdId) => householdId === 'home' ? { phone: { token: configuredToken }, 'other-phone': { token: configuredOtherToken } } : null,
     getHouseholdDevices: () => ({ devices: { phone: { ...device, content_control: { provider: 'phone-inbox' } } } }) };
 
+  const auth = { otp: { credentials: [{ id: 'sample-card', owner: { type: 'role', id: 'parent' },
+    kind: 'card', enabled: true, enrollmentStep: 1, secret: 'A'.repeat(32) }] } };
   const otp = createPhoneOtpEnrollment({ householdId: 'home', deviceProofs, now: () => NOW,
     configService: { ...configService, canCommitHouseholdAuth: () => true, getHouseholdUsers: () => [device.owner],
-      getHouseholdAuth: () => null }, getProfile: () => ({ active: true }) });
+      getHouseholdAuth: service => auth[service] ?? null,
+      commitHouseholdAuth: (service, _, value) => { auth[service] = value; return true; } }, getProfile: () => ({ active: true }) });
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
     homes: [{ householdId: 'home', primary: true, personIds: [member.personId] }] });
@@ -191,9 +194,20 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   expect(result.headers['cache-control']).toContain('no-store');
   expect(typeof result.body.secret).toBe('string');
   await enrollment(app, signed).expect(403);
+  const listing = await enrollment(app, { op: 'assignments' }).expect(200);
+  expect(listing.headers['cache-control']).toContain('no-store');
+  expect(listing.body.cards[0]).not.toHaveProperty('secret');
+  const assignment = { op: 'assign', cardId: 'sample-card', owners: [otpRequest.owner],
+    revision: listing.body.cards[0].revision, requestId: randomUUID() };
+  const change = await enrollment(app, assignment).expect(428);
+  const approved = { ...assignment,
+    proof: signedAdminProof(change.body.subject, change.body.challenge, { context: 'otp:assign' }) };
+  await enrollment(app, approved).expect(200, { ok: true });
+  await enrollment(app, approved).expect(409);
   grants = grants.filter(g => !(g.action === 'otp.cards.enroll' && g.grantee.kind === 'person'));
   installPolicy(runtime);
   await enrollment(app, options).expect(403);
+  await enrollment(app, { op: 'assignments' }).expect(403);
   setRoles(['teacher'], 3);
   const post = (suffix, body, token = issue.credential, id = 'phone') =>
     request(app).post(path + id + '/nfc/' + suffix).set('Authorization', 'Bearer ' + token).send(body);

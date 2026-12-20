@@ -41,7 +41,11 @@ export class YamlSecretsProvider extends ISecretsProvider {
   }
 
   async initialize() {
-    const tree = loadAuthTree(this.#dataDir, { readFile: (rel) => this.#loadYaml(rel) });
+    const tree = loadAuthTree(this.#dataDir, { readFile: rel => {
+      const value = this.#loadYaml(rel);
+      // An unreadable assignment file must not silently restore prior owners.
+      return /\/auth\/otp-assignments\.ya?ml$/.test(rel) ? value || {} : value;
+    } });
     this.#secrets = tree.secrets;
     this.#systemAuth = tree.system;
     this.#householdAuth = tree.households;
@@ -124,6 +128,7 @@ export class YamlSecretsProvider extends ISecretsProvider {
       return null;
     }
     const value = this.#loadYaml(rel);
+    if (!value && service === 'otp') return null;
     if (value) (this.#userAuth[username] ??= {})[service] = value;
     const current = this.getUserAuth(username, service);
     return current ? structuredClone(current) : null;
