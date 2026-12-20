@@ -27,6 +27,7 @@ vi.mock('../../../../../../__capabilities/playback/browser/surround-fit.mjs', as
 });
 
 // eslint-disable-next-line import/first
+import { fitPlate } from '../../../../../../__capabilities/playback/browser/surround-fit.mjs';
 import WorkPlacard from './WorkPlacard.jsx';
 
 describe('WorkPlacard — the painted-line check', () => {
@@ -44,6 +45,19 @@ describe('WorkPlacard — the painted-line check', () => {
       if (desc) Object.defineProperty(HTMLElement.prototype, key, desc);
       else delete HTMLElement.prototype[key];
     }
+  });
+
+  it('keeps the plate mounted when a shortened concert is followed by Joy', () => {
+    const fits = { ...REFUSED, fontPx: 24, rejected: [] };
+    fitPlate.mockImplementationOnce(() => REFUSED).mockImplementationOnce(() => fits)
+      .mockImplementationOnce(root => root ? fits : null);
+    const { getByTestId, rerender } = render(
+      <WorkPlacard data={{ piece: { title: 'Christmas with Audra McDonald and Peter Graves',
+        short_title: 'Christmas with Audra McDonald', year: 2004 } }} />,
+    );
+    expect(getByTestId('surround-placard-title').textContent).not.toContain('Peter Graves');
+    rerender(<WorkPlacard data={{ piece: { title: 'Joy', year: 2023 } }} />);
+    expect(getByTestId('surround-placard-title').textContent).toContain('Joy');
   });
 
   it('does not step a refused line down toward the floor', () => {

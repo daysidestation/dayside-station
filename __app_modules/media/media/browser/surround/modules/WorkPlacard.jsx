@@ -293,7 +293,9 @@ export default function WorkPlacard({
     setFit((prev) => (prev === fit ? { ...prev, fontPx: smaller } : prev));
   }, [fit, container]);
 
-  const shortened = Boolean(fit?.short);
+  // The previous concert’s fit survives until layout. Keep a measurable
+  // plate when the incoming concert has no short title.
+  const shortened = Boolean(fit?.short && shortLine);
   useEffect(() => {
     if (!shortened) return;
     log.info('surround.placard.short-title', {
