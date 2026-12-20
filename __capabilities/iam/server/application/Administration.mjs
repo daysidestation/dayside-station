@@ -132,6 +132,9 @@ export function createAdministration({ hash, policies, directory, accessService,
       const group = groupId && policy.groups?.find(item => item.id === groupId);
       const recipients = members.filter(member => row.subject.kind === 'person' ? row.subject.id === member.personId
         : row.subject.kind === 'account' ? row.subject.id === member.accountId : group?.personIds.includes(member.personId));
+      // External account grants depend on independently verified relationships.
+      // The local roster cannot determine their availability.
+      if (row.subject.kind === 'account' && !recipients.length) return projected;
       let available = false;
       for (const member of recipients) {
         const contribution = { ...projected, personId: member.personId, ...(groupId ? { groupId } : {}) };

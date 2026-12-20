@@ -164,7 +164,7 @@ it('lists and publishes only currently verified enrolled NFC phones in compositi
   configService.getHouseholdAuth = () => tokens;
   const operation = { action: map, resolver: 'nfc.device' };
   const mapped = { ...leaves[0], operations: [operation] };
-  catalog.permissions = () => [mapped, leaves[1]];
+  catalog.permissions = () => [mapped, { ...leaves[1], operations: [{ action: read, resolver: 'nfc.device' }] }];
   catalog.contractOperation = value => value;
   catalog.contractResolver = id => nfcContracts.resolvers[id];
   catalog.inventory = () => ({ actions: descriptors, surfaces: [] });
@@ -196,9 +196,21 @@ it('lists and publishes only currently verified enrolled NFC phones in compositi
   await request(mounted).post(path + '/activate').send({ revision, digest: externalPreview.body.digest }).expect(409);
   await request(mounted).post(path + '/preview').send({ revision, candidate: external }).expect(403);
   const draft = await request(mounted).post(path + '/preview').send({ revision, candidate: grant() }).expect(200);
+  const originalPhone = configured.A;
   delete configured.A;
   await request(mounted).post(path + '/activate').send({ revision, digest: draft.body.digest }).expect(409);
   expect(current().revision).toBe(revision);
+
+  configured.A = originalPhone;
+  dataService.system.writeAtomic('auth/home-registry', { ...homes, revision: 4, shares: [relationship] });
+  const approvedExternal = await request(mounted).post(path + '/preview').send({ revision, candidate: external }).expect(200);
+  await request(mounted).post(path + '/activate').send({ revision, digest: approvedExternal.body.digest }).expect(200);
+  const inspected = (await request(mounted).get(path).expect(200)).body;
+  expect(inspected.assignmentSubjects).toContainEqual({ kind: 'account', id: 'external-account', label: 'stranger (external)' });
+  expect(inspected.assignments).toContainEqual(external.assignment);
+  expect(inspected.assignments.find(row => row.id === external.assignment.id)).not.toHaveProperty('available');
+  expect(inspected.directAssignments).toEqual([]);
+  expect(inspected.unavailableAssignments).toEqual([]);
 });
 
 it('does not transfer a group assignment to a replacement account', async () => {

@@ -218,3 +218,16 @@ it('marks verified direct and group grants unavailable when a recipient ceases t
   expect(inspected.derivedAssignments).toEqual([]);
   expect(inspected.unavailableAssignments.map(row => row.id)).toEqual(['pat.teacher', 'staff.educator']);
 });
+
+it('keeps nonlocal account assignments without a local availability claim and identifies stale local pins', async () => {
+  const external = { ...assignment('external.teacher', 'teacher', { kind: 'account', id: 'foreign-account' }),
+    subjectHomeId: 'other', subjectPersonId: 'stranger', targetBinding: 'enrollment-A' };
+  const staleLocal = { ...assignment('stale.local', 'teacher', { kind: 'account', id: 'pat' }),
+    subjectPersonId: 'ada' };
+  change({ assignments: [external, staleLocal] });
+  const inspected = (await request(app).get(path).expect(200)).body;
+  expect(inspected.assignments.find(row => row.id === external.id)).not.toHaveProperty('available');
+  expect(inspected.assignments.find(row => row.id === staleLocal.id)).toMatchObject({ available: false });
+  expect(inspected.unavailableAssignments.map(row => row.id)).toEqual([staleLocal.id]);
+  expect(inspected.directAssignments).toEqual([]);
+});

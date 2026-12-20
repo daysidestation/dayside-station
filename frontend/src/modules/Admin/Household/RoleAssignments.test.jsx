@@ -71,3 +71,17 @@ it('shows unavailable group and direct sources apart from eligible sources and p
   fireEvent.click(screen.getByRole('button', { name: 'Preview revoke pat.teacher' }));
   expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'pat.teacher' });
 });
+
+it('shows an external assignment without asserting local source availability and permits revocation', () => {
+  const onPreview = vi.fn();
+  const external = { ...assignment, id: 'external.teacher', subject: { kind: 'account', id: 'external-account' } };
+  const externalData = {
+    ...data, assignments: [external], derivedAssignments: [],
+    subjects: [...data.subjects, { kind: 'account', id: 'external-account', label: 'Stranger (external)' }],
+  };
+  render(<MantineProvider><RoleAssignments data={externalData} onPreview={onPreview} onDraftChange={() => {}} /></MantineProvider>);
+  expect(screen.getByText('account · Stranger (external)')).toBeTruthy();
+  expect(screen.queryByText('Unavailable source')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Preview revoke' }));
+  expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'external.teacher' });
+});
