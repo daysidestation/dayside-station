@@ -88,7 +88,7 @@ The currently supported broker deliveries are vibration, rider selection and par
 
 The Android Devices playing count requires a payload that sends the provisioned phone credential to the pinned HTTPS origin and an owner-bound device enrollment with `device.read` for resource type `fleet` and the household ID. Update the payload and verify the grant, then rehearse the count with the real phone and after revocation. See the [phone reference](../reference/android/phone.md).
 
-Content-trim writes from browser screens remain a scoped cutover blocker. Their `DaysideAPI` requests carry an account token or a station cookie. The current dispatch requires an explicit device workload credential and separate household trim and device control grants. Complete the [station caller migration](../reference/audio-mix.md#scoped-station-rollout) and verify its effect and refusal cases before enabling scoped enforcement for installations that use this control.
+The scoped station content-trim PUT accepts the current HttpOnly station cookie at the pinned HTTPS origin, with explicit device control and household trim grants in both credential and household policy. Provision these grants and rehearse the allowed, refused and revoked operations on the actual kiosk before enabling scoped enforcement for installations using this control. The remaining mixer routes retain their own requirements, and browser account trim controls still need separately reviewed authority. See the [scoped station rollout](../reference/audio-mix.md#scoped-station-rollout).
 
 ## Live browser policy for a single household using existing sign-in
 

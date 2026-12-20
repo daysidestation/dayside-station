@@ -78,6 +78,22 @@ export async function currentStationRequest(req, action) {
   } catch { return false; }
 }
 
+// Only the content-trim dispatcher can request workload proof from a station
+// admission. Both targets are fixed by the verified station and its household.
+export async function verifyStationContentTrim(req, action, resource) {
+  const admission = stationRequests.get(req);
+  const eligible = () => admittedStationRequest(req) && !req.authIdentity && !req.user
+    && admission?.action === 'device.content-trim.write' && req.method === 'PUT'
+    && req.params?.deviceId === admission.screen.id
+    && resource?.householdId === admission.householdId
+    && (req.deviceIdSource !== 'header' || req.deviceId === 'fleet:' + admission.screen.id)
+    && ((action === 'device.content-trim.write' && resource.type === 'content-trims' && resource.id === admission.householdId)
+      || (action === 'device.control.write' && resource.type === 'device' && resource.id === admission.screen.id));
+  if (!eligible() || !admission.verifyContentTrim) return null;
+  const principal = await admission.verifyContentTrim(action, resource);
+  return eligible() ? principal : null;
+}
+
 // The station host is dedicated. Even a valid person cookie cannot widen its API.
 export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {} }) {
   const origin = stationOrigin && new URL(stationOrigin);
@@ -92,7 +108,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       .filter(s => s.startsWith('__Host-dayside_station='));
     const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
     let station;
-    const admit = (action = null) => {
+    const admit = (action = null, verifyContentTrim = null) => {
       if (dedicated && req.screen) {
         const screen = Object.freeze(req.screen);
         const { id, credentialId, version } = station;
@@ -107,7 +123,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
             && g.effect !== 'deny' && g.resource.type === type && g.resource.id === target);
         };
         stationRequests.set(req, { screen, action, method: req.method, url: req.originalUrl,
-          householdId, current, target: req.baseUrl + req.url });
+          householdId, current: verifyContentTrim ? null : current, verifyContentTrim, target: req.baseUrl + req.url });
       }
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
       return next();
@@ -182,6 +198,23 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         }
         const device = '/device/' + station.id;
         const operation = req.method + ' ' + req.path;
+        if (operation === 'PUT ' + device + '/mix/content-trim') {
+          const cookie = req.get('Cookie');
+          const currentOrigin = () => req.secure && req.get('Host')?.toLowerCase() === origin.host
+            && req.get('Origin') === stationOrigin && req.get('Cookie') === cookie
+            && scopedAuth.routes.enabledFor(req);
+          if (!currentOrigin() || !station.credentialId) return res.sendStatus(403);
+          const verifyContentTrim = async (action, target) => {
+            if (!currentOrigin()) return null;
+            const latest = await registry.verifyWorkload({
+              credential: cookies[0].slice('__Host-dayside_station='.length), operation: action, target,
+            });
+            return currentOrigin() && latest && ['id', 'kind', 'householdId', 'credentialId', 'version', 'bindingRevision']
+              .every(key => latest[key] === station[key]) ? latest : null;
+          };
+          req.screen = { id: station.id, householdId };
+          return admit('device.content-trim.write', verifyContentTrim);
+        }
         const read = ['GET ' + device, 'GET ' + device + '/screen/override'].includes(operation);
         const power = ['GET ' + device + '/screen/on', 'GET ' + device + '/screen/off'].includes(operation);
         const release = operation === 'DELETE ' + device + '/screen/override';

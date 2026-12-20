@@ -5,6 +5,7 @@ import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { hasEmbeddedDeviceCheck, bindNfcDispatch } from '#api/v1/routers/device.mjs';
 import { contractBinding, contractParentKey, refuseContract, workloadPermission } from './contractDispatch.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
+import { verifyStationContentTrim } from '#api/middleware/screenIdentityResolver.mjs';
 
 // Each allowed handler uses only the fleet id in the route as its target.
 // Media, admin, phone storage and fleet discovery require distinct grants.
@@ -78,12 +79,13 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   // registry owns claim redemption, key verification and phone owner checks.
   if (rule.deviceBinding === 'embedded') return preview ? res.sendStatus(403) : invoke();
   const binding = rule.deviceBinding;
+  const stationTrim = binding === 'content-trim' && !!req.screen && !preview;
   if (binding === 'pairing') {
     // The bridge owns the one-time code, per-household token and stream lifetime.
     if (!req.householdId || req.authIdentity?.session || req.screen) return res.sendStatus(403);
     return invoke();
   }
-  if (!primary || req.householdId !== primary || req.screen) return res.sendStatus(403);
+  if (!primary || req.householdId !== primary || (req.screen && !stationTrim)) return res.sendStatus(403);
   if (binding === 'provider') {
     if (req.method === 'POST' && (typeof req.verifyWorkload !== 'function' || typeof req.dispatchVerified !== 'function')) {
       return res.sendStatus(503);
@@ -172,9 +174,11 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     : binding === 'camera' ? 'camera' : binding === 'directory' ? 'fleet'
     : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
   const kind = ['camera', 'homebot', 'client-log'].includes(binding) ? 'service' : 'device';
-  if (!req.verifyWorkload) return res.sendStatus(401);
+  if (!stationTrim && !req.verifyWorkload) return res.sendStatus(401);
+  const verifyWorkload = stationTrim ? (action, resource) => verifyStationContentTrim(req, action, resource)
+    : (action, resource) => req.verifyWorkload(action, resource);
   if (!primary || req.householdId !== primary || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(id ?? '')
-      || req.authIdentity?.session || req.screen || req.query?.display !== undefined) return res.sendStatus(403);
+      || req.authIdentity?.session || (req.screen && !stationTrim) || req.query?.display !== undefined) return res.sendStatus(403);
   for (const input of [req.query, req.body]) {
     if (!input) continue;
     if (['householdId', 'homeId', 'hid', 'household', 'deviceId'].some(key => input[key] !== undefined)) return res.sendStatus(403);
@@ -189,7 +193,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   const resource = { type, id, householdId: primary };
   const { action, policy } = rule;
   const verify = async () => {
-    const current = await req.verifyWorkload(action, resource);
+    const current = await verifyWorkload(action, resource);
     if ((['input', 'self'].includes(binding) && current?.id !== id) || current?.kind !== kind || current.householdId !== primary || !current.credentialId
         || !current.grants?.some(grant => grant.action === action && grant.scope === 'resource'
           && grant.resource?.type === type && grant.resource.id === id && grant.effect === 'allow'
@@ -198,7 +202,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
       // Trims are shared by the household. Require the household trim grant
       // and the calling screen's exact device-control grant.
       if (req.params.deviceId !== current.id) return null;
-      const screen = await req.verifyWorkload('device.control.write', { type: 'device', id: current.id, householdId: primary });
+      const screen = await verifyWorkload('device.control.write', { type: 'device', id: current.id, householdId: primary });
       if (!screen || ['id', 'kind', 'householdId', 'credentialId', 'version', 'bindingRevision'].some(key => screen[key] !== current[key])
           || !screen.grants?.some(grant => grant.action === 'device.control.write' && grant.scope === 'resource'
             && grant.effect === 'allow' && grant.grantee?.kind === 'device' && grant.grantee.id === current.id
