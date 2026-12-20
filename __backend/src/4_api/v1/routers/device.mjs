@@ -370,8 +370,10 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     const body = isRecord(req.body) ? req.body : {};
     let out;
     try {
+      if (body.op !== undefined || body.revision !== undefined) return badRequest(res,'Use the NFC admin route');
       out = await phoneNfcTaps.handleTap({
         ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck),
+        edit:body.edit, runRevision:body.runRevision,
         deviceId, uid: body.uid, tapId: body.tapId, lockState: body.lockState, proof: body.proof ?? null,
       });
     } catch (error) {
@@ -379,6 +381,8 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       if (!status && !error.accessDecision) throw error;
       return res.sendStatus(status ?? 503);
     }
+    if (out.status === 'NOT_ADMIN') return res.status(403).json(out);
+    if (out.status === 'STALE_REVISION') return res.status(409).json({...out,refreshRequired:true});
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed tap');
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);
     if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);
@@ -386,14 +390,15 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   }));
 
   /**
-   * The phone as an administrator of the household's NFC tags: map a tag to content or
-   * remove the mapping. Body {requestId, op: "map"|"remove", uid, contentId?, lockState?, proof?}.
+   * Authenticated inventory, inspection, and revision-checked changes.
+   * Legacy media writes retain their original request and outcome format.
    * Only a device with `nfc_admin: true` in devices.yml; the actor is the device's owner.
    *   200 {status: mapped|removed|UNLOCK_REQUIRED|UNKNOWN_TAG|STICKER_TAG|FAILED, admin?, response?}
    *   428 {status: CONFIRMATION_REQUIRED, challenge}  (sign it, send the same request again with proof)
    *   401 PROOF_REFUSED / the token; 403 NOT_ADMIN; 400 a malformed request; 404 a device the inbox does not serve
    */
   const nfcAdminCommands = Object.freeze({
+    read: input => phoneNfcAdmin.handle({ ...input, op:'read' }),
     map: input => phoneNfcAdmin.handle({ ...input, op: 'map' }),
     remove: input => phoneNfcAdmin.handle({ ...input, op: 'remove' }),
   });
@@ -411,11 +416,13 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     if (typeof phoneNfcAdmin.isAdmin === 'function' && !phoneNfcAdmin.isAdmin(deviceId)) {
       return res.status(403).json(await phoneNfcAdmin.handle({ deviceId }));
     }
-    if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be map or remove');
+    if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be read, map or remove');
     let out;
     try {
+      if (body.edit !== undefined || body.runRevision !== undefined) return badRequest(res,'Invalid admin command');
       out = await nfcAdminCommands[body.op]({
         ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck),
+        revision:body.revision, trigger:body.trigger, personId:body.personId,
         deviceId, requestId: body.requestId, uid: body.uid, contentId: body.contentId,
         lockState: body.lockState, proof: body.proof ?? null,
       });
@@ -424,6 +431,8 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       if (!status && !error.accessDecision) throw error;
       return res.sendStatus(status ?? 503);
     }
+    if (out.status === 'PROTECTED') return res.status(403).json(out);
+    if (out.status === 'STALE_REVISION') return res.status(409).json({...out,refreshRequired:true});
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed request');
     if (out.status === 'NOT_ADMIN') return res.status(403).json(out);
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);

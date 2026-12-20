@@ -466,6 +466,23 @@ public class PhoneHomeActivity extends Activity {
             topBar.addView(icon, ip);
         }
         topBar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!launcherPicker && tab == HomeSections.DEVICES && getPackageManager().resolveActivity(new Intent().setClassName(this, NFC_MANAGER), 0) != null) {
+            android.widget.ImageButton editNfc = new android.widget.ImageButton(this);
+            editNfc.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc);
+            editNfc.setImageTintList(android.content.res.ColorStateList.valueOf(t.ink));
+            editNfc.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(24))));
+            editNfc.setContentDescription("NFC tags");
+            editNfc.setTooltipText("NFC tags");
+            editNfc.setVisibility(View.GONE);
+            call("nfc", request("manager", "action", "read").toString(), answer -> {
+                if (answer.optBoolean("ok") && "listed".equals(answer.optString("status"))) {
+                    editNfc.setVisibility(View.VISIBLE);
+                }
+            }, ignored -> { });
+            editNfc.setOnClickListener(v -> startActivity(new Intent().setClassName(this, NFC_MANAGER)));
+            dev.daysidestation.dayside.shellkit.UiTelemetry.tag(editNfc, "devices.nfc-edit");
+            topBar.addView(editNfc, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
         Intent privacy = new Intent().setClassName(this, PRIVACY);
         if (!launcherPicker && tab == HomeSections.DEVICES && getPackageManager().resolveActivity(privacy, 0) != null) {
             // This device: its connections, battery and permissions on one page, a tablet's as much as a phone's.
@@ -2964,6 +2981,7 @@ public class PhoneHomeActivity extends Activity {
     }
 
     private static final String PRIVACY = "dev.daysidestation.dayside.cap.notifications.shell.PrivacyActivity";
+    private static final String NFC_MANAGER = "dev.daysidestation.dayside.cap.nfctap.shell.TagManagerActivity";
 
     private static final int FLEET_MEMBER = 0x0F1E;
 

@@ -38,6 +38,7 @@
  *
  * @module device-dispatch/application/PhoneNfcTapIngress
  */
+import { completeUid } from './NfcTagManager.mjs';
 import { TriggerEvent } from '../domain/TriggerEvent.mjs';
 import { canonicalizeNfcUid } from '../domain/nfcUid.mjs';
 import { phoneNotice } from '../domain/PhoneResponse.mjs';
@@ -53,8 +54,10 @@ const RETRY_STATUSES = new Set(['admin', 'UNLOCK_REQUIRED', 'CONFIRMATION_REQUIR
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export class PhoneNfcTapIngress {
+  #nfcUsage;
   #dispatch; #tagAdmin; #location; #locationToken; #ownerOf; #issueChallenge; #verifyProof; #clock; #logger;
   #answers = new Map();
+  #inFlight = new Map();
 
   /**
    * @param {Object} deps
@@ -71,11 +74,12 @@ export class PhoneNfcTapIngress {
    * @param {Object} [deps.logger]
    */
   constructor({
-    triggerDispatchService, tagAdmin = null, ownerOf, locationToken = () => null, location = 'phone',
+    nfcUsage = null, triggerDispatchService, tagAdmin = null, ownerOf, locationToken = () => null, location = 'phone',
     issueChallenge = null, verifyProof = null, clock = () => Date.now(), logger = console,
   }) {
     if (typeof triggerDispatchService?.handleEvent !== 'function') throw new TypeError('PhoneNfcTapIngress requires triggerDispatchService');
     if (typeof ownerOf !== 'function') throw new TypeError('PhoneNfcTapIngress requires ownerOf');
+    this.#nfcUsage = nfcUsage;
     this.#dispatch = triggerDispatchService;
     this.#tagAdmin = tagAdmin;
     this.#ownerOf = ownerOf;
@@ -90,7 +94,7 @@ export class PhoneNfcTapIngress {
   /**
    * @param {{deviceId: string, uid?: unknown, tapId?: unknown, lockState?: unknown, proof?: unknown}} tap
    */
-  async handleTap({ deviceId, uid, tapId, lockState, proof = null, authorize = null } = {}) {
+  async handleTap({ deviceId, uid, tapId, lockState, edit = false, runRevision, proof = null, authorize = null } = {}) {
     const canonical = typeof uid === 'string' ? canonicalizeNfcUid(uid) : null;
     if (!canonical) return this.#bad('uid must be the tag id');
     if (typeof tapId !== 'string' || !TAP_ID.test(tapId)) return this.#bad('tapId must be 8-64 letters, digits, "-" or "_"');
@@ -98,16 +102,48 @@ export class PhoneNfcTapIngress {
     if (!LOCK_STATES.has(lock)) return this.#bad('lockState must be locked, unlocked or unknown');
     if (proof !== null && !isPlainObject(proof)) return this.#bad('proof must be an object');
 
+    if (typeof edit !== 'boolean' || (edit && (runRevision !== undefined || proof)) ||
+      (runRevision !== undefined && (typeof runRevision !== 'string' || !/^[a-f0-9]{32}$/.test(runRevision)))) return this.#bad('Invalid inspection');
+    if (edit || runRevision !== undefined) {
+      try { completeUid(uid); } catch { return this.#bad('Invalid UID'); }
+    }
+    // A second transport attempt can arrive before the receipt is stored.
+    // Queue only the same tap and recheck its principal and grants each time.
+    const key = JSON.stringify([deviceId,tapId]);
+    const perform = () => this.#authorizeTap({deviceId,uid,canonical,tapId,lock,proof,edit,runRevision,authorize});
+    const pending = (this.#inFlight.get(key) ?? Promise.resolve()).then(perform,perform);
+    this.#inFlight.set(key,pending);
+    try { return await pending; }
+    finally { if (this.#inFlight.get(key) === pending) this.#inFlight.delete(key); }
+  }
+
+  async #authorizeTap({deviceId,uid,canonical,tapId,lock,proof,edit,runRevision,authorize}) {
     let userId = null;
     try { userId = this.#ownerOf(deviceId) ?? null; } catch { userId = null; }
     const current = () => this.#ownerOf(deviceId) === userId;
     const run = effect => authorize ? authorize({ ownerKey: userId, current, operationId: tapId }, effect) : effect({});
-    return run(({ authorizeAdditional, partition = null }) => this.#tap({ deviceId, canonical, tapId, lock, proof, userId, authorizeAdditional, partition, run }));
+    return run(async ({ authorizeAdditional, partition = null, grants }) => {
+      if (edit || runRevision !== undefined) {
+        if (!this.#tagAdmin?.isAdmin(deviceId)) return {ok:false,status:'NOT_ADMIN'};
+        const inspect = async () => {
+          if (edit) {
+            const view = await this.#tagAdmin.describe({deviceId,uid,edit,grants});
+            return view ? this.#adminAnswer(view) : this.#bad('Invalid inspection');
+          }
+          return this.#tap({deviceId,canonical,tapId,lock,proof,userId,authorizeAdditional,partition,run,runRevision,grants});
+        };
+        return authorizeAdditional ? authorizeAdditional('nfc.tags.read',inspect) : inspect();
+      }
+      return this.#tap({ grants,deviceId, canonical, tapId, lock, proof, userId, authorizeAdditional, partition, run });
+    });
   }
 
-  async #tap({ deviceId, canonical, tapId, lock, proof, userId, authorizeAdditional, partition, run }) {
+  async #tap({ grants,runRevision,deviceId, canonical, tapId, lock, proof, userId, authorizeAdditional, partition, run }) {
     const adminPhone = this.#tagAdmin?.isAdmin(deviceId) === true;
     const cacheId = JSON.stringify([deviceId, partition]);
+    const subject = runRevision ? `run:${canonical}:${tapId}:${runRevision}` : tapId;
+    const validRun = () => !runRevision || (this.#tagAdmin.isAdmin(deviceId) && this.#tagAdmin.isAction(canonical,runRevision));
+    if (!validRun()) return {ok:false,status:'STALE_REVISION'};
     const kept = proof ? null : this.#kept(cacheId, tapId);
     if (kept) {
       this.#logger.info?.('nfc.phone.tap', { deviceId, tapId, lockState: lock, status: kept.answer.status, replayed: true });
@@ -117,7 +153,7 @@ export class PhoneNfcTapIngress {
         // Refresh its view only under the current read grant and eligibility.
         return this.#project({ ok: true, status: 'admin', response: phoneNotice('Tag scanned') },
           authorizeAdditional, async () => {
-            const view = await this.#tagAdmin?.describe({ deviceId, uid: canonical });
+            const view = await this.#tagAdmin?.describe({ deviceId, uid: canonical, grants });
             return view ? this.#adminAnswer(view) : { ok: true, status: 'admin', response: phoneNotice('Tag scanned') };
           });
       }
@@ -128,38 +164,40 @@ export class PhoneNfcTapIngress {
       return this.#project(kept.answer, kept.requiresRead ? authorizeAdditional : null);
     }
 
-    if (!proof && adminPhone) {
+    if (adminPhone && !this.#tagAdmin.isAction(canonical)) {
+      if (proof || runRevision) return this.#bad('Tag changed');
       let view = null;
-      const describe = () => this.#tagAdmin.describe({ deviceId, uid: canonical });
+      const describe = () => this.#tagAdmin.describe({ deviceId, uid: canonical, grants });
       try { view = authorizeAdditional ? await authorizeAdditional('nfc.tags.read', describe) : await describe(); }
       catch (err) {
         if (authorizeAdditional && err.accessDecision?.effect !== 'deny') throw err;
         this.#logger.error?.('nfc.phone.admin.describe_failed', { deviceId, tapId, code: err?.code });
       }
-      if (view) {
-        // The read permission only describes. Inbox observation belongs to
-        // the separately authorized submission, including on replay.
-        if (typeof this.#tagAdmin.noteUnknownScan === 'function') {
-          const recorded = await run(async ({ partition: currentPartition = null }) => {
-            if (partition !== currentPartition) return false;
-            await this.#tagAdmin.noteUnknownScan({ deviceId, uid: canonical });
-            return true;
-          });
-          if (!recorded) return this.#bad('Device enrollment changed');
-        }
-        const answer = this.#adminAnswer(view);
-        this.#finish(deviceId, tapId, canonical, lock, answer);
-        if (authorizeAdditional) {
-          this.#keep(cacheId, tapId, { answer: { ok: true, status: 'admin' }, uid: canonical, lockState: lock, proved: false });
-        }
-        return this.#project(answer, authorizeAdditional);
+      if (!view) return {ok:false,status:'NOT_ADMIN'};
+      // The read permission only describes. Inbox observation belongs to
+      // the separately authorized submission, including on replay.
+      if (typeof this.#tagAdmin.noteUnknownScan === 'function') {
+        const recorded = await run(async ({ partition: currentPartition = null }) => {
+          if (partition !== currentPartition) return false;
+          await this.#tagAdmin.noteUnknownScan({ deviceId, uid: canonical });
+          return true;
+        });
+        if (!recorded) return this.#bad('Device enrollment changed');
       }
+      await this.#nfcUsage?.recordUse({ uid: canonical, eventId: tapId, reader: deviceId, kind: view.kind, outcome: 'previewed', atMs: this.#clock() });
+      const answer = this.#adminAnswer(view);
+      this.#finish(deviceId, tapId, canonical, lock, answer, null, false, cacheId);
+      this.#keep(cacheId, tapId, { answer: { ok: true, status: 'admin' }, uid: canonical, lockState: lock, proved: false });
+      return this.#project(answer, authorizeAdditional);
     }
 
+    // Keep the ordinary tap proof subject unchanged, but bind dispatch to
+    // the assignment recognized before proof verification and authorization.
+    const dispatchRevision = runRevision ?? (adminPhone ? this.#tagAdmin.actionRevision(canonical) : undefined);
     let biometric = false;
     if (proof) {
       if (!this.#verifyProof) return this.#finish(deviceId, tapId, canonical, lock, { ok: false, status: 'PROOF_REFUSED', code: 'PROOF_UNSUPPORTED' });
-      const verdict = await this.#verifyProof({ deviceId, context: PHONE_TAP_CONTEXT, subject: tapId, proof, needs: 'biometric' });
+      const verdict = await this.#verifyProof({ deviceId, context: PHONE_TAP_CONTEXT, subject, proof, needs: 'biometric' });
       if (!verdict?.ok) {
         return this.#finish(deviceId, tapId, canonical, lock, {
           ok: false, status: 'PROOF_REFUSED', code: verdict?.code ?? 'PROOF_INVALID',
@@ -179,8 +217,10 @@ export class PhoneNfcTapIngress {
     });
     return run(async ({ partition: currentPartition = null }) => {
       if (partition !== currentPartition) return this.#bad('Device enrollment changed');
-      const outcome = await this.#dispatch.handleEvent(event, { token });
-      const answer = this.#answer(outcome, { deviceId, tapId, biometric, proved: !!proof });
+      if (!validRun() || (adminPhone && !this.#tagAdmin.isAction(canonical, dispatchRevision))) return {ok:false,status:'STALE_REVISION'};
+      const outcome = await this.#dispatch.handleEvent(event, { token, ...(dispatchRevision ? { runRevision: dispatchRevision } : {}) });
+      if (outcome?.code === 'STALE_REVISION') return { ok: false, status: 'STALE_REVISION' };
+      const answer = this.#answer(outcome, { deviceId, subject, tapId, biometric, proved: !!proof });
       const requiresRead = adminPhone || this.#tagAdmin?.isAdmin(deviceId) === true;
       this.#finish(deviceId, tapId, canonical, lock, answer, outcome, !!proof, cacheId, requiresRead);
       return this.#project(answer, requiresRead ? authorizeAdditional : null);
@@ -188,7 +228,7 @@ export class PhoneNfcTapIngress {
   }
 
   #adminAnswer(view) {
-    const title = view.state === 'mapped' ? view.mapping?.title ?? 'Mapped tag' : 'New tag, not mapped';
+    const title = view.mapping?.title ?? 'New tag, not mapped';
     return { ok: true, status: 'admin', admin: view, response: phoneNotice(title, { timeoutSec: 0 }) };
   }
 
@@ -206,7 +246,7 @@ export class PhoneNfcTapIngress {
     }
   }
 
-  #answer(outcome, { deviceId, tapId, biometric, proved }) {
+  #answer(outcome, { deviceId, subject, tapId, biometric, proved }) {
     const label = outcome?.label ?? null;
     const named = label || 'Sticker';
     if (outcome?.ok && outcome.debounced) {
@@ -227,11 +267,11 @@ export class PhoneNfcTapIngress {
         if (biometric || proved || !this.#issueChallenge) {
           return { ok: false, status: 'FAILED', code: 'CONFIRMATION_UNAVAILABLE', label, response: phoneNotice(`${named} needs a fingerprint`) };
         }
-        const issued = this.#issueChallenge({ deviceId, context: PHONE_TAP_CONTEXT, subject: tapId });
+        const issued = this.#issueChallenge({ deviceId, context: PHONE_TAP_CONTEXT, subject });
         if (!issued?.ok) {
           return { ok: false, status: 'FAILED', code: issued?.code ?? 'CHALLENGE_FAILED', label, response: phoneNotice(`${named} did not work`) };
         }
-        return { ok: false, status: 'CONFIRMATION_REQUIRED', code: 'CONFIRMATION_REQUIRED', label, challenge: issued.challenge };
+        return { ok: false, status: 'CONFIRMATION_REQUIRED', code: 'CONFIRMATION_REQUIRED', label, challenge: subject === tapId ? issued.challenge : {...issued.challenge,subject} };
       }
       case 'LOCATION_NOT_FOUND':
       case 'AUTH_FAILED':

@@ -100,6 +100,57 @@ public class TapAdminTest {
         assertEquals("Bearer t", call.headers.get("Authorization"));
     }
 
+    @Test public void aTriggerPostsItsActionFields() throws Exception {
+        http.then(200, "{'ok':true,'status':'admin','admin':{'uid':'"+UID+"','revision':'"+REV+"','state':'action','kind':'action','mapping':{'trigger':{'action':'scene','scene':'scene.movie_night'}}}}");
+        JSONObject trigger = new JSONObject().put("action", "scene").put("scene", "movie_night");
+        JSONObject request = new JSONObject().put("op","manager").put("action","save").put("uid", UID)
+                .put("revision", REV).put("assignment", new JSONObject().put("trigger", trigger));
+        JSONObject answer = new JSONObject(flow().handle(request.toString()));
+        assertEquals("admin", answer.getString("status"));
+        assertEquals("scene.movie_night", sent(http.calls.get(0)).getJSONObject("trigger").getString("scene"));
+        assertEquals("scene", answer.getJSONObject("admin").getJSONObject("mapping").getJSONObject("trigger").getString("action"));
+    }
+
+    private static final String REV = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    @Test public void managerNeverFallsBackToTaps() throws Exception {
+        http.then(403, "{}").then(404, "{}").thenUnreachable().thenUnreachable()
+            .then(200, "bad").then(401, "{}").then(200, "{'ok':true,'status':'admin','admin':{}}");
+        TagManagerClient manager = flow().manager("unlocked");
+        for (String expected : new String[]{"denied","unsupported","unavailable","unavailable","denied","unavailable"}) {
+            JSONObject result = manager.read(UID);
+            assertEquals(expected, result.getString("status"));
+            assertFalse(result.has("admin"));
+        }
+        int tapPostsDuringInspection = 0;
+        for (Fakes.Call call : http.calls) {
+            if (call.url.endsWith("/taps")) tapPostsDuringInspection++;
+            assertEquals("read", sent(call).getString("op"));
+        }
+        assertEquals(0, tapPostsDuringInspection);
+    }
+
+    @Test public void nestedActionUsesServerSubjectAndStableRevision() throws Exception {
+        String subject = "v2:map:04aa:req-0001:" + REV + ":3c5453dbef14314b386b4dcc34df59d58e094fb5415623b7a0d47497bc25dd2d";
+        http.thenUnreachable().then(428, "{'challenge':{'id':'n','nonce':'x','subject':'"+subject+"'}}").then(409, "{}");
+        identity.results.add(Result.of(Status.CONFIRMED, "bio-1", "sig", null));
+        JSONObject value = new JSONObject("{'trigger':{'endpoint':' demo ','params':{'2':[2.0,-0.0,1e-7],'10':{'é':'a/b'}},'action':'script'}}");
+        assertEquals("conflict", flow().manager("unlocked").save("04aa", REV, value).getString("status"));
+        assertTrue(identity.requests.get(0).statement.contains(subject));
+        for (Fakes.Call call : http.calls) {
+            assertEquals(REV, sent(call).getString("revision"));
+            assertEquals("req-0001", sent(call).getString("requestId"));
+        }
+        assertTrue(sent(http.calls.get(2)).has("proof"));
+    }
+
+    @Test public void personPreviewThroughManager() throws Exception {
+        http.then(200, "{'ok':true,'status':'admin','admin':{'uid':'04aa','revision':'"+REV+"','state':'person','kind':'person','mapping':{'personId':'p','thumb':'/pic'}}}");
+        JSONObject personDetail = new JSONObject(flow().handle("{'op':'manager','action':'read','uid':'04aa'}")).getJSONObject("admin");
+        assertEquals("person", personDetail.getString("state"));
+        assertEquals("https://home.example/pic", personDetail.getJSONObject("mapping").getString("thumb"));
+    }
+
     @Test public void removePostsNoContentId() throws Exception {
         http.then(200, "{\"ok\":true,\"status\":\"removed\",\"admin\":{\"state\":\"unmapped\",\"uid\":\"" + UID + "\"},\"response\":{\"title\":\"Mapping removed\"}}");
         JSONObject answer = new JSONObject(flow().handle(change("remove", null)));
@@ -209,5 +260,82 @@ public class TapAdminTest {
             assertFalse(line, line.contains(UID) || line.contains("sig-secret") || line.contains("nonce-secret") || line.contains("Bearer"));
         }
         assertNull(null);
+    }
+
+    @Test public void runRequiresConfirmationAndBindsRevision() throws Exception {
+        TapFlow flow = flow();
+        JSONObject request = new JSONObject().put("op", "manager").put("action", "run").put("uid", UID)
+                .put("revision", REV).put("lockState","unlocked");
+        assertFalse(new JSONObject(flow.handle(request.toString())).getBoolean("ok"));
+        assertTrue(http.calls.isEmpty());
+        String subject = "run:" + UID + ":req-0001:" + REV;
+        http.then(428, "{'challenge':{'id':'n','nonce':'x','subject':'"+subject+"'}}")
+                .then(200, "{'ok':true,'status':'triggered'}");
+        identity.results.add(Result.of(Status.CONFIRMED, "bio-1", "sig", null));
+        assertEquals("triggered",new JSONObject(flow.handle(request.put("confirmed",true).toString())).getString("status"));
+        assertEquals("nfc:tap",identity.requests.get(0).context);
+        assertTrue(identity.requests.get(0).statement.contains(subject));
+        for (Fakes.Call call : http.calls) {
+            assertTrue(call.url.endsWith("/taps"));
+            assertEquals(REV,sent(call).getString("runRevision"));
+            assertEquals("req-0001",sent(call).getString("tapId"));
+        }
+    }
+
+    @Test public void wrongSubjectNeverPrompts() throws Exception {
+        http.then(428, "{'challenge':{'id':'n','nonce':'x','subject':'wrong'}}");
+        assertEquals("denied",flow().manager("unlocked").remove(UID, REV).getString("status"));
+        assertTrue(identity.requests.isEmpty());
+        assertEquals(1,http.calls.size());
+    }
+
+    @Test public void managerListsThenSavesAndRemovesPerson() throws Exception {
+        http.then(200, "{'ok':true,'status':'listed','tags':[{'uid':'04aa','kind':'person','thumb':'/pic'}]}")
+            .then(200, "{'ok':true,'status':'admin','admin':{'uid':'04aa','revision':'"+REV+"','state':'person','kind':'person','mapping':{'personId':'p'}}}")
+            .then(200, "{'ok':true,'status':'admin','admin':{'uid':'04aa','revision':'"+REV+"','state':'unmapped','kind':'unmapped','mapping':null}}");
+        TagManagerClient manager = flow().manager("unlocked");
+        assertEquals("https://home.example/pic", manager.read(null).getJSONArray("tags").getJSONObject(0).getString("thumb"));
+        assertFalse(sent(http.calls.get(0)).has("uid"));
+        assertEquals("person", manager.save("04aa", REV, new JSONObject().put("personId", " p ")).getJSONObject("admin").getString("state"));
+        assertEquals("p", sent(http.calls.get(1)).getString("personId"));
+        assertEquals("unmapped", manager.remove("04aa", REV).getJSONObject("admin").getString("state"));
+        assertEquals("remove", sent(http.calls.get(2)).getString("op"));
+        assertEquals(REV, sent(http.calls.get(2)).getString("revision"));
+        for (Fakes.Call call : http.calls) assertTrue(call.url.endsWith("/admin"));
+    }
+
+    @Test public void unassignedDetailRequiresExplicitNullMapping() throws Exception {
+        String prefix = "{'ok':true,'status':'admin','admin':{'uid':'04aa','revision':'" + REV
+                + "','state':'unmapped','kind':'unmapped'";
+        http.then(200, prefix + "}}").then(200, prefix + ",'mapping':null}}");
+        TagManagerClient manager = flow().manager("unlocked");
+
+        JSONObject incomplete = manager.read("04aa");
+        assertEquals("unavailable", incomplete.getString("status"));
+        assertFalse(incomplete.has("admin"));
+
+        JSONObject unassigned = manager.read("04aa");
+        assertTrue(unassigned.getBoolean("ok"));
+        assertEquals("unmapped", unassigned.getJSONObject("admin").getString("state"));
+        assertEquals(JSONObject.NULL, unassigned.getJSONObject("admin").get("mapping"));
+    }
+
+    @Test public void managerRejectsRedirectedDetailAndInvalidAssignments() throws Exception {
+        http.then(200, "{'ok':true,'status':'admin','admin':{'uid':'04bb','revision':'"+REV+"','state':'unmapped','kind':'unmapped','mapping':null}}");
+        TagManagerClient manager = flow().manager("unlocked");
+        assertFalse(manager.read("04aa").has("admin"));
+        assertFalse(manager.save(UID, REV, new JSONObject().put("runRevision", REV)).getBoolean("ok"));
+        assertFalse(manager.remove(UID, "").getBoolean("ok"));
+        assertEquals(1, http.calls.size());
+    }
+
+    @Test public void legacyUidDoesNotHideSupportedTags() throws Exception {
+        http.then(200, "{'ok':true,'status':'listed','tags':[{'uid':'oldtag','kind':'content'},"
+                + "{'uid':'1001','kind':'person'},{'uid':'04050607','kind':'action'}]}");
+        JSONObject result = flow().manager("unlocked").read(null);
+        assertTrue(result.getBoolean("ok"));
+        assertEquals(2, result.getJSONArray("tags").length());
+        assertEquals("1001", result.getJSONArray("tags").getJSONObject(0).getString("uid"));
+        assertEquals("04050607", result.getJSONArray("tags").getJSONObject(1).getString("uid"));
     }
 }

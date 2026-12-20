@@ -46,3 +46,8 @@ it.each(['primary', 'secondary'])('shows Access in scoped %s admin navigation on
   expect(render('scoped')).toContain('href="/admin/household/access"');
   expect(render('legacy')).not.toContain('href="/admin/household/access"');
 });
+
+it('links NFC tags beside Devices', () => {
+  const items = navSections.flatMap(section => section.items);
+  expect(items[items.findIndex(item => item.label === 'Devices') + 1].to).toBe('/admin/household/nfc');
+});

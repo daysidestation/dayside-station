@@ -136,6 +136,7 @@ function DevicesIndex() {
       {showManagement && (<>
         <Group justify="space-between" className="ds-page-header">
           <span className="ds-page-title">Devices</span>
+          <Anchor component={Link} to="/admin/household/nfc">NFC tags</Anchor>
           <Button
             leftSection={<IconPlus size={16} />}
             onClick={() => setCreateModalOpen(true)}

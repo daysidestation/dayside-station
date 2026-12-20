@@ -61,6 +61,42 @@ permissions:
     callerKinds: [device, account]
     surfaces: [service, browser]
     proof: [device, session]
+  - id: nfc.household.read
+    serviceId: nfc
+    resourceType: household
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    authority: admin
+    resolver: nfc.household
+    effects: [read]
+    callerKinds: [account]
+    surfaces: [browser]
+    proof: [session]
+  - id: nfc.household.map
+    serviceId: nfc
+    resourceType: household
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    authority: admin
+    resolver: nfc.household
+    effects: [write]
+    callerKinds: [account]
+    surfaces: [browser]
+    proof: [session]
+  - id: nfc.household.remove
+    serviceId: nfc
+    resourceType: household
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    authority: admin
+    resolver: nfc.household
+    effects: [write]
+    callerKinds: [account]
+    surfaces: [browser]
+    proof: [session]
 operations:
   - surfaceId: http.device
     channel: http
@@ -115,7 +151,7 @@ operations:
     access: protected
     selector: {in: body, name: op, value: map}
     http: &admin
-      summary: Map or remove a phone NFC tag
+      summary: Read, map or remove a phone NFC tag
       description: Requires an eligible enrolled admin phone, owner and device access, and the configured unlock or signing proof. Tag descriptions require nfc.tags.read.
       security: [{device: []}]
       requestBody:
@@ -124,12 +160,15 @@ operations:
           application/json:
             schema:
               type: object
-              required: [op, requestId, uid]
+              required: [op, requestId]
               properties:
-                op: {type: string, enum: [map, remove]}
+                op: {type: string, enum: [read, map, remove]}
                 requestId: {type: string, pattern: '^[A-Za-z0-9_-]{8,64}$'}
                 uid: {type: string}
-                contentId: {type: string, description: Required for map, absent for remove}
+                contentId: {type: string}
+                personId: {type: string}
+                trigger: {type: object}
+                revision: {type: string}
                 lockState: {type: string, enum: [locked, unlocked, unknown]}
                 proof: {$ref: '#/components/schemas/NfcProof'}
             examples:
@@ -147,6 +186,7 @@ operations:
         '401': {description: Invalid device credential or signing proof}
         '403': {description: Device eligibility or current access refused}
         '404': {description: Device is unavailable}
+        '409': {description: Refresh required after assignment change}
         '428': {description: Signing challenge required}
         '503': {description: NFC or authorization service unavailable}
   - surfaceId: http.device
@@ -158,6 +198,15 @@ operations:
     operationId: nfc.admin
     access: protected
     selector: {in: body, name: op, value: remove}
+    http: *admin
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/nfc/admin
+    variant: read
+    action: nfc.tags.read
+    operationId: nfc.admin
+    access: protected
+    selector: {in: body, name: op, value: read}
     http: *admin
   - surfaceId: http.device
     channel: http
@@ -179,6 +228,8 @@ operations:
               type: object
               required: [tapId, uid]
               properties:
+                edit: {type: boolean}
+                runRevision: {type: string}
                 tapId: {type: string, pattern: '^[A-Za-z0-9_-]{8,64}$'}
                 uid: {type: string}
                 lockState: {type: string, enum: [locked, unlocked, unknown]}
@@ -187,6 +238,57 @@ operations:
               tap:
                 value: {tapId: tap-example1, uid: '04aa', lockState: unlocked}
       responses: *responses
+  - surfaceId: http.household
+    channel: http
+    operation: POST /api/v1/admin/household/nfc
+    variant: read
+    action: nfc.household.read
+    operationId: nfc.household
+    access: protected
+    selector: {in: body, name: op, value: read}
+    http: &web
+      summary: Inspect or update household NFC assignments
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [op]
+              properties:
+                op: {type: string, enum: [read, map, remove]}
+                uid: {type: string}
+                revision: {type: string}
+                contentId: {type: string}
+                personId: {type: string}
+                trigger: {type: object}
+      responses:
+        '200': {description: NFC list or detail}
+        '400': {description: Invalid command}
+        '401': {description: Session required}
+        '403': {description: Access refused}
+        '409': {description: Refresh required}
+  - surfaceId: http.household
+    channel: http
+    operation: POST /api/v1/admin/household/nfc
+    variant: map
+    action: nfc.household.map
+    additionalActions: [nfc.household.read]
+    operationId: nfc.household
+    access: protected
+    selector: {in: body, name: op, value: map}
+    http: *web
+  - surfaceId: http.household
+    channel: http
+    operation: POST /api/v1/admin/household/nfc
+    variant: remove
+    action: nfc.household.remove
+    additionalActions: [nfc.household.read]
+    operationId: nfc.household
+    access: protected
+    selector: {in: body, name: op, value: remove}
+    http: *web
 components:
   schemas:
     OtpOwner:

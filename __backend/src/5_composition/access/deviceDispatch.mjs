@@ -1,3 +1,4 @@
+import { bindHouseholdNfc } from '#api/v1/routers/admin/nfc.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { hasEmbeddedDeviceCheck, bindNfcDispatch } from '#api/v1/routers/device.mjs';
@@ -234,10 +235,35 @@ const nfcTarget = (ctx, input) => ctx.actor?.kind === 'device' && ctx.actor.id =
   && ctx.deviceOwner?.personId ? { type: 'device', id: input.deviceId, householdId: ctx.householdId,
     ownerId: ctx.deviceOwner.personId } : null;
 
+const householdTarget = ctx => ctx.actor?.kind === 'account' && ctx.householdId
+  ? { type:'household', id:ctx.householdId, householdId:ctx.householdId } : null;
+
+async function householdAdapter({req,res,runtime,primary,dispatch,invoke}) {
+  bindHouseholdNfc(req, async effect => {
+    const identity = req.authIdentity;
+    if (!primary || req.householdId !== primary || identity?.householdId !== primary
+        || !identity.session || identity.actor?.kind !== 'account') refuseContract();
+    const ctx = {...identity,surface:'browser'};
+    const revalidate = () => runtime.routes.isCurrent(identity)
+      && !runtime.eligibilityConflicts(primary,identity.membership)
+      && !!runtime.sessionStore.resolve({householdId:primary,accountId:identity.actor.id,sid:identity.session.id});
+    return dispatch({ctx,input:{},revalidate,invoke:async access=>{
+      const project = async () => {
+        const allowed = async action => (await runtime.accessService.authorize(ctx,'nfc.household.'+action,householdTarget(ctx))).effect === 'allow';
+        return effect({canRead:true,canMap:await allowed('map'),canRemove:await allowed('remove')});
+      };
+      return req.body.op === 'read' ? project() : access.authorizeAdditional('nfc.household.read',project);
+    }});
+  });
+  return invoke();
+}
+
 export const nfcContracts = Object.freeze({
   owners: Object.freeze(['__capabilities/device-dispatch']),
-  resolvers: Object.freeze({ 'nfc.device': nfcTarget, 'otp.device': nfcTarget }),
-  httpAdapters: Object.freeze(Object.fromEntries(['nfc/admin', 'nfc/taps', 'otp/enroll'].map(route => [
+  resolvers: Object.freeze({ 'nfc.household': householdTarget, 'nfc.device': nfcTarget, 'otp.device': nfcTarget }),
+  httpAdapters: Object.freeze({
+    [contractParentKey({surfaceId:'http.household',channel:'http',operation:'POST /api/v1/admin/household/nfc'})]: householdAdapter,
+    ...Object.fromEntries(['nfc/admin', 'nfc/taps', 'otp/enroll'].map(route => [
     contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: 'POST ' + phonePath + route }),
     ({ req, res, runtime, primary, selectKey, dispatch, invoke }) => {
       res.set('Cache-Control', 'private, no-store');
@@ -269,9 +295,19 @@ export const nfcContracts = Object.freeze({
         const partition = JSON.stringify([primary, principal.owner.personId, principal.owner.accountId,
           principal.credentialId, principal.bindingRevision, principal.version]);
         return dispatch({ ctx, input: { deviceId }, operationId, revalidate, verifyPermission: pinned,
-          invoke: access => effect({ ...access, partition }) });
+          invoke: async access => {
+          const allowed = async action => {
+            const credential = await pinned(action,target);
+            if (!credential) return false;
+            const decision = await runtime.accessService.authorize({...ctx,credentialGrants:credential.grants},action,
+              {...target,ownerId:principal.owner.personId});
+            return decision.effect === 'allow';
+          };
+          const grants = async () => ({canMap:await allowed('nfc.tags.map'),canRemove:await allowed('nfc.tags.remove')});
+          return effect({...access,partition,grants});
+        } });
       });
       return invoke();
     },
-  ]))),
+  ]))}),
 });

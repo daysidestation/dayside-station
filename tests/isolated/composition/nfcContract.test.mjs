@@ -1,3 +1,4 @@
+import { createAdminNfcRouter } from '#api/v1/routers/admin/nfc.mjs';
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { createPhoneOtpEnrollment } from '#composition/modules/stateGates.mjs';
@@ -29,11 +30,13 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const device = { owner: 'user_1', nfc_admin: true, nfc_admin_require: 'unlock' };
   const member = { householdId: 'home', accountId: 'owner-account', personId: 'person-1',
     storageKey: device.owner, active: true, revision: 1, roles: ['teacher'], ageClass: 'adult' };
+  const browser = {...member,roles:['admin'],personId:'web',accountId:'browser',storageKey:'web'};
+  let sessionActive = true;
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   const deviceProofs = createDeviceTrustModule({ ownerOf: id => id === 'phone' ? device.owner : null,
     checkDeviceToken: () => true, now: () => NOW, adapters: { keys: new MemoryKeyStore([bioKey]) }, logger });
   const describeContent = vi.fn(async () => ({ title: 'Synthetic book', thumb: 'synthetic-thumb' }));
-  const admin = createPhoneNfcTagAdmin({ tags: h.repo, deviceConfigOf: id => ['phone', 'other-phone'].includes(id) ? device : null,
+  const admin = createPhoneNfcTagAdmin({ householdId:'home', tags: h.repo, deviceConfigOf: id => ['phone', 'other-phone'].includes(id) ? device : null,
     describeContent, deviceProofs, logger });
   const handleEvent = vi.fn(async () => ({ ok: true, label: 'Synthetic book', phoneResponse: { title: 'Synthetic book' } }));
   const taps = createPhoneNfcTapIngress({ triggerDispatchService: { handleEvent }, triggerConfig: h.registry,
@@ -61,11 +64,11 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
       commitHouseholdAuth: (service, _, value) => { auth[service] = value; return true; } }, getProfile: () => ({ active: true }) });
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
-    homes: [{ householdId: 'home', primary: true, personIds: [member.personId] }] });
+    homes: [{ householdId: 'home', primary: true, personIds: [member.personId, browser.personId] }] });
   const choose = (enabled = true) => selectInstalledContracts({ enabled, configService, dataService, scopedHouseholds: ['home'] });
   expect(choose().owners).not.toContain('__capabilities/device-dispatch');
   const legacyRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
-  legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member] });
+  legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member,browser] });
   legacyRuntime.routes = { enabledFor: () => true, isCurrent: () => true };
   legacyRuntime.eligibilityConflicts = () => false;
   const registry = new ServiceCredentialRegistry({
@@ -95,17 +98,27 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     runtime.policies.activate('home', current.revision, { ...current, grants });
   };
   const captureRuntime = runtime => {
+    runtime.sessionStore = {resolve:()=>sessionActive};
+
     const administration = createPolicyAdministration({ runtime, dataService,
     browserCutover: { surface: () => ({ enabledFor: () => false }) } });
     return captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce }), assemble: () => {
       const router = express.Router();
-      router.use(express.json(), (req, res, next) => { req.householdId = 'home'; next(); },
+      router.use(express.json(), (req, res, next) => { req.householdId = 'home';
+        if (req.headers.cookie) {
+          req.authIdentity={householdId:'home',membership:browser,actor:{kind:'account',id:'browser'},
+            session:{id:'session'},evidence:[{kind:'session',ref:'session',expiresAt:Date.now()+60000}]};
+          req.roles=['admin'];
+          req.user={sub:browser.personId};
+        }
+        next(); },
         workloadResolver(registry, workloadScope));
       router.use('/api/v1', permissionGate({ requireAdmission: enforce,
-        roles: {}, appRoutes: {}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
+        roles:{admin:{apps:['admin']}},appRoutes:{admin:['admin/*']}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       router.use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
         phoneNfcTokenCheck, phoneOtpEnrollment: otp, otpRegistry: registry, otpTlsProxyIp: '127.0.0.1' }));
+      router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({manager:admin.manager}));
       const accessRouter = express.Router();
       mountAdministration(accessRouter, administration, { path: '/access' });
       router.use('/api/v1/admin', accessRouter);
@@ -125,7 +138,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
       .set('X-Forwarded-Proto', protocol).set('Authorization', 'Bearer ' + token).send(body);
   const options = { op: 'options' };
   await enrollment(legacy, options).expect(403);
-  const legacyBody = { ...body, requestId: 'req-legacy1', uid: '04ee' };
+  const legacyBody = { ...body, requestId: 'req-legacy1', uid: '04ee0011' };
   expect((await legacyPost(legacyBody)).body.status).toBe('mapped');
   const before = [await legacyPost({ ...body, op: 'delete' }), await legacyPost(body, 'wrong')];
   device.nfc_admin = false;
@@ -169,8 +182,8 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   dataService.system.writeAtomic('auth/nfc-contract-review', { approved: false });
   expect(choose(false).owners).toContain('__capabilities/device-dispatch');
   const read = compiled.permissions.find(p => p.id === 'nfc.tags.read');
-  expect(read.operations).toHaveLength(3);
-  expect(read.operations.every(op => op.conditional)).toBe(true);
+  expect(read.operations).toHaveLength(4);
+  expect(read.operations.filter(op => op.conditional)).toHaveLength(3);
   expect(compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post['x-dayside-iam'].variants.map.additionalActions)
     .toEqual(['nfc.tags.read']);
   installPolicy(runtime);
@@ -183,7 +196,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   await enrollment(app, options, issue.credential, 'http').expect(403);
   await enrollment(app, options).expect(403);
   const setRoles = (roles, revision) => runtime.memberships.write('home', {
-    householdId: 'home', schema: 'household-memberships/v1', revision, members: [{ ...member, roles, revision }],
+    householdId: 'home', schema: 'household-memberships/v1', revision, members: [{ ...member, roles, revision }, browser],
   });
   setRoles(['admin'], 2);
   const otpRequest = { op: 'issue', owner: { type: 'user', id: device.owner }, requestId: randomUUID() };
@@ -223,6 +236,40 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   device.nfc_admin = false;
   expect((await post('admin', body)).status).toBe(disabledBefore.status);
   device.nfc_admin = true;
+  const readRequest = {op:'read',requestId:'read-list'};
+  const phone = await post('admin',readRequest).expect(200);
+  expect(phone.body).toMatchObject({status:'listed',canMap:true,canRemove:true});
+  const web = payload=>request(app).post('/api/v1/admin/household/nfc').set('Cookie','sid=x').send(payload);
+  grants.push(...['read','map','remove'].map(op=>({id:'web.'+op,action:'nfc.household.'+op,scope:'household',
+    effect:'allow',grantee:{kind:'role',id:'admin'}})));
+  installPolicy(runtime);
+  expect((await web({op:'read'}).expect(200)).body.tags).toEqual(phone.body.tags);
+  const detail=(await web({op:'read',uid:'04ff0011'}).expect(200)).body.admin;
+  const edit={op:'map',uid:'04ff0011',revision:detail.revision,contentId:'plex:2'};
+  for (const op of ['read', 'map', 'remove']) {
+    const previous = grants;
+    grants = grants.map(g => g.id === 'web.' + op ? {...g,effect:'deny'} : g);
+    installPolicy(runtime);
+    if (op === 'read') {
+      await web({op:'read'}).expect(403);
+      await web(edit).expect(403);
+    } else {
+      const view = (await web({op:'read',uid:'04aa'}).expect(200)).body.admin;
+      expect([view.canMap,view.canRemove]).toEqual([op !== 'map',op !== 'remove']);
+      await web(op === 'map' ? edit : {op,uid:view.uid,revision:view.revision}).expect(403);
+    }
+    grants = previous;
+    installPolicy(runtime);
+  }
+  const unavailable = vi.spyOn(runtime.sessionStore,'resolve').mockImplementation(() => { throw Error('offline'); });
+  try {
+    await web(edit).expect(503);
+  } finally { unavailable.mockRestore(); }
+  await web(edit).expect(200);
+  await web(edit).expect(409);
+  sessionActive=false;
+  await web({op:'read'}).expect(401);
+  sessionActive=true;
   const mapped = await post('admin', body);
   expect(mapped.body.admin?.mapping?.title).toBe('Synthetic book');
   const wrongToken = await post('admin', body, 'wrong');
@@ -257,6 +304,10 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   expect(handleEvent).toHaveBeenCalledOnce();
   grants = grants.filter(g => g.action !== 'nfc.tags.read');
   installPolicy(runtime);
+  await post('admin',readRequest).expect(403);
+  await post('admin',{...edit,requestId:'new-edit1'}).expect(403);
+  await post('taps',{...sticker,edit:true,tapId:'edit-sticker'}).expect(403);
+  expect(handleEvent).toHaveBeenCalledOnce();
   const noView = await post('taps', tap);
   expect(noView.status).toBe(200);
   expect(noView.body).not.toHaveProperty('admin');
@@ -319,8 +370,10 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   grants.push(grant('nfc.tags.map', 'person', member.personId));
   installPolicy(runtime);
   describeContent.mockClear();
-  const writeOnly = await post('admin', { ...body, uid: '04ff', requestId: 'req-write-only' });
+  const writeOnly = await post('admin', { ...body, uid: '04ff0011', requestId: 'req-write-only' });
   expect(writeOnly.status).toBe(200);
+  expect(writeOnly.body).toMatchObject({ok:false,code:'READ_REQUIRED'});
+  expect(h.repo.describeNfcTag('04ff0011').content.contentId).toBe('plex:2');
   expect(writeOnly.text).not.toMatch(/Synthetic book|synthetic-thumb|admin/);
   expect(describeContent).not.toHaveBeenCalled();
   const cachedLocked = await post('admin', { ...body, lockState: 'locked' });

@@ -188,4 +188,16 @@ public class TapFlowTest {
         assertEquals("Needs a fingerprint", shown.get(0).getString("title"));
         assertEquals("Turned off on the This device page.", shown.get(0).getString("body"));
     }
+
+    @Test public void actionGoesStraightToDispatch() throws Exception {
+        http.then(200, OK);
+        TapFlow flow = flow();
+        assertTrue(!new JSONObject(flow.handle("{'op':'edit-mode'}")).getBoolean("ok"));
+        boolean actionOpenedEditor = "admin".equals(new JSONObject(flow.handle(tap("unlocked"))).getString("effect"));
+        int normalActionPosts = http.calls.size();
+        assertEquals(1, normalActionPosts);
+        org.junit.Assert.assertFalse(actionOpenedEditor);
+        assertTrue(http.calls.get(0).url.endsWith("/taps"));
+        assertTrue(!sent(http.calls.get(0)).has("edit"));
+    }
 }

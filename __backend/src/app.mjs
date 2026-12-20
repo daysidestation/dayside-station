@@ -3922,7 +3922,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
-  const { router: triggerRouter, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+  const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
     listDir,
     learnerActions,
     deviceServices,
@@ -3969,18 +3969,23 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // instead of playing it: map it to content, remove the mapping, gated by
   // `nfc_admin_require` (none | unlock | biometric, default unlock).
   phoneNfcTagAdmin = createPhoneNfcTagAdmin({
-    tags: triggerTagRegistry,
+    tags: triggerTagRegistry, householdId, userService, triggerConfig, nfcUsage,
+    targetAllowed: id => Object.hasOwn(configService.getHouseholdDevices(householdId)?.devices ?? {}, id),
     deviceConfigOf: (deviceId) => configService.getDeviceConfig?.(deviceId) ?? null,
     describeContent: async (contentId) => {
       const resolved = contentRegistry.resolve(contentId);
       if (typeof resolved?.adapter?.getItem !== 'function') return null;
       const item = await resolved.adapter.getItem(resolved.localId, { resolveThumbnail: false });
-      return item ? { title: item.title ?? null, thumb: item.thumbnail ?? undefined } : null;
+      return item ? {
+        title: item.title ?? null, thumb: item.thumbnail ?? undefined,
+        credit: item.artist || item.author || item.metadata?.parentTitle || null,
+      } : null;
     },
     deviceProofs: deviceTrustModule,
     logger: correlateTriggerLogger(rootLogger.child({ module: 'nfc-phone-admin' })),
   });
   phoneNfcTapIngress = createPhoneNfcTapIngress({
+    nfcUsage,
     triggerDispatchService,
     triggerConfig,
     tagAdmin: phoneNfcTagAdmin,
@@ -5655,6 +5660,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Admin router - combined content, images, and eventbus management
   v1Routers.admin = createAdminRouter({
+    nfcManager: phoneNfcTagAdmin.manager,
     lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},

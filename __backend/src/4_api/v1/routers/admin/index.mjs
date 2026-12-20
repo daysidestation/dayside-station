@@ -1,3 +1,4 @@
+import { createAdminNfcRouter } from './nfc.mjs';
 import express from 'express';
 import { createAdminContentRouter } from "../../../../../../__capabilities/content-catalog/server/api/admin/content.mjs";
 import { createAdminConfigRouter } from './config.mjs';
@@ -120,6 +121,8 @@ export function createAdminRouter(config) {
       logger: logger.child?.({ submodule: 'device-remote' }) || logger,
     }));
   }
+
+  if (config.nfcManager) router.use('/household/nfc', createAdminNfcRouter({manager:config.nfcManager}));
 
   // Mount household router (persistence + rules live in the injected HouseholdAdminService)
   const householdRouter = createAdminHouseholdRouter({

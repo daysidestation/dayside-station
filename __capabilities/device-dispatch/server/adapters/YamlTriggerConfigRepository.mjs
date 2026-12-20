@@ -23,9 +23,11 @@
  * @module adapters/trigger/YamlTriggerConfigRepository
  */
 
+import { createHash } from 'node:crypto';
 import { buildTriggerRegistry } from "./parsers/buildTriggerRegistry.mjs";
 import { serializeNfcTags } from "./parsers/nfcTagsSerializer.mjs";
 import { canonicalizeNfcUid } from "../domain/nfcUid.mjs";
+import { normalizeNfcAction } from "../domain/NfcAssignment.mjs";
 import { isContentKey } from "../domain/services/NfcResolver.mjs";
 import { ValidationError } from '#domains/core/errors/ValidationError.mjs';
 
@@ -62,10 +64,15 @@ const STICKER_TAG_FILE = 'stickers.yml';
 
 const adminError = (code, message) => Object.assign(new Error(message), { code });
 
-/** The tag's content reference as the resolver reads it: its first content key. */
+/** Explicit content wins over shorthand, matching NfcResolver. */
 function contentOf(global) {
+  if (global.content) {
+    if (typeof global.content !== 'string' || !global.content.trim()) return null;
+    const contentId = global.content.trim();
+    return { key: 'content', value: contentId, contentId };
+  }
   for (const [key, value] of Object.entries(global || {})) {
-    if (!isContentKey(key)) continue;
+    if (!isContentKey(key) || ['shuffle', 'path'].includes(key)) continue;
     if (typeof value === 'number' || (typeof value === 'string' && value.trim())) {
       return { key, value, contentId: `${key}:${value}` };
     }
@@ -350,7 +357,8 @@ export class YamlTriggerConfigRepository {
 
   /**
    * What kind of tag is this uid, for the phone's tag admin.
-   *   sticker  — bound in stickers.yml: it does something when tapped, and is edited in config
+   *   sticker  — bound in stickers.yml with an action the phone editor does not know
+   *   action   — a supported playback, HA, page, clear or script trigger
    *   content  — it names something to play
    *   unmapped — the registry has no content for it (unknown, an inbox stub, or a note alone)
    *
@@ -360,99 +368,164 @@ export class YamlTriggerConfigRepository {
     const key = canonicalizeNfcUid(uid);
     const entry = key && this.#registry?.nfc?.tags && Object.hasOwn(this.#registry.nfc.tags, key)
       ? this.#registry.nfc.tags[key] : null;
-    if (!entry) return { known: false, kind: 'unmapped', file: null, note: null, content: null };
+    if (!entry) return { known: false, kind: 'unmapped', file: null, note: null, content: null, editable: true };
     const file = this.#tagSource.get(key) ?? null;
-    const global = entry.global || {};
+    const global = entry.global;
+    const note = global.note?.trim?.() || null;
     const content = contentOf(global);
-    const note = typeof global.note === 'string' && global.note.trim() ? global.note.trim() : null;
-    const kind = file === STICKER_TAG_FILE ? 'sticker' : content ? 'content' : 'unmapped';
-    return { known: true, kind, file, note, content };
-  }
-
-  /**
-   * Map a tag to a piece of content: Create and Edit are the same write. The
-   * tag's content reference is replaced by `{key: value}` (an old one under
-   * another key goes), the note is kept and set from `noteIfEmpty` only when the
-   * tag has none, and the tag leaves the inbox for books.yml. Everything else the
-   * tag carries stays.
-   *
-   * @param {string} uid
-   * @param {{key: string, value: string|number}} content
-   * @param {{noteIfEmpty?: string}} [options]
-   * @returns {Promise<{created: boolean, file: string|null}>}
-   * @throws code BAD_CONTENT (a key that is not content, an empty value) or STICKER_TAG
-   */
-  setNfcContent(uid, content, { noteIfEmpty = '' } = {}) {
-    const { key: contentKey, value } = content || {};
-    const validValue = typeof value === 'number' ? Number.isFinite(value) : typeof value === 'string' && value.trim() !== '';
-    if (!/^[a-z][a-z0-9_-]*$/i.test(String(contentKey ?? '')) || !isContentKey(contentKey) || !validValue) {
-      return Promise.reject(adminError('BAD_CONTENT', `not a content reference: ${String(contentKey)}`));
+    let action = null;
+    if (global.phone_action === true) {
+      try { action = normalizeNfcAction({ ...global, contentId: content?.contentId }); } catch { /* protected */ }
     }
+    const personId = global.school_learner == null ? null : String(global.school_learner).trim();
+    const overrides = Object.values(entry.overrides);
+    const fixedAction = global.target || global.phone_action || global.scene || global.service || global.endpoint
+      || (global.action && (!content || !['play', 'queue', 'play-next'].includes(global.action)));
+    const readerOnly = !content && overrides.length > 0;
+    const kind = personId ? 'person' : action ? 'action'
+      : file === STICKER_TAG_FILE || fixedAction || readerOnly ? 'sticker'
+      : content ? 'content' : 'unmapped';
+
+    // Permit only fields whose semantics are understood by the editor. A
+    // mixed learner + media card is repairable: the resolver uses the learner.
+    const allowed = new Set(['note', 'scanned_at']);
+    if (kind === 'action') {
+      allowed.add('phone_action');
+      for (const name of Object.keys(action)) {
+        if (!['content', 'contentId'].includes(name)) allowed.add(name);
+      }
+      if (action.content) allowed.add(content.key);
+    } else if (kind === 'content') {
+      for (const name of [content.key, 'action', 'shuffle', 'home']) allowed.add(name);
+    } else if (kind === 'person') {
+      allowed.add('school_learner');
+      if (content) allowed.add(content.key);
+    }
+    const editable = kind !== 'sticker' && Object.keys(global).every(name => allowed.has(name))
+      && (!overrides.length || (kind === 'person' && content != null &&
+        overrides.every(fields => Object.keys(fields).every(name => name === 'target'))));
+    return { known: true, kind, file, note, content: kind === 'content' ? content : null, personId, action, editable };
+  }
+
+  revisionFor(uid) {
+    const key = canonicalizeNfcUid(uid);
+    const tag = this.#registry.nfc.tags[key];
+    const { scanned_at, ...global } = tag?.global ?? {};
+    const value = [key, this.describeNfcTag(key).kind, global, tag?.overrides ?? {}, tag?.binding];
+    return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32);
+  }
+
+  #compare(key, revision) {
+    if (revision !== undefined && revision !== this.revisionFor(key)) {
+      throw adminError('STALE_REVISION', 'Refresh required');
+    }
+  }
+
+  hasNfcTag(uid) {
+    const key = canonicalizeNfcUid(uid);
+    return Object.hasOwn(this.#registry.nfc.tags, key) || !!this.#observedStore?.has(key);
+  }
+
+  listNfcTags() {
+    return [...new Set([...Object.keys(this.#registry.nfc.tags), ...(this.#observedStore?.uids?.() ?? [])])]
+      .map(uid => ({ uid, ...this.describeNfcTag(uid) }));
+  }
+
+  setNfcContent(uid, { key, value } = {}, options) {
+    if (!isContentKey(key) || !(typeof value === 'string' && value.trim() || Number.isFinite(value))) {
+      return Promise.reject(adminError('BAD_CONTENT', 'invalid content reference'));
+    }
+    return this.replaceAssignment(uid, { kind: 'content', contentId: key + ':' + String(value).trim() }, options);
+  }
+
+  setNfcAction(uid, trigger, options) {
+    return this.replaceAssignment(uid, { kind: 'action', trigger }, options);
+  }
+
+  replaceAssignment(uid, assignment, { noteIfEmpty, revision } = {}) {
     return this.#enqueue(async () => {
       this.#assertReady();
-      const tags = this.#registry.nfc.tags;
-      const uidKey = canonicalizeNfcUid(uid);
-      const before = this.#tagSource.get(uidKey);
-      if (before === STICKER_TAG_FILE) throw adminError('STICKER_TAG', `${uidKey} is a sticker`);
-      let created = false;
-      if (!Object.hasOwn(tags, uidKey)) {
-        tags[uidKey] = { global: {}, overrides: {} };
-        created = true;
-      }
-      const global = tags[uidKey].global;
-      for (const k of Object.keys(global)) if (isContentKey(k)) delete global[k];
-      delete global.scanned_at;
-      global[contentKey] = typeof value === 'string' ? value.trim() : value;
-      const hasNote = typeof global.note === 'string' && global.note.trim() !== '';
-      if (!hasNote && typeof noteIfEmpty === 'string' && noteIfEmpty.trim()) global.note = noteIfEmpty.trim();
-
-      const dir = this.#tagFileMode === 'dir';
-      const target = before === undefined || before === DEFAULT_TAG_FILE ? (dir ? CONTENT_TAG_FILE : null) : before;
-      this.#tagSource.set(uidKey, target);
-      this.#promotedFromInbox.delete(uidKey);
-      await this.#flushFile(target);
-      if (dir && before === DEFAULT_TAG_FILE) await this.#flushFile(DEFAULT_TAG_FILE);
-      return { created, file: target };
+      const key = canonicalizeNfcUid(uid);
+      if (!key || ['constructor', 'prototype', '__proto__'].includes(key)) throw adminError('BAD_UID', 'invalid UID');
+      this.#compare(key, revision);
+      const current = this.describeNfcTag(key);
+      if (!current.editable) throw adminError('STICKER_TAG', 'protected tag');
+      const old = this.#registry.nfc.tags[key];
+      const global = {};
+      const changedPerson = current.kind === 'person' &&
+        (assignment?.kind !== 'person' || current.personId !== assignment.personId?.trim?.());
+      const note = changedPerson ? null : current.note || noteIfEmpty?.trim();
+      if (note) global.note = note;
+      let destination;
+      let overrides = {};
+      if (assignment?.kind === 'content') {
+        const match = /^([a-z][a-z0-9_-]*):(.+)$/i.exec(assignment.contentId);
+        if (!match || !isContentKey(match[1]) || ['constructor','prototype','__proto__'].includes(match[1])) throw adminError('BAD_CONTENT', 'invalid content reference');
+        global[match[1]] = /^(0|[1-9][0-9]{0,14})$/.test(match[2]) ? Number(match[2]) : match[2];
+        destination = CONTENT_TAG_FILE;
+        if (current.kind === 'content') {
+          for (const k of ['action','shuffle','home']) if (k in old.global) global[k] = old.global[k];
+          overrides = old.overrides;
+        }
+      } else if (assignment?.kind === 'person') {
+        if (typeof assignment.personId !== 'string' || !assignment.personId.trim()) throw adminError('BAD_PERSON', 'invalid person');
+        global.school_learner = assignment.personId.trim();
+        destination = 'cards.yml';
+      } else if (assignment?.kind === 'action') {
+        const { content, contentId, ...fields } = normalizeNfcAction(assignment.trigger);
+        Object.assign(global, fields, { phone_action: true });
+        if (content) global[content.key] = content.value;
+        destination = STICKER_TAG_FILE;
+      } else throw adminError('BAD_ASSIGNMENT', 'unknown assignment kind');
+      const file = this.#tagFileMode === 'dir' ? destination : null;
+      await this.#replace(key, { global, overrides, ...(global.home && old?.binding ? { binding: old.binding } : {}) }, file);
+      return { created: !current.known, file };
     });
   }
 
-  /**
-   * Remove a tag's mapping: it goes back to the inbox as an unknown tag, keeping
-   * only its note (the person's own hint) and a scanned_at. A tag already in the
-   * inbox is left as it is.
-   *
-   * @param {string} uid
-   * @param {{scannedAt: string}} options the formatted scan time for the stub
-   * @returns {Promise<{removed: boolean, file: string|null}>}
-   * @throws code UNKNOWN_TAG or STICKER_TAG
-   */
-  removeNfcContent(uid, { scannedAt }) {
+  removeNfcContent(uid, { scannedAt, revision }) {
     return this.#enqueue(async () => {
       this.#assertReady();
-      const tags = this.#registry.nfc.tags;
-      const uidKey = canonicalizeNfcUid(uid);
-      if (!Object.hasOwn(tags, uidKey)) throw adminError('UNKNOWN_TAG', `${uidKey} is not in the registry`);
-      const before = this.#tagSource.get(uidKey) ?? null;
-      if (before === STICKER_TAG_FILE) throw adminError('STICKER_TAG', `${uidKey} is a sticker`);
-      if (before === DEFAULT_TAG_FILE) return { removed: false, file: before };
-
-      const note = tags[uidKey].global?.note;
-      const stub = {};
-      if (typeof note === 'string' && note.trim()) stub.note = note;
-      stub.scanned_at = scannedAt;
-      tags[uidKey] = { global: stub, overrides: {} };
-
-      const dir = this.#tagFileMode === 'dir';
-      const target = dir ? DEFAULT_TAG_FILE : null;
-      this.#tagSource.set(uidKey, target);
-      if (dir) {
-        await this.#flushFile(DEFAULT_TAG_FILE); // add first, so a failure between the two writes duplicates rather than loses
-        await this.#flushFile(before);
-      } else {
-        await this.#flushFile(null);
-      }
-      return { removed: true, file: target };
+      const key = canonicalizeNfcUid(uid);
+      this.#compare(key, revision);
+      const current = this.describeNfcTag(key);
+      if (!current.known) throw adminError('UNKNOWN_TAG', 'unknown tag');
+      if (!current.editable) throw adminError('STICKER_TAG', 'protected tag');
+      if (current.file === DEFAULT_TAG_FILE && current.kind === 'unmapped') return { removed: false, file: current.file };
+      const global = { scanned_at: scannedAt };
+      if (current.kind !== 'person' && current.note) global.note = current.note;
+      const file = this.#tagFileMode === 'dir' ? DEFAULT_TAG_FILE : null;
+      await this.#replace(key, { global, overrides: {} }, file);
+      return { removed: true, file };
     });
+  }
+
+  async #replace(key, entry, file) {
+    const tags = this.#registry.nfc.tags;
+    const before = this.#tagSource.get(key);
+    const next = { ...tags, [key]: entry };
+    const sources = new Map(this.#tagSource).set(key, file);
+    const previousFiles = new Set([before]);
+    if (this.#promotedFromInbox.has(key)) previousFiles.add(DEFAULT_TAG_FILE);
+    previousFiles.delete(undefined);
+    previousFiles.delete(file);
+    const written = [];
+    try {
+      for (const target of [file, ...previousFiles]) {
+        written.push(target);
+        await this.#flushFile(target, next, sources);
+      }
+    } catch (error) {
+      // A permanently unwritable source must not strand the new copy in
+      // another curated file. Attempt every restore and retain the write error.
+      for (const target of written.reverse()) {
+        try { await this.#flushFile(target); } catch { /* continue restoring peers */ }
+      }
+      throw error;
+    }
+    tags[key] = entry;
+    this.#tagSource.set(key, file);
+    this.#promotedFromInbox.delete(key);
   }
 
   // Serialize all writes through a single Promise chain. Each call awaits the
@@ -493,15 +566,15 @@ export class YamlTriggerConfigRepository {
    * A file with no tags left is written empty rather than deleted, so a group
    * keeps existing as the place its next tag goes.
    */
-  #flushFile(file) {
+  #flushFile(file, tags = this.#registry.nfc.tags, sources = this.#tagSource) {
     if (file === null) {
       // Single-file registry: unchanged behaviour, written back to the root the
       // registry was loaded from.
-      return Promise.resolve(this.#saveFile(this.#paths.bindingsNfc, serializeNfcTags(this.#registry.nfc.tags)));
+      return Promise.resolve(this.#saveFile(this.#paths.bindingsNfc, serializeNfcTags(tags)));
     }
     const subset = {};
-    for (const [u, entry] of Object.entries(this.#registry.nfc.tags)) {
-      if ((this.#tagSource.get(u) ?? null) === file) subset[u] = entry;
+    for (const [u, entry] of Object.entries(tags)) {
+      if ((sources.get(u) ?? null) === file) subset[u] = entry;
     }
     const relPath = `${this.#paths.bindingsNfc}/${file.replace(/\.ya?ml$/i, '')}`;
     return Promise.resolve(this.#saveFile(relPath, serializeNfcTags(subset)));

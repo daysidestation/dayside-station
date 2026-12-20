@@ -6,7 +6,7 @@ import { YamlTriggerConfigRepository } from '../../../../__capabilities/device-d
  * A mapped tag lives in books.yml and never stays in the inbox (unsorted.yml);
  * a removed one goes back to the inbox with its note and no content.
  */
-function harness(nfcFiles = {}) {
+function harness(nfcFiles = {}, beforeSave = () => {}) {
   const disk = {
     'triggers/sources': { livingroom: { modality: 'nfc', target: 'livingroom-tv', action: 'play-next' } },
     'triggers/responses': {},
@@ -15,7 +15,7 @@ function harness(nfcFiles = {}) {
   };
   for (const [file, blob] of Object.entries(nfcFiles)) disk[`triggers/bindings/nfc/${file}`] = blob;
   const loadFile = (p) => disk[p];
-  const saveFile = (p, d) => { disk[p] = JSON.parse(JSON.stringify(d)); };
+  const saveFile = (p, d) => { beforeSave(p); disk[p] = JSON.parse(JSON.stringify(d)); };
   const listDir = (p) => (p === 'triggers/bindings/nfc' ? Object.keys(nfcFiles).map((f) => `${f}.yml`) : []);
   const repo = new YamlTriggerConfigRepository({ saveFile, observedStore: null });
   const registry = repo.loadRegistry({ loadFile, listDir });
@@ -35,7 +35,7 @@ describe('describeNfcTag: what kind of tag is this uid', () => {
     expect(repo.describeNfcTag('04aa')).toMatchObject({ known: true, kind: 'content', file: 'books.yml', note: 'Dumbo' });
     expect(repo.describeNfcTag('04bb')).toMatchObject({ known: true, kind: 'sticker', file: 'stickers.yml' });
     expect(repo.describeNfcTag('04cc')).toMatchObject({ known: true, kind: 'unmapped', file: 'unsorted.yml' });
-    expect(repo.describeNfcTag('04dd')).toEqual({ known: false, kind: 'unmapped', file: null, note: null, content: null });
+    expect(repo.describeNfcTag('04dd')).toEqual({ known: false, kind: 'unmapped', file: null, note: null, content: null, editable: true });
   });
 
   it('reads the content id from the tag the way the resolver does', () => {
@@ -157,3 +157,100 @@ describe('removeNfcContent: Remove', () => {
     expect(disk['triggers/bindings/nfc/books']).toEqual({});
   });
 });
+
+it('mixedCardResolvesConsistentlyAfterReload', async () => {
+  const { build } = await import('../../composition/phoneNfcFixtures.mjs');
+  const { NfcResolver } = await import('../../../../__capabilities/device-dispatch/server/domain/services/NfcResolver.mjs');
+  const prefix = 'triggers/bindings/nfc/';
+  const { repo, disk } = build({ files: {
+    'triggers/sources': {
+      study: { modality: 'nfc', target: 'printer', action: 'play', learner_action: 'print-agenda' },
+      livingroom: { modality: 'nfc', target: 'screen', action: 'play', learner_action: 'reading-session' },
+    },
+    [prefix + 'cards']: { '04dd': { school_learner: 'learner', plex: 9, study: { target: 'printer' } } },
+  } });
+  const reload = () => repo.loadRegistry({ loadFile: p => disk[p], listDir: () => Object.keys(disk).filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length) + '.yml') }).nfc;
+  let registry = reload();
+  const resolveAt = (location, value) => NfcResolver.resolve({ registry, location, value });
+  expect(repo.describeNfcTag('04:DD').kind).toBe('person');
+  expect(resolveAt('study', '04dd').action).toBe('print-agenda');
+  expect(resolveAt('livingroom', '04dd').action).toBe('reading-session');
+  await repo.replaceAssignment('04dd', { kind: 'content', contentId: 'plex:17' });
+  const afterMedia = reload().tags['04dd'];
+  expect(afterMedia.global).not.toHaveProperty('school_learner');
+  await repo.replaceAssignment('04dd', { kind: 'person', personId: 'learner' });
+  const afterPerson = reload().tags['04dd'];
+  expect(afterPerson.global).not.toHaveProperty('plex');
+  const filesContaining = uid => Object.keys(disk).filter(p => p.startsWith(prefix) && disk[p][uid]).map(p => p.slice(prefix.length));
+  expect(filesContaining('04dd')).toEqual(['cards']);
+  expect(repo.describeNfcTag('04aa').content.contentId).toBe('plex:620669');
+});
+
+it('protectedStickerCannotBeReplaced', async () => {
+  const { repo } = harness({ stickers: { '04dd': { action: 'clear', target: 'screen', when: { time: '06:00-23:00' }, require: 'biometric' } } });
+  const protectedSticker = repo.describeNfcTag('04dd');
+  expect(protectedSticker.editable).toBe(false);
+  await expect(repo.replaceAssignment('04dd', { kind: 'person', personId: 'learner' })).rejects.toMatchObject({ code: 'STICKER_TAG' });
+});
+
+it('restores the destination and leaves the live assignment intact after the second write fails', async () => {
+  let writes = 0;
+  const { repo, file } = harness({ cards: { '04dd': { school_learner: 'learner' } }, stickers: {} }, () => {
+    if (++writes === 2) throw Error('disk full');
+  });
+  const assignment = { kind: 'action', trigger: { action: 'play', target: 'screen', contentId: 'plex:1' } };
+  await expect(repo.replaceAssignment('04dd', assignment)).rejects.toThrow('disk full');
+  expect(file('stickers')).toEqual({});
+  expect(repo.describeNfcTag('04dd').kind).toBe('person');
+  await repo.replaceAssignment('04dd', assignment);
+  expect(repo.listNfcTags()).toMatchObject([{ uid: '04dd', kind: 'action' }]);
+  await repo.removeNfcContent('04dd', { scannedAt: AT });
+  expect(file('stickers')).toEqual({});
+  expect(file('unsorted')['04dd']).toEqual({ scanned_at: AT });
+  await repo.replaceAssignment('04dd', { kind: 'person', personId: 'learner' });
+  expect(file('unsorted')).toEqual({});
+});
+
+it('restores every writable destination even when the old file stays read-only', async () => {
+  const cards = { '04dd': { school_learner: 'learner' } };
+  const { repo, file } = harness({ cards, books: {} }, path => {
+    if (path.endsWith('/cards')) throw Error('read-only');
+  });
+  await expect(repo.replaceAssignment('04dd', { kind: 'content', contentId: 'plex:17' })).rejects.toThrow('read-only');
+  expect(file('books')).toEqual({});
+  expect(file('cards')).toEqual(cards);
+  const restarted = harness({ cards: file('cards'), books: file('books') });
+  expect(restarted.repo.describeNfcTag('04dd').kind).toBe('person');
+});
+
+it('uses explicit content first and protects mixed sources from lossy editing', () => {
+  const { repo } = harness({ books: { '04dd': { content: 'plex:42' }, '04ee': { plex: 5, content: 'plex:42' } } });
+  expect(repo.describeNfcTag('04dd')).toMatchObject({ kind: 'content', content: { contentId: 'plex:42' } });
+  expect(repo.describeNfcTag('04ee')).toMatchObject({ editable: false, content: { contentId: 'plex:42' } });
+});
+
+it.each([
+  [{ plex: 2, target: 'screen' }, 'sticker'],
+  [{ plex: 2, end: 'tv-off' }, 'content'],
+  [{ action: 'scene', phone_action: true, scene: 'scene.test', params: { custom: true } }, 'action'],
+  [{ livingroom: { target: 'screen' } }, 'sticker'],
+  [{ livingroom: { action: 'clear' } }, 'sticker'],
+  [{ school_learner: 'alex', action: 'scene', scene: 'scene.test' }, 'person'],
+])('protects advanced assignment %j', async (rule, kind) => {
+  const { repo, file } = harness({ books: { '04dd': rule } });
+  expect(repo.describeNfcTag('04dd')).toMatchObject({ editable: false, kind });
+  await expect(repo.replaceAssignment('04dd', { kind: 'person', personId: 'other' })).rejects.toMatchObject({ code: 'STICKER_TAG' });
+  await expect(repo.removeNfcContent('04dd', { scannedAt: AT })).rejects.toMatchObject({ code: 'STICKER_TAG' });
+  expect(file('books')['04dd']).toEqual(rule);
+});
+
+it.each([null, {kind:'person',personId:'other'}, {kind:'content',contentId:'plex:1'}, {kind:'action',trigger:{action:'scene',scene:'eve'}}])(
+  'clears the previous person note on change to %j', async assignment => {
+    const { repo, disk } = harness({ cards: { '04dd': { school_learner: 'a', note: 'private' } } });
+    await repo.replaceAssignment('04dd', {kind:'person',personId:'a'});
+    expect(repo.describeNfcTag('04dd').note).toBe('private');
+    if (assignment) await repo.replaceAssignment('04dd', assignment);
+    else await repo.removeNfcContent('04dd', { scannedAt: AT });
+    expect(repo.describeNfcTag('04dd').note).toBeNull();
+    expect(JSON.stringify(disk)).not.toContain('private');
+  });

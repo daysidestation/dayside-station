@@ -23,38 +23,115 @@ final class AdminModel {
     final String title;
     /** The mapped content id (plex:620669), or "". */
     final String contentId;
+    final String credit;
     /** What the person typed for the tag, when it differs from the title. */
     final String note;
     /** The cover of the mapped content (an https URL), or "". */
     final String art;
+    /** A configured trigger's action and optional target ("" for plain content). */
+    final String triggerAction;
+    final String target;
+    final String targetName;
+    final JSONObject trigger;
 
-    private AdminModel(String uid, boolean mapped, String title, String contentId, String note, String art) {
-        this.art = art;
-        this.uid = uid;
-        this.mapped = mapped;
-        this.title = title;
-        this.contentId = contentId;
-        this.note = note;
-    }
+    final String kind;
+    final boolean canMap, canRemove, canRun;
+    final String personId;
+    private final JSONObject detail;
+    private final String revision;
 
-    /** From home's `admin` object ({state, uid, note?, mapping?}); an unusable one reads as unmapped. */
-    static AdminModel of(JSONObject admin, String fallbackUid) {
-        if (admin == null) return new AdminModel(fallbackUid == null ? "" : fallbackUid, false, "", "", "", "");
-        String uid = admin.optString("uid", fallbackUid == null ? "" : fallbackUid);
+    private AdminModel(JSONObject admin, String fallbackUid, String fallbackArt) {
+        detail = admin;
+        uid = admin.optString("uid", fallbackUid == null ? "" : fallbackUid);
+        revision = TagManagerModel.text(admin, "revision");
+        String state = admin.optString("state", "unmapped");
+        kind = admin.optString("kind", "mapped".equals(state) ? "content" : state);
         JSONObject mapping = admin.optJSONObject("mapping");
-        boolean mapped = "mapped".equals(admin.optString("state")) && mapping != null && !mapping.optString("contentId", "").isEmpty();
-        String note = admin.isNull("note") ? "" : admin.optString("note", "").trim();
-        if (!mapped) return new AdminModel(uid, false, note, "", "", "");
-        String contentId = mapping.optString("contentId", "");
-        String title = mapping.optString("title", "").trim();
-        if (title.isEmpty()) title = note.isEmpty() ? contentId : note;
-        return new AdminModel(uid, true, title, contentId, note.equals(title) ? "" : note, httpsOnly(mapping.optString("thumb", "")));
+        if (mapping == null) mapping = new JSONObject();
+        trigger = mapping.optJSONObject("trigger");
+        triggerAction = trigger == null ? "" : trigger.optString("action", "");
+        target = trigger == null ? "" : trigger.optString("target", "");
+        targetName = mapping.optString("targetName", target);
+        contentId = TagManagerModel.text(mapping, "contentId");
+        credit = TagManagerModel.text(mapping, "credit");
+        personId = TagManagerModel.text(mapping, "personId");
+        boolean protectedRule = mapping.optBoolean("protected");
+        boolean hasMapping = protectedRule || !contentId.isEmpty() || !personId.isEmpty() || !triggerAction.isEmpty();
+        mapped = hasMapping || (admin.has("kind") && !"unmapped".equals(kind));
+        boolean consistent = "content".equals(kind) ? !contentId.isEmpty() && personId.isEmpty() && trigger == null
+                : "person".equals(kind) ? !personId.isEmpty() && contentId.isEmpty() && trigger == null
+                : "action".equals(kind) ? !triggerAction.isEmpty() && personId.isEmpty() && contentId.isEmpty()
+                : "unmapped".equals(kind) && admin.has("mapping") && admin.isNull("mapping");
+        String memo = TagManagerModel.text(admin, "note").trim();
+        String name = TagManagerModel.text(mapping, "title").trim();
+        if (name.isEmpty()) name = TagManagerModel.text(admin, "title");
+        if (name.isEmpty()) name = memo;
+        if (name.isEmpty()) name = personId.isEmpty() ? contentId : personId;
+        title = name.isEmpty() && mapped ? "Assigned tag" : name;
+        note = memo.equals(name) ? "" : memo;
+        String thumb = httpsOnly(mapping.optString("thumb", ""));
+        art = thumb.isEmpty() ? httpsOnly(fallbackArt) : thumb;
+        boolean editable = admin.optBoolean("editable") && !protectedRule && !revision.isEmpty()
+                && !uid.isEmpty() && consistent;
+        canMap = editable && admin.optBoolean("canMap");
+        canRemove = editable && mapped && admin.optBoolean("canRemove");
+        canRun = editable && "action".equals(kind) && !triggerAction.isEmpty();
     }
 
-    /** The same tag showing {@code cover} when home sent none (the cover of the row just picked). */
+    static AdminModel fromDetail(JSONObject detail) {
+        return new AdminModel(detail, "", "");
+    }
+
+    static AdminModel of(JSONObject admin, String fallbackUid) {
+        return new AdminModel(admin == null ? new JSONObject() : admin, fallbackUid, "");
+    }
+
     AdminModel withArtIfNone(String cover) {
-        if (!art.isEmpty() || cover == null || cover.isEmpty()) return this;
-        return new AdminModel(uid, mapped, title, contentId, note, httpsOnly(cover));
+        return art.isEmpty() ? new AdminModel(detail, uid, cover) : this;
+    }
+
+    JSONObject command(String action, JSONObject assignment, boolean confirmed) throws org.json.JSONException {
+        if (!confirmed) return null;
+        JSONObject request = new JSONObject().put("op", "manager").put("uid", uid)
+                .put("revision", revision).put("action", action);
+        if ("run".equals(action) && canRun) return request.put("confirmed", true);
+        if ("save".equals(action) && canMap && assignment != null) return request.put("assignment", assignment);
+        if ("remove".equals(action) && canRemove) return request;
+        return null;
+    }
+
+    String readerEffects() {
+        JSONArray actions = detail.optJSONArray("readerActions");
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; actions != null && i < actions.length(); i++) {
+            JSONObject row = actions.optJSONObject(i);
+            if (row != null) lines.add(row.optString("reader") + " · " + row.optString("action").replace('_',' ').replace('-',' '));
+        }
+        return lines.isEmpty() ? "No reader actions configured" : String.join("\n", lines);
+    }
+
+    String effects() {
+        if (!mapped) return "Unassigned";
+        if (!personId.isEmpty()) return "Identify " + title + " (" + personId + ")\n" + readerEffects();
+        if (!contentId.isEmpty()) return "Play " + title + (credit.isEmpty() ? "" : " · " + credit) + " (" + contentId + ")";
+        return trigger == null ? "Protected trigger" : TagAssignmentEditor.summary(trigger);
+    }
+
+    List<String> history() {
+        JSONArray events = detail.optJSONArray("history");
+        List<String> rows = new ArrayList<>();
+        java.text.DateFormat local = java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
+        for (int i = 0; events != null && i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (event == null) continue;
+            String type = event.optString("kind");
+            for (int j = 0; j < TagManagerModel.KINDS.length; j++)
+                if (type.equals(TagManagerModel.KINDS[j])) type = TagManagerModel.LABELS.get(j);
+            rows.add(local.format(new java.util.Date(event.optLong("atMs"))) + " · " + event.optString("reader")
+                    + "\n" + type + " · " + event.optString("outcome").replace('_',' '));
+        }
+        return rows;
     }
 
     static String httpsOnly(String url) {

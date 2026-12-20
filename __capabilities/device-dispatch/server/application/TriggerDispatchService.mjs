@@ -56,6 +56,18 @@ const ownLocation = (modalityConfig, location) => {
 import { assertTriggerActuationGateway } from "./ports/ITriggerActuationGateway.mjs";
 import { pushData, titleCaseId } from '#domains/notification/push/pushText.mjs';
 
+const learnerFailures = new Set([
+  'unknown', 'unknown_learner', 'no_handler', 'print_failed', 'launch_failed',
+  'reading_session_refused', 'reading_session_failed', 'reading_session_handoff_skipped',
+]);
+
+function failedNfcDispatch(response, result) {
+  if (result?.ok === false || result?.retryable || result?.cancelled || result?.refused) return true;
+  if (response.kind === 'script' && result == null) return true;
+  if (response.kind === 'learner' && learnerFailures.has(result?.status)) return true;
+  return ['failed', 'refused', 'cancelled'].includes(result?.status);
+}
+
 const unavailableActuationGateway = Object.freeze({
   clearDevice() { throw new Error('Trigger actuation unavailable'); },
   openDevice() { throw new Error('Trigger actuation unavailable'); },
@@ -97,7 +109,9 @@ export class TriggerDispatchService {
   };
   static #GUARD_SUPPRESS_DURATION_MS = 90_000;
 
+  #nfcUsage;
   constructor({
+    nfcUsage = null,
     config,
     contentIdResolver,
     wakeAndLoadService,
@@ -139,6 +153,7 @@ export class TriggerDispatchService {
   }) {
     if (typeof createDispatchId !== 'function') throw new Error('TriggerDispatchService requires createDispatchId');
     if (!scheduler?.after) throw new Error('TriggerDispatchService requires scheduler');
+    this.#nfcUsage = nfcUsage;
     this.#config = config || {};
     this.#contentIdResolver = contentIdResolver;
     // #deps is an explicit whitelist, not a spread of the constructor args —
@@ -260,7 +275,7 @@ export class TriggerDispatchService {
     for (const [key, entry] of this.#scans) {
       if (now - entry.at > TriggerDispatchService.#SCAN_ID_TTL_MS) this.#scans.delete(key);
     }
-    const key = `${event.location}:${event.source}:${scanId}`;
+    const key = JSON.stringify([event.location, event.source, options.readerId, scanId]);
     const prior = this.#scans.get(key);
     if (prior) {
       const result = await prior.promise;
@@ -367,14 +382,21 @@ export class TriggerDispatchService {
     }
 
     const ctx = this.#bindingContext(event, startedAt);
-    const resolve = () => ResolverRegistry.resolve({
-      modality,
-      location,
-      value,
-      registry: this.#config,
-      contentIdResolver: this.#contentIdResolver,
-      ctx,
-    });
+    // Authorization and a registry refresh can each yield to an editor.
+    // Compare in the same synchronous turn as every lookup of a pinned phone action.
+    const stale = Symbol('stale assignment');
+    const resolve = () => {
+      if (modality === 'nfc' && options.runRevision !== undefined &&
+          this.#tagWriter?.revisionFor?.(normalizedValue) !== options.runRevision) return stale;
+      return ResolverRegistry.resolve({
+        modality,
+        location,
+        value,
+        registry: this.#config,
+        contentIdResolver: this.#contentIdResolver,
+        ctx,
+      });
+    };
     let intent;
     try {
       intent = resolve();
@@ -391,6 +413,18 @@ export class TriggerDispatchService {
       this.#emit(location, modality, { location, modality, value: normalizedValue, dispatchId, ok: false, error: err.message, ...TriggerDispatchService.#transportOf(event) });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
     }
+
+    if (intent === stale) {
+      if (!options.dryRun) this.#debounce.delete(debounceKey);
+      return { ok: false, code: 'STALE_REVISION', dispatchId };
+    }
+
+    const kind = modality === 'nfc' ? this.#tagWriter?.describeNfcTag?.(normalizedValue)?.kind : null;
+    const recordUse = outcome => modality === 'nfc' && !options.dryRun && this.#nfcUsage?.recordUse({
+      uid: normalizedValue, reader: options.readerId ?? event.meta?.actor?.deviceId ?? location,
+      eventId: event.meta?.tapId ?? options.scanId ?? dispatchId, outcome, atMs: this.#clock(),
+      kind: kind === 'sticker' ? 'action' : kind,
+    });
 
     // Log lines name the actor and transport; trigger.fired broadcasts reach
     // every subscriber, so they name the transport only.
@@ -420,6 +454,7 @@ export class TriggerDispatchService {
       : TriggerDispatchService.#unmetRequirement(binding?.require ?? 'none', event.meta);
     if (refusal) {
       this.#debounce.delete(debounceKey);
+      if (!['UNLOCK_REQUIRED', 'CONFIRMATION_REQUIRED'].includes(refusal.code)) await recordUse('failed');
       logger.info?.('trigger.fired', { ...baseLog, ok: false, code: refusal.code, ...(refusal.require ? { require: refusal.require } : {}) });
       this.#emit(location, modality, { location, modality, value: normalizedValue, registered: true, dispatchId, ok: false, code: refusal.code, ...TriggerDispatchService.#transportOf(event) });
       return {
@@ -457,6 +492,7 @@ export class TriggerDispatchService {
         await this.#handleUnknownNfc(location, normalizedValue, locationConfig, logger);
         this.#debounce.set(debounceKey, this.#clock());
       }
+      await recordUse('failed');
       logger.error?.('trigger.fired', { ...baseLog, error: err.message, code });
       this.#emit(location, modality, { ...baseEvent, ok: false, error: err.message });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
@@ -520,9 +556,15 @@ export class TriggerDispatchService {
       const phoneOutcome = modality === 'phone'
         ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
         : {};
-      logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ok: true, ...phoneOutcome, elapsedMs });
-      this.#emit(location, modality, { ...summary, ...via, ok: true, ...phoneOutcome });
-      return { ok: true, ...summary, ...phoneFields, ...phoneOutcome, dispatch: dispatchResult, elapsedMs };
+      const failed = modality === 'nfc' && failedNfcDispatch(response, dispatchResult);
+      // A household reader still receives the handler's receipt (including
+      // retry instructions). A phone must never turn a refusal into "Done".
+      const result = failed && event.meta?.transport === 'phone'
+        ? { ok: false, code: 'DISPATCH_FAILED' } : { ok: true };
+      logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ...result, ...phoneOutcome, elapsedMs });
+      this.#emit(location, modality, { ...summary, ...via, ...result, ...phoneOutcome });
+      await recordUse(failed ? 'failed' : 'dispatched');
+      return { ...result, ...summary, ...phoneFields, ...phoneOutcome, dispatch: dispatchResult, elapsedMs };
     } catch (err) {
       const elapsedMs = this.#clock() - startedAt;
       // On failure, ensure no debounce entry persists — user should be
@@ -531,6 +573,7 @@ export class TriggerDispatchService {
       const code = (err instanceof UnknownResponseKindError || err instanceof UnknownActionError) ? 'UNKNOWN_ACTION' : 'DISPATCH_FAILED';
       logger.error?.('trigger.fired', { ...baseLog, action: logAction, target, ok: false, error: err.message, code, elapsedMs });
       this.#emit(location, modality, { ...summary, ...via, ok: false, error: err.message });
+      await recordUse('failed');
       return { ok: false, code, error: err.message, ...summary, ...phoneFields, elapsedMs };
     }
   }

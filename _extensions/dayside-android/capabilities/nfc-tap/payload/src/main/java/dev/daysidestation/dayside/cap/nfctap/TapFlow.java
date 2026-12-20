@@ -22,6 +22,8 @@ import java.util.function.Supplier;
  *   {"op":"tap","uid","lockState","screen"}      -> {"ok":true,"effect":"done"|"unlock","tapId"?}
  *   {"op":"unlocked","tapId"}                    -> {"ok":true,"effect":"done"}
  *   {"op":"unlock-cancelled","tapId"}            -> {"ok":true,"effect":"done"}
+ *   {"op":"manager","action":"read"|"save"|"remove"|"run","uid"?,"revision"?,"assignment"?,"confirmed"?,"lockState"}
+ *                                                -> manager JSON or {"ok":false,"status"}
  *   {"op":"admin","action":"map"|"remove","uid","contentId"?,"lockState"}
  *                                                -> {"ok":true,"status","admin"?,"message"}
  *
@@ -99,6 +101,20 @@ final class TapFlow {
             return done();
         }
         switch (op) {
+            case "manager": {
+                if (!switchedOn.getAsBoolean()) return TapClient.failure("OFF").toString();
+                TagManagerClient manager = manager(in.optString("lockState", "unknown"));
+                String uid = in.isNull("uid") ? null : in.optString("uid");
+                String revision = in.optString("revision", "");
+                switch (in.optString("action")) {
+                    case "read": return manager.read(uid).toString();
+                    case "save": return manager.save(uid, revision, in.optJSONObject("assignment")).toString();
+                    case "remove": return manager.remove(uid, revision).toString();
+                    case "run":
+                        if (Boolean.TRUE.equals(in.opt("confirmed"))) return manager.run(uid, revision).toString();
+                }
+                return TapClient.failure("invalid").toString();
+            }
             case "tap":
                 return tap(in.optString("uid", ""), in.optString("lockState", "unknown"), in.optString("screen", "unknown"));
             case "unlocked": {
@@ -109,6 +125,7 @@ final class TapFlow {
                 return send(uid, tapId, "unlocked", false);
             }
             case "admin":
+                if (in.has("trigger") || in.has("personId") || in.has("revision")) return TapClient.failure("invalid").toString();
                 return admin(in.optString("action", ""), in.optString("uid", ""), in.isNull("contentId") ? null : in.optString("contentId", null),
                         in.optString("lockState", "unknown"));
             case "unlock-cancelled": {
@@ -176,6 +193,12 @@ final class TapFlow {
                 .put("message", out.response == null ? "" : out.response.optString("title", ""));
         if (out.json != null && out.json.optJSONObject("admin") != null) answer.put("admin", client.withAbsoluteArt(out.json.optJSONObject("admin")));
         return answer.toString();
+    }
+
+    TagManagerClient manager(String lockState) {
+        return new TagManagerClient(client, newTapId, lockState,
+                (subject, challenge) -> prove(ADMIN_CONTEXT, subject, "Confirm this change", challenge),
+                (subject, challenge) -> prove(CONTEXT, subject, "Run this trigger", challenge));
     }
 
     private String askUnlock(String uid, String tapId) throws JSONException {

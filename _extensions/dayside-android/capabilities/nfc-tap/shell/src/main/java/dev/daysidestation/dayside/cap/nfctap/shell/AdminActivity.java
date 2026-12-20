@@ -5,6 +5,9 @@ import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.DialogInterface;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +18,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -48,26 +52,11 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * A sticker tapped on an admin phone: the tag as home knows it, and what can be done to it
- * (home decided this phone administers and the tag is not a sticker; TapActivity opened this).
- *
- *   Not mapped: "Map to content" opens a search sheet; a tapped result is the mapping.
- *   Mapped:     the content it plays, with the library's own split Play button (SplitPlayButton:
- *               "Play", a ⋮ for playback options, and the chip that says where it plays and
- *               opens the device picker), Change (the same search sheet) and Remove (asks first).
- *               A tap on Play has the media service play the content on that target (Now
- *               playing, NowPlayingStart); this screen does not play anything itself.
- *
- * Every change goes to the payload through the port `nfc` (op admin), which posts it home,
- * asks for a fingerprint where home needs one, and answers the tag's new state. Search is the
- * media service's own (port `media`, op search), the one the car uses; this screen only
- * lists its library containers. Not exported and not over the lock screen: the phone is
- * unlocked to use it.
- */
+/** Read-only tag inspection until the user explicitly confirms an edit or action. */
 public final class AdminActivity extends Activity {
     static final String EXTRA_UID = "uid";
     static final String EXTRA_ADMIN = "admin";
+    static final String EXTRA_TAG_INTENT = "tagIntent";
     private static final String NFC_PORT = "nfc";
     private static final String MEDIA_PORT = "media";
     /** A change waits for a fingerprint and two trips home at most. */
@@ -80,13 +69,15 @@ public final class AdminActivity extends Activity {
     private final ExecutorService searcher = Executors.newSingleThreadExecutor();
     private DaysideTheme t;
     private AdminModel model;
-    private LinearLayout page;
+    private Intent tagIntent;
+    private LinearLayout page, historyRows;
     private TextView status;
     private boolean busy;
     private BottomSheet sheet;
     private int searchSeq;
     /** The cover of the search row just picked: shown when home's answer carries none. */
     private String pickedArt = "";
+    private String reloadMessage = "";
     private Runnable pendingSearch;
 
     @Override protected void attachBaseContext(Context base) {
@@ -99,8 +90,6 @@ public final class AdminActivity extends Activity {
         dev.daysidestation.dayside.shellkit.UiTelemetry.install(this);
         setTitle("NFC tag");
         t = DaysideTheme.of(this);
-        String uid = getIntent().getStringExtra(EXTRA_UID);
-        model = AdminModel.of(parse(getIntent().getStringExtra(EXTRA_ADMIN)), uid);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(t.background);
         scroll.setFillViewport(true);
@@ -114,23 +103,103 @@ public final class AdminActivity extends Activity {
         scroll.addView(MaxWidthFrame.centred(this, page, WindowClass.READABLE_MAX_DP));
         setContentView(scroll);
         ShellStart.ensure(this);
-        render();
+        select(getIntent());
     }
 
-    /**
-     * Another tag tapped while this screen is up (a stack of books): the screen shows that tag.
-     * A search sheet for the old tag is closed; a change still in flight for it finishes on its
-     * own and is not shown (after() checks the tag).
-     */
+    private final ManagerReader reader = new ManagerReader();
+    private final TagManagerModel selection = new TagManagerModel();
+    private AlertDialog dialog;
+    private JSONObject detail;
+    private int token;
+
+    @Override protected void onResume() {
+        super.onResume();
+        reader.start(this, uid -> select(new Intent(this, AdminActivity.class)
+                .putExtra(EXTRA_UID, uid).putExtra(EXTRA_TAG_INTENT, reader.original)));
+    }
+
+    @Override protected void onPause() { reader.stop(); super.onPause(); }
+    @Override protected void onStop() { reader.leave(); super.onStop(); }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        select(intent);
+    }
+
+    private void select(Intent intent) {
+        reloadMessage = "";
         setIntent(intent);
-        if (sheet != null) sheet.dismiss();
-        model = AdminModel.of(parse(intent.getStringExtra(EXTRA_ADMIN)), intent.getStringExtra(EXTRA_UID));
+        String uid = intent.getStringExtra(EXTRA_UID);
+        if (uid == null || uid.isEmpty()) { finish(); return; }
+        int generation = token = selection.select(uid);
+        BottomSheet.dismissAll(this);
+        if (dialog != null) dialog.dismiss();
+        ++searchSeq;
+        if (pendingSearch != null) main.removeCallbacks(pendingSearch);
+        model = AdminModel.of(null, uid);
+        detail = null;
+        sheet = null;
+        pickedHere = null;
+        pickedArt = "";
+        splitPlay = null;
+        playBox = null;
+        busy = false;
+        tagIntent = intent.getParcelableExtra(EXTRA_TAG_INTENT);
+        JSONObject preview = parse(intent.getStringExtra(EXTRA_ADMIN));
+        intent.removeExtra(EXTRA_ADMIN);
+        if (preview != null && preview.has("revision") && preview.has("kind") && preview.has("history") && uid.equals(preview.optString("uid"))) {
+            showDetail(uid, preview);
+            // The server records preview use after constructing its reply. Refresh only
+            // history, without replacing a revision or choices under an open editor.
+            AdminModel shown = model;
+            worker.execute(() -> {
+                JSONObject answer = TagManagerActivity.read(uid);
+                JSONObject latest = answer == null || !answer.optBoolean("ok") ? null : answer.optJSONObject("admin");
+                main.post(() -> {
+                    if (isDestroyed() || isFinishing() || shown != model || !selection.current(generation, uid)) return;
+                    if (latest != null && uid.equals(latest.optString("uid"))) showHistory(AdminModel.fromDetail(latest));
+                });
+            });
+            return;
+        }
+        busy = true;
+        page.removeAllViews();
+        status = t.text(this, "Reading tag…", Type.BODY, t.inkMuted, false);
+        page.addView(status);
+        ShellStart.ensure(this);
+        worker.execute(() -> {
+            JSONObject answer = TagManagerActivity.read(uid);
+            main.post(() -> {
+                if (isDestroyed() || isFinishing() || !selection.current(generation, uid)) return;
+                JSONObject admin = answer == null || !answer.optBoolean("ok") ? null : answer.optJSONObject("admin");
+                if (admin != null && "admin".equals(answer.optString("status")) && uid.equals(admin.optString("uid"))) {
+                    showDetail(uid, admin);
+                } else {
+                    busy = false;
+                    say((reloadMessage.isEmpty() ? "" : reloadMessage + "\n") + TagManagerModel.readError(answer));
+                    addHandoff();
+                    TextView retry = Buttons.text(this, "Retry");
+                    retry.setOnClickListener(v -> { if (selection.current(generation, uid)) select(intent); });
+                    page.addView(retry);
+                }
+            });
+        });
+    }
+
+    private void showDetail(String uid, JSONObject admin) {
+        busy = false;
+        detail = admin;
+        model = AdminModel.fromDetail(admin);
+        if (!model.contentId.isEmpty()) model = model.withArtIfNone(pickedArt);
+        pickedArt = "";
         render();
+        say(reloadMessage);
+        reloadMessage = "";
     }
 
     @Override protected void onDestroy() {
+        BottomSheet.dismissAll(this);
+        if (dialog != null) dialog.dismiss();
         worker.shutdownNow();
         screenIo.shutdownNow();
         playWork.shutdownNow();
@@ -157,11 +226,13 @@ public final class AdminActivity extends Activity {
 
     private void render() {
         page.removeAllViews();
-        // The cover is the screen: the book as it sits on the shelf, or an empty tile for a tag with nothing on it.
-        int side = Math.min(dp(260), getResources().getDisplayMetrics().widthPixels - dp(Space.L) * 2);
-        View cover = coverTile(model.mapped ? model.art : "", side, model.mapped
-                ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_book
-                : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc, Radius.MEDIUM);
+        boolean person = "person".equals(model.kind);
+        int side = Math.min(dp(model.contentId.isEmpty() ? 128 : 260), getResources().getDisplayMetrics().widthPixels - dp(Space.L) * 2);
+        int icon = person ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person
+                : !model.contentId.isEmpty() ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play
+                : model.trigger != null ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open
+                : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc;
+        View cover = coverTile(model.art, side, icon, Radius.MEDIUM);
         LinearLayout.LayoutParams coverLp = new LinearLayout.LayoutParams(side, side);
         coverLp.gravity = Gravity.CENTER_HORIZONTAL;
         coverLp.topMargin = dp(Space.M);
@@ -174,12 +245,15 @@ public final class AdminActivity extends Activity {
         headline.setPadding(0, dp(Space.L), 0, 0);
         if (android.os.Build.VERSION.SDK_INT >= 28) headline.setAccessibilityHeading(true);
         page.addView(headline, new LinearLayout.LayoutParams(-1, -2));
-        String line = model.mapped
-                ? "Tag " + model.tail().replace("\u2026", "") + (model.note.isEmpty() ? "" : " · " + model.note)
-                : "Tag " + model.tail().replace("\u2026", "") + (model.title.isEmpty() ? " · tapping it at home does nothing yet" : " · noted as “" + model.title + "”");
+        if (!model.credit.isEmpty()) {
+            TextView credit = t.text(this, model.credit, Type.BODY, t.inkMuted, false);
+            credit.setGravity(Gravity.CENTER_HORIZONTAL);
+            page.addView(credit);
+        }
+        String line = "Tag " + model.tail() + (model.note.isEmpty() ? "" : " · " + model.note);
+        if (!model.mapped && !model.title.isEmpty() && !"Unassigned".equals(model.title)) line += " · " + model.title;
         TextView support = t.text(this, line, Type.LABEL, t.inkMuted, false);
         support.setGravity(Gravity.CENTER_HORIZONTAL);
-        support.setContentDescription("Tag ending " + model.tail().replace("…", "") + (model.mapped ? "" : ". Tapping it at home does nothing yet"));
         support.setPadding(0, dp(Space.XS), 0, 0);
         page.addView(support, new LinearLayout.LayoutParams(-1, -2));
 
@@ -192,31 +266,104 @@ public final class AdminActivity extends Activity {
         sLp.topMargin = dp(Space.S);
         page.addView(status, sLp);
 
-        if (model.mapped) {
+        if (!model.contentId.isEmpty()) {
+            AdminModel shown = model;
             splitPlay = new SplitPlayButton(splitHost, PlayWords.of("Play"),
                     dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_shuffle,
-                    true, true, (to, shuffle) -> play(to, shuffle));
+                    true, true, (to, shuffle) -> { if (shown == model) play(to, shuffle); });
             playSettings = null;
             playBox = splitPlay.build();
-            page.addView(playBox, new LinearLayout.LayoutParams(-1, -2));
-            // Change and Remove are for the odd tag, not the usual one: two quiet buttons with an icon each.
-            LinearLayout more = new LinearLayout(this);
-            more.setOrientation(LinearLayout.HORIZONTAL);
-            View change = quietAction("Change content", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search, t.inkMuted);
-            
-            change.setOnClickListener(v -> openSearch());
-            View remove = quietAction("Remove mapping", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_delete, t.danger);
-            
-            remove.setOnClickListener(v -> confirmRemove());
-            more.addView(change, new LinearLayout.LayoutParams(0, -2, 1f));
-            more.addView(remove, new LinearLayout.LayoutParams(0, -2, 1f));
-            page.addView(more, full(Space.S));
-        } else {
-            TextView map = Buttons.filled(this, "Map to content");
-            map.setOnClickListener(v -> openSearch());
-            page.addView(map, full(0));
+            page.addView(playBox, full(0));
+        } else if (person) {
+            describe(model.readerEffects());
+            button("View profile", true, () -> {
+                dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle(model.title)
+                        .setMessage(model.personId + "\n\n" + model.readerEffects()
+                                + "\n\nPreview only. The signed-in person stays the same.")
+                        .setPositiveButton("Close", null).show();
+            });
+        } else if (model.mapped) {
+            describe(model.effects());
+            if (model.canRun) {
+                describe("Requires confirmation. Home may also require an unlocked phone or fingerprint.");
+                button("Run action", true, () -> confirm("run", null, model.effects(), ""));
+            }
         }
+        if (model.canMap) {
+            if (model.mapped) button("Change assignment", false, this::chooseKind);
+            else for (int i = 0; i < choices.length; i++) {
+                int choice = i;
+                button(choices[i], i == 0, () -> choose(choice));
+            }
+        }
+        if (model.canRemove) button("Remove assignment", false,
+                () -> confirm("remove", null, "“" + model.title + "”\n" + model.effects() + "\n\nThis tag will be unassigned.", ""));
+        if (!model.canRemove && !model.canMap) describe("Read-only assignment");
+        addHandoff();
+        page.addView(t.text(this, "History", Type.TITLE, t.ink, true), full(Space.L));
+        historyRows = new LinearLayout(this);
+        historyRows.setOrientation(LinearLayout.VERTICAL);
+        page.addView(historyRows, full(0));
+        showHistory(model);
         busyChanged();
+    }
+
+    private void showHistory(AdminModel source) {
+        historyRows.removeAllViews();
+        List<String> history = source.history();
+        if (history.isEmpty()) history.add("No recorded use");
+        for (String entry : history) historyRows.addView(t.text(this, entry, Type.BODY, t.ink, false), full(Space.S));
+    }
+
+    private void describe(String message) {
+        page.addView(t.text(this, message, Type.BODY, t.ink, false), full(Space.S));
+    }
+
+    private void button(String label, boolean primary, Runnable action) {
+        TextView control = primary ? Buttons.filled(this, label) : Buttons.text(this, label);
+        AdminModel shown = model;
+        control.setOnClickListener(v -> { if (!busy && shown == model) action.run(); });
+        page.addView(control, full(Space.S));
+    }
+
+    private static final String[] choices = {"Assign media", "Assign person", "Assign trigger"};
+
+    private void chooseKind() {
+        AdminModel shown = model;
+        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Change assignment")
+                .setItems(choices, (d, which) -> { if (model == shown && !busy) choose(which); }).show();
+    }
+
+    private void choose(int which) {
+        if (which == 0) openSearch(null);
+        else if (which == 1) choosePerson();
+        else openTriggerEditor();
+    }
+
+    private void choosePerson() {
+        org.json.JSONArray people = detail.optJSONArray("people");
+        if (people == null || people.length() == 0) { say("No household members available."); return; }
+        String[] labels = new String[people.length()];
+        for (int i = 0; i < labels.length; i++) {
+            JSONObject person = people.optJSONObject(i);
+            labels[i] = person == null ? "Unavailable" : person.optString("name") + " · " + person.optString("id");
+        }
+        AdminModel shown = model;
+        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Assign person")
+                .setItems(labels, (d, i) -> {
+                    if (busy || model != shown || people.optJSONObject(i) == null) return;
+                    try {
+                        JSONObject fields = new JSONObject().put("personId", people.getJSONObject(i).get("id"));
+                        review("person", fields, labels[i], "");
+                    } catch (org.json.JSONException | IllegalArgumentException invalid) { say("Choose a current household member."); }
+                }).show();
+    }
+
+    private void addHandoff() {
+        if (tagIntent == null) return;
+        View external = quietAction("Open with another app", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, t.inkMuted);
+        external.setOnClickListener(v -> openWithAnotherApp());
+        page.addView(external, full(Space.S));
     }
 
     /** A quiet action: a small icon right beside its label, the pair centred (no fill, no outline). */
@@ -239,7 +386,14 @@ public final class AdminActivity extends Activity {
         text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(text, new LinearLayout.LayoutParams(-2, -2));
         row.setContentDescription(label);
+        dev.daysidestation.dayside.shellkit.UiTelemetry.tag(row, "nfc_admin.option");
         return row;
+    }
+
+    private void openWithAnotherApp() {
+        if (busy) return;
+        if (TagHandoff.open(this, tagIntent)) finish();
+        else say("No other app can open this tag");
     }
 
     // --- covers ---
@@ -303,7 +457,7 @@ public final class AdminActivity extends Activity {
             View v = page.getChildAt(i);
             if (v == playBox) playBox.setAlpha(busy ? Buttons.DISABLED_ALPHA : 1f);
             else if (v instanceof TextView && v.isClickable()) Buttons.enable(v, !busy);
-            else if (v instanceof LinearLayout && v != page) {
+            else if (v instanceof LinearLayout && v != historyRows) {
                 for (int j = 0; j < ((LinearLayout) v).getChildCount(); j++) {
                     View quiet = ((LinearLayout) v).getChildAt(j);
                     quiet.setEnabled(!busy);
@@ -396,7 +550,7 @@ public final class AdminActivity extends Activity {
 
     /** The split button's action: the media service plays the tag's content on {@code to} (Now playing opens on it). */
     private void play(PlayButton.Target to, boolean shuffle) {
-        if (busy || !model.mapped) return;
+        if (busy || model == null || model.contentId.isEmpty()) return;
         adminAction(shuffle ? "shuffle" : "play");
         if (!NowPlayingStart.installed(this)) { say("This phone cannot play it."); return; }
         try {
@@ -415,29 +569,194 @@ public final class AdminActivity extends Activity {
         } catch (org.json.JSONException ignored) { }
     }
 
-    // --- Remove ---
+    private void review(String kind, JSONObject fields, String label, String art) throws org.json.JSONException {
+        JSONObject assignment = TagAssignmentEditor.build(kind, fields);
+        String next;
+        if ("person".equals(kind)) next = "Identify " + label + "\n" + model.readerEffects();
+        else if ("content".equals(kind)) next = "Play " + label + " (" + assignment.getString("contentId") + ")";
+        else next = TagAssignmentEditor.summary(assignment.getJSONObject("trigger")) + (label.isEmpty() ? "" : "\n" + label);
+        confirm("save", assignment, "Current\n" + model.effects() + "\n\nNew\n" + next, art);
+    }
 
-    private void confirmRemove() {
-        new AlertDialog.Builder(this, DaysideTheme.alert())
-                .setTitle("Remove this mapping?")
-                .setMessage("“" + model.title + "” will no longer play when this tag is tapped at home. The tag goes back to unknown.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Remove", (d, w) -> change("remove", null))
-                .show();
+    private void confirm(String action, JSONObject assignment, String message, String art) {
+        if (busy || model == null) return;
+        AdminModel shown = model;
+        String label = "run".equals(action) ? "Run action" : "remove".equals(action) ? "Remove assignment" : "Save assignment";
+        DialogInterface.OnClickListener buttons = confirmationButtons(shown, action, assignment,
+                () -> !busy && model == shown && !isDestroyed() && !isFinishing(),
+                request -> change(request, art), () -> say("Could not prepare the request."));
+        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle(label + " for " + shown.tail() + "?")
+                .setMessage(message).setNegativeButton("Cancel", buttons)
+                .setPositiveButton(label, buttons).show();
+    }
+
+    static DialogInterface.OnClickListener confirmationButtons(AdminModel shown, String action, JSONObject assignment,
+            BooleanSupplier current, Consumer<JSONObject> send, Runnable invalid) {
+        return (dialog, button) -> {
+            if (button != DialogInterface.BUTTON_POSITIVE || !current.getAsBoolean()) return;
+            try {
+                JSONObject request = shown.command(action, assignment, true);
+                if (request != null) send.accept(request);
+            } catch (org.json.JSONException e) { invalid.run(); }
+        };
+    }
+
+    private void openTriggerEditor() {
+        if (busy || !model.canMap || (sheet != null && sheet.showing())) return;
+        BottomSheet editor = sheet = new BottomSheet(this);
+        LinearLayout body = editor.body();
+        TextView heading = t.text(this, model.triggerAction.isEmpty() ? "Map to a trigger" : "Change trigger", Type.TITLE, t.ink, true);
+        heading.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
+        body.addView(heading);
+        final String[] action = {model.triggerAction.isEmpty() ? "play" : model.triggerAction};
+        final String[] target = {model.target};
+        final String[] targetName = {model.targetName};
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        body.addView(form);
+        TextView editorStatus = t.text(this, "", Type.LABEL, t.inkMuted, false);
+        editorStatus.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
+        body.addView(editorStatus);
+        EditText[] pathDraft = new EditText[1];
+        Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            if (sheet != editor) return;
+            editorStatus.setText("");
+            form.removeAllViews();
+            View type = quietAction("Type: " + TagAssignmentEditor.label(action[0]), dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, t.inkMuted);
+            type.setOnClickListener(v -> chooseTriggerType(action, render[0]));
+            form.addView(type, full(0));
+            if (usesTarget(action[0])) {
+                View room = quietAction(targetName[0].isEmpty() ? "Choose a room" : "Room: " + targetName[0],
+                        dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, t.inkMuted);
+                room.setOnClickListener(v -> chooseTarget(target, targetName, render[0]));
+                form.addView(room, full(0));
+            }
+            if (isPlayback(action[0])) {
+                TextView choose = Buttons.filled(this, "Choose content");
+                choose.setOnClickListener(v -> {
+                    if (target[0].isEmpty()) { editorStatus.setText("Choose a room first"); return; }
+                    if (sheet != editor || !editor.showing()) return;
+                    JSONObject trigger = triggerWith(action[0], target[0]);
+                    editor.dismiss();
+                    openSearch(trigger);
+                });
+                form.addView(choose, full(Space.S));
+                return;
+            }
+            java.util.Map<String, EditText> fields = new java.util.HashMap<>();
+            if ("scene".equals(action[0])) fields.put("scene", editorInput(form, "Scene (scene.movie_night)", "scene"));
+            if ("ha-service".equals(action[0])) {
+                fields.put("service", editorInput(form, "Service (light.turn_on)", "service"));
+                fields.put("entity", editorInput(form, "Entity (optional)", "entity"));
+                fields.put("data", editorInput(form, "Data JSON (optional)", "data"));
+            }
+            if ("open".equals(action[0])) {
+                EditText path = editorInput(form, "Path (/weather)", "path");
+                if (pathDraft[0] != null) path.setText(pathDraft[0].getText());
+                pathDraft[0] = path;
+                fields.put("path", path);
+            }
+            if ("script".equals(action[0])) {
+                fields.put("endpoint", editorInput(form, "Endpoint id", "endpoint"));
+                fields.put("params", editorInput(form, "Parameters JSON (optional)", "params"));
+            }
+            TextView save = Buttons.filled(this, "Save trigger");
+            save.setOnClickListener(v -> {
+                if (sheet != editor || !editor.showing()) return;
+                JSONObject trigger = triggerWith(action[0], target[0]);
+                try {
+                    for (java.util.Map.Entry<String, EditText> entry : fields.entrySet()) {
+                        String value = entry.getValue().getText().toString().trim();
+                        if (value.isEmpty()) continue;
+                        if ("data".equals(entry.getKey()) || "params".equals(entry.getKey())) {
+                            org.json.JSONTokener json = new org.json.JSONTokener(value);
+                            Object parsed = json.nextValue();
+                            if (!(parsed instanceof JSONObject) || json.nextClean() != 0)
+                                throw new IllegalArgumentException("Enter one JSON object.");
+                            trigger.put(entry.getKey(), parsed);
+                        } else {
+                            trigger.put(entry.getKey(), value);
+                        }
+                    }
+                    review("action", trigger, "", "");
+                    editor.dismiss();
+                } catch (IllegalArgumentException invalid) {
+                    editorStatus.setText(invalid.getMessage());
+                } catch (org.json.JSONException invalid) {
+                    editorStatus.setText("JSON data must be an object");
+                }
+            });
+            form.addView(save, full(Space.S));
+        };
+        TextView cancel = Buttons.text(this, "Cancel");
+        cancel.setOnClickListener(v -> editor.dismiss());
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(-1, -2);
+        cancelLp.setMargins(dp(Space.L), 0, dp(Space.L), dp(Space.S));
+        body.addView(cancel, cancelLp);
+        render[0].run();
+        sheet.show();
+    }
+
+    private void chooseTriggerType(String[] action, Runnable render) {
+        String[] ids = {"play", "play-next", "queue", "scene", "ha-service", "open", "clear", "script"};
+        String[] labels = new String[ids.length];
+        for (int i = 0; i < ids.length; i++) labels[i] = TagAssignmentEditor.label(ids[i]);
+        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Trigger type")
+                .setItems(labels, (dialog, which) -> { action[0] = ids[which]; render.run(); }).show();
+    }
+
+    private void chooseTarget(String[] target, String[] targetName, Runnable render) {
+        java.util.List<TargetPicker.Target> targets = new java.util.ArrayList<>(TargetPicker.cachedScreens(
+                getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "")));
+        TargetPicker.show(this, t, "Choose a room", targets, target[0], "", media, main,
+                (id, name, snapshot) -> { target[0] = id; targetName[0] = name; render.run(); });
+    }
+
+    private EditText editorInput(LinearLayout form, String hint, String key) {
+        EditText input = new EditText(this);
+        t.style(input, Type.BODY, t.ink, false);
+        input.setHint(hint);
+        input.setHintTextColor(t.inkMuted);
+        input.setSingleLine(true);
+        input.setText(model.trigger == null ? "" : model.trigger.optString(key, ""));
+        input.setBackground(t.round(t.surfaceVariant, Radius.SMALL));
+        input.setPadding(dp(Space.L), 0, dp(Space.L), 0);
+        input.setMinHeight(dp(Buttons.TEXT_DP));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(dp(Space.L), dp(Space.S), dp(Space.L), 0);
+        form.addView(input, lp);
+        return input;
+    }
+
+    private static boolean isPlayback(String action) {
+        return "play".equals(action) || "queue".equals(action) || "play-next".equals(action);
+    }
+
+    private static boolean usesTarget(String action) {
+        return isPlayback(action) || "open".equals(action) || "clear".equals(action);
+    }
+
+    private static JSONObject triggerWith(String action, String target) {
+        try {
+            JSONObject trigger = new JSONObject().put("action", action);
+            if (usesTarget(action)) trigger.put("target", target);
+            return trigger;
+        } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
     }
 
     // --- Map: the search sheet ---
 
-    private void openSearch() {
-        if (busy || (sheet != null && sheet.showing())) return;
-        sheet = new BottomSheet(this);
-        LinearLayout body = sheet.body();
-        TextView heading = t.text(this, model.mapped ? "Change content" : "Map to content", Type.TITLE, t.ink, true);
+    private void openSearch(JSONObject pendingTrigger) {
+        if (busy || !model.canMap || (sheet != null && sheet.showing())) return;
+        BottomSheet editor = sheet = new BottomSheet(this);
+        LinearLayout body = editor.body();
+        TextView heading = t.text(this, pendingTrigger != null ? "Choose content for the trigger" : (model.mapped ? "Change content" : "Map to content"), Type.TITLE, t.ink, true);
         heading.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
         body.addView(heading);
         EditText field = new EditText(this);
         t.style(field, Type.BODY, t.ink, false);
-        field.setHint("Search books");
+        field.setHint("Search your library");
         field.setHintTextColor(t.inkMuted);
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -448,43 +767,61 @@ public final class AdminActivity extends Activity {
         LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(-1, -2);
         fieldLp.setMargins(dp(Space.L), 0, dp(Space.L), dp(Space.S));
         body.addView(field, fieldLp);
-        TextView hint = t.text(this, "Type a title.", Type.LABEL, t.inkMuted, false);
-        hint.setMinHeight(dp(Space.XXL));
-        hint.setPadding(dp(Space.L), 0, dp(Space.L), 0);
+        TextView hint = t.text(this, "", Type.LABEL, t.inkMuted, false);
+        hint.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
         hint.setGravity(Gravity.CENTER_VERTICAL);
+        hint.setVisibility(View.GONE);
         body.addView(hint);
         LinearLayout results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
         ScrollView resultsScroll = new ScrollView(this);
         resultsScroll.addView(results);
-        body.addView(resultsScroll, new LinearLayout.LayoutParams(-1, dp(320)));
+        resultsScroll.setVisibility(View.GONE);
+        body.addView(resultsScroll, new LinearLayout.LayoutParams(-1, -2));
+        TextView cancel = Buttons.text(this, "Cancel");
+        cancel.setOnClickListener(v -> editor.dismiss());
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(-1, -2);
+        cancelLp.setMargins(dp(Space.L), 0, dp(Space.L), dp(Space.S));
+        body.addView(cancel, cancelLp);
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
 
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
 
-            @Override public void afterTextChanged(Editable s) { scheduleSearch(s.toString(), hint, results); }
+            @Override public void afterTextChanged(Editable s) { if (sheet == editor) scheduleSearch(pendingTrigger, s.toString(), hint, resultsScroll, results); }
         });
         field.setOnEditorActionListener((v, action, e) -> {
-            if (action == EditorInfo.IME_ACTION_SEARCH) { scheduleSearch(field.getText().toString(), hint, results); return true; }
+            if (sheet == editor && action == EditorInfo.IME_ACTION_SEARCH) { scheduleSearch(pendingTrigger, field.getText().toString(), hint, resultsScroll, results); return true; }
             return false;
         });
-        sheet.onDismiss(() -> { searchSeq++; if (pendingSearch != null) main.removeCallbacks(pendingSearch); });
+        editor.onDismiss(() -> {
+            if (sheet != editor) return;
+            searchSeq++;
+            if (pendingSearch != null) main.removeCallbacks(pendingSearch);
+        });
         sheet.show();
         field.requestFocus();
+        field.post(() -> {
+            InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (sheet == editor && editor.showing() && keyboard != null) keyboard.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+        });
     }
 
-    private void scheduleSearch(String text, TextView hint, LinearLayout results) {
+    private void scheduleSearch(JSONObject pendingTrigger, String text, TextView hint, ScrollView resultsScroll, LinearLayout results) {
         if (pendingSearch != null) main.removeCallbacks(pendingSearch);
         final String query = text == null ? "" : text.trim();
         final int seq = ++searchSeq;
+        resultsScroll.setVisibility(View.GONE);
         if (query.length() < 2) {
             results.removeAllViews();
-            hint.setText("Type a title.");
+            hint.setVisibility(View.GONE);
+            resultsScroll.setVisibility(View.GONE);
             return;
         }
         pendingSearch = () -> {
-            hint.setText("Searching");
+            hint.setText("Searching your library");
+            hint.setVisibility(View.VISIBLE);
+            resultsScroll.setVisibility(View.GONE);
             searcher.execute(() -> {
                 String error = null;
                 List<AdminModel.Row> rows = null;
@@ -500,34 +837,46 @@ public final class AdminActivity extends Activity {
                 final List<AdminModel.Row> found = rows;
                 main.post(() -> {
                     if (seq != searchSeq || isFinishing() || isDestroyed()) return;
-                    showRows(hint, results, e, found, query);
+                    showRows(pendingTrigger, seq, hint, resultsScroll, results, e, found, query);
                 });
             });
         };
         main.postDelayed(pendingSearch, SEARCH_DEBOUNCE_MS);
     }
 
-    private void showRows(TextView hint, LinearLayout results, String error, List<AdminModel.Row> rows, String query) {
+    private void showRows(JSONObject pendingTrigger, int seq, TextView hint, ScrollView resultsScroll, LinearLayout results, String error, List<AdminModel.Row> rows, String query) {
         results.removeAllViews();
+        hint.setVisibility(View.VISIBLE);
         if (error != null) {
             hint.setText(error);
+            resultsScroll.setVisibility(View.GONE);
             return;
         }
         if (rows == null || rows.isEmpty()) {
-            hint.setText("No books found for “" + query + "”.");
+            hint.setText("No content found for “" + query + "”.");
+            resultsScroll.setVisibility(View.GONE);
             return;
         }
-        hint.setText(rows.size() == 1 ? "1 book" : rows.size() + " books");
+        hint.setText(rows.size() == 1 ? "1 result" : rows.size() + " results");
+        resultsScroll.setVisibility(View.VISIBLE);
+        resultsScroll.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(Math.min(320, rows.size() * 76))));
+        int generation = token;
+        String uid = model.uid;
         for (AdminModel.Row row : rows) {
             ListItem item = new ListItem(this, t).headline(row.title);
-            item.leading(coverTile(row.art, dp(56), dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_book, Radius.SMALL), 56);
+            item.leading(coverTile(row.art, dp(56), dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, Radius.SMALL), 56);
             String more = AdminModel.supporting(row, rows);
             if (!more.isEmpty()) item.supporting(more, 1);
+            dev.daysidestation.dayside.shellkit.UiTelemetry.tag(item, "nfc_admin.media_result");
             item.describe(row.title + (more.isEmpty() ? "" : ", " + more) + ". Map this tag to it");
             item.onClick(() -> {
-                if (sheet != null) sheet.dismiss();
-                pickedArt = row.art;
-                change("map", row.contentId);
+                if (busy || seq != searchSeq || !selection.current(generation, uid) || sheet == null || !sheet.showing()) return;
+                try {
+                    JSONObject fields = pendingTrigger == null ? new JSONObject() : pendingTrigger;
+                    fields.put("contentId", row.contentId);
+                    review(pendingTrigger == null ? "content" : "action", fields, row.title, pendingTrigger == null ? row.art : "");
+                    sheet.dismiss();
+                } catch (org.json.JSONException | IllegalArgumentException invalid) { hint.setText("Check the room and content selection."); }
             });
             results.addView(item, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -535,51 +884,70 @@ public final class AdminActivity extends Activity {
 
     // --- the change ---
 
-    /** One change to the tag, off the main thread: the payload posts it, and asks for a fingerprint where home does. */
-    private void change(String action, String contentId) {
-        if (busy) return;
+    private void change(JSONObject request, String art) {
         busy = true;
         busyChanged();
-        say("map".equals(action) ? "Saving" : "Removing");
+        String action = request.optString("action");
+        pickedArt = art;
+        say("run".equals(action) ? "Running…" : "save".equals(action) ? "Saving…" : "Removing…");
         final String uid = model.uid;
+        final int generation = token;
         worker.execute(() -> {
             JSONObject answer = null;
             try {
                 PayloadReady.Answer ready = PayloadReady.await(NFC_PORT);
                 if (ready.ready()) {
-                    JSONObject request = new JSONObject().put("op", "admin").put("action", action).put("uid", uid)
-                            .put("lockState", locked() ? "locked" : "unlocked");
-                    if (contentId != null) request.put("contentId", contentId);
+                    request.put("lockState", locked() ? "locked" : "unlocked");
                     answer = new JSONObject(PayloadPort.named(NFC_PORT).call(request.toString(), CHANGE_WAIT_MS));
                 }
             } catch (Throwable failed) {
                 answer = null;
             }
             final JSONObject result = answer;
-            main.post(() -> after(uid, result));
+            main.post(() -> {
+                if (selection.current(generation, uid)) after(uid, action, result);
+            });
         });
     }
 
-    private void after(String forUid, JSONObject answer) {
+    private void after(String forUid, String action, JSONObject answer) {
         if (isFinishing() || isDestroyed()) return;
         busy = false;
-        if (!forUid.equals(model.uid)) {
+        if (model == null || !forUid.equals(model.uid)) {
             // A different tag was tapped while this change was in flight: its screen is showing now.
             busyChanged();
             return;
         }
         String statusText = answer == null ? null : answer.optString("status", "failed");
         String message = answer == null ? "" : answer.optString("message", "");
-        String problem = AdminModel.problem(answer == null || !answer.optBoolean("ok", false) ? null : statusText, message);
-        JSONObject admin = answer == null ? null : answer.optJSONObject("admin");
-        if (problem == null && admin != null) {
-            model = AdminModel.of(admin, model.uid).withArtIfNone("mapped".equals(statusText) ? pickedArt : "");
-            render();
-            say("mapped".equals(statusText) ? "Mapped. A tap at home now plays it." : "Removed. The tag is unknown again.");
+        JSONObject admin = answer == null || !answer.optBoolean("ok") ? null : answer.optJSONObject("admin");
+        if ("conflict".equals(statusText) || (answer != null && answer.optBoolean("refreshRequired"))) {
+            reload("The assignment changed. Review the latest details and confirm again.");
+            return;
+        }
+        if ("run".equals(action)) {
+            if ("not_confirmed".equals(statusText)) message = "Action not confirmed.";
+            if ("UNLOCK_REQUIRED".equals(statusText)) message = "Unlock the phone to run this action.";
+            JSONObject response = answer == null ? null : answer.optJSONObject("response");
+            if (response != null) message = (TagManagerModel.text(response, "title") + "\n" + TagManagerModel.text(response, "body")).trim();
+            if (message.isEmpty()) message = "triggered".equals(statusText) ? "Action sent." :
+                    "debounced".equals(statusText) ? "Already sent." : "Could not verify the action.";
+            reload(message);
+            return;
+        }
+        if ("admin".equals(statusText) && answer.optBoolean("ok") && admin != null && forUid.equals(admin.optString("uid"))) {
+            getIntent().removeExtra(EXTRA_ADMIN);
+            showDetail(forUid, admin);
+            say("Saved.");
             return;
         }
         busyChanged();
-        say(problem == null ? "Could not change the tag." : problem);
+        say(AdminModel.problem(statusText, message));
+    }
+
+    private void reload(String message) {
+        select(getIntent());
+        reloadMessage = message;
     }
 
     // --- helpers ---

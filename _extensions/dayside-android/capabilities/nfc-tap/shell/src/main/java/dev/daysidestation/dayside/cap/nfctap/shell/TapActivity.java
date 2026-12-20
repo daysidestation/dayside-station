@@ -59,28 +59,64 @@ public final class TapActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
         take(intent);
     }
 
+    static final class Scan {
+        final String uid;
+        final Intent original;
+
+        Scan(String uid, Intent original) {
+            this.uid = uid;
+            this.original = original;
+        }
+
+        boolean current(Scan latest, String responseUid) {
+            return this == latest && uid.equals(responseUid);
+        }
+    }
+
+    private Scan latest;
+
+    static void route(Runnable inspect, Runnable tap) {
+        if (ManagerReader.managing()) inspect.run();
+        else tap.run();
+    }
+
     private void take(Intent intent) {
+        latest = null;
+        route(() -> {
+            ManagerReader.scan(tagOf(intent));
+            finish();
+        }, () -> ordinaryTap(intent));
+    }
+
+    private void ordinaryTap(Intent intent) {
         String uid = uidOf(intent);
         if (uid == null) {
             Log.w(TAG, "a tag intent with no id");
             finish();
             return;
         }
+        Scan scan = new Scan(uid, intent);
+        latest = scan;
+        submit(scan);
+    }
+
+    private void submit(Scan scan) {
         String lockState = locked() ? "locked" : "unlocked";
         String screen = screenOn() ? "on" : "off";
         Log.i(TAG, "tap lock=" + lockState + " screen=" + screen);
         ShellStart.ensure(this);
         JSONObject request = new JSONObject();
         try {
-            request.put("op", "tap").put("uid", uid).put("lockState", lockState).put("screen", screen);
+            request.put("op", "tap").put("uid", scan.uid).put("lockState", lockState).put("screen", screen);
         } catch (Exception impossible) {
             finish();
             return;
         }
-        send(request);
+        send(scan, request);
     }
 
     /**
@@ -88,7 +124,7 @@ public final class TapActivity extends Activity {
      * the tap is done (a fingerprint prompt and two trips home at most), so a prompt the
      * payload starts has this activity under it.
      */
-    private void send(JSONObject request) {
+    private void send(Scan scan, JSONObject request) {
         new Thread(() -> {
             JSONObject answer = null;
             try {
@@ -100,43 +136,46 @@ public final class TapActivity extends Activity {
                 Log.w(TAG, "the payload failed on a tap: " + failed.getClass().getSimpleName());
             }
             final JSONObject result = answer;
-            runOnUiThread(() -> after(result));
+            runOnUiThread(() -> after(scan, result));
         }, "Dayside-nfc-tap").start();
     }
 
-    private void after(JSONObject answer) {
-        if (isFinishing() || isDestroyed()) return;
+    private void after(Scan scan, JSONObject answer) {
+        if (scan != latest || isFinishing() || isDestroyed()) return;
         if (answer != null && "unlock".equals(answer.optString("effect"))) {
-            unlockThenResend(answer.optString("tapId", ""));
+            unlockThenResend(scan, answer.optString("tapId", ""));
             return;
         }
-        if (answer != null && "admin".equals(answer.optString("effect")) && answer.optJSONObject("admin") != null) {
+        if (answer != null && "admin".equals(answer.optString("effect")) && answer.optJSONObject("admin") != null
+                && scan.current(latest, answer.optString("uid", ""))) {
             // An admin phone: the tag is administered on its own screen (not over the lock screen:
             // the system asks for the unlock first), and this activity has done its part.
             startActivity(new Intent(this, AdminActivity.class)
                     .putExtra(AdminActivity.EXTRA_UID, answer.optString("uid", ""))
-                    .putExtra(AdminActivity.EXTRA_ADMIN, answer.optJSONObject("admin").toString()));
+                    .putExtra(AdminActivity.EXTRA_ADMIN, answer.optJSONObject("admin").toString())
+                    .putExtra(AdminActivity.EXTRA_TAG_INTENT, scan.original));
         }
         finish();
     }
 
-    private void unlockThenResend(String tapId) {
+    private void unlockThenResend(Scan scan, String tapId) {
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         if (km == null || !km.isKeyguardLocked()) {
-            resend(tapId, true);
+            resend(scan, tapId, true);
             return;
         }
         km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
-            @Override public void onDismissSucceeded() { resend(tapId, true); }
+            @Override public void onDismissSucceeded() { resend(scan, tapId, true); }
 
-            @Override public void onDismissCancelled() { resend(tapId, false); }
+            @Override public void onDismissCancelled() { resend(scan, tapId, false); }
 
-            @Override public void onDismissError() { resend(tapId, false); }
+            @Override public void onDismissError() { resend(scan, tapId, false); }
         });
     }
 
     /** The same tap again: unlocked now, or the unlock refused. The payload does the rest. */
-    private void resend(String tapId, boolean unlocked) {
+    private void resend(Scan scan, String tapId, boolean unlocked) {
+        if (scan != latest || isFinishing() || isDestroyed()) return;
         JSONObject request = new JSONObject();
         try {
             request.put("op", unlocked ? "unlocked" : "unlock-cancelled").put("tapId", tapId);
@@ -144,7 +183,7 @@ public final class TapActivity extends Activity {
             finish();
             return;
         }
-        send(request);
+        send(scan, request);
     }
 
     private boolean locked() {
@@ -163,12 +202,16 @@ public final class TapActivity extends Activity {
      */
     @SuppressWarnings("deprecation")
     static String uidOf(Intent intent) {
+        Tag tag = tagOf(intent);
+        return tag == null ? null : hex(tag.getId());
+    }
+
+    private static Tag tagOf(Intent intent) {
         if (intent == null) return null;
         String action = intent.getAction();
         if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(action) && !NfcAdapter.ACTION_TECH_DISCOVERED.equals(action)
                 && !NfcAdapter.ACTION_TAG_DISCOVERED.equals(action)) return null;
-        Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
-        return tag == null ? null : hex(tag.getId());
+        return intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
     }
 
     static String hex(byte[] id) {

@@ -12,3 +12,9 @@ describe('createDeviceApiRouter forwards the NFC ports', () => {
     expect(src).toMatch(new RegExp(`^\\s+${name},$`, 'm'));
   });
 });
+
+test('app composes both admin transports over one registry and usage service', () => {
+  const app = readFileSync(new URL('../../../__backend/src/app.mjs', import.meta.url), 'utf8');
+  expect(app).toContain('nfcManager: phoneNfcTagAdmin.manager');
+  expect(app).toMatch(/createPhoneNfcTagAdmin\(\{[^}]*tags: triggerTagRegistry[^}]*nfcUsage/);
+});
