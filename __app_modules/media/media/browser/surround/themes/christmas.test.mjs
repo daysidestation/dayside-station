@@ -115,3 +115,15 @@ it('keeps the wood joints on the column and adds a wreath only to an empty fact 
   expect(css).toMatch(/__fact-slot:empty\s*\{[^}]*fir-wreath\.webp/);
   expect(css).not.toContain('--joint:');
 });
+
+it('advances both snow depths at 30 steps per second and closes each drift loop', () => {
+  for (const [layer, seconds, distance] of [['far', 19, 300], ['near', 13, 360]]) {
+    const name = 'christmas-snow-' + layer;
+    const frames = css.split('@keyframes ' + name + ' {')[1].split('\n}')[0];
+    const offsets = [...frames.matchAll(/(\d+)%\s*\{/g)].map(m => Number(m[1]));
+    expect(offsets).toEqual(Array.from({ length: 11 }, (_, i) => i * 10));
+    expect(frames).toContain('translate3d(0, ' + distance + 'px, 0)');
+    const timing = css.split('animation: ' + name + ' ')[1].split(';')[0];
+    expect(timing).toContain('steps(' + seconds * 30 / 10 + ')');
+  }
+});

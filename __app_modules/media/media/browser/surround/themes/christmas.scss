@@ -14,6 +14,8 @@
  * behind the picture previously halved the Shield's frame rate.
  */
 
+@use "sass:list";
+@use "sass:math";
 @use "../../theme/ink" as *;
 @use "../../theme/motion" as *;
 
@@ -379,27 +381,42 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
 
 /* Snow is clipped independently in each margin. Each sheet is one tile taller
    than its box and travels exactly one tile, so the loop is seamless; the
-   sway returns to zero at the loop for the same reason. The timing is
-   `steps()` per keyframe segment: the flakes move ~2px about eight times a
-   second, so the compositor has a new snow frame to draw 8 times a second,
-   not 60. Flakes are solid colours on a transparent tile (no alpha ink). */
+   sway returns to zero at the loop for the same reason. Ten equal segments
+   give each second 30 updates while preserving the original fall speeds. */
 $flake-far: #d1dfd6;   // data-color: christmas far flake (cream over pine, solid)
 $flake-near: #faf8ef;  // data-color: christmas near flake (cream, solid)
 $snow-tile: 300px;       // far sheet
 $snow-tile-near: 360px;  // near sheet: a different period, so the two never repeat together
 
+// A handful of six-point crystals among the fine snow. Sass paints their
+// tips into the same tile as the dots, with no per-flake animation.
+@function crystal($x, $y, $radius, $angle, $ink) {
+  $layers: radial-gradient(circle at $x $y, $ink $radius * 0.42, transparent $radius * 0.68);
+  @for $i from 0 through 5 {
+    $a: $angle + $i * 60deg;
+    $cx: $x + $radius * math.cos($a);
+    $cy: $y + $radius * math.sin($a);
+    $tip: radial-gradient(circle at $cx $cy, $ink $radius * 0.18, transparent $radius * 0.48);
+    $layers: list.append($layers, $tip, comma);
+  }
+  @return $layers;
+}
+
+// The two depths catch gusts at different times. Stay inside the 12px bleed.
+@mixin drift($tile, $offsets) {
+  @for $i from 0 through 10 {
+    #{$i * 10%} {
+      transform: translate3d(list.nth($offsets, $i + 1), $tile * $i * 0.1, 0);
+    }
+  }
+}
+
 @include keyframes(christmas-snow-far) {
-  0% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(6px, 75px, 0); }
-  50% { transform: translate3d(0, 150px, 0); }
-  75% { transform: translate3d(-6px, 225px, 0); }
-  100% { transform: translate3d(0, 300px, 0); }
+  @include drift($snow-tile, (0, 4px, 9px, 8px, 1px, -4px, -2px, 3px, -5px, -8px, 0));
 }
 
 @include keyframes(christmas-snow-near) {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-10px, 180px, 0); }
-  100% { transform: translate3d(0, 360px, 0); }
+  @include drift($snow-tile-near, (0, -9px, -11px, -3px, 6px, 9px, 4px, -7px, -5px, 3px, 0));
 }
 
 $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
@@ -419,19 +436,19 @@ $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
   will-change: transform;
 }
 
-/* Far: 19s a tile (16px/s), four segments of 38 steps = 8 steps a second. */
+/* Far: 19s a tile (16px/s), 57 steps per 1.9s segment. */
 :where(#{$snowing}) .surround-frame__region--right::before,
 :where(#{$snowing}) .surround-frame__margin::before {
   background-image:
     radial-gradient(circle at 32px 78px, $flake-far 1.1px, transparent 1.8px),
-    radial-gradient(circle at 91px 203px, $flake-far 1.6px, transparent 2.2px),
+    crystal(91px, 203px, 2.8px, 12deg, $flake-far),
     radial-gradient(circle at 188px 109px, $flake-far 1.4px, transparent 2px),
     radial-gradient(circle at 245px 149px, $flake-far 1.1px, transparent 1.7px),
     radial-gradient(circle at 178px 278px, $flake-far 1.7px, transparent 2.3px),
     radial-gradient(circle at 367px 29px, $flake-far 1.4px, transparent 2px),
-    radial-gradient(circle at 426px 172px, $flake-far 1.3px, transparent 2px),
+    crystal(426px, 172px, 2.5px, 0deg, $flake-far),
     radial-gradient(circle at 360px 265px, $flake-far 1px, transparent 1.6px),
-    radial-gradient(circle at 294px 39px, $flake-far 1.5px, transparent 2.3px),
+    crystal(294px, 39px, 3px, 30deg, $flake-far),
     radial-gradient(circle at 122px 141px, $flake-far 1.1px, transparent 1.9px),
     radial-gradient(circle at 300px 90px, $flake-far 1.3px, transparent 2.1px),
     radial-gradient(circle at 142px 19px, $flake-far 1.0px, transparent 1.8px),
@@ -444,7 +461,7 @@ $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
     radial-gradient(circle at 468px 282px, $flake-far 1.0px, transparent 1.8px),
     radial-gradient(circle at 20px 251px, $flake-far 1.3px, transparent 2.1px);
   background-size: 470px $snow-tile;
-  animation: christmas-snow-far sweep(19000) steps(38) infinite;
+  animation: christmas-snow-far sweep(19000) steps(57) infinite;
 }
 
 // Stagger the strips so matching flakes do not fall in lockstep.
@@ -452,24 +469,24 @@ $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
 :where(#{$snowing}) .surround-frame__margin--right::before { animation-delay: -12s; }
 :where(#{$snowing}) .surround-frame__margin--left::before { animation-delay: -3s; }
 
-/* Near (full only): 13s a 360px tile (28px/s), two segments of 52 steps = 8 a second. */
+/* Near (full only): 13s a 360px tile (28px/s), 39 steps per 1.3s segment. */
 :where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__region--right::after,
 :where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__margin::after {
   background-image:
     radial-gradient(circle at 282px 224px, $flake-near 2.0px, transparent 2.8px),
     radial-gradient(circle at 4px 151px, $flake-near 1.9px, transparent 2.7px),
-    radial-gradient(circle at 548px 48px, $flake-near 2.8px, transparent 3.6px),
+    crystal(548px, 48px, 4px, 18deg, $flake-near),
     radial-gradient(circle at 25px 227px, $flake-near 1.6px, transparent 2.4px),
     radial-gradient(circle at 429px 271px, $flake-near 2.9px, transparent 3.7px),
     radial-gradient(circle at 442px 94px, $flake-near 2.4px, transparent 3.2px),
-    radial-gradient(circle at 145px 67px, $flake-near 2.4px, transparent 3.2px),
+    crystal(145px, 67px, 3.6px, 30deg, $flake-near),
     radial-gradient(circle at 338px 185px, $flake-near 2.1px, transparent 2.9px),
     radial-gradient(circle at 85px 330px, $flake-near 2.0px, transparent 2.8px),
     radial-gradient(circle at 360px 312px, $flake-near 1.7px, transparent 2.5px),
     radial-gradient(circle at 257px 53px, $flake-near 2.3px, transparent 3.1px);
   top: -$snow-tile-near;
   background-size: 610px $snow-tile-near;
-  animation: christmas-snow-near sweep(13000) steps(52) infinite;
+  animation: christmas-snow-near sweep(13000) steps(39) infinite;
   animation-delay: -5s;
 }
 
