@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { agendaEditorUrl } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
+import { agendaEditorUrl, agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import ListsIndex from './ListsIndex.jsx';
 import ListsFolder from './ListsFolder.jsx';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
@@ -41,7 +41,7 @@ function openFolder({ showIndex = false } = {}) {
     <Link to="/admin/content/lists/watchlists">Browse watchlists</Link>
     <Routes>
       <Route path="/admin/content/lists/:type" element={showIndex ? <ListsIndex /> : <span>Collection</span>} />
-      <Route path="/admin/content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} />} />
+      <Route path="/admin/content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} />} />
       <Route path="/admin/content/agendas/meeting" element={<span>Agenda</span>} />
     </Routes>
   </MemoryRouter></MantineProvider>);
@@ -218,4 +218,16 @@ it('does not offer menu navigation for a malformed agenda ID', async () => {
   openListRow('agenda:meeting/bogus');
   await screen.findByTestId('item-row-0-0');
   expect(screen.queryByTitle('Open list: meeting/bogus')).toBeNull();
+});
+
+it('offers recovery after a missing menu and restores an empty result on retry', async () => {
+  DaysideAPI.mockRejectedValueOnce(Object.assign(new Error('Missing menu'), { status: 404 }))
+    .mockResolvedValue({ title: 'First', sections: [] });
+  openFolder();
+  await screen.findByText('Could not load the list');
+  expect(screen.queryByText('No items yet')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Browse agendas' })).toHaveAttribute('href', '/admin/content/agendas');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('No items yet')).toBeInTheDocument();
+  expect(screen.queryByText('Could not load the list')).toBeNull();
 });

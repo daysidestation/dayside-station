@@ -90,9 +90,10 @@ function dualCollisionDetection(args) {
   return closestCenter(args);
 }
 
-function ListsFolder({ resolveListEditor }) {
+function ListsFolder({ resolveListEditor, agendasIndexUrl }) {
   const { type, name: listName } = useParams();
-  return <FolderEditor key={JSON.stringify([type, listName])} type={type} listName={listName} resolveListEditor={resolveListEditor} />;
+  return <FolderEditor key={JSON.stringify([type, listName])} type={type} listName={listName}
+    resolveListEditor={resolveListEditor} agendasIndexUrl={agendasIndexUrl} />;
 }
 
 function ContentDragPreview({ value, pickedInfo }) {
@@ -105,7 +106,7 @@ function ContentDragPreview({ value, pickedInfo }) {
   );
 }
 
-function FolderEditor({ type, listName, resolveListEditor }) {
+function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl }) {
   const navigate = useNavigate();
   const {
     sections, setSections, flatItems, reading, error, readError, canEditList, listMetadata,
@@ -604,7 +605,9 @@ function FolderEditor({ type, listName, resolveListEditor }) {
         onDragEnd={handleDragEnd}
       >
         <div className="sections-scroll" role="region" aria-label="List contents" {...regionProps}>
-          <ListReadError error={readError} reading={reading} onRetry={retry} />
+          <ListReadError error={readError} reading={reading} onRetry={retry}
+            recoveryUrl={type === 'menus' && !readError?.afterSave && readError?.error.status === 404
+              ? agendasIndexUrl : undefined} />
           <div inert={readError || pending.structural ? '' : undefined} onBlurCapture={event => {
             // Suspending the controls blurs an active inline editor. Keep its
             // draft until the snapshot recovers and the user finishes editing.
@@ -650,7 +653,7 @@ function FolderEditor({ type, listName, resolveListEditor }) {
         </DragOverlay>
       </DndContext>
 
-      {flatItems.length === 0 && !filteredItems && !loading && (
+      {!readError && flatItems.length === 0 && !filteredItems && !loading && (
         <Center h="40vh">
           <Stack align="center">
             <UiIcon name="search" size={48} stroke={1} color="gray" />
