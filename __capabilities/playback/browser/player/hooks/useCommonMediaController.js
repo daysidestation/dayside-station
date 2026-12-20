@@ -482,21 +482,56 @@ export function useCommonMediaController({
     return () => clearInterval(id);
   }, [playbackRate, getMediaEl, elementKey, assetId]);
 
-  // Re-apply master × volume to the active media element when either changes.
-  // Volume is set once on loadedmetadata; this effect propagates live master
-  // changes (vol-up/down on the screen-framework numpad) to playing media.
-  useEffect(() => {
-    const mediaEl = getMediaEl();
-    if (!mediaEl) return;
-    // `?? 100` (not `|| 100`): an explicit volume of 0 means mute, not default.
-    let processed = parseFloat(volume ?? 100);
-    if (!Number.isFinite(processed)) processed = 100;
-    if (processed > 1) processed = processed / 100;
-    const adjusted = Math.min(1, Math.max(0, processed));
+  // Use the content clock so pauses, seeks and DASH offsets follow the clip.
+  const applyClipVolume = useCallback((el) => {
+    let level = parseFloat(volume ?? 100);
+    if (!Number.isFinite(level)) level = 100;
+    if (level > 1) level /= 100;
+    const base = Math.min(1, Math.max(0, level * masterVolumeRef.current));
+    const { fadeInMs, fadeOutMs } = segment ?? {};
+    let gain = 1;
+    let animating = false;
+    if (segDuration > 0 && (fadeInMs > 0 || fadeOutMs > 0)) {
+      const { contentSeconds } = contentProgress(el.currentTime, el.duration, meta, isVideo);
+      if (contentSeconds !== null) {
+        const limit = segDuration / 2;
+        const intro = fadeInMs > 0 ? Math.min(limit, fadeInMs / 1000) : 0;
+        const outro = fadeOutMs > 0 ? Math.min(limit, fadeOutMs / 1000) : 0;
+        if (intro) gain = Math.min(gain, (contentSeconds - segStart) / intro);
+        if (outro) gain = Math.min(gain, (segEnd - contentSeconds) / outro);
+        animating = contentSeconds >= segStart && contentSeconds < segEnd
+          && (gain < 1 || (outro && segEnd - contentSeconds < outro + 0.5));
+      }
+    }
+    const target = base * Math.max(0, gain);
     try {
-      mediaEl.volume = Math.min(1, Math.max(0, adjusted * masterVolume));
+      if (el.volume !== target) el.volume = target;
     } catch { /* element may not yet support volume */ }
-  }, [masterVolume, volume, getMediaEl, elementKey]);
+    return animating;
+  }, [volume, segment, segDuration, segStart, segEnd, meta, isVideo]);
+
+  useEffect(() => {
+    const el = getMediaEl();
+    if (el) applyClipVolume(el);
+  }, [masterVolume, applyClipVolume, getMediaEl, elementKey]);
+
+  useEffect(() => {
+    if (!(segment?.fadeInMs > 0 || segment?.fadeOutMs > 0)) return;
+    const el = getMediaEl();
+    if (!el) return;
+    let frame;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      if (applyClipVolume(el) && !el.paused && !el.seeking) frame = requestAnimationFrame(sync);
+    };
+    const events = ['playing', 'timeupdate', 'seeked', 'pause'];
+    events.forEach(event => el.addEventListener(event, sync));
+    sync();
+    return () => {
+      cancelAnimationFrame(frame);
+      events.forEach(event => el.removeEventListener(event, sync));
+    };
+  }, [segment, applyClipVolume, getMediaEl, elementKey]);
 
   // Use DASH for dash_video mediaType (set by adapters that serve DASH streams)
   const isDash = meta.mediaType === 'dash_video';
@@ -1310,14 +1345,6 @@ export function useCommonMediaController({
       const snapshot = recoverySnapshotRef.current;
       const snapshotTarget = snapshot && Number.isFinite(snapshot.targetTime) ? snapshot.targetTime : null;
       
-      // `?? 100` (not `|| 100`): an explicit volume of 0 means mute, not default.
-      let processedVolume = parseFloat(volume ?? 100);
-      if (!Number.isFinite(processedVolume)) processedVolume = 100;
-      if (processedVolume > 1) {
-        processedVolume = processedVolume / 100;
-      }
-      
-      const adjustedVolume = Math.min(1, Math.max(0, processedVolume));
       const isVideo = ['video', 'dash_video'].includes(mediaEl.tagName.toLowerCase());
 
       // Only apply start time on effective initial load (first time for this assetId), not on recovery reloads
@@ -1476,7 +1503,7 @@ export function useCommonMediaController({
       // see shouldArmAutoplay for the failure chain (jolt-ladder remount unconditionally
       // resumed a paused-during-seek player ~10s later).
       mediaEl.autoplay = rendererOperation ? false : shouldArmAutoplay(remountDiagnostics);
-      mediaEl.volume = adjustedVolume * masterVolumeRef.current;
+      applyClipVolume(mediaEl);
       
       // Loop logic — set the native HTMLMediaElement.loop attribute when the
       // caller has *explicitly* opted in. We must NOT loop just because the
@@ -1507,7 +1534,9 @@ export function useCommonMediaController({
         if (Number.isFinite(snapshot.playbackRate)) {
           mediaEl.playbackRate = snapshot.playbackRate;
         }
-        if (typeof snapshot.volume === 'number') {
+        if (segment?.fadeInMs > 0 || segment?.fadeOutMs > 0) {
+          applyClipVolume(mediaEl);
+        } else if (typeof snapshot.volume === 'number') {
           mediaEl.volume = Math.min(1, Math.max(0, snapshot.volume * masterVolumeRef.current));
         }
         if (snapshot.wasPaused) {

@@ -158,6 +158,8 @@ transports remain unchanged.
 type: surround-segments
 params:
   works: christmas/tabernacle      # sidecar folder under content/surround/
+  fadeInMs: 150                    # optional, applies to every selected clip
+  fadeOutMs: 1200                  # optional, ends at the existing cut
   kinds: [song]                    # segment kinds to keep (all when absent)
   confidence: [verified, derived]  # confidence levels to keep (all when absent)
   noRepeatSong: true               # the next clip is never the same song

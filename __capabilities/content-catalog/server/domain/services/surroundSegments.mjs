@@ -123,6 +123,10 @@ export function segmentItems({ sidecars, params = {}, rng } = {}) {
   const kinds = Array.isArray(params?.kinds) ? new Set(params.kinds) : null;
   const confidence = Array.isArray(params?.confidence) ? new Set(params.confidence) : null;
 
+  const fades = {};
+  for (const key of ['fadeInMs', 'fadeOutMs']) {
+    if (isFiniteNumber(params?.[key]) && params[key] > 0) fades[key] = params[key];
+  }
   const items = [];
   for (const sidecar of asArray(sidecars)) {
     if (!sidecar?.contentId) continue;
@@ -141,7 +145,7 @@ export function segmentItems({ sidecars, params = {}, rng } = {}) {
         contentId,
         title: segment.name,
         subtitle,
-        segment: { start, end },
+        segment: { start, end, ...fades },
         ...(hasSong(segment) ? { song: segment.song } : {}),
       });
     }
