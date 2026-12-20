@@ -78,6 +78,16 @@ export function createAssignmentTargets({ eligibleTargets, externalSubject, dire
     const subjectAccountId = assignment.subject.kind === 'person' ? people[0]?.accountId : undefined;
     const subjectHomeId = external ? people[0].householdId : undefined;
     const subjectPersonId = assignment.subject.kind === 'account' ? people[0]?.personId : undefined;
+    const subjectMembers = assignment.subject.kind === 'group'
+      ? people.map(({ personId, accountId }) => ({ personId, accountId })) : undefined;
+    if (subjectMembers && !newGrant) {
+      // New group membership is a separate reviewed policy change. Existing
+      // pins must still name the same active accounts, even during restore.
+      if (assignment.subjectMembers) {
+        if (subjectMembers.length !== assignment.subjectMembers.length || subjectMembers.some(member =>
+          !assignment.subjectMembers.some(pin => pin.personId === member.personId && pin.accountId === member.accountId))) return denied;
+      } else if (assignment.targetBinding || !added) return denied;
+    }
     if (!newGrant && ((target?.binding && !assignment.targetBinding)
         || (assignment.targetBinding !== undefined && assignment.targetBinding !== target?.binding)
         || (assignment.subjectAccountId !== undefined && assignment.subjectAccountId !== subjectAccountId)
@@ -89,6 +99,7 @@ export function createAssignmentTargets({ eligibleTargets, externalSubject, dire
       ...(subjectAccountId ? { subjectAccountId } : {}),
       ...(subjectHomeId ? { subjectHomeId } : {}),
       ...(subjectPersonId ? { subjectPersonId } : {}),
+      ...(subjectMembers ? { subjectMembers } : {}),
     } };
   }
 

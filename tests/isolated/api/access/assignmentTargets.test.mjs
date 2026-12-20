@@ -200,3 +200,32 @@ it('lists and publishes only currently verified enrolled NFC phones in compositi
   await request(mounted).post(path + '/activate').send({ revision, digest: draft.body.digest }).expect(409);
   expect(current().revision).toBe(revision);
 });
+
+it('does not transfer a group assignment to a replacement account', async () => {
+  const groupGrant = grant({ type: 'device', id: 'A' }, { kind: 'group', id: 'Staff' });
+  await preview({ ...groupGrant, assignment: { ...groupGrant.assignment, subjectMembers: [{ personId: 'pat', accountId: 'pat' }] } }).expect(403);
+  await publish(await preview(groupGrant).expect(200)).expect(200);
+  const assigned = current();
+  const execute = accountId => runtime.accessService.runAuthorized({
+    ctx: { householdId, actor: { kind: 'account', id: accountId }, surface: 'browser',
+      evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] },
+    action: map, resource: { type: 'device', id: 'A', householdId, binding: 'enrollment-A' }, revalidate: () => true,
+  }, () => 'executed');
+  await expect(execute('pat')).resolves.toBe('executed');
+  const roster = runtime.directory.snapshot(householdId);
+  runtime.memberships.write(householdId, { ...roster, revision: roster.revision + 1,
+    members: roster.members.map(member => member.personId === 'pat'
+      ? { ...member, revision: member.revision + 1, accountId: 'replacement-pat' } : member),
+  });
+  await expect(execute('pat')).rejects.toThrow();
+  await expect(execute('replacement-pat')).rejects.toThrow();
+  expect(current().assignments[0].subjectMembers).toEqual([{ personId: 'pat', accountId: 'pat' }]);
+  await preview(candidate({ ...teacher, direct: [map, read] })).expect(403);
+  await publish(await preview({ householdId, kind: 'revoke', assignmentId: 'pat.teacher' }).expect(200)).expect(200);
+  await preview({ householdId, kind: 'restore', sourceRevision: assigned.revision }).expect(403);
+  // A previously authored pinned-target group row without member evidence
+  // requires regrant. An account replacement must never reactivate it.
+  const { subjectMembers, ...unpinned } = assigned.assignments[0];
+  change({ assignments: [unpinned] });
+  await expect(execute('replacement-pat')).rejects.toThrow();
+});

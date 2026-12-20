@@ -79,7 +79,7 @@ function roleModel(policy, permissions, validatePermissions) {
   }
   const assignmentIds = new Set();
   for (const assignment of assignments) {
-    if (!only(assignment, ['id', 'roleId', 'subject', 'resource', 'targetBinding', 'subjectAccountId', 'subjectHomeId', 'subjectPersonId']) || !isAccessIdentifier(assignment.id)
+    if (!only(assignment, ['id', 'roleId', 'subject', 'resource', 'targetBinding', 'subjectAccountId', 'subjectHomeId', 'subjectPersonId', 'subjectMembers']) || !isAccessIdentifier(assignment.id)
         || (assignment.targetBinding !== undefined && (!assignment.resource || !isResourceId(assignment.targetBinding)))
         || (assignment.subjectAccountId !== undefined && (assignment.subject?.kind !== 'person' || !isAccessIdentifier(assignment.subjectAccountId)))
         || (assignment.subjectHomeId !== undefined && (assignment.subject?.kind !== 'account' || !isAccessIdentifier(assignment.subjectHomeId)))
@@ -91,6 +91,16 @@ function roleModel(policy, permissions, validatePermissions) {
         || (assignment.resource !== null && (!only(assignment.resource, ['type', 'id'])
           || !isAccessIdentifier(assignment.resource.type) || !isResourceId(assignment.resource.id)))) {
       invalid('Invalid role assignment');
+    }
+    if (assignment.subjectMembers !== undefined) {
+      const pins = assignment.subjectMembers;
+      if (assignment.subject.kind !== 'group' || !Array.isArray(pins)
+          || pins.some(pin => !only(pin, ['personId', 'accountId']) || !isAccessIdentifier(pin.personId) || !isAccessIdentifier(pin.accountId))
+          || !uniqueIds(pins.map(pin => pin.personId)) || !uniqueIds(pins.map(pin => pin.accountId))
+          || pins.length !== groupMap.get(assignment.subject.id).personIds.length
+          || pins.some(pin => !groupMap.get(assignment.subject.id).personIds.includes(pin.personId))) {
+        invalid('Invalid assigned group members');
+      }
     }
     assignmentIds.add(assignment.id);
   }
@@ -199,6 +209,9 @@ export function expandRoleGrants(policy, permissions, ctx) {
     for (const id of verifiedRoles) add(id, { kind: 'membership', id }, actor, null, true);
     for (const assignment of assignments) {
       if (!assignedTo(assignment.subject, actor, member, groupMap)) continue;
+      if (assignment.subject.kind === 'group' && assignment.targetBinding && !assignment.subjectMembers) continue;
+      if (assignment.subjectMembers && !assignment.subjectMembers.some(pin =>
+        pin.personId === member?.personId && pin.accountId === member?.accountId)) continue;
       if (assignment.subjectPersonId && assignment.subjectPersonId !== member?.personId) continue;
       if (assignment.subjectHomeId && assignment.subjectHomeId !== member?.householdId) continue;
       if (assignment.subjectAccountId && member?.accountId !== assignment.subjectAccountId) continue;
