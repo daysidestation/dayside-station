@@ -1,0 +1,98 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { selectOperation, sendExample, copyCurl } from './request.mjs';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const path = '/api/v1/things/{id}';
+const document = { paths: { [path]: { post: {
+  operationId: 'things.update',
+  parameters: [
+    { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+    { name: 'search', in: 'query', schema: { type: 'string' } },
+    { name: 'If-Match', in: 'header', schema: { type: 'string' } },
+    { name: 'Authorization', in: 'header', schema: { type: 'string' } },
+  ],
+  requestBody: { content: { 'application/json': {} } },
+} } } };
+
+it('prevents token forwarding and export', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const offOriginCalls = [];
+  const fetcher = vi.fn(async (url, options) => {
+    if (new URL(url).origin !== 'https://station.test') offOriginCalls.push(url);
+    return new Response('{"ok":true}', { headers: {
+      'Content-Type': 'application/json', 'X-Request-Id': 'request-1',
+      'Set-Cookie': 'CANARY', 'Location': 'https://evil.test',
+    } });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const clipboard = { writeText: vi.fn() };
+  vi.stubGlobal('navigator', { clipboard });
+  const operation = selectOperation(document, path, 'post');
+  const params = { id: 'a b', search: 'CANARY', 'If-Match': '"1"' };
+  const body = { nested: { password: 'CANARY', arbitrary: 'CANARY' } };
+  const result = await sendExample({ operation, params, body, token: 'CANARY' });
+  const [url, fetchOptions] = fetcher.mock.calls[0];
+  expect(url).toBe('https://station.test/api/v1/things/a%20b?search=CANARY');
+  expect(fetchOptions.redirect).toBe('error');
+  expect(fetchOptions.credentials).toBe('omit');
+  expect(fetchOptions.headers.Authorization).toBe('Bearer CANARY');
+  expect(result.headers).toEqual({ 'content-type': 'application/json', 'x-request-id': 'request-1' });
+  expect(result.requestId).toBe('request-1');
+  const curl = copyCurl(operation, params, body);
+  await navigator.clipboard.writeText(curl);
+  expect(clipboard.writeText).toHaveBeenCalledWith(curl);
+  expect(curl).not.toMatch(/CANARY|Cookie|Assumption/i);
+
+  for (const target of ['https://evil.test/api/v1/x', '//evil.test/api/v1/x', '/api/v1/%2e%2e/x']) {
+    expect(() => selectOperation({ paths: { [target]: document.paths[path] } }, target, 'post')).toThrow();
+  }
+  for (const id of ['..', '%2e%2e', '%252f', 'a/b', 'a\\b']) {
+    await expect(sendExample({ operation, params: { id }, token: 'CANARY' })).rejects.toThrow();
+  }
+  await expect(sendExample({ operation: { ...operation }, params, token: 'CANARY' })).rejects.toThrow();
+  await expect(sendExample({ operation, params: { ...params, Authorization: 'CANARY' } })).rejects.toThrow();
+  await expect(sendExample({ operation, params: { ...params, 'If-Match': 'x\r\nCookie: CANARY' } })).rejects.toThrow();
+  await expect(sendExample({ operation, params, token: 'CANARY', handle: 'CANARY' })).rejects.toThrow();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: 'https://evil.test' } }));
+  await expect(sendExample({ operation, params, token: 'CANARY' })).rejects.toThrow('Request failed');
+  expect(offOriginCalls).toHaveLength(0);
+});
+
+it('uses session credentials and honours cancellation', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+  const operation = selectOperation(document, path, 'post');
+  const controller = new AbortController();
+  await sendExample({ operation, params: { id: 'one' }, handle: 'opaque', signal: controller.signal });
+  expect(fetcher.mock.calls[0][1]).toMatchObject({
+    credentials: 'same-origin', mode: 'same-origin', signal: controller.signal,
+    headers: { 'X-Explorer-Assumption': 'opaque' },
+  });
+  expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();
+  controller.abort();
+  await expect(sendExample({ operation, params: { id: 'one' }, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('binds selected variants and snapshots catalog metadata', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+  const catalog = structuredClone(document);
+  catalog.paths[path].post['x-dayside-iam'] = { variants: {
+    read: { selector: { in: 'body', name: 'op', value: 'read' } },
+    write: { selector: { in: 'body', name: 'op', value: 'write' } },
+  } };
+  const operation = selectOperation(catalog, path, 'post', 'read');
+  expect(Object.isFrozen(operation)).toBe(true);
+  expect(() => selectOperation(catalog, path, 'post', 'hidden')).toThrow();
+  expect(() => selectOperation(catalog, path, 'get')).toThrow();
+  await expect(sendExample({ operation, params: { id: 'one' }, body: { op: 'write' } })).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+  await sendExample({ operation, params: { id: 'one' }, body: { op: 'read' } });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
