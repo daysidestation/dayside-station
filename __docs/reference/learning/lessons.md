@@ -1,5 +1,7 @@
 # Family lessons and School assignments
 
+See [Learning](README.md) for the entry points on each surface and [session rules](architecture.md) for how answers are attributed.
+
 A lesson has a stable ID, an objective and an ordered list of beats. Each beat is one slide.
 Its ID stays with it through moves and retakes. A new family room starts on the latest
 publication. A School attempt starts on the revision and skill mapping a teacher adopted.
@@ -12,7 +14,8 @@ Both keep that selection for the life of the session.
 2. Add slides directly or open **Paper cards and narration**. Print Letter at actual size.
    Keep all four squares on each marked card. For ordinary index cards, keep the placement
    frame, cut out the optional margin strip and attach it to the card. Put a short code
-   in the left box and a reference in the right. Keep KEY separate.
+   in the left box and a reference in the right. Keep KEY separate. See the
+   [paper guide](paper.md) for layouts, retakes and a drawing with a scripture reference.
 3. Capture one or two cards per photo. Optional AI transcription sends corrected crops to
    the configured provider. Otherwise type the text. Use this format for a keyed question.
 
@@ -20,7 +23,6 @@ Both keep that selection for the life of the session.
    POLL | Which part appears first?
    A. Root
    B. Flower
-   SC | Mark 4:31
    KEY | A
    ```
 
@@ -31,7 +33,8 @@ Both keep that selection for the life of the session.
 5. Review each resolved source. SC selects scripture, PX a Plex rating key and WP an
    encyclopedia article. Check the exact edition or title. Where storage is permitted,
    the configured provider can supply a snapshot. Live references are optional and can
-   become unavailable. Keep everything needed for grading in the reviewed question.
+   become unavailable. Put a live reference on a separate ungraded slide without a key.
+   Keep everything needed for grading in the reviewed question.
 6. Wait for **Saved**, review the TV and tablet previews, resolve warnings and publish.
    A draft save alone does not change playback.
 
@@ -40,26 +43,40 @@ Both keep that selection for the life of the session.
 Open `/app/lesson/<id>` or add an Agenda Open item targeting
 `app:lesson/<id>/<presenter>/<helper>`. The last two segments are optional participant IDs.
 Choose anonymous, named or tally before the first poll on slide one. LB opens the name
-picker. Move with the D-pad, confirm with Select, release with B and finish with RB.
+picker. Move with the D-pad, confirm with A or Select, release with B and finish with RB.
+If a name is taken, Y transfers it to this pad when the picker offers that option.
 The presenter or helper presses RB to advance, open, close and reveal. A/B/X/Y vote.
 Use left/right and Select for further options, references and pairing. RT toggles playback.
 Start exits. Finish ends the room.
 
+If a slide warning appears, check the indicated slide and connect the missing input.
+When using identical controllers, move each one separately before voting together.
+Keep a controller connected through reveal. If the last pad disconnects after close,
+reconnect it to restore the presentation controls.
+
 A phone scans **Scan to host** and waits for approval. Associate it with a participant
-to share a ballot with that person's pad. Help only changes the room. An authorized
+to share a ballot with that person's pad. Use **Disconnect** to release the phone.
+Closing the browser tab alone can leave it paired. Help only changes the room. An authorized
 takeover changes the dated Agenda occurrence. Anonymous results show counts. Tally
 awards one point per correct response at reveal. An opinion earns no points.
 
 ## Use a publication in School
 
-In Teacher Console → Assignments → Guided Lesson → Workbook and live lessons, review
-a publication or select approved workbook items in presentation order and save a new
-draft for publication. Map eligible questions to skills and adopt the revision. Confirm
-each enrolled learner's pad or supervise one learner on screen. A mapped, attributed
-answer creates verified School evidence at close. The record carries the attempt, beat
-and publication revision. Replaying close is safe. Neither family scores nor a single
-correct response establishes mastery. Review changed or removed questions before
-adopting a newer revision.
+Open the Teacher Console at `/school/teacher`. Under Assignments → Guided Lesson →
+**Workbook and live lessons**, review a publication or select approved workbook items in
+presentation order and save a new draft for publication. Map eligible questions to skills
+and adopt the revision.
+
+For a single learner, start the reviewed revision with no controllers assigned and supervise
+the response on screen. For a group, enter each enrolled learner ID, select **Bind next
+pad** and have that learner press a button. Check the bindings before starting. Include the
+selected learner in the group. The room opens on the teacher's screen. The separate [learner
+kiosk](README.md) continues to open assigned workbook activities.
+
+A mapped, attributed answer creates verified School evidence at close. The record carries
+the attempt, beat and publication revision. Replaying close is safe. Neither family scores
+nor a single correct response establishes mastery. Review changed or removed questions
+before adopting a newer revision.
 
 ## Register a module
 

@@ -1,5 +1,7 @@
 # Guided lessons
 
+For published slides, teacher-led polling and the distinction between the Teacher Console and learner kiosk, see [Learning](../learning/README.md).
+
 Use a guided lesson when a learner needs help finishing a physical book. The learner reports completed parts, works one remaining part at a time and confirms the writing, drawing or speaking step. What the learner reports as done is trusted; proving it is optional and earns a star (see `policy.spotCheck`). A confirmed transfer records paper progress. Only independent practice contributes independent passes toward mastery.
 
 ## Author the course

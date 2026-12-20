@@ -1,5 +1,7 @@
 # Household Agenda
 
+For lesson targets, presenter substitutions and controller assignments, see [Learning sessions](../learning/architecture.md#a-person-a-role-and-a-device).
+
 Agenda plans a recurring household meeting. A series is one file that says what every meeting carries and when it
 meets; a meeting date has a file of its own only when something about that date differs, or once it has closed.
 The list a screen plays for a date is computed from these files on every read and never written.
