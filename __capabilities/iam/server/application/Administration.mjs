@@ -100,7 +100,7 @@ export function createAdministration({ hash, policies, directory, accessService,
     ];
     for (const row of [...policy.grants, ...policy.installationLimits ?? []]) {
       if (row.action === entry.id && row.effect === 'deny' && row.resource?.type === entry.resourceType) {
-        resources.push({ ...row.resource, householdId, ownerId: identity.membership.personId });
+        resources.push({ ...row.resource, householdId }, { ...row.resource, householdId, ownerId: identity.membership.personId });
       }
     }
     for (const resource of resources) {
@@ -154,17 +154,17 @@ export function createAdministration({ hash, policies, directory, accessService,
     const byAction = new Map(catalog.map(entry => [entry.id, entry]));
     const added = new Set(roleChanges.flatMap(row => [
       ...row.addedSources.map(source => source.action),
-      ...(row.addedFuture.length ? row.after.futureActions : []),
+      ...row.addedFuture.flatMap(source => source.actions),
     ]));
     for (const action of added) {
       if (!await canDelegate(identity, policy, byAction.get(action))) return denied;
     }
     const changes = new Map();
     for (const row of roleChanges) {
-      const affected = new Set([...row.addedSources, ...row.removedSources].map(source => source.action));
-      if (row.addedFuture.length || row.removedFuture.length) {
-        for (const action of [...row.before?.futureActions ?? [], ...row.after?.futureActions ?? []]) affected.add(action);
-      }
+      const affected = new Set([
+        ...[...row.addedSources, ...row.removedSources].map(source => source.action),
+        ...[...row.addedFuture, ...row.removedFuture].flatMap(source => source.actions),
+      ]);
       for (const assignment of next.assignments ?? []) {
         if (assignment.roleId !== row.roleId) continue;
         const { subject } = assignment;
@@ -275,10 +275,9 @@ export function createAdministration({ hash, policies, directory, accessService,
       if (prepared.status) return prepared;
       const { normalized, next, diff, changes } = prepared;
       const roleActions = (diff.roleChanges ?? []).flatMap(row => [
-        ...row.addedSources, ...row.removedSources,
-        ...(row.addedFuture.length ? row.after.futureActions.map(action => ({ action })) : []),
-        ...(row.removedFuture.length ? row.before.futureActions.map(action => ({ action })) : []),
-      ]).map(source => source.action);
+        ...[...row.addedSources, ...row.removedSources].map(source => source.action),
+        ...[...row.addedFuture, ...row.removedFuture].flatMap(source => source.actions),
+      ]);
       const actor = { realActor: identity.actor.id, effectiveActor: identity.actor.id };
       const digest = hash([actor, identity.session.id, householdId, version, normalized, next, changes]);
       if (expectedDigest === undefined) {

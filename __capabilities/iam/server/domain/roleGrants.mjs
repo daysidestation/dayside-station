@@ -20,6 +20,18 @@ const authority = p => p.authority || p.id.startsWith('admin.')
   || ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage'].includes(p.id);
 export const isDelegableRolePermission = p => ordinary(p) && !authority(p);
 
+// Resolve a single reviewed default source with its actual inheritance path.
+// The authorization preview uses the same selection as runtime expansion.
+export function futureRolePermissions(source, permissions) {
+  if (source.defaultRole) {
+    return permissions.filter(p => p.defaultRoles?.includes(source.defaultRole)
+      && (source.path.length === 1 ? ordinary(p) : isDelegableRolePermission(p) && p.defaultRoles.includes('admin')));
+  }
+  return permissions.filter(p => isDelegableRolePermission(p) && p.defaultRoles?.includes('admin')
+    && p.serviceId === source.serviceId
+    && (source.effects === '*' || p.effects.every(effect => source.effects.includes(effect))));
+}
+
 // Keep the existing permission DTO; internal callers enrich it using the
 // authoritative action descriptor when validating and expanding household roles.
 export function rolePermissions(catalog) {
@@ -84,20 +96,17 @@ function roleModel(policy, permissions, validatePermissions) {
     const role = definitions.get(id);
     const path = [...ancestors, id];
     const builtIn = builtIns.includes(id);
-    const eligible = p => !builtIn ? isDelegableRolePermission(p)
-      : ancestors.length ? isDelegableRolePermission(p) && p.defaultRoles?.includes('admin') : ordinary(p);
-    const leaves = builtIn ? permissions.filter(p => p.defaultRoles?.includes(id) && eligible(p))
-      : role.direct.map(action => byAction.get(action)).filter(eligible);
     const future = builtIn ? [{ path, defaultRole: id }] : [];
+    const leaves = builtIn ? futureRolePermissions(future[0], permissions)
+      : role.direct.map(action => byAction.get(action)).filter(isDelegableRolePermission);
     const futureActions = new Set(builtIn ? leaves.map(p => p.id) : []);
     for (const selector of role.selectors ?? []) {
       // Fixed selections are recorded in direct. Only an explicit future
       // selector can pick up newly reviewed administrator defaults.
       if (!selector.includeFuture) continue;
-      future.push({ path, ...selector });
-      const selected = permissions.filter(p => isDelegableRolePermission(p) && p.defaultRoles?.includes('admin')
-        && p.serviceId === selector.serviceId
-        && (selector.effects === '*' || p.effects.every(effect => selector.effects.includes(effect))));
+      const source = { path, ...selector };
+      future.push(source);
+      const selected = futureRolePermissions(source, permissions);
       leaves.push(...selected);
       for (const permission of selected) futureActions.add(permission.id);
     }

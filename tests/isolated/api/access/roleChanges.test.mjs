@@ -151,3 +151,48 @@ it.each([
 ])('rejects structurally invalid role definitions', async invalid => {
   await preview(candidate(invalid)).expect(403);
 });
+
+it('checks targeted role denials even when a higher-priority self grant permits the same action', async () => {
+  const resource = { type: 'device', id: 'B' };
+  change({ grants: [...current().grants,
+    { id: 'deny.admin.B', action: read, scope: 'resource', resource, effect: 'deny', mandatory: false,
+      grantee: { kind: 'role', id: 'admin' } },
+    { id: 'allow.ada.self', action: read, scope: 'self', effect: 'allow',
+      grantee: { kind: 'person', id: 'ada' } },
+  ] });
+  const ctx = { ...identity, surface: 'browser' };
+  const explain = ownerId => runtime.accessService.explain({ ctx, action: read, resource: { ...resource, householdId, ownerId } });
+  expect((await explain(null)).matchedGrants.effect).toBe('deny');
+  expect((await explain('ada')).matchedGrants.effect).toBe('allow');
+  await preview(candidate(role('copy', [read]))).expect(403);
+  const page = (await request(app).get('/').expect(200)).body;
+  expect(page.roleActions).not.toContain(read);
+});
+
+it('authorizes and explains only the changed future selector paths, including fixed overlaps', async () => {
+  const readSelector = { serviceId: 'nfc', effects: ['read', 'execute'], includeFuture: true };
+  const sameReadSelector = { includeFuture: true, effects: ['execute', 'read'], serviceId: 'nfc' };
+  const writeSelector = { serviceId: 'nfc', effects: ['write'], includeFuture: true };
+  change({ roles: [{ ...teacher, selectors: [readSelector] }, role('child', [], ['teacher'])],
+    assignments: [assignment('staff', 'child', { kind: 'group', id: 'Staff' })] });
+  denyRead();
+  const added = await preview(candidate({ ...current().roles[0], selectors: [sameReadSelector, writeSelector] })).expect(200);
+  expect(added.body.diff.roleChanges).toContainEqual(expect.objectContaining({ roleId: 'child', added: [],
+    addedFuture: [{ path: ['child', 'teacher'], ...writeSelector, actions: [map] }] }));
+  expect(added.body.changes.map(change => change.action)).toEqual([map]);
+  await publish(added).expect(200);
+  expect(current().roles[0].selectors).toEqual([sameReadSelector, writeSelector]);
+  const removed = await preview(candidate({ ...current().roles[0], selectors: [readSelector] })).expect(200);
+  expect(removed.body.changes.map(change => change.action)).toEqual([map]);
+  expect(removed.body.diff.roleChanges).toContainEqual(expect.objectContaining({ roleId: 'child', removed: [],
+    removedFuture: [{ path: ['child', 'teacher'], ...writeSelector, actions: [map] }] }));
+  await publish(removed).expect(200);
+  expect(current().changes[0].actions).toEqual([map]);
+});
+
+it('refuses adding a future selector that overlaps an already fixed denied action', async () => {
+  change({ roles: [role('teacher', [read])] });
+  denyRead();
+  const future = { serviceId: 'nfc', effects: ['read'], includeFuture: true };
+  await preview(candidate({ ...current().roles[0], selectors: [future] })).expect(403);
+});
