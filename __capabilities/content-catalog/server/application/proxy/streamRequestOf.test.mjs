@@ -7,11 +7,11 @@ describe('streamRequestOf — the neutral stream request', () => {
     expect(streamRequestOf({
       contentId: 'plex:41', quality: '240p', playbackRate: '2', startSec: '300.7',
       streamSessionId: 'abcd-1234-efgh', session: 'phone#1', caps: { maxVideoBitrate: '1500' },
-      tracks: { audioStreamId: '9' },
+      tracks: { audioStreamId: '9' }, transport: 'dash',
     })).toEqual({
       contentId: 'plex:41', quality: '240', playbackRate: 2, startSec: 300,
       streamSessionId: 'abcd-1234-efgh', session: 'phone#1', caps: { maxVideoBitrate: 1500 },
-      tracks: { audioStreamId: '9' },
+      tracks: { audioStreamId: '9' }, transport: 'dash',
     });
   });
 
@@ -28,6 +28,7 @@ describe('streamRequestOf — the neutral stream request', () => {
     [{ contentId: '41' }, 'contentId'],
     [{ contentId: 'plex:' }, 'contentId'],
     [{ contentId: 'plex:41', caps: { maxResolution: 'potato' } }, 'caps'],
+    [{ contentId: 'plex:41', transport: 'webm' }, 'transport'],
   ])('rejects %j (400)', (raw, field) => {
     let error;
     try { streamRequestOf(raw); } catch (e) { error = e; }

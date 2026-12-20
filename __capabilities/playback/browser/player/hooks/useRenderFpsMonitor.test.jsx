@@ -35,4 +35,15 @@ describe('useRenderFpsMonitor', () => {
     runFrames(180);
     expect(info).not.toHaveBeenCalled();
   });
+
+  it('does not publish diagnostic state on every animation frame', () => {
+    const el = { paused: false, ended: false };
+    const onFpsUpdate = vi.fn();
+    renderHook(() => useRenderFpsMonitor({
+      enabled: true, telemetryIntervalMs: 1000, getMediaEl: () => el, onFpsUpdate,
+    }));
+    runFrames(180);
+    expect(onFpsUpdate.mock.calls.length).toBeLessThanOrEqual(13);
+    expect(onFpsUpdate.mock.calls.length).toBeGreaterThan(0);
+  });
 });

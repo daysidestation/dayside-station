@@ -28,6 +28,12 @@ describe('christmas theme', () => {
     }
     expect(css).toContain('.surround-frame--theme-christmas-still');
   });
+  it('uses solid-color trim without inline SVG decoration', () => {
+    expect(css).not.toContain('data:image/svg+xml');
+    expect(css).toMatch(/surround-frame__stage\s*\{[^}]*background-color:/s);
+    expect(css).toMatch(/surround-frame__footer\s*\{[^}]*background-color:/s);
+    expect(css).toMatch(/surround-frame__region--right\s*\{[^}]*background-color:/s);
+  });
   it('snows only on the snowing look, and never for reduced motion', () => {
     const snowRules = css.split('}').filter((r) => r.includes('christmas-snow'));
     expect(snowRules.length).toBeGreaterThan(0);

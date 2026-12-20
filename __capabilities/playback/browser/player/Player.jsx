@@ -3078,6 +3078,9 @@ const Player = forwardRef(function Player(props, ref) {
       ? { ...nowPlayingRef.current, item: null, queuePosition: null, stopped: true }
       : nowPlayingRef.current),
     // A bridge consumer must never be able to mutate the live queue owner.
+    // Internal read-only consumers poll this frequently. A clip queue can
+    // include several MB of concert metadata. Keep the detached public copy.
+    peekQueueSnapshot: () => queueSnapshot,
     getQueueSnapshot: () => JSON.parse(JSON.stringify(queueSnapshot)),
     applyQueueSnapshot,
     getQueueConfig: () => ({ shuffle: shuffleOn, repeat: repeatMode }),
