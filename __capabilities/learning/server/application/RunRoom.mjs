@@ -90,7 +90,7 @@ export class RunRoom {
   }
 }
 
-export function createAssignedRooms({ repository, evidence, clock, newId }) {
+export function createAssignedRooms({ repository, evidence, clock, newId, openReference }) {
   const runner = (storage) =>
     new RunRoom({
       storage,
@@ -99,26 +99,52 @@ export function createAssignedRooms({ repository, evidence, clock, newId }) {
       roster: (launch) => launch.roster,
       content: (launch) => launch.lesson,
     });
+  async function present(room, view) {
+    const { lesson, roster } = room;
+    const beat = lesson.beats[view.index];
+    const references = (beat.references ?? []).map(({ id, title, code, reason }) => ({
+      id,
+      title,
+      code,
+      reason,
+    }));
+    // Only the navigation ID belongs in the room. Resolve live material for this request.
+    const reference = view.referenceId
+      ? await openReference(lesson.id, lesson.revision, beat.id, view.referenceId)
+      : undefined;
+    return {
+      ...view,
+      roster,
+      references,
+      reference,
+      fixedRoster: true,
+      deviceId: roster.bindings.teacher ? 'teacher' : undefined,
+    };
+  }
   return {
     start(launch) {
       const id = newId();
-      return repository.serialized(id, (tx) => runner(tx).start({ ...launch, id }, 'presenter'));
+      return repository.serialized(id, async (tx) =>
+        present(launch, await runner(tx).start({ ...launch, id }, 'presenter')),
+      );
     },
     access(id, authorize, command) {
       return repository.serialized(id, async (tx) => {
         const room = await tx.load();
         await authorize(room?.policy, room?.roster);
+        const beat = room.lesson.beats[room.index];
+        if (
+          command?.type === 'reference' &&
+          !room.commandIds.includes(command.commandId) &&
+          (room.references.length || !beat.references?.some((ref) => ref.id === command.referenceId))
+        ) {
+          throw Object.assign(Error('Reference unavailable'), { status: 409 });
+        }
         const service = runner(tx);
         const view = command
           ? await service.execute(id, command, 'presenter')
           : await service.read(id, 'presenter');
-        return {
-          ...view,
-          roster: room.roster,
-          references: [],
-          fixedRoster: true,
-          deviceId: room.roster.bindings.teacher ? 'teacher' : undefined,
-        };
+        return present(room, view);
       });
     },
   };

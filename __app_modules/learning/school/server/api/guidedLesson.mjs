@@ -72,7 +72,9 @@ export function createGuidedLessonRouter({ service, grants, teacherGate, househo
           case 'adopt':
             return res.json(await exchange.adopt(input, body));
           case 'start':
-            return res.json(await exchange.start(input, body.revision, body.bindings));
+            return res.json(
+              await exchange.start(input, body.revision, body.bindings, body.mappingVersion),
+            );
           default:
             return res.sendStatus(404);
         }

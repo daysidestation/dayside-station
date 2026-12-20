@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLearning } from '../../../../../__capabilities/learning/server/composition.mjs';
@@ -15,8 +15,13 @@ it('teacher selects approved examples, saves a draft and conducts a graded poll 
 }) => {
   const dir = mkdtempSync(join(tmpdir(), 'lesson-exchange-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  const configService = { getUserDir: (id) => join(dir,id), getUserProfile: () => ({}) };
-  const learning = createLearning({ rootDir: join(dir, 'learning') });
+  const configService = { getUserDir: (id) => join(dir, id), getUserProfile: () => ({}) };
+  const learning = createLearning({
+    rootDir: join(dir, 'learning'),
+    providers: {
+      WP: async () => [{ id: 'source', title: 'Page', material: { text: 'transient material' } }],
+    },
+  });
   const schoolLearningEvidence = new YamlLearningEvidenceRepository({ configService });
   const { router, guidedLessonService } = createGuidedLessonRuntime({
     learning,
@@ -68,9 +73,19 @@ it('teacher selects approved examples, saves a draft and conducts a graded poll 
   const { body: review } = await post('review').expect(200);
   const q = review.questions[0];
   await post('adopt', { revision: 1, rules: [{ beatId: q.id, skill: 'future' }] }).expect(200);
+  await post('start', { revision: 1 }).expect(409);
+  const {
+    body: {
+      saved: { mappingVersion },
+    },
+  } = await post('review').expect(200);
   const bindings = { 'gamepad:0:Twin': 'kid', 'gamepad:1:Twin': 'second' };
-  await post('start', { revision: 1, bindings: { ...bindings, 'gamepad:2:Twin': 'other' } }).expect(403);
-  let { body: view } = await post('start', { revision: 1, bindings }).expect(200);
+  await post('start', {
+    revision: 1,
+    mappingVersion,
+    bindings: { ...bindings, 'gamepad:2:Twin': 'other' },
+  }).expect(403);
+  let { body: view } = await post('start', { revision: 1, mappingVersion, bindings }).expect(200);
   const read = await post('read', { id: view.id }).expect(200);
   expect(read.body.roster.bindings).toEqual(bindings);
   for (const type of ['next', 'open', 'vote', 'close']) {
@@ -103,4 +118,39 @@ it('teacher selects approved examples, saves a draft and conducts a graded poll 
     { learnerId: 'kid', measures: { correct: 1, completions: 0 } },
     { learnerId: 'second', measures: { correct: 0, responses: 1 } },
   ]);
+
+  const ref = { id: 'ref', code: 'WP', query: 'Page', optional: true, allowLive: true };
+  const doc = {
+    id: 'abc',
+    objective: 'Read',
+    beats: [{ id: 'b', use: 'text@1', with: { text: 'Read' }, references: [ref] }],
+  };
+  await learning.lessons.saveDraft(doc, 1);
+  ref.approval = (await learning.lessons.preview('abc')).references[0].matches[0].approval;
+  await learning.lessons.saveDraft(doc, 2);
+  const actor = { id: 'adult', roles: ['parent'] };
+  await learning.lessons.publish('abc', 3, actor);
+  const {
+    body: { saved },
+  } = await post('adopt', { revision: 3, rules: [] }).expect(200);
+  const {
+    body: { id },
+  } = await post('start', { revision: 3, mappingVersion: saved.mappingVersion }).expect(200);
+  doc.beats[0].references = [];
+  await learning.lessons.saveDraft(doc, 3);
+  await learning.lessons.publish('abc', 4, actor);
+  expect((await post('read', { id })).body.references).toEqual([
+    { id: 'ref', code: 'WP', title: 'Page' },
+  ]);
+  const command = { type: 'reference', revision: 0, commandId: 'open', referenceId: 'ref' };
+  await post('command', { id, command: { ...command, referenceId: 'unlisted' } }).expect(409);
+  const { body: opened } = await post('command', { id, command }).expect(200);
+  expect(opened.reference.material.text).toBe('transient material');
+  expect(readFileSync(join(dir, 'learning', '.assigned', '.rooms', id + '.json'), 'utf8')).not.toContain(
+    'transient material',
+  );
+  expect(
+    (await post('command', { id, command: { type: 'return', revision: 1, commandId: 'return' } })).body
+      .referenceId,
+  ).toBeNull();
 });

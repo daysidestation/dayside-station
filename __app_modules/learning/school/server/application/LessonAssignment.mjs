@@ -66,16 +66,19 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
       );
       return { beatId: r.beatId, skill: r.skill.trim() };
     });
-    const saved = { ...input, revision, rules: mapped };
+    const mappingVersion = (store.read(input)?.mappingVersion ?? 0) + 1;
+    const saved = { ...input, revision, mappingVersion, rules: mapped };
     store.write(input, saved);
     return { ...result, saved };
   }
-  async function start(input, revision, bindings) {
+  async function start(input, revision, bindings, mappingVersion) {
     await verify(input);
     const policy = store.read(input);
     requireValid(
       policy &&
         policy.revision === revision &&
+        Number.isSafeInteger(mappingVersion) &&
+        policy.mappingVersion === mappingVersion &&
         policy.learnerId === input.learnerId &&
         policy.courseId === input.courseId &&
         policy.lessonId === input.lessonId,
@@ -107,6 +110,8 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
       identity: { kind: 'user', id },
       display: { name: id },
     }));
+    // Enrollment and publication reads may have overlapped another adoption.
+    requireValid(store.read(input)?.mappingVersion === mappingVersion);
     return rooms.start({
       lesson: { ...published, beats },
       policy: { ...policy, learners },
@@ -124,8 +129,19 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
     return rooms.access(id, authorize(scope));
   }
   async function command(scope, id, command) {
-    const { type, commandId, revision, pollId, choice, deviceId = 'teacher' } = command ?? {};
-    requireValid(['open', 'close', 'vote', 'reveal', 'next', 'end'].includes(type), 400);
+    const {
+      type,
+      commandId,
+      revision,
+      pollId,
+      referenceId,
+      choice,
+      deviceId = 'teacher',
+    } = command ?? {};
+    requireValid(
+      ['open', 'close', 'vote', 'reveal', 'next', 'end', 'reference', 'return'].includes(type),
+      400,
+    );
     return rooms.access(
       id,
       async (policy, roster) => {
@@ -133,7 +149,7 @@ export function lessonAssignment({ learning, assignment, store, evidence, readCo
         if (type === 'vote')
           requireValid(typeof deviceId === 'string' && Object.hasOwn(roster.bindings, deviceId), 403);
       },
-      { type, commandId, revision, pollId, choice, deviceId },
+      { type, commandId, revision, pollId, referenceId, choice, deviceId },
     );
   }
   async function workbook(scope) {

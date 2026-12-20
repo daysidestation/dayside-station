@@ -25,6 +25,7 @@ function AssignedRoom({ api, path, id, onExit }) {
   return createPortal(
     <RoomScreen
       roomId={id}
+      mediaUrl={(id) => id && '/api/v1/stream/' + id}
       client={client}
       onExit={onExit}
       acquireHost={acquireHost}
@@ -34,7 +35,7 @@ function AssignedRoom({ api, path, id, onExit }) {
   );
 }
 
-function StartRoom({ learnerId, revision, start }) {
+function StartRoom({ learnerId, revision, start, dirty }) {
   const [learner, setLearner] = useState(learnerId);
   const [bindings, setBindings] = useState({});
   const [waiting, setWaiting] = useState(false);
@@ -78,7 +79,7 @@ function StartRoom({ learnerId, revision, start }) {
       ))}
       <button
         type="button"
-        disabled={waiting || (!!entries.length && !Object.values(bindings).includes(learnerId))}
+        disabled={dirty || waiting || (!!entries.length && !Object.values(bindings).includes(learnerId))}
         onClick={() => start(entries.length ? bindings : undefined)}
       >
         Start revision {revision} with {learnerId}
@@ -108,8 +109,8 @@ export default function LessonMapping({ learnerId, courseId }) {
       accept(response.data);
     } catch {
       setMessage(
-        action === 'command'
-          ? 'Unable to confirm. Retry the same control.'
+        action === 'start'
+          ? 'Review the saved mapping again and check each learner’s enrollment.'
           : 'Check access, enrollment and lesson ID. Drafts require a new ID.',
       );
     } finally {
@@ -120,6 +121,14 @@ export default function LessonMapping({ learnerId, courseId }) {
     setReview(result);
     setSkills(new Map(result.saved?.rules.map((r) => [r.beatId, r.skill])));
   }
+  const dirty =
+    review?.saved &&
+    review.questions.some(
+      (q) =>
+        q.eligible &&
+        (skills.get(q.id) ?? '') !==
+          (review.saved.rules.find((rule) => rule.beatId === q.id)?.skill ?? ''),
+    );
   function adopt() {
     const rules = review.questions
       .filter((q) => q.eligible && skills.get(q.id)?.trim())
@@ -223,12 +232,22 @@ export default function LessonMapping({ learnerId, courseId }) {
             <button type="button" onClick={adopt}>
               Adopt revision {review.revision}
             </button>
+            {dirty && <p>Adopt your skill edits or undo them before starting.</p>}
             {review.saved && (
               <StartRoom
+                dirty={dirty}
                 learnerId={learnerId}
                 revision={review.saved.revision}
                 start={(bindings) =>
-                  run('start', { revision: review.saved.revision, bindings }, setView)
+                  run(
+                    'start',
+                    {
+                      revision: review.saved.revision,
+                      mappingVersion: review.saved.mappingVersion,
+                      bindings,
+                    },
+                    setView,
+                  )
                 }
               />
             )}

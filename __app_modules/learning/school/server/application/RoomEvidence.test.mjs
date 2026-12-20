@@ -1,3 +1,4 @@
+import { RunRoom } from '../../../../../__capabilities/learning/server/application/RunRoom.mjs';
 import { it, expect, vi } from 'vitest';
 import { createLearning } from '../../../../../__capabilities/learning/server/composition.mjs';
 import { validateLearningEvidence } from '../domain/progress/index.mjs';
@@ -101,7 +102,11 @@ it('pins verified attempts across explicit adoption and retries the committed cl
   enrolled = false;
   await expect(app.start(input, 1)).rejects.toThrow();
   enrolled = true;
-  let view = await app.start(input, 1);
+  await expect(app.start(input, 1)).rejects.toThrow();
+  const stale = saved.mappingVersion;
+  await app.adopt(input, { revision: 1, rules: [{ beatId: 'q', skill: 'new' }] });
+  await expect(app.start(input, 1, undefined, stale)).rejects.toThrow();
+  let view = await app.start(input, 1, undefined, saved.mappingVersion);
   await publish({ ...lesson, beats: [{ ...question, answerKey: 0 }] }, 1);
   const review = await app.review(input);
   expect(review.removed).toEqual(['gone']);
@@ -132,4 +137,75 @@ it('pins verified attempts across explicit adoption and retries the committed cl
   await expect(
     app.command({ ...scope, learnerId: 'other' }, view.id, { type: 'end' }),
   ).rejects.toThrow();
+});
+
+it('filters protected answers from every projected prompt, example and option', () => {
+  const book = workbookPresentation({
+    revision: 'v',
+    steps: [
+      {
+        lessonId: 'u',
+        id: 's',
+        examples: [{ ko: 'normal', gloss: 'analogue' }],
+        items: [
+          { id: 'a', prompt: 'secret', answer: 'a' },
+          { id: 'b', prompt: 'Choose', answer: 'analogue', decoys: ['b'] },
+          { id: 'c', prompt: 'Choose', answer: 'c', decoys: ['alternate'] },
+        ],
+        checkpoint: { prompt: 'Choose', answer: 'd', decoys: ['secret'] },
+      },
+    ],
+    journey: [
+      {
+        lessonId: 'u',
+        id: 'target',
+        answer: 'secret',
+        accept: ['alternate'],
+        analogue: { answer: 'analogue' },
+        prompt: ['ana', 'logue'],
+      },
+    ],
+  });
+  expect(book.items).toEqual([]);
+  expect(book.issues).toEqual([
+    'u/s/example/0',
+    'u/s/a',
+    'u/s/b',
+    'u/s/c',
+    'u/s/checkpoint/0',
+    'u/target',
+  ]);
+});
+
+it('never submits attributed family answers to School, even with a graded publication', async () => {
+  const evidence = vi.fn();
+  let state;
+  const runner = new RunRoom({
+    evidence,
+    clock: () => 1,
+    content: () => lesson,
+    roster: () => ({
+      bindings: { pad: 'pupil' },
+      participants: [{ participant_id: 'pupil', identity: { kind: 'user', id: 'pupil' } }],
+    }),
+    storage: {
+      load: () => state,
+      save: (room) => {
+        state = room;
+        return true;
+      },
+    },
+  });
+  let view = await runner.start({ id: 'family', mode: 'named' });
+  for (const type of ['open', 'vote', 'close', 'reveal'])
+    view = await runner.execute('family', {
+      type,
+      commandId: type,
+      revision: view.revision,
+      pollId: view.poll?.id,
+      deviceId: 'pad',
+      choice: 1,
+    });
+  expect(view.poll.results[0].correct).toBe(true);
+  expect(evidence).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { answerFilter } from '../domain/guidedLesson/engine.mjs';
+import { answerFilter, reservedAnswers } from '../domain/guidedLesson/engine.mjs';
 // Only these fields can cross into a draft. Keep judge configuration, hints,
 // release gates and personal state within Guided Lesson.
 export function workbookPresentation(course) {
@@ -6,16 +6,15 @@ export function workbookPresentation(course) {
     issues = [];
   const text = (id, prompt) =>
     entries.set(id, { id, use: 'text@1', with: { text: prompt }, response: 'none' });
-  const permitted = answerFilter(
-    course.journey.flatMap((t) => [t.answer, ...(t.accept ?? [])]).filter(Boolean),
-  );
+  const permitted = answerFilter(reservedAnswers({ course, targets: {} }));
   for (const step of course.steps) {
     const base = step.lessonId + '/' + step.id;
     if (Array.isArray(step.examples))
       step.examples.forEach((example, index) => {
         const ref = base + '/example/' + index;
         if (
-          [example?.ko, example?.gloss].every((v) => typeof v === 'string' && v.trim() && permitted(v))
+          [example?.ko, example?.gloss].every((v) => typeof v === 'string' && v.trim() && permitted(v)) &&
+          permitted(example.ko + ' · ' + example.gloss)
         )
           text(ref, example.ko + ' · ' + example.gloss);
         else issues.push(ref);
@@ -26,7 +25,7 @@ export function workbookPresentation(course) {
     }
     for (const item of [...step.items, ...(step.checkpoint ? [step.checkpoint] : [])]) {
       const id = base + '/' + (item === step.checkpoint ? 'checkpoint/0' : item.id);
-      if (item.figure) {
+      if (item.figure || !permitted(item.prompt, true)) {
         issues.push(id);
         continue;
       }
@@ -35,7 +34,10 @@ export function workbookPresentation(course) {
         continue;
       }
       const options = [item.answer, ...item.decoys].sort();
-      if (new Set(options).size !== options.length) {
+      if (
+        new Set(options).size !== options.length ||
+        !options.every((value) => typeof value === 'string' && permitted(value))
+      ) {
         issues.push(id);
         continue;
       }
@@ -56,7 +58,7 @@ export function workbookPresentation(course) {
       continue;
     }
     const prompt = target.prompt.map((token) => (typeof token === 'string' ? token : '____')).join('');
-    if (prompt.trim()) text(id, prompt);
+    if (prompt.trim() && permitted(prompt, true)) text(id, prompt);
     else issues.push(id);
   }
   return {
@@ -74,7 +76,7 @@ export function workbookPresentation(course) {
         throw Object.assign(Error('Review workbook selection'), { status: 409 });
       return {
         id,
-        objective: course.title || course.id,
+        objective: course.title && permitted(course.title) ? course.title : 'Workbook',
         source: { courseId: course.id, revision, sequence },
         beats: sequence.map((ref) => entries.get(ref)),
       };

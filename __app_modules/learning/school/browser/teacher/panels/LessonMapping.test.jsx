@@ -45,7 +45,10 @@ it('reviews removed and changed questions before explicit adoption', async () =>
         return { ...view, revision: votes.length };
       }
       if (url.endsWith('start') || url.endsWith('read')) return view;
-      return { ...review, saved: url.endsWith('adopt') ? JSON.parse(init.body) : null };
+      return {
+        ...review,
+        saved: url.endsWith('adopt') ? { ...JSON.parse(init.body), mappingVersion: 3 } : null,
+      };
     },
   }));
   vi.stubGlobal('fetch', request);
@@ -58,7 +61,11 @@ it('reviews removed and changed questions before explicit adoption', async () =>
     expect(request).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByLabelText('Skill for q'), { target: { value: 'reading' } });
     fireEvent.click(screen.getByText('Adopt revision 4'));
-    await screen.findByText(/Start revision 4/);
+    const start = await screen.findByText(/Start revision 4/);
+    fireEvent.change(screen.getByLabelText('Skill for q'), { target: { value: 'changed' } });
+    expect(start.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Skill for q'), { target: { value: 'reading' } });
+    expect(start.disabled).toBe(false);
     expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({
       lessonId: 'abc',
       revision: 4,
@@ -70,6 +77,7 @@ it('reviews removed and changed questions before explicit adoption', async () =>
     fireEvent.click(screen.getByText('Bind next pad'));
     act(() => press({ phase: 'press' }, 'gamepad:1:Twin'));
     fireEvent.click(screen.getByText(/Start revision 4/));
+    expect(JSON.parse(request.mock.calls[2][1].body).mappingVersion).toBe(3);
     expect(JSON.parse(request.mock.calls[2][1].body).bindings).toEqual({
       'gamepad:0:Twin': 'kid',
       'gamepad:1:Twin': 'second',

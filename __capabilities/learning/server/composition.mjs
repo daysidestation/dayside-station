@@ -26,6 +26,7 @@ export function createLearning({
   const assignedRooms = (evidence) =>
     createAssignedRooms({
       evidence,
+      openReference: lessons.openReference,
       repository: new RoomRepository(join(rootDir, '.assigned')),
       newId: () => 'la_' + randomBytes(20).toString('hex'),
       clock: Date.now,
