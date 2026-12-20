@@ -5,11 +5,25 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
+import { compileContracts } from './contractCatalog.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+
+// Owners and their resource resolvers are explicitly installed by composition.
+const installedContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Object.freeze({}) });
 
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
   catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
+  contractRegistry = installedContracts, contractRows,
 }) {
+  function installContracts(rows) {
+    const manifests = loadContractManifests(contractRegistry.owners);
+    if (!manifests.length) return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
+    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers });
+    if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
+    return compiled;
+  }
+  if (contractRows) installContracts(contractRows);
   const membershipRuntime = createMembershipRuntime({
     configService, dataService, clock, logger,
     validateMemberships: (householdId, roster) => bindings.assertValidMembership(householdId, roster),
@@ -41,5 +55,5 @@ export function createAccessFoundation({
     memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   });
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
-  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization };
+  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts };
 }

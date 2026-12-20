@@ -10,6 +10,12 @@ export class ActionCatalog {
   #actions = new Map();
   #projections = new Map();
   #surfaces = new Map();
+  #contractActions = new Map();
+  #contracts = null;
+  #permissions = Object.freeze([]);
+  #openApi = null;
+  #resolvers = new Map();
+  #legacyKeys = null;
 
   constructor(actions = []) {
     for (const action of actions) this.registerAction(action);
@@ -18,7 +24,7 @@ export class ActionCatalog {
   registerAction({
     id, scope, callerKinds, surfaces, proof, authority = null, relationship = null, policyDomain = null, checks = [],
   }) {
-    if (!isAccessIdentifier(id) || this.#actions.has(id) || !accessActionScopes.includes(scope)
+    if (!isAccessIdentifier(id) || this.action(id) || !accessActionScopes.includes(scope)
         || !allowedValues(callerKinds, accessCallerKinds) || !allowedValues(surfaces, accessSurfaces)
         || !allowedValues(proof, accessProofKinds) || ![null, 'admin', 'owner'].includes(authority)
         || ![null, 'subject'].includes(relationship)
@@ -37,7 +43,7 @@ export class ActionCatalog {
   }
 
   registerProjection({ id, action, audience, permits = null }) {
-    if (!isAccessIdentifier(id) || !this.#actions.has(action) || !['actor', 'room', 'participants'].includes(audience)
+    if (!isAccessIdentifier(id) || !this.action(action) || !['actor', 'room', 'participants'].includes(audience)
       || (permits !== null && typeof permits !== 'function') || this.projection(action, id)) {
       throw new ValidationError('Invalid or duplicate access projection', { code: 'invalid_binding' });
     }
@@ -48,21 +54,22 @@ export class ActionCatalog {
     return projection;
   }
 
-  action(id) { return this.#actions.get(id) ?? null; }
+  action(id) { return this.#actions.get(id) ?? this.#contractActions.get(id) ?? null; }
   projection(action, id) { return this.#projections.get(action)?.get(id) ?? null; }
 
   inventory() {
     return {
-      actions: [...this.#actions.values()],
+      actions: [...this.#actions.values(), ...this.#contractActions.values()],
       projections: [...this.#projections.values()].flatMap(rows => [...rows.values()].map(({ id, action, audience }) => (
         { id, action, audience }
       ))),
       surfaces: this.surfaces().map(({ operationIdFor: _operationIdFor, ...entry }) => entry),
+      ...(this.#contracts ? { contracts: [...this.#contracts.values()] } : {}),
     };
   }
 
-  #key({ surfaceId, channel, operation }) {
-    return JSON.stringify([surfaceId, channel, operation]);
+  #key({ surfaceId, channel, operation, variant = '' }) {
+    return JSON.stringify([surfaceId, channel, operation, variant]);
   }
 
   registerSurface({ surfaceId, channel, operation, action, owner, kind, projectionId = null, effectTarget = null, operationIdFor = null }) {
@@ -85,8 +92,40 @@ export class ActionCatalog {
     return entry;
   }
 
-  surface(selector) { return this.#surfaces.get(this.#key(selector)) ?? null; }
-  surfaces() { return [...this.#surfaces.values()]; }
+  // The inherited authorization pipeline may use only the retained legacy bindings.
+  surface(selector) {
+    const key = this.#key(selector);
+    return (this.#legacyKeys && !this.#legacyKeys.has(key) ? null : this.#surfaces.get(key)) ?? null;
+  }
+  surfaces() {
+    return [...this.#surfaces.values()].filter(row => this.surface(row) === row);
+  }
+
+  legacySurface(selector) { return this.#surfaces.get(this.#key(selector)) ?? null; }
+  permissions() { return this.#permissions; }
+  openApi() { return this.#openApi; }
+  contractOperation(selector) { return this.#contracts?.get(this.#key(selector)) ?? null; }
+  contractResolver(name) { return this.#resolvers.get(name) ?? null; }
+
+  // Contract compilation validates against an isolated catalog before publishing
+  // this snapshot. Keep original registrations for exact legacy joins.
+  installContracts({ actions, operations, permissions, openApi, resolvers, legacy }) {
+    const staged = new ActionCatalog([...this.#actions.values()]);
+    for (const action of actions) {
+      if (!staged.action(action.id)) staged.registerAction(action);
+    }
+    const contractActions = new Map(staged.inventory().actions
+      .filter(action => !this.#actions.has(action.id)).map(action => [action.id, action]));
+    const contracts = new Map(operations.map(operation => [this.#key(operation), operation]));
+    const legacyKeys = new Set(legacy.map(row => this.#key(row)));
+    const installedResolvers = new Map(resolvers);
+    this.#contractActions = contractActions;
+    this.#contracts = contracts;
+    this.#legacyKeys = legacyKeys;
+    this.#permissions = permissions;
+    this.#openApi = openApi;
+    this.#resolvers = installedResolvers;
+  }
 }
 
 const personalActions = ['health', 'nutrition', 'life', 'journalist', 'feed', 'triage']

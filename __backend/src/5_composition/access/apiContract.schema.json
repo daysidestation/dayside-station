@@ -1,0 +1,212 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "owner", "permissions", "operations"],
+  "properties": {
+    "version": {"const": 1},
+    "owner": {"type": "string", "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"},
+    "permissions": {"type": "array", "items": {"$ref": "#/definitions/permission"}},
+    "operations": {"type": "array", "items": {"$ref": "#/definitions/operation"}},
+    "components": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemas": {"type": "object", "additionalProperties": {"type": "object"}},
+        "parameters": {"type": "object", "additionalProperties": {"type": "object"}},
+        "requestBodies": {"type": "object", "additionalProperties": {"type": "object"}},
+        "responses": {"type": "object", "additionalProperties": {"type": "object"}},
+        "examples": {"type": "object", "additionalProperties": {"type": "object"}},
+        "securitySchemes": {"type": "object", "additionalProperties": {"$ref": "#/definitions/securityScheme"}},
+        "headers": {"type": "object", "additionalProperties": {"type": "object"}}
+      }
+    }
+  },
+  "definitions": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$"},
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "serviceId", "resourceType", "scope", "defaultRoles", "sensitive", "resolver", "effects"],
+      "properties": {
+        "id": {"$ref": "#/definitions/id"},
+        "serviceId": {"$ref": "#/definitions/id"},
+        "resourceType": {"$ref": "#/definitions/id"},
+        "scope": {"enum": ["system", "person", "household"]},
+        "defaultRoles": {"type": "array", "uniqueItems": true, "items": {"enum": ["member", "admin", "owner"]}},
+        "sensitive": {"type": "boolean"},
+        "resolver": {"$ref": "#/definitions/id"},
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"enum": ["read", "write", "execute", "impersonate", "inject", "clock", "provision"]}
+        },
+        "callerKinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"enum": ["account", "device", "service", "anonymous"]}
+        },
+        "surfaces": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"enum": ["browser", "kiosk", "room", "service", "job"]}
+        },
+        "proof": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "session",
+              "device",
+              "self_claim",
+              "biometric_self",
+              "biometric_user",
+              "biometric_admin",
+              "service",
+              "open"
+            ]
+          }
+        },
+        "authority": {"enum": [null, "admin", "owner"]},
+        "relationship": {"enum": [null, "subject"]},
+        "policyDomain": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/id"}]},
+        "checks": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/definitions/id"}}
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surfaceId", "channel", "operation", "variant", "action", "operationId", "access"],
+      "properties": {
+        "surfaceId": {"$ref": "#/definitions/id"},
+        "channel": {"enum": ["http", "spa", "ws", "mqtt", "cli", "job"]},
+        "operation": {"type": "string", "minLength": 1, "maxLength": 256},
+        "variant": {"anyOf": [{"const": ""}, {"$ref": "#/definitions/id"}]},
+        "action": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/id"}]},
+        "operationId": {"$ref": "#/definitions/id"},
+        "access": {"enum": ["protected", "public", "refused", "unresolved"]},
+        "reason": {"type": "string", "minLength": 1},
+        "selector": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["in", "name", "value"],
+          "properties": {
+            "in": {"enum": ["body", "query", "path", "header", "payload"]},
+            "name": {"$ref": "#/definitions/id"},
+            "value": {"type": "string", "minLength": 1}
+          }
+        },
+        "http": {
+          "type": "object",
+          "required": ["responses"],
+          "properties": {
+            "summary": {"type": "string"},
+            "description": {"type": "string"},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "parameters": {"type": "array", "items": {"$ref": "#/definitions/parameter"}},
+            "requestBody": {"$ref": "#/definitions/requestBody"},
+            "responses": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {"$ref": "#/definitions/response"},
+              "propertyNames": {"pattern": "^(default|[1-5](?:[0-9]{2}|XX))$"}
+            },
+            "security": {
+              "type": "array",
+              "items": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
+            },
+            "deprecated": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"channel": {"const": "http"}}},
+          "then": {"required": ["http"]},
+          "else": {"not": {"required": ["http"]}}
+        },
+        {
+          "if": {"properties": {"access": {"const": "protected"}}},
+          "then": {"properties": {"action": {"$ref": "#/definitions/id"}}},
+          "else": {"required": ["reason"], "properties": {"action": {"type": "null"}}}
+        },
+        {
+          "if": {"properties": {"variant": {"const": ""}}},
+          "then": {"not": {"required": ["selector"]}},
+          "else": {"required": ["selector"]}
+        }
+      ]
+    },
+    "reference": {"type": "object", "required": ["$ref"], "properties": {"$ref": {"type": "string", "minLength": 1}}},
+    "mediaType": {
+      "type": "object",
+      "properties": {"schema": {"type": ["object", "boolean"]}, "examples": {"type": "object"}}
+    },
+    "content": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/definitions/mediaType"}},
+    "parameter": {
+      "anyOf": [
+        {"$ref": "#/definitions/reference"},
+        {
+          "type": "object",
+          "required": ["name", "in"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "in": {"enum": ["query", "path", "header", "cookie", "querystring"]},
+            "required": {"type": "boolean"},
+            "schema": {"type": ["object", "boolean"]},
+            "content": {"$ref": "#/definitions/content"}
+          }
+        }
+      ]
+    },
+    "requestBody": {
+      "anyOf": [
+        {"$ref": "#/definitions/reference"},
+        {
+          "type": "object",
+          "required": ["content"],
+          "properties": {"required": {"type": "boolean"}, "content": {"$ref": "#/definitions/content"}}
+        }
+      ]
+    },
+    "response": {
+      "anyOf": [
+        {"$ref": "#/definitions/reference"},
+        {
+          "type": "object",
+          "required": ["description"],
+          "properties": {"description": {"type": "string"}, "content": {"$ref": "#/definitions/content"}}
+        }
+      ]
+    },
+    "securityScheme": {
+      "type": "object",
+      "required": ["type"],
+      "anyOf": [
+        {
+          "properties": {
+            "type": {"const": "apiKey"},
+            "name": {"type": "string", "minLength": 1},
+            "in": {"enum": ["query", "header", "cookie"]}
+          },
+          "required": ["name", "in"]
+        },
+        {
+          "properties": {"type": {"const": "http"}, "scheme": {"type": "string", "minLength": 1}},
+          "required": ["scheme"]
+        },
+        {"properties": {"type": {"const": "oauth2"}, "flows": {"type": "object"}}, "required": ["flows"]},
+        {
+          "properties": {"type": {"const": "openIdConnect"}, "openIdConnectUrl": {"type": "string", "minLength": 1}},
+          "required": ["openIdConnectUrl"]
+        },
+        {"properties": {"type": {"const": "mutualTLS"}}}
+      ]
+    }
+  }
+}
