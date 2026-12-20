@@ -476,7 +476,7 @@ describe('real Learn journey',()=>{
    expect(await page.getByRole('button',{name:'Change practice'}).count()).toBe(0);
    // The sets are dots on the coach rail (two rails): one row, each a 44px touch target, inside the rail.
    const sets=await page.locator('button.drill-cluster').evaluateAll(list=>list.map(el=>{const r=el.getBoundingClientRect();const rail=el.closest('.piano-learn-lab__rail').getBoundingClientRect();return{w:r.width,h:r.height,top:r.top,bottom:r.bottom,clip:r.top>=rail.top&&r.bottom<=rail.bottom};}));
-   expect(sets).toHaveLength(7);expect(new Set(sets.map(set=>Math.round(set.top))).size).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(sets.every(set=>set.w>=44&&set.h>=44&&set.clip)).toBe(true);
+   expect(sets).toHaveLength(8);expect(new Set(sets.map(set=>Math.round(set.top))).size).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(sets.every(set=>set.w>=44&&set.h>=44&&set.clip)).toBe(true);
    expect(f.attempts.size).toBe(saved);expect(errors).toEqual([]);
   }finally{await page.close();}
  },90000);
