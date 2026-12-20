@@ -79,6 +79,7 @@ export class NfcTagManager {
     triggerConfig,
     nfcUsage,
     describeContent,
+    ambienceOptions,
     targetAllowed = () => false,
   }) {
     Object.assign(this, {
@@ -89,6 +90,7 @@ export class NfcTagManager {
       nfcUsage,
       describeContent,
       targetAllowed,
+      ambienceOptions,
     });
   }
 
@@ -163,7 +165,7 @@ export class NfcTagManager {
           ? [info?.credit, content.contentId].filter(Boolean).join(' · ')
           : kind === 'action'
             ? editable
-              ? action?.action
+              ? action?.action === 'ambience' ? [action.target, action.level, action.theme].filter(Boolean).join(' · ') : action?.action
               : 'Protected trigger'
             : null;
     return {
@@ -177,6 +179,14 @@ export class NfcTagManager {
       lastReader: usage?.lastReader ?? null,
       editable,
     };
+  }
+
+  async #rooms() {
+    try {
+      return (await this.ambienceOptions()).filter(room => this.targetAllowed(room.id) === true);
+    } catch {
+      return [];
+    }
   }
 
   async #detail(uid, context) {
@@ -208,6 +218,7 @@ export class NfcTagManager {
         note: tag.note,
         people,
         readerActions,
+        ...(editable && context.canMap && this.ambienceOptions ? { ambienceRooms: await this.#rooms() } : {}),
         history: this.nfcUsage?.usageFor(uid)?.events ?? [],
         canMap: editable && !!context.canMap,
         canRemove: editable && kind !== 'unmapped' && !!context.canRemove,
@@ -235,6 +246,11 @@ export class NfcTagManager {
     if (!(op === 'map' ? context.canMap : context.canRemove)) fail(403);
     if (personId && !this.#people().some((p) => p.id === personId)) fail();
     if (trigger?.target && this.targetAllowed(trigger.target) !== true) fail();
+    if (trigger?.action === 'ambience') {
+      const room = (await this.#rooms()).find(room => room.id === trigger.target);
+      const level = room?.levels.find(level => level.id === trigger.level);
+      if (!level || (trigger.theme ? !level.themes.some(theme => theme.id === trigger.theme) : level.automatic === false)) fail();
+    }
     if (trigger?.endpoint && !Object.hasOwn(this.triggerConfig?.endpoints ?? {}, trigger.endpoint)) fail();
     try {
       if (op === 'remove') {

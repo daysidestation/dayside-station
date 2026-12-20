@@ -94,12 +94,13 @@ function coerceLearnerId(raw, uid) {
  * a binding key? The same test the shorthand expansion uses, so a tag editor and
  * the resolver can never disagree on what "the content" of a tag is.
  */
-export function isContentKey(key) {
+export function isContentKey(key, action) {
+  if (action === 'ambience' && (key === 'level' || key === 'theme')) return false;
   return typeof key === 'string' && key !== '' && !RESERVED_KEYS.has(key) && !METADATA_KEYS.has(key);
 }
 
 export function expandShorthand(merged, contentIdResolver) {
-  const candidates = Object.entries(merged).filter(([k]) => !RESERVED_KEYS.has(k) && !METADATA_KEYS.has(k));
+  const candidates = Object.entries(merged).filter(([k]) => isContentKey(k, merged.action));
   if (candidates.length === 0) return null;
   if (candidates.length > 1) {
     const resolvable = candidates.filter(([k, v]) => contentIdResolver?.resolve(`${k}:${v}`));
@@ -262,7 +263,7 @@ export class NfcResolver {
       || intent.service !== undefined
       || intent.entity !== undefined
       || intent.endpoint !== undefined
-      || tagAction === 'open' || tagAction === 'clear';
+      || tagAction === 'ambience' || tagAction === 'open' || tagAction === 'clear';
     if (!hasDispatchable) return null;
 
     if (binding) intent.binding = bindingSummary(binding, variant, tag.global?.note);

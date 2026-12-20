@@ -42,6 +42,7 @@ const key = (keyId, purpose, p) => new DeviceKey({
 });
 
 describe('phone NFC sticker taps', () => {
+  let startAmbience;
   let learnerActions; let usage; let dispatch; let now; let actuation; let logger; let states; let ingress; let trust; let config;
 
   beforeEach(() => {
@@ -62,7 +63,9 @@ describe('phone NFC sticker taps', () => {
     const tagWriter = { recordObserved: vi.fn().mockResolvedValue({}), refreshNfcTags: vi.fn().mockResolvedValue({ added: [], updated: 0 }) };
     usage = { recordUse: vi.fn() };
     learnerActions = new Map();
+    startAmbience = vi.fn().mockResolvedValue({ status: "started" });
     dispatch = new TriggerDispatchService({
+      startAmbience,
       learnerActions, endpointGateway: {call: async () => null},
       nfcUsage: usage, config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, tagWriter, logger,
       clock: () => now, createDispatchId: () => 'd-1', scheduler: { after: () => () => {} },
@@ -88,6 +91,21 @@ describe('phone NFC sticker taps', () => {
     const text = buildProofStatement({ deviceId: 'phone', keyId, context: 'nfc:tap', subject: tapId, digest: decisionDigest(null), nonce: challenge.nonce, signedAt });
     return { keyId, nonceId: challenge.id, signedAt, signature: sign('sha256', Buffer.from(text, 'utf8'), { key: p.privateKey, dsaEncoding: 'der' }).toString('base64url') };
   };
+
+  it('inspects an ambience assignment safely and starts it once per ordinary tap', async () => {
+    ingress.tagWriter.revisionFor = () => 'revision';
+    config.nfc.tags = parseNfcTags({ '04a1b2c3d4e5f6': { action: 'ambience', target: 'tv', level: 'silent' } }, new Set(['phone']));
+    ingress = createPhoneNfcTapIngress({
+      triggerDispatchService: dispatch, triggerConfig: config, ownerOf: () => 'owner',
+      tagAdmin: { isAdmin: () => true, isAction: () => true, actionRevision: () => 'revision', describe: () => ({ state: 'action' }) },
+    });
+    expect(await tap({ edit: true })).toMatchObject({ status: 'admin' });
+    expect(startAmbience).not.toHaveBeenCalled();
+    await tap({ tapId: 'ambience-1' });
+    await tap({ tapId: 'ambience-1' });
+    expect(startAmbience).toHaveBeenCalledTimes(1);
+    expect(startAmbience).toHaveBeenCalledWith({ target: 'tv', level: 'silent' });
+  });
 
   it('oneUsePerPhysicalTap', async () => {
     await tap({ tapId: 'physical-1' });

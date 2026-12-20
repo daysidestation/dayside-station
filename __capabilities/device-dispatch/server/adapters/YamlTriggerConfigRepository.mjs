@@ -72,7 +72,7 @@ function contentOf(global) {
     return { key: 'content', value: contentId, contentId };
   }
   for (const [key, value] of Object.entries(global || {})) {
-    if (!isContentKey(key) || ['shuffle', 'path'].includes(key)) continue;
+    if (!isContentKey(key, global.action) || ['shuffle', 'path'].includes(key)) continue;
     if (typeof value === 'number' || (typeof value === 'string' && value.trim())) {
       return { key, value, contentId: `${key}:${value}` };
     }
