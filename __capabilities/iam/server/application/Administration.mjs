@@ -1,5 +1,5 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
-import { describeRoles, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
+import { describeRoles, expandRoleGrants, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
 import { assignmentRole, createAssignmentTargets } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
@@ -117,6 +117,36 @@ export function createAdministration({ hash, policies, directory, accessService,
   const assignmentMember = member => member.ageClass === 'adult' && Boolean(member.accountId);
   const projectAssignment = ({ id, roleId, subject, resource }) => ({ id, roleId, subject, resource });
 
+  function assignmentProjections(policy, members, catalog) {
+    const byPerson = new Map(members.map(member => [
+      member.personId,
+      new Set(expandRoleGrants(policy, catalog, {
+        householdId: member.householdId, actor: { kind: 'account', id: member.accountId }, membership: member,
+      }).filter(grant => grant.source.kind === 'assignment').map(grant => grant.source.id)),
+    ]));
+    const directAssignments = [], derivedAssignments = [], unavailableAssignments = [];
+    const assignments = (policy.assignments ?? []).map(row => {
+      const projected = projectAssignment(row);
+      const groupId = row.subject.kind === 'group' ? row.subject.id : null;
+      if (!['person', 'account', 'group'].includes(row.subject.kind)) return projected;
+      const group = groupId && policy.groups?.find(item => item.id === groupId);
+      const recipients = members.filter(member => row.subject.kind === 'person' ? row.subject.id === member.personId
+        : row.subject.kind === 'account' ? row.subject.id === member.accountId : group?.personIds.includes(member.personId));
+      let available = false;
+      for (const member of recipients) {
+        const contribution = { ...projected, personId: member.personId, ...(groupId ? { groupId } : {}) };
+        if (byPerson.get(member.personId).has(row.id)) {
+          available = true;
+          (groupId ? derivedAssignments : directAssignments).push(contribution);
+        } else {
+          unavailableAssignments.push({ ...contribution, available: false });
+        }
+      }
+      return { ...projected, available };
+    });
+    return { assignments, directAssignments, derivedAssignments, unavailableAssignments };
+  }
+
   function inspect(identity, { catalogAvailable = false } = {}) {
     return review(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated, canChange }) => ({
       householdId, revision: policy.revision, canChange, catalogAvailable,
@@ -127,7 +157,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         }),
         roleActions: canChange ? (await Promise.all(permissions(householdId).map(async entry =>
           await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
-        assignments: (policy.assignments ?? []).map(projectAssignment),
+        ...assignmentProjections(policy, members, permissions(householdId)),
         subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity)],
         groups: (policy.groups ?? []).map(group => ({
           ...group, personIds: group.personIds.filter(id => members.some(member => member.personId === id)),
@@ -136,14 +166,6 @@ export function createAdministration({ hash, policies, directory, accessService,
           id, personIds: members.filter(member => member.groups?.includes(id)).map(member => member.personId),
         })),
         membershipSources: members.map(member => ({ personId: member.personId, roles: member.roles })),
-        directAssignments: (policy.assignments ?? []).flatMap(row =>
-          members.filter(member => row.subject.kind === 'person' && row.subject.id === member.personId
-            || row.subject.kind === 'account' && row.subject.id === member.accountId)
-            .map(member => ({ ...projectAssignment(row), personId: member.personId }))),
-        derivedAssignments: (policy.assignments ?? []).filter(row => row.subject.kind === 'group').flatMap(row =>
-          members.filter(member => policy.groups?.find(group => group.id === row.subject.id)?.personIds.includes(member.personId)
-            && (!row.subjectMembers || (assignmentMember(member) && row.subjectMembers.some(pin => pin.personId === member.personId && pin.accountId === member.accountId))))
-            .map(member => ({ ...projectAssignment(row), personId: member.personId, groupId: row.subject.id }))),
         groupMemberIds: members.filter(assignmentMember).map(member => member.personId),
         householdRoles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).filter(role => {
           const assigned = assignmentRole(policy, permissions(householdId), role.id);
@@ -269,6 +291,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       if (same(before ?? null, after ?? null)) continue;
       if (after && (!isAccessIdentifier(id) || !Array.isArray(after.personIds)
           || Object.keys(after).some(key => !['id', 'personIds'].includes(key))
+          || (!before && !restore && (!id.startsWith('policy.') || id.length === 'policy.'.length))
           || (!before && members.some(member => member.personId === id || member.groups?.includes(id))))) return denied;
       const added = (after?.personIds ?? []).filter(personId => !before?.personIds.includes(personId));
       const removed = (before?.personIds ?? []).filter(personId => !after?.personIds.includes(personId));

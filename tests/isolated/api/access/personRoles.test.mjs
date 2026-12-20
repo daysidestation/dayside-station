@@ -18,7 +18,7 @@ const teacher = role('teacher', [map]);
 const leaves = [map, read].map(id => ({ id, serviceId: 'nfc', resourceType: 'device', scope: 'household',
   defaultRoles: ['admin', 'owner'], effects: [id === map ? 'write' : 'read'], sensitive: false, authority: null, operations: [] }));
 const descriptors = leaves.map(p => ({ ...p, callerKinds: ['account', 'device'], surfaces: ['browser', 'service'], proof: ['session', 'device'],
-  resource: { type: 'device', id: null, householdId }, editable: false }));
+  resource: { type: 'device', id: null, householdId }, editable: true }));
 const assignment = (id, roleId, subject) => ({ id, roleId, subject, resource: { type: 'device', id: 'A' } });
 let root, runtime, configService, dataService, api, app, identity, catalog, targets;
 const current = () => runtime.policies.read(householdId);
@@ -43,6 +43,10 @@ beforeEach(() => {
   const members = ['ola', 'ada', 'pat'].map(personId => ({ householdId, personId, accountId: personId, storageKey: personId,
     ageClass: 'adult', active: true, revision: 1, roles: personId === 'ola' ? ['owner', 'admin'] : personId === 'ada' ? ['admin'] : ['member'] }));
   runtime.memberships.write(householdId, { householdId, schema: 'household-memberships/v1', revision: 1, members });
+  runtime.memberships.write('other', { householdId: 'other', schema: 'household-memberships/v1', revision: 1, members: [{
+    householdId: 'other', personId: 'stranger', accountId: 'foreign-account', storageKey: 'stranger', ageClass: 'adult',
+    active: true, revision: 1, roles: ['owner', 'admin'],
+  }] });
   runtime.policies.activate(householdId, 0, { roles: [teacher, role('educator', [], ['teacher'])], groups: [{ id: 'Staff', personIds: ['pat'] }],
     grants: adminActions.map(({ id }) => ({ id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
   identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
@@ -83,11 +87,13 @@ it('indirect self elevation refused including parent widening and restore', asyn
 
 it('projects the verified household roster and denies owner authority mutation, nesting and foreign members', async () => {
   const roster = (await request(app).get(path).expect(200)).body.subjects;
-  expect(roster.map(s => s.id)).not.toContain('foreign');
+  expect(runtime.directory.member('other', 'stranger').personId).toBe('stranger');
+  expect(roster.map(s => s.id)).not.toContain('stranger');
+  expect(roster.map(s => s.id)).not.toContain('foreign-account');
   expect(roster.map(s => s.id)).toContain('pat');
   const removeOwner = await preview({ householdId, kind: 'saveGroup', group: { id: 'Staff', personIds: [], roles: [], removeOwner: 'ola' } });
   expect(removeOwner.status).toBe(403);
-  await preview(saveGroup(['foreign'])).expect(403);
+  await preview(saveGroup(['stranger'])).expect(403);
   await preview(saveGroup(['Staff'])).expect(403);
   await publishCandidate(saveGroup(['pat', 'pat']));
   expect(current().groups[0].personIds).toEqual(['pat']);
@@ -158,4 +164,57 @@ it('refuses a stale group review after a membership revision changes', async () 
   expect(stale.headers['x-request-id']).toBeTruthy();
   expect(stale.headers['x-request-id']).not.toBe(prepared.headers['x-request-id']);
   expect(current().groups[0].personIds).toEqual(['pat']);
+});
+
+it('requires new policy group IDs to use the policy namespace and preserves legacy edits', async () => {
+  await preview({ householdId, kind: 'saveGroup', group: { id: 'Unprefixed', personIds: ['pat'] } }).expect(403);
+  await publishCandidate({ householdId, kind: 'saveGroup', group: { id: 'policy.Team', personIds: ['pat'] } });
+  await publishCandidate(saveGroup(['pat', 'ola']));
+  expect(current().groups).toContainEqual({ id: 'policy.Team', personIds: ['pat'] });
+  expect(current().groups).toContainEqual({ id: 'Staff', personIds: ['pat', 'ola'] });
+});
+
+it('refuses recovery that removes the acting account’s personal deny', async () => {
+  const prior = current().revision;
+  identity = { ...identity, actor: { kind: 'account', id: 'ola' }, membership: runtime.directory.member(householdId, 'ola') };
+  await publishCandidate({ householdId, personId: 'ada', action: map, effect: 'deny' });
+  expect((await decide('ada')).matchedGrants.effect).toBe('deny');
+  identity = { ...identity, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada') };
+  await preview({ householdId, kind: 'restore', sourceRevision: prior }).expect(403);
+  expect((await decide('ada')).matchedGrants.effect).toBe('deny');
+});
+
+it('projects only runtime-eligible sources and retains unavailable assignments for revocation', async () => {
+  await publishCandidate(grant());
+  await publishCandidate(groupGrant);
+  const raw = current().assignments;
+  const invalidGroup = { ...assignment('legacy.scoped.group', 'teacher', { kind: 'group', id: 'Staff' }), targetBinding: 'enrollment-A' };
+  const invalidBuiltIn = assignment('legacy.admin.group', 'admin', { kind: 'group', id: 'Staff' });
+  change({ assignments: [...raw, invalidGroup, invalidBuiltIn] });
+  const before = (await request(app).get(path).expect(200)).body;
+  expect(before.directAssignments.map(row => row.id)).toEqual(['pat.teacher']);
+  expect(before.derivedAssignments.map(row => row.id)).toEqual(['staff.educator']);
+  expect(before.unavailableAssignments.map(row => row.id)).toEqual(['legacy.scoped.group', 'legacy.admin.group']);
+  const roster = runtime.directory.snapshot(householdId);
+  runtime.memberships.write(householdId, { ...roster, revision: roster.revision + 1, members: roster.members.map(m =>
+    m.personId === 'pat' ? { ...m, accountId: 'replacement-pat', revision: m.revision + 1 } : m) });
+  const after = (await request(app).get(path).expect(200)).body;
+  expect(after.directAssignments).toEqual([]);
+  expect(after.derivedAssignments).toEqual([]);
+  expect(after.unavailableAssignments.map(row => row.id)).toEqual(['pat.teacher', 'staff.educator', 'legacy.scoped.group', 'legacy.admin.group']);
+  expect(after.assignments.every(row => row.available === false)).toBe(true);
+  await publishCandidate({ householdId, kind: 'revoke', assignmentId: 'pat.teacher' });
+  expect(current().assignments.map(row => row.id)).not.toContain('pat.teacher');
+});
+
+it('marks verified direct and group grants unavailable when a recipient ceases to be adult', async () => {
+  await publishCandidate(grant());
+  await publishCandidate(groupGrant);
+  const roster = runtime.directory.snapshot(householdId);
+  runtime.memberships.write(householdId, { ...roster, revision: roster.revision + 1, members: roster.members.map(m =>
+    m.personId === 'pat' ? { ...m, ageClass: 'teen', revision: m.revision + 1 } : m) });
+  const inspected = (await request(app).get(path).expect(200)).body;
+  expect(inspected.directAssignments).toEqual([]);
+  expect(inspected.derivedAssignments).toEqual([]);
+  expect(inspected.unavailableAssignments.map(row => row.id)).toEqual(['pat.teacher', 'staff.educator']);
 });

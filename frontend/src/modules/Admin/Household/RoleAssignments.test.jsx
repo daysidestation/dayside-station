@@ -49,3 +49,25 @@ it('sends group changes through shared preview and publication with support refe
   await screen.findByText(/Policy published/);
   expect(call).toHaveBeenLastCalledWith('api/v1/admin/access/activate', { method: 'POST', data: { revision: 1, digest: 'group-digest' } });
 });
+
+it('shows unavailable group and direct sources apart from eligible sources and permits revocation', () => {
+  const onPreview = vi.fn();
+  const direct = { ...assignment, id: 'pat.teacher', subject: { kind: 'person', id: 'pat' } };
+  const unavailable = {
+    ...data, assignments: [{ ...assignment, available: false }, { ...direct, available: false }],
+    directAssignments: [], derivedAssignments: [],
+    unavailableAssignments: [
+      { ...assignment, personId: 'pat', groupId: 'Staff', available: false },
+      { ...direct, personId: 'pat', available: false },
+    ],
+  };
+  render(<MantineProvider><RoleAssignments data={unavailable} personId="pat" onPreview={onPreview}
+    onDraftChange={() => {}} /></MantineProvider>);
+  expect(screen.getByText('No direct role assignments.')).toBeTruthy();
+  expect(screen.getByText('No group-derived role assignments.')).toBeTruthy();
+  expect(screen.getAllByText('Unavailable source')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Preview revoke staff.teacher' }));
+  expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'staff.teacher' });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview revoke pat.teacher' }));
+  expect(onPreview).toHaveBeenCalledWith({ kind: 'revoke', assignmentId: 'pat.teacher' });
+});

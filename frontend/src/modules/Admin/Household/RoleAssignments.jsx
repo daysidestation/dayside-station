@@ -62,9 +62,9 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
   const roles = data.roles ?? [];
   const assignments = data.assignments ?? [];
   const selectedPerson = (data.subjects ?? []).find(row => row.kind === 'person' && row.id === personId);
+  const unavailable = (data.unavailableAssignments ?? []).filter(row => !selectedPerson || row.personId === selectedPerson.id);
   const directIds = new Set((data.directAssignments ?? []).filter(row => row.personId === personId).map(row => row.id));
-  const visible = selectedPerson ? assignments.filter(row => directIds.has(row.id)
-    || row.subject.kind === 'person' && row.subject.id === selectedPerson.id) : assignments;
+  const visible = selectedPerson ? assignments.filter(row => directIds.has(row.id)) : assignments;
   const derived = (data.derivedAssignments ?? []).filter(row => !selectedPerson || row.personId === selectedPerson.id);
   const membership = (data.membershipSources ?? []).filter(row => !selectedPerson || row.personId === selectedPerson.id);
   const label = (kind, id) => (data.subjects ?? []).find(row => row.kind === kind && row.id === id)?.label ?? id;
@@ -87,6 +87,7 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
           <Text fw={600}>{roles.find(role => role.id === row.roleId)?.name ?? row.roleId}</Text>
           <Text size="sm">{row.subject.kind} · {label(row.subject.kind, row.subject.id)}</Text>
           <Text size="sm">{row.resource ? row.resource.type + ' · ' + row.resource.id : 'Household'}</Text>
+          {row.available === false && <Text size="sm" c="dimmed">Unavailable source</Text>}
         </Stack>
         {data.canChange && <Button variant="light" color="red" disabled={busy}
           onClick={() => onPreview({ kind: 'revoke', assignmentId: row.id })}>Preview revoke</Button>}
@@ -100,6 +101,19 @@ export default function RoleAssignments({ data, personId, busy, onPreview, onDra
         {row.resource && ' · ' + row.resource.type + ' · ' + row.resource.id}
       </Text>)}
     </Stack></Paper>
+    {unavailable.length > 0 && <Paper withBorder p="md"><Stack gap="xs">
+      <Title order={4}>Unavailable assignment sources</Title>
+      {unavailable.map(row => <Group key={row.id + ':' + row.personId} justify="space-between" align="start">
+        <Stack gap={4} style={{ overflowWrap: 'anywhere' }}>
+          <Text size="sm">{label('person', row.personId)} · {roles.find(role => role.id === row.roleId)?.name ?? row.roleId}
+            {row.groupId && ' · ' + row.groupId}</Text>
+          <Text size="sm">{row.resource ? row.resource.type + ' · ' + row.resource.id : 'Household'}</Text>
+          <Text size="sm" c="dimmed">Unavailable source</Text>
+        </Stack>
+        {data.canChange && <Button variant="light" color="red" disabled={busy}
+          onClick={() => onPreview({ kind: 'revoke', assignmentId: row.id })}>Preview revoke {row.id}</Button>}
+      </Group>)}
+    </Stack></Paper>}
     {data.canChange && <Paper withBorder p="md"><Stack>
       <Title order={4}>Grant a role</Title>
       <Select label="Subject" placeholder="Choose a person or group" data={subjects.map(row => ({ value: JSON.stringify([row.kind, row.id]), label: row.label }))}
