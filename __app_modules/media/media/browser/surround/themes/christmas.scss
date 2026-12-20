@@ -215,13 +215,13 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
     background: $pine-deep;
   }
   .surround-frame__region--right {
-    background: linear-gradient(scrim(0.12), scrim(0.38)),
-                $pine url("/api/v1/static/img/surround/christmas/fir-rail.webp") center / cover;
+    background: linear-gradient(scrim(0.2), scrim(0.46)),
+                $pine url("/api/v1/static/img/surround/christmas/aged-rail.webp") center / cover;
     box-shadow: var(--joint);
   }
   .surround-frame__stage, .surround-frame__footer {
     background: linear-gradient(scrim(0.22), scrim(0.43)),
-                $pine url("/api/v1/static/img/surround/christmas/fir-paint.webp") center / cover;
+                $pine url("/api/v1/static/img/surround/christmas/aged-pine.webp") center / cover;
     box-shadow: var(--joint);
   }
   // Replace the flat pillar strips with a joint at the header and a
@@ -231,7 +231,10 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
     padding-inline: 11.65% 7.1%;
     padding-block: max(1.4rem, var(--trim) + 0.35rem);
   }
-  .surround-frame__footer { padding-bottom: min(var(--trim), 1.6rem); }
+  .surround-frame__footer {
+    background-position: center, center 88%;
+    padding-bottom: min(var(--trim), 1.6rem);
+  }
   .poster-card__poster {
     outline: 1px solid $pine-deep;
     box-shadow: 2px 4px 8px scrim(0.65);
