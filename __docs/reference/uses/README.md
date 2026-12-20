@@ -1,0 +1,45 @@
+# What Dayside Station makes practical
+
+A parent starts a birthday slideshow and puts the phone down. A home video comes on. The music fades just in time to hear a child's voice, then rises again over the next photograph. **The person who put the evening together gets to be in it.**
+
+That is the value to look for throughout this catalog. A household chooses what it wants once. Dayside Station handles the timing, remembers the choices and coordinates the devices when the moment comes.
+
+## Start with the moment someone would usually have to intervene
+
+| Someone would have to… | Show this instead | More in this collection |
+| --- | --- | --- |
+| Ride the volume control during a party | [A birthday presentation that handles its own soundtrack](celebrations.md) | Weekly review, family agendas and gratitude |
+| Seek to the right three minutes in every concert | [A Christmas program assembled from performances across years](television-and-programming.md) | Scheduling, watch progress, filtering and language choices |
+| Rebuild a mix to keep a station's signature | [A familiar opening with a fresh shuffle](music-and-radio.md) | Dial-a-story, independent headphones and bedtime playback |
+| Monitor everybody else's effort while exercising | [A shared workout that responds to individual effort](fitness.md) | Soundtracks, physical games, guest sensors and recaps |
+| Press a scene button at exactly the right time | [A room that follows the game underground](gaming.md) | Save recovery, game time, musical challenges and family games |
+| Turn a child's drawings into a slide deck | [A child presenting their own paper lesson on TV](learning.md) | Reading cards, school credit, worksheets and piano practice |
+| Guess how to get back to the show | [A brief interruption that gives the TV back](household-routines.md) | Room transfers, calls, physical tags, kiosks and household services |
+| Choose a new collection every time the mood changes | [The room going from quiet art to a concert](ambient-experiences.md) | Music matching, low-power panels and home activity |
+| Empty a full bowl to measure lunch | [A kitchen scale that can account for the bowl](health-and-food.md) | Food capture, corrections and health records |
+| Compile tomorrow's briefing again from scratch | [A household newspaper with a digital archive](personal-routines.md) | Reading, reflection, inboxes, budgets and earnings |
+
+## Choose a story for the listener
+
+| What they already enjoy | Where to begin | The question worth answering |
+| --- | --- | --- |
+| Immich or a photo library | Birthday, then weekly review | What happens to the photos after you find them? |
+| Plex or a media server | Christmas performances, then a scheduled watchlist | Who picks the next piece, decides where it ends and remembers what played? |
+| Home Assistant | Game lighting, then seasonal ambience | How does the house know what is happening inside the game or recording? |
+| Fitness trackers and workout videos | Shared workouts, then the playback timeline | Can the group respond together and see afterward why playback stopped? |
+| An emulator, a piano app or a learning platform | A musical card battle, then reading cards | Can a real action at the instrument or bookshelf count where it matters next? |
+
+## Where the flexibility comes from
+
+- **Choose the material.** A query can select people, a list can select episodes and a recording can supply individual performances.
+- **Choose the behavior.** Music can dip, pause or carry on. A break can recur. A schedule can change what is eligible today.
+- **Choose how to start.** A phone, physical card, handset, remote or scheduled request can launch the actions supported on that surface.
+- **Keep the right context.** Progress can belong to a person, a show on one screen, a school day or a particular game. Each example names what carries over.
+
+The household still chooses the music, approves content, connects equipment and sets rules. Some choices require an installer or configuration files. The advantage is how often those decisions can be reused without someone operating every transition.
+
+## Using this inventory
+
+The first edition has ten demonstration stories and 91 shorter examples. The comparisons describe a plausible way to do the job by hand. They make no claim that another product lacks a feature. An individual shortcut may save only a few clicks. Lead with the examples where the audience can see or hear the difference.
+
+See [coverage and evidence](coverage.md) for what was configured, what needs a demonstration and how to add another use.
