@@ -150,7 +150,7 @@ describe('join Gold (stage 3)', () => {
     state = play(state, plan, firstJoin); // A clean leap also proves 70%.
     expect(proj(plan, state).gold['join:p1:p2'].skill).toBe('timed-85');
   });
-  it('a failed test-out walks 50, 70, 85, then score tempo', () => {
+  it('two failed join mastery attempts leave the opening 50% step available', () => {
     const plan = planOf(4);
     let state = goldAll(play(bronze(undefined, plan, ['p1', 'p2']), plan, check(plan, 'join:p1:p2')), plan, ['p1', 'p2']);
     const top = gold(plan, 'join:p1:p2', 'mastery');

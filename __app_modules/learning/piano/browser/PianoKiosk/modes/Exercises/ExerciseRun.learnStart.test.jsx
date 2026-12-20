@@ -82,7 +82,8 @@ vi.mock('../../PianoMidiContext.jsx', () => ({
 }));
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'learner4' }) }));
 vi.mock('../../../components/PianoKeyboard.jsx', () => ({
-  PianoKeyboard: ({ startNote, endNote, targetNotes }) => <div data-testid="keyboard"
+  PianoKeyboard: ({ startNote, endNote, targetNotes, activeNotes }) => <div data-testid="keyboard"
+    data-active={[...activeNotes.keys()].join(',')}
     data-range={`${startNote}-${endNote}`}
     data-target={[...(targetNotes ?? new Map()).keys()].join(',')} />,
 }));
@@ -429,6 +430,16 @@ describe('a cued Learn passage arms safely around its own notes and controls', (
       advance(500);
       strike(64);
       expect(events('piano.exercise-countdown-started')).toEqual([expect.objectContaining({ reason: 'arming-key' })]);
+    });
+
+    it('shows the learner’s chord during Play along with silent output', async () => {
+      await mount();
+      act(() => { current = { ...current, demonstration: { phase: 'follow' } }; rerender(); });
+      hold([64, 67]);
+      advance(440); // Inside the first bass pulse after the 400 ms lead.
+      expect(screen.getByTestId('keyboard')).toHaveAttribute('data-active', '64,67');
+      hold([]);
+      expect(screen.getByTestId('keyboard')).toHaveAttribute('data-active', '');
     });
 
     it('a pedal cannot arm while a play-along key is still held', async () => {

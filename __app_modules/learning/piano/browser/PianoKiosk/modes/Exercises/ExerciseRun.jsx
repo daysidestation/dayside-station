@@ -2261,6 +2261,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const keyboardFooter = (['sequence', 'notation', 'score'].includes(stage)
     || (stage === 'single-note' && presentation?.secondary === 'keyboard-strip'))
     && expected.length > 0 && keyboardDrawn;
+  // Follow's bass pulse is audio only. Show the learner's echo-filtered keys.
+  const demoKeys = demonstration?.phase === 'follow' ? pressedNotes : demo.sounding;
 
   /**
    * The drill chrome, when this run is one set of a multi-set program.
@@ -2673,7 +2675,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
            what this board physically is. */
         <footer className="piano-exercise-run__keys">
           <PianoKeyboard
-            activeNotes={demo.active ? demo.sounding : feedbackNotes} targetNotes={demo.active ? NO_TARGETS : targetNotes} wrongNotes={demo.active ? null : wrongNotes} dimTarget={keyboardHint.dim}
+            activeNotes={demo.active ? demoKeys : feedbackNotes} targetNotes={demo.active ? NO_TARGETS : targetNotes} wrongNotes={demo.active ? null : wrongNotes} dimTarget={keyboardHint.dim}
             correctNotes={demo.active ? null : correctNotes}
             keyLabels={demo.active || countingDown ? null : huntLabels}
             pulseTarget={!demo.active && keyboardHint.pulse}

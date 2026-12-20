@@ -143,7 +143,7 @@ describe('real Learn journey',()=>{
    await phase('listen').waitFor();
    expect(await phase('listen').getByRole('button',{name:'Skip rhythm'}).isVisible()).toBe(true);
    // Before any input, the playhead crosses the gap between two X columns on both staves.
-   await page.waitForFunction(() => {
+   const alignedSweep = () => page.waitForFunction(() => {
      const line = document.querySelector('.piano-score-passage__sweep');
      const next = document.querySelector('.piano-score-passage__upcoming');
      if (!line || !next || !Number(next.getAttribute('opacity'))) return false;
@@ -155,6 +155,12 @@ describe('real Learn journey',()=>{
      return heads.some(b=>b.right < x) && heads.every(b=>x < b.left || x > b.right)
        && heads.filter(b=>b.left > x && b.left < next.getBoundingClientRect().right).length === 2;
    }, null, { timeout: 8000 });
+   await alignedSweep();
+   const score = page.locator('.piano-exercise-run__stage .musicxml-renderer__svg svg').first();
+   const original = await score.boundingBox();
+   await page.setViewportSize({width:960,height:720});
+   await expect.poll(async () => (await score.boundingBox())?.width).toBeLessThan(original.width);
+   await alignedSweep();
    await page.emulateMedia({reducedMotion:'reduce'});
    await phase('follow').getByText('Tap along').waitFor({timeout:15000});
    await page.waitForFunction(() => {
