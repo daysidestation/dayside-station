@@ -1,7 +1,7 @@
 // One cache per socket, only for a screen's own large concert queue. The
 // server acknowledges a full list by echoing its token. Other subscribers,
 // replays and internal handlers always receive ordinary complete snapshots.
-function sameItems(a, b) {
+export function sameItems(a, b) {
   return a.length === b.length && a.every((entry, i) => {
     const other = b[i];
     if (entry === other) return true;

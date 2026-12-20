@@ -177,13 +177,16 @@ export default function ClipBand({ data = null, position = 0, logger = null }) {
   // changes Up next's width (and so the title's column).
   // Warm the next concert's RAIL poster at the exact URL the rail will ask
   // for (its size is the rail's own, not this thumbnail's), so it is cached
-  // when that concert begins. Fetch only: nothing decodes it until it is drawn.
+  // when that concert begins. Keep the decoded image alive until the queue advances.
   const warmWork = elsewhere ? next.work : null;
   useEffect(() => {
     const railSize = railPosterSize();
     if (!warmWork || !railSize || typeof Image !== 'function') return;
     const img = new Image();
+    img.decoding = 'async';
     img.src = posterSrc(warmWork, railSize);
+    img.decode?.().catch(() => {}); // A broken poster must never hold playback.
+    return () => img.removeAttribute('src');
   }, [warmWork]);
 
   useBandFit({

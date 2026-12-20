@@ -13,6 +13,11 @@
 // `savedAt`; it is not offered a second time.
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
+import { sameItems } from '@shared-contracts/media/clipQueueWire.mjs';
+
+// The queue owner replaces nested metadata immutably, as on the socket.
+// Keep one shallow comparison snapshot for the screen, never a JSON copy.
+let savedQueue = null;
 let _logger;
 function logger() {
   if (!_logger) _logger = getLogger().child({ component: 'ScreenSessionPersistence' });
@@ -58,7 +63,17 @@ function readRecord(deviceId) {
   if (record?.v !== 2) return null;
   try {
     const spot = JSON.parse(window.localStorage.getItem(spotKey(deviceId)));
-    if (!record.restored && spot?.id === spotId(record.snapshot) && spot.base === record.savedAt
+    if (spot?.visit && spot.base === record.savedAt && Number.isFinite(Date.parse(spot.savedAt))) {
+      const queue = { ...spot.visit.queue, items: record.snapshot.queue.items };
+      const visit = { ...spot.visit, queue };
+      if (spot.id && currentOf(visit)?.queueItemId === spot.id && restorableSnapshot(visit)) {
+        record.snapshot = visit;
+        record.modes = spot.modes;
+        record.restored = spot.restored === true;
+        record.savedAt = spot.savedAt;
+        if (!record.restored && Number.isFinite(spot.position)) visit.position = spot.position;
+      }
+    } else if (!record.restored && spot?.id === spotId(record.snapshot) && spot.base === record.savedAt
         && Number.isFinite(spot.position) && Number.isFinite(Date.parse(spot.savedAt))) {
       record.snapshot.position = spot.position;
       record.savedAt = spot.savedAt;
@@ -68,6 +83,7 @@ function readRecord(deviceId) {
 }
 
 export function clearPersistedSession(deviceId) {
+  if (savedQueue?.deviceId === deviceId) savedQueue = null;
   try { window.localStorage.removeItem(key(deviceId)); window.localStorage.removeItem(spotKey(deviceId)); } catch { /* storage unavailable */ }
 }
 
@@ -83,14 +99,29 @@ export function savePersistedSession(deviceId, snapshot, modes, { now = Date.now
   if (!restorable) { clearPersistedSession(deviceId); return 'cleared'; }
   try {
     const base = savedAt ?? new Date(now).toISOString();
+    const { items, ...order } = restorable.queue;
+    const id = currentOf(restorable)?.queueItemId;
+    const concert = id && items.length >= 32 && items.some(item => item?.segment && item.surround);
+    if (concert && savedQueue?.deviceId === deviceId && sameItems(items, savedQueue.items)) {
+      // The full queue is already durable. Persist the new visit atomically,
+      // including the original timestamp of a paused power restore.
+      window.localStorage.setItem(spotKey(deviceId), JSON.stringify({
+        base: savedQueue.base, id, savedAt: base, restored: !!restored,
+        visit: { ...restorable, queue: order }, modes: modes ?? null,
+      }));
+      return 'saved';
+    }
+    savedQueue = null;
     window.localStorage.removeItem(spotKey(deviceId));
     window.localStorage.setItem(key(deviceId), JSON.stringify({
       v: 2, savedAt: base, restored: !!restored,
       snapshot: restorable, modes: modes ?? null,
     }));
+    if (concert) savedQueue = { deviceId, base, items: items.map(item => ({ ...item })) };
     if (!restored) window.localStorage.setItem(spotKey(deviceId), JSON.stringify({ base, id: spotId(restorable) }));
     return 'saved';
   } catch (err) {
+    savedQueue = null;
     logger().warn('persist-failed', { deviceId, error: err?.message });
     return 'failed';
   }
@@ -100,7 +131,7 @@ export function savePersistedSession(deviceId, snapshot, modes, { now = Date.now
 export function updatePersistedSpot(deviceId, snapshot, now = Date.now()) {
   try {
     const spot = JSON.parse(window.localStorage.getItem(spotKey(deviceId)));
-    if (!spot?.id || spot.id !== spotId(snapshot) || !Number.isFinite(snapshot.position)) return false;
+    if (spot?.restored || !spot?.id || spot.id !== spotId(snapshot) || !Number.isFinite(snapshot.position)) return false;
     window.localStorage.setItem(spotKey(deviceId), JSON.stringify({
       ...spot, position: snapshot.position, savedAt: new Date(now).toISOString(),
     }));

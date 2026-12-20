@@ -27,3 +27,26 @@ it('adopts the paused prebuffer once without rewinding it or losing the fade', (
   view.unmount();
   expect(video.hasAttribute('src')).toBe(false);
 });
+
+it('lets the surround settle before starting a prepared video under the curtain', () => {
+  vi.useFakeTimers();
+  try {
+    const video = document.createElement('video');
+    const play = vi.spyOn(video, 'play').mockResolvedValue();
+    vi.spyOn(video, 'pause').mockImplementation(() => {});
+    vi.spyOn(video, 'load').mockImplementation(() => {});
+    const media = { mediaUrl: '/concert.mp4', assetId: 'plex:7#1', mediaType: 'video',
+      segment: { start: 0, end: 300 } };
+    const view = render(<div className="surround-frame">
+      <VideoPlayer media={media} prebufferedVideo={video} advance={() => {}} clear={() => {}} />
+      <div className="surround-frame__curtain--closed"/>
+    </div>);
+    expect(video.autoplay).toBe(false);
+    expect(play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1100);
+    expect(play).toHaveBeenCalledTimes(1);
+    view.unmount();
+    vi.advanceTimersByTime(2000);
+    expect(play).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});

@@ -340,6 +340,8 @@ describe('the clip band, measured: a medley sets inside the room under the pictu
   it.each(FLEET.filter((s) => s.width < 1920))('$name — the title fits against this clip\'s Up next, not the last one\'s', async ({ width, height }) => {
     const data = payload(64, 'Silent Night');
     data.clip.next.title = 'Pine Cones and Holly Berries / It’s Beginning to Look a Lot Like Christmas / Here Comes Santa Claus';
+    // The taller 720p footer fits the short medley at full size. Force a real refit.
+    if (width >= 1280) data.clip.next.title += ' / Have Yourself a Merry Little Christmas / Winter Wonderland / I Heard the Bells on Christmas Day / We Wish You a Merry Christmas';
     const first = await layout(page, css, { width, height, data });
     expect(first.report.nextPx, JSON.stringify(first.report)).toBeLessThan(16);
     const m = await page.evaluate((title) => {

@@ -133,6 +133,8 @@ export function useCommonMediaController({
   onStallEvidenceRef.current = onStallEvidence;
 
   const initializedBuffer = useRef(null);
+  const cancelBufferStart = useRef(null);
+
   // Global guards persisted across remounts (per assetId)
   if (!useCommonMediaController.__appliedStartByKey) useCommonMediaController.__appliedStartByKey = Object.create(null);
   if (!useCommonMediaController.__lastPosByKey) useCommonMediaController.__lastPosByKey = Object.create(null);
@@ -483,6 +485,8 @@ export function useCommonMediaController({
     }, 2000);
     return () => clearInterval(id);
   }, [playbackRate, getMediaEl, elementKey, assetId]);
+
+  useEffect(() => () => cancelBufferStart.current?.(), [prebufferedVideo, elementKey]);
 
   // Use the content clock so pauses, seeks and DASH offsets follow the clip.
   const applyClipVolume = useCallback((el) => {
@@ -1754,7 +1758,45 @@ export function useCommonMediaController({
     if (mediaEl === prebufferedVideo && initializedBuffer.current !== mediaEl) {
       initializedBuffer.current = mediaEl;
       onLoadedMetadata();
-      if (mediaEl.autoplay && mediaEl.paused) mediaEl.play().catch(() => {});
+      if (mediaEl.autoplay && mediaEl.paused) {
+        const frame = mediaEl.closest?.('.surround-frame');
+        if (!frame?.querySelector('.surround-frame__curtain--closed')) {
+          mediaEl.play().catch(() => {});
+        } else {
+          // Let the next programme paint under cover. Require two timely
+          // frames after the host poll, with a hard limit for broken images.
+          mediaEl.autoplay = false;
+          const started = performance.now();
+          let last = started, stable = 0, raf;
+          const cancel = () => {
+            clearTimeout(timeout);
+            cancelAnimationFrame(raf);
+            mediaEl.removeEventListener('play', cancel);
+            mediaEl.removeEventListener('pause', cancel);
+            cancelBufferStart.current = null;
+          };
+          const release = () => {
+            cancel();
+            if (getMediaEl() !== mediaEl || !mediaEl.paused) return;
+            mcLog().info('playback.clip-buffer-release', {
+              mediaKey: assetId, waitedMs: Math.round(performance.now() - started), stable,
+            });
+            mediaEl.play().catch(() => {});
+          };
+          const tick = now => {
+            stable = now - last < 40 ? stable + 1 : 0;
+            last = now;
+            if (now - started >= 450 && stable >= 2
+                && Array.from(frame.querySelectorAll('img')).every(img => img.complete)) release();
+            else raf = requestAnimationFrame(tick);
+          };
+          const timeout = setTimeout(release, 950);
+          raf = requestAnimationFrame(tick);
+          cancelBufferStart.current = cancel;
+          mediaEl.addEventListener('play', cancel);
+          mediaEl.addEventListener('pause', cancel);
+        }
+      }
     }
 
     return () => {
