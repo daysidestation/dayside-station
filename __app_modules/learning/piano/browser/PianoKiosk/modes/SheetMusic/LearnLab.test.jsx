@@ -1029,3 +1029,25 @@ describe('learnPracticeRequirement', () => {
     expect(learnPracticeRequirement(rung({ effectiveParts: ['rh', 'lh'], mode: 'free' })).policy).toEqual({ requireConcurrentOnset: true });
   });
 });
+
+it('plays both ungraded phases, then hands back ready, even on a silent office piano', () => {
+  const entries = {};
+  const office = { canListen: false, publishStrip: (id, entry) => { entries[id] = entry; } };
+  const record = vi.fn();
+  const lab = (menuOpen) => <KeyboardOnlyContext.Provider value={{ ...office, menuOpen }}>
+    <LearnLab {...base} coachingTask={{ rhythm: true, tempoPercent: 50 }} rung={{ ...rung, mode: 'cued' }}
+      guidePhases={['listen','follow','echo']} onOutcome={record} />
+  </KeyboardOnlyContext.Provider>;
+  const view = render(lab(false));
+  expect(screen.getByText('Listen')).toBeVisible();
+  expect(exercise.props.demonstration.onKey).toBeUndefined();
+  act(() => exercise.props.demonstration.onDone());
+  expect(screen.getByText('Tap along')).toBeVisible();
+  view.rerender(lab(true));
+  expect(exercise.props.demonstration.playing).toBe(false);
+  expect(entries.lab.actionsRef.current.retry.label).toBe('Skip guide');
+  act(() => entries.lab.actionsRef.current.retry.onSelect());
+  expect(exercise.props.demonstration).toBeNull();
+  expect(screen.getByText('Your turn')).toBeVisible();
+  expect(record).not.toHaveBeenCalled();
+});

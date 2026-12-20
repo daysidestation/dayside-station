@@ -114,7 +114,8 @@ const openGold=async(page,step)=>{if(!page.__silver)await walkToSilver(page);
  // R4 warm-up (nothing was played on the unit today); tapping a step picks it, the way a child skips the warm-up. From here the
  // server stamps today. The freshness rollout day is pinned in the config stub, so the review is due whatever today's date is.
  await click(page,'Go for Gold');await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Warm up'}).waitFor();await armed(page);
- await page.locator('button.drill-cluster').and(page.getByRole('button',{name:STEP_NAMES[step],exact:true})).click();await page.locator('.piano-learn-lab__heading strong').filter({hasText:STEP_NAMES[step]}).waitFor();await armed(page);};
+ await page.locator('button.drill-cluster').and(page.getByRole('button',{name:STEP_NAMES[step],exact:true})).click();await page.locator('.piano-learn-lab__heading strong').filter({hasText:STEP_NAMES[step]}).waitFor();await armed(page);
+ if(step==='Rhythm'){await click(page,'Skip guide');await armed(page);}};
 const STEP_NAMES={'On your own':'Play it on your own','100%':'Play at score tempo','Rhythm':'Tap the rhythm'};
 const card=(page,text)=>page.locator('.rep-card').filter({hasText:text});
 // Silver and Gold close the drill's curtain; its verdict carries the word.
@@ -394,8 +395,7 @@ describe('the drill screen: header, tempo, volume, Listen, result',()=>{
    // This 240 bpm piece now opens its rhythm step on the slowest rung (the entry cap), so nothing sits below it; a faster
    // piece's step is never above the first stop.
    expect(stops[0]).toBeLessThanOrEqual(step);
-   // Skip rhythm is not in the header before a take; a miss puts it on the result card.
-   expect(await page.getByRole('button',{name:'Skip rhythm'}).count()).toBe(0);
+   expect(await page.getByRole('button',{name:'Skip rhythm'}).count()).toBe(1);
    await shot(page,'7-rhythm-step-ready');
    // A rhythm take with taps missing: two meters (taps, on the beat), the strip's slot.
    await playAt(page,step,{only:[0,1,2,3,4]});

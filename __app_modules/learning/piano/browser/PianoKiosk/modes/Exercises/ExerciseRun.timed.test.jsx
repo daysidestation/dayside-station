@@ -117,6 +117,28 @@ describe('a timed run paints the judge, not the held key', () => {
   });
   afterEach(() => { view?.unmount(); vi.useRealTimers(); });
 
+  it('waits through practice and held keys, then grades one independent response', async () => {
+    view = render(<ExerciseRun {...props} demonstration={{ phase: 'follow' }} startOnReady />);
+    h.activeNotes = new Map([[70, { timestamp: Date.now() }]]);
+    view.rerender(<ExerciseRun {...props} demonstration={{ phase: 'follow' }} />);
+    advance(5000);
+    rerender();
+    advance(1000);
+    expect(h.record).not.toHaveBeenCalled();
+    expect(screen.getByText(/Press any key to start/)).toBeInTheDocument();
+    release();
+    armedAt = Date.now() + CLICK_PREROLL_MS;
+    strike(55); release();
+    for (const [index, midi] of [60, 62, 64, 65].entries()) {
+      advanceTo(LEAD_IN_MS + index * GAP_MS + 10);
+      strike(midi); release();
+    }
+    advanceTo(LEAD_IN_MS + 4 * GAP_MS + 100);
+    await act(async () => {});
+    expect(h.record).toHaveBeenCalledOnce();
+    expect(h.record.mock.calls[0][1].verdict.passed).toBe(true);
+  });
+
   it('starts the count-in from a deliberate host start without consuming an arming note', () => {
     view = render(<ExerciseRun {...props} startOnReady />);
     expect(document.querySelector('.piano-exercise-run').dataset.phase).toBe('countdown');

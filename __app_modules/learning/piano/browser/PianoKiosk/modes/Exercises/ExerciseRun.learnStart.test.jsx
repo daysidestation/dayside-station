@@ -431,6 +431,20 @@ describe('a cued Learn passage arms safely around its own notes and controls', (
       expect(events('piano.exercise-countdown-started')).toEqual([expect.objectContaining({ reason: 'arming-key' })]);
     });
 
+    it('a pedal cannot arm while a play-along key is still held', async () => {
+      await mount({ armSettleMs: 500 });
+      act(() => { current = { ...current, demonstration: { phase: 'follow' } }; rerender(); });
+      hold([64]);
+      listen(false);
+      advance(700);
+      cc(64, 127);
+      expect(events('piano.exercise-countdown-started')).toHaveLength(0);
+      cc(64, 0);
+      hold([]);
+      cc(64, 127);
+      expect(events('piano.exercise-countdown-started')).toHaveLength(1);
+    });
+
     it('a key held across the end must be released before a key can start the take', async () => {
       await mount({ armSettleMs: 500 });
       advance(600);

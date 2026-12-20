@@ -101,7 +101,7 @@ function learningTempoTake(rung, tempoPercent, rhythm = false) {
   return tempoPercent != null && Number.isFinite(percent) && percent < 100;
 }
 
-export default function LearnLab({ score, revision, segment, segments = {}, rung, creditRung = rung, tempo = {}, feedback = SHEET_MUSIC_DEFAULTS.learn.feedback, launchSource = 'recommended', creditEligible = true, startOnReady = false, coachingTask = null, revealAfterMs = null, readyHint = null, onReadyHintShown = null, onHoldEnd = null, holdCaption = null, assist = null, drill = null, card = null, ceremony = null, onCardDone, notice = null, extraControls = null, rutControls = null, keyCounter = null, keyReminderMinutes = null, keyFifths = 0, resultLabel = null, resultActions = null, resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, onListen = null, autoListen = false, tempoChoice = null, player = null, railStart = null, railEnd = null, onStarted, onOutcome, onRecord, onClose, onChangePractice, onRungPassed, onMastered, onFinished, onUnavailable, maxCueRestarts }) {
+export default function LearnLab({ score, revision, segment, segments = {}, rung, creditRung = rung, tempo = {}, feedback = SHEET_MUSIC_DEFAULTS.learn.feedback, launchSource = 'recommended', creditEligible = true, startOnReady = false, coachingTask = null, revealAfterMs = null, readyHint = null, onReadyHintShown = null, onHoldEnd = null, holdCaption = null, assist = null, drill = null, card = null, ceremony = null, onCardDone, notice = null, extraControls = null, rutControls = null, keyCounter = null, keyReminderMinutes = null, keyFifths = 0, resultLabel = null, resultActions = null, resultContinueLabel = null, resultOnwardNote = null, onResultContinue = null, onPickStep = null, onListen = null, autoListen = false, guidePhases = null, onGuideStart, rhythmControl = null, tempoChoice = null, player = null, railStart = null, railEnd = null, onStarted, onOutcome, onRecord, onClose, onChangePractice, onRungPassed, onMastered, onFinished, onUnavailable, maxCueRestarts }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-learn-lab' }), []);
   const reactRunId = useId();
   const runIdRef = useRef(`learn-${reactRunId.replace(/[^a-z0-9_-]/gi, '')}`);
@@ -130,7 +130,11 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
   // What the run is doing (ExerciseRun `onPhase`), so the header offers only what makes sense now.
   const [runPhase, setRunPhase] = useState('ready');
   // Listen: null, or the demonstration 'playing' / 'paused' inside the drill.
-  const [listening, setListening] = useState(null);
+  // Snapshot once per keyed lab. Marking the model heard must not interrupt this run.
+  const [guide, setGuide] = useState(() => guidePhases?.length > 1 ? guidePhases : []);
+  const guidePhase = guide[0];
+  const guiding = guide.length > 1;
+  const [listening, setListening] = useState(guiding ? 'playing' : null);
   const [sheetOpen, setSheetOpen] = useState(false);
   // 'cue-restart': a missed cue's hold before the count starts again. Keys are ignored then, so the
   // prompt is not shown, and the take is still under way (Pause, no settings).
@@ -385,10 +389,22 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
   }, [menuHold]);
   // Left from the menu (Pieces, Previous, Next, Come back later) with the take still paused: say so.
   useEffect(() => () => { if (menuPausedRef.current) abandonRef.current?.(); }, []);
+  const guideBlocked = Boolean(menuHold || card || ceremony || repCard);
+  const lastPhase = useRef(null);
+  useEffect(() => {
+    if (!guidePhase || guideBlocked || lastPhase.current === guidePhase) return;
+    if (!lastPhase.current) onGuideStart?.();
+    lastPhase.current = guidePhase;
+    logger.info('piano.learn.guide', { phase: guidePhase, tempoPercent, rhythm });
+  }, [guideBlocked, guidePhase, onGuideStart, logger, tempoPercent, rhythm]);
+  const advanceGuide = (skip) => {
+    setGuide(skip ? ['echo'] : guide.slice(1));
+    if (skip || guide.length === 2) setListening(null);
+  };
   const listenKey = keyOnly?.canListen && onListen && !takeUnderWay && runPhase !== 'paused'
     ? (listening ? { label: 'Stop', onSelect: () => stopListening('stop') } : ['ready', 'done'].includes(runPhase) ? { label: 'Listen', onSelect: () => listen() } : null)
     : null;
-  useKeyStrip('lab', { listen: listenKey }, { active: !takeUnderWay && runPhase !== 'paused' });
+  useKeyStrip('lab', { listen: listenKey, ...(guiding ? { retry: { label: 'Skip guide', onSelect: () => advanceGuide(true) } } : {}) }, { active: !takeUnderWay && runPhase !== 'paused' });
   // LISTEN FIRST (2026-12-02): a coach that wants the bars heard first (`autoListen`, once a step a sitting) plays them
   // with no touch, once, while the lab is still `ready` for its first take: never mid-take, never after a take of this lab,
   // and not under a rep card or a ceremony (it waits for them to go). Its end hands the drill back `ready`.
@@ -454,7 +470,7 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
   };
 
   return <section className={`piano-learn-lab${coachingTask ? ' piano-learn-lab--coach' : ''}`} role="dialog" aria-modal="true" aria-label={`${passageName} · ${rung.label}`}
-    data-input={keyOnly ? 'keyboard-only' : undefined} onPointerDownCapture={logTouch}>
+    data-guide={guidePhase} data-input={keyOnly ? 'keyboard-only' : undefined} onPointerDownCapture={logTouch}>
     <header className="piano-learn-lab__toolbar" data-phase={phaseShown}>
       {/* THE STATUS LINE, left to right (owner, 2026-12-02): the piece first (its poster, then title · bars),
           what to do, the prompt slot (how to start; the count; nothing during a take; the way on after one),
@@ -471,7 +487,8 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
         {/* A save problem is said here, in the slot's own room, never by squeezing the heading. */}
         {notice}
         <div className="piano-learn-lab__cue" aria-live="polite">
-          {runPhase === 'ready' && !listening && <><strong>{timedMode ? 'Press a key to start' : 'Play the first note to begin'}</strong>{timedMode && <span>or a pedal</span>}
+          {guiding && <strong>{guidePhase === 'listen' ? 'Listen' : rhythm ? 'Tap along' : 'Play along'}</strong>}
+          {runPhase === 'ready' && !listening && <><strong>{guidePhase === 'echo' ? 'Your turn' : timedMode ? 'Press a key to start' : 'Play the first note to begin'}</strong>{timedMode && <span>{guidePhase === 'echo' ? 'Press a key or pedal' : 'or a pedal'}</span>}
             {/* The coach's one way back a level, said once on a certified unit's first ready (LearnCoach `readyHint`). */}
             {readyHint && <span className="piano-learn-lab__hint">{readyHint}</span>}</>}
           {runPhase === 'paused' && !listening && keyOnly && <strong>Paused</strong>}
@@ -484,7 +501,8 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
           {listening ? <>
             <button type="button" className="piano-learn-lab__action" onClick={() => { logControl(listening === 'playing' ? 'listen-pause' : 'listen-play'); setListening(listening === 'playing' ? 'paused' : 'playing'); }}>
               <Icon name={listening === 'playing' ? 'pause' : 'play'} /><span>{listening === 'playing' ? 'Pause' : 'Play'}</span></button>
-            <button type="button" className="piano-learn-lab__action" onClick={() => stopListening('stop')}><Icon name="stop" /><span>Stop</span></button>
+            <button type="button" className="piano-learn-lab__action" onClick={() => guiding ? advanceGuide(true) : stopListening('stop')}><Icon name="stop" /><span>{guiding ? 'Skip guide' : 'Stop'}</span></button>
+            {rhythmControl}
           </> : runPhase === 'paused' ? <>
             <button type="button" className="piano-learn-lab__action" onClick={togglePaused}><Icon name="play" /><span>Resume</span></button>
             <button type="button" className="piano-learn-lab__action" onClick={() => restartTake('restart')}><Icon name="restart" /><span>Start over</span></button>
@@ -495,10 +513,12 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
           </> : runPhase === 'ready' ? <>
               {onListen && listenButton()}
               {onChangePractice && <button type="button" className="piano-learn-lab__action" onClick={changePractice}><span>Change practice</span></button>}
+              {rhythmControl}
               {extraControls}
             </> : runPhase === 'done' && !resultActions ? <>
               {onListen && listenButton()}
               {onChangePractice && <button type="button" className="piano-learn-lab__action" onClick={changePractice}><span>Change practice</span></button>}
+              {rhythmControl}
               {extraControls}
             </> : runPhase === 'done' ? <>
               {/* Beside the result's own actions: Listen as its mark alone, so the way on keeps the room. */}
@@ -548,7 +568,8 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
       revealAfterMs={revealAfterMs}
       litNotes={Array.isArray(coachingTask?.litNotes) && coachingTask.litNotes.length ? coachingTask.litNotes : null}
       onFailed={failTake} onPhase={setRunPhase} slots={runSlots} keyboard={Boolean(keyOnly) || (!rhythm && assist?.keyboardHints !== 'never')}
-      demonstration={listening ? { playing: listening === 'playing', onDone: () => stopListening('end'), ...(keyEndsListen ? { onKey: () => stopListening('key') } : {}) } : null}
+      demonstration={guiding ? { phase: guidePhase, playing: listening === 'playing' && !guideBlocked, onDone: () => advanceGuide(false) }
+        : listening ? { playing: listening === 'playing', onDone: () => stopListening('end'), ...(keyEndsListen ? { onKey: () => stopListening('key') } : {}) } : null}
       onUnavailable={(reason, detail) => onUnavailable?.(detail || reason)}
     />
     {/* THE COACH RAIL: the passages (the current one ringed) | this passage's steps, or the docked result |

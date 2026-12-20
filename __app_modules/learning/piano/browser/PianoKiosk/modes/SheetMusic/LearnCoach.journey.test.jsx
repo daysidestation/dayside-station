@@ -17,8 +17,7 @@ const ARTIFACTS = path.join(ROOT, '.superpowers/sdd/2026-10-26-piano-learn-adapt
 const SCORE_ID = 'files:coach-journey.musicxml';
 // Screenshots of the rhythm take (mid-way and its result), for a person to look at.
 const SHOTS = path.join(ROOT, '.superpowers/piano-rhythm-feedback');
-// The rhythm step opens at score tempo here: `entryBpm` is raised to the piece's 240 bpm, since the entry speed (a fast piece
-// opens its first timed step on a slower rung, 2026-12-06) is covered by learnCoach.rhythm.test and these timings are 250 ms beats.
+// The feedback test explicitly chooses score tempo after the slower introduction.
 // A tap this late at 240 bpm (250 ms between beats) is outside the 100 ms hit window but nearer its own beat
 // than the next one: yellow, late.
 const LATE_MS = 112;
@@ -27,7 +26,7 @@ const stubs = [
  // The ceremony curtain reads the game registry only for the game gate; its lazy games are not part of Learn.
  [/browser\/gameRegistry\.js$/, `export const getGameEntry=()=>null;`],
  [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data,at:Date.now()}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],
- [/PianoKiosk\/PianoConfig\.jsx$/, `const config={ timezone:'America/Los_Angeles', keyboard:{startNote:21,endNote:108}, sheetmusic:{ defaultMode:'learn', learn:{ skipping:{ default:'open' }, entryBpm:240, freshness:{ rolloutDay:'2026-01-01' }, certification:{ testOutFirst:false, goldHoldOvernight:true, silver:{ passage:{ cleanliness:0.8, checkPasses:1, allowance:null }, pair:{ cleanliness:0.8, checkPasses:1, allowance:null }, wide:{ cleanliness:0.8, checkPasses:1, allowance:null } } } } } }; export const usePianoKioskConfig=()=>({config}); export const usePianoKioskConfigOptional=()=>({config});`],
+ [/PianoKiosk\/PianoConfig\.jsx$/, `const config={ timezone:'America/Los_Angeles', keyboard:{startNote:21,endNote:108}, sheetmusic:{ defaultMode:'learn', learn:{ skipping:{ default:'open' }, freshness:{ rolloutDay:'2026-01-01' }, certification:{ testOutFirst:false, goldHoldOvernight:true, silver:{ passage:{ cleanliness:0.8, checkPasses:1, allowance:null }, pair:{ cleanliness:0.8, checkPasses:1, allowance:null }, wide:{ cleanliness:0.8, checkPasses:1, allowance:null } } } } } }; export const usePianoKioskConfig=()=>({config}); export const usePianoKioskConfigOptional=()=>({config});`],
  [/PianoKiosk\/PianoUserContext\.jsx$/, `import {useSyncExternalStore} from 'react'; let user='learner4'; const subs=new Set(); const sub=f=>{subs.add(f);return()=>subs.delete(f)}; window.__profile=id=>{user=id;for(const f of subs)f()}; export const usePianoUser=()=>({currentUser:useSyncExternalStore(sub,()=>user,()=>user)});`],
  [/PianoKiosk\/PianoMidiContext\.jsx$/, `import {useSyncExternalStore} from 'react'; import {flushSync} from 'react-dom'; let notes=new Map();const subs=new Set(),events=new Set();const sub=f=>{subs.add(f);return()=>subs.delete(f)}; const midi={connected:true,subscribe:f=>{events.add(f);return()=>events.delete(f)},subscribeRaw:()=>()=>{},pressNote:()=>{},releaseNote:()=>{},sendNoteAt:(note)=>{(window.__audio??=[]).push(note)},sendNoteOffAt:()=>{},sendPanic:()=>{}}; window.__hold=midis=>{const now=Date.now();const before=notes;flushSync(()=>{notes=new Map(midis.map(m=>[m,before.get(m)??{timestamp:now,velocity:80}]));for(const f of subs)f();});for(const midi of midis) if(!before.has(midi))for(const f of events)f({type:'note_on',note:midi,velocity:80,timeStamp:performance.now()});};export const usePianoMidi=()=>midi;export const usePianoMidiOptional=()=>midi;export const usePianoMidiNotes=()=>({activeNotes:useSyncExternalStore(sub,()=>notes,()=>notes),noteHistory:[],sustainPedal:false});`],
  [/PianoKiosk\/PianoBreadcrumbContext\.jsx$/, `export const usePianoBreadcrumb=()=>{};`],
@@ -140,6 +139,16 @@ describe('real Learn journey',()=>{
    await openGold(page,'Rhythm');
    expect(await page.locator('.piano-learn-lab__heading strong').innerText()).toBe('Tap the rhythm');
    await page.screenshot({path:path.join(ARTIFACTS,'rhythm-step.png')});
+   const phase = (name) => page.locator(`.piano-learn-lab[data-guide="${name}"]`);
+   await phase('listen').waitFor();
+   expect(await phase('listen').getByRole('button',{name:'Skip rhythm'}).isVisible()).toBe(true);
+   await phase('follow').getByText('Tap along').waitFor({timeout:15000});
+   await page.evaluate(async()=>{window.__hold([30]);await new Promise(r=>setTimeout(r,60));window.__hold([]);});
+   await phase('echo').getByText('Your turn').waitFor({timeout:15000});
+   const guide=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.guide').map(l=>l.data));
+   expect(guide.map(item=>item.phase)).toEqual(['listen','follow','echo']);
+   expect(guide.every(item=>item.tempoPercent===guide[0].tempoPercent && item.tempoPercent<100)).toBe(true);
+   expect(await page.evaluate(()=>window.__logs.some(l=>l.event==='piano.exercise-countdown-started'))).toBe(false);
    // Every notehead is the X glyph on one line per staff: one distinct vertical position per staff.
    const heads=await page.locator('.piano-exercise-run__stage .vf-notehead').evaluateAll(els=>els.map(el=>{const b=el.getBoundingClientRect();return Math.round(b.top);}));
    expect(heads.length).toBeGreaterThan(0);
@@ -150,6 +159,10 @@ describe('real Learn journey',()=>{
  it('gives the rhythm take the timed steps\' live feedback: cursor on the clock, X heads judged as they pass, marks after',async()=>{
   const{page,errors}=await open();try{
    await openGold(page,'Rhythm');
+   await click(page,'Skip guide');
+   await page.getByRole('button',{name:/^Speed/}).click();
+   await page.getByRole('dialog',{name:'Speed',exact:true}).getByRole('button',{name:'100%',exact:true}).click();
+   await armed(page);
    const stage='.piano-exercise-run__stage';
    // The X heads, in score order (left to right), and what each wears now.
    const heads=()=>page.locator(`${stage} .vf-stavenote`).evaluateAll(els=>els.map(el=>({x:Math.round(el.getBoundingClientRect().left),verdict:el.getAttribute('data-verdict'),cls:[...el.classList].find(c=>c.startsWith('piano-note-verdict-'))??null})).sort((a,b)=>a.x-b.x));

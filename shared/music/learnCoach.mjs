@@ -670,7 +670,7 @@ function segmentProjection(plan, state, legacy, segment, dayKey = null) {
     return { ...task, ready: (mastered && !segment.authoredLadder) || certified || ready(state, task) || inherited,
       provenance: state.achievements[task.key]?.provenance ?? (inherited ? 'legacy' : mastered || certified ? 'demonstrated' : null),
       successes: state.counts[task.key]?.passes ?? 0 };
-  }).map((skill) => (rhythmOff(plan) && skill.rhythm ? { ...skill, skipped: true } : skill));
+  }).map((skill) => (skill.rhythm && (rhythmOff(plan) || state.skippedRhythm?.[segment.id]) ? { ...skill, skipped: true } : skill));
   if (!segment.authoredLadder) { carrySilver(skills); carryGold(state, skills); }
   const completed = skills.find((task) => task.completes && task.ready);
   if (!silver && segment.authoredLadder && completed) silver = certificate(state.achievements[completed.key], 'demonstrated');

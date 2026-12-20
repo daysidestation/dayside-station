@@ -510,7 +510,7 @@ wholly, its `·` with it); the step ellipsizes only when too long for the line o
   Paused: **Resume** and **Start over**, and on a free step **Listen**; Start over never appears before
   a take. Listening: **Pause** (↔ **Play**) and **Stop**. Listen always wears the headphones (`listen`),
   never the ▶ of Play and Resume, including as its mark alone beside a result's actions. After a miss the result's actions (below)
-  take the slot. **Skip rhythm** is never offered before a try.
+  take the slot. **Skip rhythm** is also available during the guide and before the first take.
 - **Speed** (`LearnTempoTrack.jsx`, 2026-11-24). One header button showing the chosen percent (with
   the flag at 100%) that opens an opaque **speed sheet**: one button of at least 96px per stop, the
   percent big and, only here, the bpm small beneath; ladder rungs labelled as such, earned rungs filled,
@@ -1534,6 +1534,19 @@ with real takes: a pitchless pass is no credit for the timed step, and a pass re
 It never nests (a rung failed twice falls to the ordinary smaller steps) and gates nothing. Log:
 `piano.learn.rhythm-voice` (`applied`, `voice`, `restored`).
 
+**Listen, follow and echo.** On the generated Gold ladder the first encounter with X and the first pitched
+step each get a guide at the step's opening tempo. For one to four bars, **Listen** plays the melody or one tap
+per X onset. **Tap along** or **Play along** repeats the passage with one bass pulse per onset (MIDI 36,
+velocity 32 fading to 16, up to 90 ms). Five to eight bars and short joins start with follow. Longer spans,
+reviews, retries, drills, higher speeds and mastery go directly to the normal take. A silent piano still shows
+the cursor. Neither practice pass grades input or saves an attempt. At **Your turn** release the keys, then
+press a key or pedal for the usual count-in. The ordinary Listen button remains available.
+
+On touch, Pause and Play control the model. **Skip guide** goes straight to Your turn. **Skip rhythm** moves
+from X to pitched work, including during the model. On the office piano hold both end keys to pause and open
+the menu, then use G4 for Skip guide or A4 for Skip rhythm. Closing resumes playback. The event
+`piano.learn.guide` records `phase` (listen, follow, echo), `tempoPercent` and `rhythm`.
+
 **The rhythm step never walls a child.** Its tempo track also goes down, to the plan's lowest timed rung,
 and a pass at any chosen tempo clears it (a warm-up, not a speed rung; it never proves a timed note step).
 **Skip rhythm** is available before a try and after a miss. Skipping earns nothing, and the coach moves on to the unit's next Gold-lap step and never recommends the
@@ -2385,7 +2398,7 @@ nothing to do now is a plain empty key in its place:
 | C4 | Resume (over a paused take) · Close |
 | D4 | Pieces: back to the list it came from, same shelf and page (a paused take is abandoned, as Back always did) |
 | E4 / F4 | Previous / Next unit on the path (`Previous · E`, `Next · B`) |
-| G4 | Try again (after a result) |
+| G4 | Skip guide during Listen or follow, Try again after a result |
 | A4 | Come back later, or Skip rhythm on the rhythm step or a drill of it |
 | B4 | Leave: out of Sheet Music to the launcher's free play |
 

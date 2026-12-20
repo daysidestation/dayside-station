@@ -626,7 +626,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const [scoreExpectation, setScoreExpectation] = useState(null);
   const [scoreNeed, setScoreNeed] = useState(null);
   // Listen: the passage played to the child inside the run. Its keys start nothing while it lasts.
-  const demo = useRunDemonstration({ expectation: scoreExpectation, active: Boolean(demonstration),
+  const demo = useRunDemonstration({ expectation: scoreExpectation, active: Boolean(demonstration), phase: demonstration?.phase,
     playing: demonstration?.playing !== false, onDone: demonstration?.onDone });
   const demonstratingRef = useRef(false);
   demonstratingRef.current = Boolean(demonstration);
@@ -1599,8 +1599,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * on a Learn passage: there is no key press for the first click to hide under.
    */
   useEffect(() => {
-    if (startOnReady && runtime && snapshot.status === 'prepared' && snapshot.mode === 'cued' && !snapshot.paused) startCountIn();
-  }, [startOnReady, runtime, snapshot.status, snapshot.mode, snapshot.paused, startCountIn]);
+    if (startOnReady && !listeningNow && runtime && snapshot.status === 'prepared' && snapshot.mode === 'cued' && !snapshot.paused) startCountIn();
+  }, [startOnReady, listeningNow, runtime, snapshot.status, snapshot.mode, snapshot.paused, startCountIn]);
 
   /**
    * A PEDAL IS "ANY KEY" (sustain, soft or sostenuto: CC 64/66/67 pressed down) everywhere the drill
@@ -1627,6 +1627,12 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       return;
     }
     const at = Date.now();
+    const afterListen = listenSettleRef.current;
+    if (afterListen && (!afterListen.released || at - afterListen.endedAt < armSettleMs)) {
+      said(null, 'listen-settle');
+      return;
+    }
+    listenSettleRef.current = null;
     said('start');
     traceEvent('piano.exercise-armed', { at, held: [], onsets: [], pedal: controller, downbeat: true });
     startCountIn({ reason: 'pedal', downbeatAt: at });
@@ -1728,7 +1734,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // A cued Learn take marked `leadInLoop` (the first timed step of a passage, 2026-11-23) opens on the same
   // free-running beat loop until a key arms its count-in: the retired "Settle into a beat" step, as a lead-in.
   const leadIn = leadInLoop && snapshot.mode === 'cued';
-  const prePulse = snapshot.status === 'prepared' && (snapshot.mode === 'metronome' || leadIn);
+  const prePulse = !listeningNow && snapshot.status === 'prepared' && (snapshot.mode === 'metronome' || leadIn);
   useEffect(() => {
     if (!prePulse || prePulseStopped) return undefined;
     const timer = globalThis.setTimeout(() => setPrePulseStopped(true), PRE_PULSE_LIMIT_MS);
