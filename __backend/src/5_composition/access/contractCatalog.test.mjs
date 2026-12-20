@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from './contractCatalog.mjs';
+import { inventory } from '../../../../scripts/access/api-inventory.mjs';
 
 const owner = '__capabilities/device-dispatch';
 const operation = 'POST /api/v1/device/:deviceId/nfc/admin';
@@ -24,8 +25,11 @@ const variants = ['map', 'remove'].map(variant => ({
 }));
 const resolvers = { device: () => ({ type: 'device', id: 'fixture', householdId: 'synthetic' }) };
 const manifest = () => ({ version: 1, owner, permissions: ['map', 'remove'].map(v => permission('nfc.' + v)), operations: structuredClone(variants) });
-const rows = [{ ...parent, owner: 'device', variant: '', action: 'device.manage.write' },
-  ...variants.map(({ surfaceId, channel, operation, variant }) => ({ surfaceId, channel, operation, variant, owner: '__backend', action: null }))];
+const rows = inventory({
+  mounted: [{ ...parent, variants: ['map', 'remove'], sourceOwner: '__backend' }],
+  registrations: { surfaces: [{ ...parent, owner: 'device', variant: '', action: 'device.manage.write' }] },
+}).rows;
+const mountedRows = mounted => inventory({ mounted, registrations: { surfaces: [] } }).rows;
 const catalogWithParent = () => {
   const catalog = new ActionCatalog([{ id: 'device.manage.write', scope: 'household', ...constraints }]);
   catalog.registerSurface({ ...parent, owner: 'device', action: 'device.manage.write', kind: 'command', effectTarget: 'device' });
@@ -78,17 +82,17 @@ describe('contract compiler', () => {
       http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } },
     }));
     const declarations = { version: 1, owner, permissions, operations };
-    const result = compileContracts({ catalog, manifests: [declarations], rows: operations, resolvers });
+    const result = compileContracts({ catalog, manifests: [declarations], rows: mountedRows(operations), resolvers });
     expect(result.issues).toEqual([]);
     expect(catalog.permissions().filter(p => p.effects.length === 1 && p.effects.includes('read')).map(p => [p.serviceId, p.id]))
       .toEqual([['nfc', 'nfc.inspect'], ['school', 'school.progress']]);
     expect(result.openApi.paths['/seen'].get['x-dayside-iam'].variants[''].effects).toEqual(['read', 'write']);
     delete permissions[0].effects;
-    const invalid = compileContracts({ catalog, manifests: [declarations], rows: operations, resolvers });
+    const invalid = compileContracts({ catalog, manifests: [declarations], rows: mountedRows(operations), resolvers });
     expect(invalid.issues.map(issue => issue.code)).toContain('invalid_manifest');
     permissions[0].effects = ['read'];
     Object.assign(operations[1], { access: 'unresolved', action: null, reason: 'pending review' });
-    expect(compileContracts({ catalog, manifests: [declarations], rows: operations, resolvers }).issues.map(issue => issue.code)).toContain('unresolved');
+    expect(compileContracts({ catalog, manifests: [declarations], rows: mountedRows(operations), resolvers }).issues.map(issue => issue.code)).toContain('unresolved');
     expect(catalog.permissions()).toBe(result.permissions);
   });
 });
@@ -136,7 +140,7 @@ it('keeps non-HTTP operations in IAM and sanitizes HTTP examples while preservin
       example: { op: 'map', token: 'synthetic-canary', unrelated: 'fixture' },
     };
   }
-  const compiled = compileContracts({ catalog, manifests: [declaration], rows: [...rows, declaration.operations.at(-1)], resolvers });
+  const compiled = compileContracts({ catalog, manifests: [declaration], rows: [...rows, ...mountedRows([declaration.operations.at(-1)])], resolvers });
   expect(compiled.issues).toEqual([]);
   expect(catalog.permissions().find(p => p.id === 'nfc.task').operations[0].channel).toBe('job');
   expect(catalog.contractOperation(declaration.operations.at(-1)).action).toBe('nfc.task');
@@ -151,4 +155,77 @@ it('restricts owner loading to the installed repository', () => {
   for (const owner of ['../outside', '__capabilities/../../outside', '/tmp/outside']) {
     expect(() => loadContractManifests([owner])).toThrow('Invalid contract owner path');
   }
+});
+
+it('requires independent mounted observations even when stale registrations have matching actions', () => {
+  const catalog = catalogWithParent();
+  const retired = { ...parent, operation: 'POST /retired', owner: 'device', action: 'device.manage.write', kind: 'command', effectTarget: 'device' };
+  catalog.registerSurface(retired);
+  const mounted = [
+    { ...parent, variants: ['map'] },
+  ];
+  const { rows } = inventory({ mounted, registrations: { surfaces: [
+    ...catalog.inventory().surfaces,
+    { ...parent, variant: 'remove', owner: 'device', action: 'nfc.remove' },
+  ] } });
+  const stale = rows.find(row => row.variant === 'remove');
+  expect(stale.observed).toBe(false);
+  const failed = compileContracts({ catalog, manifests: [manifest()], rows, resolvers });
+  expect(failed.issues.map(i => i.code)).toEqual(expect.arrayContaining(['unobserved_operation', 'variant_coverage']));
+  expect(catalog.openApi()).toBeNull();
+  const oldFormatRows = rows.map(({ observed, ...row }) => row);
+  expect(compileContracts({ catalog, manifests: [manifest()], rows: oldFormatRows, resolvers }).issues.map(i => i.code))
+    .toContain('unobserved_operation');
+
+  const declaration = manifest();
+  declaration.permissions.pop();
+  declaration.operations.pop();
+  const valid = compileContracts({ catalog, manifests: [declaration], rows, resolvers });
+  expect(valid.issues).toEqual([]);
+  expect(catalog.surface(parent).action).toBe('device.manage.write');
+  expect(catalog.surface(retired)).toBeNull();
+  expect(catalog.contractOperation({ ...parent, variant: 'remove' })).toBeNull();
+});
+
+it('redacts sensitive named examples, header and cookie examples without removing usable example objects', () => {
+  const declaration = manifest();
+  declaration.components = { examples: {
+    tokenExample: { summary: 'Token example', value: 'canary-named-secret' },
+    payload: { value: { op: 'map', proof: 'canary-component-proof' } },
+    sharedScalar: { value: 'canary-referenced-secret' },
+    harmless: { value: { op: 'remove' } },
+  } };
+  for (const row of declaration.operations) {
+    row.http.requestBody.content['application/json'].examples = {
+      secretExample: { dataValue: 'canary-media-secret' },
+      harmlessExample: { value: { op: 'map' } },
+    };
+    row.http.parameters = [
+      { name: 'X-Device-Token', in: 'header', schema: { type: 'string', examples: ['canary-schema-token'] }, example: 'canary-header-token' },
+      { name: 'dayside_session', in: 'cookie', schema: { type: 'string' }, examples: {
+        inline: { value: 'canary-cookie-session' },
+        referenced: { $ref: '#/components/examples/sharedScalar' },
+      } },
+      { name: 'mode', in: 'query', schema: { type: 'string' }, example: 'fixture-mode' },
+    ];
+  }
+  const compiled = compileContracts({ catalog: catalogWithParent(), manifests: [declaration], rows, resolvers });
+  expect(compiled.issues).toEqual([]);
+  expect(JSON.stringify(compiled.openApi)).not.toContain('canary-');
+  expect(compiled.openApi.components.examples).toEqual({
+    tokenExample: { summary: 'Token example', value: '[redacted]' },
+    payload: { value: { op: 'map', proof: '[redacted]' } },
+    sharedScalar: { value: '[redacted]' },
+    harmless: { value: { op: 'remove' } },
+  });
+  const post = compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post;
+  expect(post.requestBody.content['application/json'].examples).toEqual({
+    secretExample: { dataValue: '[redacted]' }, harmlessExample: { value: { op: 'map' } },
+  });
+  const parameters = post.parameters;
+  expect(parameters[0].example).toBe('[redacted]');
+  expect(parameters[0].schema.examples).toEqual(['[redacted]']);
+  expect(parameters[1].examples.inline.value).toBe('[redacted]');
+  expect(parameters[1].examples.referenced.$ref).toBe('#/components/examples/sharedScalar');
+  expect(parameters[2].example).toBe('fixture-mode');
 });

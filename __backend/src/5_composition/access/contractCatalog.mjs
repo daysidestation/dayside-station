@@ -9,7 +9,7 @@ const key = ({ surfaceId, channel, operation, variant = '' }) => JSON.stringify(
 const parentKey = row => key({ ...row, variant: '' });
 const constraints = ['scope', 'authority', 'relationship', 'policyDomain', 'checks', 'callerKinds', 'surfaces', 'proof'];
 const harnessEffects = ['impersonate', 'inject', 'clock', 'provision'];
-const sensitiveExampleKey = /(?:authorization|password|secret|token|credential|cookie|proof|biometric|api[-_]?key|private[-_]?key)/i;
+const sensitiveExampleKey = /(?:authorization|password|secret|token|credential|cookie|session|proof|biometric|(?:api|auth|device|access|refresh|service|client|private)[-_]?key|(?:^|[-_])auth(?:$|[-_]))/i;
 
 function immutable(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -19,23 +19,74 @@ function immutable(value) {
   return value;
 }
 
-function redactExample(value, field) {
-  if (sensitiveExampleKey.test(field ?? '')) return '[redacted]';
+function redactExample(value, sensitive = false) {
+  if (sensitive) return '[redacted]';
   if (Array.isArray(value)) return value.map(item => redactExample(item));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue')
-      .map(([key, item]) => [key, redactExample(item, key)]));
+      .map(([key, item]) => [key, redactExample(item, sensitiveExampleKey.test(key))]));
   }
   if (typeof value === 'string' && (/^Bearer\s/i.test(value) || /^eyJ[A-Za-z0-9_-]+\./.test(value))) return '[redacted]';
   return value;
 }
 
-function sanitizeDocumentation(value, field) {
-  if (Array.isArray(value)) return value.map(item => sanitizeDocumentation(item, field));
-  if (!value || typeof value !== 'object') return value;
+function trackReference(value, sensitive, references, isExample) {
+  if (sensitive && typeof value.$ref === 'string') {
+    // A named Example reference must retain its wrapper and redact its value.
+    references.set(value.$ref, references.get(value.$ref) || isExample || value.$ref.startsWith('#/components/examples/'));
+  }
+}
+
+function sanitizeNamedExample(value, sensitive, references) {
+  if (!value || typeof value !== 'object') return redactExample(value, sensitive);
+  trackReference(value, sensitive, references, true);
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue').map(([name, item]) => [
-    name, ['example', 'examples'].includes(name) ? redactExample(item, field) : sanitizeDocumentation(item, name),
+    name, ['value', 'dataValue', 'serializedValue'].includes(name) ? redactExample(item, sensitive) : item,
   ]));
+}
+
+function sanitizeExamples(value, sensitive, references) {
+  if (Array.isArray(value)) return value.map(item => redactExample(item, sensitive));
+  if (!value || typeof value !== 'object') return redactExample(value, sensitive);
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [
+    name, sanitizeNamedExample(item, sensitive || sensitiveExampleKey.test(name), references),
+  ]));
+}
+
+function sanitizeDocumentation(value, references, sensitive = false) {
+  if (Array.isArray(value)) return value.map(item => sanitizeDocumentation(item, references, sensitive));
+  if (!value || typeof value !== 'object') return value;
+  const sensitiveContext = sensitive || value.in === 'cookie'
+    || (typeof value.name === 'string' && sensitiveExampleKey.test(value.name));
+  trackReference(value, sensitiveContext, references, false);
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue').map(([name, item]) => {
+    if (name === 'properties' && item && typeof item === 'object') {
+      return [name, Object.fromEntries(Object.entries(item).map(([property, definition]) => [
+        property, sanitizeDocumentation(definition, references, sensitiveContext || sensitiveExampleKey.test(property)),
+      ]))];
+    }
+    if (name === 'example') return [name, redactExample(item, sensitiveContext)];
+    if (name === 'examples') return [name, sanitizeExamples(item, sensitiveContext, references)];
+    return [name, sanitizeDocumentation(item, references, sensitiveContext || sensitiveExampleKey.test(name))];
+  }));
+}
+
+function sanitizedDocument(openApi) {
+  const sensitiveReferences = new Map();
+  const document = sanitizeDocumentation(openApi, sensitiveReferences);
+  // Component examples and schemas referenced by a sensitive parameter must
+  // also be sanitized when they have a generic name and are shared elsewhere.
+  for (const [ref, isExample] of sensitiveReferences) {
+    const target = resolveReference(ref, document);
+    if (!target || typeof target !== 'object') continue;
+    const sanitized = isExample ? sanitizeNamedExample(target, true, sensitiveReferences)
+      : sanitizeDocumentation(target, sensitiveReferences, true);
+    for (const name of Object.keys(target)) delete target[name];
+    for (const [name, value] of Object.entries(sanitized)) {
+      Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
+    }
+  }
+  return document;
 }
 
 function resolveReference(ref, document) {
@@ -162,6 +213,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   const groups = new Map();
 
   for (const row of rows) {
+    if (row.observed !== true) continue;
     if (observed.has(key(row))) report('duplicate', row);
     observed.set(key(row), row);
     if (row.variant) {
@@ -182,10 +234,9 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     for (const [section, entries] of Object.entries(declaration.components ?? {})) {
       const component = openApi.components[section] ??= Object.create(null);
       for (const [name, entry] of Object.entries(entries)) {
-        const sanitized = sanitizeDocumentation(entry);
-        if (Object.hasOwn(component, name) && !isDeepStrictEqual(component[name], sanitized)) {
+        if (Object.hasOwn(component, name) && !isDeepStrictEqual(component[name], entry)) {
           report('duplicate', declaration, section + '/' + name);
-        } else Object.defineProperty(component, name, { value: sanitized, enumerable: true, configurable: true, writable: true });
+        } else Object.defineProperty(component, name, { value: entry, enumerable: true, configurable: true, writable: true });
       }
     }
 
@@ -267,7 +318,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     if (group.some(row => row.operationId !== first.operationId || !isDeepStrictEqual(row.http, first.http))) {
       report('conflicting_http_fields', first);
     }
-    const http = withPathParameters(sanitizeDocumentation(first.http), path, openApi, report, first);
+    const http = withPathParameters(first.http, path, openApi, report, first);
     for (const requirement of http.security ?? []) {
       for (const scheme of Object.keys(requirement)) {
         if (!Object.hasOwn(openApi.components.securitySchemes, scheme)) report('invalid_security', first, scheme);
@@ -297,7 +348,8 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   for (const permission of permissions.values()) {
     if (!permission.operations.length) report('missing_operation', permission, permission.id);
   }
-  references(openApi, openApi, report);
+  const documentation = sanitizedDocument(openApi);
+  references(documentation, documentation, report);
   if (issues.length) return { permissions: [], openApi: null, issues };
 
   const operations = [...declared.values()].map(({ http: _http, ...entry }) => {
@@ -310,11 +362,11 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   });
   const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }) =>
     ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }));
-  const legacy = rows.filter(row => {
+  const legacy = [...observed.values()].filter(row => {
     const registered = catalog.legacySurface(row);
     return registered && registered.action === row.action && !declared.has(key(row));
   });
-  const result = { permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(openApi)), issues };
+  const result = { permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(documentation)), issues };
   catalog.installContracts({
     actions: [...actions.values()], operations: immutable(structuredClone(operations)), ...result, resolvers: usedResolvers, legacy,
   });

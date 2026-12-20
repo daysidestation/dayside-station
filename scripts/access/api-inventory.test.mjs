@@ -33,7 +33,7 @@ it('joins by variant, retains stale registrations and reports duplicate and miss
     { ...base, variant: 'map', owner: 'probe', action: 'item.map' },
     { ...base, variant: 'old', owner: 'probe', action: 'item.old' },
   ] } });
-  expect(rows.map(({ variant, action }) => [variant, action])).toEqual([['map', 'item.map'], ['old', 'item.old'], ['remove', null]]);
+  expect(rows.map(({ variant, action, observed }) => [variant, action, observed])).toEqual([['map', 'item.map', true], ['old', 'item.old', false], ['remove', null, true]]);
   expect(issues.map(i => i.code)).toEqual(expect.arrayContaining(['duplicate', 'missing-owner', 'unmapped', 'unmounted']));
   expect(() => inventory({ mounted: [], registrations: { surfaces: [] } })).toThrow(/empty/i);
 });

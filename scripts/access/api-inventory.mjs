@@ -38,7 +38,7 @@ export function inventory(capture) {
       const owner = entry?.owner ?? row.owner ?? row.sourceOwner ?? null;
       if (!owner) report('missing-owner', row);
       rows.push({ owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, source: row.source ?? entry?.source ?? null });
+        variant, action: entry?.action ?? null, source: row.source ?? entry?.source ?? null, observed: true });
     }
   }
   for (const [identity, entry] of registered) {
@@ -46,7 +46,7 @@ export function inventory(capture) {
     report('unmounted', entry);
     if (!entry.owner) report('missing-owner', entry);
     rows.push({ owner: entry.owner ?? null, surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation,
-      variant: entry.variant ?? '', action: entry.action ?? null, source: entry.source ?? null });
+      variant: entry.variant ?? '', action: entry.action ?? null, source: entry.source ?? null, observed: false });
   }
   for (const row of capture.opaque ?? []) report('opaque', row);
   // The static audit publishes deltas for literal call sites, while mounted
