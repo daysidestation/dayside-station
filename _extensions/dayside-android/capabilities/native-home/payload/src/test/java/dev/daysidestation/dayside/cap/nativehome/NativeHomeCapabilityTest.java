@@ -30,6 +30,12 @@ public class NativeHomeCapabilityTest {
     private static final class FakePolicy implements HomePolicy {
         String alias = "disabled";
         boolean preferred;
+        boolean launch = true;
+        @Override public boolean launchSystemHome() {
+            assertFalse(preferred);
+            assertEquals("disabled", alias);
+            return launch;
+        }
         String failPrefer;
         final List<String> calls = new ArrayList<>();
         @Override public String aliasState() { return alias; }
@@ -196,6 +202,105 @@ public class NativeHomeCapabilityTest {
     }
 
     private JSONObject post(String path, String body) throws Exception { return TestCore.call(core, "POST", path, null, body); }
+
+    private void confirmedLock() throws Exception {
+        locked();
+        assertFalse(cap.beginAndroidVisit());
+        post("/home/confirm", null);
+        dpm.lockTask = true;
+    }
+
+    @Test public void screenPinningIsNotAnOwnerLock() throws Exception {
+        confirmedLock();
+        dpm.lockTask = false;
+        assertFalse(cap.beginAndroidVisit());
+        assertTrue(policy.preferred);
+    }
+
+    @Test public void operatorLockEndsVisit() throws Exception {
+        confirmedLock();
+        assertTrue(cap.beginAndroidVisit());
+        post("/home/lock", null);
+        assertTrue(policy.preferred);
+        assertTrue(host.lockTask);
+    }
+
+    @Test public void visitLeavesSettingsAloneAndCanEndEarly() throws Exception {
+        confirmedLock();
+        assertTrue(cap.beginAndroidVisit());
+        cap.apply();
+        assertFalse(cap.beginAndroidVisit());
+        assertFalse(host.lockTask);
+        assertFalse(policy.preferred);
+        assertNull(hold);
+        assertEquals(true, core.settings().get("home.claim"));
+        assertEquals(true, core.settings().get("home.lock"));
+        cap.endAndroidVisit();
+        assertTrue(policy.preferred);
+        assertTrue(host.lockTask);
+    }
+
+    @Test public void failedLauncherRestoresLockImmediately() throws Exception {
+        confirmedLock();
+        policy.launch = false;
+        assertFalse(cap.beginAndroidVisit());
+        assertTrue(policy.preferred);
+        assertTrue(host.lockTask);
+    }
+
+    @Test public void wakeChecksElapsedDeadlineAndTickRetriesFailedRestore() throws Exception {
+        confirmedLock();
+        assertTrue(cap.beginAndroidVisit());
+        host.resumed = false;
+        clock.advance(300000L);
+        policy.failPrefer = "busy";
+        clock.screen.accept(true);
+        assertTrue(clock.homeBrought > 0);
+        assertFalse(policy.preferred);
+        policy.failPrefer = null;
+        host.resumed = true;
+        clock.advance(5000L);
+        cap.tick();
+        assertTrue(policy.preferred);
+        assertTrue(host.lockTask);
+    }
+
+    @Test public void operatorReleaseOutlastsVisit() throws Exception {
+        confirmedLock();
+        assertTrue(cap.beginAndroidVisit());
+        core.services().find(OwnerPolicyControl.class).releaseAll("maintenance");
+        cap.endAndroidVisit();
+        clock.advance(301000L);
+        cap.tick();
+        assertEquals("maintenance", hold);
+        assertFalse(policy.preferred);
+        assertFalse(host.lockTask);
+        assertEquals(0, clock.homeBrought);
+    }
+
+    @Test public void freshPayloadReclaimsHomeDuringVisit() throws Exception {
+        confirmedLock();
+        assertTrue(cap.beginAndroidVisit());
+        cap.stop();
+        NativeHomeCapability next = new NativeHomeCapability();
+        CoreRuntime again = TestCore.create(tmp.getRoot().listFiles()[0]);
+        again.services().provide(DeviceAdminAccess.class, core.services().find(DeviceAdminAccess.class));
+        again.add(next);
+        again.prepare(new JSONObject());
+        again.settings().set("home.lock", true);
+        next.useDeviceForTest(clock);
+        next.useDevicePolicyForTest(dpm);
+        next.usePolicyForTest(policy);
+        host.resumed = false;
+        next.useHostForTest(host);
+        next.start();
+        assertTrue(policy.preferred);
+        assertTrue(clock.homeBrought > 0);
+        host.resumed = true;
+        next.tick();
+        assertTrue(host.lockTask);
+        next.stop();
+    }
 
     @Test public void theLockIsLockTaskOnTheHomeTheStatusBarTheKeyguardAndTwoRestrictionsOnly() throws Exception {
         locked();

@@ -16,4 +16,8 @@ interface HomePolicy {
 
     /** Remove every persistent preferred activity this app set. Null when done, else why not. */
     String clearPreferred();
+
+    /** Open the system launcher with an independent way back to the home activity. */
+    boolean launchSystemHome();
+    default void dismissReturnNotification() { }
 }
