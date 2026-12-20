@@ -84,14 +84,26 @@ function householdActions(catalog, browserCutover, householdId, services) {
 }
 
 export function createPolicyAdministration({ runtime, dataService, browserCutover }) {
-  const history = id => dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
+  const history = id => {
+    const committed = (runtime.policies.read(id).changes ?? []).map(row => ({
+      kind: 'published', receipt: row.receipt, at: row.at, oldRevision: row.oldRevision, newRevision: row.newRevision,
+      actions: row.actions, affectedCount: row.subjects.length,
+      ...(row.sourceRevision !== undefined ? { sourceRevision: row.sourceRevision } : {}),
+    }));
+    const legacy = dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
+    return [...committed, ...legacy.map(row => ({
+      kind: 'authorization', receipt: row.receipt, at: row.at, revision: row.revision,
+    }))];
+  };
   return createAdministration({
     ...runtime, history,
     permissions: () => householdPermissions(runtime.catalog),
+    catalogVersion: () => runtime.catalog.inventory(),
     current(identity) {
       const { householdId, actor, session } = identity;
-      return runtime.routes.isCurrent(identity) && !runtime.eligibilityConflicts(householdId, identity.membership)
-        && !!runtime.sessionStore.resolve({ householdId, accountId: actor.id, sid: session.id });
+      if (!runtime.routes.isCurrent(identity) || runtime.eligibilityConflicts(householdId, identity.membership)) return false;
+      const live = runtime.sessionStore.resolve({ householdId, accountId: actor.id, sid: session.id });
+      return !!live && live.authMethod === session.authMethod && live.proofAt === session.proofAt;
     },
     actions(id, services) {
       return householdActions(runtime.catalog, browserCutover, id, services);
@@ -108,11 +120,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       try {
         const receipt = runtime.audit({ ...event, requestId: currentRequestContext()?.requestId });
         if (!receipt) throw Error('Missing receipt');
-        const entry = { receipt, at: Date.now(), revision: event.policyRevision, actor: event.realActor };
-        const entries = [entry, ...history(event.householdId)].slice(0, 50);
-        const saved = dataService.household.writeAtomic('auth/policy-audit', { entries }, event.householdId);
-        if (saved !== true && !(Number.isInteger(saved) && saved > 0)) throw Error('Audit unavailable');
-        return saved;
+        return receipt;
       } catch {
         runtime.accessService.telemetry.start().finish({ effect: 'unavailable', reason: 'audit_failed', policyRevision: event.policyRevision });
         return false;
