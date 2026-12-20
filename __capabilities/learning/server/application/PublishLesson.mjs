@@ -83,7 +83,19 @@ export function createLessonService(ports) {
     if (!item) throw new MissingLesson('Publication not found');
     return ports.repository.publication(id, item);
   }
-  return { saveDraft, getDraft, publish, getPublished, preview: async id => review(await getDraft(id), false),
+  async function openReference(id, revision, beatId, referenceId) {
+    if (!Number.isSafeInteger(revision)) throw new LessonError('Missing publication revision');
+    const lesson = await getPublished(id, revision);
+    const beat = lesson.beats.find(item => item.id === beatId);
+    const ref = beat?.references?.find(item => item.id === referenceId);
+    if (!ref) throw new MissingLesson('Reference not found');
+    if (ref.mode !== 'live') return ref;
+    if (!ref.optional || !ref.sourceId) throw new LessonError('Invalid live reference');
+    const { matches, reason } = await resolveReference(ref, ports, ref.sourceId);
+    if (!matches.length) return { ...ref, mode: 'unavailable', reason };
+    return matches[0].material ? { ...ref, material: matches[0].material } : ref;
+  }
+  return { saveDraft, getDraft, publish, getPublished, openReference, preview: async id => review(await getDraft(id), false),
     history: async id => (await read(id)).publications.map(({ revision, publisher, author, objective }) =>
       ({ revision, publisher, author, objective })) };
 }

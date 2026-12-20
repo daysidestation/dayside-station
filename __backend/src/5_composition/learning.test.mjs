@@ -58,6 +58,7 @@ it('resolves just the requested verse and reviews the local encyclopedia canonic
     httpClient: { requestRaw: async () => ({ ok: true, status: 200,
       data: { title: 'Germination', text: 'Local article.' } }) } });
   const { lessons } = installLearning({ householdId: 'home', contentRegistry: registry, encyclopedia,
+    snapshotPolicy: { SC: true, WP: true },
     dataService: { content: { resolveDir: path => join(root, path) } } });
   await lessons.saveDraft({ ...lesson, beats: [{ ...lesson.beats[0], references: [
     { id: 'verse', code: 'SC', query: 'Alma 32:21' },
@@ -71,4 +72,76 @@ it('resolves just the requested verse and reviews the local encyclopedia canonic
   await lessons.saveDraft(draft, 1);
   const published = await lessons.publish('seed', 2, parent);
   expect(published.beats[0].references.map(ref => ref.material.text)).toEqual(['Reviewed verse.', 'Local article.']);
+});
+
+it.each([
+  [undefined, undefined, 'live'],
+  [false, true, 'live'],
+  [true, false, 'live'],
+  [true, undefined, 'snapshot'],
+])('checks installed source rights %s against policy %s', async (canStore, policy, mode) => {
+  const root = directory();
+  const chapter = { id: 'readalong:scripture/nt/edition/123', title: 'John 3',
+    metadata: { canStore, textKind: 'scripture', match: { kind: 'reference', verse: '16' } } };
+  let documents = [{ id: chapter.id, load: async () => [{ t: 'verse', n: '16', lines: [{ text: 'Verse.' }] }] }];
+  const readalong = { search: async () => ({ items: [chapter] }), textDocuments: async () => documents };
+  let title = 'Germination';
+  let lastQuery;
+  const diagnostics = [];
+  const { lessons } = installLearning({ householdId: 'home',
+    contentRegistry: { get: key => key === 'readalong' ? readalong : null },
+    encyclopedia: { getArticle: async query => {
+      lastQuery = query;
+      if (!title) throw new Error('private');
+      return { title, text: 'Article.', canStore };
+    } },
+    logger: { warn: (...args) => diagnostics.push(args) },
+    snapshotPolicy: { SC: policy, WP: policy },
+    dataService: { content: { resolveDir: path => join(root, path) } } });
+  await lessons.saveDraft({ ...lesson, beats: [{ ...lesson.beats[0], references: [
+    { id: 'v', code: 'SC', query: 'John 3:16' },
+    { id: 'w', code: 'WP', query: 'Seed germination' },
+  ] }] }, 0);
+  const { references, draft } = await lessons.preview('seed');
+  expect(references.map(ref => ref.matches[0].mode)).toEqual([mode, mode]);
+  draft.beats[0].references.forEach((ref, i) => Object.assign(ref,
+    { optional: true, allowLive: true, approval: references[i].matches[0].approval }));
+  await lessons.saveDraft(draft, 1);
+  const publication = await lessons.publish('seed', 2, parent);
+  const open = ref => lessons.openReference('seed', 2, 'a', ref);
+  expect((await open('w')).material.text).toBe('Article.');
+  expect((await open('v')).material.text).toBe('Verse.');
+  if (mode === 'live') {
+    expect(lastQuery).toBe('Germination');
+    title = 'Different';
+    documents = [{ ...documents[0], id: 'alternate' }];
+    expect((await open('w')).mode).toBe('unavailable');
+    expect((await open('v')).mode).toBe('unavailable');
+    title = null;
+    expect((await open('w')).mode).toBe('unavailable');
+    expect(diagnostics).toEqual([['learning.reference.failed', { code: 'WP' }]]);
+    expect(JSON.stringify(publication)).not.toContain('Article.');
+    expect(await lessons.getPublished('seed', 2)).toEqual(publication);
+  }
+});
+
+it('rechecks the exact approved Plex rating key without exposing playback credentials', async () => {
+  const root = directory();
+  let returnedId = 'plex:123';
+  const plex = { getItem: async () => ({ id: returnedId, title: 'Clip', token: 'private' }) };
+  const { lessons } = installLearning({ householdId: 'home',
+    contentRegistry: { get: key => key === 'plex' ? plex : null },
+    dataService: { content: { resolveDir: path => join(root, path) } } });
+  const ref = { id: 'clip', code: 'PX', query: '123', optional: true, allowLive: true };
+  await lessons.saveDraft({ ...lesson, beats: [{ ...lesson.beats[0], references: [ref] }] }, 0);
+  const { draft, references } = await lessons.preview('seed');
+  draft.beats[0].references[0].approval = references[0].matches[0].approval;
+  await lessons.saveDraft(draft, 1);
+  await lessons.publish('seed', 2, parent);
+  const open = () => lessons.openReference('seed', 2, 'a', 'clip');
+  expect(await open()).toEqual({ id: 'clip', code: 'PX', sourceId: 'plex:123', title: 'Clip',
+    mode: 'live', query: '123', optional: true });
+  returnedId = 'plex:456';
+  expect((await open()).mode).toBe('unavailable');
+  await expect(lessons.openReference('seed', 2, 'other', 'clip')).rejects.toThrow('Reference not found');
 });

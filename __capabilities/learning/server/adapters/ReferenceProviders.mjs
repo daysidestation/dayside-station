@@ -1,10 +1,19 @@
 // Use the same edition and verse blocks the Readalong text surface displays.
 export function scriptureProvider(readalong) {
-  return async query => {
+  return async (query, sourceId) => {
     if (!readalong) return [];
-    const { items } = await readalong.search({ text: query, take: 10 });
-    const chapters = items.filter(item => item.metadata?.textKind === 'scripture' &&
-      item.metadata.match?.kind === 'reference');
+    let chapters;
+    if (sourceId) {
+      // A live reference must stay in its approved edition, even after the
+      // default edition changes. Resolve its chapter directly by document ID.
+      const [, id, verse] = /^(readalong:scripture\/[^:]+)(?::(\d+))?$/.exec(sourceId) ?? [];
+      if (!id) return [];
+      chapters = [{ id, metadata: { match: { verse } } }];
+    } else {
+      const { items } = await readalong.search({ text: query, take: 10 });
+      chapters = items.filter(item => item.metadata?.textKind === 'scripture' &&
+        item.metadata.match?.kind === 'reference');
+    }
     if (!chapters.length) return [];
     const documents = await readalong.textDocuments();
     const matches = [];
@@ -16,15 +25,16 @@ export function scriptureProvider(readalong) {
       const blocks = (await document.load()).filter(block => block.t === 'verse' && (!verse || block.n === verse));
       const text = blocks.map(block => block.lines.map(line => line.text).join(' ')).join('\n');
       const suffix = verse ? ':' + verse : '';
-      if (text) matches.push({ id: chapter.id + suffix, title: chapter.title + suffix,
-        canStore: chapter.metadata.canStore !== false, material: { text } });
+      if (text) matches.push({ id: chapter.id + suffix, title: sourceId ?? chapter.title + suffix,
+        canStore: chapter.metadata.canStore, material: { text } });
     }
     return matches;
   };
 }
 
 export function plexProvider(plex) {
-  return async query => {
+  return async (query, sourceId) => {
+    if (sourceId) query = sourceId.replace(/^plex:/, '');
     if (!plex || !/^\d+$/.test(query)) return [];
     const id = 'plex:' + query;
     const item = await plex.getItem(id, { strict: true, signal: AbortSignal.timeout(6000) });
@@ -33,13 +43,14 @@ export function plexProvider(plex) {
 }
 
 export function wikipediaProvider(encyclopedia) {
-  return async query => {
+  return async (query, sourceId) => {
+    if (sourceId) query = sourceId.replace(/^wikipedia:/, '');
     if (!encyclopedia) return [];
     // The local service can fall back to a fuzzy title. Always show and
     // fingerprint its canonical response, even when there is only one hit.
     const article = await encyclopedia.getArticle(query);
     if (!article?.title || !article.text) return [];
     return [{ id: 'wikipedia:' + article.title, title: article.title,
-      canStore: article.canStore !== false, material: { text: article.text } }];
+      canStore: article.canStore, material: { text: article.text } }];
   };
 }

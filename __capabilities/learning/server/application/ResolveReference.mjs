@@ -1,20 +1,26 @@
 import { LessonError } from './ports/LessonPorts.mjs';
 
-export async function resolveReference(ref, { providers, fingerprint }) {
+export async function resolveReference(ref, { providers, fingerprint, snapshotPolicy, reportFailure }, sourceId) {
   const { code, query, id } = ref;
   if (!['SC','PX','WP'].includes(code) || typeof query !== 'string' || !query.trim() || query.length > 256) {
     throw new LessonError('Invalid reference');
   }
   let results;
   try {
-    results = await providers[code](query.trim());
+    results = await providers[code](query.trim(), sourceId);
   } catch {
+    reportFailure?.(code);
     return { id, matches: [], reason: 'Source unavailable' };
   }
-  const matches = results.map(result => ({
-    ...result, approval: fingerprint({ code, query, result }),
-    mode: result.canStore === true && result.material ? 'snapshot' : result.pinnedId ? 'pinned' : 'live',
-  }));
+  const matches = results.filter(item => !sourceId || item.id === sourceId).map(result => {
+    const policy = snapshotPolicy?.[code];
+    const canStore = result.canStore !== false && policy !== false &&
+      (result.canStore === true || policy === true);
+    return {
+      ...result, canStore, approval: fingerprint({ code, query, result, canStore }),
+      mode: canStore && result.material ? 'snapshot' : result.pinnedId ? 'pinned' : 'live',
+    };
+  });
   return matches.length ? { id, matches } : { id, matches, reason: 'No matching source' };
 }
 

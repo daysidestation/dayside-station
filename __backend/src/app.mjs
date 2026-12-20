@@ -2429,7 +2429,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     });
   }
 
-  const learning = installLearning({ dataService, householdId, contentRegistry, encyclopedia });
+  const learning = installLearning({
+    dataService, householdId, contentRegistry, encyclopedia, logger: rootLogger,
+    snapshotPolicy: configService.getHouseholdAppConfig(householdId, 'learning')?.snapshotPolicy,
+  });
   const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
   v1Routers.participantLaunches=participantRuntime.participantRouter;
   const { GetPublicPresentationCatalog } = await import("./3_applications/presentation/GetPublicPresentationCatalog.mjs");

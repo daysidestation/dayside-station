@@ -1,9 +1,11 @@
 import { createLearning, scriptureProvider, plexProvider, wikipediaProvider }
   from '../../../__capabilities/learning/server/composition.mjs';
 
-export function installLearning({ dataService, householdId, contentRegistry, encyclopedia }) {
+export function installLearning({ dataService, householdId, contentRegistry, encyclopedia, snapshotPolicy, logger }) {
   return createLearning({
     rootDir: dataService.content.resolveDir('learning/' + encodeURIComponent(householdId)),
+    snapshotPolicy,
+    reportFailure: code => logger?.warn?.('learning.reference.failed', { code }),
     actorFor: req => {
       const user = req.user;
       if (!user?.sub) return null;
