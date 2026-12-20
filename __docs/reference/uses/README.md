@@ -4,7 +4,7 @@ A parent starts a birthday slideshow and puts the phone down. A home video comes
 
 That is the value to look for throughout this catalog. A household chooses what it wants once. Dayside Station handles the timing, remembers the choices and coordinates the devices when the moment comes.
 
-**For a short pitch or video, start with [Four reveals](four-reveals.md).** Each row builds from something familiar to the moment worth filming.
+**For a short pitch or video, start with [But can it do this?](leveling-up.md).** Each story builds from something familiar to the moment worth filming.
 
 ## Start with the moment someone would usually have to intervene
 
