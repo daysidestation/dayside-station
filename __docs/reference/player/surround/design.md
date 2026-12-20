@@ -520,7 +520,7 @@ Borrow ArtMode's physical realism, but one plate, not a gallery:
   (`surround-frame--pillared`). Clips from different concerts alternate shapes
   every few minutes; holding the height keeps the plate, the band and the rail
   where they were, and the picture narrows inside the same 16:9 window with the
-  theme's ground either side (the christmas theme hangs boughs in those
+  theme's ground either side (the Christmas poster layout exposes painted pine in these
   gutters). The band and the plate's cap follow the window
   (`--surround-window-w`), not the narrower picture. An authored ratio keeps
   the frame's own geometry.
@@ -573,7 +573,7 @@ else is `neutral`) and carries it on the root as
 |---|---|---|
 | `neutral` | `SurroundFrame.scss`, the zero-specificity `:where(.surround-frame)` ground | Black ground, system sans, no region fill, no curtain. What a definition that names no theme wears, and what a new theme starts from. |
 | `classical` | media module, `surround/themes/classical.scss` (above) | Velvet drape, curtain bleed, paper stock, mahogany band and rail, the Garamonds. |
-| `christmas`, `christmas-still` | media module, `surround/themes/christmas.scss` | Evergreen ground, gilt rules, cream type; a solid pine plate and solid pine trim around the picture, with a gilt rule at the footer edge. Decorative SVG garlands are intentionally omitted to avoid an extra image layer. `christmas` also snows, in the side rail only (see [Performance on the Shield](#performance-on-the-shield)); `snow: off \| light \| full` on the definition sets how much (unset is `light`), and `christmas-still` never snows. Still under reduced motion. Used by the `christmas-hall` definition. |
+| `christmas`, `christmas-still` | media module, `surround/themes/christmas.scss` | The left poster layout fits rendered pine grain to individual panels. A narrow garland runs around the outside with holly at the corners. Snow falls in the rail and exposed margins (see [Performance on the Shield](#performance-on-the-shield)); `snow: off \| light \| full` on the definition sets how much (unset is `light`), and `christmas-still` never snows. Still under reduced motion. Used by the `christmas-hall` definition. |
 | `content-filter` | `__app_modules/media/media/browser/content-filter/preview/contentFilterTheme.scss` (palette in `_palette.scss`) | Slate edit bay: no plate inset, no drape, Atkinson Hyperlegible Next. See [Content Filter, Preview surround](../../core/content-filter.md#preview-surround). |
 
 **Who names `classical`.** Every host that wants the concert hall says so:
@@ -615,7 +615,7 @@ snow: light     # off | light | full; unset = light
 the frame (`surroundSnow`) accepts only `off`, `light` or `full` and sets
 `surround-frame--snow-<level>` on the root (no class when unset or unknown, and
 the theme's default stands). `light` is one far sheet of small, slow flakes in
-the rail; `full` adds a near sheet of larger, faster ones; `off` draws none.
+each active region. `full` adds a near sheet of larger, faster ones. `off` draws none.
 
 ### Performance on the Shield
 
@@ -630,14 +630,14 @@ plays a video, and what it lacks is compositing and paint, not script. On
   memoized, re-rendered ten times a second for the whole piece. The clone is
   memoized now (`SurroundHost.test.jsx` counts the Player's renders across
   clock ticks).
-- **No layer behind the picture or the band that moves.** The snow filled the
-  whole column, behind the video: four sheets, each a screen tall plus a tile,
-  about three screens of translucent layer blended on every frame. Snow now
-  falls in the rail only, one layer per sheet, moving by `transform` alone in
-  `steps()` (about eight moves a second, not sixty), solid flake colours, short
-  tiles (300px and 360px), no `filter`, no opacity animation
-  (`christmas.test.mjs` guards each of these). Composited area on a 1080p
-  harness: 6.05 screens before, 3.38 with `light`.
+- **Keep moving layers clear of the picture.** The former screen-sized
+  sheets blended through the video. The left poster layout clips snow to
+  the rail and four strips around the measured picture. The strips use
+  the snapped video offsets and dimensions, and stay hidden while the
+  picture shrinks into place. Other layouts retain rail snow only.
+  Each layer moves by transform in steps at about eight updates per second,
+  using solid flakes and short tiles (300px and 360px). Check Shield playback
+  when changing these bounds or adding animated layers.
 - **Progress moves by transform, at most 4x a second.** The clip band's bar
   was a `width` set on every tick, which re-laid and repainted the whole footer
   (garland, blurred type) ten times a second. It is now `scaleX` on the fill's

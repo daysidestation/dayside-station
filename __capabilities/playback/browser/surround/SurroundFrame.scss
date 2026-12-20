@@ -82,6 +82,9 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* A theme opts in to the measured decorative strips. */
+.surround-frame__margins { display: none; }
+
 /* Main column: stage on top, footer beneath, footer never squeezing the stage
    out of its aspect box. `position: relative` is the placard's anchor — the
    plate floats out of this column's flow. */

@@ -820,6 +820,25 @@ export default function SurroundFrame({
             {visibleFooterRegions.map(renderRegion)}
           </div>
         )}
+        {/* Decorative surfaces follow the snapped picture. Keep each strip
+            independent so a theme can animate the margins without a layer
+            spanning the video. No boxes before the measurement settles. */}
+        {clear && liveBox && sideSide === 'left' && !slides && !set && (
+          <div
+            className="surround-frame__margins"
+            aria-hidden="true"
+            style={{
+              '--picture-x': `${liveBox.offsetX}px`,
+              '--picture-y': `${liveBox.dy}px`,
+              '--picture-w': `${liveBox.width}px`,
+              '--picture-h': `${liveBox.height}px`,
+            }}
+          >
+            {['top', 'bottom', 'left', 'right'].map(edge => (
+              <div key={edge} className={`surround-frame__margin surround-frame__margin--${edge}`} />
+            ))}
+          </div>
+        )}
         {/* The set's bezel, over the picture: the screen is its transparent hole. */}
         {enabled && set?.bezel ? <img className="surround-frame__set-bezel" src={set.bezel} alt="" aria-hidden="true" /> : null}
       </div>

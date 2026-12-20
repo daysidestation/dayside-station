@@ -28,7 +28,7 @@ describe('christmas theme', () => {
     }
     expect(css).toContain('.surround-frame--theme-christmas-still');
   });
-  it('uses solid-color trim without inline SVG decoration', () => {
+  it('retains solid fallback colours without inline SVG decoration', () => {
     expect(css).not.toContain('data:image/svg+xml');
     expect(css).toMatch(/surround-frame__stage\s*\{[^}]*background-color:/s);
     expect(css).toMatch(/surround-frame__footer\s*\{[^}]*background-color:/s);
@@ -47,9 +47,9 @@ describe('christmas theme', () => {
   // render rate. TO GO RED: put a sheet back on the column, animate anything
   // but transform, use alpha ink or a filter in a flake, or drop the steps.
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}');
-  const sheetRules = rules.filter((r) => /::(before|after)/.test(r) && r.includes('region--right') && /animation:|background-image:/.test(r));
+  const sheetRules = rules.filter((r) => /::(before|after)/.test(r) && /region--right|__margin/.test(r) && /animation:|background-image:/.test(r));
 
-  it('draws the snow in the side rail only, never on the column behind the picture', () => {
+  it('keeps snow off the column and footer surfaces', () => {
     expect(sheetRules.length).toBeGreaterThan(0);
     const snowSelectors = rules.filter((r) => r.includes('christmas-snow') || r.includes('will-change'));
     for (const r of snowSelectors) {
@@ -87,11 +87,25 @@ describe('Christmas concert materials', () => {
     expect(css).toMatch(/curtain-panel--r::before\s*\{[^}]*scaleX\(-1\)/);
   });
   it('balances the left poster layout and keeps the sprigs transparent to input', () => {
-    for (const asset of ['pine.jpg', 'velvet.jpg', 'sprigs.webp']) {
+    for (const asset of ['fir-paint.webp', 'fir-rail.webp', 'velvet.jpg', 'fir-trim.webp', 'fir-side.webp', 'fir-holly.webp', 'fir-holly-right.webp']) {
       expect(css).toContain('/api/v1/static/img/surround/christmas/' + asset);
     }
     expect(css).toContain('--poster-gutter');
-    expect(css).toMatch(/sprigs\.webp[^}]*pointer-events: none/);
+    expect(css).toMatch(/fir-holly\.webp[^}]*pointer-events: none/);
     expect(css).not.toMatch(/__media::(?:after|before)/);
   });
+});
+
+it('fits wood to separate panels and clips snowfall to the clear margins', () => {
+  expect(css).not.toContain('/pine.jpg');
+  expect(css).toMatch(/--arriving [^{}]*__margins[^{}]*\{[^}]*display: none/);
+  expect(css).toMatch(/__margin--right\s*\{[^}]*var\(--picture-x\) \+ var\(--picture-w\)/);
+  expect(css).toContain('var(--picture-top) + var(--picture-h)');
+  expect(css).toMatch(/__region--right\s*\{[^}]*fir-rail\.webp/);
+  expect(css).toMatch(/__footer\s*\{[^}]*fir-paint\.webp/);
+  expect(css).toMatch(/__margin\s*\{[^}]*overflow: hidden/);
+  for (const side of ['top', 'bottom', 'left', 'right']) {
+    expect(css).toContain('surround-frame__margin--' + side);
+  }
+  expect(css).toMatch(/__margin::before\s*\{[^}]*animation: christmas-snow-far/);
 });

@@ -1,6 +1,6 @@
 /**
  * THE CHRISTMAS THEME: a deep evergreen ground, gilt rules, cream type,
- * solid evergreen trim, gilt rules, and snow.
+ * painted pine panels, rendered greenery and snow.
  *
  * Fonts: the Garamonds are served by the classical theme's @font-face sheet,
  * which builtins.js loads first, so this sheet names the families and does not
@@ -10,20 +10,8 @@
  * definition sets how much it snows with `snow: off | light | full` (the frame
  * publishes it as `surround-frame--snow-<level>`); unset is `light`.
  *
- * THE SNOW falls IN THE SIDE RAIL ONLY, never behind the picture or the band.
- * It used to fill the whole column too, behind the video: four sheets each a
- * screen tall plus a tile, about three screens of translucent layer blended on
- * every frame, which the living-room Shield could not afford (render fps 51 to
- * ~30 under this frame, 2026-12-02). Now: `light` is one sheet (far: small,
- * slow), `full` adds a second (near: larger, faster). Each sheet is ONE layer
- * that moves by `transform` only (compositor, no repaint, no layout), in
- * steps of about eight a second rather than every frame, its flakes solid
- * colours (no alpha ink), never `filter`, never an opacity animation, and the
- * tiles are short (300px, 360px) so each layer is the rail plus one tile. Still under
- * reduced motion.
- *
- * The left poster layout shares one wood ground. Only small corner
- * accents sit above the content, outside the playing picture.
+ * Snow stays within the rail and measured margins. A screen-sized layer
+ * behind the picture previously halved the Shield's frame rate.
  */
 
 @use "../../theme/ink" as *;
@@ -187,7 +175,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   box-shadow: none;
 }
 
-/* The rail: pine, lit from the top, with no image decoration. */
+/* Default rail outside the fitted poster layout. */
 :where(#{$looks}) .surround-frame__region--right {
   position: relative;
   isolation: isolate;
@@ -212,36 +200,41 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
    285px holds a 231px poster with 33px and 20px of breathing room. */
 .surround-frame:where(#{$looks}).surround-frame--rail-left:not(.surround-frame--slides, .surround-frame--collapsed, .surround-frame--set):has(.poster-card) {
   --poster-gutter: 3.33%;
-  background: linear-gradient(scrim(0.29), scrim(0.29)),
-              $pine-deep url("/api/v1/static/img/surround/christmas/pine.jpg") center / cover;
+  container-type: inline-size;
+  --trim: min(2.2cqw, calc(var(--placard-inset) * 0.46));
+  --joint: inset 0 2px 1px #{tint($pine-lit, 0.9)}, inset 0 -3px 3px #{scrim(0.8)},
+           inset 0 0 0 4px #{scrim(0.32)}, inset 0 0 0 5px #{tint($gilt, 0.5)};
+  background: $pine-deep;
   text-shadow: 1px 1px 2px scrim(0.8);
 
   .surround-frame__rail { max-width: calc(var(--rail-w) - var(--poster-gutter)); }
-  .surround-frame__main { margin-right: var(--poster-gutter); }
-  .surround-frame__region--right,
-  .surround-frame__stage,
-  .surround-frame__footer {
-    background: transparent;
-    box-shadow: none;
+  .surround-frame__main {
+    margin-right: var(--poster-gutter);
+    // Resolve the outside gutter against the frame, independent of rail width.
+    --outside: 3.33cqw;
+    background: $pine-deep;
   }
-
+  .surround-frame__region--right {
+    background: linear-gradient(scrim(0.12), scrim(0.38)),
+                $pine url("/api/v1/static/img/surround/christmas/fir-rail.webp") center / cover;
+    box-shadow: var(--joint);
+  }
+  .surround-frame__stage, .surround-frame__footer {
+    background: linear-gradient(scrim(0.22), scrim(0.43)),
+                $pine url("/api/v1/static/img/surround/christmas/fir-paint.webp") center / cover;
+    box-shadow: var(--joint);
+  }
+  // Replace the flat pillar strips with a joint at the header and a
+  // hairline along each exposed side of the measured picture.
+  .surround-frame__stage::before, .surround-frame__stage::after { content: none; }
   .poster-card {
     padding-inline: 11.65% 7.1%;
+    padding-block: max(1.4rem, var(--trim) + 0.35rem);
   }
+  .surround-frame__footer { padding-bottom: min(var(--trim), 1.6rem); }
   .poster-card__poster {
     outline: 1px solid $pine-deep;
     box-shadow: 2px 4px 8px scrim(0.65);
-  }
-  /* Paint the recess on the stage behind the picture. */
-  .surround-frame__stage {
-    --rim: linear-gradient(#{$gilt}, #{$gilt});
-    background:
-      var(--rim) center calc(var(--placard-inset) - 1px) / var(--surround-media-w, 100%) 1px no-repeat,
-      linear-gradient(transparent, scrim(0.7)) center var(--placard-inset) / var(--surround-media-w, 100%) 5px no-repeat,
-      var(--rim) center bottom / calc(var(--surround-media-w, 100%) + 2px) calc(100% - var(--placard-inset)) no-repeat;
-  }
-  .surround-frame__footer {
-    box-shadow: 0 1px 0 tint($gilt-lit, 0.8) inset;
   }
   .surround-work-placard {
     padding-block: 0.28rem;
@@ -258,40 +251,76 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   .poster-card__fact { font-size: 0.87rem; text-wrap: balance; }
   .poster-card__logo { width: 76%; }
 
-  /* Each quadrant of one alpha texture has a different corner.
-     Limit the bottom accent to the available footer height. */
-  .poster-card::before, .poster-card::after,
-  .surround-frame__header::after, .surround-frame__footer::after {
+  // Four narrow runs. The title stays above the top run and the curtain
+  // above all four. The lower pair mirrors the top pair vertically.
+  &::before, &::after {
     content: "";
     position: absolute;
-    z-index: 2;
-    aspect-ratio: 1;
-    background: url("/api/v1/static/img/surround/christmas/sprigs.webp") no-repeat 0 0 / 200% 200%;
+    inset-inline: 0;
+    height: min(9cqw, var(--placard-inset) - 1px);
+    background:
+      url("/api/v1/static/img/surround/christmas/fir-holly.webp") left top / 9cqw 9cqw no-repeat,
+      url("/api/v1/static/img/surround/christmas/fir-holly-right.webp") right top / 9cqw 9cqw no-repeat,
+      url("/api/v1/static/img/surround/christmas/fir-trim.webp") left top / 33.333% var(--trim) repeat-x;
     pointer-events: none;
+    z-index: 25;
   }
-  .poster-card::before {
-    top: 0;
-    left: 0;
-    width: min(28%, 5.1rem);
-  }
-  .poster-card::after {
+  &::before { top: 0; }
+  &::after {
     bottom: 0;
+    max-height: max(0px, var(--surround-band-h, 0px) - 1px);
+    transform: scaleY(-1);
+  }
+
+  .surround-frame__rail::before, .surround-frame__main::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: var(--trim);
+    background: url("/api/v1/static/img/surround/christmas/fir-side.webp") center top / 100% 50% repeat-y;
+    pointer-events: none;
+    z-index: 15;
+  }
+  .surround-frame__rail::before { left: 0; }
+  .surround-frame__main::after { left: calc(100% + var(--outside) - var(--trim)); }
+
+  &.surround-frame--arriving, &.surround-frame--entering {
+    &::before, &::after, .surround-frame__main::after,
+    .surround-frame__margins { display: none; }
+  }
+  .surround-frame__margins {
+    --picture-top: calc(var(--placard-inset) + var(--picture-y));
+    --picture-end: calc(var(--picture-top) + var(--picture-h));
+    display: contents;
+  }
+  .surround-frame__margin {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+    isolation: isolate;
+    z-index: 26;
+  }
+  .surround-frame__margin--top {
+    inset: 0 calc(-1 * var(--outside)) auto 0;
+    height: max(0px, var(--picture-top) - 1px);
+    box-shadow: inset 0 -1px 0 $gilt, inset 0 -4px 4px scrim(0.6);
+  }
+  .surround-frame__margin--bottom {
+    inset: calc(var(--picture-end) + 1px) calc(-1 * var(--outside)) 0 0;
+  }
+  .surround-frame__margin--left, .surround-frame__margin--right {
+    top: var(--picture-top);
+    height: var(--picture-h);
+  }
+  .surround-frame__margin--left {
     left: 0;
-    width: min(26%, 4.5rem);
-    background-position: left bottom;
+    width: max(0px, var(--picture-x) - 1px);
+    box-shadow: inset -1px 0 0 $gilt;
   }
-  .surround-frame__header::after {
-    right: -1.2rem;
-    top: -0.4rem;
-    width: 6rem;
-    background-position: right top;
-  }
-  .surround-frame__footer::after {
-    right: -3.2vw;
-    bottom: 0;
-    width: 6vw;
-    max-height: 100%;
-    background-position: right bottom;
+  .surround-frame__margin--right {
+    left: calc(var(--picture-x) + var(--picture-w) + 1px);
+    right: calc(-1 * var(--outside));
+    box-shadow: inset 1px 0 0 $gilt;
   }
 }
 
@@ -308,7 +337,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   transform: scaleX(-1);
 }
 
-/* SNOW: the snowing look only, in the rail only. Each sheet is one tile taller
+/* Snow is clipped independently in each margin. Each sheet is one tile taller
    than its box and travels exactly one tile, so the loop is seamless; the
    sway returns to zero at the loop for the same reason. The timing is
    `steps()` per keyframe segment: the flakes move ~2px about eight times a
@@ -336,7 +365,9 @@ $snow-tile-near: 360px;  // near sheet: a different period, so the two never rep
 $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
 
 :where(#{$snowing}) .surround-frame__region--right::before,
-:where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__region--right::after {
+:where(#{$snowing}) .surround-frame__margin::before,
+:where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__region--right::after,
+:where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__margin::after {
   content: "";
   position: absolute;
   top: -$snow-tile;
@@ -349,7 +380,8 @@ $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
 }
 
 /* Far: 19s a tile (16px/s), four segments of 38 steps = 8 steps a second. */
-:where(#{$snowing}) .surround-frame__region--right::before {
+:where(#{$snowing}) .surround-frame__region--right::before,
+:where(#{$snowing}) .surround-frame__margin::before {
   background-image:
     radial-gradient(circle at 294px 39px, $flake-far 1.5px, transparent 2.3px),
     radial-gradient(circle at 122px 141px, $flake-far 1.1px, transparent 1.9px),
@@ -368,7 +400,8 @@ $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
 }
 
 /* Near (full only): 13s a 360px tile (28px/s), two segments of 52 steps = 8 a second. */
-:where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__region--right::after {
+:where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__region--right::after,
+:where(.surround-frame--theme-christmas.surround-frame--snow-full) .surround-frame__margin::after {
   background-image:
     radial-gradient(circle at 282px 224px, $flake-near 2.0px, transparent 2.8px),
     radial-gradient(circle at 4px 151px, $flake-near 1.9px, transparent 2.7px),
@@ -389,7 +422,9 @@ $snowing: ".surround-frame--theme-christmas:not(.surround-frame--snow-off)";
 
 @media (prefers-reduced-motion: reduce) {
   :where(.surround-frame--theme-christmas) .surround-frame__region--right::before,
-  :where(.surround-frame--theme-christmas) .surround-frame__region--right::after {
+  :where(.surround-frame--theme-christmas) .surround-frame__margin::before,
+  :where(.surround-frame--theme-christmas) .surround-frame__region--right::after,
+  :where(.surround-frame--theme-christmas) .surround-frame__margin::after {
     animation: none;
   }
 }

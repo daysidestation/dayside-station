@@ -129,6 +129,20 @@ describe('SurroundFrame: a clear picture', () => {
   const measure = (container) => resize(container.querySelector('.surround-frame__main'), { width: COLUMN.width, height: COLUMN.height });
   const devicePx = (media, side) => parseFloat(media.style[side]) * 2;
 
+  it('publishes four decorative margins only after the clear picture is measured', () => {
+    shield('10px');
+    const { container, getByTestId } = renderFrame();
+    expect(container.querySelector('.surround-frame__margins')).toBeNull();
+    measure(container);
+    const margins = container.querySelector('.surround-frame__margins');
+    const media = getByTestId('surround-media');
+    expect(margins.getAttribute('aria-hidden')).toBe('true');
+    expect(margins.children).toHaveLength(4);
+    for (const [axis, prop] of Object.entries({ x: 'marginLeft', y: 'top', w: 'width', h: 'height' })) {
+      expect(margins.style.getPropertyValue(`--picture-${axis}`)).toBe(media.style[prop]);
+    }
+  });
+
   it('sizes the media box by layout on whole device pixels, and puts it on one, under the authored 33% rail', () => {
     shield('10px');
     const { container, getByTestId } = renderFrame({ ...DATA, definition: { ...DEFINITION, theme: 'classical' } });
