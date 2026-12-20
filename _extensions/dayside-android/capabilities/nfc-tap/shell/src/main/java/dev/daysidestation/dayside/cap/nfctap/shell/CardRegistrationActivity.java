@@ -18,6 +18,8 @@ public final class CardRegistrationActivity extends CardSheet {
 
     private void scanMenu(String message) {
         heading("OTP cards", message);
+        row(R.drawable.dayside_ic_person, "Card assignments", "Choose people or a household role",
+                () -> startActivity(new Intent(this, AssignmentActivity.class)));
         boolean auto = CardMenuActivity.enabled(this);
         row(R.drawable.dayside_ic_on_phone, "Automatic menu · " + (auto ? "On" : "Off"),
                 auto ? "Tap to use this scanner only" : "Tap to open linked cards from other apps", () -> {

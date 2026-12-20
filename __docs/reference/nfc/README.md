@@ -90,6 +90,14 @@ The older message “Not linked on this phone” means the phone has no shortcut
 
 **Automatic menu** is optional and off by default. When enabled, Android can launch Dayside for NFC-A / ISO-DEP tags. Dayside only shows a menu for a known identifier while unlocked. Other smart cards can match the Android filter, so leave this off if you use another reader. Android’s background NDEF check can time out before delivery. The foreground scanner skips that check. It reads no OTP, writes nothing to the card and sends no identifier to the sticker API.
 
+### Change who can use a card
+
+Open **OTP cards → Card assignments**, or scan a linked card and choose **Manage assignments**. Select a verified credential using the short ID. Check its current assignment, choose one or more people (including children) or one configured role, and review the change. The administrator confirms with a strong biometric. Reload if the phone cannot confirm the result.
+
+The phone owner approves the change. The server decides who can use the code. A shared card has one secret and one replay counter. For a privileged action with several people assigned, every assignee must qualify and the selected profile must be among them. Sharing with a child therefore prevents the card from approving a parent-only action. A role assignment grants its configured role to whoever holds that card. Keep role cards with trusted holders.
+
+The [server configuration](../state-gates/otp-credentials.md#card-assignments) controls which phones may edit assignments. Naming a shortcut never changes a household assignment.
+
 ### Program a card
 
 **Program a card** checks writer support. The [Protectimus Slim Mini](https://www.protectimus.com/blog/program-protectimus-slim-nfc/) currently requires an external writer. Use a fresh private Base32 seed, SHA-1, six digits and a 30-second interval. Verify a displayed code before activation. Reprogramming replaces the secret. For everyday sign-in, read the display directly. The writer app can be removed.

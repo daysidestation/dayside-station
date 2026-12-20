@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application>
+        <activity android:name="dev.daysidestation.dayside.cap.nfctap.shell.AssignmentActivity"
+            android:exported="false" android:label="Card assignments"
+            android:theme="@style/Theme.Dayside.Dialog" />
         <activity android:name="dev.daysidestation.dayside.cap.nfctap.shell.CardRegistrationActivity"
             android:exported="false" android:label="OTP cards"
             android:theme="@style/Theme.Dayside.Dialog" />

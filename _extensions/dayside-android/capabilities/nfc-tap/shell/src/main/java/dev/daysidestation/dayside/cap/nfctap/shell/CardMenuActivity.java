@@ -107,7 +107,7 @@ public final class CardMenuActivity extends CardSheet {
         int separator = ref.indexOf(" · ");
         if (separator <= 0) return;
         String id = ref.substring(separator + 3);
-        row(R.drawable.dayside_ic_key, ref.substring(0, separator),
+        row(R.drawable.dayside_ic_key, "Linked credential",
                 "OTP credential · " + id.substring(0, Math.min(8, id.length())), null);
     }
 
@@ -125,7 +125,12 @@ public final class CardMenuActivity extends CardSheet {
             heading(name, previous == 0 ? "Saved on this phone" :
                     "Previous scan · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(previous)));
             credential(ref);
-            primary("Rename card", () -> edit(name, ref));
+            primary("Manage assignments", () -> {
+                Intent change = new Intent(this, AssignmentActivity.class);
+                if (ref != null && ref.contains(" · ")) change.putExtra("card", ref.substring(ref.indexOf(" · ") + 3));
+                startActivity(change);
+            });
+            secondary("Rename card", () -> edit(name, ref), false);
             secondary("Remove shortcut", () -> {
                 heading("Remove shortcut?", "This phone will forget the card. Its six-digit codes will still work.");
                 credential(ref);

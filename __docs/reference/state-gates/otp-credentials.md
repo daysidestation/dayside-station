@@ -97,3 +97,11 @@ The piano submits six digits to `POST /api/v1/state-gates/parent-unlock` for the
 With a file-backed user secrets provider, a household member's private `users/<username>/auth/otp.yml` may also supply a `credentials` list. Each entry has a globally unique credential ID, `kind`, `enabled` and a private Base32 `secret`. Omit `owner`. The verifier derives the user from the household roster and the file location. Entries that supply their own owner are ignored. Shared role credentials belong in household auth.
 
 For a card programmed with an external writer, stage the entry disabled. Program SHA-1 with six digits and a 30-second interval. Verify the displayed code against the staged secret before enabling the entry. Save the matched 30-second Unix time step as `enrollmentStep` alongside `enabled: true`. The verifier rejects cards without a recorded confirmation step and rejects codes from that step or earlier. Protect the file and its synchronized copies as credentials. Anyone with the seed can generate codes.
+
+## Card assignments
+
+Authorized phones use the enrollment endpoint with `op: assignments` to list verified cards, current assignees and active household choices. An `assign` request carries the card ID, revision, owners and request UUID. A single-use `otp:assign` biometric proof binds the exact edit. A stale revision requires a reload.
+
+The server stores assignments separately in private household `otp-assignments` metadata. It binds an assignment to the original credential source and enrollment. Replacing its secret requires a fresh assignment. No seed is copied. The file provider supports conditional metadata writes. The Infisical overlay supports this only when the assignment service is local and unmapped. The same device and IAM requirements as [card enrollment](#card-enrollment) apply.
+
+A single user proves personal authority. A shared card attributes no individual actor and requires the selected profile to be assigned and every assignee to qualify. A configured role stands alone. This policy governs the six-digit check. [Phone shortcuts](../nfc/README.md#change-who-can-use-a-card) have no authentication authority.
