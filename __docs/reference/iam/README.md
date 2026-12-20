@@ -1,6 +1,6 @@
 # Identity and access management
 
-**Rehearsal status, December 16, 2026** — All eight scenarios passed on an isolated two-household installation. The inventory found zero unclassified operations, pending enforcement bindings or opaque surfaces. Production readiness requires evidence from the running installation. See [live policy and rollback](browser-policy.md) and [enforcement evidence](enforcement.md).
+**December 20, 2026 — API contracts are off by default.** Existing access checks remain active. The merged build passed startup checks in a disposable installation. Its strict contract check reported 43 errors. Household rollout is still pending. See [deployment settings and evidence](api-contracts.md#deployment-settings) before changing access.
 
 ## Household model
 
@@ -31,6 +31,11 @@ A child visiting another home keeps their home membership. The design lets the h
 5. The server checks the authorized data projection or command target at dispatch. A browser menu is only a presentation choice.
 
 ## Find the right reference
+
+- [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
+- [Permission matrix](permission-matrix.md) explains inheritance, service selectors, device restrictions and the proposed synthetic test roles.
+- [Household administration](administration.md) covers policy preview, activation and role assignment.
+- [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 
 - [HTTP enforcement and verification results](enforcement.md) explains how to interpret the inventory and test a route.
 - [Devices and shared screens](devices.md) covers station identity and credential changes.

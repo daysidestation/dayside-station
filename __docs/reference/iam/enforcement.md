@@ -1,5 +1,9 @@
 # Enforcement verification
 
+The [December 20 contract check](api-contracts.md#verification-at-merge) found outstanding work. The earlier results below apply only to their original build.
+
+## Historical rehearsal
+
 On December 16, 2026 the [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) captured **2,506 operations** across a disposable two-household installation with a built frontend. The coverage check passed with zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces. There were no duplicate operations, missing owners, missing projections or missing command targets. The [original backlog](pending.md) records the earlier 811 gaps.
 
 A binding identifies the control at dispatch. The eight scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.

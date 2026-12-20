@@ -1,0 +1,76 @@
+# API contracts and rollout
+
+[Identity and access management](README.md) · [Permission matrix](permission-matrix.md) · [Policy administration](administration.md)
+
+## Deployment settings
+
+For a new installation or public demo, leave both settings unset. Each accepts the exact string `1` to opt in. The two settings are independent.
+
+| Where to set `DAYSIDE_IAM_CONTRACTS` | Unset or `0` | `1` |
+| --- | --- | --- |
+| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Install the IAM catalog in scoped composition and evaluate NFC migration eligibility |
+| GitHub Actions repository variable | Skip the Architecture workflow's `api-contracts` job | Build, capture a disposable installation and compare against the reviewed baseline |
+
+Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry. The separate layer audit warnings for `api-no-apps` and `apps-no-global-timers` can be enforced locally with `npm run audit:layers -- --strict`.
+
+### NFC activation and rollback
+
+The [startup selector](../../../__backend/src/5_composition/access/foundation.mjs) checks system data in this order.
+
+1. A valid `auth/nfc-contract-active` record keeps **both** IAM and NFC contracts installed even with the flag off. An invalid active record stops startup. Preserve this record during rollback.
+2. Before activation, the disabled setting skips the review receipt and installs neither contract. With the flag enabled and no receipt, only IAM is selected. The catalog route is `GET /api/v1/admin/access/catalog` and requires authorized access.
+3. With the flag enabled, a review at `auth/nfc-contract-review` must match the primary household and its served phone fleet. Verify each phone's enrollment, owner, inbox credential, admin eligibility, proof requirements and before/after decisions for submit, map, remove and read. A failed review blocks activation. Successful installation persists the active record.
+
+Before activation, return to `0` and restart to withdraw the catalog. After activation, keep the enforced checks in place and investigate mismatches using the [rollout runbook](../../runbooks/identity-access-rollout.md) and [decision logs](../../runbooks/iam-observability.md). Removing the activation record could restore older permissions. A successful empty-fleet rehearsal cannot establish eligibility for real phones.
+
+### Public demo
+
+The [browser entry point](../../../frontend/src/main.jsx) uses client-side routing. Serve the built `frontend/dist` assets and send browser navigation requests for application paths to `index.html`. Route API and WebSocket traffic to a backend and preserve its errors. An S3 404 on a direct application URL happens before IAM evaluation.
+
+| Browser path | Dependency |
+| --- | --- |
+| `/admin` | Admin session through `AuthGate` |
+| `/media` | `PhoneServiceAuth` |
+| `/screen/museum` | Screen configuration from `/api/v1/screens/museum` and WebSocket connectivity |
+
+Use a separate synthetic household with limited credentials. Keep production identities, secrets and harness powers out of public UAT.
+
+## Verification at merge
+
+On December 20, 2026, commit `717f60c7f8` passed 46 focused tests and 17 composition checks. The disposable capture verified disabled startup, IAM-only startup and reviewed NFC startup with an empty fleet. The reviewed capture contained 2,570 mounted entries. The manual strict comparison against `b15d3d2489` exited 1.
+
+| Diagnostic | New errors | Total observations including known gaps |
+| --- | ---: | ---: |
+| Missing declaration | 31 | 2,567 |
+| Pending enforcement | 5 | 10 |
+| Unverified source | 2 | 2 |
+| Unmapped | 5 | 52 |
+| Opaque | 0 | 41 |
+| Unmounted | 0 | 42 |
+| **Total** | **43** | **2,714** |
+
+A route can produce several findings. Known gaps remain warnings in CI. The 43 errors require reconciliation before enabling a passing drift gate. A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout. The December 16 rehearsal used an earlier inventory.
+
+## Adding or changing an operation
+
+Keep one reviewed declaration per owner in `api.contract.yml`. The [schema](../../../__backend/src/5_composition/access/apiContract.schema.json) and [compiler](../../../__backend/src/5_composition/access/contractCatalog.mjs) provide the shared structure and validation. Start with [IAM](../../../__capabilities/iam/api.contract.yml) for a read or [device dispatch](../../../__capabilities/device-dispatch/api.contract.yml) for multiple commands on one route. The installed registry currently contains these two owners. Full inventory migration, the Admin role editor and the interactive OpenAPI explorer remain planned work.
+
+1. Inventory every entry point, including HTTP aliases, HEAD, command variants, CLI, scheduled work, WebSocket and MQTT dispatch. Identify the owner and the exact effect or returned fields. Classify intentionally public and refused surfaces explicitly.
+2. Generate a proposal. Review stable operation and action IDs, service, effects, resource type, scope, resolver, sensitivity, default roles, proof requirements and OpenAPI 3.2 inputs, outputs and examples. Reuse a permission only when its authority and effect match. Scaffolding cannot decide grants.
+3. Register the owner, resolvers and adapters in [composition](../../../__backend/src/5_composition/access/foundation.mjs). Resolve the caller and target from trusted state. Use [contract dispatch](../../../__backend/src/5_composition/access/contractDispatch.mjs) and the shared AccessService. Keep the existing policy writer. Remove redundant checks only when the shared path covers the same restriction. Retain independent credential, eligibility and proof checks.
+4. Test an allowed effect or exact data projection, a denied caller, a foreign target, revocation, unknown selectors and retries. Assert that refused requests disclose no protected data and perform no effect. Register the tests with the [checker](../../../scripts/access/check-api-contracts.mjs). Verify [decision and outcome correlation](../../runbooks/iam-observability.md) using `X-Request-Id`. Exclude tokens, raw payloads and tag IDs from logs.
+5. Recapture the installation and review permission and role deltas, especially authority removal and new pure reads. Retire resolved allowances in the [baseline](../../../scripts/access/api-contract-baseline.json). Never expand an allowance to silence a new gap. Verify the same operation through every transport and record the remaining rollout blockers.
+
+### Reproduce the inventory
+
+Use a clean Linux checkout with dependencies installed, a built frontend and no local `.env`. Follow the [isolated setup](../../runbooks/identity-access-rollout.md#reproduce-the-synthetic-preflight). Run from the repository root. Keep captures private and run one rehearsal at a time.
+
+```sh
+node scripts/access/rehearse-installed.mjs --capture-only /tmp/api-contract-capture.json
+npm run api:inventory -- --capture /tmp/api-contract-capture.json --out /tmp/api-inventory.json
+npm run api:scaffold -- --owner __capabilities/iam --inventory /tmp/api-inventory.json --dry-run
+npm run api:contracts:check -- --inventory /tmp/api-inventory.json
+API_CONTRACT_BASELINE_REF="$(git rev-parse origin/main)" npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+```
+
+Substitute the actual inventory owner for the example. The scaffold defaults to a dry run. Use `--write` instead of `--dry-run` to create missing files and inspect reported collisions. Local checks warn. CI compares against the full base commit SHA and writes `/tmp/api-contract-coverage.json`. Use the pre-change base when reviewing an already merged change.

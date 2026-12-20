@@ -2,9 +2,9 @@
 
 ## API contract rollout
 
-Leave `DAYSIDE_IAM_CONTRACTS` unset or set it to `0` for the default deployment. Existing authentication, policy checks and administration routes remain active. The new catalog route and contract grants are unavailable. Set the backend environment variable to `1` and restart to opt in. NFC also requires a reviewed migration receipt. Once NFC activation is persisted, switching the flag off cannot restore legacy permissions.
+See [deployment settings](api-contracts.md#deployment-settings) for the default-off switch, the persisted NFC exception and the independent CI setting. When the IAM contract is installed, an authorized administrator can read the catalog at `GET /api/v1/admin/access/catalog`. See the [permission matrix](permission-matrix.md) for what each selection grants.
 
-The Architecture workflow reads the same name independently as a GitHub Actions repository variable. Only `1` enables the API contract drift job. The disposable capture rehearsal tests both flag settings.
+## Policy operations
 
 The installed server creates `createAccessFoundation` through scoped authentication. Its policy store, membership directory, action catalog and AccessService are shared by the policy administration application. `app.mjs` calls `mountAdministration` on the real Admin parent at `/access` exactly once. Registration rejects a second activation handler on that parent before adding any routes. The mount helper also supports mounting at the root of a standalone router, as used in the existing isolated application tests.
 
