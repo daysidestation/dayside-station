@@ -9,6 +9,19 @@ export function contentIdToBrowsePath(contentId) {
   return String(contentId).replace(':', '/');
 }
 
+/**
+ * Older shared links addressed readalong media through the generic files
+ * source. Keep those links useful by entering the canonical readalong catalog.
+ */
+export function canonicalBrowsePath(path) {
+  const clean = String(path ?? '').replace(/^\/|\/$/g, '');
+  const match = clean.match(/^files\/(?:audio|video)\/readalong\/(.+)$/);
+  if (!match) return path;
+
+  const rest = match[1].replace(/\.(?:mp3|m4a|wav|flac|ogg|mp4|m4v|webm)$/i, '');
+  return `readalong/${rest}`;
+}
+
 /** The List-API path for a browse path and its modifiers. */
 export function buildPath(path, { modifiers = {} }) {
   const clean = String(path).replace(/^\/|\/$/g, '');
