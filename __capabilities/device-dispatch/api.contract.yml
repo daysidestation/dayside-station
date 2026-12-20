@@ -1,6 +1,18 @@
 version: 1
 owner: __capabilities/device-dispatch
 permissions:
+  - id: tablet.escape.request
+    serviceId: tablet
+    resourceType: device
+    scope: household
+    defaultRoles: []
+    sensitive: true
+    resolver: tablet.device
+    effects: [write]
+    relationship: device-owner
+    callerKinds: [device]
+    surfaces: [service]
+    proof: [device]
   - id: otp.cards.enroll
     serviceId: otp
     resourceType: device
@@ -98,6 +110,38 @@ permissions:
     surfaces: [browser]
     proof: [session]
 operations:
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/tablet-escape
+    variant: ''
+    action: tablet.escape.request
+    operationId: tablet.escape.request
+    access: protected
+    http:
+      summary: Request temporary Android access on this tablet
+      description: HTTPS only. Requires a fresh parent code or a verified phone approval.
+      security: [{device: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [op]
+              additionalProperties: false
+              properties:
+                op: {type: string, enum: [parents, code, ask, take, cancel]}
+                code: {type: string, pattern: '^[0-9]{6}$'}
+                approverId: {type: string}
+                requestId: {type: string}
+      responses:
+        '200': {description: Parent choices or operation result}
+        '400': {description: Invalid request}
+        '401': {description: Device authentication failed}
+        '403': {description: Not authorized}
+        '409': {description: Request already open}
+        '429': {description: Recently asked}
+        '503': {description: Service unavailable}
   - surfaceId: http.device
     channel: http
     operation: POST /api/v1/device/:deviceId/otp/enroll

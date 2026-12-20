@@ -1,3 +1,4 @@
+import { TabletEscape } from '../../../__capabilities/state-gates/server/application/usecases/TabletEscape.mjs';
 import { createAdminNfcRouter } from '#api/v1/routers/admin/nfc.mjs';
 import express from 'express';
 import { randomUUID } from 'node:crypto';
@@ -47,6 +48,14 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     grantee: { kind, id }, scope: 'resource', resource: { type: 'device', id: 'phone' } });
   const credentialGrants = actions.map(action => grant(action, 'device', 'phone'));
   let grants = [...credentialGrants, ...actions.map(action => grant(action, 'person', member.personId))];
+  const tabletGrant = (id, kind) => ({ ...grant('tablet.escape.request', kind, kind === 'device' ? id : member.personId),
+    id: 'escape.' + kind + '.' + id, resource: { type: 'device', id } });
+  for (const id of ['t', 'u']) grants.push(tabletGrant(id, 'device'), tabletGrant(id, 'person'));
+  const tabletEscape = new TabletEscape({ now: Date.now, parents: { parentIds: () => ['p'] }, phone: {
+    devicesOwnedBy: () => ['f'], keysOf: () => [{ deviceId: 'f', keyId: 'k', status: 'active', confirmedBy: 'p',
+      purpose: 'biometric', userAuth: 'biometric-per-use' }],
+    raise: () => ({ ok: true, requestId: 'r', expiresAt: Date.now() + 100000 }),
+  } });
   const root = mkdtempSync(join(tmpdir(), 'dayside-nfc-contract-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   let configuredToken = 'legacy-token';
@@ -76,6 +85,8 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     secrets: new NodeServiceCredentialSecrets(), now: Date.now,
     runManagementAuthorized: (_request, effect) => effect(),
     resolveEnrollment: (_home, key) => {
+      if (['t','u'].includes(key)) return { kind: 'device', id: key, usages: ['tablet-escape'],
+        ownerPersonId: member.personId, grants: [tabletGrant(key, 'device')] };
       const id = key === 'phone-key' ? 'phone' : 'other-phone';
       return { kind: 'device', id, usages: ['phone-inbox'], ownerPersonId: member.personId,
         grants: credentialGrants.map(g => ({ ...g, grantee: { kind: 'device', id }, resource: { type: 'device', id } })) };
@@ -116,7 +127,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
         workloadResolver(registry, workloadScope));
       router.use('/api/v1', permissionGate({ requireAdmission: enforce,
         roles:{admin:{apps:['admin']}},appRoutes:{admin:['admin/*']}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
-      router.use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
+      router.use('/api/v1/device', createDeviceRouter({ tabletEscape, phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
         phoneNfcTokenCheck, phoneOtpEnrollment: otp, otpRegistry: registry, otpTlsProxyIp: '127.0.0.1' }));
       router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({manager:admin.manager}));
       const accessRouter = express.Router();
@@ -188,6 +199,28 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     .toEqual(['nfc.tags.read']);
   installPolicy(runtime);
   const app = express().use(capture.result);
+  const escape = (id, token, body) => request(app).post(path + id + '/tablet-escape')
+    .set('X-Forwarded-Proto', 'https').set('X-Dayside-Device', 'fleet:' + id).set('Authorization', 'Bearer ' + token).send(body);
+  const issueTablet = credentialId => registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', credentialId });
+  const t = await issueTablet('t'), u = await issueTablet('u');
+  const ask = { op: 'ask', approverId: 'p' };
+  await escape('phone', issue.credential, ask).expect(401);
+  await escape('t', u.credential, ask).expect(403);
+  const savedGrants = grants;
+  grants = grants.filter(g => g.id !== 'escape.person.t');
+  installPolicy(runtime);
+  await escape('t', t.credential, ask).expect(403);
+  grants = savedGrants;
+  installPolicy(runtime);
+  await escape('t', t.credential, ask).expect(200);
+  await escape('t', t.credential, ask).expect(429, { ok: false, code: 'JUST_ASKED' });
+  expect(await tabletEscape.approved('home', { deviceId: 't', requestId: 'r', subjectId: 'p',
+    approver: { userId: 'p', deviceId: 'f', keyId: 'k', biometric: true } })).toEqual({ ok: true });
+  const take = { op: 'take', requestId: 'r' };
+  await escape('u', u.credential, take).expect(200, { state: 'closed' });
+  await escape('t', t.credential, take).expect(200, { state: 'approved' });
+  await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 't', expectedVersion: 1 });
+  await escape('t', t.credential, ask).expect(401);
   await enrollment(app, options).expect(403);
   device.otp_admin = true;
   await enrollment(app, options, 'wrong').expect(401);

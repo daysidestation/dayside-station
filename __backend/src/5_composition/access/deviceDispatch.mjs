@@ -260,8 +260,25 @@ async function householdAdapter({req,res,runtime,primary,dispatch,invoke}) {
 
 export const nfcContracts = Object.freeze({
   owners: Object.freeze(['__capabilities/device-dispatch']),
-  resolvers: Object.freeze({ 'nfc.household': householdTarget, 'nfc.device': nfcTarget, 'otp.device': nfcTarget }),
+  resolvers: Object.freeze({ 'nfc.household': householdTarget, 'nfc.device': nfcTarget, 'otp.device': nfcTarget, 'tablet.device': nfcTarget }),
   httpAdapters: Object.freeze({
+    [contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: 'POST ' + phonePath + 'tablet-escape' })]:
+      ({ req, res, primary, runtime, selectKey, dispatch, invoke }) => {
+        res.set('Cache-Control', 'private, no-store');
+        bindNfcDispatch(req, async ({ deviceId, principal }, effect) => {
+          const rule = runtime.catalog.contractOperation(selectKey());
+          if (!primary || req.householdId !== primary || !principal.owner || rule?.action !== 'tablet.escape.request'
+            || !req.verifyWorkload || req.screen || req.authIdentity?.session) refuseContract();
+          const target = { type: 'device', id: deviceId, householdId: primary };
+          const pinned = workloadPermission(principal, req.verifyWorkload);
+          const revalidate = async () => Boolean(await pinned(rule.action, target));
+          if (!await revalidate()) refuseContract();
+          const ctx = { householdId: primary, actor: { kind: 'device', id: deviceId }, surface: 'service',
+            deviceOwner: principal.owner, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
+          return dispatch({ ctx, input: { deviceId }, revalidate, verifyPermission: pinned, invoke: effect });
+        });
+        return invoke();
+      },
     [contractParentKey({surfaceId:'http.household',channel:'http',operation:'POST /api/v1/admin/household/nfc'})]: householdAdapter,
     ...Object.fromEntries(['nfc/admin', 'nfc/taps', 'otp/enroll'].map(route => [
     contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: 'POST ' + phonePath + route }),

@@ -182,6 +182,7 @@ function nfcAuthorization(req, phoneInbox, deviceId, checkToken) {
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
   phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null,
+  tabletEscape = null, parentUnlocks = null,
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
@@ -321,17 +322,58 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     return res.status(204).end();
   });
 
+  function hasPrivateTls(req) {
+    // Only trust a pinned terminator that replaces the forwarded protocol.
+    const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+    return req.socket.encrypted === true || (otpTlsProxyIp && peer === otpTlsProxyIp
+      && req.get('x-forwarded-proto') === 'https');
+  }
+
+  router.post('/:deviceId/tablet-escape', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const refuse = status => res.status(status).json({ ok: false, code: 'REFUSED' });
+    try {
+      const { deviceId } = req.params;
+      const { householdId } = req;
+      if (!hasPrivateTls(req) || req.get('origin') !== undefined || req.originalUrl.includes('?')
+        || req.screen || req.authIdentity?.session) return refuse(403);
+      const credential = /^Bearer (\S+)$/.exec(req.get('authorization') || '')?.[1];
+      if (!credential || !householdId || req.get('x-dayside-device') !== 'fleet:' + deviceId) return refuse(401);
+      const dispatch = nfcDispatch.get(req);
+      if (!otpRegistry || !dispatch) return refuse(503);
+      const principal = await otpRegistry.verify({ credential, usage: 'tablet-escape', originHouseholdId: householdId });
+      if (!principal) return refuse(401);
+      if (principal.kind !== 'device' || principal.id !== deviceId || principal.householdId !== householdId
+        || !principal.grants?.some(g => g.effect === 'allow' && g.action === 'tablet.escape.request'
+          && g.scope === 'resource' && g.resource?.type === 'device' && g.resource.id === deviceId)) return refuse(403);
+      if (!req.is('application/json') || !req.body || Array.isArray(req.body)) return refuse(400);
+      const { op, ...input } = req.body;
+      const field = op === 'code' ? 'code' : op === 'ask' ? 'approverId'
+        : ['take', 'cancel'].includes(op) ? 'requestId' : null;
+      if (field ? Object.keys(input).length !== 1 || typeof input[field] !== 'string'
+        || !input[field].trim() || (field === 'code' && !/^[0-9]{6}$/.test(input.code))
+        : op !== 'parents' || Object.keys(input).length) return refuse(400);
+      const service = op === 'code' ? parentUnlocks : tabletEscape;
+      const method = op === 'code' ? 'verifyEscape' : op === 'parents' ? 'parentsFor' : op;
+      if (!service?.[method]) return refuse(503);
+      const result = await dispatch({ deviceId, principal }, () => service[method](householdId, { deviceId, ...input }));
+      if (op === 'code' && result.reason === 'unavailable') return res.status(503).json(result);
+      return res.json(result);
+    } catch (error) {
+      if (error.accessDecision?.effect === 'deny') return refuse(403);
+      if (['NO_PHONE', 'JUST_ASKED', 'ALREADY_OPEN', 'PHONE_UNAVAILABLE'].includes(error.code)) {
+        return res.status(error.status).json({ ok: false, code: error.code });
+      }
+      return refuse(503);
+    }
+  });
+
   router.post('/:deviceId/otp/enroll', async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const refuse = status => res.status(status).json({ ok: false, code: 'REFUSED' });
     try {
       const { deviceId } = req.params;
-      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
-      // Express trusts broad LAN ranges. An enrollment needs TLS on the socket
-      // or one explicitly pinned TLS terminator which replaces the proto header.
-      const tls = req.socket.encrypted === true || (otpTlsProxyIp && peer === otpTlsProxyIp
-        && req.get('x-forwarded-proto') === 'https');
-      if (!tls || req.get('origin') || Object.keys(req.query).length || !req.is('application/json')
+      if (!hasPrivateTls(req) || req.get('origin') || Object.keys(req.query).length || !req.is('application/json')
         || !otpRegistry || !nfcDispatch.has(req) || !phoneOtpEnrollment || !phoneNfcTokenCheck) return refuse(403);
       if (req.get('x-dayside-device') !== 'fleet:' + deviceId || !phoneInbox?.serves(deviceId)
         || !nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck).ok
@@ -1128,6 +1170,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     'get /:deviceId/commands',
     'post /:deviceId/ack',
     'post /:deviceId/otp/enroll',
+    'post /:deviceId/tablet-escape',
     'post /:deviceId/nfc/taps',
     'post /:deviceId/nfc/admin',
     'post /:deviceId/keeps',

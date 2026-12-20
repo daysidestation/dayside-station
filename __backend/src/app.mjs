@@ -673,10 +673,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // out of the general error reporter and constrain this sensitive payload.
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
-    if (!/^\/api\/v1\/device\/[^/]+\/otp\/enroll\/?$/i.test(req.path)) return next();
+    if (!/^\/api\/v1\/device\/[^/]+\/(?:otp\/enroll|tablet-escape)\/?$/i.test(req.path)) return next();
     res.set('Cache-Control', 'private, no-store');
-    if (req.method !== 'POST' || !req.is('application/json')) return res.sendStatus(400);
-    return parseOtp(req, res, err => err ? res.sendStatus(400) : next());
+    const invalid = () => res.status(400).json({ ok: false, code: 'REFUSED' });
+    if (req.method !== 'POST' || !req.is('application/json')) return invalid();
+    return parseOtp(req, res, err => err ? invalid() : next());
   });
   app.use(selfGuarded(express.json({ limit: '50mb' })));
   app.use(selfGuarded(express.urlencoded({ limit: '50mb', extended: true })));
@@ -979,7 +980,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     appRoutes: authConfig?.app_routes || {},
     // Routes whose router checks a phone's own device credential (the location
     // ingest): a phone outside the house network reaches that check.
-    deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll'],
+    deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll', 'POST device/*/tablet-escape'],
     logger: rootLogger.child({ module: 'permissionGate' })
   }));
 
@@ -3707,6 +3708,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
     otpRegistry: workloads,
+    parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
+    tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,
     phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({
       configService, householdId, deviceProofs: deviceTrustModule, getProfile: id => userService.getProfile(id),
     }) : null,

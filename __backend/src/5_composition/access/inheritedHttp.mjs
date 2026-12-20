@@ -63,7 +63,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const catalogDiscovery = owner === 'access' && action === 'admin.enter' && path === '/api/v1/admin/access/catalog';
     const householdNfc = operation === 'POST /api/v1/admin/household/nfc';
     const nfcContract = householdNfc || boundDevice === 'phone' && method === 'POST'
-      && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll)$/.test(path)
+      && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)

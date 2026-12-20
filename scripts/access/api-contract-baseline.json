@@ -2657,6 +2657,27 @@
   ],
   "permissions": [
     {
+      "id": "tablet.escape.request",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/tablet-escape",
+          "variant": "",
+          "operationId": "tablet.escape.request"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "tablet",
+      "authority": null
+    },
+    {
       "id": "otp.cards.enroll",
       "resourceType": "device",
       "scope": "household",

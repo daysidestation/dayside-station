@@ -30,3 +30,23 @@ Follow the [Android authentication runbook](../android/README.md#authentication)
 Before scoped phone UAT, replace older builds with a phone APK built with `phone.bindingRequired: true` under device `defaults`. An unpaired scoped phone blocks shared media, progress and screen commands on every cold start. Forgetting the credential closes the owner partition and leaves the phone blocked across restarts. A legacy build (setting absent or false) uses the shared store before pairing and returns to it after forgetting, including for progress and screen commands.
 
 In either build, a credential at the configured origin requires a valid owner partition and an unexpired server-issued lease on cold start. Pairing obtains the partition through `POST /api/v1/device/<id>/offline-binding`. The lease lasts 24 hours and the phone attempts refresh every six hours. Offline starts retain same-owner downloads within the lease. Expiry blocks protected access and dispatch until renewal. Server-side scope enforcement remains required.
+
+## Tablet escape
+
+The primary household must have the reviewed [device dispatch contracts](api-contracts.md) active. The endpoint fails closed without them. Configure the parent credential and eligible phones in [State Gates](../state-gates/parent-unlocks.md).
+
+1. Add an entry to the household's private `auth/workloads` entries. Give the tablet its own unique `credentialId`, `kind: device`, fleet ID as `id`, `usages: [tablet-escape]` and the active linked owner's `ownerPersonId`.
+2. Include a grant with a unique ID, `effect: allow`, `action: tablet.escape.request`, `scope: resource`, `grantee: {kind: device, id: <fleet-id>}` and `resource: {type: device, id: <fleet-id>}`. Activate matching resource grants in household access policy for the device and its owner (`kind: person`, the linked person ID). Give each grant its own ID. The owner binding permits requesting approval. Parent authority is checked separately.
+3. Issue the credential through household workload administration with fresh administrator proof. Provision the resulting bearer only in that tablet's secure credential store for the approved HTTPS origin. Never copy a phone token or reuse a station session or remote control secret. Revoke the workload if the tablet is lost.
+
+Send JSON to `POST /api/v1/device/:deviceId/tablet-escape` with `Authorization: Bearer <credential>` and `X-Dayside-Device: fleet:<deviceId>`. Use direct TLS or set `DAYSIDE_OTP_TLS_PROXY_IP` to the trusted peer that replaces `X-Forwarded-Proto` with `https`. Omit Origin and query parameters. Send only `op` and its listed field.
+
+| Operation | Field | Successful HTTP response |
+| --- | --- | --- |
+| parents | None | `{parents: [{id, name}]}` |
+| code | `code` as a string of six ASCII digits | `{ok: true}` or `{ok: false, reason}` |
+| ask | `approverId` from parents | `{requestId, expiresAt}` in Unix milliseconds |
+| take | `requestId` | `{state}` with pending, approved or closed |
+| cancel | `requestId` | `{ok}` |
+
+Only a successful code check or an approved take for the current foreground request permits release. Keep the bearer and code out of logs and saved state. Approvals expire within 120 seconds and can be collected once by the requesting tablet.
