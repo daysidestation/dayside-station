@@ -126,6 +126,7 @@ export class TriggerDispatchService {
     contentInterceptors = [],
     phoneTargetAvailable = null,
     phoneControl = null,
+    startAmbience = null,
     endpointGateway = null,
     learnerActions = null,
     // D9 — told about every NFC tap that resolved to nothing, alongside the
@@ -158,7 +159,7 @@ export class TriggerDispatchService {
     this.#contentIdResolver = contentIdResolver;
     // #deps is an explicit whitelist, not a spread of the constructor args —
     // a dep that is not named here never reaches responseHandlers.
-    this.#deps = { wakeAndLoadService, actuationGateway: assertTriggerActuationGateway(actuationGateway || unavailableActuationGateway), contentDispatcher, contentInterceptors, endpointGateway, learnerActions, createDispatchId, logger, phoneTargetAvailable, phoneControl };
+    this.#deps = { wakeAndLoadService, actuationGateway: assertTriggerActuationGateway(actuationGateway || unavailableActuationGateway), contentDispatcher, contentInterceptors, endpointGateway, learnerActions, createDispatchId, logger, phoneTargetAvailable, phoneControl, startAmbience };
     this.#tagWriter = tagWriter;
     this.#onUnknownTag = onUnknownTag;
     this.#locationLabel = typeof locationLabel === 'function' ? locationLabel : null;

@@ -8,6 +8,11 @@ const TIERS = ['art', 'active', 'showtime'];
 const TOPIC = /^[^+#/]+(?:\/[^+#/]+)*$/;
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+function validRef(tier, ref) {
+  const prefix = tier === 'showtime' ? 'query:' : 'art:';
+  return typeof ref === 'string' && ref.startsWith(prefix) && SLUG.test(ref.slice(prefix.length));
+}
+
 function validTimezone(value) {
   if (typeof value !== 'string' || !value) return false;
   try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true; } catch { return false; }
@@ -28,8 +33,7 @@ function validate(raw, warn) {
     for (const tier of TIERS) {
       if (!Object.hasOwn(source, tier)) continue;
       const ref = source[tier];
-      const prefix = tier === 'showtime' ? 'query:' : 'art:';
-      if (typeof ref !== 'string' || !ref.startsWith(prefix) || !SLUG.test(ref.slice(prefix.length))) {
+      if (!validRef(tier, ref)) {
         throw new Error(`Invalid ${tier} reference in ${key}`);
       }
       row[tier] = ref;
@@ -37,6 +41,21 @@ function validate(raw, warn) {
     if (Object.keys(source).some((tier) => !TIERS.includes(tier))) throw new Error(`Unknown ambience tier in ${key}`);
     programs[key] = row;
   }
+
+  const themes = {};
+  for (const [id, theme] of Object.entries(isRecord(raw.themes) ? raw.themes : {})) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || !isRecord(theme)
+      || typeof theme.label !== 'string' || !theme.label.trim()
+      || !TIERS.some(tier => Object.hasOwn(theme, tier))
+      || Object.keys(theme).some(key => !['label','reviewProfile',...TIERS].includes(key))
+      || TIERS.some(tier => Object.hasOwn(theme, tier) && !validRef(tier, theme[tier]))
+      || ((theme.showtime || Object.hasOwn(theme, 'reviewProfile')) && !KEY_SET.includes(theme.reviewProfile))) {
+      warn('Invalid ambience theme');
+      continue;
+    }
+    themes[id] = { ...theme, label: theme.label.trim() };
+  }
+  const label = typeof raw.label === 'string' && raw.label.trim();
 
   // Peripheral settings are isolated: malformed controller/schedule data does not
   // disable the content selector.
@@ -58,7 +77,7 @@ function validate(raw, warn) {
       && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(raw.schedule.vacation_entity)) schedule = { ...raw.schedule };
     else warn('Invalid ambience schedule; disabling schedule');
   }
-  return { version: 1, device: raw.device, timeZone: raw.timeZone, programs, ...(controller && { controller }), ...(schedule && { schedule }) };
+  return { version: 1, device: raw.device, timeZone: raw.timeZone, programs, themes, ...(label && { label }), ...(controller && { controller }), ...(schedule && { schedule }) };
 }
 
 export class YamlAmbienceCatalog {

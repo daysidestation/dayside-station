@@ -18,9 +18,18 @@ export function normalizeNfcAction(trigger) {
   const action = trigger?.action;
   if (typeof action !== 'string') throw adminError('BAD_ACTION', 'action is required');
   const out = { action };
-  if (PLAYBACK.has(action) || action === 'open' || action === 'clear') {
+  if (PLAYBACK.has(action) || action === 'open' || action === 'clear' || action === 'ambience') {
     if (typeof trigger.target !== 'string' || !TARGET_ID.test(trigger.target)) throw adminError('BAD_TARGET', 'target is required');
     out.target = trigger.target;
+  }
+  if (action === 'ambience') {
+    if (!['silent', 'ambient', 'active'].includes(trigger.level)) throw adminError('BAD_ACTION', 'invalid ambience level');
+    out.level = trigger.level;
+    if (Object.hasOwn(trigger, 'theme')) {
+      if (typeof trigger.theme !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trigger.theme)) throw adminError('BAD_ACTION', 'invalid ambience theme');
+      out.theme = trigger.theme;
+    }
+    return out;
   }
   if (PLAYBACK.has(action)) {
     const m = /^([a-z][a-z0-9_-]{0,15}):([^\s:][^\s]{0,62})$/i.exec(trigger.contentId ?? '');

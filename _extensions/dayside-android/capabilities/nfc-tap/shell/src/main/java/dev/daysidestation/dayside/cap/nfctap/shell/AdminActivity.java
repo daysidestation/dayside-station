@@ -574,6 +574,7 @@ public final class AdminActivity extends Activity {
         String next;
         if ("person".equals(kind)) next = "Identify " + label + "\n" + model.readerEffects();
         else if ("content".equals(kind)) next = "Play " + label + " (" + assignment.getString("contentId") + ")";
+        else if ("ambience".equals(fields.optString("action"))) next = new AmbienceDraft(model.ambienceRooms, fields).summary();
         else next = TagAssignmentEditor.summary(assignment.getJSONObject("trigger")) + (label.isEmpty() ? "" : "\n" + label);
         confirm("save", assignment, "Current\n" + model.effects() + "\n\nNew\n" + next, art);
     }
@@ -617,6 +618,7 @@ public final class AdminActivity extends Activity {
         TextView editorStatus = t.text(this, "", Type.LABEL, t.inkMuted, false);
         editorStatus.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
         body.addView(editorStatus);
+        AmbienceDraft ambience = new AmbienceDraft(model.ambienceRooms, model.trigger);
         EditText[] pathDraft = new EditText[1];
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
@@ -626,6 +628,27 @@ public final class AdminActivity extends Activity {
             View type = quietAction("Type: " + TagAssignmentEditor.label(action[0]), dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, t.inkMuted);
             type.setOnClickListener(v -> chooseTriggerType(action, render[0]));
             form.addView(type, full(0));
+            if ("ambience".equals(action[0])) {
+                ambienceChoice(form, "Room", ambience.roomOptions(), ambience.room, ambience::selectRoom, render[0]);
+                ambienceChoice(form, "Level", ambience.levelOptions(), ambience.level, ambience::selectLevel, render[0]);
+                java.util.Map<String,String> themes = ambience.themeOptions();
+                if ((!themes.isEmpty() && !themes.containsKey("")) || themes.size() > 1 || !ambience.theme.isEmpty())
+                    ambienceChoice(form, "Theme", themes, ambience.theme, ambience::selectTheme, render[0]);
+                TextView save = Buttons.filled(this, "Save trigger");
+                try { ambience.fields(); }
+                catch (Exception invalid) { save.setEnabled(false); editorStatus.setText(invalid.getMessage()); }
+                save.setOnClickListener(v -> {
+                    if (sheet != editor || !editor.showing()) return;
+                    try {
+                        review("action", ambience.fields(), "", "");
+                        editor.dismiss();
+                    } catch (org.json.JSONException | IllegalArgumentException invalid) {
+                        editorStatus.setText(invalid.getMessage());
+                    }
+                });
+                form.addView(save, full(Space.S));
+                return;
+            }
             if (usesTarget(action[0])) {
                 View room = quietAction(targetName[0].isEmpty() ? "Choose a room" : "Room: " + targetName[0],
                         dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, t.inkMuted);
@@ -698,8 +721,23 @@ public final class AdminActivity extends Activity {
         sheet.show();
     }
 
+    private void ambienceChoice(LinearLayout form, String title, java.util.Map<String,String> options,
+                                String selected, java.util.function.Consumer<String> choose, Runnable render) {
+        String value = options.getOrDefault(selected, selected.isEmpty() ? "Choose" : "Unavailable");
+        View control = quietAction(title + ": " + value,
+                dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, t.inkMuted);
+        control.setEnabled(!options.isEmpty());
+        String[] ids = options.keySet().toArray(new String[0]);
+        String[] labels = options.values().toArray(new String[0]);
+        control.setOnClickListener(v -> dialog = new AlertDialog.Builder(this, DaysideTheme.alert())
+                .setTitle(title).setItems(labels, (d, i) -> { choose.accept(ids[i]); render.run(); }).show());
+        form.addView(control, full(0));
+    }
+
     private void chooseTriggerType(String[] action, Runnable render) {
-        String[] ids = {"play", "play-next", "queue", "scene", "ha-service", "open", "clear", "script"};
+        String[] ids = model.ambienceRooms.length() == 0
+                ? new String[]{"play", "play-next", "queue", "scene", "ha-service", "open", "clear", "script"}
+                : new String[]{"ambience", "play", "play-next", "queue", "scene", "ha-service", "open", "clear", "script"};
         String[] labels = new String[ids.length];
         for (int i = 0; i < ids.length; i++) labels[i] = TagAssignmentEditor.label(ids[i]);
         dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Trigger type")

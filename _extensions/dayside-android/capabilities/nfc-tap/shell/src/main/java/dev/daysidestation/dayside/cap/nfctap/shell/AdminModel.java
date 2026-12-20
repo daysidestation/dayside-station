@@ -33,6 +33,8 @@ final class AdminModel {
     final String target;
     final String targetName;
     final JSONObject trigger;
+    final JSONArray ambienceRooms;
+    final String ambienceSummary;
 
     final String kind;
     final boolean canMap, canRemove, canRun;
@@ -42,12 +44,15 @@ final class AdminModel {
 
     private AdminModel(JSONObject admin, String fallbackUid, String fallbackArt) {
         detail = admin;
+        JSONArray rooms = admin.optJSONArray("ambienceRooms");
+        ambienceRooms = rooms == null ? new JSONArray() : rooms;
         uid = admin.optString("uid", fallbackUid == null ? "" : fallbackUid);
         revision = TagManagerModel.text(admin, "revision");
         String state = admin.optString("state", "unmapped");
         kind = admin.optString("kind", "mapped".equals(state) ? "content" : state);
         JSONObject mapping = admin.optJSONObject("mapping");
         if (mapping == null) mapping = new JSONObject();
+        ambienceSummary = mapping.optString("ambienceSummary");
         trigger = mapping.optJSONObject("trigger");
         triggerAction = trigger == null ? "" : trigger.optString("action", "");
         target = trigger == null ? "" : trigger.optString("target", "");
@@ -114,6 +119,8 @@ final class AdminModel {
         if (!mapped) return "Unassigned";
         if (!personId.isEmpty()) return "Identify " + title + " (" + personId + ")\n" + readerEffects();
         if (!contentId.isEmpty()) return "Play " + title + (credit.isEmpty() ? "" : " · " + credit) + " (" + contentId + ")";
+        if ("ambience".equals(triggerAction)) return ambienceSummary.isEmpty()
+                ? new AmbienceDraft(ambienceRooms, trigger).summary() : ambienceSummary;
         return trigger == null ? "Protected trigger" : TagAssignmentEditor.summary(trigger);
     }
 

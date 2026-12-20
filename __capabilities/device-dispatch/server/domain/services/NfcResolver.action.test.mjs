@@ -56,3 +56,15 @@ it('preserves a leading-zero playback ID on cold reload', async () => {
   expect(cold.repo.describeNfcTag('04aa').action.contentId).toBe('plex:0007');
   expect(NfcResolver.resolve({ location: 'phone', value: '04aa', registry: cold.registry.nfc, contentIdResolver: { resolve: id => id === "plex:0007" } }).content).toBe('plex:0007');
 });
+
+it('preserves an ambience assignment on cold reload without consuming theme as content', async () => {
+  const { build } = await import('../../../../../tests/isolated/composition/phoneNfcFixtures.mjs');
+  const { repo, disk } = build();
+  const trigger = { action: 'ambience', target: 'tv', level: 'silent', theme: 'christmas' };
+  await repo.setNfcAction('04aa', trigger);
+  const cold = build({ files: disk });
+  expect(cold.repo.describeNfcTag('04aa').action).toEqual(trigger);
+  const intent = NfcResolver.resolve({ location: 'phone', value: '04aa', registry: cold.registry.nfc, contentIdResolver: { resolve: () => true } });
+  expect(intent).toMatchObject({ action: 'ambience', target: 'tv', params: { level: 'silent', theme: 'christmas' } });
+  expect(intent.content).toBeUndefined();
+});

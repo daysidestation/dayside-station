@@ -31,6 +31,19 @@ final class TagAssignmentEditor {
         String action = required(fields, "action", 32);
         JSONObject trigger = new JSONObject().put("action", action);
         switch (action) {
+            case "ambience":
+                String room = required(fields, "target", 32);
+                if (!room.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")) throw new IllegalArgumentException("Choose a room.");
+                trigger.put("target", room);
+                String level = required(fields, "level", 16);
+                if (!level.matches("silent|ambient|active")) throw new IllegalArgumentException("Choose a level.");
+                trigger.put("level", level);
+                if (fields.has("theme")) {
+                    String theme = required(fields, "theme", Integer.MAX_VALUE);
+                    if (!theme.matches("[a-z0-9]+(?:-[a-z0-9]+)*")) throw new IllegalArgumentException("Choose a theme.");
+                    trigger.put("theme", theme);
+                }
+                break;
             case "play": case "queue": case "play-next": case "open": case "clear":
                 String target = fields.optString("target", "");
                 if (!target.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}") || !(fields.opt("target") instanceof String))
@@ -72,6 +85,7 @@ final class TagAssignmentEditor {
 
     static String label(String action) {
         switch (action) {
+            case "ambience": return "Ambience";
             case "play": return "Play now";
             case "play-next": return "Play next";
             case "queue": return "Add to queue";

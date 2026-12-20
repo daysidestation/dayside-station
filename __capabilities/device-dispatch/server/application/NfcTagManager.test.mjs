@@ -136,3 +136,41 @@ it('encodes roster photos and bounds cold catalog requests across concurrent lis
   await send({op:'read'});
   expect(calls).toBe(80);
 });
+
+it('validates current household room choices and retains unavailable assignments', async () => {
+  const { send, manager } = setup();
+  manager.targetAllowed = id => id === 'tv';
+  const room = { id: 'tv', label: 'TV', levels: [{ id: 'silent', automatic: false, themes: [{ id: 'christmas', label: 'Christmas' }] }] };
+  manager.ambienceOptions = async () => [room, { ...room, id: 'other' }];
+  const read = { op: 'read', uid: '04aa' };
+  const { admin } = await send(read);
+  expect(admin.ambienceRooms).toEqual([room]);
+  expect((await manager.handle({ ...context, canMap: false }, read)).admin.ambienceRooms).toBeUndefined();
+  const trigger = { action: 'ambience', target: 'tv', level: 'silent', theme: 'christmas' };
+  const map = { op: 'map', uid: read.uid, revision: admin.revision, trigger };
+  for (const extra of [{level:'art'}, {theme:undefined}, {theme:'gone'}, {target:'other'}, {contentId:'plex:2'}, {tier:'active'}])
+    await expect(send({ ...map, trigger: { ...trigger, ...extra } })).rejects.toMatchObject({status:400});
+  await send(map);
+  for (const canRemove of [true, false]) {
+    const { admin } = await manager.handle({ ...context, canMap: false, canRemove }, read);
+    expect(admin.ambienceRooms).toBeUndefined();
+    expect(admin.mapping.ambienceSummary).toBe('Ambience · TV · Silent · Christmas');
+  }
+  manager.ambienceOptions = async () => { throw new Error('offline'); };
+  const saved = (await send(read)).admin;
+  expect(saved.mapping.trigger).toEqual(trigger);
+  await send({ op: 'remove', uid: read.uid, revision: saved.revision });
+});
+
+it('saves Automatic without adding a theme on read', async () => {
+  const { send, manager } = setup();
+  manager.targetAllowed = id => id === 'tv';
+  manager.ambienceOptions = async () => [{ id: 'tv', label: 'TV', levels: [{ id: 'silent', themes: [] }] }];
+  const read = { op: 'read', uid: '04aa' };
+  const { admin: { revision } } = await send(read);
+  const trigger = { action: 'ambience', target: 'tv', level: 'silent' };
+  await send({ op: 'map', uid: read.uid, revision, trigger });
+  const saved = (await send(read)).admin.mapping.trigger;
+  expect(saved).toStrictEqual(trigger);
+  expect(saved).not.toHaveProperty('theme');
+});

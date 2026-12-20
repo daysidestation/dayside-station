@@ -12,6 +12,12 @@ export class ArtPresetService {
 
   selectFeatured(options) { return this.artSource.selectFeatured(options); }
 
+  async isFixedCollection(key) {
+    const { collections = {} } = await this.catalog.load();
+    const definition = hasOwn(collections, key) && collections[key];
+    return !!definition && typeof definition === 'object' && !Array.isArray(definition) && !hasOwn(definition, 'seasonal');
+  }
+
   async getPreset(key) {
     const { presets = {}, defaults = {}, frames = {}, collections = {} } = await this.catalog.load();
     const isPreset = hasOwn(presets, key);

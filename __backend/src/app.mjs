@@ -3945,6 +3945,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
   const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+    startAmbience: request => ambienceRuntime.service.startNfc(request),
     listDir,
     learnerActions,
     deviceServices,
@@ -3992,6 +3993,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // `nfc_admin_require` (none | unlock | biometric, default unlock).
   phoneNfcTagAdmin = createPhoneNfcTagAdmin({
     tags: triggerTagRegistry, householdId, userService, triggerConfig, nfcUsage,
+    ambienceOptions: async () => {
+      const devices = configService.getHouseholdDevices(householdId)?.devices ?? {};
+      return (await ambienceRuntime.service.nfcOptions()).map(room => ({
+        ...room,
+        label: room.label && room.label !== room.id ? room.label : devices[room.id]?.display_name || devices[room.id]?.name || room.id,
+      }));
+    },
     targetAllowed: id => Object.hasOwn(configService.getHouseholdDevices(householdId)?.devices ?? {}, id),
     deviceConfigOf: (deviceId) => configService.getDeviceConfig?.(deviceId) ?? null,
     describeContent: async (contentId) => {
