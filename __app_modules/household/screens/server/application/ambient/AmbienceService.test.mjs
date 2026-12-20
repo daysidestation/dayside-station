@@ -225,3 +225,23 @@ it('protects a replacement owner during NFC preflight', async () => {
   expect((await service.startNfc({target:'tv',level:'silent'})).status).toBe('skipped');
   expect(wake).not.toHaveBeenCalled();
 });
+
+it('coalesces identical taps and skips competing intents while a room starts', async () => {
+  const {service,wake} = room();
+  const tap = (level, theme) => service.startNfc({target:'tv',level,theme});
+  const [first, repeat, active, missing] = await Promise.all([
+    tap('silent'), tap('silent'), tap('active'), tap('silent','missing'),
+  ]);
+  expect(first).toMatchObject({status:'started',tier:'art'});
+  expect(repeat).toEqual(first);
+  expect(active.status).toBe('skipped');
+  expect(missing.status).toBe('skipped');
+  expect(wake).toHaveBeenCalledTimes(1);
+});
+
+it('marks Automatic unavailable for a level offered only by a fixed theme', async () => {
+  const {selector,service} = july();
+  for (const row of Object.values(selector.programs)) delete row.art;
+  const [room] = await service.nfcOptions();
+  expect(room.levels[0]).toEqual({id:'silent',automatic:false,themes:[{id:'christmas',label:'Christmas'}]});
+});

@@ -115,7 +115,8 @@ export class AmbienceService {
       for (const [key, theme] of Object.entries(selector.themes ?? {})) {
         if (await this.#fixedChoice(selector, tier, key)) themes.push({ id: key, label: theme.label });
       }
-      if (themes.length || Object.values(selector.programs).some(row => row[tier])) levels.push({ id, themes });
+      const automatic = Object.values(selector.programs).some(row => row[tier]);
+      if (automatic || themes.length) levels.push({ id, themes, ...(!automatic && { automatic: false }) });
     }
     return levels.length ? [{ id: selector.device, label: selector.label || selector.device, levels }] : [];
   }
@@ -127,9 +128,14 @@ export class AmbienceService {
     return this.#guardedStart(request);
   }
   #guardedStart(request, theme, nfc = false) {
-    if (this.#inflight.has(request.deviceId)) return this.#inflight.get(request.deviceId);
-    const promise = this.#start(request, theme, nfc).finally(() => this.#inflight.delete(request.deviceId));
-    this.#inflight.set(request.deviceId, promise);
+    const { deviceId, tier = 'art', source = 'api' } = request;
+    const pending = this.#inflight.get(deviceId);
+    if (pending) {
+      if (pending.tier === tier && pending.source === source && pending.theme === theme && pending.nfc === nfc) return pending.promise;
+      return Promise.resolve({ status: 'skipped', reason: 'start-in-progress' });
+    }
+    const promise = this.#start(request, theme, nfc).finally(() => this.#inflight.delete(deviceId));
+    this.#inflight.set(deviceId, { tier, source, theme, nfc, promise });
     return promise;
   }
   #snapshot(id) {
