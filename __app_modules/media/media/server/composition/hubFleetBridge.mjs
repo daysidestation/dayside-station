@@ -24,6 +24,16 @@ import { EventBusHubFleetRealtimeAdapter } from "../adapters/playback-hub/EventB
 /** @type {HubFleetBridge | null} */
 let instance = null;
 
+/** Transcoded hub files can have no artist or album tags. Use the original track. */
+export function hubTrackCredits(plex) {
+  return async id => {
+    const response = await plex.getMetadata(id);
+    const track = response?.MediaContainer?.Metadata?.[0];
+    if (track?.type !== 'track') return null;
+    return { artist: track.originalTitle || track.grandparentTitle, album: track.parentTitle };
+  };
+}
+
 /**
  * Create and start the HubFleetBridge singleton.
  *

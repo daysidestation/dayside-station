@@ -34,8 +34,8 @@
  *                          playlist position changes. A non-empty queue is
  *                          what makes a remote offer next/previous/jump.
  *   - config.volume        the hub volume
- *   - config.playbackRate  left out: a speaker has no speed, and the phone
- *                          offers speed only when a rate is reported.
+ *   - config.playbackRate  mpv speed for remaining time, even while paused.
+ *                          Changing speed stays locked.
  *   - config.locked        every lockable control (shuffle, repeat,
  *                          queueEdit, rate, subtitles, input): a speaker
  *                          answers each with 422.
@@ -185,8 +185,11 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
       currentItem,
       position,
       queue: queueSnapshot,
-      // No playbackRate: a speaker has no speed control to offer.
-      config: { shuffle: false, repeat: 'off', shader: null, volume, locked: [...SPEAKER_LOCKED_CONTROLS] },
+      config: {
+        shuffle: false, repeat: 'off', shader: null, volume, locked: [...SPEAKER_LOCKED_CONTROLS],
+        ...(active && Number.isFinite(lane.playbackRate) && lane.playbackRate > 0
+          ? { playbackRate: lane.playbackRate } : {}),
+      },
       meta: { ownerId: deviceId, updatedAt: nowIso },
     },
   };
@@ -215,9 +218,17 @@ export class HubFleetBridge {
 
   /**
    * Per-lane publish bookkeeping.
-   * @type {Map<string, { fingerprint: string, state: string, position: number, lastPublishedAt: number }>}
+   * @type {Map<string, { fingerprint: string, state: string, position: number, rate: number, lastPublishedAt: number }>}
    */
   #lanes = new Map();
+  #readCredits;
+  #credits = new Map();
+
+  /** Optional catalog lookup for hub cache files stripped of their audio tags. */
+  attachTrackCredits(readCredits) {
+    this.#readCredits = readCredits;
+    this.#credits.clear();
+  }
 
   /**
    * @param {{
@@ -272,6 +283,7 @@ export class HubFleetBridge {
       this.#unsubscribe = null;
     }
     this.#lanes.clear();
+    this.#credits.clear();
     this.#queues.clear();
     this.#logger.info?.('playback-hub.fleet-bridge.stop');
   }
@@ -330,6 +342,7 @@ export class HubFleetBridge {
     }
 
     const { deviceId, snapshot } = mapped;
+    this.#applyCredits(deviceId, snapshot, lane, nowMs);
     // Fingerprint everything except meta.updatedAt and position. Both remotes
     // carry the position forward while playing, so a moving playhead is not a
     // change: it rides the heartbeat. A seek (the position far from where
@@ -369,16 +382,51 @@ export class HubFleetBridge {
       fingerprint,
       state: snapshot.state,
       position: snapshot.position,
+      rate: snapshot.config.playbackRate ?? 1,
       lastPublishedAt: nowMs,
     });
 
     this.#safePublish({ deviceId, snapshot, reason, ts: nowIso });
   }
 
+  // One lookup per current track. A slow catalog must not hold up transport
+  // updates or attach a previous track’s credits after a skip.
+  #applyCredits(deviceId, snapshot, lane, nowMs) {
+    if (!this.#readCredits) return;
+    const { currentItem: item, queue } = snapshot;
+    // A playlist id can stand in for the content id until the track is known.
+    const track = lane.trackId || queue.items[queue.currentIndex]?.contentId?.match(/^plex:(\d+)$/)?.[1];
+    const id = item && track && /^\d+$/.test(track) ? track : null;
+    if (!id) {
+      this.#credits.delete(deviceId);
+      return;
+    }
+    let entry = this.#credits.get(deviceId);
+    if (entry?.id !== id || nowMs >= entry.retryAt) {
+      entry = { id, retryAt: Infinity };
+      this.#credits.set(deviceId, entry);
+      const read = this.#readCredits;
+      Promise.resolve().then(() => read(id)).then(credits => {
+        if (this.#credits.get(deviceId) !== entry) return;
+        if (!credits) {
+          entry.retryAt = this.#clock.now() + 60000;
+          return;
+        }
+        entry.credits = credits;
+        this.#handleLane(entry.lane, entry.at, new Date(entry.at).toISOString());
+      }).catch(() => { entry.retryAt = this.#clock.now() + 60000; });
+    }
+    entry.lane = lane;
+    entry.at = nowMs;
+    for (const field of ['artist', 'album']) {
+      if (nonEmpty(entry.credits?.[field])) item[field] = entry.credits[field];
+    }
+  }
+
   /** Where the last published position should have reached by now. @private */
   #expectedPosition(prev, nowMs) {
     const elapsed = prev.state === 'playing' ? Math.max(0, nowMs - prev.lastPublishedAt) / 1000 : 0;
-    return prev.position + elapsed;
+    return prev.position + elapsed * prev.rate;
   }
 
   /**

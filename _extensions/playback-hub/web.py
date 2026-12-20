@@ -473,6 +473,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
     title = None
     position = None       # playback time in seconds (legacy meaning)
     duration = None
+    playback_rate = None
     playlist_pos = None
     audio_device = None
     # New fields (consumed by DaysideStation's SlotStatus value object):
@@ -488,6 +489,9 @@ def slot_status(device, bt_records=None, bt_ok=False):
         r = mpv_command(sock_path, ["get_property", "playback-time"])
         if r and "data" in r:
             position = r["data"]
+        r = mpv_command(sock_path, ["get_property", "speed"])
+        if r and _is_number(r.get("data")) and r["data"] > 0:
+            playback_rate = r["data"]
         r = mpv_command(sock_path, ["get_property", "duration"])
         if r and "data" in r:
             duration = r["data"]
@@ -574,6 +578,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "title": title,
         "position": position,
         "duration": duration,
+        "playback_rate": playback_rate,
         "playlist_pos": playlist_pos,
         "audio_device": audio_device,
         "expected_audio_devices": expected_audio_devices(device.get("mac", "")),

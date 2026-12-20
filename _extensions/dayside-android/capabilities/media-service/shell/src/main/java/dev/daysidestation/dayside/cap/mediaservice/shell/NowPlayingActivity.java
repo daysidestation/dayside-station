@@ -3940,8 +3940,8 @@ public class NowPlayingActivity extends Activity {
             // The same context block on this phone and on a screen (the screen's snapshot carries the series block).
             namesSeries = own == null ? null : NodeItems.series(own);
             namesContext = remote() ? remoteContext : NodeItems.context(own);
-            // A screen's player names the screen as the artist: that is the header's job, never a by-line.
-            namesBy = own == null || own.mediaMetadata.artist == null || remote() ? "" : own.mediaMetadata.artist.toString();
+            namesBy = own == null || (remote() && isVideo()) ? ""
+                    : TitleLines.artist(own.mediaMetadata.artist, remote() ? targetName : null);
             renderNames();
         } else if (screenOff) {
             namesMeta = placeMeta;
@@ -4150,7 +4150,7 @@ public class NowPlayingActivity extends Activity {
         title.setTextColor(live ? theme.ink : theme.inkMuted);
         // A film's first frame is its face already: no cast line, its year and length to come under the title.
         placeByLine(BY_UNDER_TITLE);
-        show(artistLine, remote() || e.video ? null : e.artist);
+        show(artistLine, e.video ? null : TitleLines.artist(e.artist, remote() ? targetName : null));
         if (e.video) artistLine.setVisibility(View.GONE);
         show(albumLine, null);
         showStart("");
@@ -4198,8 +4198,7 @@ public class NowPlayingActivity extends Activity {
         boolean book = longForm();
         CharSequence name = meta.title != null ? meta.title : meta.displayTitle;
         Integer y = meta.releaseYear != null ? meta.releaseYear : meta.recordingYear;
-        // A screen's player names the screen as the artist; that is the top bar's job.
-        String by = remote() || meta.artist == null ? "" : meta.artist.toString();
+        String by = remote() && isVideo() ? "" : TitleLines.artist(meta.artist, remote() ? targetName : null);
         String album = meta.albumTitle == null ? "" : meta.albumTitle.toString();
         // An episode: the series line ("Episode 2 of 31 · Talking With Kids") where the album would be, the
         // series under it. Both from the item: the session's artist carries the series line for the lock screen.

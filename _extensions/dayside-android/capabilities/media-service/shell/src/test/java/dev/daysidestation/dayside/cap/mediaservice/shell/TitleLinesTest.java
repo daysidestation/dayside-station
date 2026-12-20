@@ -5,6 +5,13 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class TitleLinesTest {
+    @Test public void remoteMusicKeepsTheArtistButDoesNotRepeatTheSpeakerName() {
+        assertEquals("Oscar", TitleLines.artist("Oscar", "Bedroom Bulb"));
+        assertEquals("", TitleLines.artist("Bedroom Bulb", "Bedroom Bulb"));
+        assertEquals("Bedroom Bulb", TitleLines.artist("Bedroom Bulb", null));
+        assertEquals("", TitleLines.artist(null, "Bedroom Bulb"));
+    }
+
     /** mk-16: the part and the book had the same name and showed twice. */
     @Test public void aBookNeverShowsTheSameTextTwice() {
         TitleLines l = TitleLines.of(true, "", "Paradise - Benedict Flynn translation", "Paradise - Benedict Flynn translation", "Dante Alighieri", 2010);

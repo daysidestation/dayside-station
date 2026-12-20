@@ -190,6 +190,11 @@ with tempfile.TemporaryDirectory() as td:
         st = web.slot_status(dev)
         check(st["now_playing"] == {"queue": {"source": "plex", "id": "767429"}},
               f"no title yet, a file loaded -> now_playing without title (got {st['now_playing']})")
+        check(st["playback_rate"] is None, "missing speed stays unknown")
+        props.update({"speed": 1.25, "pause": True})
+        check(web.slot_status(dev)["playback_rate"] == 1.25, "paused player reports speed")
+        props["speed"] = True
+        check(web.slot_status(dev)["playback_rate"] is None, "invalid speed ignored")
         props["media-title"] = "Clair de Lune"
         st = web.slot_status(dev)
         check(st["now_playing"] == {"queue": {"source": "plex", "id": "767429"}, "title": "Clair de Lune"},

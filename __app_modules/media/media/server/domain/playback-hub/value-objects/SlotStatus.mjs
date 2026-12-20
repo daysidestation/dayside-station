@@ -25,6 +25,7 @@
  *   title        string   the player's current title
  *   label        string   what a person calls the speaker
  *   positionSec  number   playback seconds into the current track (>= 0)
+ *   playbackRate number  player speed, including while paused (> 0)
  *   durationSec  number   the current track's length in seconds (> 0)
  *   trackId      string   the current track's Plex id (the hub does not
  *                         report it; set by whoever read the queue)
@@ -87,6 +88,7 @@ const OPTIONAL = Object.freeze({
   title: nonEmptyString,
   label: nonEmptyString,
   positionSec: (v) => finiteAtLeast(v, 0),
+  playbackRate: (v) => Number.isFinite(v) && v > 0 ? v : null,
   durationSec: (v) => { const n = finiteAtLeast(v, 0); return n !== null && n > 0 ? n : null; },
   dispatchId: (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null),
   dispatchPhase: (v) => (['connecting', 'started', 'failed'].includes(v) ? v : null),
@@ -253,6 +255,7 @@ export class SlotStatus {
   get positionSec() { return this.#optional.positionSec; }
   /** @returns {number|null} the current track's length in seconds */
   get durationSec() { return this.#optional.durationSec; }
+  get playbackRate() { return this.#optional.playbackRate; }
   /** @returns {string|null} the current track's Plex id */
   get trackId() { return this.#optional.trackId; }
   get dispatchId() { return this.#optional.dispatchId; }

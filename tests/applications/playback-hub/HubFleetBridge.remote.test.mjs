@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { HubFleetBridge, mapLaneToSnapshot } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
+import { hubTrackCredits } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const NOW = '2026-12-01T12:00:00.000Z';
@@ -81,6 +82,45 @@ describe('HubFleetBridge queue reads', () => {
   }
   const settle = () => new Promise((r) => setTimeout(r, 0));
 
+  it('uses catalog credits when only the queue identifies the playing file', async () => {
+    const r = rig();
+    const ids = [];
+    r.bridge.attachTrackCredits(hubTrackCredits({ async getMetadata(id) {
+      ids.push(id);
+      return { MediaContainer: { Metadata: [{ type: 'track', grandparentTitle: 'Artist', parentTitle: 'Album' }] } };
+    } }));
+    r.emit([lane()]);
+    await settle();
+    expect(ids).toEqual(['222']);
+    expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
+  });
+
+  it('reports paused speed without unlocking speed commands', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({ paused: true, playbackRate: 1.25 }), NOW);
+    expect(snapshot.config.playbackRate).toBe(1.25);
+    expect(snapshot.config.locked).toContain('rate');
+  });
+
+  it('keeps the latest credits across polls and ignores a late reply after a skip', async () => {
+    const r = rig();
+    const reads = [];
+    let finish;
+    r.bridge.attachTrackCredits(id => {
+      reads.push(id);
+      if (id === '111') return new Promise(resolve => { finish = resolve; });
+      return { artist: 'Artist', album: 'Album' };
+    });
+    r.emit([lane({ trackId: '111' })]);
+    await settle();
+    r.emit([lane({ trackId: '222' })]);
+    await settle();
+    finish({ artist: 'Previous' });
+    await settle();
+    r.emit([lane({ trackId: '222', paused: true })]);
+    expect(reads).toEqual(['111', '222']);
+    expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
+  });
+
   it('reads the queue once, re-publishes with it, and reads again on a track change or after 15 s', async () => {
     const r = rig();
     r.emit([lane()]);
@@ -122,6 +162,16 @@ describe('HubFleetBridge publish cadence while playing', () => {
     bridge.start();
     return { published, clock, emit: (l) => handler({ devices: [l] }) };
   }
+
+  it('uses reported speed for progress and publishes a rate change immediately', () => {
+    const r = rig();
+    r.emit(lane({ playbackRate: 2 }));
+    r.clock.t = 9000;
+    r.emit(lane({ playbackRate: 2, positionSec: 60.5 }));
+    expect(r.published).toHaveLength(1);
+    r.emit(lane({ playbackRate: 1, positionSec: 60.5 }));
+    expect(r.published.at(-1).reason).toBe('change');
+  });
 
   it('a playhead moving as expected publishes only on the 10 s heartbeat, each with a fresh position', () => {
     const r = rig();

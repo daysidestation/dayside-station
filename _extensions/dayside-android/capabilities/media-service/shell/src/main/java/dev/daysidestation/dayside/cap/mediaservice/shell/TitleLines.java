@@ -46,6 +46,12 @@ final class TitleLines {
 
     private static String clean(String s) { return s == null ? "" : s.trim(); }
 
+    /** ScreenPlayer uses the target name when a remote audio item lacks an artist. */
+    static String artist(CharSequence credit, String remoteName) {
+        String value = credit == null ? "" : credit.toString().trim();
+        return remoteName != null && same(value, remoteName) ? "" : value;
+    }
+
     static boolean same(String x, String y) {
         return !x.isEmpty() && x.toLowerCase(Locale.ROOT).equals(y.toLowerCase(Locale.ROOT));
     }

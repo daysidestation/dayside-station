@@ -36,6 +36,7 @@ function projectSlotStatus(slot) {
     // Remote-control fields (HubFleetBridge): null when the hub left them out.
     playing: slot.playing ?? null, title: slot.title ?? null, label: slot.label ?? null,
     positionSec: slot.positionSec ?? null, durationSec: slot.durationSec ?? null,
+    playbackRate: slot.playbackRate ?? null,
     trackId: slot.trackId ?? null,
     dispatchId: slot.dispatchId ?? null, dispatchPhase: slot.dispatchPhase ?? null,
   };

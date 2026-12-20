@@ -22,10 +22,11 @@ describe('mapHubStatus remote-control fields', () => {
   it('keeps the slot number and the playback seconds apart', () => {
     const s = mapHubStatus({ slot: 5, color: 'grey', bt_connected: true, paused: false, now_playing: null,
       volume: 30, playlist_pos: 1, playlist_count: 4, armed_source: 'api',
-      playing: true, title: 'Clair de Lune', label: 'Bedroom Bulb Speaker', position: 42.5, duration: 300 });
+      playing: true, title: 'Clair de Lune', label: 'Bedroom Bulb Speaker', position: 42.5, duration: 300, playback_rate: 1.25 });
     expect(s.position).toBe(5);
     expect(s.positionSec).toBe(42.5);
     expect(s.durationSec).toBe(300);
+    expect(s.playbackRate).toBe(1.25);
     expect(s.playing).toBe(true);
     expect(s.title).toBe('Clair de Lune');
     expect(s.label).toBe('Bedroom Bulb Speaker');

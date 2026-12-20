@@ -4,7 +4,7 @@ import { SlotStatus } from "../../../__app_modules/media/media/server/domain/pla
 
 const slot = new SlotStatus({ position: 5, color: 'grey', bt_connected: true, paused: false, now_playing: null,
   volume: 30, playlist_pos: 1, playlist_count: 3, armed_source: null,
-  playing: true, title: 'Clair de Lune', label: 'Bedroom Bulb Speaker', positionSec: 12, durationSec: 300 });
+  playing: true, title: 'Clair de Lune', label: 'Bedroom Bulb Speaker', positionSec: 12, durationSec: 300, playbackRate: 1.25 });
 
 describe('HubStatusBroadcaster.refreshNow', () => {
   it('reads once and publishes the remote-control fields', async () => {
@@ -17,7 +17,7 @@ describe('HubStatusBroadcaster.refreshNow', () => {
     expect(gateway.getStatus).toHaveBeenCalledTimes(1);
     expect(published[0].topic).toBe('playback-hub:status');
     expect(published[0].data.devices[0]).toMatchObject({ position: 5, playing: true, title: 'Clair de Lune',
-      label: 'Bedroom Bulb Speaker', positionSec: 12, durationSec: 300, trackId: null });
+      label: 'Bedroom Bulb Speaker', positionSec: 12, durationSec: 300, playbackRate: 1.25, trackId: null });
   });
 
   it('answers false and publishes nothing when the read fails', async () => {
