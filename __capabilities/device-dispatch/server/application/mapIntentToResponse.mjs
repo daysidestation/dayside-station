@@ -66,6 +66,10 @@ export function mapIntentToResponse(intent, { posture = 'authoritative' } = {}) 
       phoneContentSource: intent.phoneContentSource,
     });
   }
+  if (action === 'ambience') {
+    const { level, theme } = intent.params || {};
+    return Response.ambience({ target: intent.target, level, theme });
+  }
   if (action === 'open') {
     const { path, ...params } = intent.params || {};
     return Response.device({ target: intent.target, op: 'open', path, params });

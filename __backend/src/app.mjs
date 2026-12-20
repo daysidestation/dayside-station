@@ -3923,6 +3923,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
   const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+    startAmbience: request => ambienceRuntime.service.startNfc(request),
     listDir,
     learnerActions,
     deviceServices,
