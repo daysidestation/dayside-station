@@ -15,6 +15,9 @@ import dev.daysidestation.dayside.core.spi.LocalNotices;
 import org.json.JSONObject;
 
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import dev.daysidestation.dayside.cap.nfctap.shell.OtpScreen;
 
 /**
  * The phone as a reader of the household's stickers. The shell's TapActivity hands each
@@ -61,10 +64,39 @@ public final class NfcTapCapability implements Capability {
                 this::show,
                 line -> core.shell().note(NOTE, line));
         port.attach(onCall);
+        try {
+            attachOtp(backend);
+        } catch (NoClassDefFoundError olderShell) {
+            // A payload update can precede installation of the OTP screen.
+        }
+    }
+
+    private Function<BooleanSupplier, OtpScreen> otpFactory;
+
+    private void attachOtp(Backend backend) {
+        otpFactory = active -> {
+            // Pin this session to one home. Read credentials only after positive detection.
+            OtpEnrollment.Home home = new OtpEnrollment.Home() {
+                private OtpHttp client;
+                public OtpEnrollment.Reply post(JSONObject body) throws Exception {
+                    if (client == null) {
+                        String device = fleetId(backend);
+                        client = new OtpHttp(backend.url("/api/v1/device/" + device + "/otp/enroll"), device, inboxToken());
+                    }
+                    return client.post(body);
+                }
+            };
+            return new OtpEnrollment(home, flow::prove,
+                    () -> active.getAsBoolean() && OtpScreen.FACTORY.get() == otpFactory
+                            && SpecialPermissions.switchedOn(core.settings(), SWITCH),
+                    CardProgrammer.PROTECTIMUS_SLIM_MINI);
+        };
+        OtpScreen.FACTORY.set(otpFactory);
     }
 
     @Override public void stop() {
         port.detach(onCall);
+        if (otpFactory != null) OtpScreen.FACTORY.compareAndSet(otpFactory, null);
     }
 
     /** Home's card: at its attention level where push-receiver is there, else a plain notice. */

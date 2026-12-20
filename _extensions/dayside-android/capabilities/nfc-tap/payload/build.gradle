@@ -5,5 +5,7 @@ android {
 }
 
 dependencies {
+    compileOnly project(':capabilities:nfc-tap:shell')
+    testImplementation project(':capabilities:nfc-tap:shell')
     implementation project(':core')
 }

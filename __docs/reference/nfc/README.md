@@ -77,7 +77,9 @@ Keep the server’s device eligibility, read, map, remove and tap permissions, l
 
 ## OTP cards
 
-A Person tag selects a profile for a reader. A physical OTP card is a separate [authentication credential](../state-gates/otp-credentials.md) that can belong to a user or a household role, just like a 1Password authenticator. Scanning a card does not register a credential or approve an action. Android smart-card detection and in-app enrollment are separate work.
+A Person tag selects a profile for a reader. A physical OTP card is a separate [authentication credential](../state-gates/otp-credentials.md) that can belong to a user or a household role, just like a 1Password authenticator. Scanning a card does not register a credential or approve an action. On Android open **Devices → Other → Program an OTP card** for a foreground support check. The [Protectimus Slim MINI](https://www.protectimus.com/token/slim/) is reprogrammable, but Dayside has no verified protocol for identifying or writing it. The scan leaves the card unchanged and requests no seed.
+
+To add a model, implement `CardProgrammer` in the Android nfc-tap payload using a verified vendor protocol. Require positive model identification and a single live connection through the acknowledged write. Abort on loss or substitution. Test with a simulated session before enabling hardware support. The user chooses an owner, confirms key replacement with biometrics and enters the displayed six digits to activate. If confirmation is uncertain, verify the credential before enrolling again.
 
 ## Related references
 

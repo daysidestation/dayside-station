@@ -41,5 +41,9 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Dayside.WithTitle" />
+        <activity android:name="dev.daysidestation.dayside.cap.nfctap.shell.OtpActivity"
+            android:exported="false"
+            android:label="OTP card"
+            android:theme="@style/Theme.Dayside.WithTitle" />
     </application>
 </manifest>

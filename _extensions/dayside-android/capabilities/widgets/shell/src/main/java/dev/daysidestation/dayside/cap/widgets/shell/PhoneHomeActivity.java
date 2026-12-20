@@ -2783,6 +2783,14 @@ public class PhoneHomeActivity extends Activity {
     private String otherLast = "";
 
     private void addOther() {
+        Intent otp = new Intent().setClassName(this, "dev.daysidestation.dayside.cap.nfctap.shell.OtpActivity");
+        if (getPackageManager().resolveActivity(otp, 0) != null) {
+            TextView entry = label("Program an OTP card", Type.LABEL, t.ink);
+            entry.setMinHeight(dp(48));
+            entry.setGravity(Gravity.CENTER_VERTICAL);
+            entry.setOnClickListener(v -> startActivity(otp));
+            column.addView(entry);
+        }
         otherBox = new LinearLayout(this);
         otherBox.setOrientation(LinearLayout.VERTICAL);
         column.addView(otherBox, new LinearLayout.LayoutParams(-1, -2));
