@@ -268,3 +268,43 @@ it('verifies the compiled credential grant before a verified-event replay', asyn
   expect(await send(legacy.credential)).toMatchObject({ ok: false, code: 'AUTHORIZE_DENIED' });
   expect(effect).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  {
+    name: 'case-sensitive route', options: { caseSensitive: true }, alias: /^\/COMMAND$/,
+    allowed: '/api/leaf/command', forbidden: '/api/leaf/COMMAND',
+  },
+  {
+    name: 'strict route', options: { strict: true }, alias: /^\/command\/$/,
+    allowed: '/api/leaf/command', forbidden: '/api/leaf/command/',
+  },
+  {
+    name: 'case-sensitive mount below a case-insensitive prefix', options: {}, mountAlias: /^\/LEAF/,
+    allowed: '/API/leaf/COMMAND/', forbidden: '/API/LEAF/COMMAND/',
+  },
+])('refuses the hidden regex alias of a $name', async ({ options, alias, mountAlias, allowed, forbidden }) => {
+  const catalog = new ActionCatalog();
+  const effect = vi.fn((_req, res) => res.sendStatus(204));
+  const runtime = { catalog, contractHttpAdapters: {}, accessService: { runAuthorized: async (_input, invoke) => invoke() } };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, enforce: false }), assemble: () => {
+      const leaf = express.Router(options).post(alias ? ['/command', alias] : '/command', effect);
+      const parent = express.Router({ caseSensitive: true }).use(mountAlias ? ['/leaf', mountAlias] : '/leaf', leaf);
+      // Prime both relative path and mount matchers with the same strings
+      // under a differently configured router before reaching the contract.
+      const decoy = express.Router().use('/leaf', express.Router().post('/command', (_req, res) => res.sendStatus(204)));
+      return express().use('/decoy', decoy).use('/api', parent);
+    } });
+  const operation = { channel: 'http', surfaceId: 'unattributed-http', operation: 'POST /api/leaf/command', variant: '',
+    action: 'fixture.compiled', operationId: 'fixture.compiled', access: 'protected',
+    http: { security: [{ service: [] }], responses: { 204: { description: 'OK' } } } };
+  runtime.contractHttpAdapters[contractParentKey(operation)] = ({ dispatch }) => dispatch({ ctx: { householdId: 'home' } });
+  const permission = { id: operation.action, scope: 'household', serviceId: 'fixture', resourceType: 'fixture', defaultRoles: [],
+    sensitive: false, effects: ['write'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
+  expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions: [permission],
+    operations: [operation] }], rows: inventory(capture).rows,
+    resolvers: { fixture: () => ({ type: 'fixture', id: 'target', householdId: 'home' }) } }).issues).toEqual([]);
+  await request(capture.result).post(allowed).expect(204);
+  await request(capture.result).post(forbidden).expect(403);
+  expect(effect).toHaveBeenCalledTimes(1);
+});

@@ -159,19 +159,38 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
 
   const headPaths = new Set();
   const contractLayers = new Map();
-  // Use the same route matcher as Express for each captured literal template.
-  // req.baseUrl and req.path are the actual mount and route paths at dispatch.
+  // Use Express's matcher with the original owning router's settings. Mount
+  // prefixes use middleware matching (non-strict and non-ending), while the
+  // leaf uses its router's route matching. Replay each captured prefix, since
+  // different nested routers can have different case-sensitivity settings.
   const matchers = new Map();
-  function matchesPath(path) {
-    if (!matchers.has(path)) {
-      const router = Router();
-      router.route(path);
+  function pathMatcher(path, owner, prefix = false) {
+    const caseSensitive = Boolean(owner.caseSensitive);
+    const strict = !prefix && Boolean(owner.strict);
+    const key = JSON.stringify([path, caseSensitive, strict, prefix]);
+    if (!matchers.has(key)) {
+      const router = Router({ caseSensitive, strict });
+      if (prefix) router.use(path, (_req, _res, next) => next());
+      else router.route(path);
       const layer = router.stack.at(-1);
-      matchers.set(path, actual => layer.match(actual || '/'));
+      matchers.set(key, actual => typeof actual === 'string' && layer.match(actual) ? layer.path : null);
     }
-    return matchers.get(path);
+    return matchers.get(key);
   }
-  function observe(method, path, fixed, layer, mount = '/', routePath = path) {
+  function matchesMount(prefixes, base, path) {
+    if (typeof base !== 'string' || typeof path !== 'string') return false;
+    let remaining = base + path;
+    let matchedBase = '';
+    for (const match of prefixes) {
+      const consumed = match(remaining);
+      if (consumed === null || (remaining[consumed.length] && remaining[consumed.length] !== '/')) return false;
+      remaining = remaining.slice(consumed.length);
+      if (!remaining.startsWith('/')) remaining = '/' + remaining;
+      matchedBase += consumed.replace(/\/$/, '');
+    }
+    return matchedBase === base && remaining === path;
+  }
+  function observe(method, path, fixed, layer, owningRouter = null, prefixes = [], routePath = path) {
     const start = mounted.length;
     const registry = httpSelectorRegistry(layer?.route, method);
     const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : null;
@@ -184,9 +203,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       const parents = methods.methods.get(method) ?? new Map();
       for (const row of rows) {
         const parent = { surfaceId: row.surfaceId, channel: 'http', operation: `${method} ${path}` };
-        const matchesMount = matchesPath(mount);
-        const matchesRoute = matchesPath(routePath);
-        parents.set(contractParentKey(parent), { parent, matchesMount, matchesRoute, legacyKey: row });
+        const routeMatcher = pathMatcher(routePath, owningRouter);
+        parents.set(contractParentKey(parent), { parent, prefixes, routeMatcher, legacyKey: row });
       }
       methods.methods.set(method, parents);
       contractLayers.set(layer, methods);
@@ -199,7 +217,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       if (registry && row.variant === undefined) row.variants = variants;
     }
   }
-  function visit(router, parent = '/', pathRouters = []) {
+  function visit(router, parent = '/', pathRouters = [], prefixes = []) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
     for (const layer of router.stack) {
       if (layer.route) {
@@ -212,12 +230,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) observe('*', full, true, layer, parent, route);
+            if (hasFixedRefusal(stack)) observe('*', full, true, layer, router, prefixes, route);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, parent, route);
-          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, parent, route);
+          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, router, prefixes, route);
+          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, router, prefixes, route);
           if (methods.head) headPaths.add(full);
         }
         continue;
@@ -247,7 +265,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           if (matches.length === 1 && matches[0].kind === 'unavailable') observe('*', pattern, true, layer);
           else uninspectable(full, pattern ? 'unverified_fixed_prefix' : 'nonliteral_terminal_mount');
         } else if (terminal) registerTerminalPrefix(full);
-        else visit(child, full, [...pathRouters, router]);
+        else visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : []);
       }
     }
   }
@@ -266,7 +284,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
       // A layer under multiple literal mounts has separate operation keys.
       // Ambiguous aliases cannot inherit another mount's contract.
-      const matches = candidates.filter(candidate => candidate.matchesMount(req.baseUrl) && candidate.matchesRoute(req.path));
+      const matches = candidates.filter(candidate => matchesMount(candidate.prefixes, req.baseUrl, req.path) && candidate.routeMatcher(req.path) !== null);
       if (matches.length !== 1) return res.sendStatus(403);
       const { parent, legacyKey } = matches[0];
       if (!runtime.catalog.contractVariants(parent).length) {
