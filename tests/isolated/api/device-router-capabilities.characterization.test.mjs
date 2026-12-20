@@ -136,6 +136,24 @@ describe('device router capability seams — preserved HTTP semantics', () => {
     expect(unsupported.healAudioBridge).toHaveBeenCalledWith({ force: true });
   });
 
+  it('keeps a concert queue readable by Android without modifying the renderer snapshot', async () => {
+    const surround = { cues: 'x'.repeat(16000) };
+    const items = Array.from({ length: 317 }, (_, i) => ({ queueItemId: String(i), title: 'Song', surround }));
+    const snapshot = { state: 'playing', currentItem: items[4], queue: { items, currentIndex: 4 } };
+    let online = true;
+    const { app } = harness({ sessionControl: { getSnapshot: () => ({ online, snapshot }) } });
+    const phone = await request(app).get('/device/tv/session').set('X-Dayside-Device', 'fleet:phone');
+    expect(phone.status).toBe(200);
+    expect(phone.body.queue.items).toHaveLength(317);
+    expect(phone.body.currentItem).toEqual({ queueItemId: '4', title: 'Song' });
+    expect(phone.text.length).toBeLessThan(100000);
+    expect((await request(app).get('/device/tv/session')).body.queue.items[4].surround).toEqual(surround);
+    online = false;
+    const offline = await request(app).get('/device/tv/session?view=remote');
+    expect(offline.status).toBe(503);
+    expect(offline.body.lastKnown).toEqual(phone.body);
+  });
+
   it('preserves session unavailable, unknown, offline, and idle status precedence', async () => {
     const unavailable = harness({ sessionControl: null }).app;
     expect((await request(unavailable).post('/device/tv/session/transport').send({})).status).toBe(501);

@@ -415,7 +415,7 @@ final class ScreenRemote {
      * backend started.
      */
     JSONObject session(String device) throws Exception {
-        Http.Reply r = http.get(url.apply(base(device)));
+        Http.Reply r = http.get(url.apply(base(device) + "?view=remote"));
         JSONObject reply = Replies.ok().put("status", r.status);
         if (r.status == 200) {
             reply.put("snapshot", artwork(new JSONObject(r.body)));

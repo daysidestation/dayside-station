@@ -57,7 +57,7 @@ public class ScreenRemoteTest {
     @Test public void aPlayingScreenAnswersItsSnapshot() throws Exception {
         body = "{\"state\":\"playing\",\"position\":12}";
         JSONObject reply = remote.session("office-tv");
-        assertEquals("GET https://home.example/api/v1/device/office-tv/session", calls.get(0));
+        assertEquals("GET https://home.example/api/v1/device/office-tv/session?view=remote", calls.get(0));
         assertEquals(200, reply.getInt("status"));
         assertEquals("playing", reply.getJSONObject("snapshot").getString("state"));
     }
@@ -249,7 +249,7 @@ public class ScreenRemoteTest {
 
         // Its session and its D-pad go to the device routes with the colon encoded.
         r.session("browser:abcd1234ef");
-        assertTrue(seen.contains("https://home.example/api/v1/device/browser%3Aabcd1234ef/session"));
+        assertTrue(seen.contains("https://home.example/api/v1/device/browser%3Aabcd1234ef/session?view=remote"));
         r.command(new JSONObject().put("device", "browser:abcd1234ef").put("command", "input").put("action", "select"));
         assertTrue(seen.toString(), seen.contains("POST https://home.example/api/v1/device/browser%3Aabcd1234ef/input"));
     }

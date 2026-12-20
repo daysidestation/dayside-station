@@ -18,6 +18,23 @@ import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared
 
 const nonEmpty = value => typeof value === 'string' && value.length > 0;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// A remote needs queue identities and display fields. Repeating the renderer’s
+// surround configuration per track can exceed the Android HTTP reader's 4 MiB cap.
+function remoteSession(snapshot) {
+  const strip = item => {
+    if (!isRecord(item) || !('surround' in item)) return item;
+    const { surround, ...rest } = item;
+    return rest;
+  };
+  if (!snapshot) return snapshot;
+  const view = { ...snapshot };
+  if (view.currentItem) view.currentItem = strip(view.currentItem);
+  if (Array.isArray(view.queue?.items)) {
+    view.queue = { ...view.queue, items: view.queue.items.map(strip) };
+  }
+  return view;
+}
+
 const HANDOFF_TERMINAL_PHASES = new Set(['captured', 'started', 'stopped', 'cancelled', 'failed']);
 // A caller that writes `load?tv?play=663034` (a second `?` where `&` or the
 // path belonged) sends the key `tv?play`. Left alone the screen read it as an
@@ -600,8 +617,11 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     // (wake-and-load), so it answers as ready with nothing playing.
     if ((result == null || !result.online) && sessionService.canWake?.(req.params.deviceId)) return res.status(204).end();
     if (result === null || result === undefined) return notFound(res);
-    if (!result.online) return res.status(503).json({ offline: true, lastKnown: result.snapshot, lastSeenAt: result.lastSeenAt });
-    const snap = result.snapshot;
+    // Installed phone builds predate the explicit remote view.
+    res.vary('X-Dayside-Device');
+    const remote = req.query.view === 'remote' || req.get('X-Dayside-Device') === 'fleet:phone';
+    const snap = remote ? remoteSession(result.snapshot) : result.snapshot;
+    if (!result.online) return res.status(503).json({ offline: true, lastKnown: snap, lastSeenAt: result.lastSeenAt });
     if (snap && snap.state === 'idle' && snap.currentItem === null
       && Array.isArray(snap.queue?.items) && snap.queue.items.length === 0) return res.status(204).end();
     return res.status(200).json(snap);
