@@ -2677,7 +2677,8 @@
       "effects": [
         "write"
       ],
-      "serviceId": "nfc"
+      "serviceId": "nfc",
+      "authority": null
     },
     {
       "id": "nfc.tags.remove",
@@ -2700,7 +2701,8 @@
       "effects": [
         "write"
       ],
-      "serviceId": "nfc"
+      "serviceId": "nfc",
+      "authority": null
     },
     {
       "id": "nfc.tags.read",
@@ -2740,7 +2742,8 @@
       "effects": [
         "read"
       ],
-      "serviceId": "nfc"
+      "serviceId": "nfc",
+      "authority": null
     },
     {
       "id": "nfc.taps.submit",
@@ -2765,7 +2768,8 @@
         "write",
         "execute"
       ],
-      "serviceId": "nfc"
+      "serviceId": "nfc",
+      "authority": null
     },
     {
       "id": "admin.enter",
@@ -2795,7 +2799,8 @@
       "effects": [
         "read"
       ],
-      "serviceId": "iam"
+      "serviceId": "iam",
+      "authority": "admin"
     }
   ]
 }

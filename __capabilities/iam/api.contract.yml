@@ -54,7 +54,7 @@ components:
   schemas:
     IamPermission:
       type: object
-      required: [id, serviceId, resourceType, scope, defaultRoles, sensitive, effects, operations]
+      required: [id, serviceId, resourceType, scope, defaultRoles, sensitive, effects, operations, authority]
       properties:
         id: {type: string}
         serviceId: {type: string}
@@ -62,6 +62,7 @@ components:
         scope: {type: string, enum: [household, person]}
         defaultRoles: {type: array, items: {type: string}}
         sensitive: {type: boolean}
+        authority: {enum: [null, admin, owner]}
         effects: {type: array, items: {type: string}}
         operations:
           type: array

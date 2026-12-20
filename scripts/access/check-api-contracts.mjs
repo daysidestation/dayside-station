@@ -19,8 +19,12 @@ const tuple = row => [row.owner ?? null, row.surfaceId ?? null, row.channel ?? n
 export const gapKey = issue => JSON.stringify([issue.code, ...tuple(issue), issue.reason ?? null]);
 const roles = ['admin', 'member', 'owner'];
 const effects = ['read', 'write', 'execute', 'impersonate', 'inject', 'clock', 'provision'];
+const authorities = [null, 'admin', 'owner'];
+// Baselines predating the authority field cannot establish that an action
+// was previously ordinary. Keep them restricted for historical role diffs.
+const authorityOf = permission => authorities.includes(permission.authority) ? permission.authority : 'unknown';
 const identity = permission => ({ id: permission.id, serviceId: permission.serviceId, resourceType: permission.resourceType,
-  scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, operations: sort(permission.operations ?? []) });
+  scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, authority: authorityOf(permission), operations: sort(permission.operations ?? []) });
 const pureReads = permissions => sort(permissions.filter(p => p.effects?.length === 1 && p.effects[0] === 'read')
   .flatMap(p => p.operations.map(operation => ({ serviceId: p.serviceId, id: p.id, ...operation }))));
 
@@ -98,6 +102,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   for (const permission of permissions.values()) {
     const row = { action: permission.id, owner: declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner };
     if (!['person', 'household', 'system'].includes(permission.scope)) report('invalid-scope', row);
+    if (!authorities.includes(permission.authority)) report('invalid-authority', row);
     if (!Array.isArray(permission.defaultRoles) || permission.defaultRoles.some(role => !roles.includes(role))) report('invalid-role', row);
     if (!permission.effects?.length || permission.effects.some(effect => !effects.includes(effect))) report('invalid-effects', row);
     for (const operation of permission.operations ?? []) {
@@ -136,9 +141,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   }
   let roleDeltas = [];
   try {
-    const authority = new Map((compiled.actions ?? []).map(action => [action.id, action.authority]));
-    const enriched = rows => rows.map(p => ({ ...p, authority: p.authority ?? authority.get(p.id) }));
-    roleDeltas = roleChanges(enriched(previousBaseline.permissions ?? []), enriched(compiled.permissions ?? []), syntheticRoles);
+    const withAuthority = rows => rows.map(p => ({ ...p, authority: authorityOf(p) }));
+    roleDeltas = roleChanges(withAuthority(previousBaseline.permissions ?? []), withAuthority(compiled.permissions ?? []), syntheticRoles);
   } catch (error) {
     report('invalid-role', { source: 'synthetic role definitions' }, false, error.message);
   }
@@ -147,7 +151,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const old = previousPermissions.get(id), current = permissions.get(id);
     const before = old ? identity(old) : null, after = current ? identity(current) : null;
     if (JSON.stringify(before) === JSON.stringify(after)) return [];
-    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive']
+    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive', 'authority']
       .some(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]))));
     return [{ id, before, after, reviewRequired }];
   });

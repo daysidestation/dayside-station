@@ -23,7 +23,10 @@ const delegable = p => ordinary(p) && !authority(p);
 // Keep the existing permission DTO; internal callers enrich it using the
 // authoritative action descriptor when validating and expanding household roles.
 export function rolePermissions(catalog) {
-  return (catalog.permissions?.() ?? []).map(p => ({ ...p, authority: catalog.action(p.id)?.authority ?? p.authority }));
+  return (catalog.permissions?.() ?? []).map(p => {
+    const action = catalog.action(p.id);
+    return { ...p, authority: action?.authority === undefined ? p.authority : action.authority };
+  });
 }
 
 function roleModel(policy, permissions, validatePermissions) {

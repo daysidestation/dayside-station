@@ -9,7 +9,7 @@ import { inventory as normalizeInventory } from './api-inventory.mjs';
 const owner = '__capabilities/fixture';
 const row = { owner, surfaceId: 'fixture', channel: 'job', operation: 'fixture.inspect', variant: '', action: 'fixture.read', source: 'fixture.mjs', observed: true };
 const declaration = { ...row, access: 'protected', operationId: 'fixture.inspect', resolver: 'fixture' };
-const permission = { id: row.action, serviceId: 'fixture', resourceType: 'fixture', scope: 'household', defaultRoles: ['admin'], effects: ['read'], sensitive: false,
+const permission = { id: row.action, serviceId: 'fixture', resourceType: 'fixture', scope: 'household', defaultRoles: ['admin'], effects: ['read'], sensitive: false, authority: null,
   operations: [{ surfaceId: row.surfaceId, channel: row.channel, operation: row.operation, variant: '', operationId: declaration.operationId }] };
 const fixture = () => ({ inventory: { rows: [{ ...row }], issues: [], bindings: [{ ...declaration }] },
   compiled: { operations: [{ ...declaration }], permissions: [structuredClone(permission)], issues: [] }, baseline: { gaps: [], permissions: [structuredClone(permission)] }, mode: 'ci' });
@@ -206,4 +206,56 @@ it('reports inherited effective role changes for supplied synthetic definitions'
   expect(report.roleDeltas.some(row => row.role === 'fixed-fixture')).toBe(false);
   input.syntheticRoles[0].parents = ['dangling'];
   expect(checkApiContracts(input).issues).toContainEqual(expect.objectContaining({ code: 'invalid-role', severity: 'error' }));
+});
+
+it('reports authority removal and inherited access against version-specific compiled metadata', () => {
+  const restricted = validManifest();
+  restricted.permissions[0].authority = 'owner';
+  const before = compiledFixture(restricted);
+  const ordinary = validManifest();
+  ordinary.permissions[0].authority = null;
+  const after = compiledFixture(ordinary);
+  after.syntheticRoles = [{ id: 'delegate', name: 'Delegate', direct: [], parents: ['admin'] }];
+  expect(before.compiled.permissions[0].authority).toBe('owner');
+  expect(after.compiled.permissions[0].authority).toBeNull();
+  after.baseline.permissions = before.compiled.permissions;
+  const unreviewed = checkApiContracts(after);
+  expect(unreviewed.exitCode).toBe(1);
+  expect(unreviewed.issues).toContainEqual(expect.objectContaining({
+    code: 'unreviewed-permission-change', action: permission.id, severity: 'error',
+  }));
+  expect(unreviewed.permissionDeltas).toContainEqual(expect.objectContaining({
+    id: permission.id, before: expect.objectContaining({ authority: 'owner' }),
+    after: expect.objectContaining({ authority: null }), reviewRequired: true,
+  }));
+  expect(unreviewed.roleDeltas).toContainEqual(expect.objectContaining({
+    role: 'delegate', before: [], after: [expect.objectContaining({ id: permission.id, authority: null })], reviewRequired: true,
+  }));
+  const reviewed = checkApiContracts({ ...after, baseline: { ...after.baseline, permissions: after.compiled.permissions },
+    previousBaseline: after.baseline });
+  expect(reviewed.exitCode).toBe(0);
+  expect(reviewed.reviewRequired).toBe(true);
+  expect(reviewed.roleDeltas).toEqual(unreviewed.roleDeltas);
+});
+
+it('treats missing historical authority conservatively during baseline migration', () => {
+  const input = compiledFixture(validManifest());
+  const oldPermission = { ...input.compiled.permissions[0] };
+  delete oldPermission.authority;
+  input.syntheticRoles = [{ id: 'delegate', name: 'Delegate', direct: [], parents: ['admin'] }];
+  const historical = { ...input.baseline, permissions: [oldPermission] };
+  const report = checkApiContracts({ ...input, previousBaseline: historical });
+  expect(report.exitCode).toBe(0);
+  expect(report.permissionDeltas).toContainEqual(expect.objectContaining({
+    id: permission.id, before: expect.objectContaining({ authority: 'unknown' }),
+    after: expect.objectContaining({ authority: null }), reviewRequired: true,
+  }));
+  expect(report.roleDeltas).toContainEqual(expect.objectContaining({
+    role: 'delegate', before: [], after: [expect.objectContaining({ id: permission.id })], reviewRequired: true,
+  }));
+  expect(checkApiContracts({ ...input, baseline: historical }).exitCode).toBe(1);
+  input.compiled.permissions = [oldPermission];
+  expect(checkApiContracts(input).issues).toContainEqual(expect.objectContaining({
+    code: 'invalid-authority', severity: 'error', action: permission.id,
+  }));
 });

@@ -366,7 +366,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     };
   });
   const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }) =>
-    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }));
+    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority }));
   const legacy = [...observed.values()].flatMap(row => {
     if (declared.has(key(row))) return [];
     const registered = catalog.legacySurface(row);
