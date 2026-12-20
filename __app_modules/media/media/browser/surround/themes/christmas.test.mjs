@@ -102,10 +102,16 @@ it('fits wood to separate panels and clips snowfall to the clear margins', () =>
   expect(css).toMatch(/__margin--right\s*\{[^}]*var\(--picture-x\) \+ var\(--picture-w\)/);
   expect(css).toContain('var(--picture-top) + var(--picture-h)');
   expect(css).toMatch(/__region--right\s*\{[^}]*weathered-rail\.webp/);
-  expect(css).toMatch(/__footer\s*\{[^}]*weathered-pine\.webp/);
   expect(css).toMatch(/__margin\s*\{[^}]*overflow: hidden/);
   for (const side of ['top', 'bottom', 'left', 'right']) {
     expect(css).toContain('surround-frame__margin--' + side);
   }
   expect(css).toMatch(/__margin::before\s*\{[^}]*animation: christmas-snow-far/);
+});
+
+it('keeps the wood joints on the column and adds a wreath only to an empty fact slot', () => {
+  expect(css).toMatch(/__main\s*\{[^}]*weathered-pine\.webp/);
+  expect(css).toMatch(/__stage::before\s*\{[^}]*height: var\(--placard-inset\)[^}]*weathered-pine\.webp/);
+  expect(css).toMatch(/__fact-slot:empty\s*\{[^}]*fir-wreath\.webp/);
+  expect(css).not.toContain('--joint:');
 });
