@@ -9,6 +9,7 @@ import java.util.function.Function;
 /** One foreground scan. All calls serialized off the UI thread. Only display data crosses here. */
 public interface OtpScreen {
     AtomicReference<Function<BooleanSupplier, OtpScreen>> FACTORY = new AtomicReference<>();
+    String supportStatus();
     String scan(Tag tag) throws Exception;
     List<String> owners() throws Exception;
     void program(int owner) throws Exception;

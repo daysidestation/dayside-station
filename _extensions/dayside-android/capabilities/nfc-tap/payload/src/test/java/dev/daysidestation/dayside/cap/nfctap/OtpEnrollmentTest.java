@@ -13,6 +13,7 @@ public class OtpEnrollmentTest {
     private final List<String> calls = new ArrayList<>();
     private boolean present = true, failWrite, mismatch, loseReply, loseCard, uncertain, lostIssue, invalidSettings, expired;
     private String subject, written;
+    private boolean active = true, cancelDuringProof, cancelDuringIssue;
     private final CardProgrammer.Session card = new CardProgrammer.Session() {
         public String model() { return "Test"; }
         public boolean present() { return present; }
@@ -40,6 +41,7 @@ public class OtpEnrollmentTest {
             assertEquals(expected, subject);
             if (lostIssue) throw new IOException();
             if (loseCard) present = false;
+            if (cancelDuringIssue) active = false;
             ok.put("enrollmentId",UUID.randomUUID().toString()).put("secret",SEED).put("algorithm","SHA1")
                     .put("digits",invalidSettings ? 8 : 6).put("period",30).put("expiresAt",expiry);
         }
@@ -55,11 +57,13 @@ public class OtpEnrollmentTest {
     private final OtpEnrollment flow = new OtpEnrollment(this::post, (context, value, reason, challenge) -> {
         assertEquals("otp:enroll",context);
         subject = value;
+        if (cancelDuringProof) active = false;
         return new JSONObject().put("signature","signed");
-    }, () -> true, tag -> card);
+    }, () -> active, tag -> card);
 
     @Test public void unsupportedNeverContactsHome() throws Exception {
-        OtpEnrollment unsupported = new OtpEnrollment(this::post,null,()->true,CardProgrammer.PROTECTIMUS_SLIM_MINI);
+        OtpEnrollment unsupported = new OtpEnrollment(this::post,null,()->true,new ProtectimusSlimMiniProgrammer());
+        assertTrue(unsupported.supportStatus().contains("Protectimus Slim MINI"));
         assertNull(unsupported.scan(null));
         assertTrue(calls.isEmpty());
     }
@@ -79,6 +83,16 @@ public class OtpEnrollmentTest {
         flow.owners();
         assertThrows(Exception.class, () -> flow.program(0));
         assertNull(written);
+    }
+    @Test public void cancelDuringProofStopsBeforeSeedRequest() throws Exception {
+        cancelDuringProof = true;
+        programFails();
+        assertEquals(Arrays.asList("options","issue"),calls);
+    }
+    @Test public void cancelDuringIssueDiscardsReturnedSeedAndCancels() throws Exception {
+        cancelDuringIssue = true;
+        programFails();
+        assertEquals(Arrays.asList("options","issue","issue","cancel"),calls);
     }
     @Test public void lostIssueIsNeverRetried() throws Exception {
         lostIssue = true;

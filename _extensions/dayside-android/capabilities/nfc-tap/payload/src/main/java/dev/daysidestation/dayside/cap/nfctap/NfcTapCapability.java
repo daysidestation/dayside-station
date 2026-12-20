@@ -89,7 +89,7 @@ public final class NfcTapCapability implements Capability {
             return new OtpEnrollment(home, flow::prove,
                     () -> active.getAsBoolean() && OtpScreen.FACTORY.get() == otpFactory
                             && SpecialPermissions.switchedOn(core.settings(), SWITCH),
-                    CardProgrammer.PROTECTIMUS_SLIM_MINI);
+                    new ProtectimusSlimMiniProgrammer());
         };
         OtpScreen.FACTORY.set(otpFactory);
     }

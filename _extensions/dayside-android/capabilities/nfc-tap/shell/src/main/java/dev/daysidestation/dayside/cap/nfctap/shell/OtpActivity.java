@@ -23,8 +23,6 @@ import java.util.concurrent.Executors;
 
 /** Foreground only. A second discovery can never replace a card in a running enrollment. */
 public final class OtpActivity extends Activity {
-    private static final String UNSUPPORTED =
-            "Protectimus Slim MINI programming is unavailable. No verified writer for this card. Nothing changed.";
     private static final String UNKNOWN =
             "The credential may be active. Verify it before enrolling again.";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -32,7 +30,7 @@ public final class OtpActivity extends Activity {
     private LinearLayout page;
     private NfcAdapter adapter;
     private OtpScreen flow;
-    private volatile boolean live = true;
+    private final OtpReader reader = new OtpReader(this::enableReader, () -> adapter.disableReaderMode(this));
     private volatile boolean resumed;
     // ConfirmActivity can return the signature just before this activity resumes.
     private final android.os.ConditionVariable foreground = new android.os.ConditionVariable();
@@ -50,11 +48,21 @@ public final class OtpActivity extends Activity {
         scroll.addView(page);
         setContentView(scroll);
         adapter = NfcAdapter.getDefaultAdapter(this);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::close);
+        }
         if (saved != null) end("Session closed. " + UNKNOWN);
         else if (adapter == null || !adapter.isEnabled()) end("Enable NFC on a compatible phone. Nothing changed.");
         else {
+            var factory = OtpScreen.FACTORY.get();
+            if (factory == null) {
+                end("OTP programming unavailable. Nothing changed.");
+                return;
+            }
+            flow = factory.apply(() -> reader.live() && foreground.block(2000) && reader.live() && resumed);
             show("Hold an OTP card against this phone to check support. Keep it there until programming finishes.\n\n"
-                    + "Protectimus Slim MINI programming is currently unavailable.");
+                    + flow.supportStatus());
             timer.postDelayed(() -> end(confirming ? UNKNOWN : "Session expired. Start again."), 180000);
         }
     }
@@ -63,32 +71,34 @@ public final class OtpActivity extends Activity {
         super.onResume();
         resumed = true;
         foreground.open();
-        if (live) {
-            try {
-                adapter.enableReaderMode(this, tag -> runOnUiThread(() -> found(tag)),
-                        NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B
-                        | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V
-                        | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null);
-            } catch (RuntimeException unavailable) { end("NFC unavailable. Nothing changed."); }
-        }
+        try {
+            reader.resume();
+        } catch (RuntimeException unavailable) { end("NFC unavailable. Nothing changed."); }
+    }
+
+    private void enableReader() {
+        adapter.enableReaderMode(this, tag -> runOnUiThread(() -> found(tag)),
+                NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B
+                | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V
+                | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null);
     }
 
     @Override protected void onPause() {
         foreground.close();
         resumed = false;
-        if (adapter != null) adapter.disableReaderMode(this);
+        reader.pause();
         // The translucent biometric activity pauses this screen until the proof returns.
-        if (live && !programming) end(confirming ? UNKNOWN : "Session closed.");
+        if (reader.live() && !programming) end(confirming ? UNKNOWN : "Session closed.");
         super.onPause();
     }
 
     @Override protected void onStop() {
-        if (live) end(confirming ? UNKNOWN : "Session closed.");
+        if (reader.live()) end(confirming ? UNKNOWN : "Session closed.");
         super.onStop();
     }
 
     private void found(Tag tag) {
-        if (!live || !resumed) return;
+        if (!reader.live() || !resumed) return;
         if (written) return;
         if (scanned) {
             if (!confirming) end("Card session changed. Start again.");
@@ -97,11 +107,8 @@ public final class OtpActivity extends Activity {
         scanned = true;
         show("Checking card support…");
         runStep(() -> {
-            var factory = OtpScreen.FACTORY.get();
-            if (factory == null) return () -> end(UNSUPPORTED);
-            flow = factory.apply(() -> live && foreground.block(2000) && live && resumed);
             String model = flow.scan(tag);
-            if (model == null) return () -> end(UNSUPPORTED);
+            if (model == null) return () -> end(flow.supportStatus() + " No verified writer for this card. Nothing changed.");
             List<String> owners = flow.owners();
             return () -> {
                 show(model + " — Choose the user or role for this card.");
@@ -162,19 +169,26 @@ public final class OtpActivity extends Activity {
         worker.execute(() -> {
             try {
                 Runnable update = step.execute();
-                runOnUiThread(() -> { if (live) update.run(); });
+                runOnUiThread(() -> { if (reader.live()) update.run(); });
             } catch (Exception failure) {
                 runOnUiThread(() -> {
-                    if (live) end("Enrollment stopped. Check card contact, permissions and connection. "
+                    if (reader.live()) end("Enrollment stopped. Check card contact, permissions and connection. "
                             + "A programming attempt may have replaced the card key.");
                 });
             }
         });
     }
 
+    @Override public void onBackPressed() { close(); }
+
+    private void close() {
+        end(confirming ? UNKNOWN : "Session closed.");
+        finish();
+    }
+
     private void end(String message) {
-        if (!live) return;
-        live = false;
+        if (!reader.live()) return;
+        reader.end();
         foreground.open();
         timer.removeCallbacksAndMessages(null);
         worker.execute(() -> { if (flow != null) flow.cancel(); });
@@ -188,7 +202,7 @@ public final class OtpActivity extends Activity {
         text.setTextSize(18);
         text.setText(message);
         page.addView(text);
-        button(live && !confirming ? "Cancel" : "Close", this::finish);
+        button(reader.live() && !confirming ? "Cancel" : "Close", this::close);
     }
 
     private void button(String label, Runnable action) {

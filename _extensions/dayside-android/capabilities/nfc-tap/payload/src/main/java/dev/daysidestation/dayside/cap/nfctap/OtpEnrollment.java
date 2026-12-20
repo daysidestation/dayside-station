@@ -48,6 +48,8 @@ final class OtpEnrollment implements OtpScreen {
         require(active.getAsBoolean() && card != null && card.present());
     }
 
+    public String supportStatus() { return programmer.supportStatus(); }
+
     public String scan(Tag tag) throws Exception {
         require(!scanned && active.getAsBoolean());
         scanned = true;
