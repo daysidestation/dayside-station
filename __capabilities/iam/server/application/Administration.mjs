@@ -49,11 +49,17 @@ export function createAdministration({ hash, policies, directory, accessService,
     return { householdId, policy, members, enabled, delegated, version };
   }
 
+  function subjectContext(householdId, actor, target) {
+    return workloadSubject(actor)
+      ? { householdId, actor, surface: 'service', credentialGrants: target?.credentialGrants, deviceOwner: target?.deviceOwner }
+      : { householdId, actor, surface: 'browser' };
+  }
+
   // The viewer's verified context is available only for that same account.
   function memberContext(identity, member) {
     return member.accountId === identity.actor.id
       ? { ...identity, surface: 'browser' }
-      : { householdId: identity.householdId, actor: { kind: 'account', id: member.accountId }, surface: 'browser' };
+      : subjectContext(identity.householdId, { kind: 'account', id: member.accountId });
   }
 
   async function memberResource(identity, member, descriptor) {
@@ -175,7 +181,7 @@ export function createAdministration({ hash, policies, directory, accessService,
     if (workloadSubject(subject)) {
       if (!role) return [];
       return (await workloadTargets(identity, role, subject)).map(resource => ({
-        resource, ctx: workloadContext(householdId, subject, resource),
+        resource, ctx: subjectContext(householdId, subject, resource),
       }));
     }
     const targets = role ? await eligibleTargets(identity, role) : [];
@@ -187,7 +193,7 @@ export function createAdministration({ hash, policies, directory, accessService,
     const external = [];
     for (const resource of targets) {
       if (await externalSubject(identity, subject.id, role, resource)) {
-        external.push({ resource, ctx: { householdId, actor: subject, surface: 'browser' } });
+        external.push({ resource, ctx: subjectContext(householdId, subject) });
       }
     }
     return external;
@@ -331,9 +337,6 @@ export function createAdministration({ hash, policies, directory, accessService,
   const targetsFor = (identity, role, subject) => workloadSubject(subject)
     ? workloadTargets(identity, role, subject) : eligibleTargets(identity, role);
 
-  const workloadContext = (householdId, actor, target) => ({ householdId, actor, surface: 'service',
-    credentialGrants: target?.credentialGrants, deviceOwner: target?.deviceOwner });
-
   async function prepareRoleChanges(identity, state, next) {
     const { householdId, policy, members, permission, resourceFor, explainFor } = state;
     const catalog = permissions(householdId);
@@ -389,7 +392,7 @@ export function createAdministration({ hash, policies, directory, accessService,
             const target = verifiedTarget ?? resource;
             const explain = async snapshot => {
               const decision = recipient.member ? await permission(recipient.member, descriptor, snapshot, target)
-                : await explainFor(workloadContext(householdId, recipient.subject, verifiedTarget), descriptor, snapshot, target);
+                : await explainFor(subjectContext(householdId, recipient.subject, verifiedTarget), descriptor, snapshot, target);
               return assignment.resource && !verifiedTarget ? { ...decision, access: 'unavailable' } : decision;
             };
             const key = hash([recipient.subject, action, resource]);
@@ -512,8 +515,7 @@ export function createAdministration({ hash, policies, directory, accessService,
             const key = hash([recipient, entry.id, resource.type, resource.id]);
             const explain = async snapshot => {
               const decision = member ? await permission(member, descriptor, snapshot, resource)
-                : await explainFor(workloadSubject(subject) ? workloadContext(householdId, subject, target)
-                  : { householdId, actor: subject, surface: 'browser' }, descriptor, snapshot, resource);
+                : await explainFor(subjectContext(householdId, subject, target), descriptor, snapshot, resource);
               return row.resource && !target ? { ...decision, access: 'unavailable' } : decision;
             };
             changes.set(key, { subject: recipient, action: entry.id, resource: { type: resource.type, id: resource.id, householdId },

@@ -167,7 +167,11 @@ it('lists and publishes only currently verified enrolled NFC phones in compositi
   catalog.permissions = () => [mapped, { ...leaves[1], operations: [{ action: read, resolver: 'nfc.device' }] }];
   catalog.contractOperation = value => value;
   catalog.contractResolver = id => nfcContracts.resolvers[id];
-  catalog.inventory = () => ({ actions: descriptors, surfaces: [] });
+  // External account reviews must use browser context for a browser-only leaf.
+  const browserMap = { ...descriptors[0], surfaces: ['browser'] };
+  const originalAction = catalog.action;
+  catalog.action = id => id === map ? browserMap : originalAction(id);
+  catalog.inventory = () => ({ actions: [browserMap, descriptors[1]], surfaces: [] });
   runtime.routes = { isCurrent: () => true };
   runtime.eligibilityConflicts = () => false;
   runtime.sessionStore = { resolve: () => identity.session };
@@ -211,6 +215,20 @@ it('lists and publishes only currently verified enrolled NFC phones in compositi
   expect(inspected.assignments.find(row => row.id === external.assignment.id)).not.toHaveProperty('available');
   expect(inspected.directAssignments).toEqual([]);
   expect(inspected.unavailableAssignments).toEqual([]);
+
+  const selection = { subject: external.assignment.subject, action: map,
+    resource: { type: 'device', id: 'A', householdId }, revision: inspected.revision };
+  const matrix = (await request(mounted).post(path + '/effective').send(selection).expect(200)).body;
+  expect(matrix).toMatchObject({ effect: 'deny', reason: 'forbidden', conditional: false });
+  const revoke = (await request(mounted).post(path + '/preview').send({ revision: inspected.revision,
+    candidate: { householdId, kind: 'revoke', assignmentId: external.assignment.id } }).expect(200)).body;
+  const roleEdit = (await request(mounted).post(path + '/preview').send({ revision: inspected.revision,
+    candidate: candidate({ ...teacher, direct: [] }) }).expect(200)).body;
+  expect(approvedExternal.body.changes[0].after.effective).toEqual({ ...matrix, policyRevision: revision });
+  expect(revoke.changes[0].before.effective).toEqual(matrix);
+  expect(roleEdit.changes[0].before.effective).toEqual(matrix);
+  expect(roleEdit.changes[0].after.effective).toEqual(revoke.changes[0].after.effective);
+  expect(current().revision).toBe(inspected.revision);
 });
 
 it('does not transfer a group assignment to a replacement account', async () => {
