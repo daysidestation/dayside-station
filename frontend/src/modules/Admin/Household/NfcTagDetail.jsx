@@ -40,7 +40,7 @@ export default function NfcTagDetail({ detail, onClose, onRefresh, onSave, savin
           {detail.subtitle && <Text>{detail.subtitle}</Text>}
           {detail.editable === false && <Badge color="gray">Protected</Badge>}
           {detail.note && <Text>{detail.note}</Text>}
-          {detail.mapping?.trigger && <Text>{meaning({ trigger: detail.mapping.trigger })}</Text>}
+          {detail.mapping?.trigger && <Text>{meaning(detail.mapping, detail.readerActions, detail.ambienceRooms)}</Text>}
           {detail.kind === 'person' &&
             detail.readerActions?.map(({ reader, action }) => (
               <Text key={reader}>
@@ -57,7 +57,7 @@ export default function NfcTagDetail({ detail, onClose, onRefresh, onSave, savin
               <>
                 <Text>
                   Remove{' '}
-                  {meaning({ ...edit.original.mapping, title: edit.original.title }, edit.original.readerActions)}?
+                  {meaning({ ...edit.original.mapping, title: edit.original.title }, edit.original.readerActions, edit.original.ambienceRooms)}?
                 </Text>
                 <Button
                   color="red"

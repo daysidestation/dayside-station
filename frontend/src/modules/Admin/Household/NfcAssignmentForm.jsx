@@ -3,6 +3,7 @@ import { Button, Group, NativeSelect, Stack, Text, Textarea, TextInput } from '@
 import { ContentCombobox } from '../../../../../__capabilities/content-catalog/browser/picker.mjs';
 
 const actions = {
+  ambience: 'Ambience',
   play: 'Play now',
   'play-next': 'Play next',
   queue: 'Add to queue',
@@ -33,7 +34,31 @@ function libraryLabels(item) {
   return { subtitle: [credit, item.id].filter(Boolean).join(' · ') };
 }
 
-export function meaning({ trigger, personId, contentId, title }, readers = []) {
+const levelLabels = { silent: 'Silent', ambient: 'Ambient', active: 'Active' };
+function selections(rooms, fields) {
+  const room = rooms.find(r => r.id === fields.target);
+  const level = room?.levels.find(l => l.id === fields.level);
+  const theme = level?.themes.find(t => t.id === fields.theme);
+  return { room, level, theme };
+}
+
+function AmbienceSelect({ label, value = '', options, onChange }) {
+  const data = options.map(({ id, label }) => ({ value: id, label }));
+  if (!data.some(option => option.value === value)) {
+    data.unshift({ value, label: value ? value + ' (unavailable)' : 'Choose a ' + label.toLowerCase(), disabled: true });
+  }
+  return <NativeSelect label={label} value={value} data={data} onChange={e => onChange(e.currentTarget.value)} />;
+}
+
+export function meaning({ trigger, personId, contentId, title }, readers = [], rooms = []) {
+  if (trigger?.action === 'ambience') {
+    const { room, level, theme } = selections(rooms, trigger);
+    const unavailable = id => id + ' (unavailable)';
+    return ['Ambience', room?.label || unavailable(trigger.target),
+      level ? levelLabels[level.id] : unavailable(trigger.level),
+      trigger.theme ? theme?.label || unavailable(trigger.theme) :
+        level?.automatic === false ? 'Automatic (unavailable)' : 'Automatic'].join(' · ');
+  }
   if (trigger)
     return [
       title,
@@ -51,9 +76,14 @@ export function meaning({ trigger, personId, contentId, title }, readers = []) {
   return contentId ? ['Media', title, contentId].filter(Boolean).join(' · ') : title || 'Unassigned';
 }
 
-function triggerAssignment(action, fields, media) {
+function triggerAssignment(action, fields, media, rooms) {
   const trigger = { action };
   const text = (key) => fields[key]?.trim() || '';
+  if (action === 'ambience') {
+    const { room, level, theme } = selections(rooms, fields);
+    if (!room || !level || (fields.theme || level.automatic === false) && !theme) return null;
+    return { trigger: { action, target: room.id, level: level.id, ...(theme && { theme: theme.id }) } };
+  }
   if (targeted.includes(action)) {
     if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(fields.target || '')) return null;
     trigger.target = fields.target;
@@ -94,17 +124,19 @@ function triggerAssignment(action, fields, media) {
 export default function NfcAssignmentForm({ detail, onSave, onCancel, saving }) {
   const [kind, setKind] = useState(detail.kind === 'unmapped' ? 'content' : detail.kind);
   const [action, setAction] = useState(detail.mapping?.trigger?.action || 'play');
-  const [fields, setFields] = useState({});
+  const [fields, setFields] = useState(detail.mapping?.trigger?.action === 'ambience' ? detail.mapping.trigger : {});
   const [item, setItem] = useState(null);
   const [review, setReview] = useState(null);
   const { people = [], readerActions, uid, revision } = detail;
+  const rooms = detail.ambienceRooms || [];
+  const { room, level } = selections(rooms, fields);
   const person = people.find((p) => p.id === fields.personId);
   const media = mediaAssignment(item);
   const assignment =
     kind === 'content'
       ? media
       : kind === 'action'
-        ? triggerAssignment(action, fields, media)
+        ? triggerAssignment(action, fields, media, rooms)
         : person && { personId: person.id };
   const reset = () => {
     setFields({});
@@ -133,10 +165,10 @@ export default function NfcAssignmentForm({ detail, onSave, onCancel, saving }) 
     >
       {review ? (
         <>
-          <Text>Current · {meaning({ ...detail.mapping, title: detail.title }, readerActions)}</Text>
+          <Text>Current · {meaning({ ...detail.mapping, title: detail.title }, readerActions, rooms)}</Text>
           <Text>
             New ·{' '}
-            {meaning({ ...review, title: person?.name || item?.title }, readerActions)}
+            {meaning({ ...review, title: person?.name || item?.title }, readerActions, rooms)}
           </Text>
           <Button
             loading={saving}
@@ -179,6 +211,20 @@ export default function NfcAssignmentForm({ detail, onSave, onCancel, saving }) 
                   setAction(e.currentTarget.value);
                 }}
               />
+              {action === 'ambience' && (
+                <>
+                  <AmbienceSelect label="Room" value={fields.target} options={rooms}
+                    onChange={target => setFields({ target })} />
+                  {room && <AmbienceSelect label="Level" value={fields.level}
+                    options={room.levels.map(l => ({ id: l.id, label: levelLabels[l.id] }))}
+                    onChange={level => setFields({ target: room.id, level })} />}
+                  {level && (level.themes.length > 0 || fields.theme || level.automatic === false) && (
+                    <AmbienceSelect label="Theme" value={fields.theme}
+                      options={[...(level.automatic === false ? [] : [{ id: '', label: 'Automatic' }]), ...level.themes]}
+                      onChange={theme => setFields({ ...fields, theme })} />
+                  )}
+                </>
+              )}
               {targeted.includes(action) &&
                 input('target', 'Target', { maxLength: 32, description: 'Configured device ID' })}
               {action === 'open' && input('path', 'Path', { maxLength: 500, placeholder: '/…' })}

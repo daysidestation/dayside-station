@@ -39,6 +39,12 @@ Each detail shows the tag’s last four characters and its history. **Change ass
 - **Assign person** picks a current household member. Reader behavior comes from the configured learner actions.
 - **Assign trigger** offers Play now, Play next, Add to queue, Open page, Clear screen, Scene, Home Assistant service and Script. A fixed playback trigger includes both content and a destination. Hand-authored bindings the editor cannot preserve stay read-only.
 
+## Assign a dinner-table sticker
+
+On Android, open **Devices → NFC tags** before scanning. On the web, open **Admin → Household → NFC tags** and select the sticker. Edit its assignment and choose **Triggers → Ambience → Room → Level**. Choose a theme when offered, then review and confirm. Inspecting or saving a sticker leaves playback alone.
+
+Silent displays art, Ambient adds music, and Active requests reviewed video. Automatic follows the room’s local calendar when tapped. A named theme pins that room program year-round. If a saved room, level or theme becomes unavailable, choose a replacement or remove the assignment. An ordinary tap starts ambience only when the TV reports off and playback is idle. Paused playback counts as occupied.
+
 ## Web admin NFC tag manager
 
 In the web app, open **Admin → Household → NFC tags** at `/admin/household/nfc`. The Devices page also links here. This manager shares the phone’s **Media**, **Person**, and **Triggers** tabs, Unassigned list, assignment editors and recent-use history. A change on either device appears in the other manager on refresh.

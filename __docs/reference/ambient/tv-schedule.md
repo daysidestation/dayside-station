@@ -35,3 +35,15 @@ A dot's short release arms Active (dot 1) or Showtime (dot 2) for the configured
 ## Legacy scheduled windows
 
 The legacy scheduler reads `schedule:` from `data/household/art/artmode.yml`. Windows use `days`, `start`, `end`, `preset`, and an optional `device`; it reloads the configuration each tick. It wakes a preset at the start and can power off at the end if it still owns the session. Its persisted state is `data/system/state/ambient-runtime.yml`. This older window behavior is independent of guarded one-shot ambience and should not be scheduled over the same screen at the same time.
+
+## NFC sticker levels and themes
+
+| Sticker level | Selector tier | Room programming |
+| --- | --- | --- |
+| Silent | `art` | Still or rotating artwork |
+| Ambient | `active` | Artwork with music |
+| Active | `showtime` | Reviewed video |
+
+The room preset owns artwork rotation, cadence, music and volume. Automatic resolves the occasion at tap time and can use a quieter available tier for that occasion. A pinned theme requires the selected level. Delivery failure ends the attempt.
+
+To opt in, copy the desired entries from the example selector’s `themes` map into the room selector. For Silent Christmas, point `christmas.art` to `art:christmas-sacred` backed by a fixed Christmas collection so July taps still show Christmas. For Ambient, configure `christmas.active` with the same collection and music. For Active, configure the reviewed Showtime query and its matching `reviewProfile`. For Silent Americana, set `americana.art` to `art:americana` backed by the fixed Americana collection. The example names the required references. [Example room selector](../../configuration/demo/data/household/ambience/living-room.example.yml)

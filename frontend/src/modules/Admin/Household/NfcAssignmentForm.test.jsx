@@ -15,7 +15,7 @@ vi.mock('../../../../../__capabilities/content-catalog/browser/picker.mjs', () =
   ),
 }));
 afterEach(cleanup);
-function open() {
+function open(overrides = {}) {
   const onSave = vi.fn(),
     onCancel = vi.fn();
   const detail = {
@@ -28,6 +28,14 @@ function open() {
     readerActions: [{ reader: 'desk', action: 'agenda' }],
     canMap: true,
     editable: true,
+    ambienceRooms: [
+      { id: 'tv', label: 'Dining room', levels: [
+        { id: 'silent', themes: [{ id: 'christmas', label: 'Christmas' }] },
+        { id: 'active', themes: [] },
+      ] },
+      { id: 'desk', label: 'Desk', levels: [{ id: 'silent', themes: [] }] },
+    ],
+    ...overrides,
   };
   render(
     <MantineProvider>
@@ -117,4 +125,27 @@ it('rejects an untyped browse selection even after a valid album', () => {
   fireEvent.click(screen.getByText('Browse untyped'));
   expect(screen.getByText('Save').closest('button').disabled).toBe(true);
   expect(mediaAssignment({ id: 'c:plex:42', itemType: 'container' })).toBeNull();
+});
+
+it('resets Christmas on a level switch', () => {
+  const {onSave} = open();
+  change('Assignment type','action');
+  change('Action','ambience');
+  change('Room','tv');
+  change('Level','silent');
+  change('Theme','christmas');
+  change('Level','active');
+  expect(screen.queryByText('Pick')).toBeNull();
+  fireEvent.click(screen.getByText('Save'));
+  expect(screen.getByText(/New.*Dining room.*Active.*Automatic/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Confirm change'));
+  expect(onSave.mock.calls[0][0].trigger).toEqual({action:'ambience',target:'tv',level:'active'});
+});
+
+it('requires explicit replacement of a removed theme on an automatic-only level', () => {
+  open({ kind: 'action', mapping: { trigger: {action:'ambience', target:'tv', level:'active', theme:'gone'} } });
+  expect(screen.getByRole('button', {name: 'Save'}).disabled).toBe(true);
+  expect(screen.getByLabelText('Theme').selectedOptions[0].textContent).toMatch(/unavailable/i);
+  change('Theme','');
+  expect(screen.getByRole('button', {name: 'Save'}).disabled).toBe(false);
 });
