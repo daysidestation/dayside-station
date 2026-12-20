@@ -6,6 +6,8 @@ That is the value to look for throughout this catalog. A household chooses what 
 
 **For a short pitch or video, start with [But can it do this?](leveling-up.md).** Each story builds from something familiar to the moment worth filming.
 
+For comparisons and examples from people building similar experiences, see [related products](../../research/related-products.md) and [community opportunities](../../research/community-opportunities.md).
+
 ## How this differs from the super-app pitch
 
 **Keep the apps you love. Make them more powerful together.**
