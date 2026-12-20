@@ -2916,3 +2916,22 @@ channel through `usePlaybackPosition`.
 - Contracts: [`media-app-technical.md`](./media-app-technical.md)
 - Search scopes: [`search-scopes.md`](./search-scopes.md)
 - Content paradigm: `__docs/reference/content/`
+
+### Audiobook chapters
+
+A chaptered book occupies one queue slot. The saved position, handoff position
+and seek commands always use seconds from the start of the book. The chapter
+clock starts at the current marker. Blank names use one-based chapter numbers.
+
+Now Playing, the screen remote and fullscreen audio share the Surround accordion.
+Each chapter reserves a numbered chip. The remaining width follows duration,
+then the active segment expands to fit its label. Finished segments fill completely,
+the active segment fills as it plays and upcoming chapters remain unfilled.
+Tap a segment to start it. Drag across the rail to preview a time using the
+widths visible at pointer-down. Release to seek once. Cancel to keep listening.
+
+When the chips and active label cannot fit, a chapter slider and segmented
+overview replace the accordion. The contents list stays available at both sizes.
+Previous restarts the chapter after five seconds and otherwise goes back one.
+Next advances within the book before moving through the queue. Without usable
+markers the ordinary player stays in place.

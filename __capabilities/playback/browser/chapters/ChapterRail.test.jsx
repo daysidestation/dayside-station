@@ -29,8 +29,27 @@ it('inverts painted geometry even when a short chapter is expanded', () => {
 it('keeps the chapter clock and exact jumps in the narrow layout', () => {
   const seek = vi.fn();
   const view = render(<ChapterRail chapters={chapters} seconds={108} seek={seek} />);
-  expect(view.getByText('1:07 / 14:54')).toBeTruthy();
+  expect(view.getByText('1:08 / 14:55')).toBeTruthy();
   fireEvent.click(view.getByText('Chapter 2 of 2 · Review'));
   fireEvent.click(view.getByText('Chapter 1'));
   expect(seek).toHaveBeenCalledWith(0);
+});
+
+it('keeps short markers visible and focus independent of playback on a wide screen', () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+  try {
+    const seek = vi.fn();
+    const marks = [{ start: 0, end: 1 }, { start: 1, end: 60 }, { start: 60, end: 3600 }];
+    const view = render(<ChapterRail chapters={marks} seconds={10} seek={seek} />);
+    const buttons = view.container.querySelectorAll('.book-strip button');
+    expect(parseFloat(buttons[0].style.width)).toBeGreaterThanOrEqual(3);
+    expect(parseFloat(buttons[1].style.width)).toBeGreaterThanOrEqual(17.99);
+    fireEvent.keyDown(buttons[1], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(buttons[2]);
+    expect(seek).not.toHaveBeenCalled();
+    fireEvent.click(buttons[2]);
+    expect(seek).toHaveBeenCalledWith(60);
+  } finally {
+    width.mockRestore();
+  }
 });

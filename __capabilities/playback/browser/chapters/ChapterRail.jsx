@@ -43,11 +43,14 @@ export function timeAt(bounds, chapters, x) {
 
 function Rail({ chapters, seconds, seek }) {
   const root = useRef(null);
+  const lastWidth = useRef(0);
   const drag = useRef(null);
   const [preview, setPreview] = useState(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const measure = () => {
+      if (lastWidth.current === root.current.clientWidth) return;
+      lastWidth.current = root.current.clientWidth;
       drag.current = null;
       setPreview(null);
       setWidth(root.current.clientWidth);
@@ -59,16 +62,22 @@ function Rail({ chapters, seconds, seek }) {
     return () => observer.disconnect();
   }, []);
   const at = preview ?? seconds;
-  const index = chapterAt(chapters, preview == null || drag.current ? at : seconds);
+  const index = chapterAt(chapters, drag.current ? at : seconds);
   const current = chapters[index];
   const duration = chapters.at(-1).end;
   const floor = Math.max(30, String(chapters.length).length * 10 + 12);
   const compact = width < 180 + (chapters.length - 1) * floor;
-  const shares = useMemo(() => accordionShares({
-    natural: chapters.map(c => (c.end - c.start) / duration),
-    activeIndex: index, railPx: width, floorPx: floor,
-    desiredPx: Math.min(width - (chapters.length - 1) * floor, Math.max(180, (current.title.length + 6) * 9)),
-  }), [chapters, index, duration, width, floor, current]);
+  const shares = useMemo(() => {
+    // Reserve a readable chip even for a few seconds of opening credits.
+    // Only the space left after the reservation is duration weighted.
+    if (compact) return chapters.map(() => 1 / chapters.length);
+    const extra = width - floor * chapters.length;
+    return accordionShares({
+      natural: chapters.map(c => (floor + extra * (c.end - c.start) / duration) / width),
+      activeIndex: index, railPx: width, floorPx: floor,
+      desiredPx: Math.min(width - (chapters.length - 1) * floor, Math.max(180, ((current.title?.length ?? 0) + 6) * 9)),
+    });
+  }, [chapters, index, duration, width, floor, current, compact]);
   const { shares: eased } = useEasedVector(shares, ACCORDION_MS);
   const cancel = () => { drag.current = null; setPreview(null); };
   const move = e => {
@@ -80,7 +89,7 @@ function Rail({ chapters, seconds, seek }) {
   return <section ref={root} className="book-rail" aria-label="Audiobook chapters">
     <header>
       <ChapterList chapters={chapters} seconds={at} seek={seek} />
-      <time>{clock(at - current.start)} / {clock(current.end - current.start)}</time>
+      <time>{clock(Math.round(at - current.start))} / {clock(Math.round(current.end - current.start))}</time>
     </header>
     {compact && <input aria-label="Seek in chapter" type="range" min={current.start} max={current.end}
       step="any" value={at} onChange={e => setPreview(e.target.valueAsNumber)}
