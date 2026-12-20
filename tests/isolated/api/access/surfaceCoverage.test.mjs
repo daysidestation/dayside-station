@@ -33,7 +33,7 @@ function fixture(mode = 'enforce') {
       roles: accountId === 'adult' ? ['member'] : ['owner'], ageClass: accountId === 'teen' ? 'teen' : 'adult',
     }),
   };
-  const accessService = new AccessService({
+  const accessService = new AccessService({ audit: () => 'fixture-receipt',
     catalog, memberships: members, clock: () => 10,
     policies: { read: householdId => ({ householdId, revision: 1, grants: [
       { action: 'admin.enter', scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'owner' } },

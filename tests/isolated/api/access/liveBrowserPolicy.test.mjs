@@ -7,12 +7,19 @@ import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { signToken } from '#system/auth/jwt.mjs';
 
 function fixture() {
-  const state = { config: { enabled: true }, sessions: [{ id: 'session', username: 'adult' }], effects: 0,
+  const state = { config: { enabled: true }, sessions: [{ id: 'session', username: 'adult' }], effects: 0, audit: [], auditAvailable: true,
     profile: { household_id: 'home', birthyear: 1980, roles: ['sysadmin'], type: 'owner' } };
   const sessionStore = { list: () => state.sessions, isActive: id => state.sessions.some(row => row.id === id), touch() {} };
   const policy = createLiveBrowserPolicy({
     dataService: {
-      system: { readStrictEntry: () => ({ found: !!state.config, value: state.config }) },
+      system: {
+        readStrictEntry: () => ({ found: !!state.config, value: state.config }),
+        writeAtomic(path, record) {
+          if (!state.auditAvailable) return false;
+          state.audit.push({ path, record });
+          return true;
+        },
+      },
       household: { readStrictEntry: () => ({ found: true, value: { household_id: 'home', head: 'adult', users: ['adult'] } }) },
       user: { readStrictEntry: () => ({ found: true, value: state.profile }) },
     },
@@ -38,6 +45,13 @@ it('changes enforcement in both directions on the same running listener without 
   state.config.enabled = true;
   await client.get('/admin/example').expect(401);
   await client.get('/finance/data').set('Cookie', cookie).expect(204);
+  expect(state.effects).toBe(3);
+  expect(state.audit).toContainEqual(expect.objectContaining({
+    path: expect.stringMatching(/^auth\/audit\/[0-9a-f-]+$/),
+    record: expect.objectContaining({ action: 'admin.enter', requestId: expect.any(String) }),
+  }));
+  state.auditAvailable = false;
+  await client.post('/auth/invite').set('Cookie', cookie).expect(503);
   expect(state.effects).toBe(3);
 });
 

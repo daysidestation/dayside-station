@@ -17,7 +17,7 @@ it('Issue temporary exceptions', async () => {
   let content = () => ({ effect: 'allow', reason: 'suitable' });
   const state = exceptions.evaluator(() => ({ dependentId: player, hostId: 'host',
     closedGates: ['home', 'host'].map(gateHouseholdId => ({ gateHouseholdId, gateId: 'hours' })) }));
-  const service = new AccessService({ catalog, clock: () => time, domains: { state, content: { check: () => content() } },
+  const service = new AccessService({ audit: () => 'fixture-receipt', catalog, clock: () => time, domains: { state, content: { check: () => content() } },
     policies: { read: () => ({ revision: 1, grants: [] }) } });
   const write = vi.fn();
   const run = async operationId => {

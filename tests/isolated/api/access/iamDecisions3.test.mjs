@@ -9,7 +9,7 @@ function fixture(domains, authenticate = () => ({ actor: { kind: 'anonymous', id
   const catalog = new ActionCatalog([{ id: 'ping', scope: 'system', callerKinds: ['anonymous'],
     surfaces: ['room'], proof: ['open'], checks: ['state', 'content'] }]);
   catalog.registerSurface({ ...operation, action: 'ping', owner: 'status', kind: 'command', effectTarget: 'status.send' });
-  const accessService = new AccessService({ catalog, domains, clock: () => 10,
+  const accessService = new AccessService({ audit: () => 'fixture-receipt', catalog, domains, clock: () => 10,
     policies: { read: () => ({ revision: 1, grants: [] }) } });
   return createAuthorization({ catalog, accessService, authenticate,
     loaders: { 'status.send': id => ({ type: 'status', id, householdId: null }) } });
