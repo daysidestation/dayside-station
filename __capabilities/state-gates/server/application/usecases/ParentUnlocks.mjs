@@ -274,46 +274,72 @@ export class ParentUnlocks {
   verify(householdId, { subjectId, deviceId, areas, code } = {}) {
     return this.#serial(householdId, async () => {
       const list = await this.#requireTarget(householdId, { subjectId, deviceId, areas });
-      const nowMs = this.#now();
-      const gate = this.#gates.get(householdId) ?? emptyGateState();
-      if (isLockedOut(gate, nowMs)) {
-        this.#log('warn', 'refused-locked', { householdId, subjectId, deviceId, lockedOutUntil: gate.lockedOutUntilMs });
-        this.#notifyLater(householdId, { subjectId, deviceId, areas: list });
-        return { ok: false, reason: 'locked', lockedOutUntil: gate.lockedOutUntilMs, lockedOutForMs: gate.lockedOutUntilMs - nowMs };
-      }
-      const policy = await this.#codePolicy(householdId);
-      if (!policy) throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
-      const steps = candidateSteps(nowMs);
-      let proof = null;
-      if (isParentCodeShape(code)) {
-        try {
-          proof = await this.#verifier.verify(householdId, code, steps, policy.legacyRole);
-        } catch {
-          throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
-        }
-      }
-      if (proof && !eligibleCredential(proof, policy, subjectId)) proof = null;
-      const used = this.#usedSteps.get(householdId) ?? new Map();
-      for (const [id, step] of used) if (step < steps.at(-1)) used.delete(id);
-      const matchedStep = proof?.step ?? null;
-      if (proof && matchedStep <= (used.get(proof.credentialId) ?? -Infinity)) {
-        this.#log('info', 'code-reused', { householdId, subjectId, deviceId });
-        return { ok: false, reason: 'used' };
-      }
-      const { result, state } = recordAttempt(gate, { matchedStep, nowMs });
-      this.#gates.set(householdId, state);
-      if (result !== 'open') {
-        const lockedOutUntil = isLockedOut(state, nowMs) ? state.lockedOutUntilMs : null;
-        this.#log('warn', 'wrong', { householdId, subjectId, deviceId, failures: state.failures, lockedOutUntil });
+      const checked = await this.#checkCode(householdId, { code, deviceId, subjectId, escape: false });
+      if (!checked.ok) {
         // A lockout (not every wrong code) asks the parents' phones.
-        if (lockedOutUntil) this.#notifyLater(householdId, { subjectId, deviceId, areas: list });
-        return { ok: false, reason: 'wrong', ...(lockedOutUntil ? { lockedOutUntil, lockedOutForMs: lockedOutUntil - nowMs } : {}) };
+        if (checked.lockedOutUntil) this.#notifyLater(householdId, { subjectId, deviceId, areas: list });
+        return checked;
       }
-      used.set(proof.credentialId, matchedStep);
-      this.#usedSteps.set(householdId, used);
-      const actorId = proof.owner.type === 'user' ? proof.owner.id : undefined;
+      const { nowMs, actorId } = checked;
       return this.#open(householdId, { subjectId, deviceId, areas: list, method: 'code', nowMs, actorId });
     });
+  }
+
+  /** Consumes a parent credential for tablet exit without opening kiosk areas. */
+  verifyEscape(householdId, { deviceId, code } = {}) {
+    return this.#serial(householdId, async () => {
+      if (!isPresenceDeviceId(deviceId)) return { ok: false, reason: 'invalid-device' };
+      try {
+        const checked = await this.#checkCode(householdId, { code, deviceId, subjectId: null, escape: true });
+        if (checked.ok) return { ok: true };
+        return checked;
+      } catch (error) {
+        if (error.code !== 'PARENT_CODE_UNAVAILABLE') throw error;
+        return { ok: false, reason: 'unavailable' };
+      }
+    });
+  }
+
+  // Called inside the household queue. Used steps and lockouts are process-local;
+  // a server restart forgets them, including codes still in the drift window.
+  async #checkCode(householdId, { code, deviceId, subjectId, escape }) {
+    const nowMs = this.#now();
+    const gate = this.#gates.get(householdId) ?? emptyGateState();
+    if (isLockedOut(gate, nowMs)) {
+      this.#log('warn', 'refused-locked', { householdId, subjectId, deviceId, lockedOutUntil: gate.lockedOutUntilMs });
+      return { ok: false, reason: 'locked', lockedOutUntil: gate.lockedOutUntilMs, lockedOutForMs: gate.lockedOutUntilMs - nowMs };
+    }
+    const policy = await this.#codePolicy(householdId);
+    if (escape && policy?.requiredRole !== 'parent') return { ok: false, reason: 'unavailable' };
+    if (!policy) throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
+    const steps = candidateSteps(nowMs);
+    let proof = null;
+    if (isParentCodeShape(code)) {
+      try {
+        proof = await this.#verifier.verify(householdId, code, steps, policy.legacyRole);
+      } catch {
+        throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
+      }
+    }
+    if (proof && !eligibleCredential(proof, policy, subjectId)) proof = null;
+    const used = this.#usedSteps.get(householdId) ?? new Map();
+    for (const [id, step] of used) if (step < steps.at(-1)) used.delete(id);
+    const matchedStep = proof?.step ?? null;
+    if (proof && matchedStep <= (used.get(proof.credentialId) ?? -Infinity)) {
+      this.#log('info', 'code-reused', { householdId, subjectId, deviceId });
+      return { ok: false, reason: 'used' };
+    }
+    const { result, state } = recordAttempt(gate, { matchedStep, nowMs });
+    this.#gates.set(householdId, state);
+    if (result !== 'open') {
+      const lockedOutUntil = isLockedOut(state, nowMs) ? state.lockedOutUntilMs : null;
+      this.#log('warn', 'wrong', { householdId, subjectId, deviceId, failures: state.failures, lockedOutUntil });
+      return { ok: false, reason: 'wrong', ...(lockedOutUntil ? { lockedOutUntil, lockedOutForMs: lockedOutUntil - nowMs } : {}) };
+    }
+    used.set(proof.credentialId, matchedStep);
+    this.#usedSteps.set(householdId, used);
+    const actorId = proof.owner.type === 'user' ? proof.owner.id : undefined;
+    return { ok: true, nowMs, actorId };
   }
 
   /** Keeps the kiosk's unlock alive while it is used; never past `maxMs` from when it opened. */

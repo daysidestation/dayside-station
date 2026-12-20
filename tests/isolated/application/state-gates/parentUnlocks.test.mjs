@@ -143,6 +143,55 @@ describe('parent-locked areas through a real State Gates module and the installe
   const target = { subjectId: 'child_1', areas: ['curfew'] };
   const otp = (entry) => totpCode(base32Bytes(entry.secret), Math.floor(T0 / 30000));
 
+  it('consumes a parent code once across surfaces', async () => {
+    const { gates, unlock, decision } = await rig();
+    const input = {deviceId:'tablet', code:codeAt(T0)};
+    expect(await gates.parentUnlocks.verifyEscape(HOME,input)).toEqual({ok:true});
+    expect(await gates.parentUnlocks.verifyEscape(HOME,input)).toMatchObject({ok:false,reason:'used'});
+    expect((await unlock({ ...target, code: input.code })).body.reason).toBe('used');
+    for (const device of ['tablet', 'piano']) {
+      expect(await decision('piano.parent-games', 'parent_1', device)).toBeNull();
+      expect(await decision('piano.curfew-lift', 'child_1', device)).toBeNull();
+    }
+    gates.dispose();
+  });
+
+  it('shares the household lockout', async () => {
+    const { gates, unlock, phone } = await rig();
+    for (let i=0;i<4;i++) await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:other(codeAt(T0))});
+    expect(await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:codeAt(T0)})).toMatchObject({ok:false,lockedOutForMs:30000});
+    expect(phone.raise).not.toHaveBeenCalled();
+    expect((await unlock({ ...target, code: codeAt(T0) })).body).toMatchObject({ok:false,lockedOutForMs:30000});
+    gates.dispose();
+  });
+
+  it('rejects a coach credential for escape', async () => {
+    const coach = { ...role, owner: { type: 'role', id: 'coach' } };
+    const policy = { requiredRole: 'coach', roles: { coach: { profileRoles: ['coach'] } } };
+    const { gates } = await rig({ policy, credentials: [coach], profile: () => ({ roles: ['coach'] }) });
+    expect((await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(coach)})).ok).toBe(false);
+    gates.dispose();
+  });
+
+  it('rejects a removed parent for escape', async () => {
+    const { gates } = await rig({ credentials: [card], profile: () => null });
+    expect((await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(card)})).ok).toBe(false);
+    gates.dispose();
+  });
+
+  it('accepts a personal parent card for escape', async () => {
+    const { gates } = await rig({ credentials: [card] });
+    expect((await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(card)})).ok).toBe(true);
+    gates.dispose();
+  });
+
+  it('refuses escape after the same code unlocked piano', async () => {
+    const { gates, unlock } = await rig();
+    expect((await unlock({ ...target, code: codeAt(T0) })).body.ok).toBe(true);
+    expect(await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:codeAt(T0)})).toMatchObject({ok:false,reason:'used'});
+    gates.dispose();
+  });
+
   it.each(['shared app', 'personal card'])('piano Games grants the owner access with a %s', async source => {
     const personalCard = { id: card.id, kind: 'card', enabled: true, secret: card.secret,
       enrollmentStep: Math.floor(T0 / 30000) - 1 };
