@@ -330,8 +330,14 @@ public final class NativeHomeCapability implements Capability {
         // A payload swap can leave the system launcher in front even in an old process.
         visit.end();
         dismissReturnNotification();
-        restoring = policy != null && !"enabled".equals(policy.aliasState())
-                && bool(CLAIM) && bool(LOCK) && LOCK_FINGERPRINT.equals(confirmState().optString("confirmed"));
+        // The alias can already be enabled if restoration stopped before lock task started.
+        // Leave an existing locked cast or a session in front during a payload swap.
+        HomeHost current = host;
+        restoring = policy != null && devicePolicy != null && bool(CLAIM) && bool(LOCK)
+                && book.active() == null && hold() == null && isOwner()
+                && LOCK_FINGERPRINT.equals(confirmState().optString("confirmed"))
+                && (!"enabled".equals(policy.aliasState()) || !devicePolicy.lockTaskActive()
+                    || (current != null && !current.lockTaskActive()));
         running = true;
         core.events().subscribe(onUsbKey);
         device.watchFront(onFront);
@@ -468,7 +474,7 @@ public final class NativeHomeCapability implements Capability {
 
     private void restoreHome() {
         if (!running) return;
-        if (hold() != null || !isOwner() || !bool(CLAIM) || !bool(LOCK)) {
+        if (hold() != null || !isOwner() || !bool(CLAIM) || !bool(LOCK) || book.active() != null) {
             restoring = false;
             return;
         }
@@ -591,7 +597,7 @@ public final class NativeHomeCapability implements Capability {
      * A new process (an update replaced the app, or the device booted) finds the lock on and
      * whatever was in front still there, often Samsung's launcher with the bars showing: lock
      * task only starts when the home Activity resumes. So the first lock of a fresh process
-     * starts the home itself, unless a game session's RetroArch may be in front or the home
+     * starts the home itself, unless a session or a pending restoration owns the foreground or home
      * is already resumed. A payload swap inside a running process is not fresh, so a cast in
      * front is left alone.
      */
@@ -599,7 +605,7 @@ public final class NativeHomeCapability implements Capability {
         if (broughtAfterStart) return;
         broughtAfterStart = true;
         long age = device.processAgeMs();
-        if (age > FRESH_PROCESS_MS) return;
+        if (restoring || book.active() != null || age > FRESH_PROCESS_MS) return;
         if (bringForward(h, game, "lock applied " + (age / 1000) + " s after the process started")) {
             telemetry("home.front_after_start", "processAgeMs", age);
         }

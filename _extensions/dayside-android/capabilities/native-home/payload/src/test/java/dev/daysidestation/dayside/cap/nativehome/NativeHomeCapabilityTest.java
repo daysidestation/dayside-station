@@ -281,6 +281,44 @@ public class NativeHomeCapabilityTest {
     @Test public void freshPayloadReclaimsHomeDuringVisit() throws Exception {
         confirmedLock();
         assertTrue(cap.beginAndroidVisit());
+        assertRestartRestoresHome();
+    }
+
+    @Test public void restartAfterAliasEnabledStillRestoresLockTask() throws Exception {
+        confirmedLock();
+        assertTrue(cap.beginAndroidVisit());
+        host.resumed = false;
+        dpm.lockTask = false;
+        cap.endAndroidVisit();
+        assertEquals("enabled", policy.alias);
+        assertFalse(host.lockTask);
+        clock.homeBrought = 0;
+        assertRestartRestoresHome();
+    }
+
+    @Test public void restartDuringVideoDoesNotStealForeground() throws Exception {
+        confirmedLock();
+        post("/session", "{\"rev\":1,\"for\":\"kid\",\"experience\":{\"kind\":\"video\",\"ref\":\"plex:12345\"},\"durationMs\":60000}");
+        clock.processAge = 1000;
+        clock.homeBrought = 0;
+        dpm.lockTask = false;
+        NativeHomeCapability next = restartBackgrounded();
+        next.tick();
+        assertEquals(0, clock.homeBrought);
+        next.stop();
+    }
+
+    private void assertRestartRestoresHome() throws Exception {
+        NativeHomeCapability next = restartBackgrounded();
+        assertTrue(policy.preferred);
+        assertTrue(clock.homeBrought > 0);
+        host.resumed = true;
+        next.tick();
+        assertTrue(host.lockTask);
+        next.stop();
+    }
+
+    private NativeHomeCapability restartBackgrounded() throws Exception {
         cap.stop();
         NativeHomeCapability next = new NativeHomeCapability();
         CoreRuntime again = TestCore.create(tmp.getRoot().listFiles()[0]);
@@ -294,12 +332,7 @@ public class NativeHomeCapabilityTest {
         host.resumed = false;
         next.useHostForTest(host);
         next.start();
-        assertTrue(policy.preferred);
-        assertTrue(clock.homeBrought > 0);
-        host.resumed = true;
-        next.tick();
-        assertTrue(host.lockTask);
-        next.stop();
+        return next;
     }
 
     @Test public void theLockIsLockTaskOnTheHomeTheStatusBarTheKeyguardAndTwoRestrictionsOnly() throws Exception {
