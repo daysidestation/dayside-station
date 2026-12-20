@@ -120,6 +120,12 @@ it('admits only current station cookies with both exact grants for the mounted t
   await put('screen-d', expiring).expect(401);
   await put('screen-d', expiring).expect(401);
   await put('screen-b', noTrim).expect(401);
+  const lateExpiry = await issue('screen-e', grantsFor('screen-e'));
+  grants.push(...grantsFor('screen-e'));
+  // The final device-control policy evaluation can itself outlive the session.
+  readsBeforeExpiry = 3;
+  await put('screen-e', lateExpiry).expect(401);
+  await put('screen-e', lateExpiry).expect(401);
   expect(setContentTrim.mock.calls).toEqual([[{ deviceId: 'screen-a', selector: 'plex:show:9', db: 1, origin: 'local-touch' }]]);
   expect(applyMixCommand).not.toHaveBeenCalled();
 });

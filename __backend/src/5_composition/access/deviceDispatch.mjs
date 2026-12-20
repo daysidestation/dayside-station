@@ -211,6 +211,9 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
         credentialGrants: screen.grants, evidence: [{ kind, expiresAt: Date.now() + 30000 }] }, 'device.control.write',
       { type: 'device', id: current.id, householdId: primary });
       if (control.effect !== 'allow') return null;
+      // The station session can expire while the control policy is evaluated.
+      // Recheck its pinned credential before returning to the effect boundary.
+      if (stationTrim && !await verifyWorkload(action, resource)) return null;
     }
     if (binding === 'handoff' && req.body?.params?.op === 'commit-stop') {
       const dest = req.body.params.destinationReceipt?.destination;
