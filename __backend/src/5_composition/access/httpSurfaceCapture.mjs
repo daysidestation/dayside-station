@@ -111,8 +111,24 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     if (direct || !path.startsWith('/api/v1/')) return direct ?? [];
     return byOperation.get(`${method} ${path.slice('/api/v1'.length)}`) ?? [];
   }
-  function register(method, path, fixedRefusal = false, layer = null) {
+  function register(method, path, fixedRefusal = false, layer = null, variants = null) {
     const matches = matching(method, path);
+    // Bind explicit variant registrations against the dispatcher selector keys
+    // before considering the older caller-kind based HTTP distinction.
+    if (variants && matches.some(row => row.variant)) {
+      const surfaces = new Set(matches.map(row => row.surfaceId));
+      const parents = matches.filter(row => !row.variant);
+      if (parents.length > 1) uninspectable(path, 'ambiguous_registration');
+      if (parents.length === 1) mounted.push({ channel: 'http', surfaceId: parents[0].surfaceId, operation: parents[0].operation, variant: '' });
+      for (const variant of variants) {
+        const candidates = matches.filter(row => row.variant === variant);
+        if (candidates.length > 1) uninspectable(path, 'ambiguous_registration');
+        const candidate = candidates.length === 1 ? candidates[0] : null;
+        mounted.push({ channel: 'http', operation: candidate?.operation ?? `${method} ${path}`, variant,
+          surfaceId: candidate?.surfaceId ?? (surfaces.size === 1 ? [...surfaces][0] : 'unattributed-http') });
+      }
+      return;
+    }
     if (matches.length > 1) {
       const callers = new Set(matches.map(row => row.httpCallerKind));
       if (!callers.has(undefined) && callers.size === matches.length) {
@@ -135,18 +151,18 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   const headPaths = new Set();
   function observe(method, path, fixed, layer) {
     const start = mounted.length;
-    register(method, path, fixed, layer);
+    const registry = httpSelectorRegistry(layer?.route, method);
+    const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : null;
+    register(method, path, fixed, layer, variants);
     const source = sources.get(layer?.route ?? layer) ?? null;
     const owner = sourceOwner(source);
-    const registry = httpSelectorRegistry(layer?.route, method);
-    const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : [];
     const rows = mounted.slice(start);
     for (const row of rows) {
       if (source) row.source = source;
       if (owner) row.sourceOwner = owner;
       const operation = `${method} ${path}`;
       if (row.operation !== operation) row.mountedOperation = operation;
-      if (registry) row.variants = variants;
+      if (registry && row.variant === undefined) row.variants = variants;
     }
   }
   function visit(router, parent = '/', pathRouters = []) {

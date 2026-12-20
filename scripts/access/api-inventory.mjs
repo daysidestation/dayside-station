@@ -23,8 +23,10 @@ export function inventory(capture) {
   const observed = new Set();
   const matched = new Set();
   for (const mount of capture.mounted) {
-    const variants = mount.variants ?? [mount.variant ?? ''];
-    if (!variants.length) report('opaque', mount);
+    const selectors = mount.variants ?? [mount.variant ?? ''];
+    const hasParent = mount.variants && registered.has(key({ ...mount, operation: mount.mountedOperation ?? mount.operation, variant: '' }));
+    const variants = hasParent ? ['', ...selectors] : selectors;
+    if (!selectors.length) report('opaque', mount);
     for (const variant of variants) {
       const row = { ...mount, variant };
       const identity = key({ ...row, operation: row.mountedOperation ?? row.operation });
@@ -47,18 +49,20 @@ export function inventory(capture) {
       variant: entry.variant ?? '', action: entry.action ?? null, source: entry.source ?? null });
   }
   for (const row of capture.opaque ?? []) report('opaque', row);
-  for (const { route } of capture.sourceAudit?.added ?? []) {
+  // The static audit publishes deltas for literal call sites, while mounted
+  // observations can contain several aliases of a single call site. Without
+  // source locations for each delta there is no sound count-level join.
+  for (const { route, count } of capture.sourceAudit?.added ?? []) {
     const [method, path] = route.split(' ');
-    if (method === 'USE') continue;
-    if (!capture.mounted.some(row => {
+    const hasMount = capture.mounted.some(row => {
       const operation = row.mountedOperation ?? row.operation;
       return row.channel === 'http' && operation.startsWith(method + ' ') && operation.endsWith(path);
-    })) {
-      report('source-unmounted', { source: 'tools/scripts/audit-api-route-surface.mjs', operation: route });
-    }
+    });
+    issues.push({ code: method === 'USE' || hasMount ? 'source-unverified' : 'source-unmounted',
+      source: 'tools/scripts/audit-api-route-surface.mjs', operation: route, count });
   }
-  for (const { route } of capture.sourceAudit?.removed ?? []) {
-    report('source-removed', { source: 'tools/scripts/audit-api-route-surface.mjs', operation: route });
+  for (const { route, count } of capture.sourceAudit?.removed ?? []) {
+    issues.push({ code: 'source-removed', source: 'tools/scripts/audit-api-route-surface.mjs', operation: route, count });
   }
   rows.sort((a, b) => compare([a.channel, a.operation, a.variant, a.surfaceId, a.owner, a.source], [b.channel, b.operation, b.variant, b.surfaceId, b.owner, b.source]));
   issues.sort(compare);

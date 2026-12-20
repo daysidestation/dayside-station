@@ -3,7 +3,8 @@ import express from 'express';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
-import { responseHandlers } from '../../__capabilities/device-dispatch/server/application/responseHandlers.mjs';
+import { createDeviceRouter } from '#api/v1/routers/device.mjs';
+import request from 'supertest';
 import { inventory } from './api-inventory.mjs';
 
 it('preserves aliases and flags unowned commands', async () => {
@@ -11,8 +12,9 @@ it('preserves aliases and flags unowned commands', async () => {
   const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
     const child = express.Router();
     child.get('/tags', (_req, res) => res.end());
-    child.post('/dispatch', (_req, res) => res.end());
-    registerHttpSelectors(child, '/dispatch', 'POST', responseHandlers);
+    const handlers = { map: (_req, res) => res.end(), remove: (_req, res) => res.end() };
+    child.post('/dispatch', express.json(), (req, res) => handlers[req.body.op](req, res));
+    registerHttpSelectors(child, '/dispatch', 'POST', handlers);
     return express.Router().use('/a', child).use('/b', child)
       .use('/opaque', (_req, res) => res.end());
   } });
@@ -20,7 +22,7 @@ it('preserves aliases and flags unowned commands', async () => {
   expect(rows.map(r => r.operation)).toEqual(expect.arrayContaining(['GET /a/tags','GET /b/tags']));
   expect(issues.map(i => i.code)).toEqual(expect.arrayContaining(['unmapped','opaque']));
   expect(rows.filter(r => r.operation === 'POST /a/dispatch').map(r => r.variant).sort())
-    .toEqual(Object.keys(responseHandlers).sort());
+    .toEqual(['map', 'remove']);
   expect(rows.find(r => r.operation === 'GET /a/tags').source).toBe('scripts/access/api-inventory.test.mjs');
 });
 
@@ -50,5 +52,46 @@ it('keeps the mounted path distinct from a legacy unprefixed registration', asyn
   expect(issues).toEqual(expect.arrayContaining([
     expect.objectContaining({ code: 'unmounted', operation: 'POST /tags' }),
     expect.objectContaining({ code: 'source-unmounted', operation: 'POST /missing' }),
+  ]));
+});
+
+it('captures actual NFC handler selectors and joins distinct registrations for one URL', async () => {
+  const operation = 'POST /api/v1/device/:deviceId/nfc/admin';
+  const base = { surfaceId: 'device', channel: 'http', operation, owner: '__capabilities/device-dispatch', kind: 'command' };
+  // The contract compiler supplies variant registrations in addition to the
+  // runtime ActionCatalog parent registration.
+  const catalog = { inventory: () => ({ actions: [], projections: [], surfaces: [
+    { ...base, action: 'nfc.parent' },
+    { ...base, variant: 'map', action: 'nfc.map' },
+    { ...base, variant: 'remove', action: 'nfc.remove' },
+    { ...base, variant: 'retired', action: 'nfc.retired' },
+  ] }) };
+  const commands = [];
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    return express().use(express.json()).use('/api/v1/device', createDeviceRouter({
+      phoneInbox: { serves: () => true, authorize: () => ({ ok: true }) },
+      phoneNfcAdmin: { handle: async input => { commands.push(input.op); return { status: input.op }; } },
+    }));
+  } });
+  const { rows, issues } = inventory(capture);
+  expect(rows.filter(row => row.operation === operation).map(row => [row.variant, row.action])).toEqual([
+    ['', 'nfc.parent'], ['map', 'nfc.map'], ['remove', 'nfc.remove'], ['retired', 'nfc.retired'],
+  ]);
+  expect(issues.filter(issue => issue.operation === operation)).toEqual([
+    expect.objectContaining({ code: 'unmounted' }),
+  ]);
+  expect(capture.opaque).not.toContainEqual(expect.objectContaining({ parentPath: '/api/v1/device/:deviceId/nfc/admin', reason: 'ambiguous_registration' }));
+  for (const op of ['map', 'remove']) await request(capture.result).post('/api/v1/device/phone/nfc/admin').send({ op }).expect(200);
+  for (const op of ['retired', 'constructor', '__proto__']) await request(capture.result).post('/api/v1/device/phone/nfc/admin').send({ op }).expect(400);
+  expect(commands).toEqual(['map', 'remove']);
+});
+
+it('reports unresolved source audit counts even when a mounted suffix matches and retains USE deltas', () => {
+  const result = inventory({ mounted: [{ channel: 'http', surfaceId: 'probe', operation: 'GET /a/items' }], registrations: { surfaces: [] }, sourceAudit: {
+    added: [{ route: 'GET /items', count: 2 }, { route: 'USE /nested', count: 1 }],
+  } });
+  expect(result.issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: 'source-unverified', operation: 'GET /items', count: 2 }),
+    expect.objectContaining({ code: 'source-unverified', operation: 'USE /nested', count: 1 }),
   ]));
 });

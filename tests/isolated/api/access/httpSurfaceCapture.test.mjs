@@ -149,3 +149,14 @@ it('traces workspace app modules mounted under the backend Express installation'
   expect(opaque).toEqual([]);
   expect(mounted.map(row => row.operation)).toEqual(['POST /api/module/save']);
 });
+
+it('leaves declared variants without a dispatcher registry ambiguous', async () => {
+  const operation = 'POST /items';
+  const catalog = { inventory: () => ({ surfaces: ['map', 'remove'].map(variant => ({
+    channel: 'http', surfaceId: 'fixture', operation, variant,
+  })) }) };
+  const { mounted, opaque } = await captureExpressAssembly({ Router: express.Router, catalog, assemble: () =>
+    express.Router().post('/items', (_req, res) => res.end()) });
+  expect(mounted).toMatchObject([{ channel: 'http', surfaceId: 'unattributed-http', operation }]);
+  expect(opaque).toContainEqual({ channel: 'http', parentPath: '/items', reason: 'ambiguous_registration' });
+});

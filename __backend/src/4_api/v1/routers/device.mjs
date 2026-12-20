@@ -1,5 +1,6 @@
 import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
+import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 import { sha256Text } from '#system/utils/sha256.mjs';
@@ -309,6 +310,10 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
    *   428 {status: CONFIRMATION_REQUIRED, challenge}  (sign it, send the same request again with proof)
    *   401 PROOF_REFUSED / the token; 403 NOT_ADMIN; 400 a malformed request; 404 a device the inbox does not serve
    */
+  const nfcAdminCommands = Object.freeze({
+    map: input => phoneNfcAdmin.handle({ ...input, op: 'map' }),
+    remove: input => phoneNfcAdmin.handle({ ...input, op: 'remove' }),
+  });
   router.post('/:deviceId/nfc/admin', asyncHandler(async (req, res) => {
     const { deviceId } = req.params;
     if (!phoneInbox?.serves(deviceId)) return notFound(res);
@@ -320,8 +325,9 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       return res.status(503).json(buildErrorBody({ error: 'Tag admin is not available yet', code: 'NOT_READY' }));
     }
     const body = isRecord(req.body) ? req.body : {};
-    const out = await phoneNfcAdmin.handle({
-      deviceId, requestId: body.requestId, op: body.op, uid: body.uid, contentId: body.contentId,
+    if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be map or remove');
+    const out = await nfcAdminCommands[body.op]({
+      deviceId, requestId: body.requestId, uid: body.uid, contentId: body.contentId,
       lockState: body.lockState, proof: body.proof ?? null,
     });
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed request');
@@ -330,6 +336,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);
     return res.status(200).json(out);
   }));
+  registerHttpSelectors(router, '/:deviceId/nfc/admin', 'POST', nfcAdminCommands);
 
   /**
    * "Keep on this phone", asked from another device (the web's Media app): a durable

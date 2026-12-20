@@ -93,3 +93,21 @@ describe('POST /device/:id/nfc/taps', () => {
     expect((await post(app)).status).toBe(503);
   });
 });
+
+describe('POST /device/:id/nfc/admin selector', () => {
+  it('dispatches map and remove only after phone authentication', async () => {
+    const phoneNfcAdmin = { handle: vi.fn(async ({ op }) => ({ ok: true, status: op === 'map' ? 'mapped' : 'removed' })) };
+    const phoneInbox = { serves: () => true, authorize: (_id, token) => ({ ok: token === 'Bearer t' }) };
+    const app = express().use(express.json()).use('/api/v1/device', createDeviceRouter({ phoneInbox, phoneNfcAdmin }));
+    const send = (op, token = 't') => request(app).post('/api/v1/device/phone/nfc/admin')
+      .set('Authorization', `Bearer ${token}`).send({ op, userId: 'forged' });
+    await send('map', 'wrong').expect(401);
+    await send('constructor').expect(400);
+    await send('unknown').expect(400);
+    expect(phoneNfcAdmin.handle).not.toHaveBeenCalled();
+    await send('map').expect(200, { ok: true, status: 'mapped' });
+    await send('remove').expect(200, { ok: true, status: 'removed' });
+    expect(phoneNfcAdmin.handle.mock.calls.map(([input]) => input.op)).toEqual(['map', 'remove']);
+    expect(phoneNfcAdmin.handle.mock.calls[0][0]).not.toHaveProperty('userId');
+  });
+});
