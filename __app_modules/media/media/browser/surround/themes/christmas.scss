@@ -204,9 +204,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   --poster-gutter: 3.33%;
   container-type: inline-size;
   --trim: min(2.2cqw, calc(var(--placard-inset) * 0.46));
-  // Light from the upper left catches the lip of each painted face.
-  --lip: inset 0 1px 0 #{tint($cream, 0.28)}, inset 0 4px 5px #{tint($gilt-lit, 0.08)};
-  --end-grain: inset 2px 0 4px #{scrim(0.48)}, inset -3px 0 6px #{scrim(0.58)};
+  --end-grain: inset 3px 0 5px #{scrim(0.4)}, inset -2px 0 4px #{scrim(0.333)};
   background: $pine-deep url("/api/v1/static/img/surround/christmas/weathered-rail.webp") right / auto 115%;
   text-shadow: 1px 1px 2px scrim(0.8);
 
@@ -219,19 +217,29 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
     // snapping. Paint the wood on the column so both ends meet the stiles.
     background: linear-gradient(115deg, scrim(0.29), scrim(0.55)),
                 $pine url("/api/v1/static/img/surround/christmas/weathered-pine.webp") 65% bottom / 114% auto;
-    box-shadow: var(--end-grain), inset 0 -12px 16px scrim(0.56);
+    box-shadow: inset 0 -8px 13px scrim(0.4), var(--end-grain);
+  }
+  // The right stile runs past both joints. Its shadow belongs behind
+  // the garland and must not stop at the video-height snow margins.
+  .surround-frame__main::before {
+    content: "";
+    position: absolute;
+    left: 100%;
+    inset-block: 0;
+    width: var(--outside);
+    pointer-events: none;
+    background: linear-gradient(90deg, #061209cf, #06120966 1px, #ffedbc23 2px, #05190c47 5px, #04140955); // data-color: painted stile edge and light
   }
   .surround-frame__region--right {
     background: linear-gradient(105deg, scrim(0.16), scrim(0.42)),
                 $pine url("/api/v1/static/img/surround/christmas/weathered-rail.webp") 32% center / auto 108%;
-    box-shadow: inset -1px 0 scrim(0.9), inset -4px 0 3px scrim(0.48),
-                inset -5px 0 tint($cream, 0.16), inset 3px 0 12px scrim(0.42);
+    box-shadow: inset -1px 0 #061309, inset -2px 0 #d9c89536, inset -5px 0 9px scrim(0.333); // data-color: pine joint and worn edge
   }
   .surround-frame__stage {
     // Recessed side faces visible with narrow pictures.
     background: linear-gradient(scrim(0.55), scrim(0.68)),
                 $pine-deep url("/api/v1/static/img/surround/christmas/weathered-rail.webp") center / cover;
-    box-shadow: var(--end-grain), 0 2px 2px scrim(0.74), 0 6px 10px scrim(0.34);
+    box-shadow: 0 1px 0 #f8e0b947, 0 3px 4px #0209014f; // data-color: lower joint highlight and shadow
   }
   .surround-frame__stage::before {
     content: "";
@@ -241,8 +249,7 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
     height: var(--placard-inset);
     background: linear-gradient(168deg, scrim(0.1), scrim(0.33)),
                 $pine url("/api/v1/static/img/surround/christmas/weathered-pine.webp") 30% 17% / 128% auto;
-    box-shadow: var(--lip), var(--end-grain), inset 0 -2px 1px scrim(0.78),
-                inset 0 -7px 8px scrim(0.32);
+    box-shadow: var(--end-grain), inset 0 -1px #030904df, inset 0 -4px 6px scrim(0.467); // data-color: pine undercut
     pointer-events: none;
   }
   .surround-frame__stage::after { content: none; }
@@ -353,16 +360,15 @@ $looks: ".surround-frame--theme-christmas, .surround-frame--theme-christmas-stil
   .surround-frame__margin--left, .surround-frame__margin--right {
     top: var(--picture-top);
     height: var(--picture-h);
+    box-shadow: none;
   }
   .surround-frame__margin--left {
     left: 0;
     width: max(0px, var(--picture-x) - 1px);
-    box-shadow: inset -4px 0 7px scrim(0.65);
   }
   .surround-frame__margin--right {
     left: calc(var(--picture-x) + var(--picture-w) + 1px);
     right: calc(-1 * var(--outside));
-    box-shadow: inset 4px 0 7px scrim(0.65);
   }
 }
 

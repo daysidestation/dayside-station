@@ -127,3 +127,8 @@ it('advances both snow depths at 30 steps per second and closes each drift loop'
     expect(timing).toContain('steps(' + seconds * 30 / 10 + ')');
   }
 });
+
+it('shades the entire outside rail independently of the picture-height snow strips', () => {
+  expect(css).toMatch(/__main::before\s*\{[^}]*inset-block: 0;[^}]*width: var\(--outside\);[^}]*linear-gradient/);
+  expect(css).not.toMatch(/__margin--(?:right|left)\s*\{[^}]*box-shadow:\s*inset/);
+});
