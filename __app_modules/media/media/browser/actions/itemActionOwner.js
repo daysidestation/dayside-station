@@ -82,8 +82,12 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
       // target, which alone owns the start seek; zeroing it here lost a
       // movie's place on the office screen (2026-11-28, 668s -> 0).
       if (playbackChanged) {
-        const chosen = Number(next.queue.items[next.queue.currentIndex]?.seconds);
-        next.position = Number.isFinite(chosen) && chosen > 0 ? chosen : 0;
+        const entry = next.queue.items[next.queue.currentIndex];
+        const chosen = Number(entry?.seconds);
+        // The screen adopts an absolute recording position. Its renderer
+        // operation supersedes the clip start supplied to the media element.
+        const start = Number.isFinite(entry?.segment?.start) ? entry.segment.start : 0;
+        next.position = Math.max(0, start, Number.isFinite(chosen) ? chosen : 0);
       }
       const complete = (applied) => {
         if (applied?.ok === false) return applied;

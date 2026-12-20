@@ -420,7 +420,7 @@ export function SinglePlayer(props = {}) {
         // overrides the server's resume, so the server must not apply it
         // either: a Plex stream minted at the saved offset would be sought
         // away from at once (a rebuffer).
-        resume: play?.resume ?? ((play?.seconds != null || REVIEW_GOTO != null) ? false : undefined),
+        resume: play?.resume ?? ((play?.seconds != null || play?.segment != null || REVIEW_GOTO != null) ? false : undefined),
         signal,
       });
     } catch (error) {
@@ -480,6 +480,9 @@ export function SinglePlayer(props = {}) {
       if (play?.segment != null) {
         withCap.id = play.id ?? play.contentId ?? withCap.id;
         withCap.assetId = play.assetId ?? withCap.id;
+        withCap.title = play.title ?? withCap.title;
+        withCap.surround = play.surround ?? withCap.surround;
+        withCap.surroundPart = play.surroundPart ?? withCap.surroundPart;
       }
 
       // Override seconds if explicitly provided in play object. A video stream
