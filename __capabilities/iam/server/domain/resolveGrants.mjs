@@ -1,5 +1,5 @@
 function matches(grant, ctx, action, resource) {
-  if (grant.action !== action.id) return false;
+  if (grant.action !== action.id || (grant.resourceType && grant.resourceType !== resource.type)) return false;
   if (grant.resource && (grant.resource.type !== resource.type || grant.resource.id !== resource.id)) return false;
   const { actor, membership } = ctx;
   if (grant.scope === 'self' && (!resource.ownerId || resource.ownerId !== membership?.personId)) return false;
@@ -16,11 +16,13 @@ function matches(grant, ctx, action, resource) {
 }
 
 // The caller verifies proof, membership and action authority before consulting grants.
-export function resolveGrants(ctx, action, resource, policy, evaluator = 'candidate') {
+export function resolveGrants(ctx, action, resource, policy, evaluator = 'candidate', roleGrants = []) {
   const revision = policy?.revision;
-  const result = (effect, reason, rows = []) => ({
-    effect, reason, revision, sources: rows.map(row => row.id).sort(),
-  });
+  const result = (effect, reason, rows = []) => {
+    const roleSources = rows.filter(row => row.paths).map(({ id, roleId, paths, source }) => ({ id, roleId, paths, source }));
+    return { effect, reason, revision, sources: [...new Set(rows.map(row => row.id))].sort(),
+      ...(roleSources.length ? { roleSources } : {}) };
+  };
   const system = action.scope === 'system';
   if (!Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(policy.grants)
       || (policy.householdId !== undefined && policy.householdId !== resource.householdId)
@@ -32,12 +34,14 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
     if (!ctx.membership?.active || ctx.membership.personId !== resource.ownerId
         || ctx.membership.accountId !== ctx.deviceOwner?.accountId) return result('deny', 'forbidden');
     const descriptor = { ...action, relationship: null };
-    const device = resolveGrants(ctx, descriptor, resource, policy, evaluator);
+    const device = resolveGrants(ctx, descriptor, resource, policy, evaluator, roleGrants);
     if (device.effect !== 'allow') return device;
     const owner = resolveGrants({ ...ctx, actor: { kind: 'account', id: ctx.membership.accountId } },
-      descriptor, resource, policy, evaluator);
+      descriptor, resource, policy, evaluator, roleGrants);
     if (owner.effect !== 'allow') return owner;
-    return { ...owner, sources: [...new Set([...device.sources, ...owner.sources])].sort() };
+    const roleSources = [...device.roleSources ?? [], ...owner.roleSources ?? []];
+    return { ...owner, sources: [...new Set([...device.sources, ...owner.sources])].sort(),
+      ...(roleSources.length ? { roleSources } : {}) };
   }
   const applicable = row => matches(row, ctx, action, resource);
   const mandatory = row => row.effect === 'deny' && row.mandatory !== false;
@@ -46,14 +50,15 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
   const rows = policy.grants.filter(row => (row.scope === 'system') === system && applicable(row));
   const restrictions = rows.filter(mandatory);
   if (restrictions.length) return result('deny', 'explicit_denial', restrictions);
+  const inherited = system ? [] : roleGrants.filter(applicable);
   // Both evaluators receive only current matching grants after mandatory limits.
   // The baseline selects the highest priority rows in a single pass.
   if (evaluator === 'baseline') {
     const rank = { person: 3, account: 3, device: 3, service: 3, anonymous: 3, group: 2, role: 1 };
     let priority = 0;
     let winners = [];
-    for (const row of rows) {
-      const value = rank[row.grantee.kind];
+    for (const row of [...rows, ...inherited]) {
+      const value = inherited.includes(row) ? 1 : rank[row.grantee.kind];
       if (!Number.isInteger(value) || value < priority) continue;
       if (value > priority) winners = [];
       priority = value;
@@ -65,6 +70,7 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
   }
   for (const kinds of [['person', 'account', 'device', 'service', 'anonymous'], ['group'], ['role']]) {
     const tier = rows.filter(row => kinds.includes(row.grantee.kind));
+    if (kinds.includes('role')) tier.push(...inherited);
     if (!tier.length) continue;
     return tier.every(row => row.effect === 'allow')
       ? result('allow', 'granted', tier) : result('deny', 'explicit_denial', tier);

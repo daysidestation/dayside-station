@@ -1,6 +1,6 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { AccessTelemetry } from './AccessTelemetry.mjs';
-import { resolveGrants } from '../../../../__capabilities/iam/server/public.mjs';
+import { resolveGrants, expandRoleGrants, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
 import { checkPolicies } from '../../../../__capabilities/authorization/server/public.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { AccessDecision } from '#domains/access/value-objects/AccessDecision.mjs';
@@ -56,9 +56,15 @@ export class AccessService {
     Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority, telemetry });
   }
 
-  #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = resolveGrants, reviewWithoutSession = false) {
+  #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = null, reviewWithoutSession = false) {
     if (this.selectPolicy && !selected) return makeDecision('unavailable', 'policy_adapter_unavailable');
-    return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants, reviewWithoutSession);
+    return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants ?? this.#grantResolver(ctx, policy), reviewWithoutSession);
+  }
+
+  #grantResolver(ctx, policy) {
+    const inherited = policy ? expandRoleGrants(policy, rolePermissions(this.catalog), ctx) : [];
+    return (context, action, resource, snapshot, evaluator) =>
+      resolveGrants(context, action, resource, snapshot, evaluator, inherited);
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null, explanation = null) {
@@ -108,11 +114,11 @@ export class AccessService {
       }
       policy = explanation?.policy ?? (this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope));
       const selected = this.selectPolicy?.({ operation: action.id }) ?? null;
-      let grants = resolveGrants;
+      let grants = this.#grantResolver(working, policy);
       // Capture the selected grant result even where a prior caller/proof check refuses access.
       // Treat it as a grant summary only, and use this same result if IAM reaches grant resolution.
       if (explanation && working.actor?.id && (!this.selectPolicy || selected) && Array.isArray(policy?.grants)) {
-        result.matchedGrants = resolveGrants(working, action, resource, policy, selected?.evaluator);
+        result.matchedGrants = grants(working, action, resource, policy, selected?.evaluator);
         grants = () => result.matchedGrants;
       }
       if (incomplete) return { ...result, decision: makeDecision('deny', 'foreign_resource', policy?.revision) };

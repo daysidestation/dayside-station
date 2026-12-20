@@ -1,7 +1,7 @@
 import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { createAccessAudit } from '../../../../__capabilities/authorization/server/adapters/AccessAudit.mjs';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
-import { resolveGrants } from '../../../../__capabilities/iam/server/public.mjs';
+import { resolveGrants, expandRoleGrants, rolePermissions, validateRolePolicy } from '../../../../__capabilities/iam/server/public.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
@@ -85,12 +85,13 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
       const ctx = { actor: { kind: 'device', id }, householdId: primary, deviceOwner: credential.owner, membership: member };
       const resource = { type: 'device', id, householdId: primary, ownerId: member.personId };
       const policy = policies.readForDecision(primary);
+      const inherited = expandRoleGrants(policy, rolePermissions(catalog), ctx);
       for (const name of ['submit', 'map', 'remove', 'read']) {
         if (!row.after[name]) continue;
         const action = name === 'submit' ? 'nfc.taps.submit' : 'nfc.tags.' + name;
         if (!credential.grants.some(grant => grant.action === action && grant.scope === 'resource'
               && grant.resource?.type === 'device' && grant.resource.id === id && grant.effect === 'allow')
-            || resolveGrants(ctx, catalog.action(action), resource, policy).effect !== 'allow') {
+            || resolveGrants(ctx, catalog.action(action), resource, policy, 'candidate', inherited).effect !== 'allow') {
           throw new Error('NFC reviewed eligibility no longer matches current grants');
         }
       }
@@ -127,6 +128,7 @@ export function createAccessFoundation({
   });
   const policies = new YamlAccessPolicyStore({
     dataService, catalog, logger, validateBindings: candidate => bindings.assertValidCandidate(candidate),
+    validateRoles: (candidate, options) => validateRolePolicy(candidate, rolePermissions(catalog), options),
   });
   const bindings = new ScopedPolicyBindings({
     policies, memberships: membershipRuntime.directory, guestFor,

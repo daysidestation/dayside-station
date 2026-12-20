@@ -8,7 +8,7 @@ import { DomainInvariantError, ValidationError } from '#domains/core/errors/inde
 const path = 'auth/access';
 const emptyPolicy = (householdId) => ({
   schema: householdId === null ? 'installation-access/v1' : 'household-access/v1',
-  revision: 0, grants: [], bindings: [], groupProfiles: [],
+  revision: 0, grants: [], bindings: [], groupProfiles: [], roles: [], assignments: [], groups: [],
 });
 
 function immutable(value) {
@@ -20,9 +20,9 @@ function immutable(value) {
 }
 
 export class YamlAccessPolicyStore extends IAccessPolicyRepository {
-  constructor({ dataService, catalog, logger, validateBindings = null }) {
+  constructor({ dataService, catalog, logger, validateBindings = null, validateRoles = null }) {
     super();
-    Object.assign(this, { dataService, catalog, logger, validateBindings });
+    Object.assign(this, { dataService, catalog, logger, validateBindings, validateRoles });
   }
 
   #scope(householdId) {
@@ -31,7 +31,7 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
     return this.dataService.household;
   }
 
-  #snapshot(householdId, value) {
+  #snapshot(householdId, value, validatePermissions = false) {
     const invalid = () => new ValidationError('Invalid access policy', { code: 'invalid_binding' });
     const { schema } = emptyPolicy(householdId);
     if (value?.schema !== schema || (Object.hasOwn(value, 'householdId') && value.householdId !== householdId)
@@ -52,7 +52,12 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
     });
     const bindings = structuredClone(value.bindings ?? []);
     const groupProfiles = structuredClone(value.groupProfiles ?? []);
-    const snapshot = { householdId, schema, revision: value.revision, grants, bindings, groupProfiles };
+    const { roles = [], assignments = [], groups = [] } = value;
+    const snapshot = { householdId, schema, revision: value.revision, grants, bindings, groupProfiles,
+      roles: structuredClone(roles), assignments: structuredClone(assignments), groups: structuredClone(groups) };
+    if (![roles, assignments, groups].every(Array.isArray)
+        || ([roles, assignments, groups].some(rows => rows.length) && (householdId === null || !this.validateRoles))) throw invalid();
+    this.validateRoles?.(snapshot, { validatePermissions });
     const errors = validateBindingStructure(snapshot);
     if (errors.length) {
       const code = errors.some(error => error.code === 'ambiguous_binding') ? 'ambiguous_binding' : 'invalid_binding';
@@ -90,7 +95,7 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
       }
       const updated = this.#snapshot(householdId, {
         schema: current.schema, ...candidate, revision: current.revision + 1,
-      });
+      }, true);
       if (updated.bindings.length || updated.groupProfiles.length) {
         if (!this.validateBindings) throw new ValidationError('Policy reference catalog unavailable', { code: 'invalid_binding' });
         this.validateBindings(updated);

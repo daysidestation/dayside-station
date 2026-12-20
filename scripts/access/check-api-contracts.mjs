@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
+import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
@@ -23,20 +24,25 @@ const identity = permission => ({ id: permission.id, serviceId: permission.servi
 const pureReads = permissions => sort(permissions.filter(p => p.effects?.length === 1 && p.effects[0] === 'read')
   .flatMap(p => p.operations.map(operation => ({ serviceId: p.serviceId, id: p.id, ...operation }))));
 
-function roleChanges(before, after) {
-  // Default bundles are inherited by all assignees of the named role. At
-  // this stage the catalog defines explicit base-role defaults; household
-  // custom role assignments are deliberately outside this synthetic report.
-  return roles.flatMap(role => {
-    const effective = permissions => sort(permissions.filter(p => p.defaultRoles?.includes(role)).map(identity));
-    const previous = effective(before), current = effective(after);
-    if (JSON.stringify(previous) === JSON.stringify(current)) return [];
-    const reviewRequired = current.some(item => !previous.some(old => JSON.stringify(old) === JSON.stringify(item)));
-    return [{ role, before: previous, after: current, reviewRequired }];
+function roleChanges(before, after, syntheticRoles) {
+  const policy = { roles: syntheticRoles };
+  function effective(permissions, validatePermissions) {
+    const byAction = new Map(permissions.map(p => [p.id, p]));
+    return new Map(describeRoles(policy, permissions, { validatePermissions }).map(role => [
+      role.id, sort([...new Set([...role.direct, ...role.inherited.map(row => row.action)])]
+        .map(action => identity(byAction.get(action)))),
+    ]));
+  }
+  const previous = effective(before, false), current = effective(after, true);
+  return [...current.keys()].sort().flatMap(role => {
+    const old = previous.get(role) ?? [], next = current.get(role);
+    if (JSON.stringify(old) === JSON.stringify(next)) return [];
+    const reviewRequired = next.some(item => !old.some(row => JSON.stringify(row) === JSON.stringify(item)));
+    return [{ role, before: old, after: next, reviewRequired }];
   });
 }
 
-export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {} }) {
+export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {}, syntheticRoles = [] }) {
   if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
   if (!['local', 'ci'].includes(mode)) throw new Error('Mode must be local or ci');
   const issues = [];
@@ -128,7 +134,14 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   for (const gap of retiredGaps) {
     report('baseline-retired', { source: 'scripts/access/api-contract-baseline.json' }, false, gap);
   }
-  const roleDeltas = roleChanges(previousBaseline.permissions ?? [], compiled.permissions ?? []);
+  let roleDeltas = [];
+  try {
+    const authority = new Map((compiled.actions ?? []).map(action => [action.id, action.authority]));
+    const enriched = rows => rows.map(p => ({ ...p, authority: p.authority ?? authority.get(p.id) }));
+    roleDeltas = roleChanges(enriched(previousBaseline.permissions ?? []), enriched(compiled.permissions ?? []), syntheticRoles);
+  } catch (error) {
+    report('invalid-role', { source: 'synthetic role definitions' }, false, error.message);
+  }
   const previousPermissions = new Map((previousBaseline.permissions ?? []).map(p => [p.id, p]));
   const permissionDeltas = sort([...new Set([...previousPermissions.keys(), ...permissions.keys()])]).flatMap(id => {
     const old = previousPermissions.get(id), current = permissions.get(id);

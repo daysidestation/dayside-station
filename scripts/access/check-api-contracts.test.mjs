@@ -190,3 +190,20 @@ it('preserves fixed refusal registrations across compilation and serialized cove
   const reconstructed = inventoryCatalog(JSON.parse(JSON.stringify(catalog.inventory())));
   expect(checkSurfaceCoverage({ catalog: reconstructed, mounted }).ok).toBe(true);
 });
+
+it('reports inherited effective role changes for supplied synthetic definitions', () => {
+  const input = fixture();
+  const previous = { ...permission, defaultRoles: [] };
+  input.previousBaseline = { ...input.baseline, permissions: [previous] };
+  input.syntheticRoles = [
+    { id: 'inherited-fixture', name: 'Inherited', direct: [], parents: ['admin'] },
+    { id: 'fixed-fixture', name: 'Fixed', direct: [permission.id], parents: [] },
+  ];
+  const report = checkApiContracts(input);
+  expect(report.roleDeltas).toContainEqual(expect.objectContaining({
+    role: 'inherited-fixture', before: [], after: [expect.objectContaining({ id: permission.id })], reviewRequired: true,
+  }));
+  expect(report.roleDeltas.some(row => row.role === 'fixed-fixture')).toBe(false);
+  input.syntheticRoles[0].parents = ['dangling'];
+  expect(checkApiContracts(input).issues).toContainEqual(expect.objectContaining({ code: 'invalid-role', severity: 'error' }));
+});
