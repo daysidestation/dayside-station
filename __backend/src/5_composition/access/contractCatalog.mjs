@@ -266,6 +266,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       if (declared.has(key(entry))) report('duplicate', entry);
       declared.set(key(entry), entry);
       if (!observed.has(key(entry))) report('unobserved_operation', entry);
+      if (observed.get(key(entry))?.ambiguous) report('duplicate', entry, 'observed operation');
       if (entry.access === 'unresolved') report('unresolved', entry);
       const permission = permissions.get(entry.action);
       if (entry.access === 'protected') {
@@ -362,9 +363,14 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   });
   const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }) =>
     ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }));
-  const legacy = [...observed.values()].filter(row => {
+  const legacy = [...observed.values()].flatMap(row => {
+    if (declared.has(key(row))) return [];
     const registered = catalog.legacySurface(row);
-    return registered && registered.action === row.action && !declared.has(key(row));
+    if (registered && registered.action === row.action) return [row];
+    if (!row.legacyOperation) return [];
+    const alias = { ...row, operation: row.legacyOperation };
+    const legacyBinding = catalog.legacySurface(alias);
+    return legacyBinding && legacyBinding.action === row.legacyAction ? [alias] : [];
   });
   const result = { permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(documentation)), issues };
   catalog.installContracts({

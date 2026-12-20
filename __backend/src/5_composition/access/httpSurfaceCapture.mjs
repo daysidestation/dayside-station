@@ -8,6 +8,9 @@ import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/i
 import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
 import { inheritHttp } from './inheritedHttp.mjs';
+import { contractParentKey, dispatchContract } from './contractDispatch.mjs';
+import { selectHttpContract } from './routerPolicies.mjs';
+import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 const capturing = new WeakSet();
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -155,7 +158,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   }
 
   const headPaths = new Set();
-  function observe(method, path, fixed, layer) {
+  const contractLayers = new Map();
+  function observe(method, path, fixed, layer, mount = '/') {
     const start = mounted.length;
     const registry = httpSelectorRegistry(layer?.route, method);
     const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : null;
@@ -163,6 +167,17 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     const source = sources.get(layer?.route ?? layer) ?? null;
     const owner = sourceOwner(source);
     const rows = mounted.slice(start);
+    if (binding && layer?.route) {
+      const methods = contractLayers.get(layer) ?? { original: layer.handle, methods: new Map() };
+      const parents = methods.methods.get(method) ?? new Map();
+      for (const row of rows) {
+        const parent = { surfaceId: row.surfaceId, channel: 'http', operation: `${method} ${path}` };
+        const base = mount === '/' ? '' : mount.replace(/\/$/, '');
+        parents.set(contractParentKey(parent), { parent, base, legacyKey: row });
+      }
+      methods.methods.set(method, parents);
+      contractLayers.set(layer, methods);
+    }
     for (const row of rows) {
       if (source) row.source = source;
       if (owner) row.sourceOwner = owner;
@@ -184,12 +199,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) observe('*', full, true, layer);
+            if (hasFixedRefusal(stack)) observe('*', full, true, layer, parent);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer);
-          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer);
+          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, parent);
+          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, parent);
           if (methods.head) headPaths.add(full);
         }
         continue;
@@ -226,5 +241,44 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   visit(root);
   for (const { method, path } of edgeOperations) register(method, path);
   inherited?.install();
+  if (binding) for (const [layer, { original, methods }] of contractLayers) {
+    const legacy = layer.handle;
+    const { runtime } = binding;
+    layer.handle = async function contractHttp(req, res, next) {
+      const candidates = [...(methods.get(req.method) ?? methods.get('*') ?? new Map()).values()];
+      const selected = candidates.filter(candidate => runtime.catalog.contractVariants(candidate.parent).length);
+      if (!selected.length) {
+        const retired = candidates.some(({ legacyKey }) => runtime.catalog.legacySurface(legacyKey) && !runtime.catalog.surface(legacyKey));
+        return retired ? res.sendStatus(403) : legacy.call(this, req, res, next);
+      }
+      // A layer under multiple literal mounts has separate operation keys.
+      // Ambiguous aliases cannot inherit another mount's contract.
+      const matches = candidates.length === 1 ? candidates : candidates.filter(candidate => candidate.base === req.baseUrl);
+      if (matches.length !== 1) return res.sendStatus(403);
+      const { parent, legacyKey } = matches[0];
+      if (!runtime.catalog.contractVariants(parent).length) {
+        if (runtime.catalog.legacySurface(legacyKey) && !runtime.catalog.surface(legacyKey)) return res.sendStatus(403);
+        return legacy.call(this, req, res, next);
+      }
+      const selectKey = () => selectHttpContract(runtime.catalog, parent, req);
+      const adapter = runtime.contractHttpAdapters?.[contractParentKey(parent)];
+      const invoke = () => original.call(this, req, res, next);
+      const dispatch = ({ ctx, input, resolve, operationId, revalidate, preview = false, invoke: effect = invoke }) => {
+        const key = selectKey();
+        return dispatchContract({ key, ctx, input, resolve, operationId, preview, invoke: effect,
+          revalidate: async () => selectKey()?.variant === key?.variant && (!revalidate || await revalidate()),
+          catalog: runtime.catalog, accessService: runtime.accessService });
+      };
+      try {
+        if (typeof adapter === 'function') return await adapter({ req, res, next, parent, selectKey, dispatch, invoke });
+        // Public and fixed refusals need no delegated identity adapter.
+        if (selectKey() && runtime.catalog.contractOperation(selectKey())?.access === 'public') return await dispatch({});
+        return res.sendStatus(403);
+      } catch (error) {
+        if (res.headersSent) return next(error);
+        return res.sendStatus(accessErrorStatus(error) ?? 503);
+      }
+    };
+  }
   return { result, mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
 }

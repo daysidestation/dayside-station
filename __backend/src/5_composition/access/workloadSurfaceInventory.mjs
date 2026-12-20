@@ -1,4 +1,5 @@
 export { currentJobPersonId } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
+import { contractBinding, dispatchContract, refuseContract } from './contractDispatch.mjs';
 import { createHash } from 'node:crypto';
 import { delegatedRunner } from "#system/scheduling/Scheduler.mjs";
 import { withJobMemory } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
@@ -59,17 +60,29 @@ export function inspectRuntimeJobs({ catalog, store, agents, ambient }) {
 
 // Job executors are installed for a single household. Never retarget a queued
 // attempt when a credential rotates or a configuration object is mutated.
-export function createJobDispatch({ registry, householdId, bindings, resolveScope, legacyHousehold }) {
+export function createJobDispatch({ registry, householdId, bindings, resolveScope, legacyHousehold, runtime }) {
   if (legacyHousehold && legacyHousehold === householdId && bindings == null) return undefined;
   const pins = Array.isArray(bindings) ? bindings.map(row => Object.freeze({ ...row })) : [];
   const runDelegated = delegatedRunner({
     verifyWorkload: request => registry?.verifyWorkload(request), resolveScope,
   });
-  const dispatch = async (operation, effect) => {
+  const dispatch = async (operation, effect, key = { surfaceId: 'delegated-job', channel: 'job', operation }) => {
     const matches = pins.filter(row => row.operation === operation);
     if (matches.length !== 1 || matches[0].ownerId !== householdId) throw new Error('Job binding unavailable');
-    const { result } = await runDelegated(matches[0], receipt =>
-      withJobMemory(receipt, () => effect(receipt)));
+    const { result } = await runDelegated(matches[0], async (receipt, principal, revalidate) => {
+      const invoke = () => withJobMemory(receipt, () => effect(receipt));
+      if (!runtime) return invoke();
+      const binding = contractBinding(runtime.catalog, key);
+      if (!binding) refuseContract('unknown_operation');
+      if (binding.legacy) return invoke();
+      const ctx = {
+        householdId, actor: { kind: principal.kind, id: principal.id ?? principal.principalId },
+        surface: key.channel === 'job' ? 'job' : 'service', credentialGrants: principal.grants,
+        evidence: [{ kind: 'service', expiresAt: Date.now() + 30000 }],
+      };
+      return dispatchContract({ key, ctx, input: { receipt }, invoke, revalidate,
+        catalog: runtime.catalog, accessService: runtime.accessService });
+    });
     return result;
   };
   dispatch.stateKey = operation => {

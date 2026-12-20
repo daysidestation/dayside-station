@@ -75,7 +75,13 @@ export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = fal
     // revision and person at execution. Cataloging supplies no runtime grants.
     const surfaceId = authority === 'operator' ? 'local-operator-cli' : 'delegated-job';
     const selector = { surfaceId, channel: row.channel, operation: row.operation };
-    if (!catalog.surface(selector)) {
+    const existing = catalog.legacySurface(selector);
+    const effectTarget = authority === 'delegated' ? 'job.' + row.operation.replace(':', '.') : action;
+    if (existing && (existing.action !== action || existing.kind !== kind || existing.owner !== owner
+        || (kind === 'data' ? existing.projectionId !== action + '.result' : existing.effectTarget !== effectTarget))) {
+      throw new Error('Conflicting workload binding: ' + row.operation);
+    }
+    if (!existing) {
       if (!catalog.action(action)) {
         catalog.registerAction({
           id: action,
@@ -93,7 +99,6 @@ export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = fal
         }
         catalog.registerSurface({ ...binding, projectionId });
       } else {
-        const effectTarget = authority === 'delegated' ? 'job.' + row.operation.replace(':', '.') : action;
         catalog.registerSurface({ ...binding, effectTarget });
       }
     }
@@ -111,5 +116,6 @@ export async function checkCliDispatch({ dispatch, householdId, dataRoot, ready 
     || request.householdId !== householdId || !ready() || !dispatch) return false;
   return dispatch(policy.action, receipt =>
     receipt.operation === policy.action && receipt.ownerId === householdId &&
-    (policy.owner === 'health' ? Boolean(personId) && receipt.personId === personId : personId === null));
+    (policy.owner === 'health' ? Boolean(personId) && receipt.personId === personId : personId === null),
+    { surfaceId: 'local-operator-cli', channel: 'cli', operation });
 }

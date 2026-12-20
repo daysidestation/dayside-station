@@ -12,6 +12,7 @@ import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
 import express from 'express';
+import { inventory } from './access/operationInventory.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
 import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
 import { configureLocalOperator } from './access/localOperatorListener.mjs';
@@ -244,7 +245,7 @@ export async function main() {
   let installedHttpSurfaces;
   const runtimeSurfaceReaders = new Map();
   const inspectSurfaces = () => inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
-    logger.warn('access.surface.inventory_failed', { channel, code }));
+    logger.warn('access.surface.inventory_failed', { channel, code }), actionCatalog);
   const assemble = () => createApp({
     operatorEnrollment: localOperator && { ...localOperator.enrollment, inspectSurfaces,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
@@ -254,7 +255,7 @@ export async function main() {
       operatorAuthority = authority;
       actionCatalog = catalog;
     },
-    registerRuntimeSurfaceInventory: localOperator && ((channel, read) => runtimeSurfaceReaders.set(channel, read)),
+    registerRuntimeSurfaceInventory: (channel, read) => runtimeSurfaceReaders.set(channel, read),
     server,
     logger,
     configPaths,
@@ -269,6 +270,12 @@ export async function main() {
   });
   const app = capture.result;
   if (capture) installedHttpSurfaces = { mounted: capture.mounted, opaque: capture.opaque, registrations: capture.registrations };
+  if (routeBinding) {
+    const observed = inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
+      logger.warn('access.surface.inventory_failed', { channel, code }), routeBinding.runtime.catalog, true);
+    routeBinding.runtime.installContracts(inventory(observed).rows);
+    installedHttpSurfaces.registrations = routeBinding.runtime.catalog.inventory();
+  }
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
     const operatorServer = await localOperator.listen(operatorAuthority);

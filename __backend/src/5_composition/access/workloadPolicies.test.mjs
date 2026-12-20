@@ -53,3 +53,15 @@ describe('installed workload policies', () => {
     expect(registerWorkloadPolicies(catalog, installed, { delegatedJobs: true })).toEqual(result);
   });
 });
+
+
+it('refuses a conflicting runtime binding while preserving an identical registration', () => {
+  const catalog = new ActionCatalog();
+  const observed = [{ surfaceId: 'unattributed-job', channel: 'job', operation: 'ambient-tv' }];
+  const first = registerWorkloadPolicies(catalog, observed, { delegatedJobs: true });
+  expect(registerWorkloadPolicies(catalog, observed, { delegatedJobs: true })).toEqual(first);
+  const conflict = new ActionCatalog([{ id: 'other', scope: 'person', callerKinds: ['service'], surfaces: ['job'], proof: ['service'] }]);
+  conflict.registerSurface({ surfaceId: 'delegated-job', channel: 'job', operation: 'ambient-tv', owner: 'ambient-tv',
+    action: 'other', kind: 'command', effectTarget: 'other' });
+  expect(() => registerWorkloadPolicies(conflict, observed, { delegatedJobs: true })).toThrow('Conflicting workload binding');
+});

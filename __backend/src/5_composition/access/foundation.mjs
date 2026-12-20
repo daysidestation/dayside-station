@@ -55,5 +55,5 @@ export function createAccessFoundation({
     memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   });
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
-  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts };
+  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
 }

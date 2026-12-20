@@ -1,6 +1,8 @@
 import { it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createHouseholdMqttInputs } from '#composition/access/householdMqttInputs.mjs';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 
 function fixture(id = 'one') {
@@ -23,7 +25,7 @@ function fixture(id = 'one') {
     getHouseholdAppConfig:() => ({ selectors:[{ id:'selector', equipment:'bike', mqtt_topic:'buttons', buttons:{press:'sam'} }] }),
   };
   const broadcast = vi.fn();
-  const create = () => createHouseholdMqttInputs({ householdId:id, configService, registry, catalog:new ActionCatalog(),
+  const create = (options = {}) => createHouseholdMqttInputs({ householdId:id, configService, registry, catalog:new ActionCatalog(), ...options,
     connect, memberFor:() => ({active:true, householdId:id, personId:'sam'}), logger:{}, broadcast });
   return {create, clients, integration, registry, broadcast, connect, configService};
 }
@@ -106,5 +108,30 @@ it('uses the configured sensor resource, never the household or equipment suppli
       topic:'vibration', action:'fitness.sensor.read', projectionId:'fitness.live.sensor',
       resource:{householdId:'two',type:'fitness.equipment',id:'server-bike'},
     }));
+  } finally { inputs.close(); }
+});
+
+
+it('refuses the actual broker subscription when its compiled permission is denied', async () => {
+  const f = fixture();
+  const catalog = new ActionCatalog();
+  const accessService = new AccessService({ catalog, clock: Date.now, memberships: {},
+    policies: { read: () => ({ householdId: 'one', revision: 1, grants: [] }) } });
+  const authorize = vi.spyOn(accessService, 'runAuthorized');
+  const inputs = await f.create({ catalog, accessService });
+  const key = { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe households/one/buttons', variant: '' };
+  const manifest = { version: 1, owner: '__capabilities/device-dispatch', permissions: [{ id: 'fixture.subscribe', serviceId: 'fixture',
+    scope: 'household', resourceType: 'mqtt-household', defaultRoles: [], sensitive: false, effects: ['read'], resolver: 'fixture',
+    callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }], operations: [{ ...key, action: 'fixture.subscribe',
+    operationId: 'fixture.subscribe', access: 'protected' }] };
+  expect(compileContracts({ catalog, manifests: [manifest], rows: [{ ...key, observed: true }],
+    resolvers: { fixture: ctx => ({ type: 'mqtt-household', id: ctx.householdId, householdId: ctx.householdId }) } }).issues).toEqual([]);
+  try {
+    inputs.start();
+    await vi.waitFor(() => expect(f.clients).toHaveLength(1));
+    f.clients[0].emit('connect');
+    await vi.waitFor(() => expect(authorize).toHaveBeenCalledTimes(1));
+    expect(f.clients[0].subscribe).not.toHaveBeenCalled();
+    expect(f.broadcast).not.toHaveBeenCalled();
   } finally { inputs.close(); }
 });

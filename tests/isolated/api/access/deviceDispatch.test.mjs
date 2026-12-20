@@ -292,7 +292,7 @@ it('a phone\'s mix press gets the same enforced decision as its volume press', a
   };
   const runtime = { accessService: new AccessService({ catalog, clock: Date.now, memberships: {},
     policies: { read: () => ({ revision: 1, householdId: 'home', grants }) } }) };
-  app.use((req, res, next) => { req.householdId = 'home'; next(); }, workloadResolver(registry));
+  app.use((req, res, next) => { req.householdId = 'home'; next(); }, workloadResolver(registry, workloadScope));
   const registered = new Set();
   for (const suffix of ['session/volume', 'session/mix']) {
     const path = prefix + suffix;

@@ -1,0 +1,177 @@
+import { expect, it, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
+import { captureExpressAssembly } from './httpSurfaceCapture.mjs';
+import { inventory } from './operationInventory.mjs';
+import { createJobDispatch } from './workloadSurfaceInventory.mjs';
+import { checkCliDispatch } from './workloadPolicies.mjs';
+import { checkSurfaceCoverage } from './surfaceCatalog.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { contractParentKey, dispatchContract } from './contractDispatch.mjs';
+import { compileContracts } from './contractCatalog.mjs';
+
+it('rejects unknown operations even without CI', async () => {
+  const catalog = new ActionCatalog();
+  const keys = {
+    job: { surfaceId: 'delegated-job', channel: 'job', operation: 'fixture', variant: '' },
+    mqtt: { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe fixture', variant: '' },
+    cli: { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'dscli fixture run', variant: '' },
+    health: { surfaceId: 'http.platform', channel: 'http', operation: 'GET /health', variant: '' },
+    map: { surfaceId: 'http.fixture', channel: 'http', operation: 'POST /fixture', variant: 'map' },
+  };
+  const resolver = (_ctx, input) => input?.resource ?? null;
+  const permissions = ['job', 'mqtt', 'cli', 'map'].map(name => ({
+    id: `fixture.${name}`, serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
+    defaultRoles: [], sensitive: false, effects: ['execute'], resolver: 'fixture',
+    callerKinds: ['service'], surfaces: ['service'], proof: ['service'],
+  }));
+  const operations = permissions.map(p => {
+    const name = p.id.split('.')[1];
+    return { ...keys[name], action: p.id, access: 'protected', operationId: p.id,
+      ...(name === 'map' ? { selector: { in: 'body', name: 'op', value: 'map' }, http: {
+        security: [{ service: [] }], responses: { 200: { description: 'OK' } },
+        requestBody: { required: true, content: { 'application/json': { schema: {
+          type: 'object', required: ['op'], properties: { op: { type: 'string', enum: ['map'] } },
+        } } } },
+      } } : {}),
+    };
+  });
+  operations.push({ ...keys.health, access: 'public', action: null, reason: 'Health check', operationId: 'fixture.health',
+    http: { security: [], responses: { 200: { description: 'OK' } } } });
+  const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions, operations }],
+    rows: operations.map(row => ({ ...row, observed: true })), resolvers: { fixture: resolver } });
+  expect(compiled.issues).toEqual([]);
+  const ctx = { actor: { kind: 'service', id: 'fixture' }, householdId: 'home', surface: 'service' };
+  const resource = { type: 'fixture', id: 'test', householdId: 'home' };
+  const allowedEffects = [];
+  const blockedEffects = [];
+  const accessService = { runAuthorized: vi.fn(async ({ action }, invoke) => {
+    if (action !== 'fixture.cli') throw Object.assign(new Error('denied'), { accessDecision: { effect: 'deny' } });
+    return invoke();
+  }) };
+  const run = (key, input, allowed = false) => dispatchContract({ key, ctx, input, catalog, accessService,
+    invoke: () => (allowed ? allowedEffects : blockedEffects).push(key === keys.health ? 'health' : key.channel) });
+  const refused = (key, input) => run(key, input).catch(error => error.accessDecision);
+  expect(await refused({ ...keys.cli, operation: 'missing' }, { resource })).toMatchObject({ effect: 'deny' });
+  const unknownVariant = await refused({ ...keys.map, variant: 'unknown' }, { resource });
+  expect(unknownVariant.effect).not.toBe('allow');
+  expect(await refused(keys.cli, { resource: { ...resource, householdId: 'foreign' } })).toMatchObject({ effect: 'deny' });
+  expect(await refused(keys.job, {})).toMatchObject({ effect: 'deny' });
+  expect(await refused(keys.mqtt, { resource })).toMatchObject({ effect: 'deny' });
+  await run(keys.cli, { resource }, true);
+  await run(keys.health, {}, true);
+  expect(blockedEffects).toHaveLength(0);
+  expect(allowedEffects).toEqual(['cli','health']);
+  expect(accessService.runAuthorized).toHaveBeenCalledTimes(2);
+});
+
+
+it('dispatches actual mounted variants once against the compiled action and refuses an unknown selector', async () => {
+  const catalog = new ActionCatalog();
+  const actor = { kind: 'service', id: 'fixture' };
+  const grants = ['map'].map(variant => ({ id: variant, action: 'fixture.' + variant, effect: 'allow', scope: 'resource',
+    grantee: actor, resource: { type: 'fixture', id: 'target' } }));
+  const accessService = new AccessService({ catalog, memberships: {}, clock: Date.now,
+    policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } });
+  const execute = vi.fn((req, res) => res.json({ op: req.body.op }));
+  const parent = { surfaceId: 'unattributed-http', channel: 'http', operation: 'POST /api/v1/fixture' };
+  const ctx = { actor, householdId: 'home', surface: 'service', credentialGrants: grants,
+    evidence: [{ kind: 'service', expiresAt: Date.now() + 60000 }] };
+  const adapter = vi.fn(({ req, res, dispatch }) => req.get('authorization') === 'Bearer verified'
+    ? dispatch({ ctx, input: { target: 'target' }, revalidate: () => true }) : res.sendStatus(401));
+  const runtime = { catalog, accessService, contractHttpAdapters: { [contractParentKey(parent)]: adapter } };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, enforce: false }), assemble: () => {
+      const app = express();
+      app.use(express.json());
+      app.post('/api/v1/fixture', execute);
+      registerHttpSelectors(app.router, '/api/v1/fixture', 'POST', { map: execute, remove: execute });
+      return app;
+    } });
+  const permissions = ['map', 'remove'].map(variant => ({ id: 'fixture.' + variant, serviceId: 'fixture',
+    resourceType: 'fixture', scope: 'household', defaultRoles: [], sensitive: false, effects: ['write'], resolver: 'fixture',
+    callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }));
+  const http = { security: [{ service: [] }], responses: { 200: { description: 'OK' } },
+    requestBody: { required: true, content: { 'application/json': { schema: {
+      type: 'object', required: ['op'], properties: { op: { type: 'string', enum: ['map', 'remove'] } },
+    } } } } };
+  const operations = permissions.map(p => ({ ...parent, variant: p.id.split('.')[1], action: p.id,
+    selector: { in: 'body', name: 'op', value: p.id.split('.')[1] }, operationId: 'fixture.command', access: 'protected', http }));
+  const manifest = { version: 1, owner: '__capabilities/device-dispatch', permissions, operations };
+  const resolvers = { fixture: (_ctx, input) => ({ type: 'fixture', id: input.target, householdId: 'home' }) };
+  const compile = observations => compileContracts({ catalog, manifests: [manifest], rows: inventory(observations).rows, resolvers });
+  const duplicate = { ...capture, mounted: [...capture.mounted, ...capture.mounted] };
+  expect(compile(duplicate).issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'duplicate' })]));
+  expect(compile(capture).issues).toEqual([]);
+  const send = (op, auth = 'Bearer verified') => request(capture.result).post('/api/v1/fixture').set('Authorization', auth).send({ op });
+  await send('map', 'invalid').expect(401);
+  await send('map').expect(200, { op: 'map' });
+  await send('remove').expect(403);
+  await send('unknown').expect(403);
+  expect(execute).toHaveBeenCalledTimes(1);
+  const resolved = inventory({ ...capture, registrations: catalog.inventory() });
+  expect(resolved.rows.filter(row => row.observed).map(row => [row.variant, row.action])).toEqual([
+    ['map', 'fixture.map'], ['remove', 'fixture.remove'],
+  ]);
+  expect(checkSurfaceCoverage({ catalog, mounted: capture.mounted }).unclassified).toEqual([]);
+});
+
+
+it('runs a compiled CLI binding only after the pinned workload and person have been verified', async () => {
+  const catalog = new ActionCatalog();
+  const key = { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'dscli memory get', variant: '' };
+  const actor = { kind: 'service', id: 'runner' };
+  const grants = [{ id: 'read', action: 'fixture.cli', effect: 'allow', scope: 'resource',
+    grantee: actor, resource: { type: 'fixture', id: 'sam' } }];
+  const operation = { ...key, operationId: 'fixture.cli', action: 'fixture.cli', access: 'protected' };
+  const permission = { id: 'fixture.cli', serviceId: 'fixture', scope: 'household', resourceType: 'fixture', defaultRoles: [],
+    sensitive: false, effects: ['read'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
+  const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch',
+    permissions: [permission], operations: [operation] }], rows: [{ ...key, observed: true }],
+    resolvers: { fixture: (_ctx, { receipt }) => ({ type: 'fixture', id: receipt.personId, householdId: receipt.ownerId }) } });
+  expect(compiled.issues).toEqual([]);
+  const accessService = new AccessService({ catalog, memberships: {}, clock: Date.now,
+    policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } });
+  const pins = ['cli.memory.get', 'unknown-job'].map(operation => ({ principalId: 'runner', operation,
+    revision: 1, ownerId: 'home', personId: 'sam', credential: 'proof' }));
+  const registry = { verifyWorkload: vi.fn(async () => ({ ...actor, principalId: actor.id, householdId: 'home',
+    version: 1, credentialId: 'key', grants })) };
+  const dispatch = createJobDispatch({ registry, householdId: 'home', bindings: pins, runtime: { catalog, accessService },
+    resolveScope: async () => ({ ownerId: 'home', personId: 'sam' }) });
+  const cli = { dispatch, householdId: 'home', dataRoot: '/fixture', ready: () => true };
+  expect(await checkCliDispatch(cli, { operation: key.operation, householdId: 'home', dataRoot: '/fixture', personId: null })).toBe(true);
+  const effect = vi.fn();
+  await expect(dispatch('unknown-job', effect)).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
+  await expect(dispatch('unbound-job', effect)).rejects.toThrow('Job binding unavailable');
+  expect(effect).not.toHaveBeenCalled();
+});
+
+
+it('keeps distinct permissions when a single route is mounted at two aliases', async () => {
+  const catalog = new ActionCatalog();
+  const effects = vi.fn((_req, res) => res.sendStatus(204));
+  const runtime = { catalog, contractHttpAdapters: {}, accessService: { async runAuthorized({ action }, invoke) {
+    if (action !== 'fixture.left') throw Object.assign(new Error(), { code: 'forbidden' });
+    return invoke();
+  } } };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, policyRuntime: () => ({ runtime, enforce: false }), assemble: () => {
+    const child = express.Router().post('/command', effects);
+    return express().use('/left', child).use('/right', child);
+  } });
+  const operations = ['left', 'right'].map(side => {
+    const row = { surfaceId: 'unattributed-http', channel: 'http', operation: `POST /${side}/command`, variant: '',
+      action: 'fixture.' + side, operationId: 'fixture.' + side, access: 'protected',
+      http: { security: [{ service: [] }], responses: { 204: { description: 'OK' } } } };
+    runtime.contractHttpAdapters[contractParentKey(row)] = ({ dispatch }) => dispatch({ ctx: { householdId: 'home' }, input: {} });
+    return row;
+  });
+  const permissions = operations.map(row => ({ id: row.action, scope: 'household', serviceId: 'fixture', resourceType: 'fixture',
+    defaultRoles: [], sensitive: false, effects: ['write'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }));
+  expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', operations, permissions }],
+    rows: inventory(capture).rows, resolvers: { fixture: () => ({ type: 'fixture', id: 'target', householdId: 'home' }) } }).issues).toEqual([]);
+  await request(capture.result).post('/left/command').expect(204);
+  await request(capture.result).post('/right/command').expect(403);
+  expect(effects).toHaveBeenCalledTimes(1);
+});

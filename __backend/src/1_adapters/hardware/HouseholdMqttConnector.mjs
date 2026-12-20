@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import mqtt from 'mqtt';
 
 /** Present only acknowledged, current, local topic names to the existing hardware decoders. */
-export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.connect }) {
+export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.connect, authorizeSubscription = null }) {
   return (_url, options) => {
     const local = new EventEmitter();
     const subscriptions = new Map();
@@ -48,11 +48,18 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
         subscriptions.set(full, topic);
         for (const notify of request.callbacks) notify(null, [{ topic, qos:grant.qos }]);
       };
-      try {
+      const subscribe = () => {
+        if (stopped || !local.connected || generation !== epoch) return;
         client.subscribe(full, finish);
-      } catch (error) {
-        if (pending.get(full) !== request) throw error;
-        finish(error);
+      };
+      if (authorizeSubscription) {
+        void Promise.resolve().then(() => authorizeSubscription(full, subscribe)).catch(finish);
+      } else {
+        try { subscribe(); }
+        catch (error) {
+          if (pending.get(full) !== request) throw error;
+          finish(error);
+        }
       }
     };
 
@@ -107,7 +114,7 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
         const localTopic = subscriptions.get(topic);
         if (stopped || !local.connected || !localTopic || packet?.retain !== false || packet.dup) return;
         const epoch = generation;
-        void binding.isCurrent('subscribe').then(ok => {
+        void binding.isCurrent('subscribe').then(async ok => {
           if (stopped || epoch !== generation || !local.connected) return;
           if (!ok) {
             local.end(true);
@@ -115,7 +122,12 @@ export function householdMqttConnector({ binding, brokerUrl, connect = mqtt.conn
             return;
           }
           if (subscriptions.get(topic) !== localTopic) return;
-          local.emit('message', localTopic, bytes, packet);
+          const deliver = () => {
+            if (!stopped && epoch === generation && local.connected && subscriptions.get(topic) === localTopic)
+              local.emit('message', localTopic, bytes, packet);
+          };
+          if (authorizeSubscription) await authorizeSubscription(topic, deliver);
+          else deliver();
         }).catch(() => { /* No proof, no delivery. */ });
       });
     }

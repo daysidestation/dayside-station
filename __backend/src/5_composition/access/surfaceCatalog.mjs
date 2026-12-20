@@ -6,7 +6,7 @@ function key({ surfaceId, channel, operation, variant = '' }) {
 }
 
 /** Merge the boot capture with the installed owners' current runtime reports. */
-export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
+export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCatalog = null, installWorkloads = false) {
   if (!http) return null;
   const mounted = [...http.mounted];
   let delegatedJobs = false;
@@ -27,14 +27,18 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}) {
     }
     opaque.push({ channel, reason: 'runtime_inventory_unavailable' });
   }
-  const catalog = new ActionCatalog();
+  const catalog = installWorkloads && liveCatalog ? liveCatalog : new ActionCatalog();
   const workloads = registerWorkloadPolicies(catalog, mounted.filter(row =>
     row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'), { delegatedJobs, scopedCli });
-  if (!workloads.mounted.length) return { mounted, opaque, registrations: http.registrations };
+  if (!workloads.mounted.length) return { mounted, opaque, registrations: liveCatalog?.inventory() ?? http.registrations };
   let index = 0;
   const additions = catalog.inventory();
-  const registrations = Object.fromEntries(['actions', 'surfaces', 'projections'].map(name =>
-    [name, [...http.registrations[name], ...additions[name]]]));
+  const registrations = liveCatalog ? liveCatalog.inventory() : {
+    ...http.registrations,
+    actions: [...new Map([...http.registrations.actions, ...additions.actions].map(row => [row.id, row])).values()],
+    surfaces: [...new Map([...http.registrations.surfaces, ...additions.surfaces].map(row => [key(row), row])).values()],
+    projections: [...new Map([...http.registrations.projections, ...additions.projections].map(row => [JSON.stringify([row.action, row.id]), row])).values()],
+  };
   return {
     mounted: mounted.map(row => row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'
       ? { ...row, ...workloads.mounted[index++] } : row),
@@ -51,10 +55,15 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
   const dataOperationsWithoutProjection = [];
   const effectsWithoutTarget = [];
   const seen = new Set();
-  for (const row of mounted) {
+  const expanded = mounted.flatMap(row => row.variants && catalog.contractVariants?.(row).length
+    ? [...(catalog.surface(row) ? [row] : []), ...row.variants.map(variant => ({ ...row, variant }))] : [row]);
+  for (const row of expanded) {
     if (seen.has(key(row))) duplicateOperations.push(row);
     seen.add(key(row));
 
+    const contract = catalog.contractOperation?.(row);
+    if (contract && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
+        || contract.access === 'refused' && row.unavailable === true)) continue;
     const entry = catalog.surface(row);
     if (entry?.kind === 'legacy-held') {
       legacyHeld.push(row);
@@ -78,12 +87,15 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
 }
 
 /** Read the operator's serialized ActionCatalog without loading executable handlers. */
-export function inventoryCatalog({ surfaces, actions = [], projections = [] }) {
+export function inventoryCatalog({ surfaces, actions = [], projections = [], contracts = [] }) {
   const entries = new Map(surfaces.map(row => [key(row), row]));
+  const contractEntries = new Map(contracts.map(row => [key(row), row]));
   const ids = new Set(actions.map(row => row.id));
   return {
     surfaces: () => surfaces,
     surface: row => entries.get(key(row)),
+    contractOperation: row => contractEntries.get(key(row)),
+    contractVariants: row => contracts.filter(entry => key({ ...entry, variant: '' }) === key({ ...row, variant: '' })),
     action: id => ids.has(id),
     projection: (action, id) => projections.find(row => row.action === action && row.id === id),
   };

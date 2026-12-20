@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { policyForHttp } from './routerPolicies.mjs';
+import { policyForHttp, selectHttpContract } from './routerPolicies.mjs';
 
 describe('HTTP router policies', () => {
   it.each([
@@ -103,4 +103,16 @@ describe('HTTP router policies', () => {
   ])('leaves %s %s unclassified', (method, path) => {
     expect(policyForHttp(method, path)).toBeNull();
   });
+});
+
+
+it('selects only documented commands on a captured parent', () => {
+  const catalog = new ActionCatalog();
+  const parent = { surfaceId: 'fixture', channel: 'http', operation: 'POST /fixture' };
+  catalog.installContracts({ actions: [], operations: ['map', 'remove'].map(variant => ({ ...parent, variant,
+    selector: { in: 'body', name: 'op', value: variant } })), permissions: [], openApi: null, resolvers: [], legacy: [] });
+  expect(selectHttpContract(catalog, parent, { body: { op: 'map' } })).toEqual({ ...parent, variant: 'map' });
+  for (const body of [{}, { op: 'unknown' }, { op: ['map'] }, Object.create({ op: 'map' })]) {
+    expect(selectHttpContract(catalog, parent, { body })).toBeNull();
+  }
 });

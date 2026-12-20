@@ -34,7 +34,7 @@ export async function checkPolicies(input, iam, domains) {
 
 export function createRunAuthorized({ catalog, authenticate, accessService, loaders }) {
   return async function runAuthorized({ actor, operation, resourceId, proof }, effect) {
-    const entry = operation && catalog.surface(operation);
+    const entry = operation && !catalog.contractVariants?.(operation)?.length && catalog.surface(operation);
     if (!entry) return { effect: 'deny', reason: 'unknown_operation' };
     const target = entry.projectionId ?? entry.effectTarget;
     if (!loaders || !Object.hasOwn(loaders, target)) return unavailable;

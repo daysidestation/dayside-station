@@ -1,6 +1,7 @@
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { hasEmbeddedDeviceCheck } from '#api/v1/routers/device.mjs';
+import { contractBinding } from './contractDispatch.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 // Each allowed handler uses only the fleet id in the route as its target.
@@ -68,6 +69,7 @@ export function permitsDevice({ ctx, resource }) {
 }
 
 export async function authorizeDevice({ runtime, primary, req, res, next, invoke, preview, rule }) {
+  if (rule.keys && !rule.keys.some(key => contractBinding(runtime.catalog, key)?.legacy)) return res.sendStatus(403);
   // These direct routes precede workloadResolver and permissionGate. Their
   // registry owns claim redemption, key verification and phone owner checks.
   if (rule.deviceBinding === 'embedded') return preview ? res.sendStatus(403) : invoke();

@@ -591,7 +591,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -740,7 +740,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }) : null;
   let operatorAuthority;
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
-    browserCutover,
+    browserCutover, contractRegistry,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
@@ -834,7 +834,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'workloads' }),
   });
   const jobDispatch = createJobDispatch({
-    registry: workloads, householdId: configService.getDefaultHouseholdId(),
+    registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
     resolveScope: input => {
       const scope = scopedAuthRuntime.resolveScope(input);
@@ -2650,7 +2650,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       let inputs;
       try {
         inputs = await createHouseholdMqttInputs({
-          householdId: id, configService, registry, catalog: scopedAuthRuntime.catalog, logger: hardwareLogger,
+          householdId: id, configService, registry, catalog: scopedAuthRuntime.catalog, accessService: scopedAuthRuntime.accessService, logger: hardwareLogger,
           partySelectors: buzzersToSelectors(configService.getHouseholdAppConfig(id, 'party-games')?.buzzers),
           memberFor: (hid, personId) => scopedAuthRuntime.directory.member(hid, personId),
           broadcast: frame => eventBus.broadcastScoped(frame),

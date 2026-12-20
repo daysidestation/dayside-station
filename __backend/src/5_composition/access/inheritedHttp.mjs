@@ -7,6 +7,7 @@ import { personalBinding, authorizePersonal, permitsPersonal } from './personalD
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { contractBinding, contractParentKey } from './contractDispatch.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
@@ -102,15 +103,17 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         opaque.push({ channel: 'http', operation, reason: 'conflicting_router_mount' });
         rules.set(method, null);
       } else {
-        const rule = prior ?? { ...binding, policy };
+        const rule = prior ?? { ...binding, policy, keys: [] };
+        rule.keys.push(selector);
         rules.set(method, rule);
-        paths.push({ rules, method, path, rule });
+        paths.push({ rules, method, path, rule, selector });
       }
     }
     return { ...row, surfaceId };
   }
 
   async function authorize(rule, req, res, next, invoke, preview = false) {
+    if (rule && !rule.keys.some(key => contractBinding(catalog, key))) return res.sendStatus(403);
     if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
     if (rule.boundIntake) return authorizeIntake({ runtime, primary, req, res, next, invoke, preview, rule });
@@ -183,10 +186,18 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       admission[method.toLowerCase()](path.slice('/api/v1'.length), (req, res, next) =>
         req.method === method ? next('router') : next('route'));
     }
-    for (const { rules, method, path, rule } of paths) {
+    for (const { rules, method, path, rule, selector } of paths) {
       if (!path.startsWith('/api/v1/') || rule.isPersonal || rule.isRoom || rule.stationActivity || rule.stationEffect) continue;
       admission[method.toLowerCase()](path.slice('/api/v1'.length), (req, res, next) => {
         if (req.method !== method) return next('route');
+        // Contract adapters own the terminal proof/target checks. Admission
+        // only reaches the captured handler, where dispatch resolves the
+        // exact variant against the compiled action before it can execute.
+        if (catalog.contractVariants(selector).length && runtime.contractHttpAdapters?.[contractParentKey(selector)]) {
+          if (!rules.get(method)) return res.sendStatus(403);
+          admitted.add(req);
+          return next('router');
+        }
         return authorize(rules.get(method), req, res, next, () => {
           admitted.add(req);
           next('router');

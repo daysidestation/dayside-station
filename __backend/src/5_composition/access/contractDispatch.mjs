@@ -1,0 +1,49 @@
+import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
+import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
+
+export const contractParentKey = ({ surfaceId, channel, operation }) => JSON.stringify([surfaceId, channel, operation]);
+
+export function refuseContract(reason = 'forbidden') {
+  const error = new ApplicationError('Access refused', { code: 'forbidden' });
+  error.accessDecision = Object.freeze({ effect: 'deny', reason, policyRevision: null });
+  throw error;
+}
+
+// A migrated parent reserves every selector, including unknown selectors. Only
+// an independently retained legacy binding may use the existing dispatch path.
+export function contractBinding(catalog, key) {
+  const contract = catalog.contractOperation(key);
+  if (contract) return { contract };
+  if (catalog.contractVariants(key).length) return null;
+  const legacy = catalog.surface(key);
+  return legacy ? { legacy } : null;
+}
+
+/** Call after transport authentication and input validation, with server-owned input. */
+export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
+  operationId = null, revalidate = null, preview = false }) {
+  const rule = key && catalog.contractOperation(key);
+  if (!rule || !['public', 'protected'].includes(rule.access)) refuseContract('unknown_operation');
+  if (rule.access === 'public') return preview ? undefined : invoke();
+  const resolver = catalog.contractResolver(rule.resolver);
+  if (!resolver || (resolve && resolve !== resolver)) refuseContract('unbound_resource');
+  const verified = await resolver(ctx, input);
+  if (!verified) refuseContract('foreign_resource');
+  let resource;
+  try { resource = verified instanceof ResourceRef ? verified : new ResourceRef(verified); }
+  catch (error) {
+    if (error.code === 'invalid_access_resource') refuseContract('foreign_resource');
+    throw error;
+  }
+  if (resource.type !== rule.resourceType || resource.householdId !== (rule.scope === 'system' ? null : ctx?.householdId)
+      || (rule.scope !== 'system' && !resource.householdId) || (rule.scope === 'person' && !resource.ownerId)) {
+    refuseContract('foreign_resource');
+  }
+  if (preview) {
+    if (revalidate && !await revalidate()) refuseContract('unauthenticated');
+    const decision = await accessService.explain({ ctx, action: rule.action, resource, operationId });
+    if (decision.effect !== 'allow' || decision.conditional) refuseContract(decision.reason);
+    return decision;
+  }
+  return accessService.runAuthorized({ ctx, action: rule.action, resource, operationId, revalidate }, invoke);
+}

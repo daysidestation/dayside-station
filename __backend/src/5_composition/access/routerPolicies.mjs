@@ -450,3 +450,16 @@ export function policyForHttp(method, path) {
   if (household.has(family)) return policy(family, kind);
   return null;
 }
+
+/** Select the server-declared command before a contract adapter can execute. */
+export function selectHttpContract(catalog, parent, req) {
+  const variants = catalog.contractVariants(parent);
+  if (!variants.length) return null;
+  if (variants.length === 1 && !variants[0].variant) return { ...parent, variant: '' };
+  const { selector } = variants[0];
+  const accessor = selector.in === 'path' ? req.params : selector.in === 'header' ? req.headers : req[selector.in];
+  const name = selector.in === 'header' ? selector.name.toLowerCase() : selector.name;
+  const value = accessor && Object.hasOwn(accessor, name) ? accessor[name] : undefined;
+  return typeof value === 'string' && variants.some(row => row.variant === value)
+    ? { ...parent, variant: value } : null;
+}

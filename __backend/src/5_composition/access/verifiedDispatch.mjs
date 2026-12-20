@@ -1,3 +1,4 @@
+import { dispatchContract } from './contractDispatch.mjs';
 import { createHash } from 'node:crypto';
 
 const receiptLifetime = 86400000;
@@ -25,14 +26,16 @@ function receiptBucket(household, home, key, now) {
   };
 }
 
+const operations = new Set(['trigger.fire', 'trigger.note', 'trigger.voice', 'trigger.confirm', 'trigger.marker', 'fitness.webhook']);
+
 const denied = Object.freeze({ ok: false, code: 'AUTHORIZE_DENIED', kind: 'rejected' });
 
 // The installed reader registry and fitness pipeline belong to the primary household.
 // Verify every delivery, including retries, before consulting an earlier receipt.
-export function createVerifiedDispatch({ householdId, household, enrollment, runAuthorized, now = Date.now }) {
+export function createVerifiedDispatch({ householdId, household, enrollment, runAuthorized, catalog, accessService, now = Date.now }) {
   const receipts = new Map();
   return async function dispatchVerified({ sender, target, eventId, operation, providerEvent }, effect) {
-    if (!householdId || target?.householdId !== householdId || typeof eventId !== 'string'
+    if (!operations.has(operation) || !householdId || target?.householdId !== householdId || typeof eventId !== 'string'
         || !eventId.trim() || eventId.length > 512) return denied;
     const verify = async () => {
       const principal = await sender.verifyWorkload(operation, target);
@@ -51,16 +54,14 @@ export function createVerifiedDispatch({ householdId, household, enrollment, run
     const key = createHash('sha256').update(JSON.stringify([householdId, operation, target.type, target.id,
       providerEvent ? null : id, eventId])).digest('hex');
     try {
-      return await runAuthorized({
-        action: operation, resource: target,
-        ctx: { householdId, actor: { kind, id }, credentialGrants: grants, surface: 'service',
-          evidence: [{ kind, expiresAt: now() + 30000 }] },
-        revalidate: async () => {
-          const current = await verify();
-          return !!current && current.credentialId === credentialId && current.version === version
-            && current.bindingRevision === principal.bindingRevision;
-        },
-      }, async () => {
+      const ctx = { householdId, actor: { kind, id }, credentialGrants: grants, surface: 'service',
+        evidence: [{ kind, expiresAt: now() + 30000 }] };
+      const revalidate = async () => {
+        const current = await verify();
+        return !!current && current.credentialId === credentialId && current.version === version
+          && current.bindingRevision === principal.bindingRevision && current.id === id;
+      };
+      const invoke = async () => {
         const prior = receipts.get(key);
         if (prior) return prior;
         const bucket = household && receiptBucket(household, householdId, key, now);
@@ -82,7 +83,18 @@ export function createVerifiedDispatch({ householdId, household, enrollment, run
           if (!completed) receipts.delete(key);
           throw error;
         }
-      });
+      };
+      // The capturing HTTP adapter installs a trusted, selector-bound dispatch
+      // closure on requests whose command has migrated. Verify the workload and
+      // provider ownership above before entering that closure or any replay cache.
+      if (sender.contractDispatch) return await sender.contractDispatch({ ctx, input: { target, providerEvent }, revalidate, invoke });
+      if (catalog && accessService) {
+        const key = { surfaceId: 'http.fitness', channel: 'http', operation: 'POST /api/v1/fitness/provider/webhook', variant: '' };
+        if (operation === 'fitness.webhook' && catalog.contractVariants(key).length) {
+          return await dispatchContract({ key, ctx, input: { target, providerEvent }, revalidate, invoke, catalog, accessService });
+        }
+      }
+      return await runAuthorized({ action: operation, resource: target, ctx, revalidate }, invoke);
     } catch (error) {
       if (error.accessDecision) return denied;
       throw error;
@@ -91,12 +103,12 @@ export function createVerifiedDispatch({ householdId, household, enrollment, run
 }
 
 export function installedDispatch({ runtime, dataService, householdId }) {
-  for (const id of ['trigger.fire', 'trigger.note', 'trigger.voice', 'trigger.confirm', 'trigger.marker', 'fitness.webhook']) {
+  for (const id of operations) {
     runtime.catalog.registerAction({ id, scope: 'household', surfaces: ['service'],
       callerKinds: ['device', 'service'], proof: ['device', 'service'] });
   }
   const dispatchVerified = createVerifiedDispatch({
-    householdId, household: dataService?.household, runAuthorized: runtime.accessService.runAuthorized.bind(runtime.accessService),
+    householdId, household: dataService?.household, catalog: runtime.catalog, accessService: runtime.accessService, runAuthorized: runtime.accessService.runAuthorized.bind(runtime.accessService),
     enrollment(home, credentialId) {
       const rows = dataService.household.readStrictEntry('auth/workloads', home).value?.entries
         ?.filter(row => row.credentialId === credentialId);

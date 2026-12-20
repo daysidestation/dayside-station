@@ -12,6 +12,7 @@ export class ActionCatalog {
   #surfaces = new Map();
   #contractActions = new Map();
   #contracts = null;
+  #contractParents = new Map();
   #permissions = Object.freeze([]);
   #openApi = null;
   #resolvers = new Map();
@@ -105,6 +106,9 @@ export class ActionCatalog {
   permissions() { return this.#permissions; }
   openApi() { return this.#openApi; }
   contractOperation(selector) { return this.#contracts?.get(this.#key(selector)) ?? null; }
+  contractVariants(selector) {
+    return this.#contractParents.get(this.#key({ ...selector, variant: '' })) ?? Object.freeze([]);
+  }
   contractResolver(name) { return this.#resolvers.get(name) ?? null; }
 
   // Contract compilation validates against an isolated catalog before publishing
@@ -117,10 +121,19 @@ export class ActionCatalog {
     const contractActions = new Map(staged.inventory().actions
       .filter(action => !this.#actions.has(action.id)).map(action => [action.id, action]));
     const contracts = new Map(operations.map(operation => [this.#key(operation), operation]));
+    const parents = new Map();
+    for (const operation of operations) {
+      const parent = this.#key({ ...operation, variant: '' });
+      const variants = parents.get(parent) ?? [];
+      variants.push(operation);
+      parents.set(parent, variants);
+    }
+    for (const variants of parents.values()) Object.freeze(variants);
     const legacyKeys = new Set(legacy.map(row => this.#key(row)));
     const installedResolvers = new Map(resolvers);
     this.#contractActions = contractActions;
     this.#contracts = contracts;
+    this.#contractParents = parents;
     this.#legacyKeys = legacyKeys;
     this.#permissions = permissions;
     this.#openApi = openApi;
