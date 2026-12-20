@@ -1,5 +1,4 @@
 import { requireRecentProof } from './RecentProof.mjs';
-import { resolveGrants } from '../domain/resolveGrants.mjs';
 
 const denied = { status: 403 };
 const stale = { status: 409 };
@@ -17,29 +16,36 @@ export function createAdministration({ hash, policies, directory, accessService,
         ctx: { ...identity, surface: 'browser' }, action,
         resource: action === 'admin.enter' ? { type: 'app', id: 'admin', householdId } : { type: 'policy', id: householdId, householdId },
         revalidate: () => current(identity),
-      }, () => {
+      }, async () => {
         const policy = policies.readForDecision(householdId);
         const members = directory.snapshot(householdId).members.filter(m => m.active && m.householdId === householdId
           && directory.member(householdId, m.personId)?.personId === m.personId);
         const delegated = services(householdId);
         const enabled = actions(householdId, delegated);
-        const canChange = action === 'grants.change' || resolveGrants(identity,
-          { id: 'grants.change', scope: 'household' }, { type: 'policy', id: householdId, householdId }, policy).effect === 'allow';
+        const changeDecision = await accessService.explain({
+          ctx: { ...identity, surface: 'browser' }, action: 'grants.change',
+          resource: { type: 'policy', id: householdId, householdId }, policy,
+        });
+        const canChange = changeDecision.effect === 'allow' && !changeDecision.conditional
+          && requireRecentProof(identity.session, 'grants.change', clock()) === 'allow';
         const editable = (member, descriptor) => canChange && descriptor?.editable === true && member.ageClass === 'adult'
           && !!member.accountId && member.accountId !== identity.actor.id
           && directory.forAccount(householdId, member.accountId)?.personId === member.personId;
-        const permission = (membership, descriptor, snapshot = policy) => {
-          const ctx = { householdId, membership, actor: { kind: 'account', id: membership.accountId } };
+        const permission = async (membership, descriptor, snapshot = policy) => {
+          // Only the authenticated viewer has a verified session. Remote member reviews
+          // supply no session or membership evidence to the shared evaluator.
+          const ctx = membership.accountId === identity.actor.id
+            ? { ...identity, surface: 'browser' }
+            : { householdId, actor: { kind: 'account', id: membership.accountId }, surface: 'browser' };
           const resource = { ...descriptor.resource, ownerId: descriptor.relationship === 'subject' ? membership.personId : null };
-          const grant = resolveGrants(ctx, descriptor, resource, snapshot);
-          // A grant cannot establish session, resource, proof or domain checks for another person.
-          const unavailable = !membership.accountId || membership.ageClass !== 'adult';
-          const roleBlocked = descriptor.authority && !membership.roles.some(role =>
-            role === 'owner' || (descriptor.authority === 'admin' && role === 'admin'));
-          const conditional = grant.effect === 'allow' || (grant.reason === 'forbidden'
-            && (!resource.id || descriptor.id === 'integration.configure'));
-          const access = unavailable ? 'unavailable' : roleBlocked || !conditional ? 'denied' : 'conditional';
-          return { ...grant, access };
+          const effective = await accessService.explain({ ctx, action: descriptor.id, resource, policy: snapshot });
+          const grant = effective.matchedGrants ?? { effect: 'deny', reason: effective.reason, sources: [], revision: effective.policyRevision };
+          const access = !membership.accountId || membership.ageClass !== 'adult' ? 'unavailable'
+            : effective.conditional || effective.effect === 'challenge' ? 'conditional'
+              : effective.effect === 'allow' ? 'allowed' : effective.effect === 'unavailable' ? 'unavailable' : 'denied';
+          return { ...grant, access, effective: {
+            effect: effective.effect, reason: effective.reason, policyRevision: effective.policyRevision, conditional: effective.conditional,
+          } };
         };
         return effect({ householdId, policy, members, enabled, permission, editable, delegated });
       });
@@ -49,20 +55,21 @@ export function createAdministration({ hash, policies, directory, accessService,
   }
 
   function inspect(identity) {
-    return authorized(identity, 'admin.enter', ({ householdId, policy, members, enabled, permission, editable, delegated }) => ({
+    return authorized(identity, 'admin.enter', async ({ householdId, policy, members, enabled, permission, editable, delegated }) => ({
       householdId, revision: policy.revision, services: delegated, history: history(householdId),
-      permissions: members.flatMap(member => enabled.map(descriptor => ({
+      permissions: await Promise.all(members.flatMap(member => enabled.map(async descriptor => ({
         personId: member.personId, editable: editable(member, descriptor), action: descriptor.id,
         service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
-        ...permission(member, descriptor),
+        ...(descriptor.serviceId ? { serviceId: descriptor.serviceId, effects: descriptor.effects } : {}),
+        ...await permission(member, descriptor),
         exceptions: policy.grants.filter(g => g.action === descriptor.id && g.grantee.kind === 'person'
           && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
-      }))),
+      })))),
     }));
   }
 
   function change(identity, candidate, revision, expectedDigest) {
-    return authorized(identity, 'grants.change', ({ householdId, policy, members, enabled, permission, editable }) => {
+    return authorized(identity, 'grants.change', async ({ householdId, policy, members, enabled, permission, editable }) => {
       if (revision !== policy.revision) return stale;
       if (requireRecentProof(identity.session, 'grants.change', clock()) !== 'allow') return denied;
       const { personId, action, effect } = candidate ?? {};
@@ -79,7 +86,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         id, action, effect, grantee: { kind: 'person', id: personId }, scope: 'household', mandatory: false,
       });
       const next = { ...policy, grants };
-      const diff = { personId, action, effect, before: permission(member, descriptor), after: permission(member, descriptor, next) };
+      const diff = { personId, action, effect, before: await permission(member, descriptor), after: await permission(member, descriptor, next) };
       const digest = hash([identity.actor.id, identity.session.id, householdId, revision, policy.installationRevision, member.accountId, member.revision, diff]);
       if (expectedDigest === undefined) {
         if (pending.size >= 256) pending.delete(pending.keys().next().value);
@@ -87,11 +94,23 @@ export function createAdministration({ hash, policies, directory, accessService,
         return { digest, diff };
       }
       if (digest !== expectedDigest) return stale;
-      if (!audit({ householdId, realActor: identity.actor.id, effectiveActor: identity.actor.id,
-        action: 'grants.change', effect: 'allow', reason: 'granted', policyRevision: revision })) return denied;
-      const updated = policies.activate(householdId, revision, next);
-      pending.delete(digest);
-      return { revision: updated.revision };
+      // Explanation can await proof and domain lookups. Reauthorize at the
+      // actual write boundary and reject a changed snapshot or member.
+      return accessService.runAuthorized({
+        ctx: { ...identity, surface: 'browser' }, action: 'grants.change',
+        resource: { type: 'policy', id: householdId, householdId }, revalidate: () => current(identity),
+      }, () => {
+        const latest = policies.readForDecision(householdId);
+        const target = directory.forAccount(householdId, member.accountId);
+        if (latest.revision !== revision || latest.installationRevision !== policy.installationRevision
+            || target?.personId !== member.personId || target.revision !== member.revision) return stale;
+        if (requireRecentProof(identity.session, 'grants.change', clock()) !== 'allow') return denied;
+        if (!audit({ householdId, realActor: identity.actor.id, effectiveActor: identity.actor.id,
+          action: 'grants.change', effect: 'allow', reason: 'granted', policyRevision: revision })) return denied;
+        const updated = policies.activate(householdId, revision, next);
+        pending.delete(digest);
+        return { revision: updated.revision };
+      });
     });
   }
 

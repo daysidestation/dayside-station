@@ -54,17 +54,25 @@ export class AccessService {
     Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority });
   }
 
-  #decide(ctx, action, resource, policy) {
-    const selected = this.selectPolicy?.({ operation: action.id });
+  #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = resolveGrants) {
     if (this.selectPolicy && !selected) return makeDecision('unavailable', 'policy_adapter_unavailable');
-    return decideAccess(ctx, action, resource, policy, selected?.evaluator, resolveGrants);
+    return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants);
   }
 
-  async #evaluate(context, actionId, requestedResource, operationId = null) {
+  async #evaluate(context, actionId, requestedResource, operationId = null, explanation = null) {
     const action = this.catalog.action(actionId);
     if (!action) return { decision: makeDecision('deny', 'unknown_action') };
     if (!requestedResource) return { action, decision: makeDecision('deny', 'foreign_resource') };
-    const resource = requestedResource instanceof ResourceRef ? requestedResource : new ResourceRef(requestedResource);
+    let resource;
+    let incomplete = false;
+    try {
+      resource = requestedResource instanceof ResourceRef ? requestedResource : new ResourceRef(requestedResource);
+    } catch (error) {
+      if (!explanation || error.code !== 'invalid_access_resource') throw error;
+      // Review may supply a resource type before a verified target has been resolved.
+      resource = requestedResource;
+      incomplete = true;
+    }
     const scope = scopeFor(action, context);
     if (scope !== resource.householdId || (action.scope !== 'system' && !scope)) {
       return { action, resource, decision: makeDecision('deny', 'foreign_resource') };
@@ -77,15 +85,31 @@ export class AccessService {
     const input = { action, resource, operationId, approvalId: context.approval ?? null };
     const working = { ...context, now, evidence, membership: null, installationRoles: [], availableProofs: [] };
     const result = { action, resource, ctx: working, scope, input };
+    if (explanation) {
+      const baseProof = { account: 'session', device: 'device', service: 'service' }[working.actor?.kind];
+      result.conditional = incomplete || !working.actor?.id || !working.surface
+        || (action.scope === 'person' && !resource.ownerId)
+        || Boolean(baseProof && !working.evidence.some(item => item.kind === baseProof
+          && Number.isFinite(item.expiresAt) && item.expiresAt > now));
+    }
     let policy;
     try {
-      if (context.actor?.kind === 'account') {
+      if (context.actor?.kind === 'account' && context.actor.id) {
         if (scope !== null) working.membership = this.memberships.forAccount(scope, context.actor.id);
         else working.installationRoles = this.installationAuthority?.rolesFor(context.actor.id) ?? [];
       }
-      policy = this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope);
+      policy = explanation?.policy ?? (this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope));
+      const selected = this.selectPolicy?.({ operation: action.id }) ?? null;
+      let grants = resolveGrants;
+      // Capture the selected grant result even where a prior caller/proof check refuses access.
+      // Treat it as a grant summary only, and use this same result if IAM reaches grant resolution.
+      if (explanation && working.actor?.id && (!this.selectPolicy || selected) && Array.isArray(policy?.grants)) {
+        result.matchedGrants = resolveGrants(working, action, resource, policy, selected?.evaluator);
+        grants = () => result.matchedGrants;
+      }
+      if (incomplete) return { ...result, decision: makeDecision('deny', 'foreign_resource', policy?.revision) };
       if (this.approvals?.inspect && this.approvals?.consume) working.availableProofs = this.approvals.kinds ?? [];
-      let decision = this.#decide(working, action, resource, policy);
+      let decision = this.#decide(working, action, resource, policy, selected, grants);
       if (decision.effect !== 'allow' && decision.effect !== 'challenge') return { ...result, decision };
       if (resource.ownerId) {
         const subject = this.memberships.member(scope, resource.ownerId);
@@ -101,7 +125,7 @@ export class AccessService {
           working.evidence = [...working.evidence, proof];
           result.approverId = proof.approverId;
           result.requiredApproval = true;
-          decision = this.#decide(working, action, resource, policy);
+          decision = this.#decide(working, action, resource, policy, selected, grants);
         }
       }
       if (decision.effect === 'allow' && this.strongSignIn) {
@@ -167,6 +191,20 @@ export class AccessService {
     const evaluated = await this.#evaluate(ctx, action, resource);
     this.#audit(ctx, action, evaluated);
     return evaluated.decision;
+  }
+
+  /** Read-only explanation for server-resolved context and an optional internally validated policy. */
+  async explain({ ctx, action, resource, policy, operationId = null }) {
+    const result = await this.#evaluate(ctx ?? {}, action, resource, operationId, { policy });
+    const sources = Object.freeze([...(result.matchedGrants?.sources ?? [])]);
+    const matchedGrants = result.matchedGrants ? Object.freeze({ ...result.matchedGrants, sources }) : null;
+    const conditional = result.conditional ?? (!resource || !ctx?.actor?.id || !ctx.householdId && resource.householdId !== null);
+    return Object.freeze({
+      ...result.decision,
+      sources,
+      conditional,
+      matchedGrants,
+    });
   }
 
   async resolveDataContext(ctx, action, resource, projectionId, revalidate = null) {

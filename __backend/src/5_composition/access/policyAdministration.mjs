@@ -6,9 +6,18 @@ function householdActions(catalog, browserCutover, householdId, services) {
   const { actions, surfaces } = catalog.inventory();
   const operations = surfaces.filter(row => row.surfaceId === 'finance-household' && (row.channel === 'http' || row.action === 'finance.enter'));
   const rows = [];
+  const permissions = new Map(catalog.permissions().map(permission => [permission.id, permission]));
   for (const action of actions) {
     if (action.scope === 'system' || !action.callerKinds.includes('account')) continue;
     const add = (type, id, editable = false) => rows.push({ ...action, resource: { type, id, householdId }, editable });
+    const permission = permissions.get(action.id);
+    if (permission) {
+      // Catalog review can describe an action without inventing a concrete
+      // target. The evaluator will report the missing target as conditional.
+      rows.push({ ...action, serviceId: permission.serviceId, effects: permission.effects,
+        resource: { type: permission.resourceType, id: null, householdId }, editable: false });
+      continue;
+    }
     switch (action.id) {
       case 'admin.enter': add('app', 'admin'); break;
       case 'access.sessions.manage':

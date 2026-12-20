@@ -6,20 +6,23 @@ import { createAdministration, mountAdministration } from '../../../../__capabil
 it.each(['primary', 'secondary'])('Preview and publish policy (%s)', async householdId => {
   const member = personId => ({ householdId, personId, accountId: personId, roles: ['admin'], ageClass: 'adult', active: true });
   const actor = { householdId, membership: member('alice'), actor: { kind: 'account', id: 'alice' },
-    session: { authMethod: 'passkey', proofAt: 1 } };
-  let policy = { revision: 1, grants: [] };
+    session: { authMethod: 'passkey', proofAt: 1 }, evidence: [{ kind: 'session', expiresAt: 30 }] };
+  let policy = { revision: 1, grants: ['admin.enter', 'grants.change'].map(action => ({
+    id: action, action, effect: 'allow', scope: 'household', grantee: { kind: 'role', id: 'admin' },
+  })) };
   let current = true;
   const activate = vi.fn((id, revision, candidate) => {
     expect(id).toBe(householdId);
     return policy = { ...candidate, revision: revision + 1 };
   });
+  const accessService = new AccessService({
+    catalog: createFoundationActionCatalog(), policies: { readForDecision: () => policy },
+    memberships: { forAccount: (_, id) => member(id), member: (_, id) => member(id) }, clock: () => 10,
+  });
   const api = createAdministration({
     policies: { readForDecision: () => policy, activate }, audit: vi.fn(() => 'receipt'),
     directory: { member: (_, id) => member(id), forAccount: (_, id) => member(id), snapshot: () => ({ members: [actor.membership, member('bob')] }) },
-    accessService: { runAuthorized: async ({ revalidate }, effect) => {
-      if (!await revalidate()) throw Error();
-      return effect();
-    } },
+    accessService,
     current: () => current, actions: () => [{ id: 'finance.enter', scope: 'household', editable: true, resource: { type: 'app', id: 'finance', householdId } }], clock: () => 10,
     services: () => [], history: () => [],
   });
@@ -34,11 +37,21 @@ it.each(['primary', 'secondary'])('Preview and publish policy (%s)', async house
   expect(page.body.householdId).toBe(householdId);
   await request(app).post('/preview').send({ revision: 1, candidate: { ...candidate, householdId: 'foreign' } }).expect(403);
   const { digest, diff } = await api.preview(actor, candidate, 1);
-  expect(diff.after.effect).toBe('allow');
+  expect(diff.after).toMatchObject({ effect: 'allow', access: 'conditional', effective: { effect: 'deny', reason: 'unauthenticated', conditional: true } });
   const previewWrites = activate.mock.calls.length;
   const foreign = await api.preview(actor, { ...candidate, householdId: 'foreign' }, 1);
   current = false;
   expect((await api.activate(actor, digest, 1)).status).toBe(403);
+  current = true;
+  const explain = accessService.explain.bind(accessService);
+  const spy = vi.spyOn(accessService, 'explain').mockImplementation(async input => {
+    const result = await explain(input);
+    if (input.action === 'finance.enter') current = false;
+    return result;
+  });
+  expect((await api.activate(actor, digest, 1)).status).toBe(403);
+  expect(activate).not.toHaveBeenCalled();
+  spy.mockRestore();
   current = true;
   expect(await api.activate(actor, digest, 1)).toEqual({ revision: 2 });
   const stale = await api.activate(actor, digest, 1);
@@ -108,7 +121,7 @@ it('requires explicit management authority and rejects a competing persisted rev
     const page = await api.inspect(actor);
     expect(page.permissions).toEqual(expect.arrayContaining([
       expect.objectContaining({ personId: 'kid', action: 'access.sessions.self', editable: false, access: 'unavailable' }),
-      expect.objectContaining({ personId: 'alice', action: 'admin.enter', access: 'conditional' }),
+      expect.objectContaining({ personId: 'alice', action: 'admin.enter', access: 'allowed' }),
       expect.objectContaining({ personId: 'bob', action: 'finance.transaction.write', editable: false }),
     ]));
     for (const changes of [{ action: 'grants.change' }, { personId: 'kid' }, { action: 'finance.transaction.write' }]) {
