@@ -2,7 +2,7 @@
 
 **Media names what to play. Person identifies who tapped. A trigger specifies what to do.** The reader supplies the context. A sticker for an album can follow the playback rules of any room. A sticker that always queues that album on a particular speaker is a trigger.
 
-This page describes the agreed phone experience and the existing reader rules. The three-tab manager, person editor and usage history are planned. Phone builds and servers can differ in their support for editing triggers.
+This page describes the agreed phone and web admin experience and the existing reader rules. The three-tab managers, person editor and usage history are planned. Phone builds and servers can differ in their support for editing triggers.
 
 ## What happens on a scan
 
@@ -38,6 +38,14 @@ Each detail shows the tag’s last four characters and its history. **Change ass
 - **Assign media** searches Plex books and albums. Results distinguish duplicate titles by their supporting text and content ID.
 - **Assign person** picks a current household member. Reader behavior comes from the configured learner actions.
 - **Assign trigger** offers Play now, Play next, Add to queue, Open page, Clear screen, Scene, Home Assistant service and Script. A fixed playback trigger includes both content and a destination. Hand-authored bindings the editor cannot preserve stay read-only.
+
+## Web admin NFC tag manager
+
+In the planned web app, open **Admin → Household → NFC tags** at `/admin/household/nfc`. The Devices page also links here. This manager shares the phone’s **Media**, **Person**, and **Triggers** tabs, Unassigned list, assignment editors and recent-use history. A change on either device appears in the other manager on refresh.
+
+Search by title, person, action, reader or tag ID. Select a row to inspect its assignment and history, change its type or clear it with confirmation. To assign a new tag without a browser NFC reader, choose it from Unassigned after a scan or enter its full UID and verify the lookup before saving. A partial ID can filter rows but cannot identify a tag for a write.
+
+The web manager uses the signed-in household administrator’s permissions. It never simulates a phone tap or runs a trigger. If another administrator changes the tag during an edit, show the current assignment and ask the user to review it again before saving.
 
 ## History and recent use
 
