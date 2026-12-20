@@ -26,6 +26,19 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
       || (policy.householdId !== undefined && policy.householdId !== resource.householdId)
       || resource.householdId !== (system ? null : ctx.householdId)) return result('deny', 'foreign_resource');
 
+  // An enrolled device needs both its standing device grant and its owner's
+  // assigned access. Resolve owner grants as policy metadata, without a session.
+  if (action.relationship === 'device-owner' && ctx.actor.kind === 'device') {
+    if (!ctx.membership?.active || ctx.membership.personId !== resource.ownerId
+        || ctx.membership.accountId !== ctx.deviceOwner?.accountId) return result('deny', 'forbidden');
+    const descriptor = { ...action, relationship: null };
+    const device = resolveGrants(ctx, descriptor, resource, policy, evaluator);
+    if (device.effect !== 'allow') return device;
+    const owner = resolveGrants({ ...ctx, actor: { kind: 'account', id: ctx.membership.accountId } },
+      descriptor, resource, policy, evaluator);
+    if (owner.effect !== 'allow') return owner;
+    return { ...owner, sources: [...new Set([...device.sources, ...owner.sources])].sort() };
+  }
   const applicable = row => matches(row, ctx, action, resource);
   const mandatory = row => row.effect === 'deny' && row.mandatory !== false;
   const limits = (policy.installationLimits ?? []).filter(row => mandatory(row) && applicable(row));

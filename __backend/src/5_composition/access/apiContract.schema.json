@@ -72,7 +72,7 @@
           }
         },
         "authority": {"enum": [null, "admin", "owner"]},
-        "relationship": {"enum": [null, "subject"]},
+        "relationship": {"enum": [null, "subject", "device-owner"]},
         "policyDomain": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/id"}]},
         "checks": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/definitions/id"}}
       }
@@ -90,6 +90,7 @@
         "operationId": {"$ref": "#/definitions/id"},
         "access": {"enum": ["protected", "public", "refused", "unresolved"]},
         "reason": {"type": "string", "minLength": 1},
+        "additionalActions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/id"}},
         "selector": {
           "type": "object",
           "additionalProperties": false,
@@ -133,7 +134,7 @@
         {
           "if": {"properties": {"access": {"const": "protected"}}},
           "then": {"properties": {"action": {"$ref": "#/definitions/id"}}},
-          "else": {"required": ["reason"], "properties": {"action": {"type": "null"}}}
+          "else": {"required": ["reason"], "properties": {"action": {"type": "null"}}, "not": {"required": ["additionalActions"]}}
         },
         {
           "if": {"properties": {"variant": {"const": ""}}},

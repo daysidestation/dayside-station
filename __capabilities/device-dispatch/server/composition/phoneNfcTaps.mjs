@@ -56,7 +56,7 @@ export function createPhoneNfcTagAdmin({ tags, deviceConfigOf, describeContent, 
     adminOf: (deviceId) => {
       const device = deviceConfigOf(deviceId);
       if (!device || device.nfc_admin !== true) return null;
-      return { require: device.nfc_admin_require ?? 'unlock' };
+      return { require: device.nfc_admin_require ?? 'unlock', ownerKey: device.owner ?? null };
     },
     describeContent,
     recordObserved: typeof tags?.recordObserved === 'function' ? (uid, at) => tags.recordObserved(uid, at) : null,

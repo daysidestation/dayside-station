@@ -3665,7 +3665,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
     phoneNfcTaps: { get handleTap() { return phoneNfcTapIngress ? (tap) => phoneNfcTapIngress.handleTap(tap) : undefined; } },
-    phoneNfcAdmin: { get handle() { return phoneNfcTagAdmin ? (request) => phoneNfcTagAdmin.handle(request) : undefined; } },
+    phoneNfcAdmin: { get isAdmin() { return phoneNfcTagAdmin ? id => phoneNfcTagAdmin.isAdmin(id) : undefined; }, get handle() { return phoneNfcTagAdmin ? (request) => phoneNfcTagAdmin.handle(request) : undefined; } },
     presenceStore,
     // "It locked and I don't know why" needs an endpoint, not a log grep.
     readGate: () => languageStudyService.describeGate(),

@@ -46,6 +46,11 @@ export function decideAccess(ctx, action, resource, policy, evaluator, resolveGr
     || !membership.roles.includes('owner'))) return decision('deny', 'forbidden');
   if (action.relationship === 'subject' && resource.ownerId !== membership?.personId
     && !delegationMatches(ctx, action, resource)) return decision('deny', 'forbidden');
+  if (action.relationship === 'device-owner' && (!membership?.active || membership.householdId !== ctx.householdId
+      || membership.personId !== resource.ownerId || (actor.kind === 'device' &&
+        (ctx.deviceOwner?.personId !== membership.personId || ctx.deviceOwner?.accountId !== membership.accountId)))) {
+    return decision('deny', 'forbidden');
+  }
   if (['device', 'service'].includes(actor.kind) && !(ctx.credentialGrants ?? []).some(grant => grant.action === action.id
     && matchesTarget(grant.resource, resource))) return decision('deny', 'forbidden');
 

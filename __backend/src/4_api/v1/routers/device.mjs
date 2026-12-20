@@ -1,3 +1,4 @@
+import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
@@ -129,6 +130,23 @@ function requireSessions(service, res) {
   if (service.configured()) return true;
   res.status(501).json(buildErrorBody({ error: 'Session control not configured' }));
   return false;
+}
+
+const nfcDispatch = new WeakMap();
+export function bindNfcDispatch(req, dispatch) {
+  nfcDispatch.set(req, dispatch);
+}
+
+function nfcAuthorization(req, phoneInbox, deviceId) {
+  const dispatch = nfcDispatch.get(req);
+  if (!dispatch) return {};
+  const token = req.get('authorization');
+  return { authorize: ({ ownerKey, current, operationId }, effect) => dispatch({ deviceId, ownerKey, operationId,
+    current: () => {
+      const verdict = phoneInbox.authorize(deviceId, token);
+      return phoneInbox.serves(deviceId) && verdict.ok && !verdict.unauthenticated && current();
+    },
+  }, effect) };
 }
 
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
@@ -293,9 +311,17 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       return res.status(503).json(buildErrorBody({ error: 'Sticker taps are not available yet', code: 'NOT_READY' }));
     }
     const body = isRecord(req.body) ? req.body : {};
-    const out = await phoneNfcTaps.handleTap({
-      deviceId, uid: body.uid, tapId: body.tapId, lockState: body.lockState, proof: body.proof ?? null,
-    });
+    let out;
+    try {
+      out = await phoneNfcTaps.handleTap({
+        ...nfcAuthorization(req, phoneInbox, deviceId),
+        deviceId, uid: body.uid, tapId: body.tapId, lockState: body.lockState, proof: body.proof ?? null,
+      });
+    } catch (error) {
+      const status = accessErrorStatus(error);
+      if (!status && !error.accessDecision) throw error;
+      return res.sendStatus(status ?? 503);
+    }
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed tap');
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);
     if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);
@@ -325,11 +351,20 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       return res.status(503).json(buildErrorBody({ error: 'Tag admin is not available yet', code: 'NOT_READY' }));
     }
     const body = isRecord(req.body) ? req.body : {};
+    if (typeof phoneNfcAdmin.isAdmin === 'function' && !phoneNfcAdmin.isAdmin(deviceId)) return res.sendStatus(403);
     if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be map or remove');
-    const out = await nfcAdminCommands[body.op]({
-      deviceId, requestId: body.requestId, uid: body.uid, contentId: body.contentId,
-      lockState: body.lockState, proof: body.proof ?? null,
-    });
+    let out;
+    try {
+      out = await nfcAdminCommands[body.op]({
+        ...nfcAuthorization(req, phoneInbox, deviceId),
+        deviceId, requestId: body.requestId, uid: body.uid, contentId: body.contentId,
+        lockState: body.lockState, proof: body.proof ?? null,
+      });
+    } catch (error) {
+      const status = accessErrorStatus(error);
+      if (!status && !error.accessDecision) throw error;
+      return res.sendStatus(status ?? 503);
+    }
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed request');
     if (out.status === 'NOT_ADMIN') return res.status(403).json(out);
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);

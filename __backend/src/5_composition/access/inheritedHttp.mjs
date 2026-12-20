@@ -61,6 +61,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // grants.change, proof freshness and policy revisions before mutations.
     // Catalog discovery already has an embedded administrator guard in both modes.
     const catalogDiscovery = owner === 'access' && action === 'admin.enter' && path === '/api/v1/admin/access/catalog';
+    const nfcContract = boundDevice === 'phone' && method === 'POST'
+      && /^\/api\/v1\/device\/:deviceId\/nfc\/(?:admin|taps)$/.test(path);
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner)$/.test(path));
@@ -69,7 +71,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
       || administration || stationActivity || stationEffect || mixed || staff;
-    if (!isPublic && ((!enforce && !catalogDiscovery) || !layer || (policy.delegated && !hasDelegate))) return hold();
+    if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
     const surfaceId = 'http.' + owner;
     const selector = { surfaceId, channel: 'http', operation };
     if (!catalog.action(action)) catalog.registerAction(boundPerson ? { ...policy, relationship: 'subject' } : policy);

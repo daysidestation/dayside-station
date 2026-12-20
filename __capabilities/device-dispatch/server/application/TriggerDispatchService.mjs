@@ -198,23 +198,23 @@ export class TriggerDispatchService {
    * a note-only stub, and curating it into books.yml shows up as an UPDATE.
    * Never throws: a failed re-read is logged and the tap carries on as unknown.
    */
-  async #refreshNfcTags(uid, dispatchId) {
+  async #refreshNfcTags(uid, dispatchId, logger = this.#logger) {
     if (typeof this.#tagWriter?.refreshNfcTags !== 'function') return false;
     try {
       const { added = [], updated = 0 } = await this.#tagWriter.refreshNfcTags();
       const known = !!this.#config?.nfc?.tags?.[uid];
-      this.#logger.info?.('trigger.registry.refreshed', { value: uid, known, added, updated, dispatchId });
+      logger.info?.('trigger.registry.refreshed', { value: uid, known, added, updated, dispatchId });
       // Curating a tag leaves its stub in the inbox; clear it now as boot would.
       if (typeof this.#tagWriter.sweepInbox === 'function') {
         Promise.resolve(this.#tagWriter.sweepInbox())
           .then(({ swept = [] } = {}) => {
-            if (swept.length) this.#logger.info?.('trigger.inbox.swept', { uids: swept, count: swept.length });
+            if (swept.length) logger.info?.('trigger.inbox.swept', { uids: swept, count: swept.length });
           })
-          .catch((err) => this.#logger.warn?.('trigger.inbox.sweep-failed', { error: err?.message }));
+          .catch((err) => logger.warn?.('trigger.inbox.sweep-failed', { error: err?.message }));
       }
       return true;
     } catch (err) {
-      this.#logger.warn?.('trigger.registry.refresh-failed', { value: uid, error: err?.message, dispatchId });
+      logger.warn?.('trigger.registry.refresh-failed', { value: uid, error: err?.message, dispatchId });
       return false;
     }
   }
@@ -264,7 +264,7 @@ export class TriggerDispatchService {
     const prior = this.#scans.get(key);
     if (prior) {
       const result = await prior.promise;
-      this.#logger.info?.('trigger.duplicate', { location: event.location, modality: event.source, value: result?.value ?? null, scanId, dispatchId: result?.dispatchId ?? null });
+      this.#eventLogger(event).info?.('trigger.duplicate', { location: event.location, modality: event.source, value: result?.value ?? null, scanId, dispatchId: result?.dispatchId ?? null });
       return { ...result, duplicate: true };
     }
     const promise = this.#handleEventOnce(event, options);
@@ -284,6 +284,7 @@ export class TriggerDispatchService {
   static #SCAN_ID_TTL_MS = 10 * 60_000;
 
   async #handleEventOnce(event, options = {}) {
+    const logger = this.#eventLogger(event);
     const location = event.location;
     const modality = event.source;
     const value = event.value;
@@ -311,20 +312,20 @@ export class TriggerDispatchService {
     // a clear error code rather than a misleading LOCATION_NOT_FOUND.
     const modalityConfig = this.#config?.[modality];
     if (!modalityConfig) {
-      this.#logger.warn?.('trigger.fired', { location, modality, value: normalizedValue, registered: false, error: 'unknown-modality' });
+      logger.warn?.('trigger.fired', { location, modality, value: normalizedValue, registered: false, error: 'unknown-modality' });
       return { ok: false, code: 'UNKNOWN_MODALITY', error: `Unknown modality: ${modality}`, location, modality, value: normalizedValue, dispatchId };
     }
 
     // Location check within the modality slice.
     const locationConfig = ownLocation(modalityConfig, location);
     if (!locationConfig) {
-      this.#logger.warn?.('trigger.fired', { location, modality, value: normalizedValue, registered: false, error: 'location-not-found' });
+      logger.warn?.('trigger.fired', { location, modality, value: normalizedValue, registered: false, error: 'location-not-found' });
       return { ok: false, code: 'LOCATION_NOT_FOUND', error: `Unknown location: ${location}`, location, modality, value: normalizedValue, dispatchId };
     }
 
     const auth = authenticate({ expectedToken: this.#lookupAuthToken(modality, location), providedToken: options.token });
     if (!auth.ok) {
-      this.#logger.warn?.('trigger.fired', { location, modality, value: normalizedValue, error: 'auth-failed' });
+      logger.warn?.('trigger.fired', { location, modality, value: normalizedValue, error: 'auth-failed' });
       return { ok: false, code: 'AUTH_FAILED', error: 'Authentication failed', location, modality, value: normalizedValue, dispatchId };
     }
 
@@ -343,7 +344,7 @@ export class TriggerDispatchService {
     if (!options.dryRun) {
       const { debounced, sinceMs } = this.#debounce.check(debounceKey, startedAt);
       if (debounced) {
-        this.#logger.info?.('trigger.debounced', { location, modality, value: normalizedValue, sinceMs, windowMs: this.#debounceWindowMs, dispatchId });
+        logger.info?.('trigger.debounced', { location, modality, value: normalizedValue, sinceMs, windowMs: this.#debounceWindowMs, dispatchId });
         return { ok: true, debounced: true, location, modality, value: normalizedValue, dispatchId, sinceMs };
       }
       // Lock the key now so concurrent retries during the 25-s wake-and-load
@@ -360,7 +361,7 @@ export class TriggerDispatchService {
       const decision = await authorize({ strategies: gatekeeperStrategies(locationConfig), context: { location, modality, value: normalizedValue } });
       if (!decision.approved) {
         this.#debounce.delete(debounceKey);
-        this.#logger.info?.('trigger.denied', { location, modality, value: normalizedValue, reason: decision.reason, dispatchId });
+        logger.info?.('trigger.denied', { location, modality, value: normalizedValue, reason: decision.reason, dispatchId });
         return { ok: false, code: 'AUTHORIZE_DENIED', error: decision.reason || 'Denied', location, modality, value: normalizedValue, dispatchId };
       }
     }
@@ -381,12 +382,12 @@ export class TriggerDispatchService {
       // a restart. On an NFC miss, re-read the files once and try again. The
       // refresh only ever adds, and a failed one leaves the registry as it was,
       // so the worst case is the unknown-tag path below — same as without it.
-      if (!intent && modality === 'nfc' && await this.#refreshNfcTags(normalizedValue, dispatchId)) {
+      if (!intent && modality === 'nfc' && await this.#refreshNfcTags(normalizedValue, dispatchId, logger)) {
         intent = resolve();
       }
     } catch (err) {
       const code = err instanceof UnknownModalityError ? 'UNKNOWN_MODALITY' : 'INVALID_INTENT';
-      this.#logger.error?.('trigger.fired', { location, modality, value: normalizedValue, error: err.message, dispatchId });
+      logger.error?.('trigger.fired', { location, modality, value: normalizedValue, error: err.message, dispatchId });
       this.#emit(location, modality, { location, modality, value: normalizedValue, dispatchId, ok: false, error: err.message, ...TriggerDispatchService.#transportOf(event) });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
     }
@@ -399,9 +400,9 @@ export class TriggerDispatchService {
 
     if (!intent) {
       if (modality === 'nfc') {
-        await this.#handleUnknownNfc(location, normalizedValue, locationConfig);
+        await this.#handleUnknownNfc(location, normalizedValue, locationConfig, logger);
       }
-      this.#logger.info?.('trigger.fired', { ...baseLog, error: 'trigger-not-registered' });
+      logger.info?.('trigger.fired', { ...baseLog, error: 'trigger-not-registered' });
       this.#emit(location, modality, baseEvent);
       // Extend debounce to the unknown branch so HA's 2-3 duplicate fires
       // per physical tap collapse to a single placeholder write + notify.
@@ -419,7 +420,7 @@ export class TriggerDispatchService {
       : TriggerDispatchService.#unmetRequirement(binding?.require ?? 'none', event.meta);
     if (refusal) {
       this.#debounce.delete(debounceKey);
-      this.#logger.info?.('trigger.fired', { ...baseLog, ok: false, code: refusal.code, ...(refusal.require ? { require: refusal.require } : {}) });
+      logger.info?.('trigger.fired', { ...baseLog, ok: false, code: refusal.code, ...(refusal.require ? { require: refusal.require } : {}) });
       this.#emit(location, modality, { location, modality, value: normalizedValue, registered: true, dispatchId, ok: false, code: refusal.code, ...TriggerDispatchService.#transportOf(event) });
       return {
         ok: false, code: refusal.code, error: refusal.code === 'CONDITION_NOT_MET' ? 'Condition not met' : `Requires ${refusal.require}`,
@@ -453,10 +454,10 @@ export class TriggerDispatchService {
       // arming event is a one-line YAML edit to a reader in a tree shared with
       // prod, which no test observes and no code comment reaches.
       if (modality === 'nfc') {
-        await this.#handleUnknownNfc(location, normalizedValue, locationConfig);
+        await this.#handleUnknownNfc(location, normalizedValue, locationConfig, logger);
         this.#debounce.set(debounceKey, this.#clock());
       }
-      this.#logger.error?.('trigger.fired', { ...baseLog, error: err.message, code });
+      logger.error?.('trigger.fired', { ...baseLog, error: err.message, code });
       this.#emit(location, modality, { ...baseEvent, ok: false, error: err.message });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
     }
@@ -472,7 +473,7 @@ export class TriggerDispatchService {
     const via = TriggerDispatchService.#transportOf(event);
 
     if (options.dryRun) {
-      this.#logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, dryRun: true });
+      logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, dryRun: true });
       this.#emit(location, modality, { ...summary, ...via, dryRun: true });
       return { ok: true, dryRun: true, ...summary, ...phoneFields, response };
     }
@@ -488,7 +489,7 @@ export class TriggerDispatchService {
     // seconds. A refusal must not reach Home Assistant.
     const notifyPhone = (observer, event) => {
       if (typeof observer !== 'function') return;
-      const failed = () => this.#logger.warn?.('trigger.phone.feedback_failed', { dispatchId });
+      const failed = () => logger.warn?.('trigger.phone.feedback_failed', { dispatchId });
       try {
         Promise.resolve(observer(event)).catch(failed);
       } catch {
@@ -501,7 +502,7 @@ export class TriggerDispatchService {
 
     try {
       const dispatchResult = await dispatchResponse({ ...response, dispatchId, ...(dialId ? { requirePlaybackConfirmation: true } : {}) }, {
-        ...this.#deps,
+        ...this.#deps, logger,
         beforeContentLoad: (device, id) => this.#suppressGuardForTarget(device, id),
         onPhoneContentFound: modality === 'phone' && typeof options.onPhoneContentFound === 'function'
           ? () => notifyPhone(options.onPhoneContentFound, { dispatchId })
@@ -519,7 +520,7 @@ export class TriggerDispatchService {
       const phoneOutcome = modality === 'phone'
         ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
         : {};
-      this.#logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ok: true, ...phoneOutcome, elapsedMs });
+      logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ok: true, ...phoneOutcome, elapsedMs });
       this.#emit(location, modality, { ...summary, ...via, ok: true, ...phoneOutcome });
       return { ok: true, ...summary, ...phoneFields, ...phoneOutcome, dispatch: dispatchResult, elapsedMs };
     } catch (err) {
@@ -528,10 +529,23 @@ export class TriggerDispatchService {
       // able to retry without waiting out the window.
       this.#debounce.delete(debounceKey);
       const code = (err instanceof UnknownResponseKindError || err instanceof UnknownActionError) ? 'UNKNOWN_ACTION' : 'DISPATCH_FAILED';
-      this.#logger.error?.('trigger.fired', { ...baseLog, action: logAction, target, ok: false, error: err.message, code, elapsedMs });
+      logger.error?.('trigger.fired', { ...baseLog, action: logAction, target, ok: false, error: err.message, code, elapsedMs });
       this.#emit(location, modality, { ...summary, ...via, ok: false, error: err.message });
       return { ok: false, code, error: err.message, ...summary, ...phoneFields, elapsedMs };
     }
+  }
+
+  #eventLogger(event) {
+    if (event.source !== 'nfc' || event.meta?.transport !== 'phone') return this.#logger;
+    const uid = canonicalizeNfcUid(event.value);
+    return Object.fromEntries(['debug', 'info', 'warn', 'error'].map(level => [level, (name, fields = {}) => {
+      const { value, uid: rawUid, uids, added, ...safe } = fields;
+      for (const [key, field] of Object.entries(safe)) {
+        if (typeof field === 'string' && uid && field.toLowerCase().includes(uid)) safe[key] = '[redacted]';
+      }
+      if (Array.isArray(added)) safe.addedCount = added.length;
+      return this.#logger[level]?.(name, safe);
+    }]));
   }
 
   /** The transport of an event, for trigger.fired broadcasts; empty for an event without one. Never the actor. */
@@ -627,7 +641,7 @@ export class TriggerDispatchService {
    *
    * State 3 is unreachable here — the resolver would have produced an intent.
    */
-  async #handleUnknownNfc(location, uid, locationConfig) {
+  async #handleUnknownNfc(location, uid, locationConfig, logger = this.#logger) {
     // FIRST, and above every early return below. The "named but unmapped" tag
     // returns out of the registry write two lines down, and there is still a
     // child standing at the reader who tapped a book. Wrapped because this
@@ -637,7 +651,7 @@ export class TriggerDispatchService {
     try {
       this.#onUnknownTag?.({ location, uid, modality: 'nfc' });
     } catch (err) {
-      this.#logger.warn?.('trigger.unknown_tag.observer_failed', {
+      logger.warn?.('trigger.unknown_tag.observer_failed', {
         location, uid, error: err?.message ?? String(err),
       });
     }
@@ -649,9 +663,9 @@ export class TriggerDispatchService {
     if (this.#tagWriter) {
       try {
         await this.#tagWriter.recordObserved(uid, this.#formatScannedAt(this.#clock()));
-        this.#logger.debug?.('trigger.observed_recorded', { location, uid });
+        logger.debug?.('trigger.observed_recorded', { location, uid });
       } catch (err) {
-        this.#logger.error?.('trigger.observed_recorded.failed', { location, uid, error: err.message });
+        logger.error?.('trigger.observed_recorded.failed', { location, uid, error: err.message });
       }
     }
 
@@ -662,7 +676,7 @@ export class TriggerDispatchService {
     try {
       where = this.#locationLabel?.(location, locationConfig) ?? null;
     } catch (err) {
-      this.#logger.warn?.('trigger.notify.label_failed', { location, error: err?.message ?? String(err) });
+      logger.warn?.('trigger.notify.label_failed', { location, error: err?.message ?? String(err) });
     }
     // The uid rides only in the tag and the reply action (the reply handler
     // parses `NFC_REPLY|location|uid`); the visible text names the room.
@@ -685,7 +699,7 @@ export class TriggerDispatchService {
     try {
       await this.#deps.actuationGateway.sendNotification(notifyService, payload);
     } catch (err) {
-      this.#logger.error?.('trigger.notify.failed', { location, uid, service: notifyService, error: err.message });
+      logger.error?.('trigger.notify.failed', { location, uid, service: notifyService, error: err.message });
     }
   }
 

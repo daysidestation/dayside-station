@@ -99,16 +99,21 @@ export class PhoneNfcTagAdmin {
     const canonical = canonicalizeNfcUid(uid);
     const tag = this.#tags.describeNfcTag(canonical);
     if (tag.kind === 'sticker') return null;
-    if (!tag.known && this.#recordObserved) {
-      // A stranger: leave a trail, so a sheet closed without choosing still shows in the inbox.
-      try { await this.#recordObserved(canonical, this.#formatScannedAt(this.#clock())); } catch (err) {
-        this.#logger.warn?.('nfc.phone.admin.observe_failed', { uid: canonical, error: err?.message });
-      }
-    }
     return this.#view(canonical, tag);
   }
 
-  async handle({ deviceId, requestId, op, uid, contentId, lockState, proof = null } = {}) {
+  /** The authorized tap submission records an unknown scan after its read check. */
+  async noteUnknownScan({ deviceId, uid }) {
+    if (!this.isAdmin(deviceId) || !this.#recordObserved) return;
+    const canonical = canonicalizeNfcUid(uid);
+    const tag = this.#tags.describeNfcTag(canonical);
+    if (!tag.known && tag.kind !== 'sticker') {
+      try { await this.#recordObserved(canonical, this.#formatScannedAt(this.#clock())); }
+      catch (err) { this.#logger.warn?.('nfc.phone.admin.observe_failed', { deviceId, code: err?.code }); }
+    }
+  }
+
+  async handle({ deviceId, requestId, op, uid, contentId, lockState, proof = null, authorize = null } = {}) {
     const policy = this.#policy(deviceId);
     if (!policy) return { ok: false, status: 'NOT_ADMIN', code: 'NOT_ADMIN', response: phoneNotice('This phone cannot change tags') };
 
@@ -129,47 +134,75 @@ export class PhoneNfcTagAdmin {
     // The subject carries the id exactly as the phone sent it (trimmed), not as it is written to the tag.
     const cid = op === 'map' ? contentId.trim() : null;
 
-    const kept = proof ? null : this.#kept(deviceId, requestId);
-    if (kept) {
-      this.#logger.info?.('nfc.phone.admin', { deviceId, uid: canonical, requestId, op, status: kept.status, replayed: true });
-      return kept;
-    }
-
-    const tag = this.#tags.describeNfcTag(canonical);
-    if (tag.kind === 'sticker') return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'STICKER_TAG', code: 'STICKER_TAG', response: phoneNotice('Stickers are changed at home') });
-    if (op === 'remove' && !tag.known) return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'UNKNOWN_TAG', code: 'UNKNOWN_TAG', response: phoneNotice('Home has not seen this tag') });
-
     const subject = `${op}:${canonical}:${cid ?? '-'}:${requestId}`;
+    const current = () => {
+      const fresh = this.#policy(deviceId);
+      return fresh?.require === policy.require && fresh.ownerKey === policy.ownerKey;
+    };
+    const run = effect => authorize ? authorize({ ownerKey: policy.ownerKey, current, operationId: requestId }, effect) : effect({});
+    return run(async ({ authorizeAdditional, partition = null }) => {
+      const result = await this.#change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof, subject, run, partition });
+      if (!result.admin || !authorizeAdditional) return result;
+      try {
+        return await authorizeAdditional('nfc.tags.read', () => result);
+      } catch (error) {
+        if (error.accessDecision?.effect !== 'deny') throw error;
+        const { admin, response, created, changed, ...safe } = result;
+        return { ...safe, response: phoneNotice(op === 'map' ? 'Mapped tag' : 'Mapping removed', { vibration: 'tick' }) };
+      }
+    });
+  }
+
+  async #change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof, subject, run, partition }) {
     const gate = await this.#gate({ deviceId, level: policy.require, lock, proof, subject });
     if (gate) return this.#finish(deviceId, requestId, canonical, op, gate);
 
-    try {
-      if (op === 'map') {
-        const info = await this.#safeDescribe(cid);
-        const out = await this.#tags.setNfcContent(canonical, content, { noteIfEmpty: info?.title ?? '' });
+    return run(async ({ partition: currentPartition = null }) => {
+      if (partition !== currentPartition) return this.#bad('Device enrollment changed');
+      const cacheSubject = JSON.stringify([partition, subject]);
+      const kept = proof ? null : this.#kept(deviceId, requestId);
+      if (kept) {
+        if (kept.subject !== cacheSubject) return this.#bad('requestId already used for another change');
+        this.#logger.info?.('nfc.phone.admin', { deviceId, requestId, op, status: kept.answer.status, replayed: true });
+        return kept.answer;
+      }
+      const tag = this.#tags.describeNfcTag(canonical);
+      if (tag.kind === 'sticker') return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'STICKER_TAG', code: 'STICKER_TAG', response: phoneNotice('Stickers are changed at home') }, {}, cacheSubject);
+      if (op === 'remove' && !tag.known) return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'UNKNOWN_TAG', code: 'UNKNOWN_TAG', response: phoneNotice('Home has not seen this tag') }, {}, cacheSubject);
+
+      try {
+        if (op === 'map') {
+          const info = await this.#safeDescribe(cid);
+          const out = await run(({ partition: writePartition = null }) => {
+            if (writePartition !== partition) return null;
+            return this.#tags.setNfcContent(canonical, content, { noteIfEmpty: info?.title ?? '' });
+          });
+          if (!out) return this.#bad('Device enrollment changed');
+          const after = this.#tags.describeNfcTag(canonical);
+          const view = await this.#view(canonical, after, info);
+          return this.#finish(deviceId, requestId, canonical, op, {
+            ok: true, status: 'mapped', created: out.created, admin: view,
+            response: phoneNotice(`Mapped: ${view.mapping?.title ?? view.note ?? cid}`, { vibration: 'tick' }),
+          }, { created: out.created }, cacheSubject);
+        }
+        const out = await this.#tags.removeNfcContent(canonical, { scannedAt: this.#formatScannedAt(this.#clock()) });
         const after = this.#tags.describeNfcTag(canonical);
-        const view = await this.#view(canonical, after, info);
         return this.#finish(deviceId, requestId, canonical, op, {
-          ok: true, status: 'mapped', created: out.created, admin: view,
-          response: phoneNotice(`Mapped: ${view.mapping?.title ?? view.note ?? cid}`, { vibration: 'tick' }),
-        }, { contentId: cid, created: out.created });
+          ok: true, status: 'removed', changed: out.removed,
+          admin: { state: 'unmapped', uid: canonical, note: after.note },
+          response: phoneNotice('Mapping removed', { vibration: 'tick' }),
+        }, {}, cacheSubject);
+      } catch (err) {
+        if (err?.accessDecision || ['stale_revision', 'policy_adapter_unavailable', 'store_unreadable'].includes(err?.code)) throw err;
+        const code = err?.code;
+        if (code === 'STICKER_TAG' || code === 'UNKNOWN_TAG') {
+          return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: code, code, response: phoneNotice(code === 'STICKER_TAG' ? 'Stickers are changed at home' : 'Home has not seen this tag') }, {}, cacheSubject);
+        }
+        if (code === 'BAD_CONTENT') return this.#bad('contentId is not something a tag can play');
+        this.#logger.error?.('nfc.phone.admin.failed', { deviceId, requestId, op, code: err?.code });
+        return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'FAILED', code: 'WRITE_FAILED', response: phoneNotice('Could not save the change') }, {}, cacheSubject);
       }
-      const out = await this.#tags.removeNfcContent(canonical, { scannedAt: this.#formatScannedAt(this.#clock()) });
-      const after = this.#tags.describeNfcTag(canonical);
-      return this.#finish(deviceId, requestId, canonical, op, {
-        ok: true, status: 'removed', changed: out.removed,
-        admin: { state: 'unmapped', uid: canonical, note: after.note },
-        response: phoneNotice('Mapping removed', { vibration: 'tick' }),
-      });
-    } catch (err) {
-      const code = err?.code;
-      if (code === 'STICKER_TAG' || code === 'UNKNOWN_TAG') {
-        return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: code, code, response: phoneNotice(code === 'STICKER_TAG' ? 'Stickers are changed at home' : 'Home has not seen this tag') });
-      }
-      if (code === 'BAD_CONTENT') return this.#bad('contentId is not something a tag can play');
-      this.#logger.error?.('nfc.phone.admin.failed', { deviceId, uid: canonical, requestId, op, error: err?.message });
-      return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'FAILED', code: 'WRITE_FAILED', response: phoneNotice('Could not save the change') });
-    }
+    });
   }
 
   // --- gate ---------------------------------------------------------------
@@ -201,7 +234,7 @@ export class PhoneNfcTagAdmin {
     let raw = null;
     try { raw = this.#adminOf(deviceId) ?? null; } catch { raw = null; }
     if (!raw) return null;
-    return { require: LEVELS.has(raw.require) ? raw.require : 'unlock' };
+    return { require: LEVELS.has(raw.require) ? raw.require : 'unlock', ownerKey: raw.ownerKey ?? null };
   }
 
   async #safeDescribe(contentId) {
@@ -220,11 +253,11 @@ export class PhoneNfcTagAdmin {
     return { ok: false, status: 'BAD_REQUEST', code: 'BAD_REQUEST', message };
   }
 
-  #finish(deviceId, requestId, uid, op, answer, extra = {}) {
+  #finish(deviceId, requestId, uid, op, answer, extra = {}, subject = null) {
     this.#logger.info?.('nfc.phone.admin', {
-      deviceId, uid, requestId, op, status: answer.status, code: answer.code ?? null, ...extra,
+      deviceId, requestId, op, status: answer.status, code: answer.code ?? null, ...extra,
     });
-    if (!RETRY_STATUSES.has(answer.status)) this.#keep(deviceId, requestId, answer);
+    if (subject && !RETRY_STATUSES.has(answer.status)) this.#keep(deviceId, requestId, { answer, subject });
     return answer;
   }
 

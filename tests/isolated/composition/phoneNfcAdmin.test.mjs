@@ -4,50 +4,12 @@
  * dispatch and the real device-trust proofs (fake key store and clock, real ECDSA).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { createPhoneNfcTapIngress, createPhoneNfcTagAdmin } from '../../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs';
 import { TriggerDispatchService } from '../../../__capabilities/device-dispatch/server/application/TriggerDispatchService.mjs';
-import { YamlTriggerConfigRepository } from '../../../__capabilities/device-dispatch/server/adapters/YamlTriggerConfigRepository.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
-import { DeviceKey } from '../../../__capabilities/device-trust/server/domain/DeviceKey.mjs';
-import { buildProofStatement, decisionDigest } from '../../../__capabilities/device-trust/server/domain/ProofStatement.mjs';
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
 
-const NOW = Date.parse('2026-12-16T18:00:00Z');
-const SECRET = 'phone-location-secret';
-
-const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-const spki = (p) => p.publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
-const bioKey = new DeviceKey({
-  deviceId: 'phone', keyId: 'bio-1', purpose: 'biometric', publicKeySpki: spki(pair), status: 'active',
-  attestation: { securityLevel: 'StrongBox', verifiedBoot: 'Verified', packageName: 'p', signerDigest: 'd', userAuth: 'biometric-per-use' },
-  enrolledAt: '2026-12-08T17:00:00.000Z', confirmedAt: '2026-12-08T17:01:00.000Z', confirmedBy: 'user_1',
-});
-
-function build({ admin = { nfc_admin: true }, files } = {}) {
-  const disk = {
-    'triggers/sources': {
-      phone: { modality: 'nfc', target: 'livingroom-tv', action: 'play', auth_token: SECRET },
-      livingroom: { modality: 'nfc', target: 'livingroom-tv', action: 'play' },
-    },
-    'triggers/responses': {}, 'triggers/endpoints': {}, 'triggers/nfc.observed': {},
-    'triggers/bindings/nfc/books': { '04aa': { note: 'Dumbo', plex: 620669 } },
-    'triggers/bindings/nfc/stickers': { '04bb': { note: 'Front door', action: 'scene', scene: 'lock-up' } },
-    'triggers/bindings/nfc/unsorted': { '04cc': { scanned_at: '2026-12-15 09:00:00' } },
-    ...(files ?? {}),
-  };
-  const dirFiles = Object.keys(disk).filter((k) => k.startsWith('triggers/bindings/nfc/')).map((k) => `${k.split('/').pop()}.yml`);
-  const observed = [];
-  const repo = new YamlTriggerConfigRepository({
-    saveFile: (p, d) => { disk[p] = JSON.parse(JSON.stringify(d)); },
-    observedStore: { has: () => false, record: async (uid, at) => { observed.push([uid, at]); } },
-  });
-  const registry = repo.loadRegistry({
-    loadFile: (p) => disk[p],
-    listDir: (p) => (p === 'triggers/bindings/nfc' ? dirFiles : []),
-  });
-  return { repo, registry, disk, observed };
-}
+import { NOW, bioKey, build, signedAdminProof } from './phoneNfcFixtures.mjs';
 
 describe('phone NFC tag admin', () => {
   let now; let logger; let actuation; let h; let ingress; let tagAdmin; let trust; let device; let contentTitles;
@@ -93,11 +55,8 @@ describe('phone NFC tag admin', () => {
   const unsorted = () => h.disk['triggers/bindings/nfc/unsorted'];
 
   /** What the phone does with a 428: sign the nfc:admin statement for exactly this change. */
-  const proofFor = (subject, challenge, { context = 'nfc:admin' } = {}) => {
-    const signedAt = new Date(now).toISOString();
-    const text = buildProofStatement({ deviceId: 'phone', keyId: 'bio-1', context, subject, digest: decisionDigest(null), nonce: challenge.nonce, signedAt });
-    return { keyId: 'bio-1', nonceId: challenge.id, signedAt, signature: sign('sha256', Buffer.from(text, 'utf8'), { key: pair.privateKey, dsaEncoding: 'der' }).toString('base64url') };
-  };
+  const proofFor = (subject, challenge, { context = 'nfc:admin' } = {}) =>
+    signedAdminProof(subject, challenge, { context, now });
 
   describe('a tap on an admin phone', () => {
     it('a book tag is administered, not played', async () => {
@@ -116,6 +75,12 @@ describe('phone NFC tag admin', () => {
       expect(h.observed.map(([uid]) => uid)).toEqual(['04ee0011223344']);
     });
 
+    it('describing an unknown tag leaves observation to tap submission', async () => {
+      const view = await tagAdmin.describe({ deviceId: 'phone', uid: '04eeee' });
+      expect(view.state).toBe('unmapped');
+      expect(h.observed).toEqual([]);
+    });
+
     it('an inbox tag is unmapped, and not recorded again', async () => {
       const out = await tap({ uid: '04cc' });
       expect(out.admin).toMatchObject({ state: 'unmapped', uid: '04cc' });
@@ -125,6 +90,7 @@ describe('phone NFC tag admin', () => {
       const out = await tap({ uid: '04bb' });
       expect(out.status).not.toBe('admin');
       expect(actuation.activateScene).toHaveBeenCalledWith('lock-up');
+      expect(JSON.stringify(logger.info.mock.calls)).not.toContain('04bb');
     });
 
     it('a phone that is not an admin does not get the admin answer', async () => {
@@ -283,10 +249,10 @@ describe('phone NFC tag admin', () => {
     });
   });
 
-  it('logs a change with the device, tag and outcome, and never a proof', async () => {
+  it('logs a change with the device and outcome without tag or proof material', async () => {
     await change({ requestId: 'req-log-0001' });
     const line = logger.info.mock.calls.find(([e]) => e === 'nfc.phone.admin');
-    expect(line[1]).toMatchObject({ deviceId: 'phone', uid: '04cc', op: 'map', status: 'mapped', requestId: 'req-log-0001', contentId: 'plex:111' });
-    expect(JSON.stringify(line[1])).not.toMatch(/signature|nonce|proof/i);
+    expect(line[1]).toMatchObject({ deviceId: 'phone', op: 'map', status: 'mapped', requestId: 'req-log-0001' });
+    expect(JSON.stringify(line[1])).not.toMatch(/signature|nonce|proof|04cc|plex:111/i);
   });
 });

@@ -1,7 +1,7 @@
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
-import { hasEmbeddedDeviceCheck } from '#api/v1/routers/device.mjs';
-import { contractBinding } from './contractDispatch.mjs';
+import { hasEmbeddedDeviceCheck, bindNfcDispatch } from '#api/v1/routers/device.mjs';
+import { contractBinding, contractParentKey, refuseContract, workloadPermission } from './contractDispatch.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 // Each allowed handler uses only the fleet id in the route as its target.
@@ -226,3 +226,49 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     return res.sendStatus(accessErrorStatus(error) ?? 503);
   }
 }
+
+// The router supplies only the token-authenticated device and the current
+// configuration owner. The credential registry independently pins the enrollment.
+const nfcPath = '/api/v1/device/:deviceId/nfc/';
+const nfcTarget = (ctx, input) => ctx.actor?.kind === 'device' && ctx.actor.id === input.deviceId
+  && ctx.deviceOwner?.personId ? { type: 'device', id: input.deviceId, householdId: ctx.householdId,
+    ownerId: ctx.deviceOwner.personId } : null;
+
+export const nfcContracts = Object.freeze({
+  owners: Object.freeze(['__capabilities/device-dispatch']),
+  resolvers: Object.freeze({ 'nfc.device': nfcTarget }),
+  httpAdapters: Object.freeze(Object.fromEntries(['admin', 'taps'].map(route => [
+    contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: 'POST ' + nfcPath + route }),
+    ({ req, res, runtime, primary, selectKey, dispatch, invoke }) => {
+      res.set('Cache-Control', 'private, no-store');
+      bindNfcDispatch(req, async ({ deviceId, ownerKey, current, operationId }, effect) => {
+        if (!primary || req.householdId !== primary || req.screen || req.authIdentity?.session
+            || typeof req.verifyWorkload !== 'function' || !current()) refuseContract();
+        const key = selectKey();
+        const rule = key && runtime.catalog.contractOperation(key);
+        if (!rule) refuseContract('unknown_operation');
+        const target = { type: 'device', id: deviceId, householdId: primary };
+        const verify = async (action, resource) => {
+          const principal = await req.verifyWorkload(action, resource);
+          const owner = principal?.owner;
+          const member = owner && runtime.directory.forAccount(primary, owner.accountId);
+          return principal?.kind === 'device' && principal.id === deviceId && principal.credentialId
+            && principal.householdId === primary && owner?.householdId === primary
+            && member?.active && member.householdId === primary && member.personId === owner.personId
+            && member.storageKey === ownerKey && current() ? principal : null;
+        };
+        const principal = await verify(rule.action, target);
+        if (!principal) refuseContract();
+        const pinned = workloadPermission(principal, verify);
+        const revalidate = async () => Boolean(await pinned(rule.action, target));
+        const ctx = { householdId: primary, actor: { kind: 'device', id: deviceId }, surface: 'service',
+          deviceOwner: principal.owner, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
+        const partition = JSON.stringify([primary, principal.owner.personId, principal.owner.accountId,
+          principal.credentialId, principal.bindingRevision, principal.version]);
+        return dispatch({ ctx, input: { deviceId }, operationId, revalidate, verifyPermission: pinned,
+          invoke: access => effect({ ...access, partition }) });
+      });
+      return invoke();
+    },
+  ]))),
+});

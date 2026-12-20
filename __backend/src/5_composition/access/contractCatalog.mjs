@@ -274,6 +274,14 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
         else permission.operations.push({
           surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant, operationId: entry.operationId,
         });
+        for (const id of entry.additionalActions ?? []) {
+          const additional = permissions.get(id);
+          if (!additional || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
+          else additional.operations.push({
+            surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant,
+            operationId: entry.operationId, conditional: true,
+          });
+        }
       }
 
       const identity = entry.channel === 'http' ? JSON.stringify(['http', entry.operation]) : parentKey(entry);
@@ -338,6 +346,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       return [row.variant, {
         action: row.action, access: row.access, ...(row.reason ? { reason: row.reason } : {}),
         ...(row.selector ? { selector: row.selector } : {}),
+        ...(row.additionalActions ? { additionalActions: row.additionalActions } : {}),
         ...(p ? { serviceId: p.serviceId, effects: p.effects, resourceType: p.resourceType, scope: p.scope } : {}),
       }];
     }));
@@ -357,6 +366,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     const permission = permissions.get(entry.action);
     return {
       ...entry,
+      ...(entry.additionalActions ? { additionalPermissions: entry.additionalActions.map(id => {
+        const p = permissions.get(id);
+        return { action: id, resourceType: p.resourceType, scope: p.scope, resolver: p.resolver, effects: p.effects, serviceId: p.serviceId };
+      }) } : {}),
       ...(permission ? { serviceId: permission.serviceId, effects: permission.effects, resourceType: permission.resourceType,
         scope: permission.scope, resolver: permission.resolver } : {}),
     };

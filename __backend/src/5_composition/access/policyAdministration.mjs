@@ -37,7 +37,9 @@ function householdActions(catalog, browserCutover, householdId, services) {
     const permission = permissions.get(action.id);
     if (permission) {
       const binding = catalog.contractOperation(permission.operations[0]);
-      const resolver = catalog.contractResolver(binding?.resolver);
+      const requirement = binding?.action === permission.id
+        ? binding : binding?.additionalPermissions?.find(row => row.action === permission.id);
+      const resolver = catalog.contractResolver(requirement?.resolver);
       rows.push({ ...action, serviceId: permission.serviceId, effects: permission.effects,
         resource: { type: permission.resourceType, id: null, householdId }, editable: false,
         async resolveResource(ctx) {

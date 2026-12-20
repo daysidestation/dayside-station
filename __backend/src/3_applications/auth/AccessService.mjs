@@ -101,6 +101,9 @@ export class AccessService {
         if (scope !== null) working.membership = this.memberships.forAccount(scope, context.actor.id);
         else working.installationRoles = this.installationAuthority?.rolesFor(context.actor.id) ?? [];
       }
+      if (action.relationship === 'device-owner' && context.actor?.kind === 'device' && context.deviceOwner?.accountId) {
+        working.membership = this.memberships.forAccount(scope, context.deviceOwner.accountId);
+      }
       policy = explanation?.policy ?? (this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope));
       const selected = this.selectPolicy?.({ operation: action.id }) ?? null;
       let grants = resolveGrants;
@@ -186,6 +189,9 @@ export class AccessService {
     if (ctx.actor.kind === 'account') {
       if (scope !== null) membership = this.memberships.forAccount(scope, ctx.actor.id);
       else installationRoles = this.installationAuthority?.rolesFor(ctx.actor.id) ?? [];
+    }
+    if (action.relationship === 'device-owner' && ctx.actor.kind === 'device') {
+      membership = this.memberships.forAccount(scope, ctx.deviceOwner?.accountId);
     }
     const currentSubject = subject && this.memberships.member(scope, resource.ownerId);
     if (ctx.membership?.revision !== membership?.revision || (subject && subject.revision !== currentSubject?.revision)) {

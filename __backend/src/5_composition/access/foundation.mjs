@@ -7,10 +7,15 @@ import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { nfcContracts } from './deviceDispatch.mjs';
 import { iamContracts } from './policyAdministration.mjs';
 
 // The complete boot assembly selects the installed owners explicitly.
-export const installedContracts = iamContracts;
+export const installedContracts = Object.freeze({
+  owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
+  resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers }),
+  httpAdapters: Object.freeze({ ...iamContracts.httpAdapters, ...nfcContracts.httpAdapters }),
+});
 const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Object.freeze({}) });
 
 export function createAccessFoundation({

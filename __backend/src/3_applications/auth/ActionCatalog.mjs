@@ -28,7 +28,8 @@ export class ActionCatalog {
     if (!isAccessIdentifier(id) || this.action(id) || !accessActionScopes.includes(scope)
         || !allowedValues(callerKinds, accessCallerKinds) || !allowedValues(surfaces, accessSurfaces)
         || !allowedValues(proof, accessProofKinds) || ![null, 'admin', 'owner'].includes(authority)
-        || ![null, 'subject'].includes(relationship)
+        || ![null, 'subject', 'device-owner'].includes(relationship)
+        || (relationship === 'device-owner' && (scope !== 'household' || !callerKinds.includes('device')))
         || !Array.isArray(checks) || !checks.every(isAccessIdentifier)
         || (policyDomain !== null && !isAccessIdentifier(policyDomain))
         || (proof.includes('open') && (relationship || authority || scope === 'person' || !callerKinds.includes('anonymous')))) {

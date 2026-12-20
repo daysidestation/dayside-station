@@ -34,6 +34,21 @@ export function workloadPermission(principal, verifyWorkload) {
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
   operationId = null, revalidate = null, preview = false, verifyPermission = null }) {
   const rule = key && catalog.contractOperation(key);
+  const run = (binding, effect) => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,
+    accessService, catalog, operationId, revalidate, preview, verifyPermission });
+  if (!rule?.additionalPermissions?.length) return run(rule, invoke);
+  return run(rule, result => invoke({
+    ...result,
+    authorizeAdditional(action, effect) {
+      const additional = rule?.additionalPermissions?.find(permission => permission.action === action);
+      if (!additional || preview) refuseContract('unknown_operation');
+      return run({ ...additional, access: 'protected' }, effect);
+    },
+  }));
+}
+
+async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, accessService, catalog,
+  operationId, revalidate, preview, verifyPermission }) {
   if (!rule || !['public', 'protected'].includes(rule.access)) refuseContract('unknown_operation');
   if (rule.access === 'public') return preview ? undefined : invoke();
   const resolver = catalog.contractResolver(rule.resolver);

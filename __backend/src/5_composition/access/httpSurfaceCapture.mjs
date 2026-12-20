@@ -301,7 +301,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           catalog: runtime.catalog, accessService: runtime.accessService });
       };
       try {
-        if (typeof adapter === 'function') return await adapter({ req, res, next, parent, selectKey, dispatch, invoke });
+        if (typeof adapter === 'function') return await adapter({ req, res, next, parent, selectKey, dispatch, invoke, runtime, primary: binding.primary });
         // Public and fixed refusals need no delegated identity adapter.
         if (selectKey() && runtime.catalog.contractOperation(selectKey())?.access === 'public') return await dispatch({});
         return res.sendStatus(403);

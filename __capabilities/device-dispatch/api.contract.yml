@@ -1,0 +1,154 @@
+version: 1
+owner: __capabilities/device-dispatch
+permissions:
+  - id: nfc.tags.map
+    serviceId: nfc
+    resourceType: device
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    resolver: nfc.device
+    effects: [write]
+    relationship: device-owner
+    callerKinds: [device, account]
+    surfaces: [service, browser]
+    proof: [device, session]
+  - id: nfc.tags.remove
+    serviceId: nfc
+    resourceType: device
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    resolver: nfc.device
+    effects: [write]
+    relationship: device-owner
+    callerKinds: [device, account]
+    surfaces: [service, browser]
+    proof: [device, session]
+  - id: nfc.tags.read
+    serviceId: nfc
+    resourceType: device
+    scope: household
+    defaultRoles: [admin, owner]
+    sensitive: false
+    resolver: nfc.device
+    effects: [read]
+    relationship: device-owner
+    callerKinds: [device, account]
+    surfaces: [service, browser]
+    proof: [device, session]
+  - id: nfc.taps.submit
+    serviceId: nfc
+    resourceType: device
+    scope: household
+    defaultRoles: [member, admin, owner]
+    sensitive: false
+    resolver: nfc.device
+    effects: [write, execute]
+    relationship: device-owner
+    callerKinds: [device, account]
+    surfaces: [service, browser]
+    proof: [device, session]
+operations:
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/nfc/admin
+    variant: map
+    action: nfc.tags.map
+    additionalActions: [nfc.tags.read]
+    operationId: nfc.admin
+    access: protected
+    selector: {in: body, name: op, value: map}
+    http: &admin
+      summary: Map or remove a phone NFC tag
+      description: Requires an eligible enrolled admin phone, owner and device access, and the configured unlock or signing proof. Tag descriptions require nfc.tags.read.
+      security: [{device: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [op, requestId, uid]
+              properties:
+                op: {type: string, enum: [map, remove]}
+                requestId: {type: string, pattern: '^[A-Za-z0-9_-]{8,64}$'}
+                uid: {type: string}
+                contentId: {type: string, description: Required for map, absent for remove}
+                lockState: {type: string, enum: [locked, unlocked, unknown]}
+                proof: {$ref: '#/components/schemas/NfcProof'}
+            examples:
+              map:
+                value: {op: map, requestId: req-example1, uid: '04aa', contentId: 'plex:123', lockState: unlocked}
+              remove:
+                value: {op: remove, requestId: req-example2, uid: '04aa', lockState: unlocked}
+      responses: &responses
+        '200':
+          description: Command or tap outcome, including an optional authorized administrative view.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NfcOutcome'}
+        '400': {description: Malformed request or unknown command}
+        '401': {description: Invalid device credential or signing proof}
+        '403': {description: Device eligibility or current access refused}
+        '404': {description: Device is unavailable}
+        '428': {description: Signing challenge required}
+        '503': {description: NFC or authorization service unavailable}
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/nfc/admin
+    variant: remove
+    action: nfc.tags.remove
+    additionalActions: [nfc.tags.read]
+    operationId: nfc.admin
+    access: protected
+    selector: {in: body, name: op, value: remove}
+    http: *admin
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/nfc/taps
+    variant: ''
+    action: nfc.taps.submit
+    additionalActions: [nfc.tags.read]
+    operationId: nfc.taps
+    access: protected
+    http:
+      summary: Submit an NFC tap from an enrolled phone
+      description: Administrative tag descriptions require separate nfc.tags.read access and nfc_admin eligibility.
+      security: [{device: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tapId, uid]
+              properties:
+                tapId: {type: string, pattern: '^[A-Za-z0-9_-]{8,64}$'}
+                uid: {type: string}
+                lockState: {type: string, enum: [locked, unlocked, unknown]}
+                proof: {$ref: '#/components/schemas/NfcProof'}
+            examples:
+              tap:
+                value: {tapId: tap-example1, uid: '04aa', lockState: unlocked}
+      responses: *responses
+components:
+  schemas:
+    NfcProof:
+      type: object
+      required: [keyId, nonceId, signedAt, signature]
+      properties:
+        keyId: {type: string}
+        nonceId: {type: string}
+        signedAt: {type: string, format: date-time}
+        signature: {type: string}
+    NfcOutcome:
+      type: object
+      required: [ok, status]
+      properties:
+        ok: {type: boolean}
+        status: {type: string}
+        code: {type: string}
+        admin: {type: object}
+        response: {type: object}
+        challenge: {type: object}
