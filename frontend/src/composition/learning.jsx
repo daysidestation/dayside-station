@@ -1,5 +1,5 @@
 import React from 'react';
-import { LessonEditor } from '../../../__capabilities/learning/browser/public.mjs';
+import { LessonEditor, Capture } from '../../../__capabilities/learning/browser/public.mjs';
 import { daysideApiResponse } from '../lib/api.mjs';
 import { useUnsavedGuard } from '../modules/Admin/shared/useUnsavedGuard.js';
 
@@ -8,7 +8,7 @@ async function request(path, method = 'GET', data) {
   const response = await daysideApiResponse(path, {
     method,
     data,
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(path.endsWith('/cards/scan') ? 100000 : 30000),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body)
@@ -20,7 +20,7 @@ async function request(path, method = 'GET', data) {
   return body;
 }
 
-async function upload(file) {
+async function raster(file) {
   const image = await createImageBitmap(file);
   try {
     const canvas = document.createElement('canvas');
@@ -31,10 +31,7 @@ async function upload(file) {
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const { src } = await request(base + '/images', 'POST', {
-      data: canvas.toDataURL('image/jpeg', 0.9),
-    });
-    return src;
+    return canvas.toDataURL('image/jpeg', 0.9);
   } finally {
     image.close();
   }
@@ -50,7 +47,16 @@ export const lessonClient = {
   preview: (id) => request(base + '/' + id + '/preview'),
   publish: (id, expectedRevision) =>
     request(base + '/' + id + '/publish', 'POST', { expectedRevision }),
-  upload,
+  upload: async (file) =>
+    (await request(base + '/images', 'POST', { data: await raster(file) })).src,
+  scan: async (file, options) =>
+    request(base + '/cards/scan', 'POST', { data: await raster(file), ...options }),
+  ...Object.fromEntries(
+    ['print', 'view', 'crop', 'voice'].map((action) => [
+      action,
+      (data) => request(base + '/cards/' + action, 'POST', data),
+    ]),
+  ),
   async search(text, image) {
     const query = new URLSearchParams({ text, take: '20' });
     if (image === undefined) query.set('source', 'plex');
@@ -74,6 +80,9 @@ function Guard({ dirty }) {
   useUnsavedGuard(dirty, { label: 'Lesson' });
   return null;
 }
+function Cards(props) {
+  return <Capture {...props} client={lessonClient} />;
+}
 export function LearningAdmin() {
-  return <LessonEditor client={lessonClient} Guard={Guard} />;
+  return <LessonEditor client={lessonClient} Guard={Guard} Extensions={Cards} />;
 }

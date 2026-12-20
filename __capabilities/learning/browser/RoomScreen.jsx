@@ -299,7 +299,7 @@ function Room({
           {!phone &&
             (referenceId
               ? view.reference?.code === 'PX'
-              : ['audio@1', 'video@1'].includes(beat.use)) && <small>RT · Play / pause</small>}
+              : (beat.narration || ['audio@1', 'video@1'].includes(beat.use))) && <small>RT · Play / pause</small>}
           {view.mode === 'tally' && (
             <div className="lr-line">
               {Object.entries(view.scores).map(([id, score]) => (

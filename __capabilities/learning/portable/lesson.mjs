@@ -10,6 +10,7 @@ export function validateLesson(doc, registry = modules) {
     error('beats', 'At least one beat is required');
     return errors;
   }
+  if (doc.pendingCards?.length) error('pendingCards', 'Review or discard all pending cards');
   const ids = new Set();
   doc.beats.forEach((beat, index) => {
     const path = 'beats[' + index + ']';
@@ -32,7 +33,9 @@ export function audienceBeat(beat, registry = modules) {
   const fields = registry[beat.use]?.fields ?? [];
   const inputs = Object.fromEntries(fields.filter(key => Object.hasOwn(beat.with ?? {}, key))
     .map(key => [key, beat.with[key]]));
-  return { id: beat.id, use: beat.use, with: inputs };
+  const result={ id: beat.id, use: beat.use, with: inputs };
+  if(typeof beat.narration==='string'&&/^\/api\/v1\/learning\/images\/voice\/[a-f0-9]{40}$/.test(beat.narration))result.narration=beat.narration;
+  return result;
 }
 
 // Re-resolve each source on restoration. A published snapshot is not an

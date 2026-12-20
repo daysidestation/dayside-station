@@ -74,6 +74,7 @@ export function createLessonService(ports) {
     const { draft, errors } = await review(state.draft, true);
     if (errors.length) throw new LessonError(errors[0].message, errors);
     const published = { ...draft, publisher: actor.id };
+    delete published.pendingCards;
     await append(id, state, { published });
     return published;
   }

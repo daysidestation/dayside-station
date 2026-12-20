@@ -163,3 +163,19 @@ it('lists only lesson summaries and serves normalized artwork by opaque URL', as
   app.use('/api/v1/learning/images', learning.images);
   await request(app).get(result.body.src).expect(200).expect('Content-Type', /jpeg/);
 });
+
+it('keeps capture behind Admin and refuses to publish a pending scan', async () => {
+ const installed=installLearning({householdId:'h',dataService:{content:{resolveDir:directory}},contentRegistry:{get:()=>null}});
+ const app=express();
+ app.use('/media',installed.images);
+ app.use(express.json(),(req,res,next)=>{if(req.headers.parent)req.user={hid:'h',sub:'parent',roles:['parent']};next()},installed.router);
+ const post=path=>request(app).post(path).set('parent','yes');
+ await request(app).post('/cards/print').send({}).expect(401);
+ const sheet=await post('/cards/print').send({size:'3x5',style:'blank'}).expect(200);
+ expect(Buffer.from(sheet.body,'base64').toString('ascii',0,4)).toBe('%PDF');
+ await installed.lessons.saveDraft({...lesson,pendingCards:[{scan:'private'}]},0);
+ await post('/seed/publish').send({expectedRevision:1}).expect(422);
+ const voice=await post('/cards/voice').send({pcm:'AAABAA=='}).expect(200);
+ const clip=await request(app).get('/media/voice/'+voice.body.split('/').pop()).expect(200);
+ expect(clip.headers['content-type']).toMatch(/audio/);
+});

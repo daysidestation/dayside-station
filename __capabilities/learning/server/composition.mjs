@@ -1,3 +1,5 @@
+import { createCardCapture, wave } from './adapters/CardCapture.mjs';
+import { createImportCards } from './application/ImportCards.mjs';
 import { join } from 'node:path';
 import { createAssignedRooms } from './application/RunRoom.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -12,6 +14,8 @@ import { imageRouter, lessonRouter } from './api/lessons.mjs';
 
 export function createLearning({
   rootDir,
+  lessonSheets,
+  ai,
   providers,
   snapshotPolicy,
   reportFailure,
@@ -34,11 +38,31 @@ export function createLearning({
       clock: Date.now,
     });
   const artwork = createArtworkService(createArtwork(join(rootDir, '.images')));
-  return { lessons, rootDir, assignedRooms, images: imageRouter(artwork),
-    router: lessonRouter({ artwork, lessons, actorFor, canPublish }) };
+  const cards = createImportCards({
+    wave,
+    voiceFiles: createArtwork(join(rootDir, '.voice')),
+    capture: createCardCapture(lessonSheets, ai),
+    render: lessonSheets?.render,
+    privateImages: createArtwork(join(rootDir, '.scans')),
+    artwork,
+    newId: randomUUID,
+  });
+  return {
+    cards,
+    artwork,
+    lessons,
+    rootDir,
+    assignedRooms,
+    images: imageRouter(artwork, cards),
+    router: lessonRouter({ cards, artwork, lessons, actorFor, canPublish }),
+  };
 }
 
-export { scriptureProvider, plexProvider, wikipediaProvider } from './adapters/ReferenceProviders.mjs';
+export {
+  scriptureProvider,
+  plexProvider,
+  wikipediaProvider,
+} from './adapters/ReferenceProviders.mjs';
 
 export function installRooms({ learning, actorFor, logger, ...ports }) {
   const rooms = createLessonLaunch({

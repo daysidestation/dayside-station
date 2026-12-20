@@ -27,3 +27,4 @@ export async function createPrintableSheetsRuntime({getConfig,loadProviders,root
     logger: sheetsLogger,
   });
 }
+export {lessonSheets} from './rendering/LessonSheet.mjs';

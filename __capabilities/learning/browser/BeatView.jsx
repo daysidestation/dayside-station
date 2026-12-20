@@ -85,6 +85,7 @@ export function BeatView({
       ) : (
         <p>Check the slide content</p>
       )}
+      {beat?.narration && <audio controls key={beat.id} src={beat.narration} autoPlay={autoPlay} />}
     </article>
   );
 }

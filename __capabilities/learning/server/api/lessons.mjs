@@ -1,7 +1,7 @@
 import express from 'express';
 import { LessonError, MissingLesson, RevisionConflict, Forbidden } from '../application/ports/LessonPorts.mjs';
 
-export function lessonRouter({ artwork, lessons, actorFor, canPublish }) {
+export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish }) {
   const router = express.Router();
   router.use((req, res, next) => {
     const actor = actorFor(req);
@@ -21,6 +21,9 @@ export function lessonRouter({ artwork, lessons, actorFor, canPublish }) {
       res.status(status).json({ error: error.message, details: error.details });
     }
   };
+  for (const action of ['print','scan','crop','view','voice']) {
+    router.post('/cards/' + action, handle((_, body) => cards[action](body)));
+  }
   router.get('/', handle(() => lessons.list()));
   router.post('/images', handle(async (_, { data }) => ({
     src: '/api/v1/learning/images/' + await artwork.upload(data),
@@ -40,8 +43,15 @@ export function lessonRouter({ artwork, lessons, actorFor, canPublish }) {
 
 // Native image elements cannot attach an Admin bearer. Only the random
 // artwork ID travels with a slide. Drafts and originals stay private.
-export function imageRouter(artwork) {
+export function imageRouter(artwork,cards) {
   const router = express.Router();
+  router.get('/voice/:id', async (req, res, next) => {
+    try {
+      const bytes = await cards.readVoice(req.params.id);
+      if (!bytes) return res.sendStatus(404);
+      res.set('X-Content-Type-Options','nosniff').type('audio/wav').send(bytes);
+    } catch(error) { next(error); }
+  });
   router.get('/:id', async (req, res, next) => {
     try {
       const bytes = await artwork.read(req.params.id);

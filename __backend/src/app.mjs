@@ -2430,6 +2430,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   const learning = installLearning({
+    ai: scopedGateway(sharedAiGateway, { app: 'learning', feature: 'card-ocr' }),
     dataService, householdId, contentRegistry, encyclopedia, logger: rootLogger,
     snapshotPolicy: configService.getHouseholdAppConfig(householdId, 'learning')?.snapshotPolicy,
   });
