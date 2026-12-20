@@ -17,8 +17,7 @@ const ARTIFACTS = path.join(ROOT, '.superpowers/sdd/2026-10-26-piano-learn-adapt
 const SCORE_ID = 'files:coach-journey.musicxml';
 // Screenshots of the rhythm take (mid-way and its result), for a person to look at.
 const SHOTS = path.join(ROOT, '.superpowers/piano-rhythm-feedback');
-// The rhythm step opens at score tempo here: `entryBpm` is raised to the piece's 240 bpm, since the entry speed (a fast piece
-// opens its first timed step on a slower rung, 2026-12-06) is covered by learnCoach.rhythm.test and these timings are 250 ms beats.
+// The feedback test explicitly chooses score tempo after the slower introduction.
 // A tap this late at 240 bpm (250 ms between beats) is outside the 100 ms hit window but nearer its own beat
 // than the next one: yellow, late.
 const LATE_MS = 112;
@@ -27,7 +26,7 @@ const stubs = [
  // The ceremony curtain reads the game registry only for the game gate; its lazy games are not part of Learn.
  [/browser\/gameRegistry\.js$/, `export const getGameEntry=()=>null;`],
  [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data,at:Date.now()}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],
- [/PianoKiosk\/PianoConfig\.jsx$/, `const config={ timezone:'America/Los_Angeles', keyboard:{startNote:21,endNote:108}, sheetmusic:{ defaultMode:'learn', learn:{ skipping:{ default:'open' }, entryBpm:240, freshness:{ rolloutDay:'2026-01-01' }, certification:{ testOutFirst:false, goldHoldOvernight:true, silver:{ passage:{ cleanliness:0.8, checkPasses:1, allowance:null }, pair:{ cleanliness:0.8, checkPasses:1, allowance:null }, wide:{ cleanliness:0.8, checkPasses:1, allowance:null } } } } } }; export const usePianoKioskConfig=()=>({config}); export const usePianoKioskConfigOptional=()=>({config});`],
+ [/PianoKiosk\/PianoConfig\.jsx$/, `const config={ timezone:'America/Los_Angeles', keyboard:{startNote:21,endNote:108}, sheetmusic:{ defaultMode:'learn', learn:{ skipping:{ default:'open' }, freshness:{ rolloutDay:'2026-01-01' }, certification:{ testOutFirst:false, goldHoldOvernight:true, silver:{ passage:{ cleanliness:0.8, checkPasses:1, allowance:null }, pair:{ cleanliness:0.8, checkPasses:1, allowance:null }, wide:{ cleanliness:0.8, checkPasses:1, allowance:null } } } } } }; export const usePianoKioskConfig=()=>({config}); export const usePianoKioskConfigOptional=()=>({config});`],
  [/PianoKiosk\/PianoUserContext\.jsx$/, `import {useSyncExternalStore} from 'react'; let user='learner4'; const subs=new Set(); const sub=f=>{subs.add(f);return()=>subs.delete(f)}; window.__profile=id=>{user=id;for(const f of subs)f()}; export const usePianoUser=()=>({currentUser:useSyncExternalStore(sub,()=>user,()=>user)});`],
  [/PianoKiosk\/PianoMidiContext\.jsx$/, `import {useSyncExternalStore} from 'react'; import {flushSync} from 'react-dom'; let notes=new Map();const subs=new Set(),events=new Set();const sub=f=>{subs.add(f);return()=>subs.delete(f)}; const midi={connected:true,subscribe:f=>{events.add(f);return()=>events.delete(f)},subscribeRaw:()=>()=>{},pressNote:()=>{},releaseNote:()=>{},sendNoteAt:(note)=>{(window.__audio??=[]).push(note)},sendNoteOffAt:()=>{},sendPanic:()=>{}}; window.__hold=midis=>{const now=Date.now();const before=notes;flushSync(()=>{notes=new Map(midis.map(m=>[m,before.get(m)??{timestamp:now,velocity:80}]));for(const f of subs)f();});for(const midi of midis) if(!before.has(midi))for(const f of events)f({type:'note_on',note:midi,velocity:80,timeStamp:performance.now()});};export const usePianoMidi=()=>midi;export const usePianoMidiOptional=()=>midi;export const usePianoMidiNotes=()=>({activeNotes:useSyncExternalStore(sub,()=>notes,()=>notes),noteHistory:[],sustainPedal:false});`],
  [/PianoKiosk\/PianoBreadcrumbContext\.jsx$/, `export const usePianoBreadcrumb=()=>{};`],
@@ -140,6 +139,44 @@ describe('real Learn journey',()=>{
    await openGold(page,'Rhythm');
    expect(await page.locator('.piano-learn-lab__heading strong').innerText()).toBe('Tap the rhythm');
    await page.screenshot({path:path.join(ARTIFACTS,'rhythm-step.png')});
+   const phase = (name) => page.locator(`.piano-learn-lab[data-guide="${name}"]`);
+   await phase('listen').waitFor();
+   expect(await phase('listen').getByRole('button',{name:'Skip rhythm'}).isVisible()).toBe(true);
+   // Before any input, the playhead crosses the gap between two X columns on both staves.
+   const alignedSweep = () => page.waitForFunction(() => {
+     const line = document.querySelector('.piano-score-passage__sweep');
+     const next = document.querySelector('.piano-score-passage__upcoming');
+     if (!line || !next || !Number(next.getAttribute('opacity'))) return false;
+     const x = line.getBoundingClientRect().left;
+     const prior = window.__lastSweepX;
+     window.__lastSweepX = x;
+     if (!(x > prior)) return false;
+     const heads = [...document.querySelectorAll('.piano-score-passage .vf-notehead')].map(el=>el.getBoundingClientRect());
+     return heads.some(b=>b.right < x) && heads.every(b=>x < b.left || x > b.right)
+       && heads.filter(b=>b.left > x && b.left < next.getBoundingClientRect().right).length === 2;
+   }, null, { timeout: 8000 });
+   await alignedSweep();
+   const score = page.locator('.piano-exercise-run__stage .musicxml-renderer__svg svg').first();
+   const original = await score.boundingBox();
+   await page.setViewportSize({width:960,height:720});
+   await expect.poll(async () => (await score.boundingBox())?.width).toBeLessThan(original.width);
+   await alignedSweep();
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await phase('follow').getByText('Tap along').waitFor({timeout:15000});
+   await page.waitForFunction(() => {
+     const line = document.querySelector('.piano-score-passage__sweep');
+     const next = document.querySelector('.piano-score-passage__upcoming');
+     if (!line || !next || Number(next.getAttribute('opacity')) !== 0.4) return false;
+     const b = line.getBoundingClientRect();
+     return b.width > 0 && [...document.querySelectorAll('.piano-score-passage .vf-notehead')]
+       .some(el => Math.abs(el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2 - b.left - b.width / 2) < 4);
+   }, null, {timeout:4000});
+   await page.evaluate(async()=>{window.__hold([30]);await new Promise(r=>setTimeout(r,60));window.__hold([]);});
+   await phase('echo').getByText('Your turn').waitFor({timeout:15000});
+   const guide=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.guide').map(l=>l.data));
+   expect(guide.map(item=>item.phase)).toEqual(['listen','follow','echo']);
+   expect(guide.every(item=>item.tempoPercent===guide[0].tempoPercent && item.tempoPercent<100)).toBe(true);
+   expect(await page.evaluate(()=>window.__logs.some(l=>l.event==='piano.exercise-countdown-started'))).toBe(false);
    // Every notehead is the X glyph on one line per staff: one distinct vertical position per staff.
    const heads=await page.locator('.piano-exercise-run__stage .vf-notehead').evaluateAll(els=>els.map(el=>{const b=el.getBoundingClientRect();return Math.round(b.top);}));
    expect(heads.length).toBeGreaterThan(0);
@@ -150,6 +187,10 @@ describe('real Learn journey',()=>{
  it('gives the rhythm take the timed steps\' live feedback: cursor on the clock, X heads judged as they pass, marks after',async()=>{
   const{page,errors}=await open();try{
    await openGold(page,'Rhythm');
+   await click(page,'Skip guide');
+   await page.getByRole('button',{name:/^Speed/}).click();
+   await page.getByRole('dialog',{name:'Speed',exact:true}).getByRole('button',{name:'100%',exact:true}).click();
+   await armed(page);
    const stage='.piano-exercise-run__stage';
    // The X heads, in score order (left to right), and what each wears now.
    const heads=()=>page.locator(`${stage} .vf-stavenote`).evaluateAll(els=>els.map(el=>({x:Math.round(el.getBoundingClientRect().left),verdict:el.getAttribute('data-verdict'),cls:[...el.classList].find(c=>c.startsWith('piano-note-verdict-'))??null})).sort((a,b)=>a.x-b.x));
@@ -169,6 +210,7 @@ describe('real Learn journey',()=>{
    await page.waitForFunction((t)=>Date.now()>=t,downbeat+80);const firstCursor=await cursorX();
    // Mid-way, past beat 5's window: beats 1-3 green, 4 yellow, 5 missed, the rest not judged yet.
    await page.waitForFunction((t)=>Date.now()>=t,downbeat+5*250+20);
+   const sweepVisible=await page.locator('.piano-score-passage__sweep').isVisible();
    const mid=await heads();const midCursor=await cursorX();
    await page.screenshot({path:path.join(SHOTS,'rhythm-take-midway.png')});
    expect(firstCursor).toHaveLength(1);expect(midCursor).toHaveLength(1);expect(midCursor[0]).toBeGreaterThan(firstCursor[0]);
@@ -180,6 +222,7 @@ describe('real Learn journey',()=>{
    expect(midBeats[4]).toEqual(['piano-note-verdict-unplayed','piano-note-verdict-unplayed']);
    expect(midBeats.slice(6).flat()).toEqual([null,null,null,null]);
    await take;
+   expect(sweepVisible).toBe(true);
    // The result: every head judged by colour; only notes to fix carry a mark (◂ ▸ ○ ×), a right note none (2026-11-24).
    await page.waitForFunction(()=>document.querySelectorAll('.piano-exercise-run__stage .piano-score-passage__drift').length>=4,null,{timeout:10000});
    const done=byBeat(await heads());
@@ -237,8 +280,8 @@ describe('real Learn journey',()=>{
    // Not forced: "Go for Gold" opens the day's first Gold, the R4 warm-up, its own set leading the Gold lap's strip.
    await click(page,'Go for Gold');await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Warm up'}).waitFor();await page.screenshot({path:path.join(ARTIFACTS,'silver-certified.png')});
    // The Gold lap's steps only, none done yet; the ladder's word is Gold now.
-   // The warm-up's own set leads the Gold lap's seven.
-   expect(await page.locator('.drill-cluster').count()).toBe(8);expect(await page.locator('.drill-cluster[data-done]').count()).toBe(0);
+   // Warm-up, rhythm, two hands separately and five speeds including the capped opening tempo.
+   expect(await page.locator('.drill-cluster').count()).toBe(9);expect(await page.locator('.drill-cluster[data-done]').count()).toBe(0);
    expect(await page.locator('.piano-learn-lab__rail-end .piano-level-ladder__count').textContent()).toBe('Gold');
    expect(errors).toEqual([]);
   }finally{await page.close();}
@@ -463,7 +506,7 @@ describe('real Learn journey',()=>{
    expect(await page.getByRole('button',{name:'Change practice'}).count()).toBe(0);
    // The sets are dots on the coach rail (two rails): one row, each a 44px touch target, inside the rail.
    const sets=await page.locator('button.drill-cluster').evaluateAll(list=>list.map(el=>{const r=el.getBoundingClientRect();const rail=el.closest('.piano-learn-lab__rail').getBoundingClientRect();return{w:r.width,h:r.height,top:r.top,bottom:r.bottom,clip:r.top>=rail.top&&r.bottom<=rail.bottom};}));
-   expect(sets).toHaveLength(7);expect(new Set(sets.map(set=>Math.round(set.top))).size).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(sets.every(set=>set.w>=44&&set.h>=44&&set.clip)).toBe(true);
+   expect(sets).toHaveLength(8);expect(new Set(sets.map(set=>Math.round(set.top))).size).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(sets.every(set=>set.w>=44&&set.h>=44&&set.clip)).toBe(true);
    expect(f.attempts.size).toBe(saved);expect(errors).toEqual([]);
   }finally{await page.close();}
  },90000);

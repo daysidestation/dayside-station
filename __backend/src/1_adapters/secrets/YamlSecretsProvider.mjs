@@ -1,6 +1,7 @@
 // __backend/src/1_adapters/secrets/YamlSecretsProvider.mjs
 
 import path from 'path';
+import { commitHouseholdAuthFile } from './commitHouseholdAuth.mjs';
 import { ISecretsProvider } from '#system/secrets/ISecretsProvider.mjs';
 import { fileExists, loadYamlFromPath, saveYamlToPath } from '#system/utils/FileIO.mjs';
 import { loadAuthTree, authFilePath } from './authTree.mjs';
@@ -149,6 +150,15 @@ export class YamlSecretsProvider extends ISecretsProvider {
     this.#userAuth[username] ??= {};
     this.#userAuth[username][service] = value;
     this.#writeYaml(authFilePath('user', { username, service }), value);
+  }
+
+  commitHouseholdAuth(householdId, service, expected, value) {
+    return commitHouseholdAuthFile({
+      dataDir: this.#dataDir, householdId, service, expected,
+      read: rel => this.#loadYaml(rel), cached: key => this.getHouseholdAuth(householdId, key),
+      encode: () => value,
+      publish: () => { (this.#householdAuth[householdId] ??= {})[service] = value; },
+    });
   }
 
   setHouseholdAuth(householdId, service, value) {

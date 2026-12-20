@@ -1,6 +1,18 @@
 version: 1
 owner: __capabilities/device-dispatch
 permissions:
+  - id: otp.cards.enroll
+    serviceId: otp
+    resourceType: device
+    scope: household
+    defaultRoles: []
+    sensitive: true
+    resolver: otp.device
+    effects: [provision]
+    relationship: device-owner
+    callerKinds: [device]
+    surfaces: [service]
+    proof: [device]
   - id: nfc.tags.map
     serviceId: nfc
     resourceType: device
@@ -50,6 +62,48 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
 operations:
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/otp/enroll
+    variant: ''
+    action: otp.cards.enroll
+    operationId: otp.cards.enroll
+    access: protected
+    http:
+      summary: Enroll a physical OTP card from an enrolled administrator phone
+      description: HTTPS only. Issue requires a single-use biometric proof. Never log, store or replay the issuance response.
+      security: [{device: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [op]
+              properties:
+                op: {type: string, enum: [options, issue, confirm, cancel]}
+                requestId: {type: string, format: uuid}
+                owner:
+                  type: object
+                  required: [type, id]
+                  properties:
+                    type: {type: string, enum: [user, role]}
+                    id: {type: string}
+                proof: {$ref: '#/components/schemas/NfcProof'}
+                enrollmentId: {type: string, format: uuid}
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '200': {description: 'Owner choices, one-time programming parameters, or confirmation/cancellation outcome'}
+        '400': {description: Bad request}
+        '401': {description: Device authentication failed}
+        '403': {description: Not authorized}
+        '409': {description: Request already used or no credential capacity}
+        '410': {description: Enrollment unavailable or expired}
+        '422': {description: Wrong code and remaining attempts}
+        '428': {description: Biometric signing challenge required}
+        '429': {description: Too many challenges}
+        '500': {description: COMMIT_UNCERTAIN means the card may be active. Do not retry.}
+        '503': {description: Enrollment unavailable}
   - surfaceId: http.device
     channel: http
     operation: POST /api/v1/device/:deviceId/nfc/admin

@@ -47,6 +47,24 @@ function effectiveKey(key) {
   return block;
 }
 
+// Enrollment and the gate must reject exactly the same malformed or
+// duplicate credentials, including duplicates of disabled entries.
+export function activeTotpKeys(legacySecret, credentials, legacyRole) {
+  const entries = scopedCredentials(legacySecret, credentials, legacyRole);
+  if (!entries) return null;
+  const keys = [];
+  const active = [];
+  for (const { id, owner, kind, secret, enabled, legacy, enrollmentStep } of entries) {
+    const key = base32Bytes(secret, !legacy);
+    if (!key) return null;
+    const block = effectiveKey(key);
+    if (keys.some(previous => previous.equals(block))) return null;
+    keys.push(block);
+    if (enabled) active.push({ key, enrollmentStep, proof: { credentialId: id, owner, kind } });
+  }
+  return active;
+}
+
 /** Read each household's credentials afresh. Never retain secrets between attempts. */
 export class TotpParentCodeVerifier extends IParentCodeVerifier {
   #loadSecret;
@@ -61,19 +79,7 @@ export class TotpParentCodeVerifier extends IParentCodeVerifier {
 
   async #active(householdId, legacyRole) {
     try {
-      const entries = scopedCredentials(await this.#loadSecret(householdId), await this.#loadCredentials(householdId), legacyRole);
-      if (!entries) return [];
-      const keys = [];
-      const active = [];
-      for (const { id, owner, kind, secret, enabled, legacy } of entries) {
-        const key = base32Bytes(secret, !legacy);
-        if (!key) return [];
-        const block = effectiveKey(key);
-        if (keys.some(previous => previous.equals(block))) return [];
-        keys.push(block);
-        if (enabled) active.push({ key, proof: { credentialId: id, owner, kind } });
-      }
-      return active;
+      return activeTotpKeys(await this.#loadSecret(householdId), await this.#loadCredentials(householdId), legacyRole) ?? [];
     } catch {
       return [];
     }
@@ -87,10 +93,10 @@ export class TotpParentCodeVerifier extends IParentCodeVerifier {
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
     const given = Buffer.from(code);
     let match = null;
-    for (const { key, proof } of await this.#active(householdId, legacyRole)) {
+    for (const { key, enrollmentStep, proof } of await this.#active(householdId, legacyRole)) {
       for (const step of steps) {
         if (!timingSafeEqual(Buffer.from(totpCode(key, step)), given)) continue;
-        if (match) return null;
+        if (match || (enrollmentStep != null && step <= enrollmentStep)) return null;
         match = { ...proof, step };
       }
     }

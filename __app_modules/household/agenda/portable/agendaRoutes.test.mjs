@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENDA_ADMIN_API, AGENDA_ADMIN_PAGES, AGENDA_PAGE_ROUTES, agendaApi, agendaPages } from './agendaRoutes.mjs';
+import { AGENDA_ADMIN_API, AGENDA_ADMIN_PAGES, AGENDA_PAGE_ROUTES, agendaApi, agendaEditorUrl, agendaPages } from './agendaRoutes.mjs';
 
 describe('the agenda route table', () => {
   it('pins the admin page URLs', () => {
@@ -39,4 +39,12 @@ describe('the agenda route table', () => {
   it('pins the admin page router paths', () => {
     expect(AGENDA_PAGE_ROUTES).toEqual({ index: '/admin/content/agendas', series: '/admin/content/agendas/:seriesId' });
   });
+});
+
+it('routes series variants and rejects malformed agenda IDs', () => {
+  for (const id of ['agenda:meeting', 'agenda:meeting/current', 'agenda:meeting/2026-12-20']) {
+    expect(agendaEditorUrl(id)).toBe('/admin/content/agendas/meeting');
+  }
+  expect(agendaEditorUrl('agenda:meeting/bogus')).toBeNull();
+  expect(agendaEditorUrl('menu:meeting')).toBeUndefined();
 });

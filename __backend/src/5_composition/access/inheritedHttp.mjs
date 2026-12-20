@@ -64,7 +64,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       (action === 'admin.enter' && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/access/effective'].includes(path))
       || (['explorer.view', 'explorer.simulate', 'explorer.assume'].includes(action) && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.access', channel: 'http', operation })]));
     const nfcContract = boundDevice === 'phone' && method === 'POST'
-      && /^\/api\/v1\/device\/:deviceId\/nfc\/(?:admin|taps)$/.test(path)
+      && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)

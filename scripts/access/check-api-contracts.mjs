@@ -208,7 +208,7 @@ export function compileInventory(inventory) {
 
 const registeredTests = {
   '__capabilities/iam': ['tests/isolated/composition/iamCatalog.test.mjs'],
-  '__capabilities/device-dispatch': ['tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],
+  '__capabilities/device-dispatch': ['tests/isolated/composition/otpEnrollment.test.mjs', 'tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],
 };
 function runIntegrationTests(operations) {
   const owners = sort(new Set(operations.map(row => row.owner)));

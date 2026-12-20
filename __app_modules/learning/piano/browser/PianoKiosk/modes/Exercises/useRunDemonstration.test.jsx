@@ -94,3 +94,42 @@ describe('useRunDemonstration: a key ends it without a panic', () => {
     expect(midi.sendPanic).toHaveBeenCalled();
   });
 });
+
+it('follows once per chord at the scaled tempo, fading, pausing and cancelling', () => {
+  vi.useFakeTimers();
+  midi.sendNoteAt.mockClear();
+  try {
+    const done = vi.fn();
+    const view = renderHook(({ playing }) => useRunDemonstration({ expectation, active: true, phase: 'follow', playing, onDone: done }), { initialProps: { playing: true } });
+    act(() => vi.advanceTimersByTime(500));
+    view.rerender({ playing: false });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(midi.sendNoteAt.mock.calls.map(([n,v]) => [n,v])).toEqual([[36,32]]);
+    view.rerender({ playing: true });
+    act(() => vi.advanceTimersByTime(2950));
+    expect(midi.sendNoteAt.mock.calls.map(([n,v]) => [n,v])).toEqual([[36,32],[36,27],[36,21],[36,16]]);
+    view.unmount();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(done).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it('restarts the clock for follow, with no further output after cancellation', () => {
+  vi.useFakeTimers();
+  midi.sendNoteAt.mockClear();
+  try {
+    const done = vi.fn();
+    const view = renderHook(({ phase }) => useRunDemonstration({ expectation, active: Boolean(phase), phase, onDone: done }),
+      { initialProps: { phase: 'listen' } });
+    act(() => vi.advanceTimersByTime(4500));
+    expect(done).toHaveBeenCalledOnce();
+    expect(midi.sendNoteAt.mock.calls.map(([note]) => note)).toEqual([60,64,62,65,64,67,60,72]);
+    view.rerender({ phase: 'follow' });
+    act(() => vi.advanceTimersByTime(420));
+    expect(midi.sendNoteAt.mock.calls.at(-1)).toEqual([36,32,expect.any(Number)]);
+    view.rerender({ phase: null });
+    act(() => vi.advanceTimersByTime(6000));
+    expect(done).toHaveBeenCalledOnce();
+    expect(midi.sendNoteAt).toHaveBeenCalledTimes(9);
+  } finally { vi.useRealTimers(); }
+});

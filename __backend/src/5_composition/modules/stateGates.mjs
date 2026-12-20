@@ -1,5 +1,5 @@
 /** Installed graph supplied explicitly; the neutral capability owns execution. */
-import {createStateGatesModule as createStateGatesRuntime} from '../../../../__capabilities/state-gates/server/composition.mjs';
+import {createOtpCardEnrollment, validOtpId as validId, createStateGatesModule as createStateGatesRuntime} from '../../../../__capabilities/state-gates/server/composition.mjs';
 import {INSTALLED_STATE_GATES_POLICY} from './installedStateGatesPolicy.mjs';
 export {stateGatesRetryDelay} from '../../../../__capabilities/state-gates/server/composition.mjs';
 
@@ -16,12 +16,27 @@ export function householdOtpLoaders(configService) {
 
   return {
     loadPolicy: (id) => read('otp-policy', id),
-    loadCredentials: (id) => {
+    loadCredentials: async (id) => {
       const otp = read('otp', id);
-      if (otp == null) return [];
-      if (typeof otp !== 'object' || Array.isArray(otp) || !Object.hasOwn(otp, 'credentials')
-        || !Array.isArray(otp.credentials)) throw new Error('Invalid OTP configuration');
-      return otp.credentials;
+      if (otp != null && (!Object.hasOwn(otp, 'credentials') || !Array.isArray(otp.credentials))) {
+        throw new Error('Invalid OTP configuration');
+      }
+      const credentials = [...(otp?.credentials ?? [])];
+      // The roster and file location establish ownership. A personal file
+      // cannot grant a household role or choose a different principal.
+      for (const member of configService.getHouseholdUsers?.(id) ?? []) {
+        const user = typeof member === 'string' ? member : member?.username ?? member?.userId ?? member?.id;
+        if (!validId(user) || user === '.' || user === '..' || configService.getUserHouseholdId?.(user) !== id) continue;
+        const personal = await configService.getUserAuthFresh('otp', user);
+        if (personal == null) continue;
+        if (!Array.isArray(personal.credentials)) throw new Error('Invalid personal OTP configuration');
+        for (const entry of personal.credentials) {
+          if (!entry || entry.enabled !== true || Object.hasOwn(entry, 'owner')) continue;
+          if (entry.kind === 'card' && !Number.isSafeInteger(entry.enrollmentStep)) continue;
+          credentials.push({ ...entry, owner: { type: 'user', id: user } });
+        }
+      }
+      return credentials;
     },
     loadSecret: (id) => read('dayside-android', id)?.placeholders?.tablet_totp_secret ?? null,
   };
@@ -95,4 +110,27 @@ async function resolveGates(container, { ctx, resource }, now) {
     }
   }
   return { dependentId, hostId, closedGates, validUntil };
+}
+
+export function createPhoneOtpEnrollment({ configService, householdId, getProfile, deviceProofs, now }) {
+  const loaders = householdOtpLoaders(configService);
+  const active = record => record && record.active !== false && record.disabled !== true && record.status !== 'inactive'
+    && [record.householdId, record.household_id].every(id => id == null || id === householdId);
+  return createOtpCardEnrollment({
+    deviceProofs, now,
+    adminOf(deviceId) {
+      const phone = configService.getHouseholdDevices(householdId)?.devices?.[deviceId];
+      return phone?.otp_admin === true && phone.content_control?.provider === 'phone-inbox' ? phone.owner : null;
+    },
+    users: () => configService.getHouseholdUsers(householdId)
+      .filter(user => typeof user === 'string' || active(user))
+      .map(user => typeof user === 'string' ? user : user.username ?? user.userId ?? user.id)
+      .filter(id => validId(id) && active(getProfile(id))),
+    read() {
+      if (!configService.canCommitHouseholdAuth()) throw new Error('Durable storage unavailable');
+      return { policy: loaders.loadPolicy(householdId), legacy: loaders.loadSecret(householdId),
+        otp: configService.getHouseholdAuth('otp', householdId) };
+    },
+    commit: (expected, value) => configService.commitHouseholdAuth('otp', expected, value, householdId),
+  });
 }

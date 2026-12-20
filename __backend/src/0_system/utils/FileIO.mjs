@@ -798,20 +798,30 @@ export function saveYamlToPath(filePath, content, options = {}) {
   saveYamlToPathAtomic(filePath, content, { preserveMode: true, ...options });
 }
 
+/** Rename succeeded, but persistence of the new directory entry is uncertain. */
+export class AtomicWriteSyncError extends Error {
+  constructor(cause) {
+    super('Directory sync failed after atomic replacement', { cause });
+    this.name = 'AtomicWriteSyncError';
+    this.code = cause?.code;
+  }
+}
+
 /**
  * Atomically replace a YAML file by staging beside it and renaming. Readers
  * observe either the old complete document or the new complete document.
  * @param {Object} options
  * @param {boolean} options.preserveMode Preserve an existing target's POSIX mode bits.
+ * @param {number} [options.fileMode] Mode for all writes, including replacements.
  * @param {number} [options.newFileMode] Mode for a target that does not exist yet (e.g. 0o600).
  */
 export function saveYamlToPathAtomic(filePath, content, options = {}) {
-  const { durable = false, preserveMode = false, newFileMode, ...yamlOptions } = options;
+  const { durable = false, preserveMode = false, newFileMode, fileMode, ...yamlOptions } = options;
   const dir = path.dirname(filePath);
   ensureDir(dir);
   const stagingPath = atomicStagingPath(filePath);
   try {
-    let existingMode;
+    let existingMode = fileMode;
     if (preserveMode) {
       try {
         existingMode = fs.statSync(filePath).mode & 0o777;
@@ -838,8 +848,12 @@ export function saveYamlToPathAtomic(filePath, content, options = {}) {
     }
     fs.renameSync(stagingPath, filePath);
     if (durable) {
-      const fd = fs.openSync(dir, 'r');
-      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      try {
+        const fd = fs.openSync(dir, 'r');
+        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      } catch (error) {
+        throw new AtomicWriteSyncError(error);
+      }
     }
   } catch (err) {
     try { if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath); } catch { /* preserve original error */ }

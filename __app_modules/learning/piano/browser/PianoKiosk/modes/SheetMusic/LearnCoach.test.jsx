@@ -15,7 +15,7 @@ vi.mock('../../PianoConfig.jsx', () => ({ usePianoKioskConfigOptional: () => nul
 vi.mock('../Exercises/ScorePassage.jsx', () => ({ default: (props) => { h.preview = props; return <div>Passage music</div>; } }));
 // The drill surface is the real one elsewhere; here it only shows what the coach hands it.
 vi.mock('./LearnLab.jsx', () => ({ default: (props) => { h.lab = props; h.labs += 1;
-  return <div>Drill surface{props.notice}{props.extraControls}{props.resultLabel && <strong>{props.resultLabel}</strong>}{props.resultActions}
+  return <div>Drill surface{props.notice}{props.extraControls}{props.rhythmControl}{props.resultLabel && <strong>{props.resultLabel}</strong>}{props.resultActions}
     <footer>{props.railStart}{props.railEnd}</footer></div>; } }));
 const plan = createCoachPlan({ scoreId: 'score', fingerprint: 'fp', certification: { testOutFirst: false, ...OLD_SILVER_POLICY }, segments: [{ id: 'a', label: 'Segment 1', barLabel: 'Bars 1–4', inMeasure: 0, outMeasure: 3, playableParts: ['rh', 'lh'] }] });
 const props = { score: { id: 'score', musicXml: '<score />' }, plan, segment: plan.segments[0], onBack: vi.fn(), onListen: vi.fn() };
@@ -615,12 +615,40 @@ describe('the chosen tempo on a coached step', () => {
    expect(screen.queryByRole('button', { name: /Try it faster/ })).toBeNull();
   });
  });
- it('Skip rhythm lives on the result card: offered after any miss, never in the header', async () => {
+ it.each([false, true])('skips X before any attempt (office %s), retaining pitched guidance', (office) => {
+  let state;
+  const dayKey = '2026-12-02';
+  for (const skill of ['right', 'left', 'together', 'silver']) for (let i = 0; i < 3; i += 1) {
+    state = applyCoachEvent(state, { id: `${skill}-${i}`, type: 'outcome', task: step(skill), result: passed },
+      { plan, now: '2026-12-02T12:00:00Z', dayKey });
+  }
+  const coach = { ...goldCoach(), projection: projectCoach({ plan, state, dayKey }), state, dayKey };
+  const entries = {};
+  const provider = office ? { canListen: false, publishStrip: (id, entry) => { entries[id] = entry; } } : null;
+  const view = (value) => <KeyboardOnlyContext.Provider value={provider}><LearnCoach {...props} coach={value} skipping={{ default: 'open' }} /></KeyboardOnlyContext.Provider>;
+  const { rerender } = render(view(coach));
+  expect(h.lab.coachingTask.rhythm).toBe(true);
+  expect(h.lab.guidePhases).toEqual(['listen', 'follow', 'echo']);
+  act(() => h.lab.onGuideStart());
+  rerender(view(coach));
+  expect(h.lab.guidePhases).toEqual(['echo']);
+  if (office) {
+    expect(entries.coach.actionsRef.current.later.label).toBe('Skip rhythm');
+    act(() => entries.coach.actionsRef.current.later.onSelect());
+  } else fireEvent.click(screen.getByRole('button', { name: 'Skip rhythm' }));
+  expect(coach.skipRhythm).toHaveBeenCalledOnce();
+  expect(coach.record).not.toHaveBeenCalled();
+  expect(h.lab.coachingTask.mode).toBe('cued');
+  expect(h.lab.coachingTask.rhythm).toBeFalsy();
+  expect(h.lab.guidePhases).toEqual(['listen', 'follow', 'echo']);
+  rerender(view({ ...coach, profileId: 'other' }));
+  expect(h.lab.guidePhases).toEqual(['listen', 'follow', 'echo']);
+ });
+ it('keeps Skip rhythm on the missed result card', async () => {
   const coach = goldCoach();
   render(<LearnCoach {...props} coach={coach} skipping={{ default: 'open' }} />);
   act(() => h.lab.onPickStep({ id: step('rhythm').key }));
-  // Before a take: not in the header (an always-visible exit invites skipping before trying).
-  expect(screen.queryByRole('button', { name: 'Skip rhythm' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Skip rhythm' })).toBeEnabled();
   const late = { ...passed, verdict: { passed: false }, criteria: { completeness: 1, cleanliness: 1, placement: 0.1 } };
   await act(async () => { h.lab.onStarted(); h.lab.onOutcome({ ...late, assessmentId: 'r1' }, {}); });
   // One miss reaches it, on the result card, as a normal button.

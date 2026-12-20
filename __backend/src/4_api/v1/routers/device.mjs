@@ -181,7 +181,8 @@ function nfcAuthorization(req, phoneInbox, deviceId, checkToken) {
 
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
-  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null, ambienceRuntime = null,
+  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null,
+  phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
   audioMix = null } = {}) {
@@ -318,6 +319,32 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       state: body.state,
     });
     return res.status(204).end();
+  });
+
+  router.post('/:deviceId/otp/enroll', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const refuse = status => res.status(status).json({ ok: false, code: 'REFUSED' });
+    try {
+      const { deviceId } = req.params;
+      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+      // Express trusts broad LAN ranges. An enrollment needs TLS on the socket
+      // or one explicitly pinned TLS terminator which replaces the proto header.
+      const tls = req.socket.encrypted === true || (otpTlsProxyIp && peer === otpTlsProxyIp
+        && req.get('x-forwarded-proto') === 'https');
+      if (!tls || req.get('origin') || Object.keys(req.query).length || !req.is('application/json')
+        || !otpRegistry || !nfcDispatch.has(req) || !phoneOtpEnrollment || !phoneNfcTokenCheck) return refuse(403);
+      if (req.get('x-dayside-device') !== 'fleet:' + deviceId || !phoneInbox?.serves(deviceId)
+        || !nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck).ok
+        || !await verifiedPhone(otpRegistry, req)) return refuse(401);
+      const answer = await phoneOtpEnrollment.handle({
+        ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck), deviceId, body: req.body,
+      });
+      // Avoid Express response ETags for the one-shot payload.
+      return res.status(answer.status).type('application/json').end(JSON.stringify(answer.body));
+    } catch {
+      if (!res.headersSent) return refuse(503);
+      res.end();
+    }
   });
 
   /**
@@ -1091,6 +1118,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   recordEmbeddedAuthority(router, 'device', [
     'get /:deviceId/commands',
     'post /:deviceId/ack',
+    'post /:deviceId/otp/enroll',
     'post /:deviceId/nfc/taps',
     'post /:deviceId/nfc/admin',
     'post /:deviceId/keeps',

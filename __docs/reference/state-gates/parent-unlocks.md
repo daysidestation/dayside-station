@@ -34,8 +34,8 @@ minutes without a touch, key or note, choosing another user, or a new unlock for
 The selected user may be a child, so the proof is about a parent being at the kiosk, not about
 the selected profile.
 
-- **The code** can come from a shared parent credential, a personal authenticator app
-  or a personal OTP card. A shared code establishes its configured role without naming an actor.
+- **The code** can come from an authenticator app or a physical OTP card. Either can
+  belong to a user or a household role. A shared code establishes its configured role without naming an actor.
   A personal credential identifies its owner, whose current eligibility the server checks against the required role.
   The claim still carries `parent-code:totp` for the selected subject. See
   [OTP credentials and parent access](otp-credentials.md) for configuration and scope.

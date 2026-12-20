@@ -11,6 +11,7 @@
 // with their own MIDI time — the path the kiosk takes.
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rhythmClock } from './rhythmGuide.js';
 import { scaleScoreTempoMap } from './scoreTempo.js';
 
 const h = vi.hoisted(() => ({
@@ -116,6 +117,28 @@ describe('a timed run paints the judge, not the held key', () => {
     for (const logger of Object.values(h.log)) logger.mockClear();
   });
   afterEach(() => { view?.unmount(); vi.useRealTimers(); });
+
+  it('waits through practice and held keys, then grades one independent response', async () => {
+    view = render(<ExerciseRun {...props} demonstration={{ phase: 'follow' }} startOnReady />);
+    h.activeNotes = new Map([[70, { timestamp: Date.now() }]]);
+    view.rerender(<ExerciseRun {...props} demonstration={{ phase: 'follow' }} />);
+    advance(5000);
+    rerender();
+    advance(1000);
+    expect(h.record).not.toHaveBeenCalled();
+    expect(screen.getByText(/Press any key to start/)).toBeInTheDocument();
+    release();
+    armedAt = Date.now() + CLICK_PREROLL_MS;
+    strike(55); release();
+    for (const [index, midi] of [60, 62, 64, 65].entries()) {
+      advanceTo(LEAD_IN_MS + index * GAP_MS + 10);
+      strike(midi); release();
+    }
+    advanceTo(LEAD_IN_MS + 4 * GAP_MS + 100);
+    await act(async () => {});
+    expect(h.record).toHaveBeenCalledOnce();
+    expect(h.record.mock.calls[0][1].verdict.passed).toBe(true);
+  });
 
   it('starts the count-in from a deliberate host start without consuming an arming note', () => {
     view = render(<ExerciseRun {...props} startOnReady />);
@@ -326,4 +349,26 @@ describe('timedWindowOpen', () => {
     expect(timedWindowOpen({ expectation: { events: [{ notes: [] }] }, startedAt: 0 }, 0, 0)).toBeUndefined();
     expect(timedWindowOpen({ expectation: { events: [] }, startedAt: 0 }, 3, 0)).toBeUndefined();
   });
+});
+
+it('keeps the offbeat pickup on the click grid through a pause and a shifted resume', () => {
+  const expectation = { tempoMap: [{ onsetQuarter: 0, bpm: 120 }],
+    events: [0.5, 1.5].map(onsetQuarter => ({ onsetQuarter, notes: [{ midi: 60 }] })) };
+  const take = { expectation, startedAt: 1000, leadInMs: 1250, originQuarter: 0.5 };
+  const guide = rhythmClock(expectation, { periodMs: 500, leadInMs: 1250, entry: 'offbeat' }, null, () => take);
+  expect(guide.read(2500)).toMatchObject({ fraction: 0.5, pulse: 1 });
+  Object.assign(take, { paused: true, pausedAt: 2500 });
+  expect(guide.read(4000)).toEqual(guide.read(2500));
+  Object.assign(take, { paused: false, startedAt: 2500 });
+  expect(guide.read(4125).fraction).toBeCloseTo(0.75);
+});
+
+it('reads a demonstration from its first step and follows a written tempo change', () => {
+  const expectation = { tempoMap: [{ onsetQuarter: 0, bpm: 120 }, { onsetQuarter: 2, bpm: 60 }],
+    events: [1, 2, 3].map(onsetQuarter => ({ onsetQuarter, notes: [{ midi: 60 }, { midi: 48 }] })) };
+  let position = -250;
+  const guide = rhythmClock(expectation, { periodMs: 500, leadInMs: 1500, entry: 'aligned' }, () => position);
+  expect(guide.read()).toMatchObject({ index: -1, anticipation: 0.5 });
+  position = 1000;
+  expect(guide.read()).toMatchObject({ index: 1, fraction: 0.5, anticipation: 0.5, pulse: 0 });
 });

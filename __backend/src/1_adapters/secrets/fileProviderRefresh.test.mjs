@@ -29,10 +29,15 @@ const writeYaml = (rel, obj) => {
 };
 
 /** A ConfigService over a provider, minus the on-disk config the loader would need. */
-const serviceOver = (provider) => new ConfigService(
-  { system: { defaultHouseholdId: 'default' }, households: { default: {} } },
-  new SecretsHandler(provider),
-);
+const serviceOver = provider => {
+  const config = new ConfigService(
+    { system: { defaultHouseholdId: 'default' }, households: { default: {} } },
+    new SecretsHandler(provider),
+  );
+  // These legacy readers omit the household ID, as in a single-home installation.
+  config.setLegacyCredentialHousehold('default');
+  return config;
+};
 
 describe('a token rotated in a household file', () => {
   it('YamlSecretsProvider: readFresh and the lookup see it without a restart', async () => {

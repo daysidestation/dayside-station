@@ -231,7 +231,6 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
 
 // The router supplies only the token-authenticated device and the current
 // configuration owner. The credential registry independently pins the enrollment.
-const nfcPath = '/api/v1/device/:deviceId/nfc/';
 export const nfcDeviceBinding = principal => createHash('sha256').update(JSON.stringify([
   principal.householdId, principal.id, principal.credentialId, principal.bindingRevision,
   principal.owner?.accountId, principal.owner?.personId,
@@ -266,15 +265,16 @@ export function createNfcAssignmentDirectory({ configService, dataService, direc
   };
 }
 
+const phonePath = '/api/v1/device/:deviceId/';
 const nfcTarget = (ctx, input) => ctx.actor?.kind === 'device' && ctx.actor.id === input.deviceId
   && ctx.deviceOwner?.personId ? { type: 'device', id: input.deviceId, householdId: ctx.householdId,
     ownerId: ctx.deviceOwner.personId, ...(ctx.nfcBinding ? { binding: ctx.nfcBinding } : {}) } : null;
 
 export const nfcContracts = Object.freeze({
   owners: Object.freeze(['__capabilities/device-dispatch']),
-  resolvers: Object.freeze({ 'nfc.device': nfcTarget }),
-  httpAdapters: Object.freeze(Object.fromEntries(['admin', 'taps'].map(route => [
-    contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: 'POST ' + nfcPath + route }),
+  resolvers: Object.freeze({ 'nfc.device': nfcTarget, 'otp.device': nfcTarget }),
+  httpAdapters: Object.freeze(Object.fromEntries(['nfc/admin', 'nfc/taps', 'otp/enroll'].map(route => [
+    contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: 'POST ' + phonePath + route }),
     ({ req, res, runtime, primary, selectKey, dispatch, invoke }) => {
       res.set('Cache-Control', 'private, no-store');
       bindNfcDispatch(req, async ({ deviceId, ownerKey, current, operationId }, effect) => {
@@ -282,7 +282,8 @@ export const nfcContracts = Object.freeze({
             || typeof req.verifyWorkload !== 'function' || !current()) refuseContract();
         const key = selectKey();
         const rule = key && runtime.catalog.contractOperation(key);
-        if (!rule) refuseContract('unknown_operation');
+        const enrollment = route === 'otp/enroll';
+        if (!rule || (enrollment && rule.action !== 'otp.cards.enroll')) refuseContract('unknown_operation');
         const target = { type: 'device', id: deviceId, householdId: primary };
         const verify = async (action, resource) => {
           const principal = await req.verifyWorkload(action, resource);
@@ -291,6 +292,8 @@ export const nfcContracts = Object.freeze({
           return principal?.kind === 'device' && principal.id === deviceId && principal.credentialId
             && principal.householdId === primary && owner?.householdId === primary
             && member?.active && member.householdId === primary && member.personId === owner.personId
+            && (!enrollment || (member.ageClass === 'adult'
+              && member.roles?.some(role => role === 'owner' || role === 'admin')))
             && member.storageKey === ownerKey && current() ? principal : null;
         };
         const principal = await verify(rule.action, target);

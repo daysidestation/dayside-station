@@ -110,3 +110,11 @@ export const agendaApi = Object.freeze({
   /** Retired (404): a list by plan id; throws for an id that names no list. */
   plan: (seriesId, planId) => `${AGENDA_ADMIN_API}/${planSuffix(seriesId, planId)}`,
 });
+
+/** Resolve a list row's content id to its agenda editor, if applicable. */
+export function agendaEditorUrl(contentId) {
+  // undefined delegates to the ordinary list editor. null disables a broken agenda link.
+  if (!contentId.startsWith('agenda:')) return undefined;
+  const agenda = AgendaContentId.tryParse(contentId);
+  return agenda ? agendaPages.series(agenda.seriesId) : null;
+}
