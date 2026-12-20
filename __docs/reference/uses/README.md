@@ -6,6 +6,31 @@ That is the value to look for throughout this catalog. A household chooses what 
 
 **For a short pitch or video, start with [But can it do this?](leveling-up.md).** Each story builds from something familiar to the moment worth filming.
 
+## How this differs from the super-app pitch
+
+**Keep the apps you love. Make them more powerful together.**
+
+“Everything in one place” promises convenience. Put photos, music and video controls on a single dashboard and the host has fewer places to look. Someone still has to hear the first words of a home video and reach for the volume.
+
+Dayside Station lets the video itself cue the change in music. The host chooses how far the soundtrack should fade, and that choice holds for every clip, every time the family runs the presentation. That's the difference between gathering controls in one place and making the parts work together.
+
+| The household already has | What Dayside Station adds | Who gets to put the controls down? |
+| --- | --- | --- |
+| A media library and heart-rate monitors | [Playback can respond to each participant's effort](fitness.md), with a warning and time to recover. | The person who used to referee the workout can join in. |
+| An emulator and smart lights | [Entering and leaving an underground area](gaming.md) cues the room lights, however long the player stays there. | The player can keep both hands on the controller. |
+| Audiobooks and speakers | [A printed listening guide and a telephone](music-and-radio.md) let a child dial a story and choose a room. | The child can start listening without borrowing a parent's phone. |
+
+Dayside Station has its own applications, and a family may prefer some of them to what it uses today. **Replacement is optional.** A household can start with one experience that makes its existing library, devices or services more useful. The right interface might be a TV, a piano, a book card or a printed page.
+
+### How to tell the story
+
+1. **Give the familiar tool credit.** “You already have years of family memories in Immich.”
+2. **Find the moment someone still has to manage.** “What happens to the music when your child starts talking in a video?”
+3. **Show the parts responding to each other.** Leave the phone face down through the clip and the next photo.
+4. **End with what the person gets back.** “You get to be at the party you put together.”
+
+Use “But can it do this?” to test the strength of a story internally. In public, let the demonstration do the persuading. Name any equipment, setup or editorial work that makes it possible. The promise is that the family can reuse those choices.
+
 ## Start with the moment someone would usually have to intervene
 
 | Someone would have to… | Show this instead | More in this collection |
