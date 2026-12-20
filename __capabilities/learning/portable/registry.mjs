@@ -1,6 +1,6 @@
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const localMedia = src => typeof src === 'string' && /^\/(?![/\\])/.test(src);
-const media = ({ src }) => localMedia(src);
+const media = ({ src, transcript }) => localMedia(src) && (transcript === undefined || typeof transcript === 'string');
 const text = inputs => nonempty(inputs.text);
 
 export const validChoiceOptions = ({ options }) =>

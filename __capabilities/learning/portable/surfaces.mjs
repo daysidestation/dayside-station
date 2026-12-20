@@ -7,7 +7,7 @@ export function negotiate(doc, surface, registry = modules) {
     if (!descriptor) return result('blocked', 'module');
     if (!(surface.width >= (descriptor.minWidth ?? 1))) return result('blocked', 'size');
     if (descriptor.input && !surface.inputs?.includes(descriptor.input)) return result('blocked', 'input');
-    if (beat.response === 'each' && !(surface.simultaneous >= Math.max(2, surface.audienceSize ?? 2))) return result('blocked', 'simultaneous');
+    if (beat.response === 'each' && !(surface.simultaneous >= (surface.audienceSize ?? 2))) return result('blocked', 'simultaneous');
     if (descriptor.audio && !surface.audio) {
       const alternative = beat.with?.[descriptor.fallbackField];
       if (typeof alternative === 'string' && alternative.trim()) return result('fallback', descriptor.fallbackField);

@@ -33,3 +33,11 @@ it('validates participation flags, prompts and private choice keys', () => {
   expect(paths({ attributed: 'yes', graded: 1, answerKey: 2 })).toEqual(['beats[0].attributed', 'beats[0].graded', 'beats[0].answerKey']);
   expect(paths({ with: { options: ['One', 'Two'], prompt: 1 } })).toEqual(['beats[0].with']);
 });
+it('supports individual participation when the known audience has one person', () => {
+  const single = { ...doc, beats: [{ ...beats[2], response: 'each' }] };
+  expect(negotiate(single, { width: 800, inputs: ['select'], simultaneous: 1, audienceSize: 1 })[0].status).toBe('supported');
+});
+it('reports invalid optional transcripts at their indexed input paths', () => {
+  const mediaBeats = ['audio@1', 'video@1'].map(use => ({ id: use, use, with: { src: '/clip', transcript: 42 } }));
+  expect(validateLesson({ ...doc, beats: mediaBeats }).map(error => error.path)).toEqual(['beats[0].with', 'beats[1].with']);
+});
