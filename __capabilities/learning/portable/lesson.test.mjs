@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { modules, validateLesson, resolveModule, negotiate } from '../server/public.mjs';
+
+const beats = Object.entries({
+  image: { src: '/photo', alt: 'Drawing' }, text: { text: 'Read' },
+  choice: { options: ['One', 'Two'] }, reveal: { text: 'Two' }, video: { src: '/clip' },
+}).map(([id, inputs]) => ({ id, use: id + '@1', with: inputs }));
+const doc = { id: 'lesson', objective: 'Compare', beats };
+it('loads registered modules and accepts extensions', () => {
+  expect(validateLesson(doc)).toEqual([]);
+  const registry = { ...modules, 'graph@1': { validate: () => true } };
+  expect(validateLesson({ ...doc, beats: [{ id: 'graph', use: 'graph@1' }] }, registry)).toEqual([]);
+  expect(resolveModule('text@1', { text: 'Hi' })).toBe(modules['text@1']);
+});
+it('reports indexed duplicate IDs and input errors', () => {
+  const invalid = [...beats];
+  invalid[2] = { ...beats[2], id: beats[0].id, with: {} };
+  expect(validateLesson({ ...doc, beats: invalid }).map(e => e.path)).toEqual(['beats[2].id', 'beats[2].with']);
+});
+it('negotiates display, response inputs, concurrency and audio per beat', () => {
+  const surface = { width: 800, inputs: ['select'], simultaneous: 2, audio: true };
+  expect(negotiate(doc, surface).every(r => r.status === 'supported')).toBe(true);
+  expect(negotiate(doc, { ...surface, width: 0 })[0].status).toBe('blocked');
+  expect(negotiate(doc, { ...surface, inputs: [] })[2].status).toBe('blocked');
+  expect(negotiate({ ...doc, beats: [{ ...beats[2], response: 'each' }] }, { ...surface, simultaneous: 1 })[0].status).toBe('blocked');
+  expect(negotiate(doc, { ...surface, audio: false })[4].status).toBe('blocked');
+  expect(negotiate({ ...doc, beats: [{ ...beats[4], with: { src: '/clip', transcript: 'Narration' } }] }, { ...surface, audio: false })[0].status).toBe('fallback');
+});

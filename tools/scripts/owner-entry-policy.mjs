@@ -1,5 +1,10 @@
 /** Reviewed build-time visibility and executable server layer; no discovery. */
 export const OWNER_ENTRY_POLICY = Object.freeze({
+  '__capabilities/learning/server/public.mjs': 'domain',
+  '__capabilities/learning/portable/registry.mjs': null,
+  '__capabilities/learning/portable/lesson.mjs': null,
+  '__capabilities/learning/portable/surfaces.mjs': null,
+
   '__app_modules/personal/notes/browser/NotesApp.jsx': null,
   '__app_modules/media/media/cli/contentfilter/rehearsal.mjs': null,
   '__app_modules/media/media/server/composition/occasions-job.mjs': 'composition',

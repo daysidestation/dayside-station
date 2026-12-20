@@ -1,0 +1,21 @@
+const nonempty = value => typeof value === 'string' && value.trim().length > 0;
+const localMedia = src => typeof src === 'string' && /^\/(?![/\\])/.test(src);
+const media = ({ src }) => localMedia(src);
+const text = inputs => nonempty(inputs.text);
+
+export const modules = Object.freeze({
+  'image@1': { fields: ['src', 'alt'], validate: ({ src, alt }) => localMedia(src) && typeof alt === 'string' && !!alt },
+  'text@1': { fields: ['text'], validate: text },
+  'choice@1': { fields: ['options'], input: 'select', validate: ({ options }) =>
+    Array.isArray(options) && options.length > 0 && options.every(option => typeof option === 'string') },
+  'reveal@1': { fields: ['text'], validate: text },
+  'video@1': { fields: ['src', 'transcript'], validate: media, audio: true, fallbackField: 'transcript' },
+  'audio@1': { fields: ['src', 'transcript'], validate: media, audio: true, fallbackField: 'transcript' },
+  'paper@1': { fields: [], validate: () => true },
+});
+
+export function resolveModule(use, inputs = {}, registry = modules) {
+  if (!Object.hasOwn(registry, use) || !inputs || typeof inputs !== 'object' || Array.isArray(inputs)) return null;
+  const descriptor = registry[use];
+  return descriptor.validate(inputs) ? descriptor : null;
+}
