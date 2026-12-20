@@ -43,16 +43,24 @@ function Catalog({ client, choose, image }) {
 }
 const labels = { src: 'Media path', alt: 'Image description', options: 'Choices · one per line' };
 export function BeatFields({ beat, registry, patch, client, upload }) {
-  const descriptor = registry[beat.use];
-  const inputs = beat.with ?? {};
-  const field = (key, value) => patch({ with: { ...inputs, [key]: value } });
+  const descriptor = Object.hasOwn(registry, beat.use) ? registry[beat.use] : undefined;
+  const inputs =
+    beat.with && typeof beat.with === 'object' && !Array.isArray(beat.with) ? beat.with : {};
+  const options = Array.isArray(inputs.options)
+    ? inputs.options.map((option) => (typeof option === 'string' ? option : ''))
+    : [];
+  const field = (key, value) =>
+    patch({
+      with: { ...inputs, [key]: value },
+      ...(key === 'options' ? { answerKey: undefined } : {}),
+    });
   return (
     <>
       <label>
         Module
         <select
           aria-label="Module"
-          value={beat.use}
+          value={descriptor ? beat.use : ''}
           onChange={(e) => {
             const use = e.target.value;
             patch({
@@ -64,6 +72,11 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
             });
           }}
         >
+          {!descriptor && (
+            <option disabled value="">
+              Choose a module
+            </option>
+          )}
           {Object.keys(registry).map((k) => (
             <option key={k}>{k}</option>
           ))}
@@ -75,13 +88,25 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
             {labels[key] ?? key[0].toUpperCase() + key.slice(1)}
             <textarea
               rows={key === 'src' ? 2 : 4}
-              value={key === 'options' ? (inputs.options?.join('\n') ?? '') : (inputs[key] ?? '')}
+              value={
+                key === 'options'
+                  ? options.join('\n')
+                  : typeof inputs[key] === 'string'
+                    ? inputs[key]
+                    : ''
+              }
               onChange={(e) => {
                 const text = e.target.value;
                 field(key, key === 'options' ? (text ? text.split('\n') : []) : text || undefined);
               }}
             />
           </label>
+          {key === 'options' && (
+            <small>
+              {options.some((option) => !option.trim()) && 'Remove blank choices. '}Editing choices
+              clears the private answer.
+            </small>
+          )}
           {key === 'src' && (
             <>
               <Catalog
@@ -151,7 +176,7 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
             }
           >
             <option value="">No key</option>
-            {inputs.options?.map((item, i) => (
+            {options.map((item, i) => (
               <option key={i} value={i}>
                 {i + 1}. {item}
               </option>
@@ -165,6 +190,27 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
 
 export function References({ beat, patch, client, newId }) {
   const refs = beat.references ?? [];
+  if (
+    !Array.isArray(refs) ||
+    refs.some((ref) => !ref || typeof ref !== 'object' || Array.isArray(ref))
+  ) {
+    return (
+      <div role="alert">
+        Invalid references.{' '}
+        <button
+          onClick={() =>
+            patch({
+              references: Array.isArray(refs)
+                ? refs.filter((ref) => ref && typeof ref === 'object' && !Array.isArray(ref))
+                : [],
+            })
+          }
+        >
+          Remove invalid references
+        </button>
+      </div>
+    );
+  }
   return (
     <>
       {refs.map((ref, index) => {

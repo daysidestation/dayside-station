@@ -5,6 +5,7 @@ import { BeatFields, References } from './BeatFields.jsx';
 import { LessonPreview } from './LessonPreview.jsx';
 import './LessonEditor.scss';
 
+const text = (value) => (typeof value === 'string' ? value : '');
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) =>
     n.toString(16).padStart(2, '0'),
@@ -44,9 +45,9 @@ function Library({ client, open }) {
               .catch((e) => setError(e.message))
           }
         >
-          {row.objective || 'Untitled lesson'}
+          {text(row.objective) || 'Untitled lesson'}
           <small>
-            {row.author} · {row.id} · revision {row.revision}
+            {text(row.author)} · {row.id} · revision {row.revision}
           </small>
         </button>
       ))}
@@ -60,10 +61,10 @@ function Review({ review, approve, publish }) {
     <section className="le-card" aria-label="Publisher review">
       <h3>Publisher review · revision {review.draft.revision}</h3>
       {review.references.map((result) => {
-        const index = review.draft.beats.findIndex((b) =>
-          b.references?.some((r) => r.id === result.id),
+        const index = review.draft.beats.findIndex(
+          (b) => Array.isArray(b.references) && b.references.some((r) => r?.id === result.id),
         );
-        const ref = review.draft.beats[index]?.references.find((r) => r.id === result.id);
+        const ref = review.draft.beats[index]?.references.find((r) => r?.id === result.id);
         if (!ref) return null;
         return (
           <fieldset key={result.id}>
@@ -127,8 +128,11 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
   const [review, setReview] = useState();
   const [published, setPublished] = useState();
   const dirty = doc !== saved;
-  const { id, beats } = doc;
-  const beat = beats[index];
+  const { id } = doc;
+  const beats = Array.isArray(doc.beats) ? doc.beats : [];
+  const selected = beats[index];
+  const beat =
+    index < beats.length ? { ...selected, id: text(selected?.id), use: text(selected?.use) } : null;
   const errors = validateLesson(doc, registry);
   useEffect(() => {
     client
@@ -173,7 +177,7 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
   function move(to) {
     const next = beats.slice();
     next.splice(index, 1);
-    next.splice(to, 0, beat);
+    next.splice(to, 0, selected);
     edit({ beats: next });
     select(to);
   }
@@ -197,7 +201,7 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
           : {
               ...b,
               references: b.references.map((r) =>
-                r.id === refId
+                r?.id === refId
                   ? {
                       ...r,
                       approval: match.approval,
@@ -237,7 +241,7 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
                   const result = await client.preview(id);
                   if (result.draft.revision !== revision)
                     throw Error('Draft changed. Reopen from Lessons.');
-                  setReview(result);
+                  setReview((previous) => ({ ...result, attempt: (previous?.attempt ?? 0) + 1 }));
                 })
               }
             >
@@ -264,7 +268,10 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
           )}
           <label>
             Objective
-            <input value={doc.objective} onChange={(e) => edit({ objective: e.target.value })} />
+            <input
+              value={text(doc.objective)}
+              onChange={(e) => edit({ objective: e.target.value })}
+            />
           </label>
           <div className="le-row">
             <label>
@@ -294,7 +301,7 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
               .reverse()
               .map((row) => (
                 <p key={row.revision}>
-                  Revision {row.revision} · {row.objective} · {row.author} · published by{' '}
+                  Revision {row.revision} · {row.objective} · {text(row.author)} · published by{' '}
                   {row.publisher}
                   <button
                     disabled={dirty}
@@ -333,6 +340,7 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
         </header>
         {review && (
           <Review
+            key={review.attempt}
             review={review}
             approve={approve}
             publish={() =>
@@ -349,10 +357,13 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
           <section className="le-card">
             <strong>Sequence · {beats.length}</strong>
             {beats.map((b, i) => (
-              <button key={b.id} aria-pressed={index === i} onClick={() => select(i)}>
-                {i + 1} · {b.use.split('@')[0]}
+              <button key={i} aria-pressed={index === i} onClick={() => select(i)}>
+                {i + 1} · {text(b?.use).split('@')[0] || 'Choose module'}
                 <small>
-                  {String(b.with?.text || b.with?.prompt || b.with?.alt || '').slice(0, 42)}
+                  {(text(b?.with?.text) || text(b?.with?.prompt) || text(b?.with?.alt)).slice(
+                    0,
+                    42,
+                  )}
                 </small>
               </button>
             ))}
@@ -384,14 +395,17 @@ function Workspace({ initial, client, close, registry, delay, Guard, Extensions 
                   </button>
                   <button
                     onClick={() => {
-                      setRemoved({ beat, index });
-                      edit({ beats: beats.filter((b) => b !== beat) });
+                      setRemoved({ beat: selected, index });
+                      edit({ beats: beats.filter((_, i) => i !== index) });
                       select(Math.max(0, index - 1));
                     }}
                   >
                     Delete beat
                   </button>
                 </div>
+                {errors.some((error) => error.path === 'beats[' + index + '].id') && (
+                  <button onClick={() => patch({ id: newId() })}>Assign unique beat ID</button>
+                )}
                 <BeatFields
                   key={beat.use}
                   beat={beat}

@@ -103,3 +103,10 @@ it('rejects a concurrent publish when review races a new draft', async () => {
   expect((await api.getDraft('seed')).revision).toBe(3);
   expect(await api.history('seed')).toEqual([]);
 });
+
+it('retains incomplete choices as drafts but rejects blank choices at preview and publication',async()=>{
+ const api=service();
+ await api.saveDraft({...lesson,beats:[{id:'a',use:'choice@1',with:{options:['Yes','No','']}}]},0);
+ expect((await api.preview('seed')).errors).toMatchObject([{path:'beats[0].with'}]);
+ await expect(api.publish('seed',1,parent)).rejects.toThrow();
+});

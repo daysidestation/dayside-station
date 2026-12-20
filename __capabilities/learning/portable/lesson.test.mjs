@@ -41,3 +41,12 @@ it('reports invalid optional transcripts at their indexed input paths', () => {
   const mediaBeats = ['audio@1', 'video@1'].map(use => ({ id: use, use, with: { src: '/clip', transcript: 42 } }));
   expect(validateLesson({ ...doc, beats: mediaBeats }).map(error => error.path)).toEqual(['beats[0].with', 'beats[1].with']);
 });
+
+it('rejects blank choices for Learning while preserving the School option predicate', async () => {
+  const {validChoiceOptions} = await import('./registry.mjs');
+  for (const blank of ['','  ','\t']) {
+    const inputs = {options:['Yes',blank]};
+    expect(validChoiceOptions(inputs)).toBe(true);
+    expect(resolveModule('choice@1',inputs)).toBeNull();
+  }
+});

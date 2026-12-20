@@ -11,7 +11,7 @@ export const modules = Object.freeze({
   'text@1': { fields: ['text'], validate: text },
   'choice@1': {
     fields: ['prompt', 'options'], input: 'select',
-    validate: inputs => validChoiceOptions(inputs) && (inputs.prompt === undefined || nonempty(inputs.prompt)),
+    validate: inputs => validChoiceOptions(inputs) && inputs.options.every(nonempty) && (inputs.prompt === undefined || nonempty(inputs.prompt)),
     validKey: (key, inputs) => Number.isInteger(key) && key >= 0 && key < (inputs?.options?.length ?? 0),
   },
   'reveal@1': { fields: ['text'], validate: text },
@@ -21,7 +21,7 @@ export const modules = Object.freeze({
 });
 
 export function resolveModule(use, inputs = {}, registry = modules) {
-  if (!Object.hasOwn(registry, use) || !inputs || typeof inputs !== 'object' || Array.isArray(inputs)) return null;
+  if (typeof use !== "string" || !Object.hasOwn(registry, use) || !inputs || typeof inputs !== 'object' || Array.isArray(inputs)) return null;
   const descriptor = registry[use];
   return descriptor.validate(inputs) ? descriptor : null;
 }

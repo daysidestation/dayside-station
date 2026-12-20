@@ -185,3 +185,51 @@ it('restores a publication as a fresh draft and requires another live source rev
     { id: 'r', query: '123', code: 'PX', optional: true },
   ]);
 });
+
+const quiz = {
+  id: 'quiz',
+  revision: 1,
+  objective: 'Quiz',
+  beats: [{ id: 'q', use: 'choice@1', with: { options: ['Cat', 'Dog'] }, answerKey: 1 }],
+};
+it('clears the key on option changes and prevents reviewing empty lines', async () => {
+  const client = setup(quiz);
+  fireEvent.click(await screen.findByText('Quiz'));
+  await screen.findByLabelText('Module');
+  type(/Choices · one per line/, 'Dog\nCat\n');
+  await screen.findByText('Saved · revision 2');
+  expect(client.save.mock.calls[0][0].beats[0].answerKey).toBeUndefined();
+  expect(screen.getByText('Review lesson').disabled).toBe(true);
+  expect(screen.getByText(/blank choices/i)).toBeTruthy();
+});
+it('requires fresh confirmation even for another review of the same revision', async () => {
+  setup(quiz);
+  fireEvent.click(await screen.findByText('Quiz'));
+  fireEvent.click(await screen.findByText('Review lesson'));
+  fireEvent.click(await screen.findByLabelText(/I reviewed/));
+  click('Review lesson');
+  await waitFor(() => expect(screen.getByText('Publish').disabled).toBe(true));
+});
+it('lets a publisher repair missing modules and malformed choice inputs', async () => {
+  setup({
+    ...quiz,
+    beats: [{ id: 'one' }, { id: 'two', use: 'choice@1', with: { options: 'invalid' } }],
+  });
+  fireEvent.click(await screen.findByText('Quiz'));
+  await screen.findByText(/Unknown module/);
+  type('Module', 'paper@1');
+  click(/2 · choice/);
+  type(/Choices · one per line/, 'One\nTwo');
+  await screen.findByText(/Saved · revision/);
+  expect(screen.getByText('Review lesson').disabled).toBe(false);
+});
+it.each([
+  [[null]],
+  [{}],
+  [[{ id: 'one', use: 'choice@1', with: { options: [{}] }, references: [null] }]],
+])('keeps malformed drafts open for correction %#', async (beats) => {
+  setup({ ...quiz, beats });
+  fireEvent.click(await screen.findByText('Quiz'));
+  expect(await screen.findByText('Add beat')).toBeTruthy();
+  expect(screen.getByText('Review lesson').disabled).toBe(true);
+});
