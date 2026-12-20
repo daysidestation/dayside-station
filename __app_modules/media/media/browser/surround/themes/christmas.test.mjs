@@ -87,7 +87,7 @@ describe('Christmas concert materials', () => {
     expect(css).toMatch(/curtain-panel--r::before\s*\{[^}]*scaleX\(-1\)/);
   });
   it('balances the left poster layout and keeps the sprigs transparent to input', () => {
-    for (const asset of ['aged-pine.webp', 'aged-rail.webp', 'velvet.jpg', 'fir-trim.webp', 'fir-side.webp', 'fir-holly.webp', 'fir-holly-right.webp']) {
+    for (const asset of ['weathered-pine.webp', 'weathered-rail.webp', 'velvet.jpg', 'fir-trim.webp', 'fir-side.webp', 'fir-holly.webp', 'fir-holly-right.webp']) {
       expect(css).toContain('/api/v1/static/img/surround/christmas/' + asset);
     }
     expect(css).toContain('--poster-gutter');
@@ -101,8 +101,8 @@ it('fits wood to separate panels and clips snowfall to the clear margins', () =>
   expect(css).toMatch(/--arriving [^{}]*__margins[^{}]*\{[^}]*display: none/);
   expect(css).toMatch(/__margin--right\s*\{[^}]*var\(--picture-x\) \+ var\(--picture-w\)/);
   expect(css).toContain('var(--picture-top) + var(--picture-h)');
-  expect(css).toMatch(/__region--right\s*\{[^}]*aged-rail\.webp/);
-  expect(css).toMatch(/__footer\s*\{[^}]*aged-pine\.webp/);
+  expect(css).toMatch(/__region--right\s*\{[^}]*weathered-rail\.webp/);
+  expect(css).toMatch(/__footer\s*\{[^}]*weathered-pine\.webp/);
   expect(css).toMatch(/__margin\s*\{[^}]*overflow: hidden/);
   for (const side of ['top', 'bottom', 'left', 'right']) {
     expect(css).toContain('surround-frame__margin--' + side);
