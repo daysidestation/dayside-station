@@ -486,3 +486,29 @@ describe('parent-locked areas through a real State Gates module and the installe
     gates.dispose();
   });
 });
+
+describe('user auth OTP files', () => {
+  const step = Math.floor(T0 / 30000);
+  const item = {id: 'mini', kind: 'card', enabled: true, secret: RFC_SECRET, enrollmentStep: step - 1};
+  const verify = async (credential, home = HOME) => {
+    const cfg = {
+      getHouseholdUsers: () => [{username:'alex'}],
+      getUserHouseholdId: () => HOME,
+      getHouseholdAuth: () => null,
+      getUserAuthFresh: async (service, user) => service === 'otp' && user === 'alex'
+        ? { credentials: [credential] } : null,
+    };
+    return new TotpParentCodeVerifier(householdOtpLoaders(cfg)).verify(home, codeAt(T0), [step], 'parent');
+  };
+  it('binds a confirmed card to the roster user in their own household', async () => {
+    expect(await verify(item)).toMatchObject({owner:{type:'user',id:'alex'},kind:'card'});
+    expect(await verify(item, 'other')).toBeNull();
+    expect(await verify({...item,enabled:false})).toBeNull();
+    expect(await verify({...item,enrollmentStep:step})).toBeNull();
+    expect(await verify({...item,enrollmentStep:undefined})).toBeNull();
+  });
+  it('cannot grant a role or impersonate another user through a user file', async () => {
+    expect(await verify({...item,owner:{type:'role',id:'parent'}})).toBeNull();
+    expect(await verify({...item,owner:{type:'user',id:'sam'}})).toBeNull();
+  });
+});

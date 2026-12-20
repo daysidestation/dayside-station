@@ -87,3 +87,9 @@ An enrolled client sends JSON by HTTPS POST to `/api/v1/device/:deviceId/otp/enr
 If confirmation returns HTTP 500 with `COMMIT_UNCERTAIN`, the new credential is visible but the server could not confirm that the change will survive a crash. Keep the card secure and do not retry. Have an administrator verify the private credential list before enrolling another card. A failure before replacement leaves the previous document intact and returns HTTP 503.
 
 Scanning a card or mapping an [NFC tag](../nfc/README.md) confers no OTP authority. The server verifies possession of the generated secret through the code. It cannot attest which physical card received it.
+
+## Personal credentials from user auth
+
+With a file-backed user secrets provider, a household member's private `users/<username>/auth/otp.yml` may also supply a `credentials` list. Each entry has a globally unique credential ID, `kind`, `enabled` and a private Base32 `secret`. Omit `owner`. The verifier derives the user from the household roster and the file location. Entries that supply their own owner are ignored. Shared role credentials belong in household auth.
+
+For a card programmed with an external writer, stage the entry disabled. Program SHA-1 with six digits and a 30-second interval. Verify the displayed code against the staged secret before enabling the entry. Save the matched 30-second Unix time step as `enrollmentStep` alongside `enabled: true`. The verifier rejects cards without a recorded confirmation step and rejects codes from that step or earlier. Protect the file and its synchronized copies as credentials. Anyone with the seed can generate codes.

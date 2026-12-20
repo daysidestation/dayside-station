@@ -16,12 +16,27 @@ export function householdOtpLoaders(configService) {
 
   return {
     loadPolicy: (id) => read('otp-policy', id),
-    loadCredentials: (id) => {
+    loadCredentials: async (id) => {
       const otp = read('otp', id);
-      if (otp == null) return [];
-      if (typeof otp !== 'object' || Array.isArray(otp) || !Object.hasOwn(otp, 'credentials')
-        || !Array.isArray(otp.credentials)) throw new Error('Invalid OTP configuration');
-      return otp.credentials;
+      if (otp != null && (!Object.hasOwn(otp, 'credentials') || !Array.isArray(otp.credentials))) {
+        throw new Error('Invalid OTP configuration');
+      }
+      const credentials = [...(otp?.credentials ?? [])];
+      // The roster and file location establish ownership. A personal file
+      // cannot grant a household role or choose a different principal.
+      for (const member of configService.getHouseholdUsers?.(id) ?? []) {
+        const user = typeof member === 'string' ? member : member?.username ?? member?.userId ?? member?.id;
+        if (!validId(user) || user === '.' || user === '..' || configService.getUserHouseholdId?.(user) !== id) continue;
+        const personal = await configService.getUserAuthFresh('otp', user);
+        if (personal == null) continue;
+        if (!Array.isArray(personal.credentials)) throw new Error('Invalid personal OTP configuration');
+        for (const entry of personal.credentials) {
+          if (!entry || entry.enabled !== true || Object.hasOwn(entry, 'owner')) continue;
+          if (entry.kind === 'card' && !Number.isSafeInteger(entry.enrollmentStep)) continue;
+          credentials.push({ ...entry, owner: { type: 'user', id: user } });
+        }
+      }
+      return credentials;
     },
     loadSecret: (id) => read('dayside-android', id)?.placeholders?.tablet_totp_secret ?? null,
   };
