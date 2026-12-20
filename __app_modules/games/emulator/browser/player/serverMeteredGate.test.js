@@ -5,12 +5,13 @@ describe('createServerMeteredGate — the server owns the balance', () => {
   it('is playable before the first update, so a launch never races the network', () => {
     const gate = createServerMeteredGate();
     expect(gate.isPlayable()).toBe(true);
+    expect(gate.getStatus().state).toBe('playing');
   });
 
   it('treats an ungranted budget as nothing to gate on', () => {
     const gate = createServerMeteredGate();
     gate.update({ mode: 'elapsed', ms: 120_000 });
-    expect(gate.getStatus()).toMatchObject({ state: 'ok', unlimited: true });
+    expect(gate.getStatus()).toMatchObject({ state: 'playing', unlimited: true });
     expect(gate.isPlayable()).toBe(true);
   });
 
@@ -50,7 +51,7 @@ describe('createServerMeteredGate — notification', () => {
     gate.update({ mode: 'remaining', ms: 300_000 });
     gate.update({ mode: 'remaining', ms: 300_000 });
     gate.update({ mode: 'remaining', ms: 30_000 });
-    expect(seen).toEqual(['ok', 'warning']);
+    expect(seen).toEqual(['playing', 'warning']);
   });
 
   it('unsubscribes cleanly', () => {

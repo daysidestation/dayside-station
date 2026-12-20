@@ -103,7 +103,11 @@ own lazy chunk in `frontend/src/main.jsx` (behind `PhoneServiceAuth`, outside
   EmulatorJS as in Fitness. Upright phones see "Turn the phone sideways".
 - **Metering**: by `?device=` when named, else by this browser's device id
   (`browser-<token>`), so the play is never unmetered. The gate is
-  `serverMeteredGate`: a budget the server says is spent stops play.
+  `serverMeteredGate`: it reports `playing` when the budget is absent, idle,
+  elapsed, or above the warning threshold; `warning` near zero; and `depleted`
+  at zero. `EmulatorConsole` treats only `playing` as normal, so the gate state
+  and `isPlayable()` must agree. A playable `ok` state would show the paused
+  overlay even while the emulator continued running.
 - **Effects**: none. The standalone host grants no `createEffects`, and the
   server runs effects only for a screen `effects.yml` names.
 - **Logs**: `game-player.standalone.mount`/`.unmount`, then the GamePlayer events

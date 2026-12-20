@@ -23,7 +23,7 @@
 const WARNING_MS = 60_000;
 
 export function createServerMeteredGate({ subscribeBudget, warningMs = WARNING_MS } = {}) {
-  let status = { state: 'ok', remainingMs: null, unlimited: true, stale: false };
+  let status = { state: 'playing', remainingMs: null, unlimited: true, stale: false };
   const listeners = new Set();
 
   const publish = (next) => {
@@ -34,16 +34,16 @@ export function createServerMeteredGate({ subscribeBudget, warningMs = WARNING_M
 
   const apply = (budget) => {
     if (!budget || budget.mode === 'idle') {
-      publish({ state: 'ok', remainingMs: null, unlimited: true, stale: false });
+      publish({ state: 'playing', remainingMs: null, unlimited: true, stale: false });
       return;
     }
     if (budget.mode === 'elapsed') {
       // No budget granted: nothing to run out of, so nothing to gate on.
-      publish({ state: 'ok', remainingMs: null, unlimited: true, stale: !!budget.stale });
+      publish({ state: 'playing', remainingMs: null, unlimited: true, stale: !!budget.stale });
       return;
     }
     const remainingMs = Math.max(0, Number(budget.ms) || 0);
-    const state = remainingMs <= 0 ? 'depleted' : (remainingMs <= warningMs ? 'warning' : 'ok');
+    const state = remainingMs <= 0 ? 'depleted' : (remainingMs <= warningMs ? 'warning' : 'playing');
     publish({ state, remainingMs, unlimited: false, stale: !!budget.stale });
   };
 
