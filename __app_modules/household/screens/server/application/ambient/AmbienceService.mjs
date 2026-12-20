@@ -1,6 +1,7 @@
 import { selectAmbience } from '../../domain/ambient/selectAmbience.mjs';
 
 const TIERS = ['art', 'active', 'showtime'];
+const NFC_TIERS = new Map([['silent', 'art'], ['ambient', 'active'], ['active', 'showtime']]);
 const SOURCES = ['api', 'remote', 'schedule', 'step-back'];
 const FRESH_MS = 15000;
 
@@ -37,7 +38,7 @@ export class AmbienceService {
     const resolution = await catalog.resolve(ref);
     return resolution ? await catalog.resolvePlayables(resolution, ref) : [];
   }
-  async #choice(choice, occasion, row) {
+  async #choice(choice, occasion, row, fixed = false) {
     const { artService, ambianceService, savedQueryService } = this.#ports;
     if (choice.tier === 'showtime') {
       const query = await savedQueryService.getQuery(choice.ref.slice(6));
@@ -49,6 +50,7 @@ export class AmbienceService {
     const result = await artService.getPreset(choice.ref.slice(4));
     const preset = result?.kind === 'found' ? result.value : null;
     if (!preset) return null;
+    if (fixed && (preset.matching || !preset.collection || !await artService.isFixedCollection(preset.collection))) return null;
     if (choice.tier === 'art') {
       // An explicitly configured art collection is the artwork approval unit
       // for collection-backed modes. Art and Active can share that exact pool.
@@ -92,9 +94,41 @@ export class AmbienceService {
     const selected = await this.#select(selector, tier, at);
     return selected ? { occasion: selected.occasion, requested: selected.requested, tier: selected.tier, ref: selected.ref } : null;
   }
+  async #fixedChoice(selector, tier, id) {
+    if (typeof id !== 'string' || !Object.hasOwn(selector.themes ?? {}, id)) return null;
+    const theme = selector.themes[id];
+    if (!theme[tier]) return null;
+    try {
+      const choice = await this.#choice({ tier, ref: theme[tier] }, theme.reviewProfile, theme, true);
+      return choice && { ...choice, occasion: id };
+    } catch (error) {
+      this.#ports.logger?.warn?.('ambience.theme.unavailable', { id, tier, error: error.message });
+      return null;
+    }
+  }
+  async nfcOptions() {
+    const selector = await this.#ports.catalog.load();
+    if (!selector) return [];
+    const levels = [];
+    for (const [id, tier] of NFC_TIERS) {
+      const themes = [];
+      for (const [key, theme] of Object.entries(selector.themes ?? {})) {
+        if (await this.#fixedChoice(selector, tier, key)) themes.push({ id: key, label: theme.label });
+      }
+      if (themes.length || Object.values(selector.programs).some(row => row[tier])) levels.push({ id, themes });
+    }
+    return levels.length ? [{ id: selector.device, label: selector.label || selector.device, levels }] : [];
+  }
+  async startNfc({ target, level, theme }) {
+    if (!NFC_TIERS.has(level)) return { status: 'skipped', reason: 'invalid-request' };
+    return this.#guardedStart({ deviceId: target, tier: NFC_TIERS.get(level) }, theme, true);
+  }
   start(request) {
+    return this.#guardedStart(request);
+  }
+  #guardedStart(request, theme, nfc = false) {
     if (this.#inflight.has(request.deviceId)) return this.#inflight.get(request.deviceId);
-    const promise = this.#start(request).finally(() => this.#inflight.delete(request.deviceId));
+    const promise = this.#start(request, theme, nfc).finally(() => this.#inflight.delete(request.deviceId));
     this.#inflight.set(request.deviceId, promise);
     return promise;
   }
@@ -141,7 +175,7 @@ export class AmbienceService {
     } while (this.#now() < end);
     return false;
   }
-  async #start({ deviceId, tier = 'art', source = 'api' }) {
+  async #start({ deviceId, tier = 'art', source = 'api' }, theme, nfc) {
     let selected;
     let outcome;
     const finish = (status, reason) => {
@@ -163,7 +197,8 @@ export class AmbienceService {
       const selector = await this.#ports.catalog.load();
       if (!selector || selector.device !== deviceId) return finish('skipped', 'unconfigured');
       if (!await this.#admit(deviceId, source, selector)) return finish('skipped', 'occupied-or-unavailable');
-      selected = await this.#select(selector, source === 'step-back' ? 'art' : tier, new Date(this.#now()));
+      if (nfc && theme === undefined && !Object.values(selector.programs).some(row => row[tier])) return finish('skipped', 'unavailable');
+      selected = theme !== undefined ? await this.#fixedChoice(selector, tier, theme) : await this.#select(selector, source === 'step-back' ? 'art' : tier, new Date(this.#now()));
       if (!selected) return finish('skipped', 'unavailable');
       if (source === 'schedule' && !selected.occasion.startsWith('christmas-') && selected.occasion !== 'july-4th') return finish('skipped', 'out-of-season');
       if ((this.#ports.tracker.ownerGeneration?.(deviceId) ?? 0) !== ownerGeneration || !await this.#admit(deviceId, source, selector)) return finish('skipped', 'occupied-or-unavailable');
