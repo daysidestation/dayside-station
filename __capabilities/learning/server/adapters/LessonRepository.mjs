@@ -9,6 +9,23 @@ import { join } from 'node:path';
 export class LessonRepository {
   constructor(rootDir) { this.rootDir = rootDir; }
 
+  async list() {
+    const entries = await readDirectoryAsync(this.rootDir, { withFileTypes: true }).catch(error => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const rows = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.name)) continue;
+      const { draft } = await this.read(entry.name);
+      if (draft) {
+        const { id, objective, author, revision } = draft;
+        rows.push({ id, objective, author, revision });
+      }
+    }
+    return rows;
+  }
+
   async read(id) {
     const directory = join(this.rootDir, id);
     const files = await readDirectoryAsync(directory).catch(error => {

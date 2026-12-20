@@ -35,6 +35,7 @@ export const navSections = [
       { label: 'Art', icon: IconPhoto, to: '/admin/content/art' },
       { label: 'Sheet music', icon: IconMusic, to: '/admin/content/sheet-music' },
       { label: 'Content filter', icon: IconShieldHalf, to: '/admin/content/filter' },
+      { label: 'Lessons', icon: IconBooks, to: '/admin/content/lessons' },
       { label: 'Content Segments', icon: IconTimeline, to: '/admin/content/segments' },
       { label: 'Text editions', icon: IconBooks, to: '/admin/apps/text-editions' },
     ]

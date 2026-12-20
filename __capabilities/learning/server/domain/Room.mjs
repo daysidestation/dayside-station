@@ -1,3 +1,4 @@
+import { audienceBeat } from '../../portable/lesson.mjs';
 import { modules } from '../../portable/registry.mjs';
 import { openPoll, updateSlots, vote, handoff, closePoll, revealPoll, projectPoll } from './Poll.mjs';
 
@@ -61,11 +62,8 @@ export function decide(room, command) {
 export function project(room, viewer = 'audience', registry = modules) {
   const { id, revision, index, ended, lesson, references, mode, scores, poll } = room;
   const beat = lesson.beats[index];
-  const fields = registry[beat.use]?.fields ?? [];
-  const inputs = Object.fromEntries(fields.filter(key => Object.hasOwn(beat.with ?? {}, key))
-    .map(key => [key, beat.with[key]]));
   const view = { id, revision, ended, index, mode, scores, total: lesson.beats.length,
-    beat: { id: beat.id, use: beat.use, with: inputs, response: beat.response ?? 'none',
+    beat: { ...audienceBeat(beat, registry), response: beat.response ?? 'none',
       attributed: beat.attributed ?? (mode !== 'anonymous') },
     referenceId: references.at(-1) ?? null, poll: projectPoll(poll) };
   if (viewer === 'presenter') {

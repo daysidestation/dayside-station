@@ -145,3 +145,21 @@ it('rechecks the exact approved Plex rating key without exposing playback creden
   expect((await open()).mode).toBe('unavailable');
   await expect(lessons.openReference('seed', 2, 'other', 'clip')).rejects.toThrow('Reference not found');
 });
+
+it('lists only lesson summaries and serves normalized artwork by opaque URL', async () => {
+  const root = directory();
+  const learning = installLearning({ householdId: 'home', dataService: { content: { resolveDir: path => join(root, path) } },
+    contentRegistry: { get: () => null } });
+  const app = express();
+  app.use(express.json(), (req,res,next) => { req.user = { sub: 'parent', hid: 'home', roles: ['parent'] }; next(); });
+  app.use('/admin', learning.router);
+  await request(app).get('/admin').expect(200, []);
+  await learning.lessons.saveDraft(lesson, 0);
+  await request(app).get('/admin').expect(200, [{ id:'seed', objective:'Grow', author:'student', revision:1 }]);
+  await request(app).post('/admin/images').send({data:'bad'}).expect(422);
+  const { Jimp } = await import('jimp');
+  const data = await new Jimp({ width:4, height:4, color:0xff0000ff }).getBase64('image/jpeg');
+  const result = await request(app).post('/admin/images').send({data}).expect(200);
+  app.use('/api/v1/learning/images', learning.images);
+  await request(app).get(result.body.src).expect(200).expect('Content-Type', /jpeg/);
+});

@@ -1,0 +1,150 @@
+.le-editor {
+  color: #ecf5ff;
+  font:
+    400 16px/1.45 system-ui,
+    sans-serif;
+  padding: clamp(10px, 2vw, 28px);
+  overflow: auto;
+  height: 100%;
+  width: 100%;
+  container-type: inline-size;
+  &,
+  * {
+    box-sizing: border-box;
+  }
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid #476078;
+    border-radius: 10px;
+    display: grid;
+    gap: 0.75rem;
+  }
+  .le-workspace {
+    padding: 0;
+    border: 0;
+  }
+  .le-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  @container (min-width:900px) {
+    .le-columns {
+      grid-template-columns: 1fr 2fr 2.4fr;
+    }
+  }
+  .le-card {
+    min-width: 0;
+    display: grid;
+    gap: 0.8rem;
+    padding: 1rem;
+    border: 1px solid #364963;
+    border-radius: 15px;
+    background: #18273a;
+    overflow-wrap: anywhere;
+  }
+  .le-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+  .le-row label {
+    flex: 1 1 8rem;
+  }
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  summary {
+    cursor: pointer;
+  }
+  small {
+    display: block;
+    color: #b2cbe3;
+  }
+  [role='alert'],
+  .le-excerpt {
+    white-space: pre-wrap;
+    max-height: 18rem;
+    overflow: auto;
+  }
+  [role='alert'] {
+    color: #ffcd95;
+  }
+  input:not([type='checkbox']),
+  textarea,
+  select,
+  button:not(.lr-beat button) {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #617b97;
+    border-radius: 9px;
+    background: #101b2b;
+    color: inherit;
+    font: inherit;
+    min-width: 0;
+    min-height: 44px;
+    &:focus-visible {
+      outline: 3px solid #ffd489;
+      outline-offset: 2px;
+    }
+  }
+  input:not([type='checkbox']),
+  select,
+  textarea {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+  textarea {
+    resize: vertical;
+  }
+  input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    vertical-align: middle;
+    accent-color: #7de5cd;
+  }
+  button:not(.lr-beat button) {
+    background: #263d57;
+    cursor: pointer;
+    text-align: left;
+    &:enabled:hover {
+      border-color: #7de5cd;
+    }
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    &[aria-pressed='true'],
+    &.le-primary {
+      background: #7de5cd;
+      color: #0a292d;
+      font-weight: 650;
+      small {
+        color: #245256;
+      }
+    }
+  }
+  .le-stage {
+    display: flex;
+    align-items: center;
+    overflow: auto;
+    transform-origin: top left;
+    background: #101d31;
+    .lr-beat {
+      font-size: inherit;
+      p,
+      h2 {
+        font-size: var(--heading);
+      }
+      img,
+      video {
+        max-height: var(--media);
+      }
+    }
+  }
+}

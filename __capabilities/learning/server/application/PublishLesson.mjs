@@ -95,7 +95,7 @@ export function createLessonService(ports) {
     if (!matches.length) return { ...ref, mode: 'unavailable', reason };
     return matches[0].material ? { ...ref, material: matches[0].material } : ref;
   }
-  return { saveDraft, getDraft, publish, getPublished, openReference, preview: async id => review(await getDraft(id), false),
+  return { list: () => ports.repository.list(), saveDraft, getDraft, publish, getPublished, openReference, preview: async id => review(await getDraft(id), false),
     history: async id => (await read(id)).publications.map(({ revision, publisher, author, objective }) =>
       ({ revision, publisher, author, objective })) };
 }

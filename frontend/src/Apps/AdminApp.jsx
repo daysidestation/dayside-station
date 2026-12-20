@@ -37,6 +37,7 @@ import { registerItemParams } from "../../../__capabilities/content-catalog/brow
 import GamesIndex from "../../../__app_modules/games/party-games/browser/admin-games.mjs";
 import ConsoleDetail from "../../../__app_modules/games/party-games/browser/admin-console.mjs";
 import { ContentFilterLibrary, ContentFilterReview } from "../modules/Admin/ContentFilter/ContentFilterAdmin.jsx";
+import { LearningAdmin } from "../composition/learning.jsx";
 import { ContentSegmentsLibrary, ContentSegmentsEditor } from "../modules/Admin/ContentSegments/ContentSegmentsAdmin.jsx";
 import PlaybackHubPage from "../../../__app_modules/media/media/browser/admin/playback-hub/PlaybackHubPage.jsx";
 import SchoolVirtualConsole from "../../../__app_modules/learning/school/browser/admin-console.mjs";
@@ -95,6 +96,7 @@ function AdminApp() {
               <Route path="content/sheet-music/view/*" element={<SheetMusicScore />} />
               <Route path="content/filter" element={<ContentFilterLibrary />} />
               <Route path="content/filter/:ratingKey/:rowId?" element={<ContentFilterReview />} />
+              <Route path="content/lessons" element={<LearningAdmin />} />
               <Route path="content/segments" element={<ContentSegmentsLibrary />} />
               <Route path="content/segments/edit" element={<ContentSegmentsEditor />} />
               {/* Apps */}

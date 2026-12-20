@@ -1,6 +1,6 @@
 /**
  * @typedef {object} LessonPorts
- * @property {{read: (id:string)=>Promise<object>, append: (id:string, state:object, event:object)=>Promise<boolean>, publication:(id:string, entry:object)=>Promise<object>}} repository
+ * @property {{list:()=>Promise<object[]>, read: (id:string)=>Promise<object>, append: (id:string, state:object, event:object)=>Promise<boolean>, publication:(id:string, entry:object)=>Promise<object>}} repository
  * @property {Record<string, (query:string,sourceId?:string)=>Promise<Array<{id:string,title:string,material?:object,canStore?:boolean,pinnedId?:string,url?:string}>>>} providers
  * @property {Record<string,boolean>} [snapshotPolicy]
  * @property {(code:string)=>void} [reportFailure]

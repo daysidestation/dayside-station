@@ -6,7 +6,9 @@ import { createLessonLaunch } from './application/LaunchLesson.mjs';
 import { roomRouter } from './api/rooms.mjs';
 import { LessonRepository } from './adapters/LessonRepository.mjs';
 import { createLessonService, canPublish } from './application/PublishLesson.mjs';
-import { lessonRouter } from './api/lessons.mjs';
+import { createArtwork } from './adapters/Artwork.mjs';
+import { createArtworkService } from './application/Artwork.mjs';
+import { imageRouter, lessonRouter } from './api/lessons.mjs';
 
 export function createLearning({
   rootDir,
@@ -31,7 +33,9 @@ export function createLearning({
       newId: () => 'la_' + randomBytes(20).toString('hex'),
       clock: Date.now,
     });
-  return { lessons, rootDir, assignedRooms, router: lessonRouter({ lessons, actorFor, canPublish }) };
+  const artwork = createArtworkService(createArtwork(join(rootDir, '.images')));
+  return { lessons, rootDir, assignedRooms, images: imageRouter(artwork),
+    router: lessonRouter({ artwork, lessons, actorFor, canPublish }) };
 }
 
 export { scriptureProvider, plexProvider, wikipediaProvider } from './adapters/ReferenceProviders.mjs';

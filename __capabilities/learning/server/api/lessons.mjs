@@ -1,7 +1,7 @@
 import express from 'express';
 import { LessonError, MissingLesson, RevisionConflict, Forbidden } from '../application/ports/LessonPorts.mjs';
 
-export function lessonRouter({ lessons, actorFor, canPublish }) {
+export function lessonRouter({ artwork, lessons, actorFor, canPublish }) {
   const router = express.Router();
   router.use((req, res, next) => {
     const actor = actorFor(req);
@@ -21,6 +21,10 @@ export function lessonRouter({ lessons, actorFor, canPublish }) {
       res.status(status).json({ error: error.message, details: error.details });
     }
   };
+  router.get('/', handle(() => lessons.list()));
+  router.post('/images', handle(async (_, { data }) => ({
+    src: '/api/v1/learning/images/' + await artwork.upload(data),
+  })));
   router.get('/:id/draft', handle(({ id }) => lessons.getDraft(id)));
   router.put('/:id/draft', handle(({ id }, { draft, expectedRevision }) => {
     if (draft?.id !== id) throw new LessonError('Invalid draft ID');
@@ -31,5 +35,19 @@ export function lessonRouter({ lessons, actorFor, canPublish }) {
   router.get('/:id/history', handle(({ id }) => lessons.history(id)));
   router.get('/:id/published', handle(({ id }) => lessons.getPublished(id)));
   router.get('/:id/published/:revision', handle(({ id, revision }) => lessons.getPublished(id, Number(revision))));
+  return router;
+}
+
+// Native image elements cannot attach an Admin bearer. Only the random
+// artwork ID travels with a slide. Drafts and originals stay private.
+export function imageRouter(artwork) {
+  const router = express.Router();
+  router.get('/:id', async (req, res, next) => {
+    try {
+      const bytes = await artwork.read(req.params.id);
+      if (!bytes) return res.sendStatus(404);
+      res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(bytes);
+    } catch (error) { next(error); }
+  });
   return router;
 }

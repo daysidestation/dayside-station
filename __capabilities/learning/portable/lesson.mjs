@@ -27,3 +27,19 @@ export function validateLesson(doc, registry = modules) {
   });
   return errors;
 }
+
+export function audienceBeat(beat, registry = modules) {
+  const fields = registry[beat.use]?.fields ?? [];
+  const inputs = Object.fromEntries(fields.filter(key => Object.hasOwn(beat.with ?? {}, key))
+    .map(key => [key, beat.with[key]]));
+  return { id: beat.id, use: beat.use, with: inputs };
+}
+
+// Re-resolve each source on restoration. A published snapshot is not an
+// approval for the current edition or its storage permissions.
+export function publicationDraft(publication, revision) {
+  const { publisher, beats, ...draft } = publication;
+  return { ...draft, revision, beats: beats.map(beat => !beat.references ? beat : {
+    ...beat, references: beat.references.map(({id, code, query, optional}) => ({id, code, query, optional})),
+  }) };
+}
