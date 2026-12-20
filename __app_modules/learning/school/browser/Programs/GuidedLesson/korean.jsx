@@ -1,4 +1,7 @@
+import { wordsOf } from './ui.js';
+
 function Prompt({ view, input }) {
+  const say = wordsOf(view);
   const parts =
     view.prompt?.flatMap((p) =>
       typeof p === 'string' ? p.split(/(_{2,})/).map((s) => (/^_+$/.test(s) ? { field: true } : s)) : p,
@@ -6,6 +9,11 @@ function Prompt({ view, input }) {
   const slot = parts.findIndex((p) => p?.field);
   return (
     <>
+      {view.feedback && (
+        <p role="status" className="gl-feedback">
+          {view.feedback}
+        </p>
+      )}
       {view.gloss && <p>{view.gloss}</p>}
       <div className="gl-prompt" lang="ko">
         {parts.map((p, i) =>
@@ -19,27 +27,22 @@ function Prompt({ view, input }) {
         )}
         {(slot === -1 || view.response?.with?.options) && input}
       </div>
-      {view.lines > 0 && <p>Check all {view.lines} lines, then enter the total.</p>}
+      {view.lines > 0 && <p>{say('screen', 'countLines', { lines: view.lines })}</p>}
     </>
   );
 }
-const feedback = {
-  spacing: 'You have the right words. Check the spacing.',
-  printed: 'Type only what goes in the blank. Leave out the printed words.',
-  near: 'Almost there. Check the spelling.',
-  personal: 'Write your own idea in Korean.',
-  recount: 'Count one line at a time. Include words with a particle attached.',
-  form: 'Read the sentence again. Which form fits here?',
-  empty: 'Fill in the blank first.',
-};
 function Feedback({ view }) {
+  const say = wordsOf(view);
   return (
     <>
-      {view.mistake && (
-        <p className="gl-note">{feedback[view.mistake] ?? 'Take another look at the prompt.'}</p>
-      )}
       {view.cue && <strong>{view.cue}</strong>}
       {view.explanation && <p>{view.explanation}</p>}
+      {view.reveal && (
+        <p className="gl-reveal">
+          {say('screen', 'revealLead')} <b lang="ko">{view.reveal}</b>
+          {say('screen', 'revealTail')}
+        </p>
+      )}
       {view.example && (
         <blockquote>
           <b lang="ko">{view.example.ko}</b>
@@ -50,12 +53,20 @@ function Feedback({ view }) {
     </>
   );
 }
+// Right with a slip, or credit for trying: the line the server chose
+// ("Right!", "Good try!", "Nice try!") and the printed wording to write.
+function Correction({ view }) {
+  return (
+    <p className="gl-answer gl-correction">
+      {view.correctionLead} <b lang="ko">{view.correction}</b>
+    </p>
+  );
+}
 export const korean = {
   Prompt,
-  title: (view) => (view.paper === 'count' && view.stage === 'target' ? 'Count the word' : undefined),
+  Correction,
   Feedback,
   defaultResponse: 'typed@1',
   lang: 'ko',
-  voices: { en: 'English', ko: 'Korean' },
   composing: (e) => e.nativeEvent.isComposing || e.keyCode === 229,
 };

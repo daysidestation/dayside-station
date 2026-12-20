@@ -25,6 +25,13 @@
  * ledger, so a restart does not reset it); a line that would cross either
  * limit is refused (`speech.budget.exhausted`), and crossing 80% warns once
  * (`speech.budget.nearly-spent`). The spend is recorded after a line is made.
+ *
+ * A LANGUAGE MAY HAVE ITS OWN GATEWAY (`routes`), e.g. Korean on another
+ * provider. Its clips are kept under that gateway's source, checked and
+ * charged against that gateway's account and budget, and a failure backs off
+ * that gateway only, so one provider's outage never silences the other. The
+ * hourly cap on new lines stays shared: it guards against a runaway screen,
+ * whichever voice it asks for.
  */
 import { SpokenLine } from '../../domain/SpokenLine.mjs';
 import { SpokenClip } from '../../domain/SpokenClip.mjs';
@@ -34,10 +41,11 @@ import { SpeechBudget } from '../../domain/SpeechBudget.mjs';
 const errText = (err) => (err && err.message) ? err.message : String(err);
 
 export class GetSpokenClip {
-  #gateway; #repository; #profile; #profiles; #logger; #now; #maxNewPerHour; #backoffMs; #budget; #ledger; #periodOf;
+  #gateway; #routes; #repository; #profile; #profiles; #logger; #now; #maxNewPerHour; #backoffMs; #budget; #ledger; #periodOf;
   /** epoch ms of each new line made in the last hour */
   #made = [];
-  #blockedUntil = 0;
+  /** gateway -> epoch ms before which no new line is tried on it */
+  #blockedUntil = new Map();
   /** profile and line text -> Promise<SpokenClip> while a synthesis is running */
   #inFlight = new Map();
 
@@ -53,9 +61,10 @@ export class GetSpokenClip {
    * @param {import('../ports/ISpeechSpendLedger.mjs').ISpeechSpendLedger} deps.spendLedger
    * @param {SpeechBudget} [deps.budget] this account's limits (default: SpeechBudget defaults)
    * @param {(epochMs: number) => {day: string, month: string}} deps.periodOf household day and month of an instant
+   * @param {Object<string, {gateway: object, budget?: SpeechBudget}>} [deps.routes] languages made by another gateway
    */
   constructor({
-    gateway, repository, profile, profiles = {}, logger = console, now = () => Date.now(),
+    gateway, routes = {}, repository, profile, profiles = {}, logger = console, now = () => Date.now(),
     maxNewClipsPerHour = 120, failureBackoffMs = 30_000,
     spendLedger, budget = new SpeechBudget(), periodOf,
   } = {}) {
@@ -67,6 +76,7 @@ export class GetSpokenClip {
     }
     if (typeof periodOf !== 'function') throw new Error('GetSpokenClip requires periodOf');
     this.#gateway = gateway;
+    this.#routes = routes;
     this.#repository = repository;
     this.#profile = profile;
     this.#profiles = profiles;
@@ -91,7 +101,8 @@ export class GetSpokenClip {
     const profile = lang === undefined ? this.#profile : this.#profiles[lang];
     const line = SpokenLine.from(text);
     const started = this.#now();
-    const sourceId = this.#gateway.sourceId;
+    const route = this.#routeFor(lang);
+    const sourceId = route.gateway.sourceId;
 
     let kept = null;
     try {
@@ -105,10 +116,10 @@ export class GetSpokenClip {
       return clip;
     }
 
-    const key = JSON.stringify([profile.voice, profile.style, line.text]);
+    const key = JSON.stringify([sourceId, profile.voice, profile.style, line.text]);
     const running = this.#inFlight.get(key);
     if (running) return running;
-    const made = this.#make(sourceId, line, started, profile);
+    const made = this.#make(route, line, started, profile);
     this.#inFlight.set(key, made);
     try {
       return await made;
@@ -117,10 +128,20 @@ export class GetSpokenClip {
     }
   }
 
-  async #make(sourceId, line, started, profile) {
+  /** The gateway and budget that make a language's lines. */
+  #routeFor(lang) {
+    const route = lang !== undefined && Object.hasOwn(this.#routes, lang) ? this.#routes[lang] : null;
+    return route?.gateway
+      ? { gateway: route.gateway, budget: route.budget ?? new SpeechBudget() }
+      : { gateway: this.#gateway, budget: this.#budget };
+  }
+
+  async #make({ gateway, budget }, line, started, profile) {
+    const sourceId = gateway.sourceId;
     const now = this.#now();
-    if (now < this.#blockedUntil) {
-      this.#log('debug', 'speech.clip.backing-off', { chars: line.length, retryInMs: this.#blockedUntil - now });
+    const blockedUntil = this.#blockedUntil.get(gateway) ?? 0;
+    if (now < blockedUntil) {
+      this.#log('debug', 'speech.clip.backing-off', { chars: line.length, source: sourceId, retryInMs: blockedUntil - now });
       throw new SpeechUnavailableError('The voice is unavailable right now');
     }
     this.#made = this.#made.filter((at) => now - at < 3_600_000);
@@ -131,9 +152,9 @@ export class GetSpokenClip {
 
     // Budget: refuse before spending, never after. An unreadable ledger
     // refuses too, since an unknown spend could already be over.
-    const account = this.#gateway.account;
+    const account = gateway.account;
     const period = this.#periodOf(now);
-    const costUsd = this.#gateway.estimateCostUsd(line);
+    const costUsd = gateway.estimateCostUsd(line);
     let spent;
     try {
       spent = await this.#ledger.spent(account, period);
@@ -141,11 +162,11 @@ export class GetSpokenClip {
       this.#log('error', 'speech.budget.unreadable', { account, error: errText(err) });
       throw new SpeechUnavailableError('Speech spend could not be checked');
     }
-    const verdict = this.#budget.check(spent, costUsd);
+    const verdict = budget.check(spent, costUsd);
     if (!verdict.allowed) {
       this.#log('warn', 'speech.budget.exhausted', {
         account, period: verdict.period, dayUsd: spent.dayUsd, monthUsd: spent.monthUsd,
-        dailyUsd: this.#budget.dailyUsd, monthlyUsd: this.#budget.monthlyUsd, chars: line.length,
+        dailyUsd: budget.dailyUsd, monthlyUsd: budget.monthlyUsd, chars: line.length,
       });
       throw new SpeechUnavailableError('The speech budget is spent');
     }
@@ -153,14 +174,14 @@ export class GetSpokenClip {
 
     let produced;
     try {
-      produced = await this.#gateway.synthesize(line, profile);
+      produced = await gateway.synthesize(line, profile);
     } catch (err) {
-      this.#blockedUntil = this.#now() + this.#backoffMs;
+      this.#blockedUntil.set(gateway, this.#now() + this.#backoffMs);
       this.#log('warn', 'speech.clip.failed', { chars: line.length, source: sourceId, error: errText(err), ms: this.#now() - started, backoffMs: this.#backoffMs });
       throw new SpeechUnavailableError('The voice is unavailable right now', { cause: err });
     }
     const clip = new SpokenClip({ audio: produced.audio, contentType: produced.contentType, fromCache: false });
-    await this.#recordSpend(account, period, costUsd, line, spent);
+    await this.#recordSpend(budget, account, period, costUsd, line, spent);
     try {
       await this.#repository.save(sourceId, line, profile, { audio: clip.audio, contentType: clip.contentType });
     } catch (err) {
@@ -171,14 +192,14 @@ export class GetSpokenClip {
   }
 
   /** Never throws: the line is made and paid for; a ledger hiccup must not lose it. */
-  async #recordSpend(account, period, costUsd, line, before) {
+  async #recordSpend(budget, account, period, costUsd, line, before) {
     try {
       await this.#ledger.record(account, { ...period, usd: costUsd, chars: line.length });
       const after = { dayUsd: before.dayUsd + costUsd, monthUsd: before.monthUsd + costUsd };
-      for (const p of this.#budget.crossedWarning(before, after)) {
+      for (const p of budget.crossedWarning(before, after)) {
         this.#log('warn', 'speech.budget.nearly-spent', {
           account, period: p, spentUsd: p === 'day' ? after.dayUsd : after.monthUsd,
-          limitUsd: p === 'day' ? this.#budget.dailyUsd : this.#budget.monthlyUsd,
+          limitUsd: p === 'day' ? budget.dailyUsd : budget.monthlyUsd,
         });
       }
     } catch (err) {

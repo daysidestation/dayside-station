@@ -5,7 +5,7 @@
 // capture ends (no burst of stale events on re-arm).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GamepadAdapter } from './GamepadAdapter.js';
+import { GamepadAdapter, acquireGamepadCapture } from './GamepadAdapter.js';
 
 // Build a minimal fake gamepad that passes isPlausibleGamepad's checks:
 //   gp.buttons.length >= 4, gp.axes.length >= 2, id has no non-gamepad pattern.
@@ -114,4 +114,27 @@ describe('GamepadAdapter — emulator capture seam', () => {
     adapter._pollGamepad(); // edge-detect: btn0 newly pressed → emit select
     expect(actionBus.emit).toHaveBeenCalledWith('select', {});
   });
+});
+
+it.each([100, 600])('cancels navigation held for %i ms on capture before the next poll', held => {
+  vi.useFakeTimers();
+  const emit = vi.fn();
+  const adapter = new GamepadAdapter({ emit });
+  let release;
+  try {
+    adapter._pollOne(makeGamepad());
+    adapter._pollOne(makeGamepad({ pressedButtons: [15] }));
+    vi.advanceTimersByTime(held);
+    expect(emit).toHaveBeenCalledWith('navigate', { direction: 'right' });
+    emit.mockClear();
+    release = acquireGamepadCapture(vi.fn());
+    vi.advanceTimersByTime(800);
+    release();
+    vi.advanceTimersByTime(800);
+    expect(emit).not.toHaveBeenCalled();
+  } finally {
+    release?.();
+    adapter.destroy();
+    vi.useRealTimers();
+  }
 });

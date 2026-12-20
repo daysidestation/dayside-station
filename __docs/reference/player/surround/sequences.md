@@ -143,6 +143,16 @@ curl -s {env.log_store_url}/select/logsql/query -d 'query="station.sequence.appl
 A saved query of `type: surround-segments` turns indexed recordings into a shuffle of
 single pieces: one queue item per timed segment of the sidecars under `params.works`,
 each playing only its own window (`segment: {start, end}`) with the recording's surround.
+That window and surround metadata must remain attached when the query is launched
+through a screen item action; otherwise the recording opens as a whole program
+instead of as the selected piece.
+
+For Plex video clips that arrive with a progressive MP4 URL, the player replaces
+that transport with the neutral DASH stream route and passes the clip start to
+Plex before playback. When metadata loads the client checks the media clock.
+A full-duration manifest still at zero needs a seek to the clip start. A clock
+already at that position needs no further repositioning. Non-Plex clip
+transports remain unchanged.
 
 ```yaml
 type: surround-segments

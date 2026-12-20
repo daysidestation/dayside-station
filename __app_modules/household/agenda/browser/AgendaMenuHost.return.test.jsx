@@ -190,3 +190,24 @@ it('refreshes the menu in place after an activity, with no revision notice: menu
  await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));
  expect(screen.queryByText('This plan has been updated.')).toBeNull();
 });
+
+it('refocuses the lesson row after a presenter change and reordered meeting',async()=>{
+ const {LessonItemExperience}=await import('../../../../frontend/src/composition/participants/participantBrowserRegistry.js');
+ const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'lesson'};
+ const lesson=name=>({uid:'teach',label:'Plants with '+name,open:{app:'lesson/plants/'+name},participantLaunches:{open:ref}});
+ const dated='agenda:s/2026-11-23';
+ const response=items=>({ok:true,json:async()=>({id:dated,title:'Agenda',items,navigationPolicy:'return-to-selected',disableAutoCountdown:true})});
+ const other={uid:'first',label:'Opening',disabled:true};
+ const fetcher=vi.fn().mockResolvedValueOnce(response([lesson('bailey'),other])).mockResolvedValueOnce(response([other,lesson('casey')]));
+ const consumer={id:'lesson',version:1};
+ const client={inspect:async()=>({schema:'participant-launch-options/v1',ready:true,consumer,confirmation:'none',setup_hash:'h',choices:[]}),
+  begin:async()=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:'r',runtime_ref:{provider:'learning',id:'r'},consumer,output:{schema:'lesson/v1',data:{roomId:'r'}},return_to:{kind:'content',content_id:dated,item_uid:'teach'}})};
+ const RoomScreen=({roomId,onExit})=><button onClick={onExit}>Exit room {roomId}</button>;
+ const registry=createParticipantBrowserRegistry([{consumer,outputSchema:'lesson/v1',mount:props=><LessonItemExperience {...props} RoomScreen={RoomScreen}/>}]);
+ render(<MenuNavigationProvider><ScreenOverlayProvider><AgendaMenuHost contentId="agenda:s/current" fetcher={fetcher} participantClient={client} participantRegistry={registry}/></ScreenOverlayProvider></MenuNavigationProvider>);
+ fireEvent.click(await screen.findByText('Plants with bailey'));
+ fireEvent.click(await screen.findByText('Exit room r'));
+ const updated=await screen.findByText('Plants with casey');
+ await waitFor(()=>expect(updated.closest('.menu-item')).toHaveClass('active'));
+ expect(fetcher.mock.calls[1][0]).toBe('/api/v1/list/agenda/s/2026-11-23');
+});

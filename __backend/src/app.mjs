@@ -243,6 +243,7 @@ import { withCallDefaults } from '#adapters/ai/callDefaults.mjs';
 import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { createFrontendStaticRouter, frameAncestorsPolicy } from '#api/middleware/platformHttp.mjs';
 import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
+import { installLearning } from './5_composition/learning.mjs';
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
 import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
@@ -2421,7 +2422,27 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { gamingRouter } = createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger });
 
   v1Routers.gaming = gamingRouter;
-  const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
+  // Self-hosted Wikipedia (kiwix-backed, plain-text) proxy. URL from services.yml;
+  // router is skipped entirely when no wikipedia service is declared.
+  const wikipediaUrl = configService.resolveServiceUrl('wikipedia');
+  const encyclopedia = wikipediaUrl ? new WikipediaAdapter({
+    baseUrl: wikipediaUrl,
+    logger: rootLogger.child({ module: 'wikipedia' }),
+  }) : null;
+  if (encyclopedia) {
+    v1Routers.wikipedia = createWikipediaRouter({
+      wikipediaService: new WikipediaService({ encyclopedia }),
+      logger: rootLogger.child({ module: 'wikipedia-api' }),
+    });
+  }
+
+  const learning = installLearning({
+    ai: scopedGateway(sharedAiGateway, { app: 'learning', feature: 'card-ocr' }),
+    dataService, householdId, contentRegistry, encyclopedia, logger: rootLogger,
+    snapshotPolicy: configService.getHouseholdAppConfig(householdId, 'learning')?.snapshotPolicy,
+  });
+  app.use("/api/v1/learning/images", learning.images);
+  const participantRuntime=installParticipantRuntime({learning,enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
   v1Routers.participantLaunches=participantRuntime.participantRouter;
   const { GetPublicPresentationCatalog } = await import("./3_applications/presentation/GetPublicPresentationCatalog.mjs");
   v1Routers.presentation = createPresentationRouter({
@@ -2485,20 +2506,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   server?.once?.('close', () => pianoGamesModule.container.dispose());
   v1Routers['piano-games'] = pianoGamesModule.router;
-
-  // Self-hosted Wikipedia (kiwix-backed, plain-text) proxy. URL from services.yml;
-  // router is skipped entirely when no wikipedia service is declared.
-  const wikipediaUrl = configService.resolveServiceUrl('wikipedia');
-  if (wikipediaUrl) {
-    const encyclopedia = new WikipediaAdapter({
-      baseUrl: wikipediaUrl,
-      logger: rootLogger.child({ module: 'wikipedia' }),
-    });
-    v1Routers.wikipedia = createWikipediaRouter({
-      wikipediaService: new WikipediaService({ encyclopedia }),
-      logger: rootLogger.child({ module: 'wikipedia-api' }),
-    });
-  }
 
   // School router (banks/sessions + materials framework) is constructed below
   // after the shared content adapters have been registered.
@@ -3636,7 +3643,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // one repository and one resolver.
   const books = createBooksModule({ configService, logger: rootLogger });
 
-  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: jwtSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: jwtSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.
@@ -5634,6 +5641,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Admin router - combined content, images, and eventbus management
   v1Routers.admin = createAdminRouter({
+    lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
     kioskCooldowns:kioskCooldownService,
@@ -5664,7 +5672,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
-    mountAdministration(v1Routers.admin, administration, { path: '/access' });
+    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog: selectedContracts?.owners.includes('__capabilities/iam') === true });
   }
 
   // Test infrastructure router (dev/test only)

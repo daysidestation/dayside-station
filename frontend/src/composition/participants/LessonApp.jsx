@@ -1,0 +1,43 @@
+import { LESSON_PARTICIPANT_KEY } from '../../../../__capabilities/learning/portable/participantConsumer.mjs';
+import React, { useState, useEffect } from 'react';
+import { participantLaunchClient } from './participantLaunchClient.js';
+import { LessonItemExperience } from './participantBrowserRegistry.js';
+import { itemExperienceProps } from './ItemExperience.js';
+import { useIsPreview } from '../../modules/AppContainer/PreviewContext.js';
+
+export default function LessonApp({ itemLaunch, lessonPath, clear }) {
+  const preview = useIsPreview();
+  if (preview) return <p>Lesson · {lessonPath}</p>;
+  if (itemLaunch) return <LessonItemExperience {...itemLaunch} />;
+  return <DirectLesson key={lessonPath} path={lessonPath} onExit={clear} />;
+}
+
+function DirectLesson({ path, onExit }) {
+  const [launch, setLaunch] = useState();
+  const [failed, fail] = useState(false);
+  const [requestId] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
+  useEffect(() => {
+    let active = true;
+    async function start() {
+      const target = {
+        kind: 'app',
+        appId: 'lesson',
+        path,
+        participantConsumer: LESSON_PARTICIPANT_KEY.consumer,
+      };
+      const input = { action: 'open', target };
+      let result = await participantLaunchClient.begin({ ...input, intent: 'open', requestId });
+      if (result.kind === 'resume_available')
+        result = await participantLaunchClient.resume({ ...input, launchId: result.choices[0].launch_id });
+      if (active) setLaunch(itemExperienceProps(result, { onExit }));
+    }
+    start().catch(() => {
+      if (active) fail(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [requestId, path, onExit]);
+  if (failed) return <button onClick={onExit}>Lesson unavailable. Return</button>;
+  return launch ? <LessonItemExperience {...launch} /> : <p>Opening lesson…</p>;
+}

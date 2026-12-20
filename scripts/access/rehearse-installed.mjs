@@ -46,6 +46,12 @@ async function captureInstalled(out) {
     if (result.exit !== 0 || !result.value?.mounted?.length) throw new Error('Surface inventory unavailable');
     return result.value;
   });
+  env.DAYSIDE_IAM_CONTRACTS = '0';
+  const disabled = await capture();
+  if (disabled.registrations.contracts?.length || disabled.mounted.some(row => JSON.stringify(row).includes('/admin/access/catalog'))) {
+    throw new Error('Disabled installation exposed IAM contracts');
+  }
+  env.DAYSIDE_IAM_CONTRACTS = '1';
   const starter = await capture();
   const auth = join(env.DAYSIDE_DATA_PATH, 'system/auth');
   mkdirSync(auth, { recursive: true });

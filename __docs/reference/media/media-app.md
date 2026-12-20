@@ -1373,6 +1373,11 @@ whether the aim, learning or a one-off choice decided it), `habit.pick-recorded`
 
 ## Browse pages: headers and navigation (2026-11-27)
 
+Legacy links under `files/audio/readalong/...` or `files/video/readalong/...` are
+canonicalized to the readalong catalog before Browse loads them. This preserves
+the `readalong:` content id and its text renderer; ordinary `files/...` paths
+remain generic filesystem media.
+
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
   or season), the name, the parent as a linked chip with its picture (a book's

@@ -90,7 +90,14 @@ export function AgendaSeriesRoute({ client = agendaClient, editors }) {
   const [searchParams] = useSearchParams();
   const result = useSeriesKind(client, seriesId, searchParams.get('date'));
   if (result?.kind === 'table') {
-    return <AgendaTable key={seriesId} client={client} editors={editors} initialTable={result.table} />;
+    return <>
+      <details>
+        <summary>Plan a lesson</summary>
+        <Text size="sm">Add an Open row with app:lesson/ followed by the published lesson ID.
+          Choose a meeting date and open the row’s parameters to set its presenter and helpers for that date.</Text>
+      </details>
+      <AgendaTable key={seriesId} client={client} editors={editors} initialTable={result.table} />
+    </>;
   }
   if (result?.kind === 'weekly') {
     return <WeeklyRetired />;

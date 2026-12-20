@@ -1,5 +1,5 @@
 /**
- * The fitness app's legacy import (audio mix), version 3.
+ * The fitness app's legacy import (audio mix), version 4.
  *
  * Before the mix, the fitness browser kept levels in
  * `volume:fitness:<grandparent>:<parent>:<track>` keys and looked them up
@@ -36,8 +36,9 @@
  *
  * Every trim is relative to what the mix plays with no trim: the imported
  * Video level × the plex:* trim, Music 90 × the playlist:* trim, and so on.
- * Trims are rounded to 0.1 dB and clamped to the trim range (+12 dB at most:
- * a boosted show louder than Video 90 + 12 dB plays at that cap).
+ * Trims are rounded to 0.1 dB and clamped to the trim range (+20 dB at most,
+ * the old 10x Boost: a show louder than Video 90 + 20 dB plays at that cap).
+ * Versions 1-3 clamped at +12 dB, so a show boosted 5x or 10x came in quieter.
  *
  * Versions. Version 1 (see fitnessLegacyImportV1.js) wrote wrong values and
  * marked nothing. The result carries `version` and `replaces`: every value
@@ -49,13 +50,22 @@
  * 2, from the mix) it carries no channels and nothing replaceable: it only adds
  * selectors not yet present, and every value version 2 wrote is the same.
  * Over a version 1 mix (or a first import) it repairs as version 2 did.
+ *
+ * Version 4 is the wider trim range (+20 dB). Over a version 2 or 3 mix it
+ * carries no channels and replaces only the trims those versions clamped: a
+ * selector whose trim is now above +12 dB may replace a stored +12 (what the
+ * older version wrote for it), and nothing else. Version 1's values are
+ * computed with its own +12 cap, so a repair over version 1 is unchanged.
  */
 import { dbFromGain, clampTrimDb, TRIM_MIN_DB, levelFromGain, gainFromLevel, gainFromTrimDb } from '../../../../../shared/contracts/audio-mix/levels.mjs';
 import { FITNESS_MIX_DECLARATION, FITNESS_MIX_DEFAULTS, UNSEEN_PLAYLIST_SELECTOR } from './fitnessMixDeclaration.js';
 import { fitnessLegacyImportV1Candidates } from './fitnessLegacyImportV1.js';
 import { logVolumeFromLevel } from '../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
 
-export const FITNESS_LEGACY_IMPORT_VERSION = 3;
+export const FITNESS_LEGACY_IMPORT_VERSION = 4;
+
+/** The trim cap of versions 1-3 (what they wrote for a louder sound). */
+const OLD_TRIM_MAX_DB = 12;
 
 /**
  * The Video level a person set by hand (from the phone, 2026-12-17) while
@@ -199,7 +209,11 @@ export function fitnessLegacyImport(storage = defaultStorage(), { previousVersio
   if (lastMusic) contentTrims[UNSEEN_PLAYLIST_SELECTOR] = trimFor(heardElement(lastMusic), musicBase);
 
   if (Number.isInteger(previousVersion) && previousVersion >= 2) {
-    return { version: FITNESS_LEGACY_IMPORT_VERSION, channels: {}, contentTrims, replaces: { channels: {}, contentTrims: {} } };
+    // Over version 2 or 3: only the trims they clamped at +12 are replaced (version 4 only).
+    const clamped = previousVersion < 4
+      ? Object.fromEntries(Object.entries(contentTrims).filter(([, db]) => db > OLD_TRIM_MAX_DB).map(([sel]) => [sel, [OLD_TRIM_MAX_DB]]))
+      : {};
+    return { version: FITNESS_LEGACY_IMPORT_VERSION, channels: {}, contentTrims, replaces: { channels: {}, contentTrims: clamped } };
   }
   return { version: FITNESS_LEGACY_IMPORT_VERSION, channels, contentTrims, replaces: replacesOf(storage) };
 }

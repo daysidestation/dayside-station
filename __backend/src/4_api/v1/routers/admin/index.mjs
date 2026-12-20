@@ -60,6 +60,7 @@ export function createAdminRouter(config) {
     healthCoachAdminRouter,
     economyAdminRouter,
     peopleRouter,
+    lessonsRouter,
     contentSegmentsRouter,
     adminMediaService,
     eventBusAdministration,
@@ -84,6 +85,7 @@ export function createAdminRouter(config) {
   const router = express.Router();
 
   if (agendaRouter) router.use('/content/agendas', agendaRouter);
+  if (lessonsRouter) router.use('/content/lessons', lessonsRouter);
   if (contentSegmentsRouter) router.use('/content/segments', contentSegmentsRouter);
   if (healthCoachAdminRouter) router.use('/health-coach', healthCoachAdminRouter);
   if (economyAdminRouter) router.use('/economy', economyAdminRouter);

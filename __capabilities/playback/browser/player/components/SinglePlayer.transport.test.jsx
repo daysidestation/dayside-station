@@ -7,7 +7,7 @@ import { fetchMediaInfo } from '../lib/api.js';
 vi.mock('../lib/api.js', () => ({ fetchMediaInfo: vi.fn() }));
 vi.mock('../renderers/VideoPlayer.jsx', () => ({
   VideoPlayer: ({ media }) => (
-    <output data-testid="video-transport" data-url={media.mediaUrl} data-seconds={media.seconds}>{media.mediaType}|{media.segment ? `${media.segment.start}-${media.segment.end}` : 'whole'}</output>
+    <output data-testid="video-transport" data-title={media.title} data-url={media.mediaUrl} data-seconds={media.seconds}>{media.mediaType}|{media.segment ? `${media.segment.start}-${media.segment.end}` : 'whole'}</output>
   ),
 }));
 vi.mock('../renderers/ImageFrame.jsx', () => ({
@@ -62,6 +62,24 @@ describe('SinglePlayer transport descriptor', () => {
     expect(out).toHaveAttribute('data-url', '/api/v1/stream/plex:643870?session=s1&start=978');
     expect(out).toHaveAttribute('data-seconds', '978');
     expect(fetchMediaInfo).toHaveBeenLastCalledWith(expect.objectContaining({ resume: false }));
+  });
+
+  it('mints a clip stream at the segment start before the renderer seeks', async () => {
+    fetchMediaInfo.mockResolvedValue({
+      id: 'plex:460829', contentId: 'plex:460829', title: 'Program',
+      mediaUrl: '/api/v1/stream/plex:460829?session=s1',
+      mediaType: 'dash_video', format: 'dash_video',
+    });
+    render(<SinglePlayer
+      contentId="plex:460829#13" title="Carol"
+      segment={{ start: 2685.448, end: 2760 }}
+      clear={vi.fn()}
+      advance={vi.fn()}
+    />);
+    const out = await screen.findByTestId('video-transport');
+    expect(out).toHaveAttribute('data-url', '/api/v1/stream/plex:460829?session=s1&start=2685');
+    expect(out).toHaveAttribute('data-title', 'Carol');
+    expect(fetchMediaInfo).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
   });
 
   it('keeps identity-less direct embeds on the direct-media bypass', async () => {

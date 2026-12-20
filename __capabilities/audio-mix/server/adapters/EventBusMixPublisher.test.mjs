@@ -27,4 +27,14 @@ describe('EventBusMixPublisher', () => {
     expect(() => new EventBusMixPublisher({ eventBus, logger }).changed({ deviceId: 'screen-a', view: {}, change: {} })).not.toThrow();
     expect(logger.warn).toHaveBeenCalled();
   });
+  it('logs a content-trim change as audio-mix.content-trim.changed and broadcasts it', () => {
+    const eventBus = { broadcast: vi.fn() };
+    const logger = { info: vi.fn() };
+    const view = { deviceId: 'screen-a', revision: 2 };
+    const change = { kind: 'content-trim', channel: null, selector: 'plex:show:9', db: 0, previous: -19.1, origin: 'local-touch', revision: 2 };
+    new EventBusMixPublisher({ eventBus, logger }).changed({ deviceId: 'screen-a', view, change });
+    expect(logger.info).toHaveBeenCalledWith('audio-mix.content-trim.changed', { deviceId: 'screen-a', selector: 'plex:show:9', db: 0, previous: -19.1, origin: 'local-touch' });
+    expect(logger.info).not.toHaveBeenCalledWith('audio-mix.changed', expect.anything());
+    expect(eventBus.broadcast).toHaveBeenCalledWith('device-mix:screen-a', { type: 'mix-changed', mix: view, change });
+  });
 });

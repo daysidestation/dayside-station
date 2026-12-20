@@ -83,6 +83,10 @@ export class DeviceMixAccess {
   mergeContentTrims(entries, opts) {
     return this.#repository.mergeContentTrims(entries, opts);
   }
+
+  setContentTrim(selector, db) {
+    return this.#repository.setContentTrim(selector, db);
+  }
 }
 
 export default DeviceMixAccess;

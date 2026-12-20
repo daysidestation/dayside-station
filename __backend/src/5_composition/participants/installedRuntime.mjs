@@ -1,3 +1,5 @@
+import {installRooms} from '../../../../__capabilities/learning/server/composition.mjs';
+import {screenOrUserViewerFor,viewerFor} from '../../4_api/utils/participantHttp.mjs';
 import {SCREEN_APP_IDS} from '../../../../__capabilities/screen-host/portable/appIds.mjs';
 import {ItemTypeRegistry,LaunchContext,MemoryLaunchRepository,DEFAULT_LAUNCH_RETENTION_MIN_HOURS,HOUR_MS,createParticipantLaunchesRouter} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {RuntimeLaunchRepository} from '../../../../__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs';
@@ -44,24 +46,44 @@ export function createLaunchRepository({configService, householdId = configServi
 }
 
 export function installParticipantRuntime({
- enabled, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock,
+ enabled, learning, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock,
  // 'shadow' only when serverMain read a marked DAYSIDE_DATA_PATH tree; the live tests require it.
  dataRoot = 'household',
  scheduler = new NodeApplicationScheduler(),
 }) {
  const householdId=configService.getDefaultHouseholdId();
- if (enabled !== true) return {participantRouter:createParticipantLaunchesRouter({householdId,service:null,logger}),peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory ?? null,logger}),agenda:{adminRouter:createAdminAgendasRouter({householdId,planning:null,logger,dataRoot})}};
+ if (enabled !== true && !learning) return {participantRouter:createParticipantLaunchesRouter({householdId,service:null,logger}),peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory ?? null,logger}),agenda:{adminRouter:createAdminAgendasRouter({householdId,planning:null,logger,dataRoot})}};
  const registry=new ItemTypeRegistry();
- registry.register({consumer:createPartyGamesParticipantConsumer({definitions:gaming.definitions,manifestStore:gaming.manifestStore,clueHistory:gaming.clueHistory,gamingApplication:gaming.gamingApplication})});
+ if (enabled===true) registry.register({consumer:createPartyGamesParticipantConsumer({definitions:gaming.definitions,manifestStore:gaming.manifestStore,clueHistory:gaming.clueHistory,gamingApplication:gaming.gamingApplication})});
  const isHouseholdViewer=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
  const resolveContent=createContentTargetResolver({...contentServices,authorize:async({viewer})=>isHouseholdViewer(viewer)});
- const party=createPartyGamesTargetResolver({gamingApplication:gaming.gamingApplication,householdId});
+
  const apps=Object.fromEntries(SCREEN_APP_IDS.filter(id=>id!=='party-games').map(appId=>[appId,async({path,viewer})=>{
   if (!isHouseholdViewer(viewer)) throw Object.assign(Error('Household authority required'),{code:'authorization_denied'});
   if (path != null && (typeof path !== 'string' || /[\u0000-\u001f]/.test(path))) throw Object.assign(Error('Invalid app path'),{code:'invalid_target'});
   return {kind:'app',appId,path};
  }]));
- apps['party-games']=party;
+ if (enabled===true) apps['party-games']=createPartyGamesTargetResolver({gamingApplication:gaming.gamingApplication,householdId});
+ let agenda;
+ const rooms=learning && installRooms({learning,householdId,directory:peopleDirectory,logger,
+  substitute:input=>agenda.substitute(input),
+  actorFor:req=>{
+   const token=req.get('x-phone');
+   if (token!==undefined || (!req.user?.sub && !req.screen?.id)) return {token};
+   const viewer=screenOrUserViewerFor(req,householdId);
+   const host=!!req.user?.sub && viewerFor({user:req.user,householdId:req.householdId},householdId).role==='host';
+   return {token,host,id:viewer.participant_id,viewer};
+  },
+ });
+ if (rooms) {
+  apps.lesson=rooms.target;
+  registry.register(rooms.registration);
+ }
+ const routerFor=service=>{
+  const router=createParticipantLaunchesRouter({householdId,service,logger});
+  if (rooms) router.use('/rooms',rooms.router);
+  return router;
+ };
  const resolveDirectTarget=createParticipantTargetResolver({apps,resolveContent});
  const resolveTarget=({item,action,viewer})=>resolveDirectTarget({target:{kind:'authored-action',value:item[action]},action,viewer});
  const artwork=createListArtworkResolver({mediaDir:configService.getMediaDir()});
@@ -71,7 +93,12 @@ export function installParticipantRuntime({
  const playability=createContentPlayability({registry:contentRegistry});
  const listProjector=new ListMenuProjector({registry:contentRegistry,artworkForUid:uid=>artwork({item:{uid}})});
  const launches=createLaunchRepository({configService,householdId,logger});
- const agenda=createAgendaRuntime({
+ if (enabled!==true) {
+  const service=new LaunchContext({registry,resolveDirectTarget,logger,repository:launches.repository});
+  return {participantRouter:routerFor(service),registry,service,peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory,logger}),
+   agenda:{adminRouter:createAdminAgendasRouter({householdId,planning:null,logger,dataRoot})}};
+ }
+ agenda=createAgendaRuntime({
   configService, peopleDirectory, listCodec:EmbeddedListCodec, listProjector, consumerRegistry:registry,
   gaming:{resolveTarget,resolveItemImage:artwork},
   logger, clock, sequenceSource, scheduler, programJobs, playability, dataRoot, launches:launches.repository,
@@ -89,5 +116,5 @@ export function installParticipantRuntime({
   scheduler.after(0,expire);
   scheduler.every(LAUNCH_EXPIRE_INTERVAL_MS,expire);
  }
- return {participantRouter:createParticipantLaunchesRouter({householdId,service,logger}),peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory,logger,references:agenda.personReferences}),agenda,registry,service};
+ return {participantRouter:routerFor(service),peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory,logger,references:agenda.personReferences}),agenda,registry,service};
 }

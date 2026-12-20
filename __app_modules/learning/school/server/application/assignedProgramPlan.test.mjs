@@ -147,7 +147,7 @@ describe('appendAssignedProgramEntries — disc icons', () => {
   });
 });
 
-it('binds a guided agenda entry, grant and served work to the same course without direct access', async () => {
+it('binds a guided agenda entry, grant and served work to the same course, and the admin door opens it too', async () => {
   const { GuidedLessonProgramLauncher } = await import('./GuidedLessonProgramLauncher.mjs');
   const { IssueDirectLaunch } = await import('./usecases/IssueDirectLaunch.mjs');
   const programId = 'guided-lesson',
@@ -170,9 +170,9 @@ it('binds a guided agenda entry, grant and served work to the same course withou
   expect(await launcher.status(args)).toMatchObject({ doneToday: true, servedWork: [{ unitId }] });
   expect(await launcher.issueLaunchTarget(args)).toMatchObject({ courseId, guidedGrant: unitId });
   await expect(launcher.issueLaunchTarget({ ...args, unitId: 'other' })).rejects.toThrow();
+  // The admin door opens the same course and unit a code would, named by course alone.
   const direct = new IssueDirectLaunch({ launchers: new Map([[programId, launcher]]) });
-  expect(direct.available()).toEqual([]);
-  await expect(
-    direct.execute({ learnerId: 'kid', programId, instance: courseId, unitId }),
-  ).rejects.toThrow();
+  expect(direct.available().map((p) => p.programId)).toEqual([programId]);
+  const { target } = await direct.execute({ learnerId: 'kid', programId, instance: courseId });
+  expect(target).toMatchObject({ courseId, guidedGrant: unitId });
 });

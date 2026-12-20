@@ -460,7 +460,7 @@ export function createPlayerSessionBridge({
     if (!el) return null;
     let queue = null;
     let issued = null;
-    try { queue = copyQueueSnapshot(handle.getQueueSnapshot?.()); } catch { /* ignore */ }
+    try { queue = handle.peekQueueSnapshot?.() ?? handle.getQueueSnapshot?.(); } catch { /* ignore */ }
     try { issued = handle.getPlaybackIdentity?.() ?? null; } catch { /* ignore */ }
     const current = queue?.currentIndex >= 0 ? queue.items[queue.currentIndex] : null;
     const ownerMatchesNode = current
@@ -516,7 +516,7 @@ export function createPlayerSessionBridge({
     const handle = readHandle();
     if (!handle) return null;
     try {
-      const queue = handle.getQueueSnapshot?.();
+      const queue = handle.peekQueueSnapshot?.() ?? handle.getQueueSnapshot?.();
       return queue && typeof queue === 'object' ? queue : null;
     } catch {
       return null;

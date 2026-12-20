@@ -49,6 +49,7 @@ export function withStartParam(url, startSec) {
 /** A stream request on the backend's own stream route (where `start=` means a server-side start). */
 const NEUTRAL_STREAM = /\/api\/v1\/stream\/[a-z][a-z0-9-]*:/;
 const AUDIO_TYPES = new Set(['audio', 'track', 'audiobook', 'podcast']);
+const PLEX_PROGRESSIVE_FILE = /^\/api\/v1\/proxy\/plex\/library\/parts\/\d+\/\d+\/file\.[^/?]+(?:[?#]|$)/i;
 
 /**
  * The media info with its stream minted at an explicit start (a hand-off's
@@ -64,4 +65,42 @@ export function withExplicitStart(info, startSec) {
   if (!Number.isFinite(startSec) || startSec <= 0) return info;
   if (AUDIO_TYPES.has(String(info.mediaType || '').toLowerCase())) return info;
   return { ...info, mediaUrl: withStartParam(url, startSec) };
+}
+
+/**
+ * A surround queue item may already carry Plex's progressive MP4 URL. Seeking
+ * that URL to a distant segment makes the Shield download a large byte range
+ * before playback can begin. Use the neutral stream route for those clips so
+ * Plex can start a DASH session at the segment boundary instead.
+ */
+export function withSegmentStream(info, { contentId, session, maxVideoBitrate, maxResolution, transcode, adaptive } = {}) {
+  const url = info?.mediaUrl;
+  if (typeof url !== 'string' || !PLEX_PROGRESSIVE_FILE.test(url)) return info;
+  if (typeof contentId !== 'string' || !contentId.startsWith('plex:')) return info;
+  if (AUDIO_TYPES.has(String(info.mediaType || '').toLowerCase())) return info;
+
+  const baseContentId = contentId.replace(/#(?:seg)?\d+$/, '');
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    session,
+    maxVideoBitrate,
+    maxResolution,
+    transcode,
+    adaptive,
+  })) {
+    if (value !== undefined && value !== null && value !== false) params.set(key, String(value));
+    else if (value === false) params.set(key, 'false');
+  }
+  const query = params.toString();
+  return {
+    ...info,
+    mediaUrl: `/api/v1/stream/${baseContentId}${query ? `?${query}&transport=dash` : '?transport=dash'}`,
+    mediaType: 'dash_video',
+    format: 'dash_video',
+  };
+}
+
+// A Plex offset can leave the element on the full recording's clock at zero.
+export function dashStartAligned(current, target) {
+  return current > 0 && Math.abs(current - target) < 0.25;
 }

@@ -20,6 +20,7 @@
  * // Cleanup on unmount
  * useEffect(() => unsubscribe, []);
  */
+import { createClipQueueWire } from '@shared-contracts/media/clipQueueWire.mjs';
 import getLogger from '../lib/logging/Logger.js';
 import { HOMELINE_CALL_TOPIC_PREFIX } from '@shared-contracts/media/topics.mjs';
 
@@ -103,11 +104,12 @@ class WebSocketService {
       this._flushMessageQueue();
     };
 
+    const clipWire = this.clipWire = createClipQueueWire();
     this.ws.onmessage = (event) => {
       this._lastMessageAt = Date.now();
       try {
-        const data = JSON.parse(event.data);
-        this._dispatch(data);
+        const data = clipWire.read(JSON.parse(event.data));
+        if (data) this._dispatch(data);
       } catch (e) {
         // Ignore non-JSON messages
       }
@@ -381,7 +383,10 @@ class WebSocketService {
    * @param {object|string} data - Data to send (will be JSON stringified if object)
    */
   send(data, { ephemeral = false } = {}) {
-    const message = typeof data === 'string' ? data : JSON.stringify(data);
+    // Never put a connection-local reference in the offline buffer.
+    const outgoing = this.connected && this.ws?.readyState === WebSocket.OPEN && this.clipWire
+      ? this.clipWire.send(data) : data;
+    const message = typeof outgoing === 'string' ? outgoing : JSON.stringify(outgoing);
 
     if (this.connected && this.ws?.readyState === WebSocket.OPEN) {
       return this._sendRaw(message);

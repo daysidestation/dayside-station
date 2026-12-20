@@ -6,6 +6,7 @@ import { declaredAudioChannels } from './experienceShell.js';
 import { EXPERIENCE_REGISTRY } from './experienceRegistry.js';
 
 vi.mock('../../../../../__capabilities/screen-host/browser/input.mjs', () => ({
+  subscribeGamepadInput: () => () => {},
   restoreGamepadRoleBindings: vi.fn(), clearGamepadRoleBindings: vi.fn(),
   gamepadPresence: () => ({ subscribe: () => () => {} }), acquireGamepadBuzzerCapture: () => () => {},
 }));

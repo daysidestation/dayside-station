@@ -1,3 +1,4 @@
+import { subscribeGamepadInput } from '../../../../../__capabilities/screen-host/browser/input.mjs';
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import getLogger from '@/lib/logging/Logger.js';
@@ -54,19 +55,10 @@ export function useBuzzers({ teams, onLock, sessionId }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleSlot]);
 
-  // Gamepads are buzzer slots keyed by controller identity. GamepadAdapter
-  // reports every input from a team-bound controller as a semantic press.
-  useEffect(() => {
-    const onInteraction = (event) => {
-      const intent = event.detail;
-      if (intent?.source !== 'gamepad' || !intent.controller_id) return;
-      for (const listener of inputListeners.current) listener(intent);
-      if (intent.phase !== 'press') return;
-      handleSlot(`gamepad:${intent.controller_id}`, 'gamepad');
-    };
-    window.addEventListener('gaming:interaction', onInteraction);
-    return () => window.removeEventListener('gaming:interaction', onInteraction);
-  }, [handleSlot]);
+  useEffect(() => subscribeGamepadInput((intent, slot) => {
+    for (const listener of inputListeners.current) listener(intent);
+    if (intent.phase === 'press') handleSlot(slot, 'gamepad');
+  }), [handleSlot]);
 
   return {
     arbiter: arbiterRef.current,

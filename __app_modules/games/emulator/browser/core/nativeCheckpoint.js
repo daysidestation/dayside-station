@@ -1,3 +1,4 @@
+import { nativeExport, nativeExportName } from './nativeExport.js';
 import { checkpointDigest, ownCheckpointBytes, validProvenance } from './checkpointClient.js';
 
 const fail = message => Object.assign(new Error(message), { code: 'ECHECKPOINTRESTORE' });
@@ -86,13 +87,15 @@ export function createNativeCheckpointBridge({ instance, provenance, cryptoImpl 
   const gm = instance?.gameManager, module = gm?.Module;
   if (!validProvenance(provenance) || provenance.core.format !== 1
     || instance?.getCore?.() !== provenance.core.name
-    || module?._dayside_checkpoint_contract_version?.() !== 1) throw fail('This emulator cannot verify saved progress');
+    || nativeExport(module, 'checkpoint_contract_version')?.() !== 1) throw fail('This emulator cannot verify saved progress');
   instance.pause();
   gm.clearEJSResetTimer();
-  if (module._dayside_enable_checkpoint_protection_v1() !== 1) throw fail('A previous load is still pending');
+  if (nativeExport(module, 'enable_checkpoint_protection_v1')?.() !== 1) throw fail('A previous load is still pending');
   let nextRequest = 0;
-  const state = module.cwrap('dayside_restore_state_v1', 'number', ['string', 'number']);
-  const battery = module.cwrap('dayside_restore_battery_v1', 'number', ['string', 'number']);
+  // One core build carries one spelling for all of its exports.
+  const prefix = nativeExportName(module, 'checkpoint_contract_version').replace('checkpoint_contract_version', '');
+  const state = module.cwrap(`${prefix}restore_state_v1`, 'number', ['string', 'number']);
+  const battery = module.cwrap(`${prefix}restore_battery_v1`, 'number', ['string', 'number']);
   return {
     async restore(resume) {
       let path;
@@ -107,7 +110,7 @@ export function createNativeCheckpointBridge({ instance, provenance, cryptoImpl 
         path = resume.kind === 'state' ? '/dayside-checkpoint-restore.state' : gm.getSaveFilePath();
         gm.FS.writeFile(path, bytes);
         const result = (resume.kind === 'state' ? state : battery)(path, requestId);
-        if (result !== 1 || module._dayside_restore_last_request_v1() !== requestId) throw fail('Saved progress was not restored; existing saves are protected');
+        if (result !== 1 || nativeExport(module, 'restore_last_request_v1')?.() !== requestId) throw fail('Saved progress was not restored; existing saves are protected');
         return { status: 'ok', verified: true, provenance, artifactHash, requestId };
       } catch (error) {
         return { status: 'error', code: error.code || 'ECHECKPOINTRESTORE', error: error.message };

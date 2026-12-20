@@ -1,5 +1,13 @@
 /** Reviewed build-time visibility and executable server layer; no discovery. */
 export const OWNER_ENTRY_POLICY = Object.freeze({
+  '__capabilities/learning/portable/participantConsumer.mjs': null,
+  '__capabilities/learning/browser/public.mjs': null,
+  '__capabilities/learning/server/composition.mjs': 'composition',
+  '__capabilities/learning/server/public.mjs': 'domain',
+  '__capabilities/learning/portable/registry.mjs': null,
+  '__capabilities/learning/portable/lesson.mjs': null,
+  '__capabilities/learning/portable/surfaces.mjs': null,
+
   '__app_modules/personal/notes/browser/NotesApp.jsx': null,
   '__app_modules/media/media/cli/contentfilter/rehearsal.mjs': null,
   '__app_modules/media/media/server/composition/occasions-job.mjs': 'composition',
@@ -546,6 +554,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   // The list route a client asks a content id's list at (the TV agenda menu).
   '__capabilities/content-catalog/portable/list-route.mjs': 'domain',
   '__capabilities/household-identity/portable/participants.mjs': 'domain',
+  '__capabilities/household-identity/portable/sessionRoster.mjs': 'domain',
   '__capabilities/household-identity/portable/distinctGuest.mjs': 'domain',
   '__capabilities/household-identity/portable/peopleRoutes.mjs': 'domain',
   '__capabilities/content-catalog/server/participant-launch.mjs': 'application',

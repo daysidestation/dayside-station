@@ -1,0 +1,34 @@
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { readBinaryFromPathAsync, writeBinaryAsync } from '#system/utils/FileIO.mjs';
+
+export function createArtwork(directory) {
+  return {
+    async normalize(base64) {
+      const data = Buffer.from(base64, 'base64');
+      if (data[0] !== 255 || data[1] !== 216 || data[2] !== 255) return null;
+      const { Jimp } = await import('jimp');
+      try {
+        const image = await Jimp.fromBuffer(data, {
+          'image/jpeg': { maxResolutionInMP: 6, maxMemoryUsageInMB: 128 },
+        });
+        return await image.getBuffer('image/jpeg', { quality: 88 });
+      } catch {
+        return null;
+      }
+    },
+    async store(bytes) {
+      const id = randomBytes(20).toString('hex');
+      await writeBinaryAsync(join(directory, id), bytes);
+      return id;
+    },
+    async load(id) {
+      try {
+        return await readBinaryFromPathAsync(join(directory, id));
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
+  };
+}

@@ -5,7 +5,7 @@ export function bindCatalogDispatch(req, dispatch) {
   catalogDispatches.set(req, dispatch);
 }
 
-export function mountAdministration(router, api, { path = '/' } = {}) {
+export function mountAdministration(router, api, { path = '/', includeCatalog = true } = {}) {
   const prefix = path === '/' ? '' : path;
   const activation = `${prefix}/activate`;
   if (router.stack.some(layer => layer.route?.path === activation && layer.route.methods.post)) {
@@ -25,7 +25,7 @@ export function mountAdministration(router, api, { path = '/' } = {}) {
     };
   }
   router.get(path, handle('inspect'));
-  router.get(`${prefix}/catalog`, handle('catalog'));
+  if (includeCatalog) router.get(`${prefix}/catalog`, handle('catalog'));
   router.post(`${prefix}/preview`, handle('preview'));
   router.post(activation, handle('activate'));
   return router;

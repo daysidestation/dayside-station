@@ -1,0 +1,44 @@
+# The misuse gate on free text (a typed answer, a question to the tutor):
+# is `line` abusive or deliberate nonsense? `right` lets it through, `unsure`
+# sends the learner to the structured help, and `junk` (a mash, a taunt, a
+# swear word) is not dignified: "Try again." on the same blank, with no pause,
+# no credit and no counted try. Only a `burst` of junk reads as a rage quit and
+# pauses free input. Format: __docs/reference/school/judge-profiles.md
+schema: school.judge-profile/v1
+id: tutor-misuse
+adapter: any
+facts:
+  - action
+  - line
+  - instruction
+  - sentence
+  - answer
+  - examples
+questions:
+  - id: misuse
+    type: yesNo
+    instructions: >-
+      A child typed `line` (`action` is answer, for a workbook blank, or ask, for a question to the tutor).
+      For an answer, `instruction` and `sentence` are the question and `answer` or `examples` what is
+      expected. Is `line` clearly abusive or intentional nonsense (a keyboard mash, a taunt, a swear word)?
+      A real attempt at answering is never misuse, even when it is wrong, misspelled, partly in another
+      language or only part of the answer. Exclude typos, ordinary repeated syllables, guesses and learner
+      mistakes.
+# Junk found without the model, for the screen's own language (English). A
+# topic adds its language's lists in guided-topics/<name>.yml `misuse`.
+# words: a whole token; mashes: typed twice in a row; runs: anywhere.
+lists:
+  words: [fuck, shit, asshole]
+  mashes: [asdf, qwer, zxcv, hjkl]
+  runs: [qwerty, asdfgh]
+# A rage quit: this many junk inputs (any kind) within this many seconds.
+burst:
+  count: 4
+  withinSeconds: 60
+verdict:
+  rules:
+    - when: { misuse: { atLeast: 0.98 } }
+      then: { outcome: junk }
+    - when: { misuse: { above: 0.2 } }
+      then: { outcome: unsure }
+    - then: { outcome: right }

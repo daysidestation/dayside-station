@@ -1053,6 +1053,36 @@ describe('LocalSessionController — container expansion', () => {
     expect(fetchImpl).toHaveBeenCalledWith('/api/v1/list/plex/900/expand');
   });
 
+  it('keeps a surround clip window and frame when loading an expanded query item', async () => {
+    const clip = {
+      id: 'plex:460829#5',
+      contentId: 'plex:460829#5',
+      title: 'Grown-Up Christmas List',
+      itemType: 'leaf',
+      type: 'surround-segments',
+      format: 'video',
+      mediaType: 'video',
+      duration: 5401,
+      segment: { start: 728.6, end: 945 },
+      surround: { id: 'tabernacle', piece: { title: '1995 Christmas' } },
+      surroundPart: 0,
+    };
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ items: [clip] }),
+    }));
+    const c = makeController({ fetchImpl });
+
+    c.queue.playNow({ contentId: 'query:tabernacle-songs', itemType: 'container' }, { clearRest: true });
+    await vi.waitFor(() => expect(c.getSnapshot().currentItem?.contentId).toBe(clip.contentId));
+
+    expect(c.getSnapshot().currentItem).toMatchObject({
+      segment: clip.segment,
+      surround: clip.surround,
+      surroundPart: 0,
+    });
+  });
+
   it('playNext on a container inserts the whole batch at the front of the band, in order', async () => {
     const fetchImpl = okFetch();
     const c = makeController({ fetchImpl });

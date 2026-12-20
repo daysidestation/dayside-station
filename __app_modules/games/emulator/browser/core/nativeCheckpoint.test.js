@@ -36,9 +36,18 @@ describe('verified native completion', () => {
     const bridge = createNativeCheckpointBridge({ instance, provenance: await provenance(), cryptoImpl: webcrypto });
     expect(await bridge.restore({ kind: 'state', data: bytes })).toMatchObject({ status: 'error' });
   });
+  it('accepts the installed cores, which still export the pre-rename _daylight_* names', async () => {
+    const { instance, restore } = native(); const p = await provenance(), M = instance.gameManager.Module;
+    for (const k of Object.keys(M).filter(k => k.startsWith('_dayside_'))) { M[k.replace('_dayside_', '_daylight_')] = M[k]; delete M[k]; }
+    const cwrap = vi.fn(() => restore); M.cwrap = cwrap;
+    const bridge = createNativeCheckpointBridge({ instance, provenance: p, cryptoImpl: webcrypto });
+    expect(await bridge.restore({ kind: 'state', data: bytes })).toMatchObject({ status: 'ok', verified: true });
+    expect(cwrap.mock.calls.map(c => c[0])).toEqual(['daylight_restore_state_v1', 'daylight_restore_battery_v1']);
+  });
   it('rejects stock wrappers and a different loaded core before accepting a fresh boot', async () => {
     const p = await provenance(), { instance } = native();
     delete instance.gameManager.Module._dayside_checkpoint_contract_version;
+    delete instance.gameManager.Module._daylight_checkpoint_contract_version;
     expect(() => createNativeCheckpointBridge({ instance, provenance: p })).toThrow();
     const wrong = native().instance; wrong.getCore = () => 'mgba';
     expect(() => createNativeCheckpointBridge({ instance: wrong, provenance: p })).toThrow();

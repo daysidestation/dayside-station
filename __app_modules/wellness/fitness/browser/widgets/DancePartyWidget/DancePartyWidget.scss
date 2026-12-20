@@ -38,8 +38,9 @@
 .dance-volume-modal__header {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 12px; font-size: 14px; font-weight: 600;
-  button { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; padding: 4px 8px; }
+  .dance-volume-modal__close { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; padding: 4px 8px; min-width: 44px; min-height: 44px; }
 }
+.dance-volume-modal__actions { display: inline-flex; align-items: center; gap: 8px; }
 .dance-volume-modal__sheet .touch-volume {
   display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; width: 100%;
   touch-action: none;

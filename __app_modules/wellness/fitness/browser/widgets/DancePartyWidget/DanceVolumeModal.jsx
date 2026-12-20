@@ -1,13 +1,14 @@
 import PropTypes from 'prop-types';
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { MixerHold } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { MixerHold, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import "./DancePartyWidget.scss";
 
 /**
  * DanceVolumeModal — touch volume sheet behind the bar's small volume icon.
  * One labelled TouchVolumeButtons strip per channel (music, and the video's
  * own sound when the ambience keeps it). Backdrop tap or ✕ closes. Each
- * strip moves its mix channel; a long press on it opens the mixer there.
+ * strip shows and moves the loudness of what it plays (audio mix
+ * useContentLevel); the Mixer button (or a long press) opens the mixer.
  */
 export default function DanceVolumeModal({ channels, onClose }) {
   const single = channels.length === 1;
@@ -19,7 +20,12 @@ export default function DanceVolumeModal({ channels, onClose }) {
           <div className="dance-volume-modal__channel" key={ch.id}>
             <div className="dance-volume-modal__header">
               <span>{single ? 'Volume' : ch.label} {ch.level}%</span>
-              {i === 0 && <button type="button" aria-label="Close volume" onClick={onClose}>✕</button>}
+              {i === 0 && (
+                <span className="dance-volume-modal__actions">
+                  <MixerButton channel={ch.id} />
+                  <button type="button" className="dance-volume-modal__close" aria-label="Close volume" onClick={onClose}>✕</button>
+                </span>
+              )}
             </div>
             <MixerHold channel={ch.id}>
               <TouchVolumeButtons

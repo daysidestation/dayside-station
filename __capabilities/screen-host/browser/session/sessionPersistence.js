@@ -25,10 +25,16 @@ export const POWER_RESTORE_DELAY_MS = 2_500;
 const RESTORABLE_STATES = new Set(['playing', 'paused', 'buffering', 'loading', 'stalled']);
 
 const key = (deviceId) => `${SESSION_STORAGE_PREFIX}${deviceId}`;
+const spotKey = deviceId => key(deviceId) + ':spot';
 const currentOf = (snapshot) => {
   const q = snapshot?.queue;
   return Number.isInteger(q?.currentIndex) && q.currentIndex >= 0 ? q.items?.[q.currentIndex] ?? null : null;
 };
+
+function spotId(snapshot) {
+  const item = currentOf(snapshot) ?? snapshot?.currentItem;
+  return item?.queueItemId ?? item?.contentId ?? null;
+}
 
 /** The part of a snapshot worth restoring, or null when nobody is in a session. */
 export function restorableSnapshot(snapshot) {
@@ -49,11 +55,20 @@ function readRecord(deviceId) {
   const raw = window.localStorage.getItem(key(deviceId));
   if (!raw) return null;
   const record = JSON.parse(raw);
-  return record?.v === 2 ? record : null;
+  if (record?.v !== 2) return null;
+  try {
+    const spot = JSON.parse(window.localStorage.getItem(spotKey(deviceId)));
+    if (!record.restored && spot?.id === spotId(record.snapshot) && spot.base === record.savedAt
+        && Number.isFinite(spot.position) && Number.isFinite(Date.parse(spot.savedAt))) {
+      record.snapshot.position = spot.position;
+      record.savedAt = spot.savedAt;
+    }
+  } catch { /* A bad spot must not invalidate the queue. */ }
+  return record;
 }
 
 export function clearPersistedSession(deviceId) {
-  try { window.localStorage.removeItem(key(deviceId)); } catch { /* storage unavailable */ }
+  try { window.localStorage.removeItem(key(deviceId)); window.localStorage.removeItem(spotKey(deviceId)); } catch { /* storage unavailable */ }
 }
 
 /**
@@ -67,10 +82,13 @@ export function savePersistedSession(deviceId, snapshot, modes, { now = Date.now
   const restorable = restorableSnapshot(snapshot);
   if (!restorable) { clearPersistedSession(deviceId); return 'cleared'; }
   try {
+    const base = savedAt ?? new Date(now).toISOString();
+    window.localStorage.removeItem(spotKey(deviceId));
     window.localStorage.setItem(key(deviceId), JSON.stringify({
-      v: 2, savedAt: savedAt ?? new Date(now).toISOString(), restored: !!restored,
+      v: 2, savedAt: base, restored: !!restored,
       snapshot: restorable, modes: modes ?? null,
     }));
+    if (!restored) window.localStorage.setItem(spotKey(deviceId), JSON.stringify({ base, id: spotId(restorable) }));
     return 'saved';
   } catch (err) {
     logger().warn('persist-failed', { deviceId, error: err?.message });
@@ -81,16 +99,11 @@ export function savePersistedSession(deviceId, snapshot, modes, { now = Date.now
 /** Cheap 5s tick: move the spot of the SAME current item; never rewrites the queue. */
 export function updatePersistedSpot(deviceId, snapshot, now = Date.now()) {
   try {
-    const record = readRecord(deviceId);
-    const saved = record?.snapshot;
-    const live = currentOf(snapshot) ?? snapshot?.currentItem;
-    const kept = currentOf(saved) ?? saved?.currentItem;
-    if (!record || record.restored || !live || !kept) return false;
-    if ((live.queueItemId ?? live.contentId) !== (kept.queueItemId ?? kept.contentId)) return false;
-    if (!Number.isFinite(snapshot.position)) return false;
-    record.snapshot = { ...saved, position: snapshot.position };
-    record.savedAt = new Date(now).toISOString();
-    window.localStorage.setItem(key(deviceId), JSON.stringify(record));
+    const spot = JSON.parse(window.localStorage.getItem(spotKey(deviceId)));
+    if (!spot?.id || spot.id !== spotId(snapshot) || !Number.isFinite(snapshot.position)) return false;
+    window.localStorage.setItem(spotKey(deviceId), JSON.stringify({
+      ...spot, position: snapshot.position, savedAt: new Date(now).toISOString(),
+    }));
     return true;
   } catch (err) {
     logger().warn('spot-persist-failed', { deviceId, error: err?.message });

@@ -48,6 +48,9 @@ function itemFromQueueEntry(entry) {
     ...(entry.album != null ? { album: entry.album } : {}),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
+    ...(entry.segment ? { segment: { ...entry.segment } } : {}),
+    ...(entry.surround ? { surround: entry.surround } : {}),
+    ...(entry.surroundPart !== undefined ? { surroundPart: entry.surroundPart } : {}),
     ...(entry.isLive != null ? { isLive: !!entry.isLive } : {}),
     // PLAY.4a: an explicitly chosen start reaches the Player (see toQueueItem).
     ...(Number.isFinite(entry.seconds) ? { seconds: entry.seconds } : {}),

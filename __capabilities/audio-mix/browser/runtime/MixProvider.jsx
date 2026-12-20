@@ -29,6 +29,11 @@
  * server's dedupe recognises a phone retry of a command already taken. A
  * refusal answers its code, drops the pending value and re-reads the mix.
  *
+ * A content trim set here (`setContentTrim`, the volume control of what is
+ * playing) is laid over the view as a pending trim, then PUT …/mix/content-trim;
+ * the answered view is taken. A transient failure keeps it pending and resends
+ * it with the pending levels; a refusal drops it and re-reads the mix.
+ *
  * No `deviceId` (or an id the server does not know): local-only. Levels
  * still apply and are cached under `audio-mix:local:<app>`.
  */
@@ -37,7 +42,7 @@ import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { DEVICE_MIX_TOPIC } from '../../../../shared/contracts/media/topics.mjs';
 import { DEFAULT_CHANNEL_LEVELS, isMixChannel } from '../../../../shared/contracts/audio-mix/channels.mjs';
-import { DEFAULT_RANGE_DB, DEFAULT_STEP } from '../../../../shared/contracts/audio-mix/levels.mjs';
+import { DEFAULT_RANGE_DB, DEFAULT_STEP, clampTrimDb } from '../../../../shared/contracts/audio-mix/levels.mjs';
 import { pickMixValue } from '../../../../shared/contracts/audio-mix/mixCommand.mjs';
 import { getMixStore } from './mixStore.js';
 import { mixCacheKey, readMixCache, writeMixCache } from './mixCache.js';
@@ -165,6 +170,32 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
     }
   }
 
+  /** One content-trim write; same outcomes as `send`. */
+  async function sendTrim(selector, entry, origin) {
+    entry.state = 'sending';
+    try {
+      const ack = await DaysideAPI(`${base}/content-trim`, { selector, db: entry.db, origin: wireOrigin(origin) }, 'PUT');
+      if (owns()) {
+        if (ack?.view) take(ack.view);
+        store.clearPendingTrim(selector, entry);
+      }
+      attempt = 0;
+      return { ok: true, selector, db: ack?.db ?? entry.db, previous: ack?.previous ?? null };
+    } catch (err) {
+      if (isRefusal(err)) {
+        if (owns()) store.clearPendingTrim(selector, entry);
+        const code = err?.body?.code ?? 'INVALID_VALUE';
+        log().info('audio-mix.content-trim.refused', { deviceId, selector, code, origin });
+        void resync();
+        return { ok: false, code };
+      }
+      entry.state = 'failed';
+      log().warn('audio-mix.content-trim.write-failed', { deviceId, selector, status: err?.status ?? null, error: err?.message });
+      scheduleRetry();
+      return { ok: true, selector, db: entry.db, pending: true };
+    }
+  }
+
   /** Resend every pending value not already in flight, as an absolute level; then re-read the mix. */
   function flushPending() {
     if (mode !== 'server' || disposed) return Promise.resolve();
@@ -178,6 +209,11 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
         });
         if (res.pending) return; // still offline: the timer or the next reconnect tries again
         if (!res.ok) log().warn('audio-mix.retry-refused', { deviceId, channel, code: res.code });
+      }
+      for (const [selector, entry] of Object.entries(store.getPendingTrims())) {
+        if (entry.state === 'sending') continue;
+        const res = await sendTrim(selector, entry, 'local-touch');
+        if (res.pending) return;
       }
       await resync();
     })().finally(() => { flushing = null; });
@@ -232,7 +268,7 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
       booted = true;
       attempt = 0;
       logBoot(Boolean(current.migrated));
-      if (Object.keys(store.getPending()).length) await flushPending();
+      if (Object.keys(store.getPending()).length || Object.keys(store.getPendingTrims()).length) await flushPending();
     } catch (err) {
       if (disposed) return;
       if (Number(err?.status) === 404) {
@@ -279,6 +315,23 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
     return { ok: true, appliedAs: out.appliedAs ?? res.appliedAs };
   }
 
+  /** Set one content trim (dB) from this screen. */
+  async function setContentTrim(selector, db, origin = 'local-touch') {
+    if (disposed) return { ok: false, code: 'UNSUPPORTED' };
+    if (typeof selector !== 'string' || !selector || !Number.isFinite(Number(db))) return { ok: false, code: 'INVALID_VALUE' };
+    const value = clampTrimDb(Number(db));
+    const previous = store.getView()?.contentTrims?.[selector] ?? null;
+    const entry = store.setTrimLocal(selector, value);
+    if (mode !== 'server') {
+      store.commitTrimLocal(selector, entry);
+      return { ok: true, selector, db: value, previous };
+    }
+    const out = await sendTrim(selector, entry, origin);
+    if (!out.ok) return out;
+    const { pending: wasPending, ...rest } = out;
+    return wasPending ? { ...rest, pending: true } : rest;
+  }
+
   async function onReconnect() {
     if (mode !== 'server' || disposed) return;
     cancelRetry();
@@ -297,7 +350,7 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
   }
 
   return {
-    boot, apply, onReconnect, redeclare,
+    boot, apply, setContentTrim, onReconnect, redeclare,
     isServer: () => mode === 'server',
     dispose() { disposed = true; cancelRetry(); },
   };
@@ -373,8 +426,9 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, def
   }, [declaration, channelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = useCallback((value, origin, opts) => (syncRef.current ? syncRef.current.apply(value, origin, opts) : unsupported()), []);
+  const setContentTrim = useCallback((selector, db, origin) => (syncRef.current ? syncRef.current.setContentTrim(selector, db, origin) : unsupported()), []);
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
-  const value = useMemo(() => ({ view, declaration, apply, deviceId: deviceId ?? null, app }), [view, declaration, apply, deviceId, app]);
+  const value = useMemo(() => ({ view, declaration, apply, setContentTrim, deviceId: deviceId ?? null, app }), [view, declaration, apply, setContentTrim, deviceId, app]);
 
   if (!ready) return null;
   return (
@@ -405,11 +459,11 @@ async function unsupported() {
   return { ok: false, code: 'UNSUPPORTED' };
 }
 
-/** The mounted mix: `{ view, declaration, apply(value, origin) }`. */
+/** The mounted mix: `{ view, declaration, apply(value, origin), setContentTrim(selector, db, origin) }`. */
 export function useMix() {
   const ctx = useContext(MixContext);
   const store = getMixStore();
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
   if (ctx) return ctx;
-  return { view, declaration: store.getDeclaration(), apply: unsupported, deviceId: null, app: null };
+  return { view, declaration: store.getDeclaration(), apply: unsupported, setContentTrim: unsupported, deviceId: null, app: null };
 }

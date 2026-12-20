@@ -2,8 +2,8 @@ import React from 'react';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
-import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel, MixerHold } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useContentLevel, MixerHold, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { buildGuestOptions, nextGenericGuestName, zonesMapToArray } from "../../lib/guestOptionsBuilder.js";
 import { genericGuestImageId } from "../../lib/guestPlaceholders.js";
 import FeedbackOverlay from '@/modules/Feedback/FeedbackOverlay.jsx';
@@ -14,6 +14,14 @@ import { menuFocusStops, nextFocusStop, rowNeighbour } from "./sidebarMenuFocus.
 import { useGamepadKeys } from "../../lib/useGamepadKeys.js";
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import getLogger from '@/lib/logging/Logger.js';
+/**
+ * The Boost steps: each sets the playing show's content trim (the selector the
+ * Video row moves), from 1x (0 dB) to 10x (+20 dB, the trim's top).
+ */
+const VIDEO_BOOSTS = [{ times: 1, db: 0 }, { times: 2, db: 6 }, { times: 5, db: 14 }, { times: 10, db: 20 }];
+/** The boost a trim is at, if it is one of the steps (a trim set elsewhere is none). */
+const boostOfTrim = (db) => (db === null ? null : VIDEO_BOOSTS.find((b) => Math.abs(b.db - Number(db)) < 0.05)?.times ?? null);
+
 
 // Auto-close behavior for quick-action settings: flash the selected control
 // briefly so the user sees their tap was registered, then dismiss the menu.
@@ -124,9 +132,10 @@ const FitnessSidebarMenu = ({
     };
   }, [playerRef]);
 
-  // The screen's Video channel in the audio mix.
-  const videoChannel = useAudioChannel('video');
-  const videoDisplayLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
+  // The loudness of the video playing (Video channel × its trims): moving it
+  // sets the show's trim first, so a too-quiet show is fixed from here.
+  const videoVolume = useContentLevel('video');
+  const videoDisplayLevel = touchLevelOfLoudness(videoVolume);
 
   // Tracks which control is mid-ack-flash. The menu auto-closes after
   // MENU_IDLE_CLOSE_MS of no pointer/key/change activity inside its root.
@@ -139,7 +148,7 @@ const FitnessSidebarMenu = ({
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
   }, []);
 
-  // A long press on the volume row opens the mixer; the menu stays open under it.
+  // The Mixer button (or a long press) on the volume row opens the mixer; the menu stays open under it.
   const mixerOpenRef = React.useRef(false);
   const scheduleIdleClose = React.useCallback(() => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
@@ -192,9 +201,17 @@ const FitnessSidebarMenu = ({
   }, [scheduleIdleClose]);
 
   const handleVideoLevelSelect = React.useCallback((level) => {
-    videoChannel.set(level);
+    void videoVolume.set(level);
     ackSelection('video-volume');
-  }, [videoChannel, ackSelection]);
+  }, [videoVolume, ackSelection]);
+
+  // Boost: the playing show's content trim (the selector the Video row moves).
+  const boostSelectable = videoMediaAvailable && Boolean(videoVolume.content?.selector);
+  const activeBoost = boostOfTrim(videoVolume.content ? (videoVolume.content.trimDb ?? 0) : null);
+  const handleBoostSelect = React.useCallback((boost) => {
+    void videoVolume.setTrim?.(boost.db);
+    ackSelection(`boost-${boost.times}`);
+  }, [videoVolume, ackSelection]);
 
   const handleMixerOpenChange = React.useCallback((open) => {
     mixerOpenRef.current = open;
@@ -401,12 +418,28 @@ const FitnessSidebarMenu = ({
       {appMode === 'player' && (
         <section className="menu-section" aria-label="Workout audio">
           <div className="menu-item touch-volume-item">
-            <div className="mix-label" id="settings-video-volume-label">Video volume</div>
+            <div className="mix-label-row">
+              <div className="mix-label" id="settings-video-volume-label">Video volume</div>
+              <MixerButton channel="video" onOpenChange={handleMixerOpenChange} />
+            </div>
             <MixerHold channel="video" onOpenChange={handleMixerOpenChange}>
               <TouchVolumeButtons controlId="settings-video-volume" currentLevel={videoDisplayLevel}
                 disabled={!videoMediaAvailable} onSelect={handleVideoLevelSelect} />
             </MixerHold>
             {!videoMediaAvailable && <div className="menu-item-subtext">Video player inactive.</div>}
+          </div>
+          <div className="menu-item boost-item" role="group" aria-labelledby="settings-video-boost-label">
+            <span className="mix-label" id="settings-video-boost-label">Boost</span>
+            <div className="volume-boost-controls">
+              {VIDEO_BOOSTS.map((boost) => (
+                <button key={boost.times} type="button"
+                  className={`boost-btn${activeBoost === boost.times ? ' active' : ''}${flashingId === `boost-${boost.times}` ? ' is-ack-flash' : ''}`}
+                  onClick={() => handleBoostSelect(boost)} disabled={!boostSelectable}
+                  aria-label={`Video boost ${boost.times} times`} aria-pressed={activeBoost === boost.times}>
+                  {boost.times}x
+                </button>
+              ))}
+            </div>
           </div>
         </section>
       )}

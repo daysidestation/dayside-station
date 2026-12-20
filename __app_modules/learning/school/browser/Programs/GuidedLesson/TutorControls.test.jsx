@@ -1,8 +1,15 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
 import GuidedLesson from './GuidedLesson.jsx';
+import { DEFAULT_COPY, SCREEN_SECTIONS } from '../../../server/application/guidedLesson/copy.mjs';
+
+// Every view carries the screen's words from the server's copy map.
+const ui = Object.fromEntries(SCREEN_SECTIONS.map((section) => [section, DEFAULT_COPY[section]]));
+const voices = { en: 'English', ko: 'Korean' };
 
 const sitting = {
+  ui,
+  voices,
   stage: 'target',
   topic: 'korean@1',
   prompt: [{ field: 'a' }],
@@ -87,4 +94,34 @@ it('stops capture immediately when another action starts', async () => {
   fireEvent.click(screen.getByText('Hint'));
   expect(stop).toHaveBeenCalled();
   expect(dispatch).toHaveBeenCalledTimes(1);
+});
+it('names each rung of the help ladder on the hint button, then hides it', () => {
+  const dispatch = vi.fn(() => new Promise(() => {}));
+  let revision = 0;
+  const at = (nextHelp, allowed = ['answer', 'hint', 'teach']) => ({
+    ...sitting,
+    revision: ++revision,
+    allowed,
+    nextHelp,
+  });
+  const { rerender } = render(<GuidedLesson sitting={at('why')} dispatch={dispatch} />);
+  expect(screen.getByRole('button', { name: 'Why?' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Teach me this' })).toBeEnabled();
+  rerender(<GuidedLesson sitting={at('example')} dispatch={dispatch} />);
+  expect(screen.getByRole('button', { name: 'Show an example' })).toBeEnabled();
+  rerender(<GuidedLesson sitting={at('answer')} dispatch={dispatch} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show the answer' }));
+  expect(dispatch.mock.calls[0][0]).toMatchObject({ type: 'hint' });
+  rerender(<GuidedLesson sitting={at(undefined, ['answer', 'teach'])} dispatch={dispatch} />);
+  expect(screen.queryByRole('button', { name: /Why\?|Show an example|Show the answer|^Hint$/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Teach me this' })).toBeVisible();
+});
+it('shows the notice when a blank is saved for later', () => {
+  render(
+    <GuidedLesson
+      sitting={{ ...sitting, notice: "Let's come back to this one. Your place is saved." }}
+      dispatch={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Let's come back to this one. Your place is saved.")).toBeVisible();
 });

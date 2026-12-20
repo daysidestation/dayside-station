@@ -4,7 +4,7 @@ import { renderHook, act } from '@testing-library/react';
 import { usePlayerElementBinding } from './usePlayerElementBinding.js';
 import { getMixStore, __resetMixStoreForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
 import { __resetDuckManagerForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/ducks.js';
-import { __resetBindingsForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/bindSource.js';
+import { __resetBindingsForTests, controlledContent } from '../../../../../__capabilities/audio-mix/browser/runtime/bindSource.js';
 import { gainFromLevel } from '../../../../../shared/contracts/audio-mix/levels.mjs';
 import { fitnessMixDeclaration } from './fitnessMixDeclaration.js';
 
@@ -63,5 +63,13 @@ describe('usePlayerElementBinding', () => {
     const { result } = renderHook(() => usePlayerElementBinding(playerRef, 'playlist:pl-1', { contentSelectors: ['playlist:pl-1'] }));
     expect(result.current.startVolume).toBeGreaterThan(0);
     expect(result.current.startVolume).toBeLessThan(0.01);
+  });
+  it('a trimSelector makes the bound element the content the channel\'s volume control moves', () => {
+    const a = document.createElement('audio');
+    const playerRef = { current: { getMediaElement: () => a } };
+    const { unmount } = renderHook(() => usePlayerElementBinding(playerRef, 'playlist:pl-1', { contentSelectors: ['playlist:pl-1', 'playlist:*'], trimSelector: 'playlist:pl-1' }));
+    expect(controlledContent('music')).toMatchObject({ assetId: 'playlist:pl-1', contentSelectors: ['playlist:pl-1', 'playlist:*'], trimSelector: 'playlist:pl-1' });
+    unmount();
+    expect(controlledContent('music')).toBeNull();
   });
 });

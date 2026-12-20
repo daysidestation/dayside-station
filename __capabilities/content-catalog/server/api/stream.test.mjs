@@ -47,6 +47,12 @@ describe('GET /api/v1/stream/:contentId', () => {
     });
   });
 
+  it('passes an explicitly selected transport to the source', async () => {
+    const mintStream = found();
+    await request(app(mintStream)).get('/api/v1/stream/plex:41?transport=dash').expect(302);
+    expect(mintStream).toHaveBeenCalledWith('41', { quality: 'auto', transport: 'dash' });
+  });
+
   it('passes the chosen audio and subtitle streams', async () => {
     const mintStream = found();
     await request(app(mintStream)).get('/api/v1/stream/plex:665638?subtitleStreamID=1278358&audioStreamID=1278356').expect(302);

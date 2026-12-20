@@ -98,6 +98,13 @@ describe('PlexAdapter.mintStream — the neutral request', () => {
     expect(new URL(result.url, 'http://x').searchParams.get('offset')).toBe('300');
   });
 
+  it('can select DASH for a clip while the adapter default remains HLS', async () => {
+    const { plex } = plexWith(film, 'hls');
+    const result = await plex.mintStream('42', { quality: '480', transport: 'dash', startSec: 300 });
+    expect(new URL(result.url, 'http://x').searchParams.get('offset')).toBe('300');
+    expect(new URL(result.url, 'http://x').searchParams.get('protocol')).toBe('dash');
+  });
+
   it('a metadata failure is transient; a missing item is not found', async () => {
     const { plex } = plexWith();
     plex.client.getMetadata = vi.fn(async () => { throw new Error('ECONNRESET'); });

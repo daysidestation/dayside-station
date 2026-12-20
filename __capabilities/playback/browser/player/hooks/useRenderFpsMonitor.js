@@ -32,6 +32,7 @@ export function useRenderFpsMonitor({
   const frameTimestampsRef = useRef([]);
   const rafIdRef = useRef(null);
   const lastTelemetryRef = useRef(0);
+  const lastPublishedRef = useRef(0);
   const enabledRef = useRef(enabled);
   const onFpsUpdateRef = useRef(onFpsUpdate);
   const mediaContextRef = useRef(mediaContext);
@@ -110,6 +111,7 @@ export function useRenderFpsMonitor({
     let destroyed = false;
     frameTimestampsRef.current = [];
     lastTelemetryRef.current = performance.now();
+    lastPublishedRef.current = 0;
 
     const frameCallback = (timestamp) => {
       if (destroyed || !enabledRef.current) return;
@@ -127,11 +129,18 @@ export function useRenderFpsMonitor({
       const fps = calculateFps(timestamps);
 
       if (fps !== null) {
-        setCurrentFps(fps);
+        // The monitor's return value is diagnostic-only, and VideoPlayer does
+        // not consume it. Publishing React state on every animation frame
+        // makes the monitor itself compete with video composition on WebView
+        // devices. Keep the sample loop at rAF cadence, but publish at 4 Hz.
+        if (timestamp - lastPublishedRef.current >= 250) {
+          lastPublishedRef.current = timestamp;
+          setCurrentFps(fps);
 
-        // Invoke callback if provided
-        if (typeof onFpsUpdateRef.current === 'function') {
-          onFpsUpdateRef.current(fps);
+          // Invoke callback at the same bounded cadence.
+          if (typeof onFpsUpdateRef.current === 'function') {
+            onFpsUpdateRef.current(fps);
+          }
         }
 
         // Emit telemetry at configured interval

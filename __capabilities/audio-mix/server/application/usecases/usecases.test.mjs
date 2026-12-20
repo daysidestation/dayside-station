@@ -5,6 +5,7 @@ import { GetDeviceMix } from './GetDeviceMix.mjs';
 import { ApplyMixCommand } from './ApplyMixCommand.mjs';
 import { SeedDeviceMix } from './SeedDeviceMix.mjs';
 import { DeclareSurface } from './DeclareSurface.mjs';
+import { SetContentTrim } from './SetContentTrim.mjs';
 
 function fakes({ known = ['screen-a', 'speaker-a'], unconfigured = ['speaker-a'], device = {} } = {}) {
   const records = new Map();
@@ -25,6 +26,11 @@ function fakes({ known = ['screen-a', 'speaker-a'], unconfigured = ['speaker-a']
       for (const k of Object.keys(replaces ?? {})) if (!(k in (entries ?? {})) && k in trims && earlier(k)) { delete trims[k]; removed += 1; }
       return replaces ? { added, replaced, removed } : { added };
     }),
+    setContentTrim: vi.fn(async (selector, db) => {
+      const previous = selector in trims ? trims[selector] : null;
+      trims[selector] = Math.min(20, Math.max(-60, db));
+      return { ok: true, previous, db: trims[selector] };
+    }),
   };
   const settings = {
     forDevice: (id) => ({ known: known.includes(id), configured: !unconfigured.includes(id), settings: effectiveMixSettings({ household: { defaults: { music: 70, master: 70 } }, device }) }),
@@ -42,6 +48,7 @@ function fakes({ known = ['screen-a', 'speaker-a'], unconfigured = ['speaker-a']
     apply: new ApplyMixCommand(deps),
     seed: new SeedDeviceMix(deps),
     declare: new DeclareSurface(deps),
+    setTrim: new SetContentTrim(deps),
   };
 }
 
@@ -289,5 +296,30 @@ describe('DeclareSurface', () => {
   it('an unknown device is DEVICE_NOT_FOUND', async () => {
     const f = fakes();
     expect(await f.declare.execute({ deviceId: 'screen-z', app: 'a', channels: [] })).toEqual({ ok: false, code: 'DEVICE_NOT_FOUND' });
+  });
+});
+
+describe('SetContentTrim', () => {
+  it('sets one content trim, answers the view with it, and publishes a content-trim change', async () => {
+    const f = fakes();
+    await f.repository.mergeContentTrims({ 'plex:show:9': -19.1 });
+    const r = await f.setTrim.execute({ deviceId: 'screen-a', selector: 'plex:show:9', db: 2.5, origin: 'local-touch' });
+    expect(r).toMatchObject({ ok: true, selector: 'plex:show:9', db: 2.5, previous: -19.1 });
+    expect(r.view.contentTrims['plex:show:9']).toBe(2.5);
+    expect(f.publisher.changed).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'screen-a',
+      change: expect.objectContaining({ kind: 'content-trim', channel: null, selector: 'plex:show:9', db: 2.5, previous: -19.1, origin: 'local-touch' }),
+    }));
+  });
+
+  it('refuses a bad value, an unknown device, and a device with no mix, writing nothing', async () => {
+    const f = fakes();
+    for (const bad of [{ selector: '', db: 0 }, { selector: 'x', db: Number.NaN }, { selector: 'x', db: 0, origin: 'nobody' }, { selector: 'x'.repeat(201), db: 0 }]) {
+      expect(await f.setTrim.execute({ deviceId: 'screen-a', ...bad })).toEqual({ ok: false, code: 'INVALID_VALUE' });
+    }
+    expect(await f.setTrim.execute({ deviceId: 'screen-z', selector: 'x', db: 0 })).toEqual({ ok: false, code: 'DEVICE_NOT_FOUND' });
+    expect(await f.setTrim.execute({ deviceId: 'speaker-a', selector: 'x', db: 0 })).toEqual({ ok: false, code: 'NO_MIX' });
+    expect(f.repository.setContentTrim).not.toHaveBeenCalled();
+    expect(f.publisher.changed).not.toHaveBeenCalled();
   });
 });

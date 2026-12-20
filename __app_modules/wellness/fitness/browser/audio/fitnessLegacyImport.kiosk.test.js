@@ -80,22 +80,22 @@ describe('fitness legacy import on a real kiosk storage (version 2 rules)', () =
     ['0.4 (a season with louder, boosted siblings)', '599477', '599478', '599490'],
     ['0.5 boost 5', '9820', '9821', '9824'],
     ['0.8', '664552', '664553', '664557'],
-  ])('an episode stored at %s keeps its loudness (within the +12 dB trim cap)', (_label, show, season, id) => {
+  ])('an episode stored at %s keeps its loudness (within the +20 dB trim cap)', (_label, show, season, id) => {
     const old = oldEpisodeGain(storage, show, season, id);
     const now = newEpisodeGain(mix, show, id);
-    const capped = Math.min(dB(old), dB(newGain(mix, 'plex:0', [])) + 12);
+    const capped = Math.min(dB(old), dB(newGain(mix, 'plex:0', [])) + 20);
     expect(dB(now)).toBeCloseTo(capped, 0);
-    expect(Math.abs(dB(now) - dB(old))).toBeLessThanOrEqual(2.1);
+    expect(Math.abs(dB(now) - dB(old))).toBeLessThanOrEqual(0.1);
   });
 
-  it('every stored episode is within 0.1 dB of its old gain, or at the +12 dB cap', () => {
+  it('every stored episode is within 0.1 dB of its old gain, or at the +20 dB cap', () => {
     const rows = Object.keys(KIOSK).map((k) => k.match(/^volume:fitness:(\d+):(\d+):(\d+)$/)).filter(Boolean);
     expect(rows.length).toBeGreaterThan(15);
     for (const [, show, season, id] of rows) {
       let old;
       try { old = oldEpisodeGain(storage, show, season, id); } catch { continue; }
       const now = newEpisodeGain(mix, show, id);
-      if (out.contentTrims[`plex:${id}`] === 12) expect(dB(now)).toBeLessThan(dB(old));
+      if (out.contentTrims[`plex:${id}`] === 20) expect(dB(now)).toBeLessThan(dB(old));
       else expect(Math.abs(dB(now) - dB(old)), `plex:${id}`).toBeLessThanOrEqual(0.1);
     }
   });
@@ -173,11 +173,15 @@ describe('fitness legacy import, version 3: a playlist never played here starts 
     }
   });
 
-  it('over a version 2 mix it only adds: no channels, nothing replaceable', () => {
+  it('over a version 2 mix it only adds, and replaces only what was clamped at +12: no channels', () => {
     const out = fitnessLegacyImport(fakeStorage(KIOSK), { previousVersion: 2 });
-    expect(out.version).toBe(3);
+    expect(out.version).toBe(4);
     expect(out.channels).toEqual({});
-    expect(out.replaces).toEqual({ channels: {}, contentTrims: {} });
+    expect(out.replaces.channels).toEqual({});
+    for (const [sel, list] of Object.entries(out.replaces.contentTrims)) {
+      expect(list, sel).toEqual([12]);
+      expect(out.contentTrims[sel], sel).toBeGreaterThan(12);
+    }
     expect(out.contentTrims[UNSEEN_PLAYLIST_SELECTOR]).toBeCloseTo(dbFromGain(0.015848931924611134 / 0.630957344480193), 0);
   });
 
@@ -191,9 +195,29 @@ describe('fitness legacy import, version 3: a playlist never played here starts 
   });
 
   it('the mix importer reads this screen\'s storage and the version the mix was imported at', () => {
-    expect(fitnessMixLegacyImport.version).toBe(3);
+    expect(fitnessMixLegacyImport.version).toBe(4);
     const o = fitnessMixLegacyImport({ previousVersion: 2 });
-    expect(o.version).toBe(3);
+    expect(o.version).toBe(4);
     expect(o.channels).toEqual({});
   });
 });
+
+describe('fitness legacy import, version 4: the +20 dB trim range brings boosted shows back', () => {
+  const storage = fakeStorage(KIOSK);
+  it('the 5x-boosted show on the kiosk now keeps its full loudness (it was clamped at +12)', () => {
+    const out = fitnessLegacyImport(storage);
+    const mix = mixOf(out);
+    const old = oldEpisodeGain(storage, '11039', '11040', '11042');
+    expect(out.contentTrims['plex:11042']).toBeGreaterThan(12);
+    expect(Math.abs(dB(newEpisodeGain(mix, '11039', '11042')) - dB(old))).toBeLessThanOrEqual(0.1);
+  });
+
+  it('over a version 3 mix it repairs exactly the clamped trims: a stored +12 for each, nothing else', () => {
+    const out = fitnessLegacyImport(storage, { previousVersion: 3 });
+    const clamped = Object.entries(out.contentTrims).filter(([, db]) => db > 12).map(([sel]) => sel).sort();
+    expect(clamped.length).toBeGreaterThan(0);
+    expect(Object.keys(out.replaces.contentTrims).sort()).toEqual(clamped);
+    expect(out.replaces.contentTrims['plex:11042']).toEqual([12]);
+  });
+});
+

@@ -1,0 +1,44 @@
+# How the typed-decision model checks a free response against an item's
+# rubric (`criteria:` on the item, with keys meaning, form and spacing). Only
+# the questions whose key the item sets are asked; each criterion's own rule
+# (or `true` for the plain check) is sent as data in `criteria`.
+# Format: __docs/reference/school/judge-profiles.md
+schema: school.judge-profile/v1
+id: tutor-rubric
+adapter: any
+facts:
+  - response
+  - situation
+  - criteria
+questions:
+  - id: meaning
+    type: yesNo
+    instructions: >-
+      Does `response` satisfy the meaning criterion? `criteria.meaning` is its rule; `true` means the
+      meaning fits `situation`.
+  - id: form
+    type: yesNo
+    instructions: >-
+      Does `response` satisfy the form criterion? `criteria.form` is its rule; `true` means the form is right.
+  - id: spacing
+    type: yesNo
+    instructions: >-
+      Does `response` satisfy the spacing criterion? `criteria.spacing` is its rule; `true` means the spacing
+      is right.
+verdict:
+  rules:
+    # Anything short of a confident yes or no on an asked criterion: unsure.
+    - when:
+        any:
+          - { meaning: { above: 0.05, below: 0.95 } }
+          - { form: { above: 0.05, below: 0.95 } }
+          - { spacing: { above: 0.05, below: 0.95 } }
+      then: { outcome: unsure }
+    # Every asked criterion a confident yes: it passes.
+    - when:
+        all:
+          - { any: [{ meaning: { missing: true } }, { meaning: { atLeast: 0.95 } }] }
+          - { any: [{ form: { missing: true } }, { form: { atLeast: 0.95 } }] }
+          - { any: [{ spacing: { missing: true } }, { spacing: { atLeast: 0.95 } }] }
+      then: { outcome: right }
+    - then: { outcome: miss }

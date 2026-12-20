@@ -2052,7 +2052,7 @@
       cursor: default;
       .mix-label { font-size: 0.875rem; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
       .volume-boost-controls { flex: 1; margin: 0; gap: 4px; }
-      .boost-btn { min-height: 40px; padding: 0; }
+      .boost-btn { min-height: 44px; padding: 0; }
     }
     .menu-section .menu-item.touch-volume-item { padding: 8px; gap: 6px; }
     .menu-section .menu-item.touch-volume-item .touch-volume-button { height: 44px; }
@@ -2063,4 +2063,24 @@
 @keyframes trust-stripes-drift {
   from { transform: translateX(0); }
   to { transform: translateX(28.28px); }
+}
+
+// A volume row's label line: the label, and the Mixer button at its end (the
+// visible way into the mixer; 44px, secondary to the strip below it).
+.mix-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+
+  .mix-label { flex: 1 1 auto; min-width: 0; }
+  .mixer-button { margin-left: auto; }
+}
+
+// The music panel's Mixer button: its own short row under the volume strips,
+// at the end, so the labels above keep their one line.
+.mix-mixer-row {
+  display: flex;
+  justify-content: flex-end;
 }

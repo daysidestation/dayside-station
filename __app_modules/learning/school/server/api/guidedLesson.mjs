@@ -1,5 +1,5 @@
 import express from 'express';
-export function createGuidedLessonRouter({ service, grants, teacherGate }) {
+export function createGuidedLessonRouter({ service, grants, teacherGate, householdId, exchange }) {
   const router = express.Router();
   const base = '/:learnerId/:courseId';
   const handle = (operation) => async (req, res) => {
@@ -42,6 +42,46 @@ export function createGuidedLessonRouter({ service, grants, teacherGate }) {
       res.sendStatus([400, 403, 409].includes(error.status) ? error.status : 503);
     }
   };
+  if (exchange)
+    router.post('/exchange' + base + '/:action', express.json({ limit: '256kb' }), async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const { learnerId, courseId, action } = req.params;
+      const scope = { learnerId, courseId };
+      const body = req.body ?? {};
+      const { lessonId } = body;
+      if (![learnerId, courseId].every((v) => /^[a-z0-9][a-z0-9_-]{0,127}$/i.test(v)))
+        return res.sendStatus(400);
+      if (!req.user?.sub || req.user.hid !== householdId || !teacherGate) return res.sendStatus(403);
+      try {
+        teacherGate.assert({ userId: req.user.sub, action: 'school.lesson.exchange', context: scope });
+      } catch {
+        return res.sendStatus(403);
+      }
+      try {
+        if (action === 'workbook') return res.json(await exchange.workbook(scope));
+        if (action === 'read') return res.json(await exchange.read(scope, body.id));
+        if (action === 'command') return res.json(await exchange.command(scope, body.id, body.command));
+        if (typeof lessonId !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(lessonId))
+          return res.sendStatus(400);
+        const input = { ...scope, lessonId };
+        switch (action) {
+          case 'draft':
+            return res.json(await exchange.draft(input, body, req.user.sub));
+          case 'review':
+            return res.json(await exchange.review(input));
+          case 'adopt':
+            return res.json(await exchange.adopt(input, body));
+          case 'start':
+            return res.json(
+              await exchange.start(input, body.revision, body.bindings, body.mappingVersion),
+            );
+          default:
+            return res.sendStatus(404);
+        }
+      } catch (error) {
+        res.sendStatus([400, 403, 409].includes(error.status) ? error.status : 503);
+      }
+    });
   router.get('/staff' + base, handle('staff'));
   router.get(base, handle('get'));
   for (const operation of ['open', 'hint', 'answer', 'actions', 'close'])

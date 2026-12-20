@@ -1,0 +1,138 @@
+.lr-room,
+.lr-beat {
+  font:
+    500 clamp(17px, 1.5vw, 36px)/1.4 system-ui,
+    sans-serif;
+  color: #f1f6ff;
+  background: #101d31;
+  text-align: left;
+  overflow-wrap: anywhere;
+  button,
+  select {
+    font: inherit;
+    color: inherit;
+    background: #253b57;
+    border: 1px solid #4c6382;
+    border-radius: 0.65em;
+    padding: 0.55em 0.9em;
+    min-height: 44px;
+    &:enabled {
+      cursor: pointer;
+    }
+    &:enabled:hover,
+    &:focus-visible {
+      outline: 3px solid #ffc968;
+    }
+    &.lr-primary,
+    &.lr-correct {
+      color: #07232c;
+      background: #77e6cb;
+      font-weight: 700;
+    }
+  }
+  small {
+    display: block;
+    font-size: 0.72em;
+  }
+}
+.lr-room {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  padding: clamp(16px, 3vw, 80px);
+  overflow: auto;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at top left, #203958, transparent 65%), #101d31;
+  header,
+  nav,
+  footer,
+  .lr-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55em;
+  }
+  header {
+    justify-content: space-between;
+    color: #abc6e7;
+  }
+  progress {
+    accent-color: #77e6cb;
+    width: 6em;
+  }
+  .lr-stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 1em;
+  }
+  .lr-beat {
+    background: transparent;
+  }
+  .gp-companion {
+    color: #101d31;
+    background: white;
+    padding: 0.65em;
+    font-size: 0.8em;
+    border-radius: 0.8em;
+  }
+  .lr-tools {
+    border-left: 4px solid #ffc968;
+    padding: 0.4em 0.8em;
+  }
+  [role='alert'] {
+    color: #ffda92;
+  }
+  &.lr-phone {
+    max-width: 100%;
+    button {
+      flex: auto;
+    }
+  }
+}
+.lr-beat {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  padding: 1em;
+  border-radius: 1em;
+  p,
+  h2 {
+    white-space: pre-wrap;
+    font-size: clamp(24px, 3.3vw, 84px);
+    margin: 0.5em 0;
+  }
+  img,
+  video {
+    max-height: 50vh;
+    max-width: 100%;
+    border-radius: 0.55em;
+  }
+  video:has(+ p) {
+    max-height: 40vh;
+  }
+  audio {
+    max-width: 100%;
+  }
+  .lr-grid {
+    display: grid;
+    gap: 0.55em;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr));
+  }
+  button {
+    text-align: left;
+    font-size: 1.35em;
+    opacity: 1;
+  }
+  b {
+    display: inline-block;
+    text-align: center;
+    min-width: 1.5em;
+    border-radius: 50%;
+    background: #f5cd7e;
+    color: #101d31;
+  }
+}

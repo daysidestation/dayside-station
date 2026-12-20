@@ -286,3 +286,21 @@ describe('the planner\'s parameters modal', () => {
     expect(within(featured).getByLabelText(/Takes turns by itself/)).toBeTruthy();
   });
 });
+
+it('changes the presenter and helper for only the planned meeting', async () => {
+  const fixture=eveningSeries();
+  fixture.program.rows.game.item.input='app:lesson/plants/person-1/person-2';
+  const people=fixture.program.people.map(({person})=>({person,display:{name:person.id,avatar:null}}));
+  const server=createFakeServer({...fixture,people});
+  renderPlanner({server});
+  await waitForTable();
+  const row=cellAt('2026-01-04','Game').closest('.item-row');
+  fireEvent.click(within(row).getByRole('button',{name:/Parameters for Game/}));
+  const presenter=await screen.findByLabelText(/Presenter for 2026-01-04/);
+  fireEvent.change(presenter,{target:{value:'person-2'}});
+  const helpers=screen.getByLabelText('Helpers');
+  fireEvent.change(helpers,{target:{value:'person-1'}});
+  fireEvent.click(screen.getByText('Assign for this meeting only'));
+  await waitFor(()=>expect(server.requests.filter(([kind])=>kind==='commands').flatMap(([,commands])=>commands))
+    .toMatchObject([{type:'set-cell',date:'2026-01-04',row:'game',value:{input:'app:lesson/plants/person-2/person-1',once:true,carry:false}}]));
+});

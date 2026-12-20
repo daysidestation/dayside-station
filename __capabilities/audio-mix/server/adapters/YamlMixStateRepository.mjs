@@ -141,6 +141,26 @@ export class YamlMixStateRepository extends IMixStateRepository {
       return withReplaces ? { added, replaced, removed } : { added };
     });
   }
+  /**
+   * Set one content trim (clamped), whatever it held: a person moving the
+   * control of what is playing. Never writes over an unreadable file.
+   * @returns {Promise<{ok: true, previous: number|null, db: number} | {ok: false, code: 'TRIMS_UNREADABLE'}>}
+   */
+  async setContentTrim(selector, db) {
+    return this.#serial(() => {
+      const read = this.#readTrims();
+      if (read.corrupt) {
+        this.#logger.warn?.('audio-mix.content-trims.set-skipped', { reason: 'unreadable', selector });
+        return { ok: false, code: 'TRIMS_UNREADABLE' };
+      }
+      const current = { ...read.trims };
+      const before = Number(current[selector]);
+      const previous = Object.prototype.hasOwnProperty.call(current, selector) && Number.isFinite(before) ? before : null;
+      current[selector] = clampTrimDb(db);
+      saveYaml(this.#trimsPath(), current);
+      return { ok: true, previous, db: current[selector] };
+    });
+  }
 }
 
 export default YamlMixStateRepository;

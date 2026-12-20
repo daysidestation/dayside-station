@@ -227,9 +227,13 @@ export function policyForHttp(method, path) {
     if (method === 'POST' && !route) return policy(family, 'command', { action: 'arcade.issue', authority: 'admin' });
     return policy(family, kind, { action: 'arcade.grants', scope: 'person', delegated: true });
   }
+  if (read && ['/api/v1/learning/images/:id', '/api/v1/learning/images/voice/:id'].includes(path)) {
+    return policy('learning', 'data', { credential: open, delegated: true });
+  }
   if (family === 'school') {
     const ladder = ['card-ladder', 'word-ladder'].includes(group);
     const staff = schoolStaff.has(group)
+      || (group === 'guided-lesson' && route === 'exchange')
       || (ladder && ['admin', 'fold'].includes(route))
       || (group === 'quiz-requests' && (read || route === 'dismiss'))
       || (group === 'progress' && route === 'options')

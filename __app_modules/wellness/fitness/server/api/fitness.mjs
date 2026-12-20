@@ -570,6 +570,18 @@ export function createFitnessRouter(config) {
    * GET /api/fitness/show/:id/playable - Get playable episodes for a show
    * Assumes plex source - no need to specify source in URL
    */
+  // Content scope: the fitness app only opens shows from the libraries named in
+  // fitness config `content_scope.show_libraries` (default: the fitness library).
+  const denyOutOfScopeShow = (req, res, showId, item) => {
+    const denial = fitnessConfigService?.showScopeDenial?.(req.query.household || defaultHouseholdId, item);
+    if (!denial) return false;
+    logger.warn?.('fitness.content_scope.denied', {
+      showId: String(showId), ...denial,
+    });
+    res.status(403).json({ error: 'Show is not in the fitness library', code: 'out_of_scope' });
+    return true;
+  };
+
   router.get('/show/:id/playable', asyncHandler(async (req, res) => {
     if (!fitnessPlayableService) {
       return res.status(503).json({ error: 'Fitness playable service not configured' });
@@ -578,6 +590,7 @@ export function createFitnessRouter(config) {
     const { id } = req.params;
 
     const result = await fitnessPlayableService.getPlayableEpisodes(id);
+    if (denyOutOfScopeShow(req, res, id, result.containerItem)) return;
 
     res.json(presentPublicResources({
       id: result.compoundId,
@@ -646,6 +659,7 @@ export function createFitnessRouter(config) {
     }
     if (result.kind === 'not_found') return res.status(404).json({ error: 'Show not found' });
     const { compoundId, item, info } = result;
+    if (denyOutOfScopeShow(req, res, id, item)) return;
 
     res.json({
       id: compoundId,

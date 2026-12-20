@@ -1,6 +1,7 @@
 import Button from "../../../../../../frontend/src/lib/ui/Button.jsx";
 import { useRef, useState, useEffect } from 'react';
-import { IconVolume, IconCheck } from '@tabler/icons-react';
+import { IconVolume, IconCheck, IconRepeat } from '@tabler/icons-react';
+import { wordsOf } from './ui.js';
 
 export function TextEntry({
   topic,
@@ -63,11 +64,12 @@ export function TextEntry({
   );
 }
 export function Typed({ view, topic, send, can }) {
+  const say = wordsOf(view);
   return (
     <div className="gl-typed">
       <TextEntry
         topic={topic}
-        label="Your answer"
+        label={say('screen', 'yourAnswer')}
         renderField={(input) => <topic.Prompt view={view} input={input} />}
         disabled={!can('answer')}
         numeric={view.paper === 'count'}
@@ -76,7 +78,7 @@ export function Typed({ view, topic, send, can }) {
         button={
           <>
             <IconCheck />
-            Check
+            {say('screen', 'check')}
           </>
         }
       />
@@ -94,8 +96,9 @@ export function Choices({ options, can, send }) {
     </span>
   );
 }
-export function Construct({ options, can, send }) {
+export function Construct({ options, can, send, view }) {
   const [tokens, set] = useState([]);
+  const say = wordsOf(view);
   return (
     <span className="gl-row">
       <output>{tokens.join(' ')}</output>
@@ -105,10 +108,10 @@ export function Construct({ options, can, send }) {
         </Button>
       ))}
       <Button bare disabled={!tokens.length} onClick={() => set(tokens.slice(0, -1))}>
-        Undo
+        {say('screen', 'undo')}
       </Button>
       <Button bare disabled={!tokens.length || !can('answer')} onClick={() => send('answer', tokens.join(' '))}>
-        Check
+        {say('screen', 'check')}
       </Button>
     </span>
   );
@@ -116,40 +119,67 @@ export function Construct({ options, can, send }) {
 export function Picture({ src, alt }) {
   return <img src={src} alt={alt} />;
 }
-export function Listen({ view, topic, can, listen }) {
-  const clips = view.audio ?? [];
-  const synthesized = clips.filter((c) => c.lang !== 'source');
+export function Listen({ view, can, listen }) {
+  const say = wordsOf(view);
+  // Clips tied to a teaching example or passage line play from that row. Runs
+  // of one sentence (English and Korean parts) share a label and one button.
+  const clips = [];
+  for (const c of view.audio ?? []) {
+    if (c.example !== undefined || c.line !== undefined) continue;
+    const last = clips.at(-1);
+    if (last && c.label && last.label === c.label) last.runs.push(c);
+    else clips.push({ ...c, runs: [c] });
+  }
+  const narration = (view.audio ?? []).filter((c) => c.narrate);
   return (
     <div className="gl-row">
-      {synthesized.length > 1 && (
-        <Button bare disabled={!can('play')} onClick={() => listen(synthesized)}>
-          Play both
+      {narration.length > 0 && (
+        <Button bare disabled={!can('play')} onClick={() => listen(narration)}>
+          <IconRepeat />
+          {say('screen', 'repeat')}
         </Button>
       )}
       {clips.map((c) => (
-        <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen([c])}>
+        <Button bare key={c.handle} disabled={!can('play')} onClick={() => listen(c.runs)}>
           <IconVolume />
-          {c.lang === 'source' ? 'Original recording' : (topic.voices?.[c.lang] ?? c.lang) + ' • synthesized'}
+          {c.label ?? say('screen', 'hearItIn', { voice: view.voices?.[c.lang] ?? c.lang })}
         </Button>
       ))}
     </div>
   );
 }
-const confirm = { oral: 'I said it', draw: 'I drew it', mark: 'I marked it', match: 'I matched it' };
+
 export function Paper(props) {
   const { view, topic, can, send } = props;
+  const say = wordsOf(view);
   return (
     <>
-      {view.text ? (
-        <p lang={topic.lang} className="gl-answer">
-          {view.text}
-        </p>
+      {view.correction && topic.Correction ? (
+        <topic.Correction view={view} />
+      ) : view.text ? (
+        <>
+          <p lang={topic.lang} className="gl-answer">
+            {view.text}
+          </p>
+          {view.feedback && (
+            <p role="status" className="gl-feedback">
+              {view.feedback}
+            </p>
+          )}
+        </>
       ) : (
         <topic.Prompt {...props} />
       )}
+      {/* The English for the text to write, so no line shows in the language alone. */}
+      {(view.correction || view.text) &&
+        view.textEnglish?.map((line) => (
+          <p key={line} className="gl-english">
+            {line}
+          </p>
+        ))}
       <Button bare className="primary" disabled={!can('confirm')} onClick={() => send('confirm')}>
         <IconCheck />
-        {confirm[view.paper] ?? 'I wrote it'}
+        {say('confirms', view.ui?.confirms?.[view.paper] ? view.paper : 'other')}
       </Button>
     </>
   );

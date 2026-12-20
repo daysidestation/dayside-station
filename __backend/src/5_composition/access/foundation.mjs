@@ -29,7 +29,7 @@ const rolloutSchema = 'nfc-contract-rollout/v1';
  * after successful assembly so later review removal cannot restore legacy
  * authority.
  */
-export function selectInstalledContracts({ configService, dataService, scopedHouseholds }) {
+export function selectInstalledContracts({ configService, dataService, scopedHouseholds, enabled = process.env.DAYSIDE_IAM_CONTRACTS === '1' }) {
   const primary = configService.getDefaultHouseholdId();
   const active = dataService.system.readStrictEntry(activePath);
   if (active.found) {
@@ -39,6 +39,8 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
     }
     return installedContracts;
   }
+  // Never downgrade a previously activated household to legacy NFC authorization.
+  if (!enabled) return emptyContracts;
   const review = dataService.system.readStrictEntry(reviewPath);
   if (!review.found) return iamContracts;
   const receipt = review.value;

@@ -12,6 +12,7 @@ import { GetDeviceMix } from './application/usecases/GetDeviceMix.mjs';
 import { ApplyMixCommand } from './application/usecases/ApplyMixCommand.mjs';
 import { SeedDeviceMix } from './application/usecases/SeedDeviceMix.mjs';
 import { DeclareSurface } from './application/usecases/DeclareSurface.mjs';
+import { SetContentTrim } from './application/usecases/SetContentTrim.mjs';
 import { YamlMixStateRepository } from './adapters/YamlMixStateRepository.mjs';
 import { HouseholdMixSettings } from './adapters/HouseholdMixSettings.mjs';
 import { EventBusMixPublisher } from './adapters/EventBusMixPublisher.mjs';
@@ -24,7 +25,7 @@ import { createMixRouter } from './api/mixRouter.mjs';
  * @param {string|null} [deps.householdId]
  * @param {object} [deps.logger]
  * @param {() => number} [deps.now]
- * @returns {{router: import('express').Router, getDeviceMix: Function, applyMixCommand: Function, seedDeviceMix: Function, declareSurface: Function}}
+ * @returns {{router: import('express').Router, getDeviceMix: Function, applyMixCommand: Function, seedDeviceMix: Function, declareSurface: Function, setContentTrim: Function}}
  */
 export function createAudioMixModule({ configService, eventBus, householdId = null, logger = console, now = () => Date.now() }) {
   const log = logger.child?.({ module: 'audio-mix' }) ?? logger;
@@ -40,15 +41,17 @@ export function createAudioMixModule({ configService, eventBus, householdId = nu
   const apply = new ApplyMixCommand(deps);
   const seed = new SeedDeviceMix(deps);
   const declare = new DeclareSurface(deps);
+  const trim = new SetContentTrim(deps);
 
   const getDeviceMix = (input) => get.execute(input);
   const applyMixCommand = (input) => apply.execute(input);
   const seedDeviceMix = (input) => seed.execute(input);
   const declareSurface = (input) => declare.execute(input);
+  const setContentTrim = (input) => trim.execute(input);
 
   return {
-    router: createMixRouter({ getDeviceMix, applyMixCommand, seedDeviceMix, declareSurface }),
-    getDeviceMix, applyMixCommand, seedDeviceMix, declareSurface,
+    router: createMixRouter({ getDeviceMix, applyMixCommand, seedDeviceMix, declareSurface, setContentTrim }),
+    getDeviceMix, applyMixCommand, seedDeviceMix, declareSurface, setContentTrim,
   };
 }
 

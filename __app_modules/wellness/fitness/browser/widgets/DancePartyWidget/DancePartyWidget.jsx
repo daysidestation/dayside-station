@@ -12,8 +12,9 @@ import { useDanceStrobe } from "./useDanceStrobe.js";
 import { useDanceBpm } from "./useDanceBpm.js";
 import { useBpmPublisher } from "./useBpmPublisher.js";
 import DanceNowPlayingBar from "./DanceNowPlayingBar.jsx";
-import { snapToTouchLevel } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
-import { useAudioChannel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
+import { useContentLevel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { UNSEEN_PLAYLIST_SELECTOR } from "../../audio/fitnessMixDeclaration.js";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
 import getLogger from '@/lib/logging/Logger.js';
 import "./DancePartyWidget.scss";
@@ -186,26 +187,32 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
   // (playlist:<id>), an ambience video's soundtrack on Video under its own
   // id (ambience_video:<id>), so it never takes an episode's plex:* trim.
   // The bindings follow each track's element and are its one volume writer.
+  // A playlist with no trim of its own takes the unseen-playlist trim, as in
+  // the workout music player. Each strip shows and moves the loudness of what
+  // it plays: the playlist's (or the ambience video's) own trim first.
   const musicAsset = audioPlaylistId != null ? `playlist:${audioPlaylistId}` : null;
-  const musicBinding = usePlayerElementBinding(audioRef, musicAsset, { contentSelectors: musicAsset ? [musicAsset] : [] });
+  const musicBinding = usePlayerElementBinding(audioRef, musicAsset, {
+    contentSelectors: musicAsset ? [musicAsset, UNSEEN_PLAYLIST_SELECTOR] : [],
+    trimSelector: musicAsset,
+  });
   // Each new element is bound as it mounts and the Player starts at the mixed
   // gain, so no frame plays above the mix.
   const audioPlay = useMemo(() => ({ volume: musicBinding.startVolume }), [musicBinding.startVolume]);
   const videoAsset = videoAudio && videoPlaylistId != null ? `ambience_video:${videoPlaylistId}` : null;
-  const videoBinding = usePlayerElementBinding(videoRef, videoAsset, { contentSelectors: videoAsset ? [videoAsset] : [] });
+  const videoBinding = usePlayerElementBinding(videoRef, videoAsset, { contentSelectors: videoAsset ? [videoAsset] : [], trimSelector: videoAsset });
   const videoPlay = useMemo(() => (videoAsset ? { volume: videoBinding.startVolume } : undefined), [videoAsset, videoBinding.startVolume]);
-  const musicChannel = useAudioChannel('music');
-  const videoChannel = useAudioChannel('video');
-  const volumeLevel = snapToTouchLevel(musicChannel.muted ? 0 : (musicChannel.level ?? 0));
+  const musicVolume = useContentLevel('music');
+  const videoVolume = useContentLevel('video');
+  const volumeLevel = touchLevelOfLoudness(musicVolume);
   const handleVolumeSelect = useCallback((level) => {
-    musicChannel.set(level);
+    void musicVolume.set(level);
     logger.info('fitness.dance.volume_select', { level });
-  }, [musicChannel, logger]);
-  const videoVolumeLevel = snapToTouchLevel(videoChannel.muted ? 0 : (videoChannel.level ?? 0));
+  }, [musicVolume, logger]);
+  const videoVolumeLevel = touchLevelOfLoudness(videoVolume);
   const handleVideoVolumeSelect = useCallback((level) => {
-    videoChannel.set(level);
+    void videoVolume.set(level);
     logger.info('fitness.dance.video_volume_select', { level });
-  }, [videoChannel, logger]);
+  }, [videoVolume, logger]);
   const volumeChannels = useMemo(() => [
     { id: 'music', label: 'Music', level: volumeLevel, onSelect: handleVolumeSelect },
     ...(videoAudio ? [{ id: 'video', label: 'Video sound', level: videoVolumeLevel, onSelect: handleVideoVolumeSelect }] : [])

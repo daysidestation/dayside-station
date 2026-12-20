@@ -12,7 +12,8 @@
 export const DEFAULT_RANGE_DB = 40;
 export const DEFAULT_STEP = 5;
 export const TRIM_MIN_DB = -60;
-export const TRIM_MAX_DB = 12;
+// +20 dB is 10x: the old fitness Boost's largest step (2x / 5x / 10x).
+export const TRIM_MAX_DB = 20;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 

@@ -1,3 +1,6 @@
+import { lessonMappingStore } from '../adapters/guidedLesson/LessonMappingStore.mjs';
+import { lessonAssignment } from '../application/LessonAssignment.mjs';
+import { roomEvidence } from '../application/RoomEvidence.mjs';
 import { guidedCatalog } from '../adapters/guidedLesson/catalog.mjs';
 import { HmacGuidedLessonGrants } from '../adapters/guidedLesson/HmacGuidedLessonGrants.mjs';
 import { YamlGuidedLessonStore } from '../adapters/guidedLesson/YamlGuidedLessonStore.mjs';
@@ -31,10 +34,21 @@ export function createGuidedLessonRuntime(deps, now = Date.now) {
     ai: deps.scopedGateway?.(deps.sharedAiGateway, scope),
     decision: deps.scopedGateway?.(deps.decisionGateway, scope),
     getSpokenClip,
+    logger: deps.logger ?? deps.schoolLifecycleLogger,
     freeMs: config?.freeMs,
     progressionMs: config?.progressionMs,
   });
   const router = createGuidedLessonRouter({
+    householdId: deps.householdId,
+    exchange:
+      deps.learning &&
+      lessonAssignment({
+        learning: deps.learning,
+        assignment: (scope) => guidedLessonService.assignment(scope),
+        readCourse: (id) => guidedLessonService.readCourse(id),
+        store: lessonMappingStore(configService),
+        evidence: roomEvidence(deps.schoolLearningEvidence),
+      }),
     service: guidedLessonService,
     grants: guidedLessonGrants,
     teacherGate: schoolTeacherGate,

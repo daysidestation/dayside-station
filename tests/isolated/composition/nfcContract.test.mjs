@@ -53,7 +53,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
     homes: [{ householdId: 'home', primary: true, personIds: [member.personId] }] });
-  const choose = () => selectInstalledContracts({ configService, dataService, scopedHouseholds: ['home'] });
+  const choose = (enabled = true) => selectInstalledContracts({ enabled, configService, dataService, scopedHouseholds: ['home'] });
   expect(choose().owners).not.toContain('__capabilities/device-dispatch');
   const legacyRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
   legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member] });
@@ -121,6 +121,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const review = { schema: 'nfc-contract-rollout/v1', householdId: 'home', approved: true, reviewId: 'synthetic-review',
     phones: [{ id: 'phone', credentialId: 'phone-key', owner: device.owner, require: 'unlock', before: decisions, after: { ...decisions, map: false } }] };
   dataService.system.writeAtomic('auth/nfc-contract-review', review);
+  expect(choose(false).owners).toEqual([]);
   expect(choose).toThrow('reviewed eligibility parity');
   review.phones[0].after = decisions;
   dataService.system.writeAtomic('auth/nfc-contract-review', review);
@@ -148,7 +149,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   expect(runtime.contractsReady()).toBe(true);
   expect(dataService.system.readStrict('auth/nfc-contract-active')).toMatchObject({ reviewId: 'synthetic-review' });
   dataService.system.writeAtomic('auth/nfc-contract-review', { approved: false });
-  expect(choose().owners).toContain('__capabilities/device-dispatch');
+  expect(choose(false).owners).toContain('__capabilities/device-dispatch');
   const read = compiled.permissions.find(p => p.id === 'nfc.tags.read');
   expect(read.operations).toHaveLength(3);
   expect(read.operations.every(op => op.conditional)).toBe(true);

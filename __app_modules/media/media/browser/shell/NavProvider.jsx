@@ -6,6 +6,7 @@
 // a flattened single entry.
 import React, { useContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { readNavFromSearch, writeNavToSearch } from "../lib/urlParams.js";
+import { canonicalBrowsePath } from "../browse/browsePath.js";
 import mediaLog from "../logging/mediaLog.js";
 
 import { NavContext } from "./navContext.js";
@@ -40,7 +41,13 @@ const AREA_TOP = Object.freeze({
 
 function normalizeEntry(entry) {
   if (!entry || !AREA_FOR_VIEW[entry.view]) return { view: 'home', params: {} };
-  return { view: entry.view, params: entry.params ?? {} };
+  const params = entry.params ?? {};
+  return {
+    view: entry.view,
+    params: entry.view === 'browse' && params.path
+      ? { ...params, path: canonicalBrowsePath(params.path) }
+      : params,
+  };
 }
 
 function normalizeStack(entries) {

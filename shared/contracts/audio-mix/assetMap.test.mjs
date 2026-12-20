@@ -60,9 +60,9 @@ describe('normalizeMixDeclaration', () => {
     expect(d.errors.filter((e) => e.includes('speaker'))).toHaveLength(2);
   });
 
-  it('trim outside [-60,12] is clamped with a warning', () => {
-    const d = normalizeMixDeclaration({ channels: ['effects'], assets: { loud: { channel: 'effects', trim: 20 }, quiet: { channel: 'effects', trim: -90 } } });
-    expect(d.assets.loud.trimDb).toBe(12);
+  it('trim outside [-60,20] is clamped with a warning', () => {
+    const d = normalizeMixDeclaration({ channels: ['effects'], assets: { loud: { channel: 'effects', trim: 26 }, quiet: { channel: 'effects', trim: -90 } } });
+    expect(d.assets.loud.trimDb).toBe(20);
     expect(d.assets.quiet.trimDb).toBe(-60);
     expect(d.warnings).toHaveLength(2);
     expect(d.errors).toEqual([]);

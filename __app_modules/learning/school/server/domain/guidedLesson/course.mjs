@@ -1,16 +1,33 @@
 import { createHash } from 'node:crypto';
 import { evaluate, validateGenerator, values } from './expressions.mjs';
+import { isValidCopy } from './copySchema.mjs';
 
 const string = (v) => typeof v === 'string' && v.trim().length > 0;
 const id = (v) => string(v) && /^[a-z0-9][a-z0-9_-]*$/i.test(v) && !Object.hasOwn(Object.prototype, v);
 const object = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => Array.isArray(v) && v.length > 0;
 const bool = (v) => typeof v === 'boolean';
+const isoDate = (v) =>
+  typeof v === 'string' &&
+  /^\d{4}-\d\d-\d\d$/.test(v) &&
+  !Number.isNaN(new Date(v).getTime()) &&
+  new Date(v).toISOString().startsWith(v);
 const oneOf =
   (...options) =>
   (v) =>
     options.includes(v);
 const rungs = ['learn', 'recognize', 'produce', 'mixed', 'mastered'];
+const count = (min, max) => (v) => Number.isSafeInteger(v) && v >= min && v <= max;
+/**
+ * `policy.grading` (course, overridable by the assignment): how a workbook
+ * blank is graded. See DEFAULT_GRADING in engine.mjs.
+ */
+export const isValidGrading = schema({
+  mode: oneOf('worksheet', 'quiz'),
+  realTriesBeforeCredit: count(1, 10),
+  creditWhenUnsure: bool,
+  creditClose: bool,
+});
 function ensure(condition, detail) {
   if (!condition) throw new Error('Invalid guided course: ' + detail);
 }
@@ -151,13 +168,29 @@ export function loadCourse({ course, lessons }, registry = {}) {
       list(course.lessons),
     'course',
   );
+  if (course.policy !== undefined)
+    ensure(
+      schema({
+        missionBefore: isoDate,
+        inventoryBy: oneOf('exercise', 'page'),
+        // What follows a self-report: trusted ('off'), an optional proof for a
+        // star ('offer', the default), or the original spot check ('require').
+        spotCheck: oneOf('off', 'offer', 'require'),
+        // A target whose recording is missing: planned like any other ('open', the
+        // default), or held back until the track is supplied ('hold').
+        missingMedia: oneOf('open', 'hold'),
+        grading: isValidGrading,
+        // The judge profiles for closed and open blanks (judge-profiles/<id>.yml).
+        judge: schema({ closed: id, open: id, rubric: id, explain: id, misuse: id }),
+      })(course.policy),
+      'policy',
+    );
+  if (course.copy !== undefined) ensure(isValidCopy(course.copy), 'copy');
   const seen = new Set();
   const resolved = course.lessons.map(({ lessonId, opensOn }) => {
     safePath(lessonId);
     ensure(
-      !seen.has(lessonId) &&
-        /^\d{4}-\d\d-\d\d$/.test(opensOn) &&
-        new Date(opensOn).toISOString().startsWith(opensOn),
+      !seen.has(lessonId) && isoDate(opensOn),
       'lesson schedule',
     );
     seen.add(lessonId);
@@ -190,6 +223,7 @@ export function loadCourse({ course, lessons }, registry = {}) {
     }
     for (const step of lesson.steps) {
       ensure(list(step.items) || step.generate, step.id);
+      if (step.judge !== undefined) ensure(id(step.judge), 'judge ' + step.id);
       const q = step.checkpoint;
       if (q !== undefined)
         ensure(
@@ -247,7 +281,29 @@ export function loadCourse({ course, lessons }, registry = {}) {
         'answer ' + t.id,
       );
       if (t.media !== undefined) safePath(t.media);
+      // Optional guided reader: the printed passage one line at a time, with English.
+      if (t.context !== undefined)
+        ensure(
+          list(t.context) &&
+            t.context.every(
+              (line) =>
+                object(line) &&
+                string(line.ko) &&
+                string(line.en) &&
+                (line.options === undefined || bool(line.options)) &&
+                // The printed label of a line, such as ① on a numbered choice.
+                (line.label === undefined || string(line.label)) &&
+                (line.vocab === undefined ||
+                  (list(line.vocab) && line.vocab.every((w) => object(w) && string(w.ko) && string(w.en)))),
+            ),
+          'context ' + t.id,
+        );
       if (t.accept !== undefined) ensure(list(t.accept) && t.accept.every(string), 'variants');
+      if (t.judge !== undefined) ensure(id(t.judge), 'judge ' + t.id);
+      // An open question: his own answer, judged by meaning; answer and accept
+      // are examples, so a written blank with at least one is required.
+      if (t.open !== undefined)
+        ensure(bool(t.open) && (!t.open || (action === 'write' && string(t.answer))), 'open ' + t.id);
       validateRelease(t);
     }
     return { ...lesson, opensOn };

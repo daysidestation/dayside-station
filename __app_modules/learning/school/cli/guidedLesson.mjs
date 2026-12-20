@@ -2,7 +2,11 @@ import path from 'node:path';
 import { readTextFromPath, fileExists, resolveRealPathStrict } from '../../../../__backend/src/0_system/utils/FileIO.mjs';
 import { createHash } from 'node:crypto';
 import { load, JSON_SCHEMA } from 'js-yaml';
+import { fileURLToPath } from 'node:url';
 import { loadCourse, safePath } from '../server/domain/guidedLesson/course.mjs';
+import { withJudgeConfig } from '../server/domain/guidedLesson/judgeProfile.mjs';
+
+const SEEDS = fileURLToPath(new URL('../seeds/', import.meta.url));
 
 const read = (file) => load(readTextFromPath(file), { schema: JSON_SCHEMA });
 const catalog = (root) => path.resolve(root, 'content/school/learning-catalog');
@@ -27,10 +31,32 @@ function resolve(root, data) {
   const lessons = data.lessons.map((ref) => read(fileAt(root, 'guided-lessons', ref.lessonId)));
   return loadCourse({ course: data, lessons });
 }
+/** A config file the module ships (seeds/<folder>/<name>.yml), or null. */
+function readSeed(folder, name) {
+  const seed = path.join(SEEDS, folder, safePath(name) + '.yml');
+  return fileExists(seed) ? read(seed) : null;
+}
+/** A config file: the data tree's own, else the one the module ships. */
+function readConfig(root, folder, name) {
+  const own = path.join(catalog(root), folder, safePath(name) + '.yml');
+  return fileExists(own) ? read(fileAt(root, folder, name)) : readSeed(folder, name);
+}
+export const readSeedJudgeProfile = (id) => readSeed('judge-profiles', id);
+export const readJudgeProfile = (root, id) => readConfig(root, 'judge-profiles', id);
+/** A topic's words: the data tree's guided-topics/<name>.yml, else the seed. */
+export const readTopicText = (root, name) => readConfig(root, 'guided-topics', name);
+/** The shipped judge profiles and topic words, as a course read from the catalog gets them. */
+export const seedConfig = Object.freeze({
+  profile: readSeedJudgeProfile,
+  topic: (name) => readSeed('guided-topics', name),
+});
 export function readCourse(root, key) {
   const course = resolve(root, read(fileAt(root, 'guided-courses', key)));
   if (course.id !== key || course.structuralOnly) throw new Error('Course unavailable');
-  return course;
+  return withJudgeConfig(course, {
+    profile: (id) => readConfig(root, 'judge-profiles', id),
+    topic: (name) => readConfig(root, 'guided-topics', name),
+  });
 }
 
 export async function main([command, key, ...args], write = console.log) {

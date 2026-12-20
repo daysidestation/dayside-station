@@ -1,0 +1,26 @@
+# The words that go with the korean@1 topic adapter: notes for the judge about
+# the language (sent to the model as `languageNotes`), the slip kinds the
+# language adds to a judge profile's slip choice (`withTopicSlips`, and
+# `$topicSlips` in its rules), and the learner-facing lines it adds to the
+# course copy. The adapter code keeps only code (script checks, the speller,
+# the effort gate). Format: __docs/reference/school/judge-profiles.md
+schema: school.guided-topic/v1
+use: korean@1
+notes: >-
+  Korean syllables can end in a final consonant (받침); a wrong or missing 받침 is a spelling slip, not a
+  different word. Polite (-요), plain and casual endings are all valid unless the point says otherwise.
+  The answer buried inside a different word is wrong (나가요 for 가요). Words printed around the blank,
+  such as 안 or 못, belong to the sentence, not to the attempt.
+slipKinds:
+  batchim: A wrong or missing 받침 (final consonant) in the intended word
+# The misuse pre-filter's lists: swear words (a whole token), and keyboard runs
+# that count as a mash when typed twice in a row (ㅁㄴㅇㄹㅁㄴㅇㄹ).
+misuse:
+  words: [씨발, 개새끼]
+  mashes: [ㅁㄴㅇㄹ]
+copy:
+  feedback:
+    effort: Give it a try in Korean first.
+    personal: Write it in Korean, even a few words.
+  nearSlip:
+    batchim: Very close. Check the bottom letter (받침).
