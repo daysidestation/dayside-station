@@ -102,6 +102,7 @@ operations:
         '422': {description: Wrong code and remaining attempts}
         '428': {description: Biometric signing challenge required}
         '429': {description: Too many challenges}
+        '500': {description: COMMIT_UNCERTAIN means the card may be active. Do not retry.}
         '503': {description: Enrollment unavailable}
   - surfaceId: http.device
     channel: http

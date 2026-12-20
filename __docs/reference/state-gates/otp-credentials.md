@@ -84,4 +84,6 @@ An enrolled client sends JSON by HTTPS POST to `/api/v1/device/:deviceId/otp/enr
 3. Program the card using the returned Base32 secret and settings (SHA1, six digits, 30 seconds). The secret cannot be retrieved again. Discard it immediately after writing. If the response is lost, start over with a new request and signature. On write failure or cancellation send `{op: "cancel", enrollmentId}`.
 4. Send `{op: "confirm", enrollmentId, code}` with the six digits displayed on the card. Three wrong attempts or 180 seconds end the enrollment. A 422 response reports `attemptsRemaining`. Success consumes the confirmation time step permanently. Wait for the next code before unlocking.
 
+If confirmation returns HTTP 500 with `COMMIT_UNCERTAIN`, the new credential is visible but the server could not confirm that the change will survive a crash. Keep the card secure and do not retry. Have an administrator verify the private credential list before enrolling another card. A failure before replacement leaves the previous document intact and returns HTTP 503.
+
 Scanning a card or mapping an [NFC tag](../nfc/README.md) confers no OTP authority. The server verifies possession of the generated secret through the code. It cannot attest which physical card received it.

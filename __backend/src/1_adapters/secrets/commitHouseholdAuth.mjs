@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { closeFileDescriptor, deleteFile, fileExists, openFileExclusive, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { AtomicWriteSyncError, closeFileDescriptor, deleteFile, fileExists, openFileExclusive, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { authFilePath } from './authTree.mjs';
 
 // Synchronous, file-first conditional write. Only cooperating enrollment writers
@@ -20,9 +20,18 @@ export function commitHouseholdAuthFile({ dataDir, householdId, service, expecte
       if ((fileExists(full) && current == null) || !isDeepStrictEqual(current, cached(key))
         || (key === service && !isDeepStrictEqual(current, expected))) return false;
     }
-    saveYamlToPathAtomic(file, encode(relative(service)), { durable: true, fileMode: 0o600 });
+    const document = encode(relative(service));
+    let outcome = true;
+    try {
+      saveYamlToPathAtomic(file, document, { durable: true, fileMode: 0o600 });
+    } catch (error) {
+      if (!(error instanceof AtomicWriteSyncError)) throw error;
+      // The rename already made this document visible to fresh readers. Publish
+      // the same snapshot under the lock even though it may not survive a crash.
+      outcome = 'uncertain';
+    }
     publish();
-    return true;
+    return outcome;
   } finally {
     deleteFile(lock);
   }

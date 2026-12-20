@@ -83,7 +83,8 @@ export class SecretsHandler {
   }
 
   commitHouseholdAuth(householdId, service, expected, value) {
-    return this.#provider.commitHouseholdAuth?.(householdId, service, expected, value) === true;
+    const outcome = this.#provider.commitHouseholdAuth?.(householdId, service, expected, value);
+    return outcome === 'uncertain' ? outcome : outcome === true;
   }
 
   setHouseholdAuth(householdId, service, value) {

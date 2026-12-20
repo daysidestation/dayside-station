@@ -1,6 +1,6 @@
-import { it, expect, onTestFinished } from 'vitest';
+import { it, expect, onTestFinished, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import fs, { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SecretsHandler } from '#system/secrets/SecretsHandler.mjs';
@@ -21,7 +21,7 @@ const device = { otp_admin: true, owner: 'user_1', content_control: { provider: 
 const original = { credentials: [{ id: 'existing', enabled: false, kind: 'app', owner }], other: 'preserve' };
 const cardCode = (issued, now = NOW) => totpCode(base32Bytes(issued.secret), Math.floor(now / 30000));
 
-function setup() {
+function setup(realConfig) {
   let now = NOW;
   const entries = { otp: structuredClone(original), 'otp-policy': policy };
   const logs = [];
@@ -29,7 +29,7 @@ function setup() {
   const keys = new MemoryKeyStore([bioKey]);
   const deviceProofs = createDeviceTrustModule({ ownerOf: () => device.owner, checkDeviceToken: () => true,
     now: () => now, adapters: { keys }, logger });
-  const configService = {
+  const configService = realConfig ?? {
     getHouseholdDevices: () => ({ devices: { phone: device } }),
     getHouseholdUsers: () => ['user_1', 'child', 'inactive', 'foreign'],
     getHouseholdAuth: service => entries[service] ?? null,
@@ -158,7 +158,7 @@ it.each(['expiry', 'cancel', 'attempts', 'write', 'policy', 'capacity', 'revocat
   expect((await send(confirm)).status).toBe(410);
 });
 
-it.each([false, true])('commits through a disposable provider and refuses stale writers (encrypted=%s)', async encrypted => {
+function disposableProvider(encrypted) {
   const root = mkdtempSync(join(tmpdir(), 'otp-enroll-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const env = { K: randomBytes(32).toString('base64') };
@@ -166,8 +166,15 @@ it.each([false, true])('commits through a disposable provider and refuses stale 
     const provider = encrypted ? new EncryptedYamlSecretsProvider(root, { keyConfig: { source: 'env', var: 'K' }, env })
       : new YamlSecretsProvider(root);
     await provider.initialize();
-    return new ConfigService({}, new SecretsHandler(provider));
+    return new ConfigService({ households: { home: {
+      devices: { devices: { phone: device } }, users: ['user_1'],
+    } } }, new SecretsHandler(provider));
   };
+  return { root, make };
+}
+
+it.each([false, true])('commits through a disposable provider and refuses stale writers (encrypted=%s)', async encrypted => {
+  const { root, make } = disposableProvider(encrypted);
   const writer = await make();
   const stale = await make();
   expect(writer.canCommitHouseholdAuth()).toBe(true);
@@ -176,4 +183,37 @@ it.each([false, true])('commits through a disposable provider and refuses stale 
   expect(stale.commitHouseholdAuth('otp', null, { credentials: [] }, 'default')).toBe(false);
   expect((await make()).getHouseholdAuth('otp', 'default')).toEqual(original);
   expect(new ConfigService({}, new SecretsHandler({ setHouseholdAuth() {} })).canCommitHouseholdAuth()).toBe(false);
+});
+
+it.each([
+  [false, false], [false, true], [true, false], [true, true],
+])('reconciles a failed sync with a fresh provider (encrypted=%s, after rename=%s)', async (encrypted, afterRename) => {
+  const { make } = disposableProvider(encrypted);
+  const config = await make();
+  config.setHouseholdAuth('otp', original, 'home');
+  config.setHouseholdAuth('otp-policy', policy, 'home');
+  const { issue, send } = setup(config);
+  const issued = await issue();
+  const confirm = { op: 'confirm', enrollmentId: issued.enrollmentId, code: cardCode(issued) };
+  const sync = fs.fsyncSync;
+  const stub = vi.spyOn(fs, 'fsyncSync').mockImplementation(fd => {
+    if (fs.fstatSync(fd).isDirectory() === afterRename) throw new Error('synthetic sync failure');
+    return sync(fd);
+  });
+  let result;
+  try { result = await send(confirm); } finally { stub.mockRestore(); }
+  expect(result).toEqual(afterRename
+    ? { status: 500, body: { ok: false, code: 'COMMIT_UNCERTAIN' } }
+    : { status: 503, body: { ok: false, code: 'UNAVAILABLE' } });
+  expect((await send(confirm)).status).toBe(410);
+  const step = Math.floor(NOW / 30000);
+  for (const service of [config, await make()]) {
+    const credentials = service.getHouseholdAuth('otp', 'home').credentials;
+    expect(credentials.length).toBe(afterRename ? 2 : 1);
+    expect(credentials[0]).toEqual(original.credentials[0]);
+    const verifier = new TotpParentCodeVerifier(householdOtpLoaders(service));
+    expect(await verifier.verify('home', confirm.code, [step], 'parent')).toBeNull();
+    const next = await verifier.verify('home', cardCode(issued, NOW + 30000), [step + 1], 'parent');
+    expect(Boolean(next)).toBe(afterRename);
+  }
 });

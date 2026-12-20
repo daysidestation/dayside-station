@@ -798,6 +798,15 @@ export function saveYamlToPath(filePath, content, options = {}) {
   saveYamlToPathAtomic(filePath, content, { preserveMode: true, ...options });
 }
 
+/** Rename succeeded, but persistence of the new directory entry is uncertain. */
+export class AtomicWriteSyncError extends Error {
+  constructor(cause) {
+    super('Directory sync failed after atomic replacement', { cause });
+    this.name = 'AtomicWriteSyncError';
+    this.code = cause?.code;
+  }
+}
+
 /**
  * Atomically replace a YAML file by staging beside it and renaming. Readers
  * observe either the old complete document or the new complete document.
@@ -839,8 +848,12 @@ export function saveYamlToPathAtomic(filePath, content, options = {}) {
     }
     fs.renameSync(stagingPath, filePath);
     if (durable) {
-      const fd = fs.openSync(dir, 'r');
-      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      try {
+        const fd = fs.openSync(dir, 'r');
+        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      } catch (error) {
+        throw new AtomicWriteSyncError(error);
+      }
     }
   } catch (err) {
     try { if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath); } catch { /* preserve original error */ }

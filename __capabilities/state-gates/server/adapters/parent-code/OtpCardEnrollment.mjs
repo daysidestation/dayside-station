@@ -32,7 +32,7 @@ function base32(key) {
 }
 
 // One instance per household. The store must commit synchronously and publish
-// to the verifier only after durable success. Pending keys never enter the store.
+// the visible snapshot to the verifier. Pending keys never enter the store.
 export function createOtpCardEnrollment({ adminOf, users, read, commit, deviceProofs, now = Date.now }) {
   const pending = new Map();
   const challenges = new Map();
@@ -105,7 +105,9 @@ export function createOtpCardEnrollment({ adminOf, users, read, commit, devicePr
             const credentials = [...data.entries, { id: randomUUID(), owner: item.owner, kind: 'card',
               enabled: true, enrollmentStep: matched[0], secret: base32(item.key) }];
             if (!activeTotpKeys(data.legacy, credentials, data.legacyRole)) return unavailable();
-            return commit(data.otp, { ...data.otp, credentials }) === true ? ok() : unavailable();
+            const outcome = commit(data.otp, { ...data.otp, credentials });
+            if (outcome === 'uncertain') return fail(500, 'COMMIT_UNCERTAIN');
+            return outcome === true ? ok() : unavailable();
           });
         } finally {
           if (!retry) forget(enrollmentId);
