@@ -22,21 +22,31 @@ export const requestContextTarget = Symbol('request-context handler');
 
 const requestStore = Symbol('server request context');
 
-export function withRequestContext(handler, onRefusal = null) {
+export function withRequestContext(handler, onRefusal = null, { monotonicClock = () => performance.now() } = {}) {
+  const now = () => {
+    try {
+      const value = monotonicClock();
+      return Number.isFinite(value) ? value : NaN;
+    } catch { return NaN; }
+  };
   const wrapped = function requestContextHandler(req, res, next) {
     if (!req[requestStore]) {
+      const started = now();
       let observed = false;
       const requestId = randomUUID();
       const context = { requestId, userAgent: header(req, 'User-Agent'), device: header(req, 'X-Dayside-Device'),
         markIAMObserved: () => { observed = true; } };
       Object.defineProperty(req, requestStore, { value: context });
       res.setHeader('X-Request-Id', requestId);
-      if (onRefusal) res.once('finish', () => queueMicrotask(() => {
-        // Mounted contract handlers can emit a more specific refusal on finish.
-        if (!observed && [401, 403, 503].includes(res.statusCode)) {
-          runWithRequestContext(context, () => onRefusal(res.statusCode));
-        }
-      }));
+      if (onRefusal) res.once('finish', () => {
+        const elapsedMs = now() - started;
+        queueMicrotask(() => {
+          // Mounted contract handlers can emit a more specific refusal on finish.
+          if (!observed && [400, 401, 403, 413, 428, 500, 503].includes(res.statusCode)) {
+            runWithRequestContext(context, () => onRefusal(res.statusCode, elapsedMs));
+          }
+        });
+      });
     }
     return runWithRequestContext(req[requestStore], () => handler(req, res, next));
   };

@@ -103,7 +103,7 @@ it('requires a primary admin session and target grant to reboot a device', async
   let live = true;
   const runtime = {
     routes: { isCurrent: () => true }, sessionStore: { resolve: () => live },
-    accessService: new AccessService({ catalog, clock: () => 1,
+    accessService: new AccessService({ audit: () => 'fixture-receipt', catalog, clock: () => 1,
       memberships: { forAccount: () => ({ householdId: 'home', active: true, accountId: 'admin', roles: ['admin'], ageClass: 'adult' }) },
       policies: { read: () => ({ revision: 1, grants: [grant] }) } }),
   };

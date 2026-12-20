@@ -604,8 +604,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
 
   const app = express();
-  app.use(withRequestContext((_req, _res, next) => next(), status => {
-    scopedAuthRuntime?.accessService.telemetry.start().finish(refusalForStatus(status));
+  app.use(withRequestContext((_req, _res, next) => next(), (status, elapsedMs) => {
+    scopedAuthRuntime?.accessService.telemetry.start({ elapsedMs }).finish(refusalForStatus(status));
   }));
 
   // Trust the reverse proxy in front of us, so `req.ip` is the CLIENT's address

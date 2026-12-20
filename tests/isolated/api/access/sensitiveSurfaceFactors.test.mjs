@@ -18,7 +18,7 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult', 
   }] : [];
   const sessionStore = { resolve: vi.fn(() => ({})) };
   const accountFactors = { currentRevision: vi.fn(async () => 3) };
-  const accessService = new AccessService({
+  const accessService = new AccessService({ audit: () => 'fixture-receipt',
     catalog, memberships: { forAccount: () => member }, clock: () => 1,
     policies: { read: () => ({ householdId: 'a', grants, revision: 1 }) },
     strongSignIn: createStrongSignInCheck({

@@ -24,7 +24,7 @@ async function fixture() {
   const runtime = {
     catalog, directory, routes: { enabledFor: req => req.householdId === 'home', isCurrent: () => true },
     sessionStore: { resolve: () => true },
-    accessService: new AccessService({ catalog, memberships: directory, clock: () => 1,
+    accessService: new AccessService({ audit: () => 'fixture-receipt', catalog, memberships: directory, clock: () => 1,
       policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }),
   };
   const { result } = await captureExpressAssembly({

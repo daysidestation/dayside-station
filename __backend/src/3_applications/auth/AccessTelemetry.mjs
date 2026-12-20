@@ -72,7 +72,7 @@ export class AccessTelemetry {
     } catch { /* Diagnostic failures must never change access or effects. */ }
   }
 
-  start({ operationId = null, mode = 'live' } = {}) {
+  start({ operationId = null, mode = 'live', elapsedMs = null } = {}) {
     const context = currentRequestContext();
     const requestId = context?.requestId ?? newRequestId();
     const started = this.now();
@@ -80,7 +80,7 @@ export class AccessTelemetry {
     const emit = (value, outcome) => {
       context?.markIAMObserved?.();
       this.observeDecision({ requestId, operationId, mode, effect: value.effect, reason: value.reason,
-        policyRevision: value.policyRevision, outcome, durationMs: this.now() - started });
+        policyRevision: value.policyRevision, outcome, durationMs: elapsedMs ?? this.now() - started });
     };
     const record = value => {
       if (decision) return;
@@ -99,7 +99,9 @@ export class AccessTelemetry {
         const execute = async () => {
           try {
             const result = await fn();
-            finish(resultDecision(result));
+            let outcome;
+            try { outcome = resultDecision(result); } catch { /* diagnostic only */ }
+            finish(outcome);
             return result;
           } catch (error) {
             finish(failure(error, decision));
@@ -115,15 +117,23 @@ export class AccessTelemetry {
 
 /** Existing trigger event names can be joined using the ingress ID alone. */
 export function correlateTriggerLogger(logger) {
-  const wrap = target => ({
-    ...target,
-    ...Object.fromEntries(['debug', 'info', 'warn', 'error', 'sampled'].map(level => [
-      level, (event, data, options) => {
-        const requestId = currentRequestContext()?.requestId;
-        try { target[level]?.(event, requestId ? { requestId } : data, options); } catch { /* diagnostic only */ }
-      },
-    ])),
-    ...(target.child ? { child: () => wrap(target) } : {}),
-  });
+  const wrap = target => {
+    const log = invoke => {
+      const candidate = currentRequestContext()?.requestId;
+      const requestId = typeof candidate === 'string' && uuid.test(candidate) ? candidate : null;
+      try {
+        const logged = invoke({ requestId });
+        if (logged?.then) Promise.resolve(logged).catch(() => {});
+      } catch { /* diagnostic only */ }
+    };
+    return {
+      ...target,
+      ...Object.fromEntries(['debug', 'info', 'warn', 'error', 'sampled'].map(level => [
+        level, event => log(data => target[level]?.(event, data)),
+      ])),
+      log: (level, event) => log(data => target.log?.(level, event, data)),
+      ...(target.child ? { child: () => wrap(target) } : {}),
+    };
+  };
   return wrap(logger);
 }

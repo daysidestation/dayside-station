@@ -56,7 +56,7 @@ it.each([['age', 'teen'], ['group', 'a'], ['person', 'person']])(
       found: true, value: { schema: 'installation-access/v1', revision: 1, grants },
     }) };
     const policies = new YamlAccessPolicyStore({ catalog, dataService: { system } });
-    const service = new AccessService({ catalog, policies, clock: () => 1 });
+    const service = new AccessService({ audit: () => 'fixture-receipt', catalog, policies, clock: () => 1 });
     const authorize = () => service.authorize(ctx, action.id, { ...resource, householdId: null });
     expect(await authorize()).toMatchObject({ effect: 'allow' });
     grants.push({ ...grant(kind, id, 'deny'), mandatory: true, scope: 'system' });

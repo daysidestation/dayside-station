@@ -166,10 +166,13 @@ export class AccessService {
     const descriptor = this.catalog.action(action);
     const privileged = descriptor?.authority || descriptor?.scope === 'system' || (typeof action === 'string' && action.startsWith('admin.'));
     const permission = this.catalog.permissions?.().find(row => row.id === action);
-    const readOnly = permission ? permission.effects.every(effect => effect === 'read')
-      : action === 'admin.enter' || descriptor?.proof.includes('open');
+    const readOnly = permission ? permission.effects.length > 0 && permission.effects.every(effect => effect === 'read')
+      : action === 'admin.enter';
     const sensitiveMutation = permission?.sensitive && !readOnly;
-    if ((privileged || sensitiveMutation) && (this.audit || !readOnly)) {
+    // A refused decision cannot execute a mutation. An absent audit adapter
+    // must not replace its reason with audit failure.
+    const required = decision.effect === 'allow' && !readOnly;
+    if ((privileged || sensitiveMutation) && (this.audit || required)) {
       try {
         const receipt = this.audit?.({ ...data, realActor: data.actorId, effectiveActor: data.actorId,
           membershipRevision: ctx.membership?.revision });

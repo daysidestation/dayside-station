@@ -15,7 +15,7 @@ it.each(['primary', 'secondary'])('Preview and publish policy (%s)', async house
     expect(id).toBe(householdId);
     return policy = { ...candidate, revision: revision + 1 };
   });
-  const accessService = new AccessService({
+  const accessService = new AccessService({ audit: () => 'fixture-receipt',
     catalog: createFoundationActionCatalog(), policies: { readForDecision: () => policy },
     memberships: { forAccount: (_, id) => member(id), member: (_, id) => member(id) }, clock: () => 10,
   });
@@ -107,7 +107,7 @@ it('requires explicit management authority and rejects a competing persisted rev
       catalog, policies, directory, audit: () => 'receipt', routes: { isCurrent: () => true },
       eligibilityConflicts: () => false, sessionStore: { resolve: () => actor.session },
       delegation: { snapshot: () => ({ integrations: [] }) },
-      accessService: new AccessService({ catalog, policies, memberships: directory, clock: Date.now }),
+      accessService: new AccessService({ audit: () => 'fixture-receipt', catalog, policies, memberships: directory, clock: Date.now }),
     };
     let finance = true;
     const browserCutover = { surface: () => ({ enabledFor: () => finance, revisionFor: () => 1 }) };

@@ -3,9 +3,13 @@ import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
 export const contractParentKey = ({ surfaceId, channel, operation }) => JSON.stringify([surfaceId, channel, operation]);
 
-export function refuseContract(reason = 'forbidden') {
-  const error = new ApplicationError('Access refused', { code: 'forbidden' });
-  error.accessDecision = Object.freeze({ effect: 'deny', reason, policyRevision: null });
+export function refuseContract(reason = 'forbidden', evaluated = null) {
+  const code = evaluated?.effect === 'unavailable' ? evaluated.reason
+    : evaluated?.effect === 'challenge' ? 'approval_required' : 'forbidden';
+  const error = new ApplicationError('Access refused', { code });
+  error.accessDecision = Object.freeze({
+    effect: evaluated?.effect ?? 'deny', reason, policyRevision: evaluated?.policyRevision ?? null,
+  });
   throw error;
 }
 
@@ -98,7 +102,8 @@ async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, 
   if (preview) {
     if (revalidate && !await revalidate()) refuseContract('unauthenticated');
     const decision = await accessService.explain({ ctx, action: rule.action, resource, operationId, telemetryTrace });
-    if (decision.effect !== 'allow' || decision.conditional) refuseContract(decision.conditional && decision.effect === 'allow' ? 'conditional' : decision.reason);
+    if (decision.effect !== 'allow') refuseContract(decision.reason, decision);
+    if (decision.conditional) refuseContract('conditional', { ...decision, effect: 'deny' });
     return decision;
   }
   return accessService.runAuthorized({ ctx, action: rule.action, resource, operationId, revalidate, telemetryTrace }, invoke);

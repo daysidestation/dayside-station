@@ -28,7 +28,7 @@ async function fixture(admin = false) {
   const runtime = {
     catalog, directory, routes: { enabledFor: () => true, isCurrent: () => true },
     sessionStore: { resolve: () => true },
-    accessService: new AccessService({
+    accessService: new AccessService({ audit: () => 'fixture-receipt',
       catalog, memberships: directory, clock: () => 1,
       policies: { read: () => ({ householdId: 'home', revision: 1, grants }) },
     }),

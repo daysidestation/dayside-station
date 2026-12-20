@@ -1,4 +1,5 @@
 import { createFoundationActionCatalog, foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { createAccessAudit } from '../../../../__capabilities/authorization/server/adapters/AccessAudit.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 
@@ -34,7 +35,9 @@ export function createLiveBrowserPolicy({ dataService, configService, sessionSto
   const grants = [...foundationGrants(), ...['owner', 'admin', 'parent'].map(id => ({
     action: 'finance.enter', scope: 'household', effect: 'allow', grantee: { kind: 'role', id },
   }))];
+  const audit = createAccessAudit(record => dataService.system.writeAtomic(`auth/audit/${record.receipt}`, record), clock);
   const service = new AccessService({
+    audit,
     catalog: createFoundationActionCatalog(), memberships: { forAccount }, clock, logger,
     policies: { read: householdId => ({ householdId, revision: 1, grants }) },
   });

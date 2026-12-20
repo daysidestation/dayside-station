@@ -5,7 +5,7 @@ import { ActionCatalog } from './ActionCatalog.mjs';
 import { AccessService } from './AccessService.mjs';
 import { AccessTelemetry, correlateTriggerLogger, refusalForStatus } from './AccessTelemetry.mjs';
 import { compileContracts } from '#backend/src/5_composition/access/contractCatalog.mjs';
-import { contractParentKey } from '#backend/src/5_composition/access/contractDispatch.mjs';
+import { contractParentKey, dispatchContract } from '#backend/src/5_composition/access/contractDispatch.mjs';
 import { captureExpressAssembly } from '#backend/src/5_composition/access/httpSurfaceCapture.mjs';
 import { inventory } from '#backend/src/5_composition/access/operationInventory.mjs';
 import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
@@ -26,7 +26,7 @@ it('isolates concurrent traces and redacts canaries', async () => {
   const receipts = [];
   let tick = 0;
   const accessService = new AccessService({ catalog, clock: Date.now, monotonicClock: () => ++tick,
-    logger, memberships: { forAccount: () => membership },
+    logger, memberships: { forAccount: (_household, accountId) => ({ ...membership, accountId }) },
     policies: { read: () => ({ householdId: 'home', revision: 7, grants: [grant] }) },
     audit: event => {
       if (event.actorId === 'CANARY-failing-actor') throw Error('CANARY-audit');
@@ -125,4 +125,84 @@ it('aggregates only enumerated dimensions and alerts on the observation window',
   expect(result.counts.stale).toBe(1);
   expect(result.counts.unmapped).toBe(1);
   expect(result.latency['<=50']).toBe(5);
+});
+
+it('requires audit for open-proof system mutations and preserves unaudited refusals', async () => {
+  const catalog = new ActionCatalog([{ id: 'device.enrollment', scope: 'system', callerKinds: ['anonymous'],
+    surfaces: ['browser'], proof: ['open'] }]);
+  const service = new AccessService({ catalog, clock: Date.now, policies: { read: () => ({ revision: 1, grants: [] }) } });
+  const run = ctx => service.runAuthorized({ ctx, action: 'device.enrollment',
+    resource: { householdId: null, id: 'device', type: 'enrollment' } }, write);
+  const write = vi.fn();
+  const ctx = { householdId: null, actor: { kind: 'anonymous', id: 'fixture' }, surface: 'browser' };
+  await expect(run(ctx)).rejects.toMatchObject({ accessDecision: { effect: 'unavailable', reason: 'audit_failed' } });
+  expect(write).not.toHaveBeenCalled();
+  await expect(run({ ...ctx, actor: { kind: 'device', id: 'fixture' } })).rejects.toMatchObject({
+    accessDecision: { effect: 'deny', reason: 'invalid_caller' },
+  });
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('times refusals at ingress, including parser errors and challenges', async () => {
+  const events = [];
+  const telemetry = new AccessTelemetry({ catalog: new ActionCatalog(), logger: {
+    info: (event, data) => events.push({ event, data }),
+  } });
+  let time = 0;
+  const app = express();
+  app.use(withRequestContext((_req, _res, next) => next(),
+    (status, elapsedMs) => telemetry.start({ elapsedMs }).finish(refusalForStatus(status)),
+    { monotonicClock: () => time }));
+  app.use((_req, _res, next) => { time += 25; next(); });
+  app.use(express.json({ limit: '10b' }));
+  app.post('/challenge', (_req, res) => res.sendStatus(428));
+  app.post('/failure', (_req, res) => res.sendStatus(500));
+  app.use((error, _req, res, _next) => res.sendStatus(error.status));
+  const badJson = await request(app).post('/challenge').set('Content-Type', 'application/json').send('{').expect(400);
+  const tooLarge = await request(app).post('/challenge').send({ text: 'CANARY-private' }).expect(413);
+  const challenge = await request(app).post('/challenge').send({}).expect(428);
+  const failure = await request(app).post('/failure').send({}).expect(500);
+  expect(events.filter(row => row.event === 'iam.outcome').map(row => row.data)).toEqual([
+    expect.objectContaining({ requestId: badJson.headers['x-request-id'], effect: 'deny', durationMs: 25 }),
+    expect.objectContaining({ requestId: tooLarge.headers['x-request-id'], effect: 'deny', durationMs: 25 }),
+    expect.objectContaining({ requestId: challenge.headers['x-request-id'], effect: 'challenge', reason: 'approval_required', durationMs: 25 }),
+    expect.objectContaining({ requestId: failure.headers['x-request-id'], effect: 'unavailable', durationMs: 25 }),
+  ]);
+});
+
+it('preserves simulation effects and revisions from the evaluator', async () => {
+  const catalog = new ActionCatalog();
+  const key = { surfaceId: 'fixture', channel: 'job', operation: 'fixture', variant: '' };
+  const permission = { id: 'fixture.write', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
+    defaultRoles: [], sensitive: true, effects: ['write'], resolver: 'fixture',
+    callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  const operation = { ...key, action: permission.id, operationId: permission.id, access: 'protected' };
+  expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch',
+    permissions: [permission], operations: [operation] }], rows: [{ ...operation, observed: true }],
+    resolvers: { fixture: () => ({ householdId: 'home', type: 'fixture', id: 'target' }) },
+  }).issues).toEqual([]);
+  const events = [];
+  const service = { telemetry: new AccessTelemetry({ catalog, logger: {
+    info: (event, data) => events.push({ event, data }),
+  } }) };
+  const invoke = vi.fn();
+  for (const [effect, reason] of [['challenge', 'approval_required'], ['unavailable', 'store_unreadable']]) {
+    const decision = { effect, reason, policyRevision: 4 };
+    service.explain = async ({ telemetryTrace }) => { telemetryTrace.record(decision); return decision; };
+    await expect(dispatchContract({ key, ctx: { householdId: 'home' }, catalog, accessService: service,
+      preview: true, invoke })).rejects.toMatchObject({ accessDecision: decision });
+    expect(events.at(-1)).toMatchObject({ event: 'iam.outcome', data: { ...decision, mode: 'simulation' } });
+  }
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it('strips trigger payloads even outside a request and tolerates rejected log promises', async () => {
+  const events = [];
+  const logger = correlateTriggerLogger({ info: async (event, data, options) => {
+    events.push({ event, data, options });
+    throw Error('CANARY-logger');
+  } });
+  logger.info('trigger.fired', { rawUid: 'CANARY-uid' }, { context: { actor: 'CANARY-actor' } });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(events).toEqual([{ event: 'trigger.fired', data: { requestId: null }, options: undefined }]);
 });
