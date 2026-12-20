@@ -1,3 +1,4 @@
+import {MyLessons} from '../../../../frontend/src/composition/learning.jsx';
 import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
 import { ErrorState, StateMessage } from '#frontend/lib/ui/states.jsx';
 import { useSchoolCatalog } from './runtime/useSchoolCatalog.js';
@@ -1392,6 +1393,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
               <SchoolActivityFrame layout="board" className="school-lock-split__board" header={
                 <BoardHeader>
                   <div className="school-board-header__doors">
+                    <MyLessons />
                     <BookShelfDoor screenId={screenId} roster={roster}
                       onLaunch={(target, learnerId) => { claim(learnerId); return onPortalLaunch(target, learnerId); }} />
                   </div>
@@ -1431,6 +1433,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
             the same wall either way, and the student panel itself carries the
             claim affordance when nobody has tapped in. An explicit guest still
             browses — the pre-existing rule that browsing never prompts. */}
+        {!section && currentUser?.id && <MyLessons key={currentUser.id} learnerId={currentUser.id}/>}
         {!section && (
           <SchoolActivityHost activityId="home" renderProps={{
   grouped: grouped,

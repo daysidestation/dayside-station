@@ -533,6 +533,7 @@ export default function AgendaTable({
   const changesLabel = table.current.isToday ? 'Changes tonight' : 'Changes this week';
   return (
     <Stack gap="sm" className="agenda-table">
+      {editors?.dated?.Picker && <editors.dated.Picker table={table} people={directory.people} dateChanges={dateChanges} params={searchParams}/>}
       <Group justify="space-between" wrap="nowrap" gap="sm">
         {/* The Lists table's section-header type, not the admin's display face. */}
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>

@@ -1,3 +1,4 @@
+import {DraftMedia} from './DraftAssets.jsx';
 import React from 'react';
 import { modules, resolveModule } from '../portable/registry.mjs';
 import './room.scss';
@@ -49,7 +50,7 @@ function Media({ inputs, kind: Tag, autoPlay }) {
 const renderers = {
   'choice@1': Choices,
   'text@1': ({ inputs }) => <p>{inputs.text}</p>,
-  'image@1': ({ inputs }) => <img src={inputs.src} alt={inputs.alt} />,
+  'image@1': ({ inputs }) => <DraftMedia as="img" src={inputs.src} alt={inputs.alt} />,
   'paper@1': () => <p>Continue on paper</p>,
   'reveal@1': ({ inputs }) => <p>✦ {inputs.text}</p>,
   'audio@1': (props) => <Media {...props} kind="audio" />,
@@ -93,7 +94,7 @@ export function BeatView({
         <p>Check the slide content</p>
       )}
       {beat?.narration && (
-        <audio data-narration controls src={beat.narration} autoPlay={autoPlay} />
+        <DraftMedia as="audio" data-narration controls src={beat.narration} autoPlay={autoPlay} />
       )}
     </article>
   );

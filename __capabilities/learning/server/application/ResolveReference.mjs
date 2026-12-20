@@ -1,13 +1,17 @@
 import { LessonError } from './ports/LessonPorts.mjs';
 
-export async function resolveReference(ref, { providers, fingerprint, snapshotPolicy, reportFailure }, sourceId) {
+export async function resolveReference(ref, { providers, fingerprint, snapshotPolicy, reportFailure }, sourceId, splitVerses=false) {
   const { code, query, id } = ref;
   if (!['SC','PX','WP'].includes(code) || typeof query !== 'string' || !query.trim() || query.length > 256) {
     throw new LessonError('Invalid reference');
   }
   let results;
   try {
-    results = await providers[code](query.trim(), sourceId);
+    // Never send a student-supplied document ID to the provider. Resolve the
+    // allowed query first and select within the resulting edition and chapter.
+    const verses=code==='SC' && (splitVerses || !!ref.requestedSource);
+    results = verses ? await providers[code](query.trim(),sourceId,true) : await providers[code](query.trim(), sourceId);
+    if(ref.requestedSource)results=results.filter(item=>item.id===ref.requestedSource);
   } catch {
     reportFailure?.(code);
     return { id, matches: [], reason: 'Source unavailable' };

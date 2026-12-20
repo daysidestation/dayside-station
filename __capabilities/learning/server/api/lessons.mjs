@@ -6,7 +6,7 @@ const statuses = {
   lesson_forbidden: 403,
 };
 
-export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish }) {
+export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish, log }) {
   const router = express.Router();
   router.use((req, res, next) => {
     const actor = actorFor(req);
@@ -16,52 +16,165 @@ export function lessonRouter({ cards, artwork, lessons, actorFor, canPublish }) 
     res.set('Cache-Control', 'no-store');
     next();
   });
-  const handle = operation => async (req, res, next) => {
+  const handle = (operation) => async (req, res, next) => {
     try {
-      res.json(await operation(req.params, req.body ?? {}, res.locals.lessonActor));
+      const result = await operation(req.params, req.body ?? {}, res.locals.lessonActor);
+      const event =
+        req.path.endsWith('/publish') && result.certification
+          ? 'learning.certification'
+          : req.path === '/cards/print'
+            ? 'learning.packet'
+            : req.path === '/cards/scan'
+              ? 'learning.capture'
+              : null;
+      if (event) log?.(event, { revision: result.revision, outcome: 'ok' });
+      res.json(result);
     } catch (error) {
       if (!Object.hasOwn(statuses, error?.code)) return next(error);
       const status = statuses[error.code];
       res.status(status).json({ error: error.message, details: error.details });
     }
   };
-  for (const action of ['print','scan','crop','view','voice']) {
-    router.post('/cards/' + action, handle((_, body) => cards[action](body)));
+  for (const action of ['print', 'scan', 'crop', 'view', 'voice']) {
+    router.post(
+      '/cards/' + action,
+      handle((_, body) => cards[action](body)),
+    );
   }
-  router.get('/', handle(() => lessons.list()));
-  router.post('/images', handle(async (_, { data }) => ({
-    src: '/api/v1/learning/images/' + await artwork.upload(data),
-  })));
-  router.get('/:id/draft', handle(({ id }) => lessons.getDraft(id)));
-  router.put('/:id/draft', handle(({ id }, { draft, expectedRevision }) => {
-    if (draft?.id !== id) throw Object.assign(Error('Invalid draft ID'), { code: 'lesson_invalid', details: [] });
-    return lessons.saveDraft(draft, expectedRevision);
-  }));
-  router.get('/:id/preview', handle(({ id }) => lessons.preview(id)));
-  router.post('/:id/publish', handle(({ id }, { expectedRevision }, actor) => lessons.publish(id, expectedRevision, actor)));
-  router.get('/:id/history', handle(({ id }) => lessons.history(id)));
-  router.get('/:id/published', handle(({ id }) => lessons.getPublished(id)));
-  router.get('/:id/published/:revision', handle(({ id, revision }) => lessons.getPublished(id, Number(revision))));
+  router.get(
+    '/students',
+    handle(() => lessons.workflow.people()),
+  );
+  router.post(
+    '/:id/return',
+    handle(({ id }, body, actor) => lessons.workflow.sendBack(id, actor, body)),
+  );
+  router.get(
+    '/',
+    handle(() => lessons.list()),
+  );
+  router.post(
+    '/images',
+    handle(async (_, { data }) => ({
+      src: '/api/v1/learning/images/' + (await artwork.upload(data)),
+    })),
+  );
+  router.get(
+    '/:id/draft',
+    handle(({ id }) => lessons.getDraft(id)),
+  );
+  router.put(
+    '/:id/draft',
+    handle(({ id }, { draft, expectedRevision }, actor) => {
+      if (draft?.id !== id)
+        throw Object.assign(Error('Invalid draft ID'), { code: 'lesson_invalid', details: [] });
+      return lessons.saveDraft(draft, expectedRevision, actor);
+    }),
+  );
+  router.get(
+    '/:id/preview',
+    handle(({ id }) => lessons.preview(id)),
+  );
+  router.post(
+    '/:id/publish',
+    handle(({ id }, { expectedRevision, confirmed }, actor) =>
+      lessons.publish(id, expectedRevision, actor, confirmed === true),
+    ),
+  );
+  router.get(
+    '/:id/history',
+    handle(({ id }) => lessons.history(id)),
+  );
+  router.get(
+    '/:id/published',
+    handle(({ id }) => lessons.getPublished(id)),
+  );
+  router.get(
+    '/:id/published/:revision',
+    handle(({ id, revision }) => lessons.getPublished(id, Number(revision))),
+  );
   return router;
 }
 
-// Native image elements cannot attach an Admin bearer. Only the random
-// artwork ID travels with a slide. Drafts and originals stay private.
-export function imageRouter(artwork,cards) {
+export function preparationRouter({ lessons, actorFor, artwork, cards, log }) {
+  const router = express.Router();
+  const workflow = lessons.workflow;
+  function handle(operation) {
+    return async (req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      const actor = actorFor(req);
+      if (!actor?.id || actor.foreign) return res.sendStatus(403);
+      try {
+        const result = await operation(req.params.id, actor, req.body ?? {});
+        if (req.path.endsWith('/submit')) log?.('learning.submission', { revision: result.revision });
+        res.json(result);
+      } catch (error) {
+        if (!Object.hasOwn(statuses, error.code)) return next(error);
+        const status = statuses[error.code];
+        if (status === 403 || status === 409)
+          log?.(status === 403 ? 'learning.access.denied' : 'learning.revision.conflict', { status });
+        res.status(status).json({ error: error.message });
+      }
+    };
+  }
+  router.get(
+    '/',
+    handle((_, actor) => workflow.mine(actor)),
+  );
+  router.get('/:id', handle(workflow.open));
+  router.put('/:id', handle(workflow.edit));
+  router.post(
+    '/:id/submit',
+    handle((id, a, b) => workflow.submit(id, a, b.expectedRevision)),
+  );
+  router.post(
+    '/:id/search',
+    handle((id, a, b) => workflow.search(id, a, b.expectedRevision, b.term)),
+  );
+  router.post(
+    '/:id/voice',
+    handle((id, a, b) => workflow.upload(id, a, b.expectedRevision, 'voice', () => cards.voice(b))),
+  );
+  router.post(
+    '/:id/image',
+    handle((id, a, b) =>
+      workflow.upload(
+        id,
+        a,
+        b.expectedRevision,
+        'image@1',
+        async () => '/api/v1/learning/images/' + (await artwork.upload(b.data)),
+      ),
+    ),
+  );
+  return router;
+}
+
+// The editor fetches draft assets with its bearer. Legacy and released
+// assets retain opaque URLs for native playback on the audience screen.
+export function imageRouter(artwork, cards, allowed) {
   const router = express.Router();
   router.get('/voice/:id', async (req, res, next) => {
     try {
+      res.set('Cache-Control', 'no-store');
+      if (!(await allowed(req, req.params.id, 'voice'))) return res.sendStatus(404);
       const bytes = await cards.readVoice(req.params.id);
       if (!bytes) return res.sendStatus(404);
-      res.set('X-Content-Type-Options','nosniff').type('audio/wav').send(bytes);
-    } catch(error) { next(error); }
+      res.set('X-Content-Type-Options', 'nosniff').type('audio/wav').send(bytes);
+    } catch (error) {
+      next(error);
+    }
   });
   router.get('/:id', async (req, res, next) => {
     try {
+      res.set('Cache-Control', 'no-store');
+      if (!(await allowed(req, req.params.id, 'image@1'))) return res.sendStatus(404);
       const bytes = await artwork.read(req.params.id);
       if (!bytes) return res.sendStatus(404);
       res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(bytes);
-    } catch (error) { next(error); }
+    } catch (error) {
+      next(error);
+    }
   });
   return router;
 }

@@ -144,11 +144,12 @@ export function useRowSettings({
     }];
     const descriptor = descriptors[item.uid];
     const input = item.input || itemInput(row.item);
-    if (onCommands && plannedDate && /^app:lesson\//.test(input)) {
+    const extension=editors?.dated;
+    if (onCommands && plannedDate && extension?.matches(input)) {
       sections.push({
-        key: 'lesson-roles',
-        title: 'Lesson assignments',
-        render: () => <LessonAssignments input={input} date={plannedDate} people={people}
+        key: 'dated-roles',
+        title: extension.title,
+        render: () => <extension.Assignments input={input} date={plannedDate} people={people}
           onSave={value => onCommands([{ type: 'set-cell', row: item.uid, date: plannedDate,
             value: { input: value, once: true, carry: false }, prev: { input } }])} />,
       });
@@ -180,31 +181,4 @@ export function useRowSettings({
   }, [program, descriptors, editors, people, known, candidates, addPerson, checkRule, onRowChange, onCommands, plannedDate]);
 
   return { indicatorsFor, paramSectionsFor };
-}
-
-export function LessonAssignments({input, date, people, onSave}) {
-  const [app, lesson, presenter, ...helpers] = input.split('/');
-  const options = people.filter(p => p.person).map(({person,display}) => {
-    const id = person.kind === 'guest' ? 'guest:' + person.id : person.id;
-    return <option key={id} value={id}>{display.name}</option>;
-  });
-  const [selected, setSelected] = useState(presenter || '');
-  const [help, setHelp] = useState(helpers);
-  return <div>
-    <label>Presenter for {date}
-      <select value={selected} onChange={event => setSelected(event.target.value)}>
-        <option value="">Choose a presenter</option>
-        {options}
-      </select>
-    </label>
-    <label>Helpers
-      <select multiple value={help} onChange={event => setHelp(Array.from(event.target.selectedOptions, option => option.value))}>
-        {options}
-      </select>
-    </label>
-    <button type="button" disabled={!selected}
-      onClick={() => onSave([app, lesson, selected, ...help.filter(id => id !== selected)].join('/'))}>
-      Assign for this meeting only
-    </button>
-  </div>;
 }

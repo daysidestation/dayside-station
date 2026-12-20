@@ -44,8 +44,7 @@ function Catalog({ client, choose, image }) {
 const labels = { src: 'Media path', alt: 'Image description', options: 'Choices · one per line' };
 export function BeatFields({ beat, registry, patch, client, upload }) {
   const descriptor = Object.hasOwn(registry, beat.use) ? registry[beat.use] : undefined;
-  const inputs =
-    beat.with && typeof beat.with === 'object' && !Array.isArray(beat.with) ? beat.with : {};
+  const inputs = beat.with && typeof beat.with === 'object' && !Array.isArray(beat.with) ? beat.with : {};
   const options = Array.isArray(inputs.options)
     ? inputs.options.map((option) => (typeof option === 'string' ? option : ''))
     : [];
@@ -87,13 +86,10 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
           <label>
             {labels[key] ?? key[0].toUpperCase() + key.slice(1)}
             <textarea
+              readOnly={client.student && key === 'src'}
               rows={key === 'src' ? 2 : 4}
               value={
-                key === 'options'
-                  ? options.join('\n')
-                  : typeof inputs[key] === 'string'
-                    ? inputs[key]
-                    : ''
+                key === 'options' ? options.join('\n') : typeof inputs[key] === 'string' ? inputs[key] : ''
               }
               onChange={(e) => {
                 const text = e.target.value;
@@ -103,17 +99,19 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
           </label>
           {key === 'options' && (
             <small>
-              {options.some((option) => !option.trim()) && 'Remove blank choices. '}Editing choices
-              clears the private answer.
+              {options.some((option) => !option.trim()) && 'Remove blank choices. '}Editing choices clears the
+              private answer.
             </small>
           )}
           {key === 'src' && (
             <>
-              <Catalog
-                client={client}
-                image={beat.use === 'image@1'}
-                choose={(item) => field(key, item.src)}
-              />
+              {!client.student && (
+                <Catalog
+                  client={client}
+                  image={beat.use === 'image@1'}
+                  choose={(item) => field(key, item.src)}
+                />
+              )}
               {beat.use === 'image@1' && (
                 <label>
                   Upload image
@@ -135,45 +133,44 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
       <div className="le-row">
         <label>
           Response
-          <select
-            value={beat.response ?? 'none'}
-            onChange={(e) => patch({ response: e.target.value })}
-          >
+          <select value={beat.response ?? 'none'} onChange={(e) => patch({ response: e.target.value })}>
             <option value="none">None</option>
             <option value="one">One</option>
             <option value="each">Each person</option>
           </select>
         </label>
-        <label>
-          Attribution
-          <select
-            value={String(beat.attributed ?? '')}
-            onChange={(e) =>
-              patch({ attributed: e.target.value === '' ? undefined : e.target.value === 'true' })
-            }
-          >
-            <option value="">Room default</option>
-            <option value="true">Named</option>
-            <option value="false">Anonymous</option>
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={beat.graded ?? false}
-            onChange={(e) => patch({ graded: e.target.checked })}
-          />{' '}
-          Graded
-        </label>
+        {!client.student && (
+          <>
+            <label>
+              Attribution
+              <select
+                value={String(beat.attributed ?? '')}
+                onChange={(e) =>
+                  patch({ attributed: e.target.value === '' ? undefined : e.target.value === 'true' })
+                }
+              >
+                <option value="">Room default</option>
+                <option value="true">Named</option>
+                <option value="false">Anonymous</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={beat.graded ?? false}
+                onChange={(e) => patch({ graded: e.target.checked })}
+              />{' '}
+              Graded
+            </label>
+          </>
+        )}
       </div>
       {descriptor?.validKey && (
         <label>
           Private answer
           <select
             value={beat.answerKey ?? ''}
-            onChange={(e) =>
-              patch({ answerKey: e.target.value === '' ? undefined : Number(e.target.value) })
-            }
+            onChange={(e) => patch({ answerKey: e.target.value === '' ? undefined : Number(e.target.value) })}
           >
             <option value="">No key</option>
             {options.map((item, i) => (
@@ -190,10 +187,7 @@ export function BeatFields({ beat, registry, patch, client, upload }) {
 
 export function References({ beat, patch, client, newId }) {
   const refs = beat.references ?? [];
-  if (
-    !Array.isArray(refs) ||
-    refs.some((ref) => !ref || typeof ref !== 'object' || Array.isArray(ref))
-  ) {
+  if (!Array.isArray(refs) || refs.some((ref) => !ref || typeof ref !== 'object' || Array.isArray(ref))) {
     return (
       <div role="alert">
         Invalid references.{' '}
@@ -217,7 +211,14 @@ export function References({ beat, patch, client, newId }) {
         function change(values) {
           patch({
             references: refs.map((item) =>
-              item === ref ? { ...item, approval: undefined, ...values } : item,
+              item === ref
+                ? {
+                    ...item,
+                    approval: undefined,
+                    ...(('query' in values || 'code' in values) && { requestedSource: undefined }),
+                    ...values,
+                  }
+                : item,
             ),
           });
         }
@@ -226,10 +227,7 @@ export function References({ beat, patch, client, newId }) {
             <legend>Reference {index + 1}</legend>
             <label>
               Source
-              <select
-                value={ref.code}
-                onChange={(e) => change({ code: e.target.value, query: '' })}
-              >
+              <select value={ref.code} onChange={(e) => change({ code: e.target.value, query: '' })}>
                 <option value="SC">Scripture</option>
                 <option value="WP">Wikipedia</option>
                 <option value="PX">Plex</option>
@@ -240,10 +238,7 @@ export function References({ beat, patch, client, newId }) {
               <input value={ref.query} onChange={(e) => change({ query: e.target.value })} />
             </label>
             {ref.code === 'PX' && (
-              <Catalog
-                client={client}
-                choose={(item) => change({ query: item.id.replace(/^plex:/, '') })}
-              />
+              <Catalog client={client} choose={(item) => change({ query: item.id.replace(/^plex:/, '') })} />
             )}
             <label>
               <input
@@ -259,9 +254,7 @@ export function References({ beat, patch, client, newId }) {
           </fieldset>
         );
       })}
-      <button
-        onClick={() => patch({ references: [...refs, { id: newId(), code: 'SC', query: '' }] })}
-      >
+      <button onClick={() => patch({ references: [...refs, { id: newId(), code: 'SC', query: '' }] })}>
         Add reference
       </button>
     </>

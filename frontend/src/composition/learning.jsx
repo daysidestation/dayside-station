@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
+import { agendaClient } from '../../../__app_modules/household/agenda/browser/admin.mjs';
 import { LessonEditor, Capture } from '../../../__capabilities/learning/browser/public.mjs';
 import { daysideApiResponse } from '../lib/api.mjs';
 import { useUnsavedGuard } from '../modules/Admin/shared/useUnsavedGuard.js';
@@ -13,9 +14,11 @@ async function request(path, method = 'GET', data) {
   const body = await response.json().catch(() => null);
   if (!response.ok || !body)
     throw Error(
-      response.status === 409
-        ? 'Another editor saved changes. Reopen the lesson before continuing.'
-        : (body?.error ?? 'Lesson request failed (' + response.status + ')'),
+      response.status === 403
+        ? 'Sign in to an authorized household account or ask the reviewer to restore access.'
+        : response.status === 409
+          ? 'Another editor saved changes. Reopen the lesson before continuing.'
+          : (body?.error ?? 'Lesson request failed (' + response.status + ')'),
     );
   return body;
 }
@@ -37,7 +40,62 @@ async function raster(file) {
   }
 }
 
+function Schedule({ id, revision }) {
+  const [choices, setChoices] = useState([]);
+  const [problem, setProblem] = useState('');
+  return (
+    <section>
+      <button
+        onClick={() =>
+          agendaClient
+            .seriesList()
+            .then(({ document }) =>
+              setChoices(document.series.filter((s) => s.document.status !== 'archived')),
+            )
+            .catch((e) => setProblem(e.message))
+        }
+      >
+        Add to Agenda
+      </button>
+      {choices.map(({ document: d }) => (
+        <a
+          key={d.series_id}
+          href={
+            '/admin/content/agendas/' +
+            encodeURIComponent(d.series_id) +
+            '?lesson=' +
+            id +
+            '&revision=' +
+            revision
+          }
+        >
+          {d.title || d.series_id}
+        </a>
+      ))}
+      {problem && <p role="alert">{problem}</p>}
+    </section>
+  );
+}
+async function asset(src, id) {
+  const res = await daysideApiResponse(src.slice(1) + '?draft=' + encodeURIComponent(id), { method: 'GET' });
+  if (!res.ok) throw Error('Unavailable media');
+  return res.blob();
+}
 export const lessonClient = {
+  asset,
+  students: () => request(base + '/students'),
+  get captureId() {
+    const id = new URLSearchParams(window.location.search).get('capture');
+    return /^[a-zA-Z0-9_-]{1,128}$/.test(id || '') ? id : null;
+  },
+  get batch() {
+    return new URLSearchParams(window.location.search).get('batch');
+  },
+  captureUrl: (id, batch) =>
+    location.origin + '/admin/content/lessons?capture=' + id + (batch ? '&batch=' + batch : ''),
+  sendBack: (id, expectedRevision, message, beatId) =>
+    request(base + '/' + id + '/return', 'POST', { expectedRevision, message, beatId }),
+  schedule: (id, revision) => <Schedule id={id} revision={revision} />,
   list: () => request(base),
   read: (id) => request(base + '/' + id + '/draft'),
   save: (draft, expectedRevision) =>
@@ -46,9 +104,8 @@ export const lessonClient = {
   published: (id, revision) => request(base + '/' + id + '/published/' + revision),
   preview: (id) => request(base + '/' + id + '/preview'),
   publish: (id, expectedRevision) =>
-    request(base + '/' + id + '/publish', 'POST', { expectedRevision }),
-  upload: async (file) =>
-    (await request(base + '/images', 'POST', { data: await raster(file) })).src,
+    request(base + '/' + id + '/publish', 'POST', { expectedRevision, confirmed: true }),
+  upload: async (file) => (await request(base + '/images', 'POST', { data: await raster(file) })).src,
   scan: async (file, options) =>
     request(base + '/cards/scan', 'POST', { data: await raster(file), ...options }),
   ...Object.fromEntries(
@@ -67,10 +124,7 @@ export const lessonClient = {
         id,
         title: item.title,
         src:
-          '/api/v1/' +
-          (image ? 'display' : 'stream') +
-          '/' +
-          id.split('/').map(encodeURIComponent).join('/'),
+          '/api/v1/' + (image ? 'display' : 'stream') + '/' + id.split('/').map(encodeURIComponent).join('/'),
       };
     });
   },
@@ -81,7 +135,46 @@ function Guard({ dirty }) {
   return null;
 }
 function Cards(props) {
-  return <Capture {...props} client={lessonClient} />;
+  return <Capture {...props} />;
+}
+const school = 'api/v1/learning/preparation';
+export function MyLessons({ learnerId }) {
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const client = useMemo(
+    () => ({
+      student: true,
+      asset,
+      setBusy,
+      list: async () => (await request(school)).filter((r) => !learnerId || r.student === learnerId),
+      history: async () => [],
+      read: (id) => request(school + '/' + id),
+      save: (draft, expectedRevision) => request(school + '/' + draft.id, 'PUT', { draft, expectedRevision }),
+      submit: (id, expectedRevision) => request(school + '/' + id + '/submit', 'POST', { expectedRevision }),
+      sources: (id, expectedRevision, term) =>
+        request(school + '/' + id + '/search', 'POST', { expectedRevision, term }),
+      upload: async (file, id, expectedRevision) =>
+        (await request(school + '/' + id + '/image', 'POST', { expectedRevision, data: await raster(file) }))
+          .src,
+      voice: async (data, id, expectedRevision) =>
+        (await request(school + '/' + id + '/voice', 'POST', { expectedRevision, ...data })).src,
+    }),
+    [learnerId],
+  );
+  if (!open)
+    return (
+      <button className="my-lessons" onClick={() => setOpen(true)}>
+        My lessons · Continue preparing
+      </button>
+    );
+  return (
+    <div className="my-lessons-workspace">
+      <button disabled={busy} onClick={() => setOpen(false)}>
+        {busy ? 'Saving your lesson…' : 'Back to School'}
+      </button>
+      <LessonEditor client={client} Extensions={Cards} />
+    </div>
+  );
 }
 export function LearningAdmin() {
   return <LessonEditor client={lessonClient} Guard={Guard} Extensions={Cards} />;

@@ -4,11 +4,16 @@ A child draws a seed, writes a question on an index card and presents it to the 
 A teacher can use the same published question in a graded session. The author supplies
 the content. The host decides who can answer and what happens to the answer.
 
+[A student teaches the family](student-lessons.md) walks through the printed packet,
+phone import, School preparation, adult certification and dated TV presentation.
+
 ## Where to start
 
 | I want to… | Open | What I get |
 | --- | --- | --- |
 | Print cards or a reusable placement sheet | Admin → Content → Lessons → Paper cards and narration | Letter PDFs with alignment marks for phone capture |
+| Prepare a family lesson | SchoolApp → My lessons | Assigned drafts, feedback, rehearsal and submission |
+| Schedule a presentation | Admin → Content → Agendas → Schedule a lesson | Certified revision, date, presenter and helper |
 | Build or edit a lesson | `/admin/content/lessons` | Drafts, card import, narration, TV and tablet previews, source review and publication history |
 | Present on a TV | `/app/lesson/<id>` or an Agenda Open item targeting `app:lesson/<id>` | A presenter-paced room with gamepad voting and an optional phone companion |
 | Control an existing room by phone | Scan **Scan to host** on the TV | A pairing request the TV can approve for slides alone or for a participant |

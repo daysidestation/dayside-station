@@ -17,6 +17,9 @@ export function createArtwork(directory) {
         return null;
       }
     },
+    async mark(id) {
+      await writeBinaryAsync(join(directory,id),Buffer.from('1'));
+    },
     async store(bytes) {
       const id = randomBytes(20).toString('hex');
       await writeBinaryAsync(join(directory, id), bytes);

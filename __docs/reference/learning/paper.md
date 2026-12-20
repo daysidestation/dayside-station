@@ -3,6 +3,9 @@
 Open [Lessons](lessons.md) in Admin, choose or create a draft, then expand
 **Paper cards and narration**. Set the objective before leaving the editor.
 
+A saved draft can print a QR cover with the objective, prompts and card count.
+See [student handoff](student-lessons.md) for new batches, reprints and School access.
+
 ## Choose the paper
 
 | Paper on the table | Print settings | How the scanner treats it |

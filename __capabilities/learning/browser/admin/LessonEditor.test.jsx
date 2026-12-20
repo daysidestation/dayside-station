@@ -233,3 +233,24 @@ it.each([
   expect(await screen.findByText('Add beat')).toBeTruthy();
   expect(screen.getByText('Review lesson').disabled).toBe(true);
 });
+
+it('prepares a saved slide, finds an allowed verse and submits without publisher controls',async()=>{
+ const doc={id:'topic',revision:1,objective:'Teach',assignment:{prompt:'Make a slide'},beats:[{id:'x',use:'text@1',with:{text:'Start'}}]};
+ const client={student:true,list:async()=>[doc],history:async()=>[],read:async()=>doc,
+ save:vi.fn(async(draft,revision)=>({...draft,revision:revision+1})),
+ sources:async()=>[{title:'John 3:16',code:'SC',query:'John 3',sourceId:'verse',text:'Loved'}],
+ submit:vi.fn(async()=>({...doc,status:'waiting',revision:4}))};
+ render(<LessonEditor client={client} delay={5}/>);
+ fireEvent.click(await screen.findByText('Teach'));
+ expect(await screen.findByText(/Make a slide/)).toBeTruthy();
+ expect(screen.queryByText('Review lesson')).toBeNull();
+ expect(screen.queryByText('Publication history')).toBeNull();
+ type('Text','Grow');
+ await screen.findByText(/Saved · revision 2/);
+ click('Find sources');
+ fireEvent.click(await screen.findByText('Use this verse'));
+ await screen.findByText(/Saved · revision 3/);
+ click('Submit for review');
+ await screen.findByText(/waiting/);
+ expect(client.submit).toHaveBeenCalledWith('topic',3);
+});

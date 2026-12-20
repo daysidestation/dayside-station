@@ -14,10 +14,14 @@ const requireAccess = (allowed) => {
   if (!allowed) fail('authorization_denied');
 };
 const resolve = (path) => {
-  if (typeof path !== 'string' || !/^[a-zA-Z0-9_-]{1,128}(\/[a-zA-Z0-9_.:-]{1,128})*$/.test(path))
+  if (
+    typeof path !== 'string' ||
+    !/^[a-zA-Z0-9_-]{1,128}(?:\.r[1-9]\d{0,14})?(\/[a-zA-Z0-9_.:-]{1,128})*$/.test(path)
+  )
     fail('invalid_target');
-  const [lessonId, presenter, ...helpers] = path.split('/');
-  return { lessonId, presenter, helpers };
+  const [key, presenter, ...helpers] = path.split('/');
+  const [lessonId, pin] = key.split('.r');
+  return { lessonId, presenter, helpers, pin: pin ? Number(pin) : undefined };
 };
 function ready({ launch_id, snapshot_hash, participant_context }) {
   return {
@@ -36,13 +40,15 @@ function seed(snapshot, lesson, source, owner, inviteKey) {
   const { presenter, helpers } = resolve(snapshot.target.path);
   let roster = createSessionRoster(snapshot.participant_context.participants);
   for (const { participant_id: participantId } of roster.participants) {
-    const role = presenter === participantId ? 'presenter' : helpers.includes(participantId) ? 'helper' : null;
+    const role =
+      presenter === participantId ? 'presenter' : helpers.includes(participantId) ? 'helper' : null;
     if (role) roster = applyRosterCommand(roster, { type: 'assign', role, participantId });
   }
   return {
     ...createRoom({ id: snapshot.launch_id, lesson, roster }),
     owner,
     source,
+    pinned: !!resolve(snapshot.target.path).pin,
     inviteKey,
     helpers,
     phones: [],
@@ -57,6 +63,8 @@ export function createLessonLaunch({
   householdId,
   directory,
   substitute,
+  complete,
+  log,
   digest,
   secret,
   now,
@@ -107,10 +115,13 @@ export function createLessonLaunch({
         });
       },
       async prepareSetup({ target, participantContext }) {
-        const { lessonId, presenter } = resolve(target.path);
+        const { lessonId, presenter, helpers, pin } = resolve(target.path);
+        if (helpers.some((id) => !participantContext.participants.some((p) => p.participant_id === id)))
+          fail('participant_context_required');
         if (presenter && !participantContext.participants.some((p) => p.participant_id === presenter))
           fail('participant_context_required');
-        const { revision } = await lessons.getPublished(lessonId);
+        const { revision, certification } = await lessons.getPublished(lessonId, pin);
+        if (pin && certification?.revision !== pin) fail('invalid_target');
         const setup = { schema: 'lesson/v1', data: { lessonId, revision } };
         return {
           schema: 'participant-prepared-setup/v1',
@@ -135,6 +146,8 @@ export function createLessonLaunch({
               secret(),
             ),
         );
+        if (executionMetadata?.source_ref)
+          log?.('learning.agenda.launch', { room: snapshot.launch_id, revision });
         return ready(snapshot);
       },
       async findResumable({ receipts, viewer }) {
@@ -262,7 +275,11 @@ export function createLessonLaunch({
     const { tv, phone } = access(room, actor);
     if (!command || typeof command !== 'object') fail('invalid_request');
     const { type, participantId, commandId, revision, deviceId } = command;
-    if (typeof commandId !== 'string' || !/^[\w.:-]{1,128}$/.test(commandId) || !Number.isSafeInteger(revision))
+    if (
+      typeof commandId !== 'string' ||
+      !/^[\w.:-]{1,128}$/.test(commandId) ||
+      !Number.isSafeInteger(revision)
+    )
       fail('invalid_request');
     const runner = new RunRoom({ clock: now, storage: transaction, outcome, evidence });
     const pending = room.pendingSubstitution;
@@ -323,7 +340,9 @@ export function createLessonLaunch({
       fail('invalid_request');
     if (
       type === 'guest' &&
-      (typeof command.nickname !== 'string' || !command.nickname.trim() || command.nickname.trim().length > 32)
+      (typeof command.nickname !== 'string' ||
+        !command.nickname.trim() ||
+        command.nickname.trim().length > 32)
     )
       fail('invalid_request');
     if (
@@ -370,7 +389,12 @@ export function createLessonLaunch({
         if (type === 'takeover' && room.source) {
           const opId = 'lesson-' + digest(JSON.stringify([room.id, commandId, participantId]));
           const helpers = room.helpers.filter((id) => id !== participantId);
-          const value = ['app:lesson', room.lesson.id, participantId, ...helpers].join('/');
+          const value = [
+            'app:lesson',
+            room.lesson.id + (room.pinned ? '.r' + room.lesson.revision : ''),
+            participantId,
+            ...helpers,
+          ].join('/');
           const pendingSubstitution = {
             input,
             operation: { source: room.source, opId, viewer: actor.viewer, value },
@@ -379,6 +403,26 @@ export function createLessonLaunch({
           if (!(await transaction.save({ ...original, pendingSubstitution }, original.revision)))
             fail('revision_conflict');
           await acknowledge(transaction, pendingSubstitution, next);
+        }
+        if (
+          type === 'end' &&
+          room.source?.provider === 'agenda' &&
+          room.index === room.lesson.beats.length - 1 &&
+          !room.references.length &&
+          room.poll?.status !== 'open'
+        ) {
+          const presenter = Object.entries(room.roster.roles).find(([, roles]) =>
+            roles.includes('presenter'),
+          )?.[0];
+          if (presenter)
+            next.completion = {
+              source: room.source,
+              session: room.id,
+              lesson: room.lesson.id,
+              revision: room.lesson.revision,
+              presenter,
+              at: next.updatedAt,
+            };
         }
         next.phones = phones;
         next.lastControl = type === 'vote' ? room.lastControl : next.revision;
@@ -389,13 +433,25 @@ export function createLessonLaunch({
     if (result.revision === room.revision) fail('revision_conflict');
     return result;
   }
+  async function deliverCompletion(room) {
+    if (room?.completion && complete && !room.fulfilled) {
+      await complete(room.completion);
+      await storage.update(room.id, (current) => ({ ...current, fulfilled: true }));
+      log?.('learning.room.completed', { room: room.id, revision: room.lesson.revision });
+    }
+    return room;
+  }
   return {
     target,
     registration,
     pair,
     disconnect,
-    read: async (id, actor) => view(await storage.load(id), actor),
+    read: async (id, actor) => {
+      const room = await storage.load(id);
+      access(room, actor);
+      return view(await deliverCompletion(room), actor);
+    },
     execute: async (id, actor, command) =>
-      view(await storage.serialized(id, (tx) => apply(tx, actor, command)), actor),
+      view(await deliverCompletion(await storage.serialized(id, (tx) => apply(tx, actor, command))), actor),
   };
 }

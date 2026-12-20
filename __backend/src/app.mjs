@@ -2437,10 +2437,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   const learning = installLearning({
+    peopleDirectory,
     ai: scopedGateway(sharedAiGateway, { app: 'learning', feature: 'card-ocr' }),
     dataService, householdId, contentRegistry, encyclopedia, logger: rootLogger,
     snapshotPolicy: configService.getHouseholdAppConfig(householdId, 'learning')?.snapshotPolicy,
   });
+  app.use("/api/v1/learning/preparation", learning.preparation);
   app.use("/api/v1/learning/images", learning.images);
   const participantRuntime=installParticipantRuntime({learning,enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
   v1Routers.participantLaunches=participantRuntime.participantRouter;

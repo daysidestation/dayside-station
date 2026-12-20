@@ -1,3 +1,4 @@
+import { DraftMedia } from './DraftAssets.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { CardReview } from './CardReview.jsx';
 import { insertCard } from '../portable/cards.mjs';
@@ -23,17 +24,19 @@ async function pcmRecording(file) {
     samples.forEach((v, i) => bytes.setInt16(i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
     const data = new Uint8Array(bytes.buffer);
     let binary = '';
-    for (let i = 0; i < data.length; i += 8192)
-      binary += String.fromCharCode(...data.subarray(i, i + 8192));
+    for (let i = 0; i < data.length; i += 8192) binary += String.fromCharCode(...data.subarray(i, i + 8192));
     return btoa(binary);
   } finally {
     await context.close();
   }
 }
 
-function Narration({ beats, save, report }) {
+function Narration({ beats, save, report, onRecording }) {
   const [selected, setSelected] = useState('');
   const [active, setActive] = useState(false);
+  useEffect(() => {
+    onRecording?.(active);
+  }, [active, onRecording]);
   const alive = useRef(false);
   const recorder = useRef();
   const beat = beats.find((b) => b?.id === selected) ?? beats[0];
@@ -90,7 +93,7 @@ function Narration({ beats, save, report }) {
       </label>
       {beat.narration && (
         <>
-          <audio controls src={beat.narration} />
+          <DraftMedia as="audio" controls src={beat.narration} />
           <button disabled={active} onClick={() => save(beat.id, null)}>
             Remove narration
           </button>
@@ -118,7 +121,7 @@ function Narration({ beats, save, report }) {
   );
 }
 
-export function Capture({ draft, client, onChange }) {
+export function Capture({ draft, client, onChange, dirty, onBusy }) {
   const [size, setSize] = useState('3x5'),
     [style, setStyle] = useState('blank');
   const [labels, setLabels] = useState(false),
@@ -127,6 +130,10 @@ export function Capture({ draft, client, onChange }) {
     [ocr, setOcr] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, report] = useState('');
+  const [recording, setRecording] = useState(false);
+  useEffect(() => {
+    onBusy?.(busy || recording);
+  }, [onBusy, busy, recording]);
   const beats = Array.isArray(draft.beats) ? draft.beats : [];
   const queue = Array.isArray(draft.pendingCards) ? draft.pendingCards : [];
   const current = useRef();
@@ -150,7 +157,16 @@ export function Capture({ draft, client, onChange }) {
     run(async () => {
       const { items, warning } = await client.scan(file, { expected, ocr });
       const latest = current.current;
-      if (items.length) latest.onChange({ pendingCards: [...latest.queue, ...items] });
+      if (
+        draft.packet &&
+        items.some((item) => item.id.startsWith('paper-') && item.id.slice(8, 20) !== draft.packet.batch)
+      )
+        throw Error('This card belongs to another packet.');
+      if (items.length)
+        latest.onChange({
+          pendingCards: [...latest.queue, ...items],
+          ...(draft.assignment && { assignment: { ...draft.assignment, shared: false } }),
+        });
       report(
         warning ||
           (!items.length
@@ -162,135 +178,182 @@ export function Capture({ draft, client, onChange }) {
     });
   }
   return (
-    <details open={queue.length > 0 || undefined}>
+    <details open={queue.length > 0 || client.captureId === draft.id || undefined}>
       <summary>
-        Paper cards and narration {queue.length ? '· ' + queue.length + ' to review' : ''}
+        {client.student ? 'Slide narration' : 'Paper cards and narration'}{' '}
+        {queue.length ? '· ' + queue.length + ' to review' : ''}
       </summary>
       <fieldset disabled={busy}>
-        <details>
-          <summary>Print a new batch</summary>
-          <div className="le-row">
-            <label>
-              Layout
-              <select
-                value={size}
-                onChange={(e) => {
-                  setSize(e.target.value);
-                  if (e.target.value === 'two-up' && style === 'placement') setStyle('blank');
-                }}
+        {!client.student && (
+          <>
+            <details>
+              <summary>Print a new batch</summary>
+              <div className="le-row">
+                <label>
+                  Layout
+                  <select
+                    value={size}
+                    onChange={(e) => {
+                      setSize(e.target.value);
+                      if (e.target.value === 'two-up' && style === 'placement') setStyle('blank');
+                    }}
+                  >
+                    {['3x5', '4x6', 'two-up'].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Paper
+                  <select
+                    value={style}
+                    onChange={(e) => {
+                      setStyle(e.target.value);
+                      setLabels(e.target.value === 'template');
+                    }}
+                  >
+                    {['blank', 'lined', 'template', ...(size === 'two-up' ? [] : ['placement'])].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Cards
+                  <input
+                    type="number"
+                    min="1"
+                    max="48"
+                    value={count}
+                    onChange={(e) => setCount(+e.target.value)}
+                  />
+                </label>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={style === 'placement'}
+                  checked={labels}
+                  onChange={(e) => setLabels(e.target.checked)}
+                />{' '}
+                Print field labels
+              </label>
+              <button
+                disabled={!!client.captureUrl && (dirty || !draft.revision || queue.length > 0)}
+                onClick={() =>
+                  run(async () => {
+                    if (!client.captureUrl)
+                      return savePdf(await client.print({ size, style, count, labels }));
+                    if (
+                      draft.packet &&
+                      !window.confirm(
+                        'Start a new batch? Keep existing slides and retire the previous packet.',
+                      )
+                    )
+                      return;
+                    const batch = Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) =>
+                      n.toString(16).padStart(2, '0'),
+                    ).join('');
+                    const packet = { size, style, count, labels, batch };
+                    const pdf = await client.print({
+                      ...packet,
+                      url: client.captureUrl(draft.id, batch),
+                      prompt: draft.assignment?.prompt,
+                      objective: draft.objective,
+                    });
+                    onChange({
+                      packet,
+                      ...(draft.assignment && { assignment: { ...draft.assignment, shared: false } }),
+                    });
+                    savePdf(pdf);
+                  })
+                }
               >
-                {['3x5', '4x6', 'two-up'].map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
+                Download PDF
+              </button>
+              {draft.packet && (
+                <button
+                  disabled={dirty}
+                  onClick={() =>
+                    run(async () => {
+                      const packet = draft.packet;
+                      savePdf(
+                        await client.print({
+                          ...packet,
+                          url: client.captureUrl(draft.id, packet.batch),
+                          prompt: draft.assignment?.prompt,
+                          objective: draft.objective,
+                        }),
+                      );
+                    })
+                  }
+                >
+                  Reprint existing packet for retakes
+                </button>
+              )}
+              <small>
+                Print Letter at 100%. Cut on outer lines, preserving all four squares. Use placement sheets
+                with ordinary cards inside the frame. Cut out the optional strip in the margin and attach it
+                to the card. Write SC, PX or WP in Code and the source in Reference.
+              </small>
+            </details>
+            <label>
+              Cards in photo
+              <select value={expected} onChange={(e) => setExpected(+e.target.value)}>
+                <option>1</option>
+                <option>2</option>
               </select>
             </label>
+            <small>
+              Fill the photo with one or two cards. Keep all corners visible and avoid glare. For a retake
+              photograph just the affected card.
+            </small>
             <label>
-              Paper
-              <select
-                value={style}
-                onChange={(e) => {
-                  setStyle(e.target.value);
-                  setLabels(e.target.value === 'template');
-                }}
-              >
-                {['blank', 'lined', 'template', ...(size === 'two-up' ? [] : ['placement'])].map(
-                  (s) => (
-                    <option key={s}>{s}</option>
-                  ),
-                )}
-              </select>
+              <input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> Send cropped
+              cards to the configured AI service for transcription
             </label>
             <label>
-              Cards
-              <input
-                type="number"
-                min="1"
-                max="48"
-                value={count}
-                onChange={(e) => setCount(+e.target.value)}
+              Take photo
+              <input type="file" capture="environment" accept="image/*" onChange={scan} />
+            </label>
+            <label>
+              Choose photo
+              <input type="file" accept="image/*" onChange={scan} />
+            </label>
+
+            {card && (
+              <CardReview
+                key={card.scan}
+                client={client}
+                beats={beats}
+                card={card}
+                change={(values) => onChange({ pendingCards: [{ ...card, ...values }, ...queue.slice(1)] })}
+                discard={() => onChange({ pendingCards: queue.slice(1) })}
+                accept={({ index, end, mode }) =>
+                  run(async () => {
+                    const src = end ? await client.crop({ scan: card.scan, end, confirmed: true }) : null;
+                    const latest = current.current;
+                    if (latest.queue[0] !== card || latest.beats !== beats)
+                      throw Error('Draft changed. Check this card again.');
+                    latest.onChange({
+                      beats: insertCard(beats, card, index, mode, src),
+                      pendingCards: latest.queue.slice(1),
+                    });
+                  })
+                }
               />
-            </label>
-          </div>
-          <label>
-            <input
-              type="checkbox"
-              disabled={style === 'placement'}
-              checked={labels}
-              onChange={(e) => setLabels(e.target.checked)}
-            />{' '}
-            Print field labels
-          </label>
-          <button
-            onClick={() =>
-              run(async () => savePdf(await client.print({ size, style, count, labels })))
-            }
-          >
-            Download PDF
-          </button>
-          <small>
-            Print Letter at 100%. Cut on outer lines, preserving all four squares. Use placement
-            sheets with ordinary cards inside the frame. Cut out the optional strip in the margin
-            and attach it to the card. Write SC, PX or WP in Code and the source in Reference.
-          </small>
-        </details>
-        <label>
-          Cards in photo
-          <select value={expected} onChange={(e) => setExpected(+e.target.value)}>
-            <option>1</option>
-            <option>2</option>
-          </select>
-        </label>
-        <small>
-          Fill the photo with one or two cards. Keep all corners visible and avoid glare. For a
-          retake photograph just the affected card.
-        </small>
-        <label>
-          <input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> Send
-          cropped cards to the configured AI service for transcription
-        </label>
-        <label>
-          Take photo
-          <input type="file" capture="environment" accept="image/*" onChange={scan} />
-        </label>
-        <label>
-          Choose photo
-          <input type="file" accept="image/*" onChange={scan} />
-        </label>
+            )}
+          </>
+        )}
         {busy && <p role="status">Processing…</p>}
         {message && <p role="alert">{message}</p>}
-        {card && (
-          <CardReview
-            key={card.scan}
-            client={client}
-            beats={beats}
-            card={card}
-            change={(values) =>
-              onChange({ pendingCards: [{ ...card, ...values }, ...queue.slice(1)] })
-            }
-            discard={() => onChange({ pendingCards: queue.slice(1) })}
-            accept={({ index, end, mode }) =>
-              run(async () => {
-                const src = end
-                  ? await client.crop({ scan: card.scan, end, confirmed: true })
-                  : null;
-                const latest = current.current;
-                if (latest.queue[0] !== card || latest.beats !== beats)
-                  throw Error('Draft changed. Check this card again.');
-                latest.onChange({
-                  beats: insertCard(beats, card, index, mode, src),
-                  pendingCards: latest.queue.slice(1),
-                });
-              })
-            }
-          />
-        )}
         <Narration
+          onRecording={setRecording}
           beats={beats}
           report={report}
           save={(id, file) =>
             run(async () => {
               const narration = file
-                ? await client.voice({ pcm: await pcmRecording(file) })
+                ? await client.voice({ pcm: await pcmRecording(file) }, draft.id, draft.revision)
                 : undefined;
               const latest = current.current;
               latest.onChange({

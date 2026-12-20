@@ -3,8 +3,8 @@
 See [Learning](README.md) for the entry points on each surface and [session rules](architecture.md) for how answers are attributed.
 
 A lesson has a stable ID, an objective and an ordered list of beats. Each beat is one slide.
-Its ID stays with it through moves and retakes. A new family room starts on the latest
-publication. A School attempt starts on the revision and skill mapping a teacher adopted.
+Its ID stays with it through moves and retakes. A direct family launch starts on the latest publication.
+[Scheduled student presentations](student-lessons.md) use the selected certified revision. A School attempt starts on the revision and skill mapping a teacher adopted.
 Both keep that selection for the life of the session.
 
 ## Prepare and publish

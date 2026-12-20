@@ -67,6 +67,7 @@ export function installParticipantRuntime({
  let agenda;
  const rooms=learning && installRooms({learning,householdId,directory:peopleDirectory,logger,
   substitute:input=>agenda.substitute(input),
+  complete:input=>agenda.complete(input),
   actorFor:req=>{
    const token=req.get('x-phone');
    if (token!==undefined || (!req.user?.sub && !req.screen?.id)) return {token};

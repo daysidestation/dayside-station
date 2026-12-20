@@ -178,6 +178,10 @@ it('keeps capture behind Admin and refuses to publish a pending scan', async () 
  await installed.lessons.saveDraft({...lesson,pendingCards:[{scan:'private'}]},0);
  await post('/seed/publish').send({expectedRevision:1}).expect(422);
  const voice=await post('/cards/voice').send({pcm:'AAABAA=='}).expect(200);
- const clip=await request(app).get('/media/voice/'+voice.body.split('/').pop()).expect(200);
+ const voicePath='/media/voice/'+voice.body.split('/').pop();
+ await request(app).get(voicePath).expect(404);
+ await installed.lessons.saveDraft({...lesson,beats:[{...lesson.beats[0],narration:voice.body}]},1);
+ await post('/seed/publish').send({expectedRevision:2}).expect(200);
+ const clip=await request(app).get(voicePath).expect(200);
  expect(clip.headers['content-type']).toMatch(/audio/);
 });

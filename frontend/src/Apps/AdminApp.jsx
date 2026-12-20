@@ -37,6 +37,7 @@ import { registerItemParams } from "../../../__capabilities/content-catalog/brow
 import GamesIndex from "../../../__app_modules/games/party-games/browser/admin-games.mjs";
 import ConsoleDetail from "../../../__app_modules/games/party-games/browser/admin-console.mjs";
 import { ContentFilterLibrary, ContentFilterReview } from "../modules/Admin/ContentFilter/ContentFilterAdmin.jsx";
+import {datedLessons} from '../composition/LessonPlanner.jsx';
 import { LearningAdmin } from "../composition/learning.jsx";
 import { ContentSegmentsLibrary, ContentSegmentsEditor } from "../modules/Admin/ContentSegments/ContentSegmentsAdmin.jsx";
 import PlaybackHubPage from "../../../__app_modules/media/media/browser/admin/playback-hub/PlaybackHubPage.jsx";
@@ -86,7 +87,7 @@ function AdminApp() {
               <Route path="content/lists/:type" element={<ListsIndex />} />
               <Route path="content/lists/:type/:name" element={<ListsFolder />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.index} element={<AgendasIndex />} />
-              <Route path={AGENDA_ADMIN_APP_ROUTES.series} element={<AgendaSeriesRoute editors={parameterEditors} />} />
+              <Route path={AGENDA_ADMIN_APP_ROUTES.series} element={<AgendaSeriesRoute editors={{...parameterEditors,dated:datedLessons}} />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.week} element={<AgendaWeekRoute />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.plan} element={<AgendaPlanRoute />} />
               <Route path="content/games" element={<GamesIndex />} />

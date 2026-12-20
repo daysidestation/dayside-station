@@ -387,3 +387,28 @@ it.each(['transfer', 'disconnect'])(
     expect((await send('reveal', revision, { ...pad, pollId })).body.poll.answerKey).toBe(1);
   },
 );
+
+it('launches a certified one-date target with a helper, preserves its pin on substitution and fulfills once',async()=>{
+ const {app,runtime,dir}=fixture({publication:{...lesson,certification:{revision:2},beats:[{id:'a',use:'text@1',with:{text:'Plant'}}]}});
+ await request(app).post('/agendas').send({title:'Family',meeting_day:'monday',series_id:'s'});
+ const item={id:'once-lesson-plants',title:'Plants',action:'Open',target:'app:lesson/plants.r2/alex/bailey',placement:{section:'main',after:'start'}};
+ const add=await request(app).post('/agendas/s/commands').send({op_id:'setup',commands:[
+ ...people.map(({person})=>({aggregate:'series',type:'addStanding',ref:'user:'+person.id})),
+ {aggregate:'s/2026-11-16',type:'addItem',item}]});
+ expect(add.status,JSON.stringify(add.body)).toBe(200);
+ const row=async()=>(await runtime.agenda.contentAdapter.getList('s',{viewer,participantLaunchVersion:1})).items.find(i=>i.id.startsWith('app:lesson/'));
+ expect((await row())?.id).toBe(item.target);
+ const ready=await start(app,{ref:(await row()).participantLaunches.open});
+ const path='/rooms/'+ready.output.data.roomId;
+ expect((await request(app).get(path)).body.roles).toMatchObject({alex:['presenter'],bailey:['helper']});
+ const change=await request(app).post(path).send({type:'takeover',revision:0,participantId:'casey',commandId:'swap'});
+ expect(change.status,JSON.stringify(change.body)).toBe(200);
+ expect((await row()).id).toBe('app:lesson/plants.r2/casey/bailey');
+ const finish=()=>request(app).post(path).send({type:'end',revision:1,commandId:'finish'});
+ expect((await finish()).status).toBe(200);
+ expect((await finish()).status).toBe(200);
+ const folder=join(dir,'agendas','.completion');
+ const files=(await import('node:fs')).readdirSync(folder);
+ expect(files).toHaveLength(1);
+ expect(JSON.parse(readFileSync(join(folder,files[0])))).toMatchObject({revision:2,presenter:'casey',session:ready.output.data.roomId,occurrenceId:'s/2026-11-16'});
+});

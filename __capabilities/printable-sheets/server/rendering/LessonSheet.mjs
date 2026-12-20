@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import PDFDocument from 'pdfkit';
 import { randomBytes, createHash } from 'node:crypto';
 import { layout } from './SheetLayout.mjs';
@@ -51,10 +52,10 @@ function identify(sample) {
   };
 }
 
-async function render({ size, style, count, labels }) {
+async function render({ size, style, count, labels, batch: supplied, url, objective, prompt }) {
   const frame = frames.find((f) => f.style === style && f.size === size);
   if (!frame) return null;
-  const batch = randomBytes(6).toString('hex');
+  const batch = /^[0-9a-f]{12}$/.test(supplied) ? supplied : randomBytes(6).toString('hex');
   const { width: w, height: h, crop: c } = frame;
   const doc = new PDFDocument({ autoFirstPage: false, margin: 0 });
   const chunks = [];
@@ -77,6 +78,43 @@ async function render({ size, style, count, labels }) {
       },
     ],
   });
+  if (url && /^https?:\/\/[^/]+\/admin\/content\/lessons\?capture=[\w-]+&batch=[a-f0-9]{12}$/.test(url)) {
+    doc.addPage({ size: 'LETTER' });
+    doc
+      .fontSize(12)
+      .fillColor('#305969')
+      .text('FAMILY LESSON   /   ' + batch + '   /   ' + count + ' cards', 48, 54);
+    doc
+      .fontSize(24)
+      .fillColor('#102942')
+      .text(String(objective || 'Prepare your lesson'), 48, 92, { width: 510, height: 85, ellipsis: true });
+    doc
+      .fontSize(14)
+      .text(String(prompt || 'What do you want your family to learn?'), 48, 190, {
+        width: 510,
+        height: 175,
+        ellipsis: true,
+      });
+    doc
+      .fontSize(13)
+      .text(
+        '1. Print at 100%. Keep the four black squares on each card.\n2. Write or draw one slide per card in numbered order.\n3. Use SC for scripture, PX for Plex or WP for Wikipedia.\n4. For a question, write POLL and choices A, B, C or D. Put the private answer letter only in KEY. Leave it blank for a vote.',
+        48,
+        388,
+        { width: 510, lineGap: 7 },
+      );
+    doc.image(await QRCode.toBuffer(url, { width: 540 }), 42, 560, { width: 160 });
+    doc
+      .fontSize(14)
+      .text('Adult scan', 222, 596)
+      .fontSize(12)
+      .text(
+        'Sign in on your phone. Confirm the lesson and student, then photograph one or two cards at a time. Keep all four corners visible.',
+        222,
+        624,
+        { width: 300, lineGap: 4 },
+      );
+  }
   let page = -1;
   for (const cell of cells) {
     if (cell.page !== page) {
@@ -85,8 +123,7 @@ async function render({ size, style, count, labels }) {
     }
     const n = cell.index + 1;
     doc.save().translate(cell.x + 12, cell.y + 12);
-    const box = (x, y, width, height) =>
-      doc.lineWidth(0.6).rect(x, y, width, height).stroke('#9da8b3');
+    const box = (x, y, width, height) => doc.lineWidth(0.6).rect(x, y, width, height).stroke('#9da8b3');
     box(-12, -12, w + 24, h + 24);
     for (const x of [0, w]) for (const y of [0, h]) doc.rect(x - 6, y - 6, 12, 12).fill('black');
     const body = 'a' + frames.indexOf(frame).toString(16) + batch + hex(n);
@@ -101,11 +138,7 @@ async function render({ size, style, count, labels }) {
       .fontSize(7)
       .fillColor('#596579')
       .text(
-        (frame.plain ? 'Place card here' : 'Write inside the frame') +
-          '   /   ' +
-          batch +
-          '   /   ' +
-          n,
+        (frame.plain ? 'Place card here' : 'Write inside the frame') + '   /   ' + batch + '   /   ' + n,
         13,
         h - 6,
         { lineBreak: false },
@@ -113,7 +146,10 @@ async function render({ size, style, count, labels }) {
     const field = (name, x, y, width, height) => {
       box(x, y, width, height);
       if (frame.plain || labels !== false)
-        doc.fontSize(9).fillColor('#647585').text(name, x + 4, y + 5, { lineBreak: false });
+        doc
+          .fontSize(9)
+          .fillColor('#647585')
+          .text(name, x + 4, y + 5, { lineBreak: false });
     };
     const source = (y, width, height) => {
       field('Code', 0, y, 64, height);
@@ -132,7 +168,8 @@ async function render({ size, style, count, labels }) {
     box(c.x, c.y, c.w, c.h);
     doc.translate(c.x, c.y);
     if (style === 'lined')
-      for (let y = 19; y < c.h - (labels ? 20 : 12); y += 19) doc.moveTo(0, y).lineTo(c.w, y).stroke('#c4d0df');
+      for (let y = 19; y < c.h - (labels ? 20 : 12); y += 19)
+        doc.moveTo(0, y).lineTo(c.w, y).stroke('#c4d0df');
     if (style === 'template') {
       const row = c.h / 7;
       ['POLL', 'A', 'B', 'C', 'D'].forEach((name, i) => field(name, 0, row * i, c.w, row));

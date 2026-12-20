@@ -118,3 +118,20 @@ it('exposes stable application error codes for the Admin transport',async()=>{
   await expect(api.publish('seed',0,null)).rejects.toMatchObject({code:'lesson_forbidden'});
   await expect(api.getDraft('..')).rejects.toMatchObject({code:'lesson_invalid'});
 });
+
+it('keeps a pending scan and old publication while reporting abandoned recordings',async()=>{
+ const {orphanedFiles}=await import('../adapters/Retention.mjs');
+ const {LessonRepository}=await import('../adapters/LessonRepository.mjs');
+ const {createArtwork}=await import('../adapters/Artwork.mjs');
+ const root=directory();
+ const learning=createLearning({rootDir:root});
+ const narration=await learning.cards.voice({pcm:'AAABAA=='});
+ await learning.cards.voice({pcm:'AAABAA=='});
+ const scan=await createArtwork(join(root,'.scans')).store(Buffer.from('raw'));
+ await learning.lessons.saveDraft({...lesson,beats:[{...lesson.beats[0],narration}]},0);
+ await learning.lessons.publish('seed',1,parent);
+ await learning.lessons.saveDraft({...lesson,pendingCards:[{scan}]},1);
+ const repo=new LessonRepository(root);
+ expect(await orphanedFiles(root,repo)).toBe(0);
+ expect(await orphanedFiles(root,repo,{now:Date.now()+31*86400000})).toBe(1);
+});

@@ -1,3 +1,4 @@
+import {ItemId} from '../../domain/value-objects/ItemId.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
 
 export function createDatedSubstitution({ codec, householdId, applyCommands }) {
@@ -24,7 +25,7 @@ export function createDatedSubstitution({ codec, householdId, applyCommands }) {
           aggregate: decoded.occurrenceId,
           type: 'changeItem',
           itemId: decoded.itemId,
-          change: { selection: { mode: 'once', value } },
+          change:ItemId.parse(decoded.itemId).scope==='occurrence'?{target:value}:{ selection: { mode: 'once', value } },
         },
       ],
     });

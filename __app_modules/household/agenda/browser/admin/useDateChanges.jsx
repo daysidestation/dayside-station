@@ -109,6 +109,7 @@ export function useDateChanges({ client, seriesId, enabled, words, read, log }) 
       announce(opId, said);
     };
     return {
+      schedule: (key,item,existing)=>send(key,existing?{type:'changeItem',itemId:existing,change:item}:{type:'addItem',item},{title:item.title}),
       addOneOff: (key, item) => send(key, { type: 'addItem', item }, { title: item.title }),
       remove: ({ date, itemId, title }) => send(date, { type: 'removeItem', itemId }, { title }),
       place: ({ date, itemId, row, title }, placement) => send(date, { type: 'place', itemId, placement }, { row, title }),

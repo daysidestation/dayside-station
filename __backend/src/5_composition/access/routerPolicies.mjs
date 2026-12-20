@@ -227,6 +227,11 @@ export function policyForHttp(method, path) {
     if (method === 'POST' && !route) return policy(family, 'command', { action: 'arcade.issue', authority: 'admin' });
     return policy(family, kind, { action: 'arcade.grants', scope: 'person', delegated: true });
   }
+  if ((read && ['/api/v1/learning/preparation','/api/v1/learning/preparation/:id'].includes(path))
+      || (method === 'PUT' && path === '/api/v1/learning/preparation/:id')
+      || (method === 'POST' && /^\/api\/v1\/learning\/preparation\/:id\/(submit|search|voice|image)$/.test(path))) {
+    return policy('learning', kind, {action:'learning.preparation', scope:'person',delegated:true});
+  }
   if (read && ['/api/v1/learning/images/:id', '/api/v1/learning/images/voice/:id'].includes(path)) {
     return policy('learning', 'data', { credential: open, delegated: true });
   }

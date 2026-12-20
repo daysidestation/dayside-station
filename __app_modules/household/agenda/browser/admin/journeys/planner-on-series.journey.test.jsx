@@ -65,7 +65,11 @@ describe('the planner on the series', () => {
     expect(sentCommands(client)).toEqual([]);
   });
 
-  it('the meeting day is one series command from the first new-day date', async () => {
+  it('the meeting day is one series command from the first new-day date', async ({ onTestFinished }) => {
+    // Match the fixture clock. The modal refuses a day change on meeting night.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-06T12:00:00Z'));
+    onTestFinished(() => vi.useRealTimers());
     const { client } = renderPlanner({ fixture: onSeries({ now: () => new Date('2026-01-06T12:00:00Z') }) });
     await waitForTable();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));

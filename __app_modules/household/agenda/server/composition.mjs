@@ -1,3 +1,4 @@
+import {completionRecorder} from './adapters/CompletionRecorder.mjs';
 import {createDatedSubstitution} from './application/usecases/DatedSubstitution.mjs';
 import path from 'node:path';
 import {AgendaPlanningService, AgendaParticipantContextProvider, AgendaLaunchRefCodec, createAdminAgendasRouter} from './agenda.mjs';
@@ -250,7 +251,8 @@ export function createAgendaRuntime({
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
   const substitute = createDatedSubstitution({codec, householdId, applyCommands});
-  return {substitute,personReferences,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository};
+  const complete=completionRecorder({codec,householdId,agendasDir});
+  return {complete,substitute,personReferences,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository};
 }
 
 

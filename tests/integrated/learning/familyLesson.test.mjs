@@ -43,6 +43,8 @@ it('classifies the teacher exchange and only the two opaque media routes', () =>
       owner: 'learning',
       proof: ['open'],
     });
+  expect(policyForHttp('PUT','/api/v1/learning/preparation/:id')).toMatchObject({proof:['session'],scope:'person'});
+  expect(policyForHttp('POST','/api/v1/learning/preparation/:id/publish')).toBeNull();
   expect(policyForHttp('GET', '/api/v1/learning/images/private/:id')).toBeNull();
   expect(
     policyForHttp('POST', '/api/v1/school/guided-lesson/exchange/:learnerId/:courseId/:action'),
@@ -206,7 +208,10 @@ function installHousehold(dir) {
     configService: { getAllHouseholdIds: () => ['h'] },
     sessionStore: { list: () => ['tv', 'member'].map((username) => ({ id: username, username })) },
     dataService: {
-      system: { readStrictEntry: () => ({ found: true, value: { enabled: true } }) },
+      system: { writeAtomic: (path, record) => {
+        expect(path).toMatch(/^auth\/audit\//);
+        expect(record.receipt).toBeTruthy(); return true;
+      },readStrictEntry: () => ({ found: true, value: { enabled: true } }) },
       household: { readStrictEntry: () => ({ value: { household_id: 'h', users: ['tv', 'member'] } }) },
       user: {
         readStrictEntry: (_, id) => ({

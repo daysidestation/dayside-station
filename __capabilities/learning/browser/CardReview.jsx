@@ -1,3 +1,4 @@
+import {DraftMedia} from './DraftAssets.jsx';
 import React, { useState, useEffect } from 'react';
 import { BeatView } from './BeatView.jsx';
 import { parseCard } from '../portable/cards.mjs';
@@ -146,7 +147,7 @@ export function CardReview({ client, card, beats, change, discard, accept }) {
               {moving && beat.use === 'image@1' && <p>Image description · {beat.with.alt}</p>}
             </>
           )}
-          {existing && replace && existing.narration && <audio controls src={existing.narration} />}
+          {existing && replace && existing.narration && <DraftMedia as="audio" controls src={existing.narration} />}
           {beat.answerKey !== undefined && (
             <small>Private answer · {beat.with.options[beat.answerKey]}</small>
           )}

@@ -1,3 +1,4 @@
+import {datedLessons} from '../../../../../frontend/src/composition/LessonPlanner.jsx';
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
@@ -292,7 +293,7 @@ it('changes the presenter and helper for only the planned meeting', async () => 
   fixture.program.rows.game.item.input='app:lesson/plants/person-1/person-2';
   const people=fixture.program.people.map(({person})=>({person,display:{name:person.id,avatar:null}}));
   const server=createFakeServer({...fixture,people});
-  renderPlanner({server});
+  renderPlanner({server,editors:{dated:datedLessons}});
   await waitForTable();
   const row=cellAt('2026-01-04','Game').closest('.item-row');
   fireEvent.click(within(row).getByRole('button',{name:/Parameters for Game/}));
@@ -303,4 +304,27 @@ it('changes the presenter and helper for only the planned meeting', async () => 
   fireEvent.click(screen.getByText('Assign for this meeting only'));
   await waitFor(()=>expect(server.requests.filter(([kind])=>kind==='commands').flatMap(([,commands])=>commands))
     .toMatchObject([{type:'set-cell',date:'2026-01-04',row:'game',value:{input:'app:lesson/plants/person-2/person-1',once:true,carry:false}}]));
+});
+
+it('adds a certified revision from the editor to one meeting with the chosen position and attendees',async()=>{
+ const table={columns:[{date:'2026-01-04',rows:[]}],program:{sections:[{uid:'main',rows:[]}],
+ people:['a','b'].map(id=>({id,person:{kind:'user',id}}))}};
+ const people=['a','b','outside'].map(id=>({person:{kind:'user',id},display:{name:id}}));
+ const schedule=vi.fn();
+ vi.spyOn(globalThis,'fetch').mockResolvedValue({ok:true,json:async()=>[
+   {id:'garden',certified:[{revision:5,objective:'Seeds',student:'a'}]},
+   {id:'unreviewed'}]});
+ render(<datedLessons.Picker table={table} people={people} dateChanges={{schedule}}
+   params={new URLSearchParams('lesson=garden&revision=5')}/>);
+ await screen.findByText(/Seeds · a · revision 5/);
+ const choose=(label,value)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ choose(/Meeting/,'2026-01-04');
+ expect(screen.queryByText('outside')).toBeNull();
+ choose(/Presenter/,'a');
+ choose(/Helper/,'b');
+ choose(/Position/,'main:start');
+ fireEvent.click(screen.getByText('Add to this meeting only'));
+ expect(schedule).toHaveBeenCalledWith('2026-01-04',expect.objectContaining({
+   target:'app:lesson/garden.r5/a/b',action:'Open',placement:{section:'main',after:'start'}
+ }),undefined);
 });

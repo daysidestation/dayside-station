@@ -58,6 +58,10 @@ export function insertCard(beats, card, index, mode, src) {
   const replacing = old && mode === 'replace';
   const slide = old && !replacing ? old : parseCard(card, src);
   if (replacing && old.narration) slide.narration = old.narration;
+  if(index==null && !old && /^paper-a/.test(card.id)) {
+    const after=next.findIndex(b=>b.id.slice(0,20)===card.id.slice(0,20) && b.id>card.id);
+    if(after>=0)index=after;
+  }
   next.splice(index ?? (replacing ? beats.indexOf(old) : next.length), 0, slide);
   return next;
 }
