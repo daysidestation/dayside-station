@@ -250,8 +250,8 @@ describe('real Learn journey',()=>{
    // Not forced: "Go for Gold" opens the day's first Gold, the R4 warm-up, its own set leading the Gold lap's strip.
    await click(page,'Go for Gold');await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Warm up'}).waitFor();await page.screenshot({path:path.join(ARTIFACTS,'silver-certified.png')});
    // The Gold lap's steps only, none done yet; the ladder's word is Gold now.
-   // The warm-up's own set leads the Gold lap's seven.
-   expect(await page.locator('.drill-cluster').count()).toBe(8);expect(await page.locator('.drill-cluster[data-done]').count()).toBe(0);
+   // Warm-up, rhythm, two hands separately and five speeds including the capped opening tempo.
+   expect(await page.locator('.drill-cluster').count()).toBe(9);expect(await page.locator('.drill-cluster[data-done]').count()).toBe(0);
    expect(await page.locator('.piano-learn-lab__rail-end .piano-level-ladder__count').textContent()).toBe('Gold');
    expect(errors).toEqual([]);
   }finally{await page.close();}

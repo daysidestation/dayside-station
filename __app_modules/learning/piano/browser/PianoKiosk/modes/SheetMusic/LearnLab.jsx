@@ -401,8 +401,9 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
     setGuide(skip ? ['echo'] : guide.slice(1));
     if (skip || guide.length === 2) setListening(null);
   };
+  const stopPlayback = () => guiding ? advanceGuide(true) : stopListening('stop');
   const listenKey = keyOnly?.canListen && onListen && !takeUnderWay && runPhase !== 'paused'
-    ? (listening ? { label: 'Stop', onSelect: () => stopListening('stop') } : ['ready', 'done'].includes(runPhase) ? { label: 'Listen', onSelect: () => listen() } : null)
+    ? (listening ? { label: 'Stop', onSelect: stopPlayback } : ['ready', 'done'].includes(runPhase) ? { label: 'Listen', onSelect: () => listen() } : null)
     : null;
   useKeyStrip('lab', { listen: listenKey, ...(guiding ? { retry: { label: 'Skip guide', onSelect: () => advanceGuide(true) } } : {}) }, { active: !takeUnderWay && runPhase !== 'paused' });
   // LISTEN FIRST (2026-12-02): a coach that wants the bars heard first (`autoListen`, once a step a sitting) plays them
@@ -501,7 +502,7 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
           {listening ? <>
             <button type="button" className="piano-learn-lab__action" onClick={() => { logControl(listening === 'playing' ? 'listen-pause' : 'listen-play'); setListening(listening === 'playing' ? 'paused' : 'playing'); }}>
               <Icon name={listening === 'playing' ? 'pause' : 'play'} /><span>{listening === 'playing' ? 'Pause' : 'Play'}</span></button>
-            <button type="button" className="piano-learn-lab__action" onClick={() => guiding ? advanceGuide(true) : stopListening('stop')}><Icon name="stop" /><span>{guiding ? 'Skip guide' : 'Stop'}</span></button>
+            <button type="button" className="piano-learn-lab__action" onClick={stopPlayback}><Icon name="stop" /><span>{guiding ? 'Skip guide' : 'Stop'}</span></button>
             {rhythmControl}
           </> : runPhase === 'paused' ? <>
             <button type="button" className="piano-learn-lab__action" onClick={togglePaused}><Icon name="play" /><span>Resume</span></button>

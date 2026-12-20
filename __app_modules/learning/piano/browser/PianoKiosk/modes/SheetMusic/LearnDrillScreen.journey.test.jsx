@@ -397,6 +397,16 @@ describe('the drill screen: header, tempo, volume, Listen, result',()=>{
    expect(stops[0]).toBeLessThanOrEqual(step);
    expect(await page.getByRole('button',{name:'Skip rhythm'}).count()).toBe(1);
    await shot(page,'7-rhythm-step-ready');
+   const promptBox=page.locator('.piano-learn-lab__prompt');
+   expect(await promptBox.getByText('Your turn',{exact:true}).isVisible()).toBe(true);
+   expect(await promptBox.evaluate(el=>{
+     const bounds=el.getBoundingClientRect();
+     return [...el.querySelectorAll('.piano-learn-lab__cue > *, button')].flatMap(item=>{
+       const box=item.getBoundingClientRect();
+       return box.left>=bounds.left && box.right<=bounds.right && box.top>=bounds.top && box.bottom<=bounds.bottom
+         ? [] : [{label:item.textContent, box:box.toJSON(), bounds:bounds.toJSON()}];
+     });
+   })).toEqual([]);
    // A rhythm take with taps missing: two meters (taps, on the beat), the strip's slot.
    await playAt(page,step,{only:[0,1,2,3,4]});
    const result=page.locator('.piano-exercise-run__result.is-docked');await result.waitFor({timeout:20000});

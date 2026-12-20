@@ -1051,3 +1051,19 @@ it('plays both ungraded phases, then hands back ready, even on a silent office p
   expect(screen.getByText('Your turn')).toBeVisible();
   expect(record).not.toHaveBeenCalled();
 });
+
+it('office Stop exits the entire guide on a piano with output', () => {
+  const entries = {};
+  const office = { canListen: true, publishStrip: (id, entry) => { entries[id] = entry; } };
+  render(<KeyboardOnlyContext.Provider value={office}>
+    <LearnLab {...base} coachingTask={{ tempoPercent: 50 }} rung={{ ...rung, mode: 'cued' }}
+      guidePhases={['listen', 'follow', 'echo']} onListen={vi.fn()} />
+  </KeyboardOnlyContext.Provider>);
+  expect(entries.lab.actionsRef.current.listen.label).toBe('Stop');
+  act(() => entries.lab.actionsRef.current.listen.onSelect());
+  expect(exercise.props.demonstration).toBeNull();
+  expect(screen.queryByText('Listen')).toBeNull();
+  expect(screen.queryByText('Play along')).toBeNull();
+  expect(screen.getByText('Your turn')).toBeVisible();
+  expect(entries.lab.actionsRef.current.retry).toBeUndefined();
+});
