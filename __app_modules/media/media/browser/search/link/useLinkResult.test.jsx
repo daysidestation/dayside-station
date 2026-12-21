@@ -155,3 +155,9 @@ it('aborts stale previews and never previews video links embedded in Zoom invita
   await settle();
   expect(api.fetchLinkPreview).toHaveBeenCalledTimes(1);
 });
+
+it.each(['%7Aoom.us', 'zoom。us'])('never previews an embedded invitation on %s', async host => {
+  const { api } = setup(`(https://${host}/j/123456789?pwd=synthetic)`);
+  await settle();
+  expect(api.fetchLinkPreview).not.toHaveBeenCalled();
+});

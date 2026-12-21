@@ -900,6 +900,8 @@ it('keeps Zoom out of search and joins only an eligible room on explicit confirm
   const invite = 'Meet here\n' + url + '\nPasscode: private';
   fireEvent.paste(input, { clipboardData: { getData: () => invite } });
   const join = await screen.findByText('Join on Living Room TV');
+  expect(screen.queryByTestId('search-destination-chip')).toBeNull();
+  expect(screen.queryByTestId('scope-chip-all')).toBeNull();
   expect(screen.queryByText('This phone')).toBeNull();
   expect(screen.queryByText('Join on Office')).toBeNull();
   expect(joinZoom).not.toHaveBeenCalled();

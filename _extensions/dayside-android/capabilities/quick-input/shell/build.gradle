@@ -9,3 +9,7 @@ dependencies {
     // Real org.json for JVM tests; android.jar ships stubs that return defaults.
     testImplementation 'org.json:json:20231013'
 }
+
+tasks.withType(Test).configureEach {
+    inputs.file(rootProject.file('../../__capabilities/device-dispatch/shared/zoomInviteCases.json'))
+}

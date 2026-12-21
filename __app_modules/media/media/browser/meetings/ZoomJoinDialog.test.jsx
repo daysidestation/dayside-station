@@ -34,6 +34,7 @@ it('blocks ambiguous links, prevents repeat sends and ignores a late launch afte
 
 it.each([
   [{ status: 'launched', observedInFront: true }, 'Zoom opened on TV'],
+  [{ status: 'conflict' }, 'This request was already used for a different invitation.'],
   [{ status: 'busy' }, 'TV is busy'],
   [{ status: 'refused' }, 'TV refused the Zoom launch'],
   [{ status: 'unavailable' }, 'Zoom is unavailable on TV'],

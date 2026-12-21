@@ -25,6 +25,8 @@
   {"text":"%7Aoom.us:443/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"https:///%7Aoom.us/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"https:////zoom。us/j/123456789?pwd=synthetic","kind":"unsupported"},
+  {"text":"(https://%7Aoom.us/j/123456789?pwd=synthetic)","kind":"unsupported"},
+  {"text":"Join:[https://zoom。us/w/123456789?pwd=synthetic]","kind":"unsupported"},
   {"text":"https://%7Aoom.us/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"https://zoom。us/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"https://zoom.us/j/123456789 https://zoom.us.evil.test/u/abc123","kind":"unsupported"},

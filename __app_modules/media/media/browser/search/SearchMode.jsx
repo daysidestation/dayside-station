@@ -530,7 +530,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             if (e.key === 'ArrowDown' && idleActive) { if (moveInRecents(1)) e.preventDefault(); }
           }}
         />}
-        {!addTo && (
+        {!zoom.result && !addTo && (
           <DestinationControl
             compact
             open={destListOpen}
@@ -540,6 +540,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         )}
       </div>
 
+      {zoom.result || <>
       {addTo && (
         <div className="search-mode-add-to" data-testid="search-add-to-banner" role="status">
           Adding to the queue on <strong>{addTo.name ?? 'this screen'}</strong> — just this once; your aim doesn&apos;t change.
@@ -550,7 +551,6 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <ScopeChips />
       </div>
 
-      {zoom.result || <>
       <StreamStatusLine
         state={searchState ?? {
           query: searchText,

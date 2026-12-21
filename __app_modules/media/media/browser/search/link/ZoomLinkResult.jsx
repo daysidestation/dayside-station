@@ -26,10 +26,12 @@ export function useZoomSearch(resetSearch) {
     onChangeCapture: event => intercept(event, event.target.value),
   };
   const result = invite && (
-    <Stack gap="xs" p="sm">
-      {invite.url ? <ZoomLinkResult url={invite.url} /> : <Text role="alert">Paste one direct Zoom meeting or webinar link.</Text>}
-      <Button variant="subtle" onClick={() => setInvite(null)}>Clear invitation</Button>
-    </Stack>
+    <div style={{ minHeight: 0, maxHeight: '75dvh', overflowY: 'auto' }}>
+      <Stack gap="xs" p="sm">
+        {invite.url ? <ZoomLinkResult url={invite.url} /> : <Text role="alert">Paste one direct Zoom meeting or webinar link.</Text>}
+        <Button variant="subtle" onClick={() => setInvite(null)}>Clear invitation</Button>
+      </Stack>
+    </div>
   );
   return { handlers, result };
 }

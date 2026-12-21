@@ -2657,6 +2657,55 @@
   ],
   "permissions": [
     {
+      "id": "device.meetings.join",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/meetings/zoom",
+          "variant": "",
+          "operationId": "device.meetings.join"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "execute"
+      ],
+      "serviceId": "device",
+      "authority": null
+    },
+    {
+      "id": "device.meetings.read",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/meetings/zoom",
+          "variant": "",
+          "operationId": "device.meetings.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/meetings/zoom",
+          "variant": "",
+          "operationId": "device.meetings.read"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "device",
+      "authority": null
+    },
+    {
       "id": "tablet.escape.request",
       "resourceType": "device",
       "scope": "household",

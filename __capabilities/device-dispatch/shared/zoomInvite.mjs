@@ -21,6 +21,13 @@ export function parseZoomUrl(url) {
 
 function isZoomCandidate(token) {
   if (zoomCandidate.test(token)) return true;
+  // Preview extracts HTTP links even inside punctuation or other URLs.
+  // Inspect their authorities for rejection only. Never join a substring.
+  for (const [authority] of token.matchAll(/https?:[/\\]+[^/\\?#']+/gi)) {
+    try {
+      if (zoomCandidate.test(new URL(authority).hostname)) return true;
+    } catch { /* Continue checking other embedded links. */ }
+  }
   try {
     // Only for rejection, inspect bare encoded authorities including a port.
     const authority = token.replace(/^[\u0000-\u001f]+/u, '');
