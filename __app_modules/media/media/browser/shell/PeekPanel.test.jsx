@@ -1,4 +1,5 @@
 import React from 'react';
+import { readNavFromSearch } from '../lib/urlParams.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -402,5 +403,59 @@ describe('PeekPanel filter rehearsal', () => {
     } finally {
       globalThis.fetch = savedFetch;
     }
+  });
+});
+
+vi.mock('../meetings/zoomApi.js', () => ({
+  zoomAvailability: vi.fn(async () => ({ available: false })),
+  joinZoom: vi.fn(async () => ({ status: 'launched', observedInFront: null })),
+}));
+import { zoomAvailability, joinZoom } from '../meetings/zoomApi.js';
+
+describe('Peek Zoom destination', () => {
+  const link = 'https://zoom.us/j/123456789?pwd=synthetic';
+  async function openInvite() {
+    localStorage.setItem('media-app.cast-target', JSON.stringify({
+      mode: 'transfer', targetIds: ['office'], activityAt: Date.now(), exemptionStartedAt: null,
+    }));
+    state.snapshot = null;
+    state.entry = { offline: true, power: 'off' };
+    zoomAvailability.mockResolvedValueOnce({ available: true, wakeable: true });
+    const route = new URL('/media?view=peek&deviceId=livingroom-tv', window.location.origin);
+    const { view: page, params } = readNavFromSearch(route.search);
+    expect(page).toBe('peek');
+    const view = render(<PeekTestProviders deviceId={params.deviceId} extraDevices={[{ id: 'office', name: 'Office' }]} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Join Zoom' }));
+    fireEvent.change(screen.getByLabelText('Zoom link or invitation'), { target: { value: 'Invite\n' + link + '\nMeeting' } });
+    expect(joinZoom).not.toHaveBeenCalled();
+    return view;
+  }
+
+  it('targets the sleeping visible room without a playback snapshot or a matching aim', async () => {
+    await openInvite();
+    expect(zoomAvailability).toHaveBeenCalledWith('livingroom-tv', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Join on Living Room TV' }));
+    expect(joinZoom).toHaveBeenCalledWith('livingroom-tv', expect.objectContaining({ url: link }));
+    expect(joinZoom).toHaveBeenCalledTimes(1);
+    await screen.findByText('Launch sent to Living Room TV');
+  });
+
+  it('ignores a late capability lookup for the previous screen', async () => {
+    let resolve;
+    zoomAvailability.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const view = render(<PeekTestProviders deviceId="livingroom-tv" />);
+    const { signal } = zoomAvailability.mock.calls[0][1];
+    view.rerender(<PeekTestProviders deviceId="office" />);
+    expect(signal.aborted).toBe(true);
+    await act(async () => resolve({ available: true }));
+    expect(screen.queryByRole('button', { name: 'Join Zoom' })).toBeNull();
+  });
+
+  it('discards an unsubmitted invitation on switching rooms', async () => {
+    const view = await openInvite();
+    view.rerender(<PeekTestProviders deviceId="office" />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Join Zoom' })).toBeNull();
+    expect(joinZoom).not.toHaveBeenCalled();
   });
 });
