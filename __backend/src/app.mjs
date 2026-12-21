@@ -1565,6 +1565,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger,
   });
   const { routers: contentRouters, services: contentServices } = createApiRouters({
+    scopedAuth: scopedAuthRuntime,
     playbackRiskMemory,
     registry: contentRegistry,
     viewerForRequest: req => { try { return screenOrUserViewerFor(req,householdId); } catch { return null; } },

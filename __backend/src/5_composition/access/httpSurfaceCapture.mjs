@@ -1,12 +1,11 @@
 import { createRequire } from 'node:module';
-import { METHODS } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { relative, isAbsolute } from 'node:path';
 import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/inspectableRouterMount.mjs';
-import { httpMiddlewareOperations, isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
+import { httpMiddlewareOperations, isTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
 
 import { inheritHttp } from './inheritedHttp.mjs';
 import { contractParentKey, dispatchContract, supportsExplorerAssumption } from './contractDispatch.mjs';
@@ -114,9 +113,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     const pattern = prefix === '/' ? '/{*splat}' : prefix + '{/*splat}';
     // Node delivers CONNECT via its separate connect event, never to Express's
     // request listener. The other parser-supported methods may reach .use().
-    for (const method of METHODS) {
-      if (method !== 'CONNECT') observeUnboundTerminal(method, pattern, layer);
-    }
+    for (const method of requestHttpMethods) observeUnboundTerminal(method, pattern, layer);
   }
   function matching(method, path) {
     const direct = byOperation.get(`${method} ${path}`);
@@ -256,19 +253,21 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       if (middleware !== undefined) {
         for (const mount of mounts.get(layer) ?? [inspectableRouterMountPath(layer) ?? absent]) {
           if (!literalPath(mount)) { uninspectable(parent, 'unknown_middleware_mount'); continue; }
-          for (const { method, path, binding } of middleware) {
-            const full = concatenated(concatenated(parent, mount), path);
+          for (const { method, path, binding, refusal = false } of middleware) {
+            const prefix = concatenated(parent, mount);
+            const full = path === '' ? prefix : concatenated(prefix, path);
             const operation = method + ' ' + full;
             // An independently dispatched middleware operation can provide its
             // own exact registered binding. Never infer one from the pathname.
             const registered = binding && liveCatalog.surface?.(binding);
             if (!registered || registered.operation !== operation || registered.channel !== 'http'
-                || registered !== binding || registered.kind !== 'command') {
+                || registered !== binding || registered.kind !== (refusal ? 'unavailable' : 'command')) {
               observeUnboundTerminal(method, full, layer);
               continue;
             }
             const source = sources.get(layer) ?? null;
-            mounted.push({ channel: 'http', surfaceId: registered.surfaceId, operation, source, sourceOwner: sourceOwner(source) });
+            mounted.push({ channel: 'http', surfaceId: registered.surfaceId, operation, source, sourceOwner: sourceOwner(source),
+              ...(refusal ? { unavailable: true } : {}) });
           }
         }
         continue;

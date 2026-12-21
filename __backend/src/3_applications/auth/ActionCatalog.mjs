@@ -80,7 +80,7 @@ export class ActionCatalog {
     const unavailable = kind === 'unavailable' && channel === 'http' && action == null && !projectionId && !effectTarget && !operationIdFor;
     const edge = action === 'platform.read' && ['* /healthz', '* /api/v1/health/live'].includes(operation);
     const validOperation = typeof operation === 'string' && operation.length > 0 && operation.length <= 256
-      && (channel !== 'http' || edge || (unavailable && /^\* \/[^\s?]*$/.test(operation)) || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
+      && (channel !== 'http' || edge || (unavailable && /^(?:\*|[A-Z][A-Z0-9-]*) \/[^\s?]*$/.test(operation)) || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
     if (this.#surfaces.has(key) || !isAccessIdentifier(surfaceId) || !isAccessIdentifier(owner)
       || !['http', 'spa', 'ws', 'mqtt', 'cli', 'job'].includes(channel) || !validOperation || (!unavailable && !this.action(action))
       || (!unavailable && !['data', 'command'].includes(kind))

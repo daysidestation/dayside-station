@@ -1,3 +1,8 @@
+import { METHODS } from 'node:http';
+
+// CONNECT reaches Node's separate connect event, not the Express listener.
+export const requestHttpMethods = Object.freeze(METHODS.filter(method => method !== 'CONNECT'));
+
 const terminalHandlers = new WeakSet();
 
 /** Identify a mounted handler that can serve responses for its entire prefix. */

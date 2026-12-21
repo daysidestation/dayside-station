@@ -138,13 +138,15 @@ function acceptsSelector(schema, value) {
   return schema?.const === value || schema?.enum?.includes(value);
 }
 
-function httpPath(operation) {
-  const match = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|QUERY) (\/[^\s?*]+|\/)$/.exec(operation);
-  if (!match) return null;
-  const path = match[2].replace(/:([A-Za-z_][\w]*)/g, '{$1}');
+const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', 'QUERY']);
+
+function httpPath(operation, refused) {
+  const match = /^([A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
+  if (!match || !standardHttpMethods.has(match[1]) && !refused) return null;
+  const path = match[2].replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
   // Unsupported Express path syntax has to be resolved by the owner.
-  if (/[:()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
-  return { method: match[1].toLowerCase(), path };
+  if (/[:*()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
+  return { method: match[1], path };
 }
 
 function withPathParameters(http, path, document, report, row) {
@@ -257,6 +259,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       if (observed.get(key(entry))?.unboundTerminal) report('unbound_terminal_dispatch', entry);
       if (observed.get(key(entry))?.ambiguous) report('duplicate', entry, 'observed operation');
       if (entry.access === 'unresolved') report('unresolved', entry);
+      if (catalog.legacySurface(entry)?.kind === 'unavailable' && entry.access !== 'refused') report('invalid_refusal', entry);
       const permission = permissions.get(entry.action);
       if (entry.access === 'protected') {
         if (!permission || permission.owner !== owner) report('unknown_action', entry, entry.action);
@@ -310,7 +313,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       if (names.size !== 1) report('ambiguous_selector', first);
     }
     if (first.channel !== 'http') continue;
-    const address = httpPath(first.operation);
+    const address = httpPath(first.operation, group.every(row => row.access === 'refused'));
     if (!address) { report('invalid_http_operation', first); continue; }
     const { method, path } = address;
     if (group.some(row => row.operationId !== first.operationId || !isDeepStrictEqual(row.http, first.http))) {
@@ -329,7 +332,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     if (group.every(row => row.access === 'public') && http.security?.some(requirement => Object.keys(requirement).length)) {
       report('invalid_security', first);
     }
-    if (openApi.paths[path]?.[method]) report('duplicate', first, 'HTTP operation');
+    const pathItem = openApi.paths[path] ??= {};
+    const methodKey = standardHttpMethods.has(method) ? method.toLowerCase() : method;
+    const target = standardHttpMethods.has(method) ? pathItem : (pathItem.additionalOperations ??= {});
+    if (target[methodKey]) report('duplicate', first, 'HTTP operation');
     const extension = Object.fromEntries(group.map(row => {
       const p = permissions.get(row.action);
       return [row.variant, {
@@ -339,7 +345,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
         ...(p ? { serviceId: p.serviceId, effects: p.effects, resourceType: p.resourceType, scope: p.scope } : {}),
       }];
     }));
-    (openApi.paths[path] ??= {})[method] = {
+    target[methodKey] = {
       ...http, operationId: first.operationId, 'x-dayside-iam': { variants: extension },
     };
   }
