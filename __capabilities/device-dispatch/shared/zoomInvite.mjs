@@ -23,7 +23,8 @@ function isZoomCandidate(token) {
   if (zoomCandidate.test(token)) return true;
   try {
     // Only for rejection, inspect bare encoded authorities including a port.
-    const candidate = scheme.test(token) ? token : 'https://' + token;
+    const authority = token.replace(/^[\u0000-\u001f]+/u, '');
+    const candidate = scheme.test(authority) ? authority : 'https://' + authority;
     return zoomCandidate.test(new URL(candidate).hostname);
   } catch {
     return false;

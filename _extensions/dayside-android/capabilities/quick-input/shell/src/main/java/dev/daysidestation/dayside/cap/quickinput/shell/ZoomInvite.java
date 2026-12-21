@@ -22,7 +22,9 @@ public final class ZoomInvite {
         if (!token.contains("%") && token.chars().allMatch(c -> c < 128)) return false;
         // Browsers skip extra separators after a special scheme. Only inspect this
         // normalized authority for rejection. JOIN still checks the original token.
-        String normalized = token.replace('\\', '/');
+        int first = 0;
+        while (first < token.length() && token.charAt(first) < 0x20) first++;
+        String normalized = token.substring(first).replace('\\', '/');
         java.util.regex.Matcher scheme = SCHEME.matcher(normalized);
         int start = scheme.find() ? scheme.end() : 0;
         while (start < normalized.length() && normalized.charAt(start) == '/') start++;

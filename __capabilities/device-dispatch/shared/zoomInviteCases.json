@@ -21,6 +21,7 @@
   {"text":"https://zoom.us/j/123456789?pwd=x%2By&tk=a+b","kind":"join","url":"https://zoom.us/j/123456789?pwd=x%2By&tk=a+b"},
   {"text":"Join https://us02web.zoom.us/j/12345678901?pwd=synthetic Details https://us02web.zoom.us/u/abc123 Dial-in tel:+15550123456 Calendar https://zoom.us/meeting/12345678901/ics?token=synthetic","kind":"join","url":"https://us02web.zoom.us/j/12345678901?pwd=synthetic"},
   {"text":"https://zoom.us/j/123456789 https://zoom.us/j/12345678 https://zoom.us/u/abc123","kind":"unsupported"},
+  {"text":"\u0001https://%7Aoom.us/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"%7Aoom.us:443/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"https:///%7Aoom.us/j/123456789?pwd=synthetic","kind":"unsupported"},
   {"text":"https:////zoom。us/j/123456789?pwd=synthetic","kind":"unsupported"},
