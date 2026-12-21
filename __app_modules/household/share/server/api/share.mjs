@@ -79,10 +79,11 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
   // is the PHONE's queue: a device bound to a person, once-only per input id). A screen
   // only: nobody on the site follows a `phone` job. JSON only, so a cross-site form post
   // cannot start one. Nothing of the link is logged here (the handler logs the video id).
-  router.post('/link', (req, res, next) => {
+  const jsonOnly = (req, res, next) => {
     if (!req.is('application/json')) return res.status(415).json({ error: 'unsupported_media_type' });
     return next();
-  }, express.json({ limit: '4kb' }), asyncHandler(async (req, res) => {
+  };
+  router.post('/link', jsonOnly, express.json({ limit: '4kb' }), asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const target = req.body?.target;
     if (typeof target !== 'string' || !policy.targets.some((t) => t.id === target)) {
@@ -104,11 +105,12 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
     return res.json(result.summary);
   }));
 
-  router.get('/preview', asyncHandler(async (req, res) => {
+  const describe = asyncHandler(async (req, res) => {
+    const input = req.method === 'POST' ? req.body : req.query;
     // A repeated parameter is not a URL (an array); `text` is the shared text when it holds no link.
-    const raw = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const raw = typeof input?.url === 'string' ? input.url.trim() : '';
     // `text=1` says "plain text, no link": the text itself never rides in a URL (it would be logged).
-    const plainText = req.query.text === '1';
+    const plainText = input?.text === '1';
     let url = null;
     try {
       const parsed = new URL(raw);
@@ -125,7 +127,9 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
     const gateway = shareRouter.gateway;
     if (!gateway) return res.status(404).json({ error: 'no_handler' });
     return res.json(await gateway.preview({ text: url || 'text', url }));
-  }));
+  });
+  router.get('/preview', describe);
+  router.post('/preview', jsonOnly, express.json({ limit: '4kb' }), describe);
 
   const jobId = (req) => {
     const id = String(req.params.id);

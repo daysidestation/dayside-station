@@ -34,6 +34,15 @@ function idOrNull(raw) {
   try { return new YouTubeVideoId(String(raw ?? '')); } catch { return null; }
 }
 
+function youtubeStart(url) {
+  const { searchParams, hash } = new URL(url);
+  const raw = searchParams.get('t') ?? searchParams.get('start') ?? new URLSearchParams(hash.slice(1)).get('t');
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(raw ?? '');
+  if (!match) return null;
+  const seconds = Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
+}
+
 /** @param {string} url @returns {YouTubeVideoId|null} */
 export function youtubeVideoIdFrom(url) {
   let parsed;
@@ -388,7 +397,8 @@ export class YouTubeSharedVideoSource extends ISharedMediaSource {
   recognize(url) {
     const link = youtubeLinkFrom(url);
     if (!link) return null;
-    return { provider: YOUTUBE_PROVIDER, sourceId: link.videoId, ...(link.playlistId && { playlistId: link.playlistId }) };
+    const startSeconds = link.videoId && youtubeStart(url);
+    return { provider: YOUTUBE_PROVIDER, sourceId: link.videoId, ...(startSeconds && { startSeconds }), ...(link.playlistId && { playlistId: link.playlistId }) };
   }
 
   /**

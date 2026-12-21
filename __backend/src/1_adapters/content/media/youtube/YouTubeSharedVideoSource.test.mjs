@@ -36,6 +36,13 @@ describe('YouTubeSharedVideoSource', () => {
     cancel: vi.fn(async () => {}),
   });
 
+  it('reads YouTube timestamps for a screen load', () => {
+    const source = new YouTubeSharedVideoSource({ fetcher: chain() });
+    for (const key of ['?t=62', '?t=1m2s', '?start=62', '#t=62s']) {
+      expect(source.recognize('https://youtu.be/dQw4w9WgXcQ' + key).startSeconds).toBe(62);
+    }
+  });
+
   it('recognises a link as the youtube provider and its id', () => {
     const source = new YouTubeSharedVideoSource({ fetcher: chain() });
     expect(source.recognize('https://youtu.be/dQw4w9WgXcQ')).toEqual({ provider: 'youtube', sourceId: 'dQw4w9WgXcQ' });

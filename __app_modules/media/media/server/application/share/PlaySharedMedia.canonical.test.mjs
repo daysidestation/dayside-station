@@ -272,3 +272,14 @@ describe('review fixes', () => {
     expect(shownIsJob(shown, { id: 's2', playlist: { id: out.playlistId, index: 1 } }, 'example:v2')).toBe(false);
   });
 });
+
+it('offers the source identity for queues and passes explicit start time to play now', async () => {
+  const source = exampleSource();
+  const { useCase, load } = build({ source });
+  const url = 'https://video.example/watch?v=v1';
+  expect(await useCase.preview(url, { features: ['queue'] })).toMatchObject({ contentId: 'example:v1' });
+  source.recognize.mockReturnValue({ provider: 'example', sourceId: 'v1', startSeconds: 62 });
+  useCase.accept({ url, target: 'tv' });
+  await flush();
+  expect(load.mock.calls[0][1]).toMatchObject({ play: 'example:v1', startSeconds: 62 });
+});

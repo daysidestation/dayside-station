@@ -1,5 +1,49 @@
 # Share router
 
+## Share from a browser
+
+Open `/share` to paste a link, an invitation or text. The page offers a bookmarklet
+for the current station. When the installed Dayside web app supports the operating
+system's share sheet, its service worker receives the form POST and redirects
+locally to the same chooser. A web app manifest cannot change a site's own
+sharing menu.
+
+For Chrome, load [Share to Dayside](../../../_extensions/dayside-share) as an
+unpacked extension. Open `chrome://extensions`, enable Developer mode, choose
+**Load unpacked**, and select that folder. Enter the HTTPS origin of your station
+in the extension options. Reload any already-open YouTube tab. The toolbar shares
+the current URL. The context menu shares a link, selected text or the page.
+YouTube's custom menu button reads the copy field when clicked, including a
+checked **Start at**. If YouTube changes its markup, use the toolbar or context
+menu instead. The extension stores only the station origin.
+
+### Handoff contract
+
+- Prefer `/share#url=<encoded URL>` or `/share#text=<encoded text>`. Build the
+  fragment with `URLSearchParams`. The client removes it before app startup.
+  The web app uses the same format for its optional `title`, `text` and `url`.
+- For **public links only**, `/share?url=<encoded URL>` and
+  `/share/https://youtu.be/amlOe66kYTw` also work. Paths and queries can appear
+  in web server logs. Never put invitations, credentials or private text there.
+- Opening the page only proposes actions. The client checks for Zoom first and
+  keeps unsupported invitations out of Notes and media preview. For other links,
+  `POST /api/v1/share/preview` accepts JSON `{ "url": "…" }`. The `queue` feature
+  in `X-Dayside-Share-Features` requests the source's content ID when available.
+  Legacy GET preview remains available.
+- **Play now** uses `POST /api/v1/share/link` with the selected share target.
+  A single YouTube video passes its timestamp to the screen as `startSeconds`.
+  **Play next** and **Add to queue** use the existing Media session controller
+  with the fleet device ID. They queue the individual video from its beginning.
+- **New note**, **Read later** and **Journal note** open editable Notes drafts.
+  A unique top-level Inbox, Read Later or Journal notebook is selected when
+  available. Otherwise choose a notebook before saving. The browser cannot
+  submit as a phone to the device-bound Journalist intake.
+- For automation, use the existing authenticated commands below or the
+  [Zoom API](../iam/devices.md#zoom-on-a-room-screen). The chooser ignores
+  caller-provided destinations and actions.
+
+## Share from Android
+
 Android checks for Zoom invitations before entering the share router. Media search
 and Peek use the same [room setup and grants](../iam/devices.md#zoom-on-a-room-screen).
 A configured Share target must expose its fleet device ID. The clients check

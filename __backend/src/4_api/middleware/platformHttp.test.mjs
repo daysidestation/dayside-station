@@ -64,7 +64,7 @@ describe('platform HTTP middleware', () => {
       fs.writeFileSync(path.join(dir, 'app.js'), '1');
       const app = express();
       app.use(createFrontendStaticRouter({ frontendPath: dir, frameAncestors: "frame-ancestors 'self'" }));
-      for (const url of ['/', '/index.html', '/fitness']) {
+      for (const url of ['/', '/index.html', '/fitness', '/share/https://example.org/file.pdf']) {
         const res = await request(app).get(url);
         expect(res.headers['content-security-policy'], url).toBe("frame-ancestors 'self'");
       }

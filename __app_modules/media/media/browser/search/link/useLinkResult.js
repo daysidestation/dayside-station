@@ -52,53 +52,11 @@ export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api
   const url = candidate?.url ?? null;
   const logFieldsRef = useRef(null);
   logFieldsRef.current = candidate?.logFields ?? null;
-  const [preview, setPreview] = useState({ url: null, card: null });
-  const [targets, setTargets] = useState(null);
   const [send, setSend] = useState(null); // { url, target, name, phase: 'sending'|'sent'|'failed' }
-  const fleet = useContext(FleetContext);
   const identity = useContext(ClientIdentityContext);
   const { destinationFor, recordPlay } = usePlayDestination();
 
-  // The preview: debounced, the previous one aborted the moment the words change.
-  useEffect(() => {
-    if (!url) return undefined;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => {
-      calls.fetchLinkPreview(url, { signal: ctrl.signal }).then((answer) => {
-        if (ctrl.signal.aborted) return;
-        const card = previewCard(answer);
-        logger().info('search.link.previewed', { ...logFieldsRef.current, found: !!card, provider: card?.provider ?? null });
-        setPreview({ url, card });
-      }).catch((error) => {
-        if (error?.name === 'AbortError' || ctrl.signal.aborted) return;
-        logger().warn('search.link.preview-failed', { ...logFieldsRef.current, error: error?.message ?? null });
-        setPreview({ url, card: null });
-      });
-    }, debounceMs);
-    return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [url, debounceMs, calls]);
-
-  const card = preview.url === url ? preview.card : null;
-
-  // The share targets, once, when there is first a card to offer them on.
-  useEffect(() => {
-    if (!card || targets) return undefined;
-    const ctrl = new AbortController();
-    calls.fetchShareTargets({ signal: ctrl.signal }).then((answer) => {
-      if (!ctrl.signal.aborted) setTargets(answer ?? { targets: [] });
-    }).catch((error) => {
-      if (error?.name === 'AbortError' || ctrl.signal.aborted) return;
-      logger().warn('search.link.targets-failed', { error: error?.message ?? null });
-      setTargets({ targets: [] });
-    });
-    return () => ctrl.abort();
-  }, [card, targets, calls]);
-
-  const devices = fleet?.devices;
-  const destinations = useMemo(
-    () => linkDestinations(targets, devices ?? [], (device) => deviceName(device)),
-    [targets, devices],
-  );
+  const { card, destinations } = useSharePreview(url, calls, debounceMs, candidate?.logFields);
   // The screen ▶ would use for this kind of thing (a video, or a book heard).
   const kindItem = KIND[card?.mediaKind] ?? KIND.video;
   const preferred = destinationFor(kindItem).targetIds;
@@ -158,6 +116,59 @@ export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api
     };
     return { item, rowLabels, onAction, playPrimary };
   }, [card, primary, destinations, send, url, onAction, playPrimary]);
+}
+
+// Media search and /share use the same cancellation, card and room rules.
+export function useSharePreview(url, calls, debounceMs = 0, fields = null) {
+  const logFieldsRef = useRef(null);
+  logFieldsRef.current = fields;
+  const [preview, setPreview] = useState({ url: null, card: null });
+  const [targets, setTargets] = useState(null);
+  const fleet = useContext(FleetContext);
+  // The preview: debounced, the previous one aborted the moment the words change.
+  useEffect(() => {
+    if (!url) return undefined;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      calls.fetchLinkPreview(url, { signal: ctrl.signal }).then((answer) => {
+        if (ctrl.signal.aborted) return;
+        const card = previewCard(answer);
+        logger().info('search.link.previewed', { ...logFieldsRef.current, found: !!card, provider: card?.provider ?? null });
+        setPreview({ url, card, answer });
+      }).catch((error) => {
+        if (error?.name === 'AbortError' || ctrl.signal.aborted) return;
+        logger().warn('search.link.preview-failed', { ...logFieldsRef.current, error: error?.message ?? null });
+        setPreview({ url, card: null, failed: true });
+      });
+    }, debounceMs);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [url, debounceMs, calls]);
+
+  const card = preview.url === url ? preview.card : null;
+
+  const answer = preview.url === url ? preview.answer : null;
+  const playable = !!card || !!answer?.contentId || (answer?.kind === 'playlist' && !answer.failure);
+  // The share targets, once, when there is first a card to offer them on.
+  useEffect(() => {
+    if (!playable || targets) return undefined;
+    const ctrl = new AbortController();
+    calls.fetchShareTargets({ signal: ctrl.signal }).then((answer) => {
+      if (!ctrl.signal.aborted) setTargets(answer ?? { targets: [] });
+    }).catch((error) => {
+      if (error?.name === 'AbortError' || ctrl.signal.aborted) return;
+      logger().warn('search.link.targets-failed', { error: error?.message ?? null });
+      setTargets({ targets: [] });
+    });
+    return () => ctrl.abort();
+  }, [playable, targets, calls]);
+
+  const devices = fleet?.devices;
+  const destinations = useMemo(
+    () => linkDestinations(targets, devices ?? [], (device) => deviceName(device)),
+    [targets, devices],
+  );
+  return { card, answer, destinations, playable, failed: preview.url === url && preview.failed,
+    loading: preview.url !== url || (playable && (!targets || fleet?.loading)) };
 }
 
 export default useLinkResult;

@@ -57,10 +57,34 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const request = event.request;
-  if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  // Web Share Target handoff. Never cache or forward the POST, and never
+  // treat it as permission to dispatch. The fragment stays in the browser.
+  if (request.method === 'POST' && request.mode === 'navigate'
+      && url.origin === self.location.origin && url.pathname === '/share') {
+    event.respondWith((async () => {
+      const target = new URL('/share', self.location.origin);
+      try {
+        const data = await request.formData();
+        const fields = new URLSearchParams();
+        for (const key of ['text', 'url', 'title']) {
+          const value = data.get(key);
+          if (typeof value === 'string' && value) fields.set(key, value);
+        }
+        if (fields.toString().length <= 65536) target.hash = fields.toString();
+      } catch { /* Leave the manual entry field available. */ }
+      return Response.redirect(target, 303);
+    })());
+    return;
+  }
+  if (request.method !== 'GET') return;
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) return;
 
+  if (request.mode === 'navigate' && /^\/share(?:\/|$)/.test(url.pathname)) {
+    // A Response retains its request URL, even under a different cache key.
+    event.respondWith(fetch(request).catch(() => caches.match('/')));
+    return;
+  }
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request)
       .then(response => cacheCopy('/', response))
