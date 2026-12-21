@@ -31,13 +31,14 @@ export class JoinMeetingService {
       try {
         let state = await this.inspect(deviceId);
         if (blocked(state)) return receipt(blocked(state));
+        const { displayId } = state;
         if (state.power === 'off' && state.wakeable === true) {
-          const wake = await this.fleet.powerOn(deviceId);
+          const wake = await this.fleet.powerOn(deviceId, displayId);
           if (wake?.kind !== 'ok') return receipt('unavailable');
-          const refusal = await this.#waitForWake(deviceId);
+          const refusal = await this.#waitForWake(deviceId, displayId);
           if (refusal) return receipt(refusal);
         }
-        state = await this.inspect(deviceId);
+        state = await this.inspect(deviceId, displayId);
         if (await authorize() !== true) return receipt('forbidden');
         if (blocked(state)) return receipt(blocked(state));
         if (state.power !== 'on') return receipt('unavailable');
@@ -53,12 +54,12 @@ export class JoinMeetingService {
     finally { this.#pending.delete(key); }
   }
 
-  async #waitForWake(deviceId) {
+  async #waitForWake(deviceId, displayId) {
     const deadline = Date.now() + 45000;
     const poll = async () => {
       if (this.waitReady) return (await this.waitReady(deviceId, 45000)) === true ? null : 'unavailable';
       while (Date.now() < deadline) {
-        const state = await this.inspect(deviceId);
+        const state = await this.inspect(deviceId, displayId);
         const refusal = blocked(state);
         if (refusal) return refusal;
         if (state.power === 'on') return null;

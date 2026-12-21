@@ -133,18 +133,18 @@ function createMeetings({ householdId, configService, shareTargets, httpClient, 
     launcher,
     idempotency: new DispatchIdempotencyService({ clock: { now: Date.now }, logger: {} }),
     fleet: {
-      async powerOn(id) {
+      async powerOn(id, displayId) {
         const configured = target(id);
         if (!configured) return null;
         if (configured.screen.power === 'screen') {
           const result = await meetingStep(deviceServices.deviceService.get(id)?.setScreen(true));
           return result?.ok ? { kind: 'ok' } : null;
         }
-        const wake = await meetingStep(fleet.powerOn(id));
+        const wake = await meetingStep(fleet.powerOn(id, displayId));
         return wake?.result?.ok === false ? null : wake;
       },
     },
-    async inspect(id) {
+    async inspect(id, selectedDisplay) {
       const configured = target(id);
       if (!configured || !sessionControlService || !callControl) return null;
       const { state } = await meetingStep(fleet.state(id));
@@ -153,11 +153,19 @@ function createMeetings({ householdId, configService, shareTargets, httpClient, 
       const occupied = snapshot?.online === true && !['idle', 'ended'].includes(snapshot.snapshot?.state);
       const busy = callControl.hasActive(id) !== false || occupied
         || (content?.screenOn !== false && content?.kioskInForeground === false);
-      const display = configured.screen.power === 'screen'
+      // Aggregate power includes unrelated displays such as projectors.
+      // Keep the first selected display through wake, polling and delivery.
+      const displays = power?.displays ?? {};
+      const ids = Object.keys(displays);
+      const displayId = selectedDisplay ?? ['monitor', 'tv'].find(key => Object.hasOwn(displays, key))
+        ?? (ids.length === 1 ? ids[0] : undefined);
+      const ownScreen = configured.screen.power === 'screen';
+      if (!ownScreen && ((ids.length && !displayId) || (displayId && !Object.hasOwn(displays, displayId)))) return null;
+      const display = ownScreen
         ? (content?.screenOn === true ? 'on' : content?.screenOn === false ? 'off' : null)
-        : (Object.hasOwn(power?.displays ?? {}, 'tv') ? power.displays.tv : power?.state);
+        : (displayId ? displays[displayId] : power?.state);
       const ready = content?.ready === true && content.kioskInForeground === true && content.screenOn !== false;
-      return { allowed: true, busy, wakeable: configured.screen.wakeable, power: display === 'on' && !ready ? null : display };
+      return { allowed: true, busy, displayId, wakeable: configured.screen.wakeable, power: display === 'on' && !ready ? null : display };
     },
   });
   return {

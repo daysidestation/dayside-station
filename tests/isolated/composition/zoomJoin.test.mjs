@@ -125,15 +125,27 @@ it.each([false,true])('checks current browser and phone destination grants witho
   expect(result.body).toEqual({status:'launched',dispatchId:body.dispatchId,observedInFront:null});
   await phone().send(body).expect(200);
   expect(post).toHaveBeenCalledTimes(2);
+  const mixed = monitor => ({ kind: 'ok', state: {
+    power: { state: 'on', displays: { monitor, projector: 'on' } },
+    content: { ready: true, kioskInForeground: true },
+  } });
+  fleet.state.mockResolvedValueOnce(mixed('off')).mockResolvedValueOnce(mixed('on')).mockResolvedValueOnce(mixed('off'));
+  fleet.powerOn.mockResolvedValueOnce({ kind: 'ok' });
+  await browser().send({ ...body, dispatchId: randomUUID() }).expect(503);
+  expect(fleet.powerOn).toHaveBeenCalledWith(room, 'monitor');
+  expect(post).toHaveBeenCalledTimes(2);
   const sleeping = { kind: 'ok', state: { power: { state: 'on', displays: { tv: 'off' } } } };
-  fleet.state.mockResolvedValueOnce(sleeping);
+  const awake = { kind: 'ok', state: { power: { state: 'on', displays: { tv: 'on' } },
+    content: { ready: true, kioskInForeground: true } } };
+  fleet.state.mockResolvedValueOnce(sleeping).mockResolvedValueOnce(awake).mockResolvedValueOnce(awake);
   fleet.powerOn.mockImplementationOnce(async () => {
     activate(grants.filter(g => g.grantee.kind !== 'person'));
     return { kind: 'ok' };
   });
   await phone().send({ ...body, dispatchId: randomUUID() }).expect(403);
   activate(grants);
-  fleet.state.mockResolvedValueOnce(sleeping);
+  expect(fleet.powerOn).toHaveBeenCalledWith(room, 'tv');
+  fleet.state.mockResolvedValueOnce(sleeping).mockResolvedValueOnce(awake).mockResolvedValueOnce(awake);
   fleet.powerOn.mockImplementationOnce(async()=>{current=false;return {kind:'ok'};});
   await browser().send({...body,dispatchId:randomUUID()}).expect(403);
   expect(post).toHaveBeenCalledTimes(2);
