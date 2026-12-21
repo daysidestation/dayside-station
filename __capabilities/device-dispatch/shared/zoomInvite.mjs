@@ -1,6 +1,7 @@
 // Check the raw syntax as well as the parsed URL because URL normalizes
 // traversal, whitespace, backslashes and several authority spellings.
 const directJoin = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*zoom\.us(?::443)?\/[jw]\/[0-9]{9,11}\/?(?:\?[^#]*)?$/i;
+const invitationDetails = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*zoom\.us(?::443)?\/(?:u\/[a-z0-9_-]+|meeting\/[0-9]{9,11}\/ics)\/?(?:\?[^#]*)?$/i;
 const zoomCandidate = /zoom\.us|zoomgov\.com|zoommtg:|zoomus:/i;
 const forbidden = /[\s\u0000-\u001f\u007f-\u009f\\#<>"`]/u;
 
@@ -17,18 +18,31 @@ export function parseZoomUrl(url) {
   }
 }
 
+function isZoomCandidate(token) {
+  if (zoomCandidate.test(token)) return true;
+  try {
+    return zoomCandidate.test(new URL(token).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function classifyZoom(text) {
-  if (typeof text !== 'string' || !zoomCandidate.test(text)) return { kind: 'other' };
+  if (typeof text !== 'string') return { kind: 'other' };
 
   const invites = new Set();
+  let containsZoom = false;
   // Keep opaque query data intact and reject malformed or ambiguous tokens.
   for (const token of text.split(/[\s<>"]+/u)) {
-    if (!zoomCandidate.test(token)) continue;
+    if (!isZoomCandidate(token)) continue;
+    containsZoom = true;
+    if (!forbidden.test(token) && invitationDetails.test(token)) continue;
     const url = parseZoomUrl(token);
     if (!url) return { kind: 'unsupported' };
     invites.add(url);
   }
 
+  if (!containsZoom) return { kind: 'other' };
   if (invites.size !== 1) return { kind: 'unsupported' };
   return { kind: 'join', url: invites.values().next().value };
 }
