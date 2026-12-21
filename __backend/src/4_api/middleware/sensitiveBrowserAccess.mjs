@@ -80,10 +80,12 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
     const { channel, surfaceId, operation } = entry;
     if (channel !== 'http' || surfaceId !== 'finance-household') continue;
     const [method, path] = operation.split(' ');
+    // The catalog uses the mounted HTTP operation; this guard is mounted at /api/v1.
+    if (!path.startsWith('/api/v1/')) continue;
     const execute = bindAuthorizedSurface(scopedAuth, entry,
       authenticate,
       req => ({ type: 'app', id: 'finance', householdId: req.householdId }));
-    router[method.toLowerCase()](path, guard(finance, 'finance', execute, entry), routerHandoff);
+    router[method.toLowerCase()](path.slice('/api/v1'.length), guard(finance, 'finance', execute, entry), routerHandoff);
   }
   // An alias without a registered finance action has no safe grant to apply.
   router.use((req, res, next) => {

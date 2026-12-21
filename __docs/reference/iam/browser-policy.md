@@ -44,6 +44,8 @@ The [CLI](../../../tools/cli/iam-rollout.mjs) atomically writes the boolean `ena
 
 ## How scoped rollback differs
 
+The scoped Finance catalog identifies HTTP operations by their complete mounted method and path, for example `GET /api/v1/finance/accounts` or `GET /api/v1/cost/dashboard`. Its guard is itself mounted at `/api/v1` and matches the remaining path before authorizing the original catalog operation. The `finance` owner label covers both the Finance app and the cost reporting router; their captured registration sources identify the respective declaration roots. Configured Finance aliases without a registered operation remain unavailable in scoped mode.
+
 [Installation rollout](../../../__backend/src/5_composition/access/browserCutover.mjs) requires a verified release when the household count differs from one or a release revision is pinned. Adding a second household before readiness can close public routes with HTTP 503.
 
 On a verified release, the same boolean [selects the candidate or baseline](../../../__backend/src/3_applications/auth/AccessCutover.mjs) for registered operations. An invalid release or an operation missing from the selected list yields no policy. Turning the switch off cannot create a missing baseline. The separate [per-surface rollback command](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback) closes one household surface using its current revision.

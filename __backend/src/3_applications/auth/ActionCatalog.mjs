@@ -297,23 +297,23 @@ export function createFoundationActionCatalog() {
   catalog.registerProjection({ id: 'access.sessions.self', action: 'access.sessions.self', audience: 'actor' });
   catalog.registerProjection({ id: 'access.sessions.household', action: 'access.sessions.manage', audience: 'actor' });
   for (const [path, action, projectionId] of [
-    ['/finance/data', 'finance.full.read', 'finance.compiled'],
-    ['/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
-    ['/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
-    ['/finance/budgets', 'finance.budgets.read', 'finance.budgets'],
-    ['/finance/budgets/:budgetId', 'finance.budget.read', 'finance.budget'],
-    ['/finance/transactions', 'finance.transactions.read', 'finance.transactions'],
-    ['/finance', 'finance.overview.read', 'finance.overview'],
-    ['/finance/data/daytoday', 'finance.daytoday.read', 'finance.daytoday'],
-    ['/finance/metrics', 'finance.metrics.read', 'finance.metrics'],
-    ['/finance/memos', 'finance.memos.read', 'finance.memos'],
-    ['/finance/pairs', 'finance.pairs.read', 'finance.pairs'],
-    ['/cost/dashboard', 'finance.full.read', 'finance.cost.dashboard'],
-    ['/cost/spend/category', 'finance.full.read', 'finance.cost.category'],
-    ['/cost/spend/user', 'finance.full.read', 'finance.cost.user'],
-    ['/cost/spend/resource', 'finance.full.read', 'finance.cost.resource'],
-    ['/cost/entries', 'finance.full.read', 'finance.cost.entries'],
-    ['/cost/budgets', 'finance.full.read', 'finance.cost.budgets'],
+    ['/api/v1/finance/data', 'finance.full.read', 'finance.compiled'],
+    ['/api/v1/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
+    ['/api/v1/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
+    ['/api/v1/finance/budgets', 'finance.budgets.read', 'finance.budgets'],
+    ['/api/v1/finance/budgets/:budgetId', 'finance.budget.read', 'finance.budget'],
+    ['/api/v1/finance/transactions', 'finance.transactions.read', 'finance.transactions'],
+    ['/api/v1/finance', 'finance.overview.read', 'finance.overview'],
+    ['/api/v1/finance/data/daytoday', 'finance.daytoday.read', 'finance.daytoday'],
+    ['/api/v1/finance/metrics', 'finance.metrics.read', 'finance.metrics'],
+    ['/api/v1/finance/memos', 'finance.memos.read', 'finance.memos'],
+    ['/api/v1/finance/pairs', 'finance.pairs.read', 'finance.pairs'],
+    ['/api/v1/cost/dashboard', 'finance.full.read', 'finance.cost.dashboard'],
+    ['/api/v1/cost/spend/category', 'finance.full.read', 'finance.cost.category'],
+    ['/api/v1/cost/spend/user', 'finance.full.read', 'finance.cost.user'],
+    ['/api/v1/cost/spend/resource', 'finance.full.read', 'finance.cost.resource'],
+    ['/api/v1/cost/entries', 'finance.full.read', 'finance.cost.entries'],
+    ['/api/v1/cost/budgets', 'finance.full.read', 'finance.cost.budgets'],
   ]) {
     catalog.registerProjection({ id: projectionId, action, audience: 'actor' });
     for (const method of ['GET', 'HEAD']) {
@@ -324,14 +324,14 @@ export function createFoundationActionCatalog() {
     }
   }
   for (const [operation, action, effectTarget] of [
-    ['POST /finance/refresh', 'finance.refresh', 'finance.refresh'],
-    ['POST /finance/transactions/:id', 'finance.transaction.write', 'finance.transaction'],
-    ['POST /finance/compile', 'finance.compile', 'finance.compiled'],
-    ['POST /finance/memos/:transactionId', 'finance.memo.write', 'finance.transaction'],
-    ['POST /finance/pairs', 'finance.pairs.write', 'finance.pairs'],
-    ['DELETE /finance/pairs', 'finance.pairs.write', 'finance.pairs'],
-    ['POST /finance/categorize', 'finance.categorize.apply', 'finance.categorization'],
-    ['POST /finance/payroll/sync', 'finance.payroll.sync', 'finance.payroll'],
+    ['POST /api/v1/finance/refresh', 'finance.refresh', 'finance.refresh'],
+    ['POST /api/v1/finance/transactions/:id', 'finance.transaction.write', 'finance.transaction'],
+    ['POST /api/v1/finance/compile', 'finance.compile', 'finance.compiled'],
+    ['POST /api/v1/finance/memos/:transactionId', 'finance.memo.write', 'finance.transaction'],
+    ['POST /api/v1/finance/pairs', 'finance.pairs.write', 'finance.pairs'],
+    ['DELETE /api/v1/finance/pairs', 'finance.pairs.write', 'finance.pairs'],
+    ['POST /api/v1/finance/categorize', 'finance.categorize.apply', 'finance.categorization'],
+    ['POST /api/v1/finance/payroll/sync', 'finance.payroll.sync', 'finance.payroll'],
   ]) {
     catalog.registerSurface({
       surfaceId: 'finance-household', channel: 'http', operation,
