@@ -14,8 +14,9 @@ const middlewareOperations = new WeakMap();
 
 /**
  * Record a reviewed middleware that only prepares, admits or refuses a request,
- * with any independently served operations listed explicitly. Capture metadata
- * never wraps the function or grants access.
+ * with any independently served operations listed explicitly. An operation
+ * with an existing verified dispatcher may carry its exact catalog binding.
+ * Capture metadata never wraps the function or grants access.
  */
 export function markHttpMiddleware(handler, operations = []) {
   middlewareOperations.set(handler, operations);

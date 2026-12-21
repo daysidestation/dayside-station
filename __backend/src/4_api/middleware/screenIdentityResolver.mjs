@@ -101,6 +101,22 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     throw new Error('station_origin must be a canonical HTTPS origin');
   }
   const activities = ['piano', 'fitness', 'school'];
+  const seatAction = 'activity.record';
+  const seats = origin ? activities.map(activity => ({
+    method: 'POST', path: `/${activity}/activity/seat`,
+  })) : [];
+  const catalog = scopedAuth.catalog;
+  if (seats.length && typeof activitySeats?.issueRoomSeat === 'function' && catalog) {
+    catalog.registerAction({
+      id: seatAction, scope: 'household', callerKinds: ['device'], surfaces: ['kiosk', 'room'], proof: ['device'],
+    });
+    for (const seat of seats) {
+      seat.binding = catalog.registerSurface({
+        surfaceId: 'http.household-identity', channel: 'http', operation: seat.method + ' /api/v1' + seat.path,
+        owner: 'household-identity', action: seatAction, kind: 'command', effectTarget: 'activity.seat',
+      });
+    }
+  }
   const activityPath = new RegExp(`^/(${activities.join('|')})/activity(?:/seat)?$`);
   return markHttpMiddleware(async (req, res, next) => {
     const { householdId } = req;
@@ -141,12 +157,17 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       const activity = activityPath.exec(req.path)?.[1];
       if (activity && req.method === 'POST') {
         const canRecord = device => device?.kind === 'device' && device.id === station.id
-          && device.householdId === householdId && ['room.view', 'activity.record'].every(action =>
+          && device.householdId === householdId && ['room.view', seatAction].every(action =>
             device.grants.some(g => g.action === action && g.scope === 'resource'
               && g.resource.type === 'app' && g.resource.id === activity));
         if (!activitySeats || req.get('Origin') !== stationOrigin || !canRecord(station)) return res.sendStatus(403);
         req.screen = { id: station.id, householdId, appId: activity, activity: true };
         if (req.path.endsWith('/seat')) {
+          // A compiled contract that retires this binding must supply its own
+          // dispatcher. Until then only the current station-grant path may issue.
+          const binding = seats.find(seat => seat.path === req.path)?.binding;
+          if (catalog && (!binding || catalog.surface(binding) !== binding ||
+              binding.operation !== req.method + ' ' + req.baseUrl.toLowerCase() + req.path)) return res.sendStatus(403);
           try {
             const seatId = activitySeats.issueRoomSeat?.({
               hostId: householdId, stationId: station.id, activityId: activity,
@@ -288,5 +309,5 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     } catch (error) {
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }
-  }, origin ? activities.map(activity => ({ method: 'POST', path: `/${activity}/activity/seat` })) : []);
+  }, seats);
 }

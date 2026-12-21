@@ -102,8 +102,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   const opaque = [];
   const inherited = binding && inheritHttp(binding, opaque);
   const uninspectable = (parentPath, reason) => opaque.push({ channel: 'http', parentPath, reason });
-  // A known middleware dispatch is still unbound until a reviewed contract
-  // adapter owns the effect. Never infer authority or install an inherited rule.
+  // A terminal without its own verified dispatch binding is unbound. Never
+  // infer authority or install an inherited rule for such a handler.
   function observeUnboundTerminal(method, path, layer) {
     const source = sources.get(layer) ?? null;
     mounted.push({ channel: 'http', surfaceId: 'unattributed-http', operation: `${method} ${path}`,
@@ -256,8 +256,19 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       if (middleware !== undefined) {
         for (const mount of mounts.get(layer) ?? [inspectableRouterMountPath(layer) ?? absent]) {
           if (!literalPath(mount)) { uninspectable(parent, 'unknown_middleware_mount'); continue; }
-          for (const { method, path } of middleware) {
-            observeUnboundTerminal(method, concatenated(concatenated(parent, mount), path), layer);
+          for (const { method, path, binding } of middleware) {
+            const full = concatenated(concatenated(parent, mount), path);
+            const operation = method + ' ' + full;
+            // An independently dispatched middleware operation can provide its
+            // own exact registered binding. Never infer one from the pathname.
+            const registered = binding && liveCatalog.surface?.(binding);
+            if (!registered || registered.operation !== operation || registered.channel !== 'http'
+                || registered !== binding || registered.kind !== 'command') {
+              observeUnboundTerminal(method, full, layer);
+              continue;
+            }
+            const source = sources.get(layer) ?? null;
+            mounted.push({ channel: 'http', surfaceId: registered.surfaceId, operation, source, sourceOwner: sourceOwner(source) });
           }
         }
         continue;

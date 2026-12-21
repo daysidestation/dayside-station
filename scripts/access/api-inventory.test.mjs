@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import express from 'express';
 import { METHODS } from 'node:http';
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { createRequire } from 'node:module';
 import { stationIngress, roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createProxyRouter } from '#api/v1/routers/proxy.mjs';
@@ -191,25 +192,64 @@ it('captures room seat mutations and preserves the station refusal and allowed e
   const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
     const app = express().set('trust proxy', true).use(express.json());
     app.use((req, _res, next) => { req.householdId = 'home'; next(); });
-    return app.use('/api/v1', roomAccess({
+    const middleware = roomAccess({
       activitySeats: { issueRoomSeat: (input, body) => { effects.push({ input, body }); return 'seat'; } },
       registry: { verifyStation: async token => token === 'valid' ? station : null },
-      stationOrigin: 'https://station.example', scopedAuth: { routes: { enabledFor: () => true } },
+      stationOrigin: 'https://station.example', scopedAuth: { catalog, routes: { enabledFor: () => true } },
       installationHousehold: 'home',
-    }));
+    });
+    return app.use('/api/v1', middleware).use('/alias', middleware);
   } });
   expect(capture.opaque).toEqual([]);
-  expect(capture.mounted.map(row => row.operation).sort()).toEqual(['fitness', 'piano', 'school'].map(app => `POST /api/v1/${app}/activity/seat`));
-  expect(capture.mounted.every(row => row.unboundTerminal)).toBe(true);
+  const bound = capture.mounted.filter(row => !row.unboundTerminal);
+  const unbound = capture.mounted.filter(row => row.unboundTerminal);
+  expect(bound.map(row => row.operation).sort()).toEqual(['fitness', 'piano', 'school'].map(app => `POST /api/v1/${app}/activity/seat`));
+  expect(unbound.map(row => row.operation).sort()).toEqual(['fitness', 'piano', 'school'].map(app => `POST /alias/${app}/activity/seat`));
+  expect(checkSurfaceCoverage({ catalog, ...capture, mounted: bound }).ok).toBe(true);
+  expect(inventory({ ...capture, mounted: bound }).issues).toEqual([]);
+  expect(catalog.action('activity.record')).toMatchObject({
+    scope: 'household', callerKinds: ['device'], proof: ['device'], surfaces: ['kiosk', 'room'],
+  });
+  for (const row of bound) {
+    expect(catalog.surface(row)).toMatchObject({
+      owner: 'household-identity', kind: 'command', action: 'activity.record', effectTarget: 'activity.seat',
+    });
+  }
   const post = path => request(capture.result).post(path).set('Host', 'station.example')
     .set('X-Forwarded-Proto', 'https').set('Origin', 'https://station.example').send({ test: true });
   await post('/api/v1/piano/activity/seat').expect(401);
-  await post('/api/v1/school/activity/seat').set('Cookie', '__Host-dayside_station=valid').expect(403);
+  const cookie = '__Host-dayside_station=valid';
+  await post('/api/v1/school/activity/seat').set('Cookie', cookie).expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).unset('Origin').expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('Origin', 'https://other.example').expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie + '; ' + cookie).expect(401);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('X-Forwarded-Proto', 'http').expect(403);
+  await post('/api/v1/piano/activity/seat/').set('Cookie', cookie).expect(403);
+  await post('/api/v1/unknown/activity/seat').set('Cookie', cookie).expect(403);
+  await post('/alias/piano/activity/seat').set('Cookie', cookie).expect(403);
+  const grants = station.grants;
+  for (const action of ['room.view', 'activity.record']) {
+    station.grants = grants.filter(grant => grant.action !== action);
+    await post('/api/v1/piano/activity/seat').set('Cookie', cookie).expect(403);
+  }
+  station.grants = grants;
   expect(effects).toEqual([]);
   await post('/api/v1/piano/activity/seat').set('Cookie', '__Host-dayside_station=valid').expect(200, { seatId: 'seat' });
   expect(effects).toEqual([{ input: { hostId: 'home', stationId: 'station', activityId: 'piano' }, body: { test: true } }]);
 });
 
+it('keeps an undispatched terminal unbound even if a catalog operation has the same path', async () => {
+  const catalog = new ActionCatalog([{ id: 'activity.record', scope: 'household',
+    callerKinds: ['device'], proof: ['device'], surfaces: ['kiosk', 'room'] }]);
+  catalog.registerSurface({ surfaceId: 'http.household-identity', channel: 'http', operation: 'POST /api/v1/piano/activity/seat',
+    owner: 'household-identity', action: 'activity.record', kind: 'command', effectTarget: 'activity.seat' });
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    return express().use('/api/v1', markHttpMiddleware((_req, res) => res.sendStatus(403),
+      [{ method: 'POST', path: '/piano/activity/seat' }]));
+  } });
+  expect(capture.mounted).toEqual([expect.objectContaining({ surfaceId: 'unattributed-http', unboundTerminal: true })]);
+  expect(checkSurfaceCoverage({ catalog, ...capture }).ok).toBe(false);
+});
 
 it('keeps the journalist legacy job refusal ahead of both actual routes', async () => {
   const catalog = new ActionCatalog();
