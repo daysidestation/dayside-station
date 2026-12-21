@@ -792,7 +792,7 @@ public class QuickInputCapabilityTest {
     }
 
     @Test public void sharePreviewAndShareSendAreServedOnlyToTheCaptureOwner() throws Exception {
-        for (String op : new String[] { "share-preview", "share-send" }) {
+        for (String op : new String[] { "share-preview", "share-send", "meeting-targets", "meeting-join" }) {
             assertEquals(op, "account_unavailable", startedCall(new JSONObject().put("op", op).put("owner", "someone-else")
                     .put("text", SHARED).put("destinationId", "phone").put("inputId", SHARE_ID)).getString("error"));
         }

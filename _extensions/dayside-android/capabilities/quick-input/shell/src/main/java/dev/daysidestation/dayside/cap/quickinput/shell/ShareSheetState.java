@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.quickinput.shell;
 
+import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.LongSupplier;
@@ -294,4 +295,111 @@ final class ShareSheetState {
     String failure() { return failure; }
 
     private static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
+
+    /** Retained in memory across configuration changes. No draft, playback or retry path. */
+    static final class Meeting {
+        interface Port { String call(JSONObject request) throws Exception; }
+
+        final ShareSheetState state = new ShareSheetState(System::currentTimeMillis, 0);
+        private volatile String url;
+        private volatile boolean dismissed;
+        String owner;
+        volatile String message;
+        java.util.concurrent.CompletableFuture<Void> pending;
+
+        Meeting(ZoomInvite invite) {
+            url = invite.url;
+            if (url == null) message = "Share one direct Zoom meeting or webinar link.";
+        }
+
+        /** Run the port call on a worker, then apply its result on the main thread. */
+        Runnable load(String scope, String shortcut, Port port) {
+            if (message != null) return () -> {};
+            try {
+                String answer = port.call(new JSONObject().put("op", "meeting-targets").put("owner", scope));
+                return () -> loaded(scope, shortcut, answer);
+            } catch (Exception unavailable) { return () -> loaded(scope, shortcut, "{}"); }
+        }
+
+        private void loaded(String scope, String shortcut, String answer) {
+            owner = scope;
+            try {
+                List<ShareActivity.Target> rooms = ShareActivity.destinations(answer);
+                rooms.removeIf(t -> t.group == ShareActivity.Group.PHONE || t.deviceId.isEmpty());
+                if (!rooms.isEmpty()) {
+                    state.destinationsLoaded(rooms, "live");
+                    if (shortcut != null) {
+                        ShareActivity.Target direct = DirectShare.resolve(shortcut, rooms);
+                        if (direct == null) state.chosenId = null;
+                        else state.choose(direct.id);
+                    }
+                    return;
+                }
+                message = new JSONObject(answer).optBoolean("ok") ? "No rooms available for Zoom." : "Connect and sign in to open Zoom.";
+            } catch (Exception unavailable) {
+                message = "Connect and sign in to open Zoom.";
+            }
+            url = null;
+        }
+
+        boolean begin(String current) {
+            if (message != null || url == null) return false;
+            if (owner == null || !owner.equals(current)) {
+                clear();
+                message = "Account changed. Share again.";
+                return false;
+            }
+            return state.beginSend();
+        }
+
+        boolean submit(String current, Port port, java.util.concurrent.Executor executor) {
+            if (!begin(current)) return false;
+            pending = java.util.concurrent.CompletableFuture.runAsync(() -> dispatch(port), executor);
+            return true;
+        }
+
+        void dismiss() {
+            dismissed = true;
+            clear();
+        }
+
+        private void clear() { url = null; }
+
+        void dispatch(Port port) {
+            ShareActivity.Target target = state.chosen();
+            if (dismissed || url == null || state.send() != Send.SENDING) return;
+            try {
+                JSONObject request = new JSONObject().put("op", "meeting-join").put("owner", owner)
+                        .put("deviceId", target.deviceId).put("url", url)
+                        .put("dispatchId", java.util.UUID.randomUUID().toString());
+                clear();
+                if (dismissed) return;
+                JSONObject answer = new JSONObject(port.call(request));
+                if (dismissed) return;
+                String status = answer.optString("status");
+                message = feedback(status, Boolean.TRUE.equals(answer.opt("observedInFront")), target.label);
+                if ("launched".equals(status)) {
+                    port.call(new JSONObject().put("op", "share-remember").put("owner", owner).put("id", target.id));
+                }
+            } catch (Exception uncertain) {
+                if (!dismissed && message == null) message = feedback("", false, target.label);
+            } finally { clear(); }
+        }
+
+        static String feedback(String status, boolean observed, String room) {
+            switch (status) {
+                case "launched": return (observed ? "Zoom opened on " : "Launch sent to ") + room;
+                case "busy": return room + " is busy";
+                case "conflict": return "Zoom request conflict. Check " + room + " before trying again.";
+                case "invalid": return "This Zoom link is invalid";
+                case "not_installed": return "Zoom isn’t installed on " + room;
+                case "unavailable":
+                case "unsupported": return "Zoom is unavailable on " + room;
+                case "forbidden":
+                case "not_allowed": return "You can’t open Zoom on " + room;
+                case "refused": return room + " refused the Zoom launch";
+                default: return "Couldn’t confirm Zoom opened";
+            }
+        }
+    }
 }

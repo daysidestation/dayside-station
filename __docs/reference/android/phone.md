@@ -5240,6 +5240,22 @@ processed image and the capture timestamp kept separately.
 
 ### Sharing from other apps
 
+**Zoom** uses the HomePlay share sheet. Follow the [room and enrolled phone setup](../iam/devices.md#zoom-on-a-room-screen)
+first. Share one HTTPS meeting or webinar link on `zoom.us` or its subdomains
+with a `/j/` or `/w/` path and a 9–11 digit ID. A direct shortcut can select an
+eligible room. Always tap **Join on {room}** to confirm, including when a room
+can wake from Off. If a shortcut is unavailable, choose a room explicitly.
+Personal rooms, registration pages and ambiguous invitations stop at the sheet.
+
+The quick-input payload asks for eligible rooms online with `meeting-targets`.
+It uses the enrolled phone credential and device header for availability and
+`meeting-join`. The invitation stays out of previews, drafts, Journal and Now
+Playing. An offline or uncertain attempt never retries. “Launch sent” confirms
+dispatch and “Zoom opened” confirms the foreground app. Check Zoom on the TV
+for admission, sign-in or host approval prompts.
+
+**Other shares**
+
 The app is in Android's share sheet for plain text (`SEND`, `text/plain`): a link
 from YouTube, a browser or any other app, often with a title around it.
 `ShareActivity` opens over the sending app as a bottom sheet (task C5):

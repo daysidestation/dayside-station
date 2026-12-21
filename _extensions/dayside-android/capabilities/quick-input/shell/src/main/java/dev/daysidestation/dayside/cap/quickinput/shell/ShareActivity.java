@@ -86,6 +86,9 @@ public class ShareActivity extends Activity {
     private String text;
     private String owner;
     private ShareSheetState state;
+    private ShareSheetState.Meeting meeting;
+    private static final ShareSheetState.Meeting.Port MEETINGS =
+            request -> PayloadPort.named(MemoFiles.PORT).call(request.toString(), 0);
     private String status = "Getting ready…";
     private boolean offOpen;
     private Bitmap thumbnail;
@@ -106,6 +109,7 @@ public class ShareActivity extends Activity {
     static final class Target {
         final String id;
         final String label;
+        final String deviceId;
         final Group group;
         /** The registry's device type, for an icon; "" when unknown. */
         final String type;
@@ -113,12 +117,21 @@ public class ShareActivity extends Activity {
         final boolean preselected;
         Target(String id, String label) { this(id, label, Group.AVAILABLE, "", false); }
         Target(String id, String label, Group group, String type, boolean preselected) {
+            this(id, label, group, type, preselected, "");
+        }
+        Target(String id, String label, Group group, String type, boolean preselected, String deviceId) {
+            this.deviceId = deviceId;
             this.id = id;
             this.label = label;
             this.group = group;
             this.type = type;
             this.preselected = preselected;
         }
+    }
+
+    static ShareSheetState.Meeting meeting(String extraText, String subject) {
+        ZoomInvite invite = ZoomInvite.classify(extraText == null || extraText.trim().isEmpty() ? subject : extraText);
+        return "other".equals(invite.kind) ? null : new ShareSheetState.Meeting(invite);
     }
 
     /** The text a share carries, within the intake's limit, or null when there is none. */
@@ -153,7 +166,7 @@ public class ShareActivity extends Activity {
                 String label = t == null ? null : MemoFiles.label(t.optString("label"));
                 if (id == null) continue;
                 out.add(new Target(id, label == null ? id : label, old ? Group.AVAILABLE : Group.of(t.optString("group")),
-                        old ? "" : t.optString("type"), !old && t.optBoolean("preselected")));
+                        old ? "" : t.optString("type"), !old && t.optBoolean("preselected"), t.optString("deviceId", "")));
             }
         } catch (org.json.JSONException unreadable) {
             out.clear();
@@ -252,7 +265,25 @@ public class ShareActivity extends Activity {
         Intent intent = getIntent();
         boolean plainText = intent != null && Intent.ACTION_SEND.equals(intent.getAction())
                 && intent.getType() != null && intent.getType().startsWith("text/");
-        text = plainText ? sharedText(stringExtra(intent, Intent.EXTRA_TEXT), stringExtra(intent, Intent.EXTRA_SUBJECT)) : null;
+        String body = plainText ? stringExtra(intent, Intent.EXTRA_TEXT) : null;
+        String subject = plainText ? stringExtra(intent, Intent.EXTRA_SUBJECT) : null;
+        meeting = (ShareSheetState.Meeting) getLastNonConfigurationInstance();
+        if (meeting == null) meeting = meeting(body, subject);
+        if (meeting != null) {
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.removeExtra(Intent.EXTRA_SUBJECT);
+            intent.setClipData(null);
+            state = meeting.state;
+            build();
+            render();
+            if (meeting.pending != null) watchMeeting();
+            else if (meeting.message == null && meeting.owner == null) {
+                ShellStart.ensure(this);
+                worker.execute(this::load);
+            }
+            return;
+        }
+        text = sharedText(body, subject);
         if (text == null) {
             say("Nothing to share");
             finish();
@@ -321,6 +352,16 @@ public class ShareActivity extends Activity {
             return;
         }
         final String scope = who;
+        if (meeting != null) {
+            String shortcut = getIntent().getStringExtra(Intent.EXTRA_SHORTCUT_ID);
+            Runnable apply = meeting.load(scope, shortcut, MEETINGS);
+            main.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                apply.run();
+                render();
+            });
+            return;
+        }
         main.post(() -> {
             if (isFinishing() || isDestroyed()) return;
             owner = scope;
@@ -422,6 +463,22 @@ public class ShareActivity extends Activity {
         if (layout == null || isFinishing() || isDestroyed()) return;
         DaysideTheme t = DaysideTheme.of(this);
         layout.removeAllViews();
+        if (meeting != null) {
+            setTitle("Join Zoom");
+            String words = fatal ? status : meeting.message;
+            if (meeting.owner != null && !CaptureScope.currentIs(meeting.owner)) {
+                meeting.dismiss();
+                words = meeting.message = "Account changed. Share again.";
+            }
+            if (words != null || meeting.owner == null) {
+                layout.addView(CaptureUi.text(this, words == null ? status : words, Type.BODY, t.inkMuted, false));
+            } else {
+                addDestinations(t);
+                addPrimary(t);
+            }
+            if (state.send() != ShareSheetState.Send.SENDING || words != null) addCancel();
+            return;
+        }
         // The sheet's question follows where the share can go: "Play on…" for a video, "Save to Journal" for text.
         setTitle(state.route(text) == ShareDecision.Route.JOURNAL ? ShareDecision.saveWords(state.journalLabel()) : getString(R.string.share_header));
         layout.addView(previewBlock(t));
@@ -629,6 +686,7 @@ public class ShareActivity extends Activity {
         Target chosen = state.chosen();
         boolean sending = state.send() == ShareSheetState.Send.SENDING;
         String label = sending ? "Sending…" : chosen == null ? "Getting ready…" : playLabel(chosen);
+        if (meeting != null) label = sending ? "Opening Zoom…" : chosen == null ? "Choose a room" : "Join on " + chosen.label;
         TextView primary = CaptureUi.primary(this, label);
         boolean live = !sending && state.canSend();
         primary.setAlpha(live ? 1f : 0.5f);
@@ -640,7 +698,7 @@ public class ShareActivity extends Activity {
     }
 
     private void addCancel() {
-        TextView close = CaptureUi.link(this, "Cancel");
+        TextView close = CaptureUi.link(this, meeting != null && meeting.message != null ? "Close" : "Cancel");
         close.setOnClickListener(v -> finish());
         layout.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
@@ -722,7 +780,21 @@ public class ShareActivity extends Activity {
 
     // ── sending ───────────────────────────────────────────────────────────────
 
+    private void watchMeeting() {
+        java.lang.ref.WeakReference<ShareActivity> sheet = new java.lang.ref.WeakReference<>(this);
+        meeting.pending.whenComplete((ignored, failure) -> {
+            ShareActivity current = sheet.get();
+            if (current != null) current.main.post(current::render);
+        });
+    }
+
     private void send() {
+        if (meeting != null) {
+            if (meeting.submit(CaptureScope.current(), MEETINGS,
+                    task -> new Thread(task, "Dayside-meeting").start())) watchMeeting();
+            render();
+            return;
+        }
         if (owner == null || !CaptureScope.currentIs(owner) || !state.canSend()) return;
         final String key = ShareSender.key(owner, text);
         // One send of this share at a time: a second tap, or a recreated sheet, cannot make a second draft.
@@ -774,7 +846,7 @@ public class ShareActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (state != null && state.send() == ShareSheetState.Send.SENDING) return;
+        if (state != null && state.send() == ShareSheetState.Send.SENDING && (meeting == null || meeting.message == null)) return;
         super.onBackPressed();
     }
 
@@ -860,7 +932,10 @@ public class ShareActivity extends Activity {
         @Override public void toast(String words) { dev.daysidestation.dayside.shellkit.Notice.say(app, words); }
     }
 
+    @Override public Object onRetainNonConfigurationInstance() { return meeting; }
+
     @Override protected void onDestroy() {
+        if (meeting != null && !isChangingConfigurations()) meeting.dismiss();
         main.removeCallbacksAndMessages(null);
         if (sendKey != null) ShareSender.unwatch(sendKey, sendWatcher);
         // Not the send: it runs on its own executor and finishes without this sheet.

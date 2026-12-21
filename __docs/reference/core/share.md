@@ -1,6 +1,14 @@
 # Share router
 
-Anything shared from the phone (Android's share sheet → **Dayside**) arrives
+Android checks for Zoom invitations before entering the share router. Media search
+and Peek use the same [room setup and grants](../iam/devices.md#zoom-on-a-room-screen).
+A configured Share target must expose its fleet device ID. The clients check
+availability with an authenticated GET to `/api/v1/device/<deviceId>/meetings/zoom`.
+Only an explicit join sends a POST containing the direct URL and a fresh dispatch
+UUID. Keep the kiosk control network isolated because that hop carries the
+invitation over plaintext HTTP. Check the TV before repeating an uncertain launch.
+
+Ordinary content shared from Android arrives
 through one intake. The backend finds the URL in the shared text and hands it to
 the first handler that takes it. A handler belongs to the app that owns that
 kind of thing. Today there is one handler: a **media link**, which plays on a

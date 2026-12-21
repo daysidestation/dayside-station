@@ -75,7 +75,10 @@ final class ShareDirectory {
     }
 
     /** The destinations now. A reachable backend refreshes the offline cache. */
-    Result load() {
+    Result load() { return load(null); }
+
+    /** Optional live mapping for Zoom. Fleet IDs are never inferred from a share alias or cached. */
+    Result load(java.util.Map<String, String> devices) {
         long now = clock.getAsLong();
         JSONObject saved = read();
         Cache cache = saved.optJSONObject("cache") == null ? null : Cache.fromJson(saved.optJSONObject("cache").toString());
@@ -92,7 +95,10 @@ final class ShareDirectory {
                 targets = new ArrayList<>();
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject t = list.optJSONObject(i);
-                    if (t != null) targets.add(new Target(t.optString("id"), t.optString("label")));
+                    if (t == null) continue;
+                    String id = t.optString("id");
+                    targets.add(new Target(id, t.optString("label")));
+                    if (devices != null) devices.put(id, devices.containsKey(id) ? "" : t.optString("device", ""));
                 }
                 defaultTarget = body.optString("defaultTarget", "");
                 // The server says whether it can play on a phone (older ones say nothing, and refuse after the tap).
@@ -101,7 +107,7 @@ final class ShareDirectory {
         } catch (Exception offline) {
             targets = null;
         }
-        List<Screen> live = targets == null ? null : liveScreens(targets);
+        List<Screen> live = targets == null ? null : liveScreens(targets, devices);
         Result result = ShareDestinations.merge(targets, defaultTarget, live, cache, last, now, fallback.get(), phoneOffered);
         if (targets != null) saveCache(result.toCache(now));
         return result;
@@ -143,7 +149,7 @@ final class ShareDirectory {
      * be had. The whole check is bounded by CHECK_MS: a screen that has not answered is taken as
      * available, a list that has not come is no list.
      */
-    private List<Screen> liveScreens(final List<Target> targets) {
+    private List<Screen> liveScreens(final List<Target> targets, java.util.Map<String,String> devices) {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CHECK_MS);
         ExecutorService pool = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "Dayside-share-screens");
@@ -173,7 +179,7 @@ final class ShareDirectory {
             List<Callable<Screen>> checks = new ArrayList<>();
             for (final Screen s : screens) {
                 boolean target = false;
-                for (Target t : targets) if (t.id.equals(s.id)) target = true;
+                for (Target t : targets) if (s.id.equals(devices == null ? t.id : devices.get(t.id))) target = true;
                 if (target) checks.add(() -> new Screen(s.id, s.name, s.type, off(s.id)));
             }
             List<Screen> out = new ArrayList<>(screens);
@@ -184,7 +190,13 @@ final class ShareDirectory {
                     for (int i = 0; i < out.size(); i++) if (out.get(i).id.equals(checked.id)) out.set(i, checked);
                 } catch (ExecutionException failed) { /* taken as available */ }
             }
-            return out;
+            if (devices == null) return out;
+            // ShareDestinations merges by share alias, while sessions use fleet IDs.
+            List<Screen> mapped = new ArrayList<>();
+            for (Target t : targets) for (Screen screen : out) {
+                if (screen.id.equals(devices.get(t.id))) mapped.add(new Screen(t.id, screen.name, screen.type, screen.off));
+            }
+            return mapped;
         } catch (InterruptedException stop) {
             Thread.currentThread().interrupt();
             return null;
