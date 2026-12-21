@@ -189,14 +189,63 @@ final class TapClient {
         return new Outcome(status, response != null ? response : card(status, null), reply.status, json);
     }
 
-    /** home's `admin` object with a site-relative cover made absolute on home, so the phone can fetch it. */
+    /** Only a revision-bound Run can select the taps route here. Reads never sign. */
+    JSONObject managerPost(JSONObject body, String subject, Prover prover) throws JSONException {
+        boolean run = body.has("runRevision");
+        String path = String.format(java.util.Locale.ROOT, run ? PATH : ADMIN_PATH, deviceId.get());
+        Http.Reply reply;
+        try {
+            reply = post(path, body.toString(), true);
+            if (reply.status == 428) {
+                JSONObject challenge = challengeOf(reply);
+                if (subject == null || challenge == null || !subject.equals(challenge.opt("subject"))) {
+                    return failure("denied");
+                }
+                JSONObject proof = prover.prove(subject, challenge);
+                if (proof == null || proof.has(DECLINED)) {
+                    JSONObject result = failure("not_confirmed");
+                    if (proof != null) result.put("message", proof.optString(DECLINED));
+                    return result;
+                }
+                reply = post(path, body.put("proof", proof).toString(), false);
+            }
+        } catch (IOException unreachable) {
+            return failure("unavailable");
+        }
+        switch (reply.status) {
+            case 401: case 403: case 428: return failure("denied");
+            case 404: case 405: case 501: return failure("unsupported");
+            case 409: return failure("conflict").put("refreshRequired", true);
+            case 400: return failure("invalid");
+        }
+        JSONObject json = parse(reply.body);
+        if (!reply.ok() || json == null) return failure("unavailable");
+        if ("UNLOCK_REQUIRED".equals(json.optString("status"))) return failure("UNLOCK_REQUIRED");
+        if (!Boolean.TRUE.equals(json.opt("ok"))) return failure("denied");
+        return json;
+    }
+
+    static JSONObject failure(String status) throws JSONException {
+        return new JSONObject().put("ok", false).put("status", status);
+    }
+
     JSONObject withAbsoluteArt(JSONObject admin) {
-        JSONObject mapping = admin == null ? null : admin.optJSONObject("mapping");
-        String thumb = mapping == null ? "" : mapping.optString("thumb", "");
-        if (thumb.startsWith("/") && !thumb.startsWith("//")) {
-            try { mapping.put("thumb", url.apply(thumb)); } catch (JSONException ignored) { }
+        if (admin == null) return null;
+        absoluteThumb(admin);
+        absoluteThumb(admin.optJSONObject("mapping"));
+        for (String key : new String[]{"tags", "people"}) {
+            org.json.JSONArray rows = admin.optJSONArray(key);
+            if (rows != null) for (int i = 0; i < rows.length(); i++) absoluteThumb(rows.optJSONObject(i));
         }
         return admin;
+    }
+
+    private void absoluteThumb(JSONObject item) {
+        if (item == null) return;
+        String thumb = item.optString("thumb", "");
+        if (thumb.startsWith("/") && !thumb.startsWith("//")) {
+            try { item.put("thumb", url.apply(thumb)); } catch (JSONException ignored) { }
+        }
     }
 
     private String adminBody(String op, String uid, String contentId, String requestId, String lockState, JSONObject proof) {
@@ -280,6 +329,6 @@ final class TapClient {
     /** The last four characters of a uid, for a log line. */
     static String tail(String uid) {
         if (uid == null) return "?";
-        return uid.length() <= 4 ? uid : "…" + uid.substring(uid.length() - 4);
+        return uid.length() <= 4 ? "?" : "…" + uid.substring(uid.length() - 4);
     }
 }

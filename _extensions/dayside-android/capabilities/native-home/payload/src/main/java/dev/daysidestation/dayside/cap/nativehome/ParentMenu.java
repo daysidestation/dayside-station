@@ -49,6 +49,9 @@ final class ParentMenu {
     interface Actions {
         /** One code: "open", "wrong", "locked" or "not_set_up". */
         String tryCode(String code);
+        boolean reserveEscapeCode(String code);
+        EscapeClient escapeClient();
+        boolean visit();
         /** Epoch ms the pad refuses codes until, or 0. */
         long lockedOutUntil();
         List<Roster.Person> people();
@@ -73,6 +76,9 @@ final class ParentMenu {
         return t;
     });
     private final Runnable idle = this::close;
+    private final Handler escapeTimers = new Handler(Looper.getMainLooper());
+    private EscapeFlow escape;
+    private boolean secureAdded;
     private FrameLayout overlay;
     private LinearLayout sheet;
     /** The sheet showing, as a telemetry screen name, and since when (elapsed ms). */
@@ -112,6 +118,7 @@ final class ParentMenu {
 
     /** A sheet {@code widthDp} wide (0: the standard width), its title centred when narrow. */
     private void frame(String title, String screenName, int widthDp) {
+        stopEscape();
         final boolean centred = widthDp > 0;
         if (inline != null) {
             shown(screenName);
@@ -128,6 +135,10 @@ final class ParentMenu {
         }
         if (overlay == null) {
             overlay = new FrameLayout(a) {
+                @Override public void onWindowFocusChanged(boolean focused) {
+                    super.onWindowFocusChanged(focused);
+                    if (!focused) cancelEscape();
+                }
                 @Override public boolean onInterceptTouchEvent(MotionEvent e) {
                     touched();
                     return false;
@@ -200,10 +211,23 @@ final class ParentMenu {
 
     private void touched() {
         ui.removeCallbacks(idle);
-        ui.postDelayed(idle, IDLE_MS);
+        if (escape == null || !escape.waiting()) ui.postDelayed(idle, IDLE_MS);
+    }
+
+    void cancelEscape() {
+        if (escape != null) close();
+    }
+
+    private void stopEscape() {
+        if (escape != null) escape.close();
+        escapeTimers.removeCallbacksAndMessages(null);
+        escape = null;
+        if (secureAdded) a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        secureAdded = false;
     }
 
     void close() {
+        stopEscape();
         ui.removeCallbacks(idle);
         if (overlay != null) stage.removeView(overlay);
         overlay = null;
@@ -249,26 +273,112 @@ final class ParentMenu {
     }
 
     private void later(java.util.concurrent.Callable<Runnable> job) {
+        LinearLayout original = sheet;
         work.execute(() -> {
             Runnable then;
             try { then = job.call(); } catch (Exception e) { then = null; }
             final Runnable done = then;
-            if (done != null) ui.post(() -> { if (up()) done.run(); });
+            if (done != null) ui.post(() -> { if (up() && sheet == original) done.run(); });
         });
     }
 
     // ── the pad ──────────────────────────────────────────────────────────────
 
     /** The pad, then Who's there. */
-    void openPad() { openPad(this::openWho); }
+    void openPad() {
+        openPad(this::openWho);
+        if (actions.escapeClient() != null) {
+            TextView exit = row("Exit to Android", "home.escape", v -> openEscape(false));
+            sheet.removeView(exit);
+            sheet.addView(exit, 1);
+        }
+    }
+
+    private void openEscape(boolean phone) {
+        if (actions.escapeClient() == null) { close(); return; }
+        frame("Exit to Android", "parent.escape", 440);
+        int secure = android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        secureAdded = (a.getWindow().getAttributes().flags & secure) == 0;
+        a.getWindow().addFlags(secure);
+        UiTelemetry.secret(sheet);
+        line("Android access lasts 5 minutes", DaysideTheme.Type.TITLE, theme.ink);
+        row(phone ? "Use code" : "Ask phone", "home.escape.switch", v -> openEscape(!phone));
+        row("Cancel", "home.escape.cancel", v -> close());
+        TextView message = line(phone ? "" : "Enter a fresh parent code", DaysideTheme.Type.BODY, theme.ink);
+        LinearLayout original = sheet;
+        escape = new EscapeFlow(new EscapeFlow.Host() {
+            @Override public long elapsed() { return android.os.SystemClock.elapsedRealtime(); }
+            @Override public long wall() { return System.currentTimeMillis(); }
+            @Override public boolean foreground() {
+                android.os.PowerManager power = a.getSystemService(android.os.PowerManager.class);
+                return sheet == original && original.isShown() && a.hasWindowFocus()
+                        && !a.isFinishing() && power != null && power.isInteractive();
+            }
+            @Override public void later(long delay, Runnable action) { escapeTimers.postDelayed(action, delay); }
+            @Override public void status(String text) {
+                message.setText(text);
+                if (escape.closed()) {
+                    escapeTimers.removeCallbacksAndMessages(null);
+                    TextView retry = row("Try again", "home.escape.retry", v -> openEscape(phone));
+                    sheet.removeView(retry);
+                    sheet.addView(retry, sheet.indexOfChild(message) + 1);
+                }
+                touched();
+            }
+            @Override public void choice(String name, Runnable pick) {
+                row(name, "home.escape.parent", v -> pick.run());
+            }
+            @Override public void granted() {
+                close();
+                if (!actions.visit()) {
+                    frame("Android unavailable", "parent.escape.failed");
+                    line("Dayside could not open Android.", DaysideTheme.Type.BODY, theme.danger);
+                }
+            }
+            @Override public void send(String op, String field, String value,
+                                       java.util.function.BooleanSupplier maySend,
+                                       java.util.function.Consumer<org.json.JSONObject> done) {
+                Runnable send = () -> {
+                    try {
+                        EscapeClient client = actions.escapeClient();
+                        if (client == null) throw new java.io.IOException();
+                        org.json.JSONObject body = new org.json.JSONObject().put("op", op);
+                        if (field != null) body.put(field, value);
+                        if (!maySend.getAsBoolean()) return;
+                        if ("code".equals(op)) {
+                            if (!actions.reserveEscapeCode(value)) {
+                                ui.post(() -> done.accept(new org.json.JSONObject()));
+                                return;
+                            }
+                            if (!maySend.getAsBoolean()) return;
+                        }
+                        org.json.JSONObject reply = client.post(body);
+                        ui.post(() -> done.accept(reply));
+                    } catch (Exception unavailable) {
+                        ui.post(() -> done.accept(null));
+                    }
+                };
+                // A remote cancellation must survive shutdown and a blocked take.
+                if ("cancel".equals(op)) new Thread(send, "home-cancel").start();
+                else if (!work.isShutdown()) work.execute(send);
+            }
+        });
+        if (phone) escape.parents();
+        else keypad(null, escape);
+    }
 
     /** The pad; a right code runs {@code onOpen} (on the main thread, the sheet still up). */
     void openPad(Runnable onOpen) {
         final int keySize = 96, keyGap = Space.S;
         // The card is the keypad's width: three keys, their gaps, and the sheet's padding.
         frame("Parent code", "parent.pad", 3 * (keySize + 2 * keyGap) + 2 * Space.XL);
+        keypad(onOpen, null);
+    }
+
+    private void keypad(Runnable onOpen, EscapeFlow exit) {
+        final int keySize = exit == null ? 96 : 72, keyGap = Space.S;
         final CodePad pad = new CodePad(Totp.DIGITS);
-        // The typed digits show in six slots: the code changes every 30 s, so seeing it is fine.
+        // Mask both pads, including in the debug screenshot path.
         // Telemetry still never gets a digit (UiTelemetry.secret below).
         LinearLayout slots = new LinearLayout(a);
         slots.setGravity(Gravity.CENTER);
@@ -286,6 +396,7 @@ final class ParentMenu {
         final TextView message = theme.text(a, "", DaysideTheme.Type.BODY, theme.danger, false);
         message.setGravity(Gravity.CENTER);
         message.setMinHeight(Space.px(a, 28));
+        if (exit != null) message.setVisibility(View.GONE);
         sheet.addView(message);
         // A complete code stays in the slots while it is checked.
         final String[] checking = { null };
@@ -293,7 +404,7 @@ final class ParentMenu {
             String typed = checking[0] != null ? checking[0] : pad.typed();
             for (int i = 0; i < slot.length; i++) {
                 boolean filled = i < typed.length();
-                slot[i].setText(filled ? String.valueOf(typed.charAt(i)) : "");
+                slot[i].setText(filled ? "●" : "");
                 int r = Space.px(a, Space.S);
                 slot[i].setBackground(DaysideTheme.round(filled ? theme.surfaceVariant : 0x00000000, r));
                 if (!filled) {
@@ -317,7 +428,7 @@ final class ParentMenu {
                 }
             }
         };
-        lockedLine.run();
+        if (exit == null) lockedLine.run();
 
         GridLayout keys = new GridLayout(a);
         // No touch on the pad is recorded: a key's label is a digit of the code.
@@ -344,6 +455,14 @@ final class ParentMenu {
                 UiTelemetry.tag(key, "home.parent.pad.key");
                 key.setOnClickListener(v -> {
                     final String code = pad.press(k);
+                    if (exit != null) {
+                        paint.run();
+                        if (code != null) {
+                            for (int i = 0; i < keys.getChildCount(); i++) keys.getChildAt(i).setEnabled(false);
+                            exit.code(code);
+                        }
+                        return;
+                    }
                     if (code != null) checking[0] = code;
                     paint.run();
                     if (code == null) return;

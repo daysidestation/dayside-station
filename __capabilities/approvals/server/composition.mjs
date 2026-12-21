@@ -105,6 +105,15 @@ export function createApprovalsModule({
     raise: (input) => raise.execute(input),
     /** The requesting device takes an open request back (cards dismissed, never granted). */
     withdraw: (input) => withdraw.execute(input),
+    status: async (requestId) => (await store.get(requestId))?.status ?? null,
+    canAskBiometricSubject: ({ typeId, entitlement, deviceId, subjectId }) => {
+      try {
+        const type = config.current().types.get(typeId);
+        return Boolean(type?.selfApproval && type.handoff && type.entitlement === entitlement
+          && type.tier === 'high' && type.onExpiry === 'deny'
+          && type.requesters.includes(deviceId) && type.subjects.includes(subjectId));
+      } catch { return false; }
+    },
     /** Whether the household's approvals config defines this request type now. */
     hasType: (typeId) => {
       try { return config.current().types.has(typeId); } catch { return false; }

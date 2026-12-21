@@ -796,7 +796,7 @@ The tablet's HOME is a native Activity, with no WebView. The shell half declares
 `dev.daysidestation.dayside.cap.nativehome.shell.HomeActivity` (not exported,
 `singleTask`, not resizable, no picture-in-picture, not in Recents, `lockTaskMode
 if_whitelisted`, immersive, keeps the screen on, shows over the keyguard should one be up,
-Back does nothing, and the hardware volume keys do nothing while it is in front: no change
+Back dismisses a parent sheet, and the hardware volume keys do nothing while it is in front: no change
 and no volume panel). It shows the time and
 one line until the payload attaches its screen, and again whenever the payload's screen
 throws (it retries with the kiosk window's back-off). It publishes itself as the shell
@@ -870,6 +870,48 @@ already in front or a game session's RetroArch may be: lock task begins only whe
 resumes, and without this the launcher stayed in front with the bars showing until someone
 pressed Home. A payload swap inside a running process does not do it, so a cast in front is
 left alone. Logged as `home.front_after_start`.
+
+**Exit to Android.** Long-press the locked Home padlock and select **Exit to Android**.
+Enter a fresh parent OTP or choose **Ask phone** and a ready parent. Phone approval
+remains available during code lockout. Back, Cancel, switching methods, screen off,
+leaving Home and a timeout of at most 120 seconds discard the request. Network
+failure leaves Home locked. The normal offline code, USB chooser and game pads
+keep their existing Dayside scope.
+
+A grant opens the system launcher for five minutes. Tap the return notification
+and **Return to Dayside** to end early. The device keeps its owner and restores
+the kiosk locally on expiry or restart. Administrative holds still take priority.
+
+**Provisioning.** Deploy the [tablet workload and server grants](../iam/devices.md#tablet-escape)
+first. Install a matching native-home kiosk shell and payload with a literal HTTPS
+URL in the build defaults for `backend.baseUrl` (fallback `webview.startUrl`).
+Unresolved placeholders leave `TABLET_ORIGIN` empty and disable exit.
+The device header must match the build's fleet ID. An emulator needs its own
+`-emulator` fleet entry and credential. From an authorized ADB host, run
+
+```sh
+adb -s "$serial" shell am start -n "$package/dev.daysidestation.dayside.shell.ProvisionActivity" --ez tabletEscape true
+```
+
+Check **Tablet escape credential** and the displayed origin. Type the workload
+credential directly into the protected field and tap **Pair**. Keep it out of
+commands, intents, the clipboard and recordings. Pair saves it locally in private,
+backup-excluded preferences for this origin and fleet identity. Server validation
+happens when requesting access. **Forget** clears only this workload. Phone,
+station and control credentials remain separate. Older shells, missing credentials
+and changed origins leave the option unavailable.
+
+**Acceptance on an authorized test build.** Record `GET /device-owner`, `GET /home`
+and the resumed activity and lock-task state before testing. On the SM-T590 use
+`adb -s 83919b19 shell dumpsys activity activities | grep -E 'ResumedActivity|mLockTaskModeState'`.
+If Samsung Home or NONE is already active, preserve that baseline and switch to
+a provisioned test profile. Start with confirmed Dayside HOME and LOCKED.
+
+1. Use the ordinary code and try Settings. Verify confinement. Lock and wait for fresh digits.
+2. Exit with a parent OTP. Verify Samsung Home and NONE, open Settings and disconnect. After five minutes verify Dayside HOME and LOCKED.
+3. Deny a phone request, cancel before late approval, then disconnect while polling on a fresh attempt. Each must stay locked.
+4. Verify the phone names the tablet and five minutes. Approve biometrically, reopen Dayside and tap **Return to Dayside**. Verify immediate locked HOME.
+5. Restart the payload mid-visit and repeat with a reboot. Verify locked HOME after each startup and unchanged administrative state. Record only redacted observations.
 
 **The parent code** (`home.parentTotp`, update 42). A long press on the padlock opens a
 six-digit pad for a TOTP code (RFC 6238: SHA-1, 30 s, 6 digits) from the parent's

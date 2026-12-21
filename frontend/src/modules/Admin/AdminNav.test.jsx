@@ -73,3 +73,8 @@ it('shows the Developer link only for the current separately authorized session'
   rerender(view('authorized'));
   expect(await screen.findByRole('link', { name: 'API Explorer' })).toHaveAttribute('href', '/admin/developer/api-explorer');
 });
+
+it('links NFC tags beside Devices', () => {
+  const items = navSections.flatMap(section => section.items);
+  expect(items[items.findIndex(item => item.label === 'Devices') + 1].to).toBe('/admin/household/nfc');
+});

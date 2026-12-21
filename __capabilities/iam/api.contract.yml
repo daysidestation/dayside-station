@@ -322,6 +322,13 @@ operations:
     access: protected
   - surfaceId: admin
     channel: spa
+    operation: /admin/household/nfc
+    variant: ''
+    action: admin.enter
+    operationId: iam.household.nfc.page
+    access: protected
+  - surfaceId: admin
+    channel: spa
     operation: /admin/developer/api-explorer
     variant: ''
     action: explorer.view

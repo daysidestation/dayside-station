@@ -118,4 +118,10 @@ public class TapClientTest {
             assertFalse(line, line.contains("04a1b2c3d4e5f6"));
         }
     }
+
+    @Test public void listAndRosterArtIsAbsolute() throws Exception {
+        JSONObject result = client(new Fakes.ScriptedHttp()).withAbsoluteArt(new JSONObject("{'tags':[{'thumb':'/a'}],'people':[{'thumb':'/b'}]}"));
+        assertEquals("https://home.example/a", result.getJSONArray("tags").getJSONObject(0).getString("thumb"));
+        assertEquals("https://home.example/b", result.getJSONArray("people").getJSONObject(0).getString("thumb"));
+    }
 }

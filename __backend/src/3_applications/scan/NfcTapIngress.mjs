@@ -58,7 +58,7 @@ export function createNfcTapIngress({
    * @param {{uid: string, id?: string}} tap
    * @returns {Promise<{status: string, reader?: string|null}>}
    */
-  async function handleTap({ uid, id = null } = {}) {
+  async function handleTap({ uid, id = null, scanId = null } = {}) {
     const canonical = canonicalizeNfcUid(uid);
     if (!canonical) {
       logger.warn?.('nfc.tap.no_uid', { reader: id });
@@ -84,7 +84,7 @@ export function createNfcTapIngress({
       return { status: 'unmapped_reader', reader: id };
     }
 
-    const outcome = await triggerDispatchService.handleEvent({ location, source: 'nfc', value: canonical });
+    const outcome = await triggerDispatchService.handleEvent({ location, source: 'nfc', value: canonical }, { readerId: id, scanId });
     logger.info?.('nfc.tap.trigger', {
       reader: id, uid: canonical, location, ok: outcome?.ok, code: outcome?.code ?? null,
     });
@@ -94,7 +94,7 @@ export function createNfcTapIngress({
   const unsubscribe = tapSource.observe((payload) => {
     if (payload?.event !== 'nfc') return;
     // Never let an observed tap reject into the input source without attribution.
-    Promise.resolve(handleTap({ uid: payload.uid, id: payload.id }))
+    Promise.resolve(handleTap({ uid: payload.uid, id: payload.id, scanId: payload.scanId }))
       .catch((err) => logger.warn?.('nfc.tap.failed', { uid: payload?.uid, error: err?.message }));
   });
 

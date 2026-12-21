@@ -19,6 +19,7 @@ import ApiExplorer from '../modules/Admin/Explorer/ApiExplorer.jsx';
 import AccessSettings from '../modules/Admin/Household/AccessSettings.jsx';
 import MembersIndex from '../modules/Admin/Household/MembersIndex.jsx';
 import MemberEditor from '../modules/Admin/Household/MemberEditor.jsx';
+import NfcTags from "../modules/Admin/Household/NfcTags.jsx";
 import DevicesIndex from '../modules/Admin/Household/DevicesIndex.jsx';
 import SessionsIndex, { SessionRevocationProvider } from '../modules/Admin/Household/SessionsIndex.jsx';
 import DeviceEditor from '../modules/Admin/Household/DeviceEditor.jsx';
@@ -110,6 +111,7 @@ function AdminApp() {
               <Route path="household/members" element={<MembersIndex />} />
               <Route path="household/members/:username" element={<MemberEditor />} />
               <Route path="household/sessions" element={<SessionsIndex />} />
+              <Route path="household/nfc" element={<NfcTags />} />
               <Route path="household/devices" element={<DevicesIndex />} />
               <Route path="household/devices/:deviceId/console" element={<DeviceConsole />} />
               <Route path="household/devices/:deviceId" element={<DeviceEditor />} />

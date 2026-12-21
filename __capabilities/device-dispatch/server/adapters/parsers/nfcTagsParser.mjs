@@ -81,7 +81,7 @@ export function parseNfcTags(raw, knownReaders, { onSkip = null } = {}) {
     const overrides = {};
     for (const [k, v] of Object.entries(entry)) {
       assertSafeKey(k, 'tag field', rawUid);
-      if (BINDING.has(k)) {
+      if (BINDING.has(k) || k === 'data' || k === 'params') {
         global[k] = v;
       } else if (isPlainObject(v)) {
         // Object value -> reader-override block. Key MUST be a registered reader.

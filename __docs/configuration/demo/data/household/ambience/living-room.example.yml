@@ -3,6 +3,19 @@
 version: 1
 device: example-tv
 timeZone: America/Los_Angeles
+label: Living Room
+# Fixed themes opt in per room. The music preset must use the same fixed
+# collection as its art preset. Video requires a matching reviewed query.
+themes:
+  christmas:
+    label: Christmas
+    art: 'art:christmas-sacred'
+    active: 'art:christmas-sacred-music'
+    showtime: 'query:ambient-christmas-sacred'
+    reviewProfile: christmas-sacred
+  americana:
+    label: Americana
+    art: 'art:americana'
 programs:
   general: {art: 'art:ambient-general', active: 'art:ambient-general-music', showtime: 'query:ambient-general'}
   sunday: {art: 'art:ambient-sunday', active: 'art:ambient-sunday-music', showtime: 'query:ambient-sunday'}

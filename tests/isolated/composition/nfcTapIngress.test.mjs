@@ -46,7 +46,7 @@ describe('createNfcTapIngress — transport only', () => {
 
     expect(triggerDispatchService.handleEvent).toHaveBeenCalledWith({
       location: 'study', source: 'nfc', value: CARD_UID,
-    });
+    }, { readerId: 'study-omr', scanId: null });
     expect(out.status).toBe('triggered');
   });
 
@@ -55,7 +55,7 @@ describe('createNfcTapIngress — transport only', () => {
     await ingress.handleTap({ uid: '83_8e_68_06', id: 'study-omr' });
     expect(triggerDispatchService.handleEvent).toHaveBeenCalledWith({
       location: 'study', source: 'nfc', value: '838e6806',
-    });
+    }, { readerId: 'study-omr', scanId: null });
   });
 
   it('sends an UNREGISTERED tag to the trigger pipeline so the unknown-tag notify still fires', async () => {
@@ -65,7 +65,7 @@ describe('createNfcTapIngress — transport only', () => {
     await ingress.handleTap({ uid: '0a0b0c0d', id: 'study-omr' });
     expect(triggerDispatchService.handleEvent).toHaveBeenCalledWith({
       location: 'study', source: 'nfc', value: '0a0b0c0d',
-    });
+    }, { readerId: 'study-omr', scanId: null });
   });
 
   it('maps each reader id to its OWN location', async () => {
@@ -125,7 +125,7 @@ describe('createNfcTapIngress — transport only', () => {
     await Promise.resolve(); await Promise.resolve();
     expect(triggerDispatchService.handleEvent).toHaveBeenCalledWith({
       location: 'study', source: 'nfc', value: CARD_UID,
-    });
+    }, { readerId: 'study-omr', scanId: null });
 
     ingress.dispose();
     expect(bus.count('omr')).toBe(0);

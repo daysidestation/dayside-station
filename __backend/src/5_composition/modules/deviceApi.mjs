@@ -144,6 +144,8 @@ export function createDeviceApiRouter(config) {
     phoneNfcTokenCheck,
     phoneOtpEnrollment,
     otpRegistry: config.otpRegistry,
+    parentUnlocks: config.parentUnlocks,
+    tabletEscape: config.tabletEscape,
     otpTlsProxyIp: process.env.DAYSIDE_OTP_TLS_PROXY_IP,
     ambienceRuntime: config.ambienceRuntime ?? null,
     // The audio mix capability (__capabilities/audio-mix): /device/:id/mix routes

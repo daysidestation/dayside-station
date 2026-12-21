@@ -133,6 +133,14 @@ export const responseHandlers = {
     return deps.wakeAndLoadService.execute(response.target, query, loadOptions);
   },
 
+  ambience: async ({ target, level, theme }, deps) => {
+    if (!deps.startAmbience) return { ok: false, reason: 'ambience_unavailable' };
+    const result = await deps.startAmbience({ target, level, ...(theme !== undefined ? { theme } : {}) });
+    return result?.status === 'started'
+      ? { ok: true }
+      : { ok: false, reason: result?.reason ?? result?.status ?? 'delivery_failed' };
+  },
+
   'phone-control': async (response, deps) => {
     if (!await deps.phoneTargetAvailable?.(response.target)) {
       return { ok: false, refused: true, reason: 'target_unavailable' };

@@ -16,6 +16,7 @@ The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__cap
 | NFC | `nfc.tags.remove` | Write | Admin, owner | Verified device and eligible administrator |
 | NFC | `nfc.taps.submit` | Write, execute | Member, admin, owner | Verified device and owner, including tap proof |
 | OTP | `otp.cards.enroll` | Provision | None | [Enrolled administrator phone](../state-gates/otp-credentials.md#card-enrollment), explicit grants and a fresh biometric signature |
+| Tablet | `tablet.escape.request` | Write | None | [Dedicated tablet credential](devices.md#tablet-escape), explicit device and owner grants, parent code or phone approval |
 
 Map and remove share an HTTP endpoint. The selected command determines the permission. A successful map does not grant permission to inspect the assignment. Tap submission can record data and trigger an effect, so neither a read-only nor a write-only selection covers it. A read grant alone cannot submit a tap.
 

@@ -1,6 +1,8 @@
 // __backend/src/5_composition/modules/triggerApi.mjs
 // Composition wiring for Trigger API router(s). Extracted from bootstrap.mjs (Task P2.7-E).
 
+import { NfcUsage } from "../application/NfcUsage.mjs";
+import { YamlNfcUsageStore } from "../adapters/YamlNfcUsageStore.mjs";
 import { YamlTriggerConfigRepository } from "../adapters/YamlTriggerConfigRepository.mjs";
 import { YamlObservedStateStore } from '#adapters/persistence/yaml/YamlObservedStateStore.mjs';
 import { HttpEndpointGateway } from "../adapters/HttpEndpointGateway.mjs";
@@ -65,6 +67,7 @@ export function createTriggerApiRouter(config) {
     contentInterceptors = [],
     phoneTargetAvailable = null,
     phoneControl = null,
+    startAmbience = null,
     onUnknownTag = null,
     screenBroadcast = null,
     commandResolver = null,
@@ -112,7 +115,9 @@ export function createTriggerApiRouter(config) {
     screenBroadcast,
   });
 
+  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, saveFile }), tags: triggerConfigRepository, logger });
   const triggerDispatchService = new TriggerDispatchService({
+    nfcUsage,
     config: triggerConfig,
     contentIdResolver,
     wakeAndLoadService,
@@ -127,6 +132,7 @@ export function createTriggerApiRouter(config) {
     contentInterceptors,
     phoneTargetAvailable,
     phoneControl,
+    startAmbience,
     endpointGateway,
     learnerActions,
     broadcast,
@@ -165,5 +171,5 @@ export function createTriggerApiRouter(config) {
   // `contentTags()` is the owner's query over that live registry: every tag
   // that plays one piece of content, with the id a tap would dispatch.
   const contentTags = () => NfcResolver.contentTags({ registry: triggerConfig.nfc, contentIdResolver });
-  return { triggerDispatchService, router, triggerConfig, contentTags, tagRegistry: triggerConfigRepository };
+  return { nfcUsage, triggerDispatchService, router, triggerConfig, contentTags, tagRegistry: triggerConfigRepository };
 }

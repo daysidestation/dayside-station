@@ -65,8 +65,9 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const catalogDiscovery = owner === 'access' && (
       (action === 'admin.enter' && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/access/effective'].includes(path))
       || (['explorer.view', 'explorer.simulate', 'explorer.assume'].includes(action) && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.access', channel: 'http', operation })]));
-    const nfcContract = boundDevice === 'phone' && method === 'POST'
-      && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll)$/.test(path)
+    const householdNfc = operation === 'POST /api/v1/admin/household/nfc';
+    const nfcContract = householdNfc || boundDevice === 'phone' && method === 'POST'
+      && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
@@ -75,7 +76,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
-      || assetBinding || administration || stationActivity || stationEffect || mixed || staff;
+      || assetBinding || householdNfc || administration || stationActivity || stationEffect || mixed || staff;
     if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
     const surfaceId = 'http.' + owner;
     const selector = { surfaceId, channel: 'http', operation };

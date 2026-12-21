@@ -105,9 +105,10 @@ describe('POST /device/:id/nfc/admin selector', () => {
     await send('constructor').expect(400);
     await send('unknown').expect(400);
     expect(phoneNfcAdmin.handle).not.toHaveBeenCalled();
+    await send('read').expect(200);
     await send('map').expect(200, { ok: true, status: 'mapped' });
     await send('remove').expect(200, { ok: true, status: 'removed' });
-    expect(phoneNfcAdmin.handle.mock.calls.map(([input]) => input.op)).toEqual(['map', 'remove']);
+    expect(phoneNfcAdmin.handle.mock.calls.map(([input]) => input.op)).toEqual(['read','map', 'remove']);
     expect(phoneNfcAdmin.handle.mock.calls[0][0]).not.toHaveProperty('userId');
   });
 });

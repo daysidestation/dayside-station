@@ -70,6 +70,7 @@ it('captures actual NFC handler selectors and joins distinct registrations for o
   const catalog = { inventory: () => ({ actions: [], projections: [], surfaces: [
     { ...base, action: 'nfc.parent' },
     { ...base, variant: 'map', action: 'nfc.map' },
+    { ...base, variant: 'read', action: 'nfc.read' },
     { ...base, variant: 'remove', action: 'nfc.remove' },
     { ...base, variant: 'retired', action: 'nfc.retired' },
   ] }) };
@@ -82,15 +83,15 @@ it('captures actual NFC handler selectors and joins distinct registrations for o
   } });
   const { rows, issues } = inventory(capture);
   expect(rows.filter(row => row.operation === operation).map(row => [row.variant, row.action])).toEqual([
-    ['', 'nfc.parent'], ['map', 'nfc.map'], ['remove', 'nfc.remove'], ['retired', 'nfc.retired'],
+    ['', 'nfc.parent'], ['map', 'nfc.map'], ['read','nfc.read'], ['remove', 'nfc.remove'], ['retired', 'nfc.retired'],
   ]);
   expect(issues.filter(issue => issue.operation === operation)).toEqual([
     expect.objectContaining({ code: 'unmounted' }),
   ]);
   expect(capture.opaque).not.toContainEqual(expect.objectContaining({ parentPath: '/api/v1/device/:deviceId/nfc/admin', reason: 'ambiguous_registration' }));
-  for (const op of ['map', 'remove']) await request(capture.result).post('/api/v1/device/phone/nfc/admin').send({ op }).expect(200);
+  for (const op of ['map','read', 'remove']) await request(capture.result).post('/api/v1/device/phone/nfc/admin').send({ op }).expect(200);
   for (const op of ['retired', 'constructor', '__proto__']) await request(capture.result).post('/api/v1/device/phone/nfc/admin').send({ op }).expect(400);
-  expect(commands).toEqual(['map', 'remove']);
+  expect(commands).toEqual(['map','read', 'remove']);
 });
 
 it('reports unresolved source audit counts even when a mounted suffix matches and retains USE deltas', () => {

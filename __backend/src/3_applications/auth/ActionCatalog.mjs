@@ -255,6 +255,7 @@ export function createFoundationActionCatalog() {
       '/admin/household/sessions',
       '/admin/household/access',
       '/admin/household/access/:section',
+      '/admin/household/nfc',
       '/admin/household/devices',
       '/admin/household/devices/:deviceId/console',
       '/admin/household/devices/:deviceId',

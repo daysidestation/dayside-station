@@ -36,7 +36,7 @@ import { BINDING_KEYS } from "../TagBinding.mjs";
 
 const RESERVED_KEYS = new Set([
   'action', 'target', 'content',
-  'scene', 'service', 'entity', 'data',
+  'scene', 'service', 'entity', 'data', 'params',
   'end', 'end_location', 'endpoint',
   // A learner card names a PERSON. It is actionable, but its action comes
   // from the reader location (`learner_action`), never from the tag — the
@@ -49,7 +49,7 @@ const RESERVED_KEYS = new Set([
 // Never actionable, never a shorthand candidate, and — critically — never
 // forwarded in intent.params: params become the device-URL query string,
 // where a leaked scanned_at was mis-parsed as a content id (2026-07-07 bug).
-const METADATA_KEYS = new Set(['scanned_at', 'note', ...BINDING_KEYS]);
+const METADATA_KEYS = new Set(['phone_action', 'scanned_at', 'note', ...BINDING_KEYS]);
 
 /**
  * What a binding contributes to the intent: the requirement and phone response
@@ -94,12 +94,13 @@ function coerceLearnerId(raw, uid) {
  * a binding key? The same test the shorthand expansion uses, so a tag editor and
  * the resolver can never disagree on what "the content" of a tag is.
  */
-export function isContentKey(key) {
+export function isContentKey(key, action) {
+  if (action === 'ambience' && (key === 'level' || key === 'theme')) return false;
   return typeof key === 'string' && key !== '' && !RESERVED_KEYS.has(key) && !METADATA_KEYS.has(key);
 }
 
 export function expandShorthand(merged, contentIdResolver) {
-  const candidates = Object.entries(merged).filter(([k]) => !RESERVED_KEYS.has(k) && !METADATA_KEYS.has(k));
+  const candidates = Object.entries(merged).filter(([k]) => isContentKey(k, merged.action));
   if (candidates.length === 0) return null;
   if (candidates.length > 1) {
     const resolvable = candidates.filter(([k, v]) => contentIdResolver?.resolve(`${k}:${v}`));
@@ -226,8 +227,9 @@ export class NfcResolver {
       }
     }
 
-    // Build params from leftover non-reserved keys.
-    const params = {};
+    // Build params from leftover non-reserved keys; a script's named params object is already flat.
+    const params = merged.params && typeof merged.params === 'object' && !Array.isArray(merged.params)
+      ? { ...merged.params } : {};
     for (const [k, v] of Object.entries(merged)) {
       if (RESERVED_KEYS.has(k)) continue;
       if (METADATA_KEYS.has(k)) continue;
@@ -255,11 +257,13 @@ export class NfcResolver {
     // A tag is dispatchable only if it has at least one actionable field.
     // Tags with only metadata (scanned_at, note, etc.) resolve to no intent
     // so the dispatcher routes them to the unknown-tag capture flow.
+    const tagAction = tag.overrides?.[location]?.action ?? variant?.fields?.action ?? tag.global?.action;
     const hasDispatchable = intent.content !== undefined
       || intent.scene !== undefined
       || intent.service !== undefined
       || intent.entity !== undefined
-      || intent.endpoint !== undefined;
+      || intent.endpoint !== undefined
+      || tagAction === 'ambience' || tagAction === 'open' || tagAction === 'clear';
     if (!hasDispatchable) return null;
 
     if (binding) intent.binding = bindingSummary(binding, variant, tag.global?.note);

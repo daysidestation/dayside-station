@@ -16,6 +16,7 @@ import {
   YamlStateGatesStateEngine,
   YamlStateGatesTransitionRepository,
 } from "./adapters/index.mjs";
+import { TabletEscape } from "./application/usecases/TabletEscape.mjs";
 import { ParentUnlocks } from "./application/usecases/ParentUnlocks.mjs";
 import { PARENT_CODE_PUBLISHER, PARENT_PHONE_PUBLISHER } from "./domain/index.mjs";
 import { createEntitlementsRouter, createStateGatesRouter } from "./api/state-gates.mjs";
@@ -255,6 +256,12 @@ export async function createStateGatesModule({
     retractAssertion: operations.retractAssertion,
     resolvePublisher: principal => Object.entries(principals).find(([, fixedPrincipal]) => fixedPrincipal === principal)?.[0] ?? null,
   });
+  const parentDirectory = parentCode ? new ProfileParentDirectory({
+    listUserIds: parentCode.listUserIds, getProfile: parentCode.getProfile,
+  }) : null;
+  const tabletEscape = parentCode ? new TabletEscape({
+    phone: parentCode.tabletPhone, parents: parentDirectory, now: () => clock.now(),
+  }) : null;
   const parentUnlocks = parentCode ? new ParentUnlocks({
     resolveCodePolicy: async (id) => {
       const policy = otpPolicy(await parentCode.loadPolicy?.(id), defaultOtpPolicy);
@@ -267,7 +274,7 @@ export async function createStateGatesModule({
     },
     verifier: new TotpParentCodeVerifier({ loadSecret: parentCode.loadSecret, loadCredentials: parentCode.loadCredentials,
       loadAssignments: parentCode.loadAssignments }),
-    directory: new ProfileParentDirectory({ listUserIds: parentCode.listUserIds, getProfile: parentCode.getProfile }),
+    directory: parentDirectory,
     observe: (id, method, assertion) => ingress.observe(id, method === 'phone' ? parentPhonePrincipal : parentCodePrincipal, assertion),
     ...(parentCode.phone ? { phone: parentCode.phone } : {}),
     now: () => clock.now(),
@@ -295,6 +302,7 @@ export async function createStateGatesModule({
     exceptions: container.exceptions,
     ingress,
     parentUnlocks,
+    tabletEscape,
     stateGatesRouter: createStateGatesRouter({ operations, actorFromRequest, parentUnlocks }),
     entitlementsRouter: createEntitlementsRouter({ operations }),
     administrationOperations: operations,

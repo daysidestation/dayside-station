@@ -30,7 +30,7 @@ export function build({ admin = { nfc_admin: true }, files } = {}) {
   const observed = [];
   const repo = new YamlTriggerConfigRepository({
     saveFile: (p, d) => { disk[p] = JSON.parse(JSON.stringify(d)); },
-    observedStore: { has: () => false, record: async (uid, at) => { observed.push([uid, at]); } },
+    observedStore: { has: id => observed.some(([uid]) => id === uid), uids: () => observed.map(([uid]) => uid), record: async (uid, at) => { observed.push([uid, at]); } },
   });
   const registry = repo.loadRegistry({
     loadFile: (p) => disk[p],

@@ -2,7 +2,7 @@
 
 **Media names what to play. Person identifies who tapped. A trigger specifies what to do.** The reader supplies the context. A sticker for an album can follow the playback rules of any room. A sticker that always queues that album on a particular speaker is a trigger.
 
-This page describes the agreed phone and web admin experience and the existing reader rules. The three-tab managers, person editor and usage history are planned. Phone builds and servers can differ in their support for editing triggers.
+The Android and web managers share assignments and usage history through the server. Older phone builds and servers can differ in their support for editing triggers.
 
 ## What happens on a scan
 
@@ -23,7 +23,7 @@ These phone rules apply to an eligible admin phone. Ordinary phones retain their
 
 ## Mobile NFC tag manager
 
-The planned entry point is **Devices → NFC tags**. Media opens first. The three tabs, in order, are **Media**, **Person**, and **Triggers**.
+Open **Devices → NFC tags**. Media opens first. The three tabs, in order, are **Media**, **Person**, and **Triggers**.
 
 | Tab | Row and detail | Deliberate action |
 | --- | --- | --- |
@@ -39,9 +39,15 @@ Each detail shows the tag’s last four characters and its history. **Change ass
 - **Assign person** picks a current household member. Reader behavior comes from the configured learner actions.
 - **Assign trigger** offers Play now, Play next, Add to queue, Open page, Clear screen, Scene, Home Assistant service and Script. A fixed playback trigger includes both content and a destination. Hand-authored bindings the editor cannot preserve stay read-only.
 
+## Assign a dinner-table sticker
+
+On Android, open **Devices → NFC tags** before scanning. On the web, open **Admin → Household → NFC tags** and select the sticker. Edit its assignment and choose **Triggers → Ambience → Room → Level**. Choose a theme when offered, then review and confirm. Inspecting or saving a sticker leaves playback alone.
+
+Silent displays art, Ambient adds music, and Active requests reviewed video. Automatic follows the room’s local calendar when tapped. A named theme pins that room program year-round. If a saved room, level or theme becomes unavailable, choose a replacement or remove the assignment. An ordinary tap starts ambience only when the TV reports off and playback is idle. Paused playback counts as occupied.
+
 ## Web admin NFC tag manager
 
-In the planned web app, open **Admin → Household → NFC tags** at `/admin/household/nfc`. The Devices page also links here. This manager shares the phone’s **Media**, **Person**, and **Triggers** tabs, Unassigned list, assignment editors and recent-use history. A change on either device appears in the other manager on refresh.
+In the web app, open **Admin → Household → NFC tags** at `/admin/household/nfc`. The Devices page also links here. This manager shares the phone’s **Media**, **Person**, and **Triggers** tabs, Unassigned list, assignment editors and recent-use history. A change on either device appears in the other manager on refresh.
 
 Search by title, person, action, reader or tag ID. Select a row to inspect its assignment and history, change its type or clear it with confirmation. To assign a new tag without a browser NFC reader, choose it from Unassigned after a scan or enter its full UID and verify the lookup before saving. A partial ID can filter rows but cannot identify a tag for a write.
 

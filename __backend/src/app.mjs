@@ -5,9 +5,11 @@ import { createLocationModule } from '../../__capabilities/location/server/publi
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
 import { createAudioMixModule } from '../../__capabilities/audio-mix/server/public.mjs';
 import { createDeviceTrustModule } from '../../__capabilities/device-trust/server/public.mjs';
+import { isFreshDevice } from '#domains/notification/services/PushRoute.mjs';
 import { createApprovalsModule } from '../../__capabilities/approvals/server/public.mjs';
 // The approvals request type a parent's phone confirms their presence at a kiosk with.
 const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
+const TABLET_ESCAPE = 'tablet.escape';
 import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
@@ -674,10 +676,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // out of the general error reporter and constrain this sensitive payload.
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
-    if (!/^\/api\/v1\/device\/[^/]+\/otp\/enroll\/?$/i.test(req.path)) return next();
+    if (!/^\/api\/v1\/device\/[^/]+\/(?:otp\/enroll|tablet-escape)\/?$/i.test(req.path)) return next();
     res.set('Cache-Control', 'private, no-store');
-    if (req.method !== 'POST' || !req.is('application/json')) return res.sendStatus(400);
-    return parseOtp(req, res, err => err ? res.sendStatus(400) : next());
+    const invalid = () => res.status(400).json({ ok: false, code: 'REFUSED' });
+    if (req.method !== 'POST' || !req.is('application/json')) return invalid();
+    return parseOtp(req, res, err => err ? invalid() : next());
   });
   app.use(selfGuarded(express.json({ limit: '50mb' })));
   app.use(selfGuarded(express.urlencoded({ limit: '50mb', extended: true })));
@@ -980,7 +983,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     appRoutes: authConfig?.app_routes || {},
     // Routes whose router checks a phone's own device credential (the location
     // ingest): a phone outside the house network reaches that check.
-    deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll'],
+    deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll', 'POST device/*/tablet-escape'],
     logger: rootLogger.child({ module: 'permissionGate' })
   })));
 
@@ -2018,6 +2021,22 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       listUserIds: (id) => (configService.getHouseholdUsers(id) ?? [])
         .map((u) => (typeof u === 'string' ? u : (u?.username ?? u?.userId ?? u?.id))).filter(Boolean),
       getProfile: (userId) => userService.getProfile(userId),
+      tabletPhone: {
+        configured: (id, deviceId, subjectId) => id === householdId && approvalsModule.canAskBiometricSubject({
+          typeId: TABLET_ESCAPE, entitlement: TABLET_ESCAPE, deviceId, subjectId,
+        }),
+        deviceLabel: deviceId => {
+          const device = configService.getHouseholdDevices(householdId)?.devices?.[deviceId];
+          return device?.label || device?.display_name || device?.name || deviceId;
+        },
+        canDeliver: (parent, phoneId, now) => notificationStack.pushDevices.devicesFor(parent)
+          .some(device => device.deviceId === phoneId && isFreshDevice(device, now)),
+        devicesOwnedBy: householdDevicesOwnedBy,
+        keysOf: deviceId => deviceTrustModule.listKeys({ deviceId }),
+        raise: input => approvalsModule.raise({ ...input, type: TABLET_ESCAPE }),
+        withdraw: input => approvalsModule.withdraw(input),
+        status: requestId => approvalsModule.status(requestId),
+      },
       // A parent's own phone: approvals type `parent.presence` (approvers: subject,
       // tier: high, grant: handoff, entitlement piano.parent-unlock) in
       // household/state-gates/approvals.yml; the approval's subject is the
@@ -2093,6 +2112,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // A parent's biometric approval at a kiosk goes to State Gates' parent
     // unlocks, which checks it and opens the kiosk's locked areas it was asked for.
     handoffs: {
+      [TABLET_ESCAPE]: grant => stateGatesModule.tabletEscape?.approved(householdId, grant) ?? { ok: false },
       'piano.parent-unlock': (grant) => stateGatesModule.parentUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
     },
     logger: rootLogger,
@@ -3691,6 +3711,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
     otpRegistry: workloads,
+    parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
+    tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,
     phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({
       configService, householdId, deviceProofs: deviceTrustModule, getProfile: id => userService.getProfile(id),
     }) : null,
@@ -3925,7 +3947,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
-  const { router: triggerRouter, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+  const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+    startAmbience: request => ambienceRuntime.service.startNfc(request),
     listDir,
     learnerActions,
     deviceServices,
@@ -3972,18 +3995,30 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // instead of playing it: map it to content, remove the mapping, gated by
   // `nfc_admin_require` (none | unlock | biometric, default unlock).
   phoneNfcTagAdmin = createPhoneNfcTagAdmin({
-    tags: triggerTagRegistry,
+    tags: triggerTagRegistry, householdId, userService, triggerConfig, nfcUsage,
+    ambienceOptions: async () => {
+      const devices = configService.getHouseholdDevices(householdId)?.devices ?? {};
+      return (await ambienceRuntime.service.nfcOptions()).map(room => ({
+        ...room,
+        label: room.label && room.label !== room.id ? room.label : devices[room.id]?.display_name || devices[room.id]?.name || room.id,
+      }));
+    },
+    targetAllowed: id => Object.hasOwn(configService.getHouseholdDevices(householdId)?.devices ?? {}, id),
     deviceConfigOf: (deviceId) => configService.getDeviceConfig?.(deviceId) ?? null,
     describeContent: async (contentId) => {
       const resolved = contentRegistry.resolve(contentId);
       if (typeof resolved?.adapter?.getItem !== 'function') return null;
       const item = await resolved.adapter.getItem(resolved.localId, { resolveThumbnail: false });
-      return item ? { title: item.title ?? null, thumb: item.thumbnail ?? undefined } : null;
+      return item ? {
+        title: item.title ?? null, thumb: item.thumbnail ?? undefined,
+        credit: item.artist || item.author || item.metadata?.parentTitle || null,
+      } : null;
     },
     deviceProofs: deviceTrustModule,
     logger: correlateTriggerLogger(rootLogger.child({ module: 'nfc-phone-admin' })),
   });
   phoneNfcTapIngress = createPhoneNfcTapIngress({
+    nfcUsage,
     triggerDispatchService,
     triggerConfig,
     tagAdmin: phoneNfcTagAdmin,
@@ -5658,6 +5693,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Admin router - combined content, images, and eventbus management
   v1Routers.admin = createAdminRouter({
+    nfcManager: phoneNfcTagAdmin.manager,
     lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},

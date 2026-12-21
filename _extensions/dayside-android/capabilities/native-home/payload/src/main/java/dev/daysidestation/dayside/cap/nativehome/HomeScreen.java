@@ -50,6 +50,8 @@ final class HomeScreen implements HomeController {
         String kid();
         /** That child ends their own time: the tablet locks. */
         void endKid();
+        boolean visitingAndroid();
+        void returnToDayside();
     }
 
     /** The photo panels' source: how many, and each panel's next photo (a file path, or null). */
@@ -112,6 +114,7 @@ final class HomeScreen implements HomeController {
      * Main thread only. Open for an adult: "Open for <name>" with Open Dayside, Switch user
      * and Lock. A child's session: "<name>'s time" with End and lock. Hidden otherwise.
      */
+    private TextView returnButton;
     private LinearLayout openBar;
     private TextView openLine;
     private View openPhone, switchUser, endKid, notYet;
@@ -347,6 +350,9 @@ final class HomeScreen implements HomeController {
             return true;
         });
         UiTelemetry.tag(padlock, "home.parent.padlock");
+        returnButton = pill(a, theme, "Return to Dayside", true, "home.android.return", v -> opened.returnToDayside());
+        frame.addView(returnButton, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         placedRotation = -1;
         place();
         drift(false);
@@ -372,6 +378,7 @@ final class HomeScreen implements HomeController {
 
     /** Main thread. */
     void refresh() {
+        if (returnButton != null) returnButton.setVisibility(opened.visitingAndroid() ? View.VISIBLE : View.GONE);
         if (openBar != null) {
             String who = opened.forWhom();
             String kid = who == null ? opened.kid() : null;
@@ -529,7 +536,16 @@ final class HomeScreen implements HomeController {
         ui.postDelayed(turn, PanelPlan.untilNextTurn(System.currentTimeMillis()));
     }
 
+    void cancelEscape() {
+        if (parent != null) parent.cancelEscape();
+    }
+
+    @Override public void onBack() {
+        if (parent != null && parent.isOpen()) parent.close();
+    }
+
     @Override public void onPaused() {
+        cancelEscape();
         running = false;
         ui.removeCallbacks(turn);
     }

@@ -8,6 +8,7 @@
  *
  * @module device-dispatch/composition/phoneNfcTaps
  */
+import { NfcTagManager } from '../application/NfcTagManager.mjs';
 import { PhoneNfcTapIngress } from '../application/PhoneNfcTapIngress.mjs';
 import { PhoneNfcTagAdmin } from '../application/PhoneNfcTagAdmin.mjs';
 
@@ -22,9 +23,10 @@ import { PhoneNfcTagAdmin } from '../application/PhoneNfcTagAdmin.mjs';
  * @param {PhoneNfcTagAdmin|null} [deps.tagAdmin] the phone's tag admin (createPhoneNfcTagAdmin)
  */
 export function createPhoneNfcTapIngress({
-  triggerDispatchService, triggerConfig, ownerOf, deviceProofs = null, tagAdmin = null, location = 'phone', logger = console,
+  nfcUsage = null, triggerDispatchService, triggerConfig, ownerOf, deviceProofs = null, tagAdmin = null, location = 'phone', logger = console,
 }) {
   return new PhoneNfcTapIngress({
+    nfcUsage,
     triggerDispatchService,
     tagAdmin,
     ownerOf,
@@ -50,9 +52,10 @@ export function createPhoneNfcTapIngress({
  * @param {{issueChallenge?: Function, verifyProof?: Function}|null} [deps.deviceProofs]
  * @param {Object} [deps.logger]
  */
-export function createPhoneNfcTagAdmin({ tags, deviceConfigOf, describeContent, deviceProofs = null, logger = console }) {
+export function createPhoneNfcTagAdmin({ tags, manager, householdId, userService, triggerConfig, nfcUsage, targetAllowed, ambienceOptions, deviceConfigOf, describeContent, deviceProofs = null, logger = console }) {
   return new PhoneNfcTagAdmin({
     tags,
+    manager: manager ?? new NfcTagManager({tags,householdId,userService,triggerConfig,nfcUsage,targetAllowed,ambienceOptions,describeContent}),
     adminOf: (deviceId) => {
       const device = deviceConfigOf(deviceId);
       if (!device || device.nfc_admin !== true) return null;

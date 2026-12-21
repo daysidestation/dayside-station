@@ -1,5 +1,11 @@
 package dev.daysidestation.dayside.cap.nativehome;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ResolveInfo;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -53,6 +59,38 @@ final class AndroidHomePolicy implements HomePolicy {
         } catch (Throwable t) {
             return t.getClass().getSimpleName() + ": " + t.getMessage();
         }
+    }
+
+    private static final String VISIT = "android-visit";
+
+    @Override public boolean launchSystemHome() {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        for (ResolveInfo result : context.getPackageManager().queryIntentActivities(home,
+                PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY)) {
+            ActivityInfo info = result.activityInfo;
+            if (info == null || !info.exported || context.getPackageName().equals(info.packageName)) continue;
+            // HomeActivity is private, excluded from Recents, and its HOME alias is now disabled.
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            if (manager == null || !manager.areNotificationsEnabled()) return false;
+            manager.createNotificationChannel(new NotificationChannel(VISIT, "Android visit", NotificationManager.IMPORTANCE_LOW));
+            if (manager.getNotificationChannel(VISIT).getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+            Intent back = new Intent().setClassName(context, HomeHost.ACTIVITY)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            manager.notify(VISIT, 1, new Notification.Builder(context, VISIT)
+                    .setSmallIcon(android.R.drawable.ic_lock_lock)
+                    .setContentTitle("Return to Dayside")
+                    .setContentIntent(PendingIntent.getActivity(context, 0, back, PendingIntent.FLAG_IMMUTABLE))
+                    .setOngoing(true).build());
+            context.startActivity(home.setClassName(info.packageName, info.name));
+            return true;
+        }
+        return false;
+    }
+
+    @Override public void dismissReturnNotification() {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel(VISIT, 1);
     }
 
     @Override public String clearPreferred() {

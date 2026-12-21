@@ -13,6 +13,8 @@ import android.widget.Toast;
 public final class ProvisionActivity extends Activity {
     private static final boolean PHONE = "none".equals(BuildConfig.CONTROL_BIND);
 
+    private boolean tablet;
+
     static String phoneToken(Context context) {
         return PHONE ? context.getSharedPreferences("phone", MODE_PRIVATE).getString(BuildConfig.PHONE_ORIGIN, "") : "";
     }
@@ -20,13 +22,18 @@ public final class ProvisionActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        tablet = getIntent().getBooleanExtra("tabletEscape", false);
+        if (tablet && BuildConfig.TABLET_ORIGIN.isEmpty()) {
+            finish();
+            return;
+        }
         EditText input = new EditText(this);
         input.setSaveEnabled(false);
         input.setImportantForAutofill(EditText.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(PHONE ? "Phone credential" : "Station claim")
-                .setMessage(PHONE ? BuildConfig.PHONE_ORIGIN : BuildConfig.STATION_ORIGIN)
+                .setTitle(tablet ? "Tablet escape credential" : PHONE ? "Phone credential" : "Station claim")
+                .setMessage(tablet ? BuildConfig.TABLET_ORIGIN : PHONE ? BuildConfig.PHONE_ORIGIN : BuildConfig.STATION_ORIGIN)
                 .setView(input)
                 .setPositiveButton("Pair", (d, which) -> {
                     String value = input.getText().toString().trim();
@@ -43,7 +50,9 @@ public final class ProvisionActivity extends Activity {
     private void change(String value) {
         StationSession.queue.execute(() -> {
             try {
-                if (PHONE) {
+                if (tablet) {
+                    TabletCredential.change(this, value);
+                } else if (PHONE) {
                     if (!value.isEmpty() && BuildConfig.PHONE_ORIGIN.isEmpty()) throw new SecurityException();
                     android.content.SharedPreferences.Editor editor = getSharedPreferences("phone", MODE_PRIVATE).edit().clear();
                     if (!value.isEmpty()) {

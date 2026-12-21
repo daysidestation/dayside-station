@@ -105,3 +105,20 @@ Authorized phones use the enrollment endpoint with `op: assignments` to list ver
 The server stores assignments separately in private household `otp-assignments` metadata. It binds an assignment to the original credential source and enrollment. Replacing its secret requires a fresh assignment. No seed is copied. The file provider supports conditional metadata writes. The Infisical overlay supports this only when the assignment service is local and unmapped. The same device and IAM requirements as [card enrollment](#card-enrollment) apply.
 
 A single user proves personal authority. A shared card attributes no individual actor and requires the selected profile to be assigned and every assignee to qualify. A configured role stands alone. This policy governs the six-digit check. [Phone shortcuts](../nfc/README.md#change-who-can-use-a-card) have no authentication authority.
+
+## Phone approval for tablet exit
+
+In the private `household/state-gates/approvals.yml`, clone the `parent.presence` entry
+under `request_types` as `tablet.escape`. Give it a label such as “Exit to Android”.
+List the tablet device IDs in `requesters` and eligible parent IDs in `subjects`.
+Set `approvers: subject`, `tier: high`, `grant: handoff`, `entitlement: tablet.escape`,
+`expires_after: PT2M` (120 seconds) and `on_expiry: deny`. Omit `claim_type`.
+The existing Approvals notifier requires `push-android` delivery. Configure that
+transport on each parent's phone. The notifier sets this requirement automatically.
+The tablet offers parents whose eligible phone has a fresh push connection.
+
+The phone asks to exit on the named tablet for five minutes. At decision time the
+server rechecks parent membership, device ownership and the confirmed per-use
+biometric key that signed the response. Only the requesting tablet can collect
+the decision, once, within the original two-minute window. Cancellation and
+server restart discard uncollected decisions.

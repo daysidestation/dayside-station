@@ -50,6 +50,8 @@ export class YamlObservedStateStore {
     return this.#cache;
   }
 
+  uids() { return Object.keys(this.#cache ?? this.load()); }
+
   has(uid) {
     return !!(this.#cache && this.#cache[canonicalizeNfcUid(uid)]);
   }

@@ -236,6 +236,8 @@ public final class NativeHomeCapability implements Capability {
             synchronized (NativeHomeCapability.this) { s = book.active(); }
             return s == null ? null : shownName(s.forWhom);
         }
+        @Override public boolean visitingAndroid() { return androidVisitActive(); }
+        @Override public void returnToDayside() { endAndroidVisit(); }
         @Override public void endKid() { endByKid(); }
     }, kidActions);
     private volatile HomeHost host;
@@ -325,6 +327,17 @@ public final class NativeHomeCapability implements Capability {
         usePanels();
         if (device == null) device = JVM;
         synchronized (this) { book = SessionBook.fromJson(read(new File(stateDir, "sessions.json")), device.elapsed()); }
+        // A payload swap can leave the system launcher in front even in an old process.
+        visit.end();
+        dismissReturnNotification();
+        // The alias can already be enabled if restoration stopped before lock task started.
+        // Leave an existing locked cast or a session in front during a payload swap.
+        HomeHost current = host;
+        restoring = policy != null && devicePolicy != null && bool(CLAIM) && bool(LOCK)
+                && hold() == null && isOwner() && !sessionOwnsForeground()
+                && LOCK_FINGERPRINT.equals(confirmState().optString("confirmed"))
+                && (!"enabled".equals(policy.aliasState()) || !devicePolicy.lockTaskActive()
+                    || (current != null && !current.lockTaskActive()));
         running = true;
         core.events().subscribe(onUsbKey);
         device.watchFront(onFront);
@@ -343,7 +356,8 @@ public final class NativeHomeCapability implements Capability {
                 host = null;
             }
         });
-        apply();
+        if (restoring) checkAndroidVisit();
+        else apply();
         panelJobs = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "home-panels");
             t.setDaemon(true);
@@ -365,7 +379,7 @@ public final class NativeHomeCapability implements Capability {
     }
 
     @Override public void stop() {
-        running = false;
+        synchronized (this) { running = false; }
         try { core.events().unsubscribe(onUsbKey); } catch (Throwable ignored) { }
         try { device.unwatchFront(onFront); } catch (Throwable ignored) { }
         try { device.unwatchScreen(onScreen); } catch (Throwable ignored) { }
@@ -399,8 +413,93 @@ public final class NativeHomeCapability implements Capability {
 
     private boolean bool(String key) { return Boolean.TRUE.equals(core.settings().get(key)); }
 
+    private final AndroidVisit visit = new AndroidVisit();
+    private boolean restoring;
+
+    private synchronized boolean androidVisitActive() {
+        return visit.started() && visit.active(device.elapsed());
+    }
+
+    /** Called on the UI thread so HomeHost stops lock task synchronously before launch. */
+    synchronized boolean beginAndroidVisit() {
+        HomeHost h = host;
+        if (!running || !claimed || !lockApplied || lockError != null || !isOwner() || hold() != null
+                || !bool(CLAIM) || !bool(LOCK) || openFor != null || book.active() != null
+                || h == null || !h.resumed() || !h.lockTaskActive() || !devicePolicy.lockTaskActive()) return false;
+        JSONObject state = confirmState();
+        if (!LOCK_FINGERPRINT.equals(state.optString("confirmed")) || state.has("pendingSinceMs")
+                || !visit.begin(device.elapsed())) return false;
+        restoring = false;
+        boolean launched = false;
+        try {
+            if (timer != null) timer.schedule(new TimerTask() {
+                @Override public void run() {
+                    try { checkAndroidVisit(); }
+                    catch (RuntimeException e) { note("Android return failed, retrying"); }
+                }
+            }, AndroidVisit.DURATION_MS);
+            if (holder.releaseOwnerPolicy() != null || h.lockTaskActive() || hold() != null
+                    || !h.resumed() || !isOwner()) return false;
+            MainThread.post(screen::refresh);
+            launched = policy.launchSystemHome();
+            return launched;
+        } catch (RuntimeException e) {
+            note("Android visit failed: " + e.getClass().getSimpleName());
+            return false;
+        } finally {
+            if (!launched) endAndroidVisit();
+        }
+    }
+
+    private void dismissReturnNotification() {
+        try { if (policy != null) policy.dismissReturnNotification(); }
+        catch (RuntimeException e) { note("return notification could not be dismissed"); }
+    }
+
+    synchronized void endAndroidVisit() {
+        if (!visit.started()) return;
+        visit.end();
+        restoring = true;
+        dismissReturnNotification();
+        MainThread.post(screen::refresh);
+        restoreHome();
+    }
+
+    /** The timer, wake and five-second tick all consult the same elapsed deadline. */
+    private synchronized void checkAndroidVisit() {
+        if (!running) return;
+        if (visit.started() && !androidVisitActive()) endAndroidVisit();
+        else if (restoring) restoreHome();
+    }
+
+    // A persisted video or space alone cannot tell us whether the kiosk is still locked.
+    private boolean sessionOwnsForeground() {
+        return book.active() != null && (gameRunning() || devicePolicy.lockTaskActive());
+    }
+
+    private void restoreHome() {
+        if (!running) return;
+        if (hold() != null || !isOwner() || !bool(CLAIM) || !bool(LOCK) || sessionOwnsForeground()) {
+            restoring = false;
+            return;
+        }
+        try {
+            String failed = holder.resumeOwnerPolicy();
+            HomeHost h = host;
+            restoring = failed != null || !claimed || !lockApplied || h == null || !h.resumed()
+                    || !h.lockTaskActive() || !devicePolicy.lockTaskActive();
+        } catch (RuntimeException e) {
+            note("Android return failed, retrying: " + e.getClass().getSimpleName());
+        }
+    }
+
     /** Claim HOME and apply the lock where this device is to have them: owner, no hold, the settings on. */
     synchronized void apply() {
+        if (androidVisitActive()) return;
+        if (visit.started()) {
+            endAndroidVisit();
+            return;
+        }
         boolean mayAct = hold() == null && isOwner();
         HomePolicy p = policy;
         if (p != null) {
@@ -503,7 +602,7 @@ public final class NativeHomeCapability implements Capability {
      * A new process (an update replaced the app, or the device booted) finds the lock on and
      * whatever was in front still there, often Samsung's launcher with the bars showing: lock
      * task only starts when the home Activity resumes. So the first lock of a fresh process
-     * starts the home itself, unless a game session's RetroArch may be in front or the home
+     * starts the home itself, unless a session or a pending restoration owns the foreground or home
      * is already resumed. A payload swap inside a running process is not fresh, so a cast in
      * front is left alone.
      */
@@ -511,7 +610,7 @@ public final class NativeHomeCapability implements Capability {
         if (broughtAfterStart) return;
         broughtAfterStart = true;
         long age = device.processAgeMs();
-        if (age > FRESH_PROCESS_MS) return;
+        if (restoring || age > FRESH_PROCESS_MS || sessionOwnsForeground()) return;
         if (bringForward(h, game, "lock applied " + (age / 1000) + " s after the process started")) {
             telemetry("home.front_after_start", "processAgeMs", age);
         }
@@ -550,6 +649,12 @@ public final class NativeHomeCapability implements Capability {
 
         @Override public String releaseOwnerPolicy() {
             synchronized (NativeHomeCapability.this) {
+                if (hold() != null) {
+                    visit.end();
+                    restoring = false;
+                    dismissReturnNotification();
+                    MainThread.post(screen::refresh);
+                }
                 StringBuilder all = new StringBuilder();
                 String lock = unlock("owner policy released");
                 if (lock != null) all.append(lock);
@@ -762,6 +867,7 @@ public final class NativeHomeCapability implements Capability {
         SessionBook.Session s;
         SessionBook.Session before;
         synchronized (this) {
+            if (visit.started()) return Router.Response.error(409, "android_visit", "message", "Return to Dayside first");
             before = book.active();
             try {
                 s = book.start(body, device.elapsed(), java.time.Instant.ofEpochMilli(device.now()).toString());
@@ -826,6 +932,7 @@ public final class NativeHomeCapability implements Capability {
 
     /** Every TICK_MS: session time, persistence, the confirmation window, the lock on the home. */
     void tick() {
+        checkAndroidVisit();
         UnlockEvidence evidence = unlockEvidence;
         if (evidence != null) evidence.prune();
         SessionBook.Session expired = null;
@@ -854,7 +961,8 @@ public final class NativeHomeCapability implements Capability {
     // ── open for an adult ─────────────────────────────────────────────────────
 
     /** The tablet opens for an adult the parent code let in: no session, no timer, until locked or idle. */
-    String openForAdult(String id) {
+    synchronized String openForAdult(String id) {
+        if (visit.started()) return "Return to Dayside first";
         Roster.Person p = person(id);
         if (p == null) return "not in the household";
         if (!p.adult(yearNow())) return p.shown() + " is not an adult";
@@ -883,7 +991,10 @@ public final class NativeHomeCapability implements Capability {
 
     /** The screen went off or on. Off while open for an adult starts the grace; on checks it. */
     void screenChanged(Boolean on) {
+        // Android delivers the screen receiver on the main thread.
+        if (!Boolean.TRUE.equals(on)) screen.cancelEscape();
         if (Boolean.TRUE.equals(on)) {
+            checkAndroidVisit();
             sleptTooLong();
             sleptAt = 0;
         } else if (openFor != null && sleptAt == 0) {
@@ -1100,6 +1211,7 @@ public final class NativeHomeCapability implements Capability {
      * locked. Unlocking is never offered: only the parent code opens the tablet.
      */
     private JSONObject lockByOperator() throws Exception {
+        endAndroidVisit();
         String was = openFor;
         if (was != null) relock("remote");
         return Replies.ok().put("locked", true).put("was", was == null ? "locked" : "open");
@@ -1378,6 +1490,41 @@ public final class NativeHomeCapability implements Capability {
     }
 
     final class ParentActions implements ParentMenu.Actions {
+        @Override public EscapeClient escapeClient() {
+            if (!running || !lockApplied || openFor != null || book.active() != null) return null;
+            try {
+                String origin = backend.baseUrl();
+                String device = core.deviceId();
+                if (backend.onEmulator()) device = dev.daysidestation.dayside.core.Emulator.twin(device);
+                if (!("fleet:" + device).equals(backend.deviceHeader())) return null;
+                EscapeClient client = new EscapeClient(origin, device, core.shell().tabletCredential(origin));
+                return client.available() ? client : null;
+            } catch (RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
+        @Override public boolean visit() { return beginAndroidVisit(); }
+
+        // Reserve a shared step before dispatch so neither pad can race the other.
+        // Personal cards are known only to the server, which must authorize every exit.
+        @Override public boolean reserveEscapeCode(String code) {
+            byte[] key = parentKey();
+            synchronized (gateLock) {
+                long step = Totp.match(key, code, device.now(), Long.MIN_VALUE);
+                if (step < 0) return true;
+                if (step <= gate.lastUsedStep) return false;
+                gate.lastUsedStep = step;
+                try {
+                    write(new File(stateDir, "parent-gate.json"), gate.toJson().toString());
+                    return true;
+                } catch (Exception e) {
+                    note("parent gate not saved: " + e.getClass().getSimpleName());
+                    return false;
+                }
+            }
+        }
+
         @Override public String tryCode(String code) {
             byte[] key = parentKey();
             ParentGate.Result r;

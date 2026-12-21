@@ -190,9 +190,12 @@ public class HomeActivity extends Activity implements HomeHost {
                 || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE;
     }
 
-    /** Home has nowhere to go back to. */
+    /** Dismiss the parent overlay without leaving Home. */
     @SuppressWarnings("deprecation")
-    @Override public void onBackPressed() { }
+    @Override public void onBackPressed() {
+        HomeController c = current;
+        if (c != null) guard("back", c::onBack);
+    }
 
     @Override protected void onDestroy() {
         if (ShellComponents.get(COMPONENT) == this) ShellComponents.publish(COMPONENT, null);

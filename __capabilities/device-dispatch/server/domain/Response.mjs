@@ -12,7 +12,16 @@ import { ValidationError } from '#domains/core/errors/ValidationError.mjs';
 const DEVICE_OPS = new Set(['open', 'clear']);
 const HA_OPS = new Set(['scene', 'service']);
 
+const AMBIENCE_LEVELS = new Set(['silent', 'ambient', 'active']);
+
 export const Response = {
+  ambience({ target, level, theme } = {}) {
+    if (typeof target !== 'string' || !target.trim()) throw new ValidationError('Response.ambience target required', { code: 'RESPONSE_AMBIENCE_TARGET' });
+    if (!AMBIENCE_LEVELS.has(level)) throw new ValidationError('Response.ambience invalid level', { code: 'RESPONSE_AMBIENCE_LEVEL' });
+    if (theme !== undefined && (typeof theme !== 'string' || !theme.trim())) throw new ValidationError('Response.ambience invalid theme', { code: 'RESPONSE_AMBIENCE_THEME' });
+    return Object.freeze({ kind: 'ambience', target, level, ...(theme !== undefined ? { theme } : {}) });
+  },
+
   /**
    * @param {Object} a
    * `location` is the READER the tap came from, and it is distinct from

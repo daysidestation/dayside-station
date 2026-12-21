@@ -182,6 +182,7 @@ function nfcAuthorization(req, phoneInbox, deviceId, checkToken) {
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
   phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null,
+  tabletEscape = null, parentUnlocks = null,
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
@@ -321,17 +322,58 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     return res.status(204).end();
   });
 
+  function hasPrivateTls(req) {
+    // Only trust a pinned terminator that replaces the forwarded protocol.
+    const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+    return req.socket.encrypted === true || (otpTlsProxyIp && peer === otpTlsProxyIp
+      && req.get('x-forwarded-proto') === 'https');
+  }
+
+  router.post('/:deviceId/tablet-escape', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const refuse = status => res.status(status).json({ ok: false, code: 'REFUSED' });
+    try {
+      const { deviceId } = req.params;
+      const { householdId } = req;
+      if (!hasPrivateTls(req) || req.get('origin') !== undefined || req.originalUrl.includes('?')
+        || req.screen || req.authIdentity?.session) return refuse(403);
+      const credential = /^Bearer (\S+)$/.exec(req.get('authorization') || '')?.[1];
+      if (!credential || !householdId || req.get('x-dayside-device') !== 'fleet:' + deviceId) return refuse(401);
+      const dispatch = nfcDispatch.get(req);
+      if (!otpRegistry || !dispatch) return refuse(503);
+      const principal = await otpRegistry.verify({ credential, usage: 'tablet-escape', originHouseholdId: householdId });
+      if (!principal) return refuse(401);
+      if (principal.kind !== 'device' || principal.id !== deviceId || principal.householdId !== householdId
+        || !principal.grants?.some(g => g.effect === 'allow' && g.action === 'tablet.escape.request'
+          && g.scope === 'resource' && g.resource?.type === 'device' && g.resource.id === deviceId)) return refuse(403);
+      if (!req.is('application/json') || !req.body || Array.isArray(req.body)) return refuse(400);
+      const { op, ...input } = req.body;
+      const field = op === 'code' ? 'code' : op === 'ask' ? 'approverId'
+        : ['take', 'cancel'].includes(op) ? 'requestId' : null;
+      if (field ? Object.keys(input).length !== 1 || typeof input[field] !== 'string'
+        || !input[field].trim() || (field === 'code' && !/^[0-9]{6}$/.test(input.code))
+        : op !== 'parents' || Object.keys(input).length) return refuse(400);
+      const service = op === 'code' ? parentUnlocks : tabletEscape;
+      const method = op === 'code' ? 'verifyEscape' : op === 'parents' ? 'parentsFor' : op;
+      if (!service?.[method]) return refuse(503);
+      const result = await dispatch({ deviceId, principal }, () => service[method](householdId, { deviceId, ...input }));
+      if (op === 'code' && result.reason === 'unavailable') return res.status(503).json(result);
+      return res.json(result);
+    } catch (error) {
+      if (error.accessDecision?.effect === 'deny') return refuse(403);
+      if (['NO_PHONE', 'JUST_ASKED', 'ALREADY_OPEN', 'PHONE_UNAVAILABLE'].includes(error.code)) {
+        return res.status(error.status).json({ ok: false, code: error.code });
+      }
+      return refuse(503);
+    }
+  });
+
   router.post('/:deviceId/otp/enroll', async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const refuse = status => res.status(status).json({ ok: false, code: 'REFUSED' });
     try {
       const { deviceId } = req.params;
-      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
-      // Express trusts broad LAN ranges. An enrollment needs TLS on the socket
-      // or one explicitly pinned TLS terminator which replaces the proto header.
-      const tls = req.socket.encrypted === true || (otpTlsProxyIp && peer === otpTlsProxyIp
-        && req.get('x-forwarded-proto') === 'https');
-      if (!tls || req.get('origin') || Object.keys(req.query).length || !req.is('application/json')
+      if (!hasPrivateTls(req) || req.get('origin') || Object.keys(req.query).length || !req.is('application/json')
         || !otpRegistry || !nfcDispatch.has(req) || !phoneOtpEnrollment || !phoneNfcTokenCheck) return refuse(403);
       if (req.get('x-dayside-device') !== 'fleet:' + deviceId || !phoneInbox?.serves(deviceId)
         || !nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck).ok
@@ -370,8 +412,10 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     const body = isRecord(req.body) ? req.body : {};
     let out;
     try {
+      if (body.op !== undefined || body.revision !== undefined) return badRequest(res,'Use the NFC admin route');
       out = await phoneNfcTaps.handleTap({
         ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck),
+        edit:body.edit, runRevision:body.runRevision,
         deviceId, uid: body.uid, tapId: body.tapId, lockState: body.lockState, proof: body.proof ?? null,
       });
     } catch (error) {
@@ -379,6 +423,8 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       if (!status && !error.accessDecision) throw error;
       return res.sendStatus(status ?? 503);
     }
+    if (out.status === 'NOT_ADMIN') return res.status(403).json(out);
+    if (out.status === 'STALE_REVISION') return res.status(409).json({...out,refreshRequired:true});
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed tap');
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);
     if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);
@@ -386,14 +432,15 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   }));
 
   /**
-   * The phone as an administrator of the household's NFC tags: map a tag to content or
-   * remove the mapping. Body {requestId, op: "map"|"remove", uid, contentId?, lockState?, proof?}.
+   * Authenticated inventory, inspection, and revision-checked changes.
+   * Legacy media writes retain their original request and outcome format.
    * Only a device with `nfc_admin: true` in devices.yml; the actor is the device's owner.
    *   200 {status: mapped|removed|UNLOCK_REQUIRED|UNKNOWN_TAG|STICKER_TAG|FAILED, admin?, response?}
    *   428 {status: CONFIRMATION_REQUIRED, challenge}  (sign it, send the same request again with proof)
    *   401 PROOF_REFUSED / the token; 403 NOT_ADMIN; 400 a malformed request; 404 a device the inbox does not serve
    */
   const nfcAdminCommands = Object.freeze({
+    read: input => phoneNfcAdmin.handle({ ...input, op:'read' }),
     map: input => phoneNfcAdmin.handle({ ...input, op: 'map' }),
     remove: input => phoneNfcAdmin.handle({ ...input, op: 'remove' }),
   });
@@ -411,11 +458,13 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     if (typeof phoneNfcAdmin.isAdmin === 'function' && !phoneNfcAdmin.isAdmin(deviceId)) {
       return res.status(403).json(await phoneNfcAdmin.handle({ deviceId }));
     }
-    if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be map or remove');
+    if (typeof body.op !== 'string' || !Object.hasOwn(nfcAdminCommands, body.op)) return badRequest(res, 'op must be read, map or remove');
     let out;
     try {
+      if (body.edit !== undefined || body.runRevision !== undefined) return badRequest(res,'Invalid admin command');
       out = await nfcAdminCommands[body.op]({
         ...nfcAuthorization(req, phoneInbox, deviceId, phoneNfcTokenCheck),
+        revision:body.revision, trigger:body.trigger, personId:body.personId,
         deviceId, requestId: body.requestId, uid: body.uid, contentId: body.contentId,
         lockState: body.lockState, proof: body.proof ?? null,
       });
@@ -424,6 +473,8 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       if (!status && !error.accessDecision) throw error;
       return res.sendStatus(status ?? 503);
     }
+    if (out.status === 'PROTECTED') return res.status(403).json(out);
+    if (out.status === 'STALE_REVISION') return res.status(409).json({...out,refreshRequired:true});
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed request');
     if (out.status === 'NOT_ADMIN') return res.status(403).json(out);
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);
@@ -1119,6 +1170,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     'get /:deviceId/commands',
     'post /:deviceId/ack',
     'post /:deviceId/otp/enroll',
+    'post /:deviceId/tablet-escape',
     'post /:deviceId/nfc/taps',
     'post /:deviceId/nfc/admin',
     'post /:deviceId/keeps',

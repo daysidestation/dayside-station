@@ -1,33 +1,9 @@
 /**
- * PhoneNfcTagAdmin: the phone, as an administrator of the household's NFC tags.
- *
- *   describe({deviceId, uid})   -> the admin view's data for a tag, or null (not an admin phone / a sticker)
- *   handle({deviceId, requestId, op, uid, contentId?, lockState?, proof?})
- *     -> {ok, status, admin?, response?, challenge?, code?}
- *
- * A tap on an admin phone administers the tag instead of playing it (see
- * PhoneNfcTapIngress). This service owns what the person can then do: map the tag to
- * a piece of content (Create and Edit are the same write) or remove its mapping. Home
- * decides everything: whether the device is an admin phone, what kind of tag this is
- * (a sticker is never edited here), and what the change has to prove.
- *
- * Gate: every change must meet the device's `nfc_admin_require` level, as a sticker's
- * `require` does. `none`; `unlock` (the phone said it is unlocked, else UNLOCK_REQUIRED);
- * `biometric` (a proof signed by the owner-confirmed biometric key, else 428 with a
- * single-use challenge). The proof's context is `nfc:admin` and its subject names the
- * change (`<op>:<uid>:<contentId|->:<requestId>`), so a proof signed for a sticker tap
- * or for one change cannot be used for another.
- *
- * A request is answered once per requestId: a final answer is kept for two minutes, so a
- * retry after a lost reply changes nothing twice. A refusal that asks for more (unlock, a
- * proof) is not kept, and a request that carries a proof is never answered from memory
- * (its nonce is single-use, so a replay is NONCE_USED).
- *
- * Statuses: mapped, removed, UNLOCK_REQUIRED, CONFIRMATION_REQUIRED, PROOF_REFUSED,
- * NOT_ADMIN, UNKNOWN_TAG, STICKER_TAG, BAD_REQUEST, FAILED.
- *
- * @module device-dispatch/application/PhoneNfcTagAdmin
+ * Device policy, proof and replay boundary for the shared NFC manager.
+ * A revision selects the typed mutation protocol. Only legacy media operations
+ * retain the original subject and mapped/removed response shape.
  */
+import { completeUid, normalizeCommand, mutationSubject, NfcTagManager } from './NfcTagManager.mjs';
 import { canonicalizeNfcUid } from '../domain/nfcUid.mjs';
 import { phoneNotice } from '../domain/PhoneResponse.mjs';
 
@@ -53,8 +29,10 @@ export function splitContentId(contentId) {
 }
 
 export class PhoneNfcTagAdmin {
+  manager;
   #tags; #adminOf; #describeContent; #recordObserved; #issueChallenge; #verifyProof; #clock; #logger;
   #answers = new Map();
+  #inFlight = new Map();
   #projections = new WeakMap();
 
   /**
@@ -69,13 +47,14 @@ export class PhoneNfcTagAdmin {
    * @param {Object} [deps.logger]
    */
   constructor({
-    tags, adminOf, describeContent = async () => null, recordObserved = null, issueChallenge = null, verifyProof = null,
+    tags, manager, adminOf, describeContent = async () => null, recordObserved = null, issueChallenge = null, verifyProof = null,
     clock = () => Date.now(), logger = console,
   }) {
     for (const fn of ['describeNfcTag', 'setNfcContent', 'removeNfcContent']) {
       if (typeof tags?.[fn] !== 'function') throw new TypeError(`PhoneNfcTagAdmin requires tags.${fn}`);
     }
     if (typeof adminOf !== 'function') throw new TypeError('PhoneNfcTagAdmin requires adminOf');
+    this.manager = manager ?? new NfcTagManager({tags,describeContent});
     this.#tags = tags;
     this.#adminOf = adminOf;
     this.#describeContent = describeContent;
@@ -95,12 +74,19 @@ export class PhoneNfcTagAdmin {
    * The admin view's data for a tag a tap just read. Null for a device that is not an
    * admin phone, and for a sticker (it fires as it always did).
    */
-  async describe({ deviceId, uid }) {
-    if (!this.isAdmin(deviceId)) return null;
-    const canonical = canonicalizeNfcUid(uid);
-    const tag = this.#tags.describeNfcTag(canonical);
-    if (tag.kind === 'sticker') return null;
-    return this.#view(canonical, tag);
+  actionRevision(uid) {
+    return this.isAction(uid) ? this.#tags.revisionFor(uid) : null;
+  }
+
+  isAction(uid, revision) {
+    return ['action','sticker'].includes(this.#tags.describeNfcTag(uid).kind)
+      && (revision === undefined || this.#tags.revisionFor(uid) === revision);
+  }
+
+  async describe({ deviceId, uid, edit = false, grants }) {
+    if (!this.isAdmin(deviceId) || (!edit && this.isAction(uid))) return null;
+    const context = { householdId:this.manager.householdId, canRead:true, canMap:true, canRemove:true, ...await grants?.() };
+    return (await this.manager.handle(context,{op:'read',uid}, { physicalScan: !edit })).admin;
   }
 
   /** The authorized tap submission records an unknown scan after its read check. */
@@ -114,36 +100,76 @@ export class PhoneNfcTagAdmin {
     }
   }
 
-  async handle({ deviceId, requestId, op, uid, contentId, lockState, proof = null, authorize = null } = {}) {
+  async handle(input = {}) {
+    const { deviceId, requestId, op } = input;
+    if (!OPS.has(op) || typeof requestId !== 'string' || !REQUEST_ID.test(requestId)) return this.#handle(input);
+    // Both protocols share request IDs. Wait for the prior receipt before
+    // checking current eligibility, grants, proof and the bound subject.
+    const key = JSON.stringify([deviceId, requestId]);
+    const perform = () => this.#handle(input);
+    const pending = (this.#inFlight.get(key) ?? Promise.resolve()).then(perform, perform);
+    this.#inFlight.set(key, pending);
+    try { return await pending; }
+    finally { if (this.#inFlight.get(key) === pending) this.#inFlight.delete(key); }
+  }
+
+  async #handle({ deviceId, requestId, op, uid, revision, personId, trigger, contentId, lockState, proof = null, authorize = null } = {}) {
     const policy = this.#policy(deviceId);
     if (!policy) return { ok: false, status: 'NOT_ADMIN', code: 'NOT_ADMIN', response: phoneNotice('This phone cannot change tags') };
 
-    const canonical = typeof uid === 'string' ? canonicalizeNfcUid(uid) : null;
-    if (!canonical) return this.#bad('uid must be the tag id');
-    if (typeof requestId !== 'string' || !REQUEST_ID.test(requestId)) return this.#bad('requestId must be 8-64 letters, digits, "-" or "_"');
-    if (!OPS.has(op)) return this.#bad('op must be map or remove');
-    const lock = lockState == null ? 'unknown' : lockState;
-    if (!LOCK_STATES.has(lock)) return this.#bad('lockState must be locked, unlocked or unknown');
-    if (proof !== null && proof !== undefined && !isPlainObject(proof)) return this.#bad('proof must be an object');
-    let content = null;
-    if (op === 'map') {
-      content = splitContentId(contentId);
-      if (!content) return this.#bad('contentId must look like plex:620681');
-    } else if (contentId != null) {
-      return this.#bad('remove takes no contentId');
-    }
-    // The subject carries the id exactly as the phone sent it (trimmed), not as it is written to the tag.
-    const cid = op === 'map' ? contentId.trim() : null;
-
-    const subject = `${op}:${canonical}:${cid ?? '-'}:${requestId}`;
+    if (typeof requestId !== 'string' || !REQUEST_ID.test(requestId)) return this.#bad('Invalid requestId');
+    const lock = lockState ?? 'unknown';
+    if (!LOCK_STATES.has(lock) || (proof !== null && !isPlainObject(proof))) return this.#bad('Invalid lock or proof');
+    const modern = op === 'read' || revision !== undefined || personId !== undefined || trigger !== undefined;
+    let command, canonical;
+    try {
+      if (modern) {
+        command = normalizeCommand({ op, uid, revision, personId, trigger, contentId });
+        canonical = command.uid;
+      } else canonical = completeUid(uid);
+    } catch { return this.#bad('Invalid command'); }
+    const content = !modern && op === 'map' ? splitContentId(contentId) : null;
+    if (!modern && (!OPS.has(op) || (op === 'map' ? !content : contentId !== undefined))) return this.#bad('Invalid media command');
+    const cid = content ? contentId.trim() : null;
+    const subject = op === 'read' ? null : modern ? mutationSubject(requestId, command) : `${op}:${canonical}:${cid ?? '-'}:${requestId}`;
     const current = () => {
       const fresh = this.#policy(deviceId);
       return fresh?.require === policy.require && fresh.ownerKey === policy.ownerKey;
     };
     const run = effect => authorize ? authorize({ ownerKey: policy.ownerKey, current, operationId: requestId }, effect) : effect({});
-    return run(async ({ authorizeAdditional, partition = null }) => {
-      // A map uses the optional description to seed its note only when read
-      // access permits that lookup. The mutation itself still requires map.
+    return run(async ({ authorizeAdditional, partition = null, grants }) => {
+      if (modern) {
+        const context = {householdId:this.manager.householdId,canRead:true,canMap:true,canRemove:true,...await grants?.()};
+        if (op === 'read') {
+          try { return { ok:true, ...await this.manager.handle(context,command) }; }
+          catch (error) {
+            if (error.status === 400) return this.#bad('Invalid UID');
+            throw error;
+          }
+        }
+        const gate = await this.#gate({deviceId,level:policy.require,lock,proof,subject});
+        if (gate) return gate;
+        return run(async ({authorizeAdditional:read, partition:again = null}) => {
+          if (again !== partition || !current()) return this.#bad('Device enrollment changed');
+          const change = async () => {
+            const cacheSubject = JSON.stringify([partition,subject]);
+            const kept = this.#kept(deviceId,requestId);
+            if (kept) return kept.subject === cacheSubject ? kept.answer : this.#bad('Request already used');
+            try {
+              const answer = {ok:true,...await this.manager.handle(context,command)};
+              return this.#finish(deviceId,requestId,canonical,op,answer,{},cacheSubject);
+            } catch (err) {
+              if (err.status === 409) return {ok:false,status:'STALE_REVISION'};
+              if (err.status === 403) return {ok:false,status:'PROTECTED'};
+              if (err.status === 400) return this.#bad('Invalid assignment');
+              throw err;
+            }
+          };
+          return read ? read('nfc.tags.read',change) : change();
+        });
+      }
+      // Legacy media clients display a generic refusal in a 200 response.
+      // Require read access before revealing or changing an assignment.
       const read = async effect => {
         if (!authorizeAdditional) return effect();
         try { return await authorizeAdditional('nfc.tags.read', effect); }
@@ -152,12 +178,18 @@ export class PhoneNfcTagAdmin {
           return null;
         }
       };
+      const gate = await this.#gate({deviceId,level:policy.require,lock,proof,subject});
+      if (gate) return gate;
+      // Short IDs can reveal a registry entry. Only resolve them inside the read grant.
+      const accepted = await read(() => this.manager.acceptsUid(canonical));
+      if (accepted === null) return {ok:false,status:'FAILED',code:'READ_REQUIRED'};
+      if (!accepted) return this.#bad('Invalid UID');
       let info;
       const describeForWrite = async () => {
         info = await read(() => this.#safeDescribe(cid));
         return info;
       };
-      const result = await this.#change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof,
+      const result = await this.#change({ deviceId, requestId, op, canonical, cid, content,
         subject, run, partition, describeForWrite });
       if (!result.ok) return result;
       const projected = await read(async () => {
@@ -179,36 +211,35 @@ export class PhoneNfcTagAdmin {
     });
   }
 
-  async #change({ deviceId, requestId, op, canonical, cid, content, policy, lock, proof, subject, run, partition, describeForWrite }) {
-    const gate = await this.#gate({ deviceId, level: policy.require, lock, proof, subject });
-    if (gate) return this.#finish(deviceId, requestId, canonical, op, gate);
-
+  async #change({ deviceId, requestId, op, canonical, cid, content, subject, run, partition, describeForWrite }) {
     return run(async ({ partition: currentPartition = null }) => {
       if (partition !== currentPartition) return this.#bad('Device enrollment changed');
       const cacheSubject = JSON.stringify([partition, subject]);
-      const kept = proof ? null : this.#kept(deviceId, requestId);
+      const kept = this.#kept(deviceId, requestId);
       if (kept) {
         if (kept.subject !== cacheSubject) return this.#bad('requestId already used for another change');
         this.#logger.info?.('nfc.phone.admin', { deviceId, requestId, op, status: kept.answer.status, replayed: true });
         return kept.answer;
       }
       const tag = this.#tags.describeNfcTag(canonical);
-      if (tag.kind === 'sticker') return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'STICKER_TAG', code: 'STICKER_TAG', response: phoneNotice('Stickers are changed at home') }, {}, cacheSubject);
+      const revision = this.#tags.revisionFor(canonical);
+      if (!['content','unmapped'].includes(tag.kind) || !tag.editable) return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'STICKER_TAG', code: 'STICKER_TAG', response: phoneNotice('Stickers are changed at home') }, {}, cacheSubject);
       if (op === 'remove' && !tag.known) return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'UNKNOWN_TAG', code: 'UNKNOWN_TAG', response: phoneNotice('Home has not seen this tag') }, {}, cacheSubject);
 
       try {
         if (op === 'map') {
           const info = await describeForWrite();
-          const out = await run(({ partition: writePartition = null }) => {
+          const out = await run(({ partition: writePartition = null,authorizeAdditional }) => {
             if (writePartition !== partition) return null;
-            return this.#tags.setNfcContent(canonical, content, { noteIfEmpty: info?.title ?? '' });
+            const save = () => this.#tags.setNfcContent(canonical, content, { revision, noteIfEmpty: info?.title ?? '' });
+            return authorizeAdditional ? authorizeAdditional('nfc.tags.read', save) : save();
           });
           if (!out) return this.#bad('Device enrollment changed');
           return this.#finish(deviceId, requestId, canonical, op, {
             ok: true, status: 'mapped', created: out.created,
           }, { created: out.created }, cacheSubject);
         }
-        const out = await this.#tags.removeNfcContent(canonical, { scannedAt: this.#formatScannedAt(this.#clock()) });
+        const out = await this.#tags.removeNfcContent(canonical, { revision, scannedAt: this.#formatScannedAt(this.#clock()) });
         return this.#finish(deviceId, requestId, canonical, op, {
           ok: true, status: 'removed', changed: out.removed,
         }, {}, cacheSubject);
@@ -218,6 +249,7 @@ export class PhoneNfcTagAdmin {
         if (code === 'STICKER_TAG' || code === 'UNKNOWN_TAG') {
           return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: code, code, response: phoneNotice(code === 'STICKER_TAG' ? 'Stickers are changed at home' : 'Home has not seen this tag') }, {}, cacheSubject);
         }
+        if (code === 'STALE_REVISION') return {ok:false,status:code};
         if (code === 'BAD_CONTENT') return this.#bad('contentId is not something a tag can play');
         this.#logger.error?.('nfc.phone.admin.failed', { deviceId, requestId, op, code: err?.code });
         return this.#finish(deviceId, requestId, canonical, op, { ok: false, status: 'FAILED', code: 'WRITE_FAILED', response: phoneNotice('Could not save the change') }, {}, cacheSubject);
@@ -238,7 +270,7 @@ export class PhoneNfcTagAdmin {
       if (!this.#issueChallenge) return { ok: false, status: 'FAILED', code: 'CONFIRMATION_UNAVAILABLE', response: phoneNotice('Tag changes need a fingerprint') };
       const issued = this.#issueChallenge({ deviceId, context: PHONE_ADMIN_CONTEXT, subject });
       if (!issued?.ok) return { ok: false, status: 'FAILED', code: issued?.code ?? 'CHALLENGE_FAILED', response: phoneNotice('Could not ask for a fingerprint') };
-      return { ok: false, status: 'CONFIRMATION_REQUIRED', code: 'CONFIRMATION_REQUIRED', challenge: issued.challenge };
+      return { ok: false, status: 'CONFIRMATION_REQUIRED', code: 'CONFIRMATION_REQUIRED', challenge: { ...issued.challenge, subject } };
     }
     if (!this.#verifyProof) return { ok: false, status: 'PROOF_REFUSED', code: 'PROOF_UNSUPPORTED' };
     const verdict = await this.#verifyProof({ deviceId, context: PHONE_ADMIN_CONTEXT, subject, proof, needs: 'biometric' });

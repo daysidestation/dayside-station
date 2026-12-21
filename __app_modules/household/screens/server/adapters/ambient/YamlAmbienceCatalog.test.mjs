@@ -71,3 +71,15 @@ describe('YamlAmbienceCatalog', () => {
     expect(warnings).toHaveLength(2);
   });
 });
+
+it('preserves valid themes and isolates malformed entries', async () => {
+  const text = valid + `  label: Living Room
+  themes:
+    christmas: {label: Christmas, art: 'art:sacred'}
+    wrong: {label: Invalid, art: '../x'}
+`;
+  const value = await new YamlAmbienceCatalog({householdDir:await household(text),logger:{warn(){}}}).load();
+  expect(value.label).toBe('Living Room');
+  expect(value.themes).toEqual({christmas:{label:'Christmas',art:'art:sacred'}});
+  expect(value.controller.actions.single).toBe('start');
+});

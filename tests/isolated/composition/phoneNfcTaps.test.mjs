@@ -42,7 +42,8 @@ const key = (keyId, purpose, p) => new DeviceKey({
 });
 
 describe('phone NFC sticker taps', () => {
-  let now; let actuation; let logger; let states; let ingress; let trust; let config;
+  let startAmbience;
+  let learnerActions; let usage; let dispatch; let now; let actuation; let logger; let states; let ingress; let trust; let config;
 
   beforeEach(() => {
     now = NOON_LA;
@@ -60,8 +61,13 @@ describe('phone NFC sticker taps', () => {
       },
     };
     const tagWriter = { recordObserved: vi.fn().mockResolvedValue({}), refreshNfcTags: vi.fn().mockResolvedValue({ added: [], updated: 0 }) };
-    const dispatch = new TriggerDispatchService({
-      config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, tagWriter, logger,
+    usage = { recordUse: vi.fn() };
+    learnerActions = new Map();
+    startAmbience = vi.fn().mockResolvedValue({ status: "started" });
+    dispatch = new TriggerDispatchService({
+      startAmbience,
+      learnerActions, endpointGateway: {call: async () => null},
+      nfcUsage: usage, config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, tagWriter, logger,
       clock: () => now, createDispatchId: () => 'd-1', scheduler: { after: () => () => {} },
       timezone: 'America/Los_Angeles', targetStateReader: { stateOf: (id) => states[id] ?? null },
     });
@@ -71,7 +77,7 @@ describe('phone NFC sticker taps', () => {
     });
     ingress = createPhoneNfcTapIngress({
       triggerDispatchService: dispatch, triggerConfig: config, ownerOf: (id) => (id === 'phone' ? 'user_1' : null),
-      deviceProofs: trust, logger,
+      nfcUsage: usage, deviceProofs: trust, logger,
     });
     ingress.tagWriter = tagWriter;
   });
@@ -85,6 +91,88 @@ describe('phone NFC sticker taps', () => {
     const text = buildProofStatement({ deviceId: 'phone', keyId, context: 'nfc:tap', subject: tapId, digest: decisionDigest(null), nonce: challenge.nonce, signedAt });
     return { keyId, nonceId: challenge.id, signedAt, signature: sign('sha256', Buffer.from(text, 'utf8'), { key: p.privateKey, dsaEncoding: 'der' }).toString('base64url') };
   };
+
+  it('inspects an ambience assignment safely and starts it once per ordinary tap', async () => {
+    ingress.tagWriter.revisionFor = () => 'revision';
+    config.nfc.tags = parseNfcTags({ '04a1b2c3d4e5f6': { action: 'ambience', target: 'tv', level: 'silent' } }, new Set(['phone']));
+    ingress = createPhoneNfcTapIngress({
+      triggerDispatchService: dispatch, triggerConfig: config, ownerOf: () => 'owner',
+      tagAdmin: { isAdmin: () => true, isAction: () => true, actionRevision: () => 'revision', describe: () => ({ state: 'action' }) },
+    });
+    expect(await tap({ edit: true })).toMatchObject({ status: 'admin' });
+    expect(startAmbience).not.toHaveBeenCalled();
+    await tap({ tapId: 'ambience-1' });
+    await tap({ tapId: 'ambience-1' });
+    expect(startAmbience).toHaveBeenCalledTimes(1);
+    expect(startAmbience).toHaveBeenCalledWith({ target: 'tv', level: 'silent' });
+  });
+
+  it('oneUsePerPhysicalTap', async () => {
+    await tap({ tapId: 'physical-1' });
+    await tap({ tapId: 'physical-1' });
+    expect(usage.recordUse).toHaveBeenCalledTimes(1);
+    expect(actuation.activateScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('records one permitted preview across retries', async () => {
+    ingress = createPhoneNfcTapIngress({
+      nfcUsage: usage, triggerDispatchService: dispatch, triggerConfig: config,
+      ownerOf: () => 'owner', tagAdmin: { isAdmin: () => true, isAction: () => false, describe: () => ({ state: 'mapped' }) },
+    });
+    const replies = await Promise.all([tap({ tapId: 'preview-1' }), tap({ tapId: 'preview-1' })]);
+    for (const reply of replies) expect(reply).toMatchObject({ok:true,status:'admin',admin:{state:'mapped'}});
+    expect(usage.recordUse).toHaveBeenCalledTimes(1);
+    expect(usage.recordUse).toHaveBeenCalledWith(expect.objectContaining({ eventId: 'preview-1', outcome: 'previewed' }));
+    expect(actuation.activateScene).not.toHaveBeenCalled();
+  });
+
+  it('captures sticker kind before dispatch even when the assignment changes during actuation', async () => {
+    let kind = 'sticker';
+    ingress.tagWriter.describeNfcTag = () => ({kind});
+    actuation.activateScene.mockImplementationOnce(async () => { kind = 'person'; return {ok:true}; });
+    await tap();
+    expect(usage.recordUse).toHaveBeenCalledWith(expect.objectContaining({kind:'action',outcome:'dispatched'}));
+  });
+
+  it.each([
+    [{action:'script',endpoint:'missing'}, 'action'],
+    [{school_learner:'a'}, 'person'],
+    [{action:'scene',scene:'evening'}, 'action'],
+  ])('does not report unsuccessful dispatch as a successful use for %j', async (global, kind) => {
+    ingress.tagWriter.describeNfcTag = () => ({kind});
+    config.nfc.tags['04a1b2c3d4e5f6'] = {global,overrides:{}};
+    config.nfc.locations.phone.learner_action = 'print-agenda';
+    actuation.activateScene.mockResolvedValue({refused:true});
+    expect(await tap()).toMatchObject({ok:false,status:'FAILED'});
+    expect(usage.recordUse).toHaveBeenCalledWith(expect.objectContaining({kind,outcome:'failed'}));
+  });
+
+  it.each(['unknown_learner','reading_session_refused','reading_session_failed','reading_session_handoff_skipped'])(
+    'records a failed learner action for %s', async status => {
+      config.nfc.tags['04a1b2c3d4e5f6'] = {global:{school_learner:'a'},overrides:{}};
+      config.nfc.locations.phone.learner_action = 'reading-session';
+      learnerActions.set('reading-session', async () => ({ status }));
+      expect(await tap()).toMatchObject({ok:false,status:'FAILED'});
+      expect(usage.recordUse).toHaveBeenCalledWith(expect.objectContaining({outcome:'failed'}));
+    });
+
+  it('records hard condition refusals separately from interim proof prompts', async () => {
+    now = LATE_LA;
+    expect((await tap()).status).toBe('CONDITION_NOT_MET');
+    expect(usage.recordUse).toHaveBeenCalledWith(expect.objectContaining({outcome:'failed'}));
+  });
+
+  it('records only the first real home dispatch with the reader scan ID', async () => {
+    config.nfc.locations.room = { ...config.nfc.locations.phone };
+    const event = { source: 'nfc', location: 'room', value: '04a1b2c3d4e5f6' };
+    const options = { token: SECRET, scanId: 'scan-1', readerId: 'reader-1' };
+    await dispatch.handleEvent(event, { ...options, dryRun: true });
+    await dispatch.handleEvent(event, options);
+    await dispatch.handleEvent(event, options);
+    expect(usage.recordUse).toHaveBeenCalledTimes(1);
+    expect(usage.recordUse).toHaveBeenCalledWith(expect.objectContaining({ reader: 'reader-1', eventId: 'scan-1', outcome: 'dispatched' }));
+    expect(actuation.activateScene).toHaveBeenCalledTimes(1);
+  });
 
   it('a known sticker fires as the device owner and answers its phone response', async () => {
     const out = await tap();
@@ -103,8 +191,9 @@ describe('phone NFC sticker taps', () => {
   });
 
   it('a variant chosen by the user (the owner of the tapping phone)', async () => {
-    const dispatch = new TriggerDispatchService({
-      config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, logger,
+    usage = { recordUse: vi.fn() };
+    dispatch = new TriggerDispatchService({
+      nfcUsage: usage, config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, logger,
       clock: () => now, createDispatchId: () => 'd-2', scheduler: { after: () => () => {} }, timezone: 'America/Los_Angeles',
     });
     ingress = createPhoneNfcTapIngress({ triggerDispatchService: dispatch, triggerConfig: config, ownerOf: () => 'user_3', logger });
@@ -161,7 +250,9 @@ describe('phone NFC sticker taps', () => {
 
     it('the same tap with a valid biometric proof fires', async () => {
       const { challenge } = await tap({ uid: GARAGE, tapId: 'tap-bio-2' });
+      expect(usage.recordUse).not.toHaveBeenCalled();
       const out = await tap({ uid: GARAGE, tapId: 'tap-bio-2', proof: proofFor('tap-bio-2', challenge) });
+      expect(usage.recordUse).toHaveBeenCalledTimes(1);
       expect(out).toMatchObject({ ok: true, status: 'triggered', label: 'Garage opening', response: { vibration: 'double' } });
       expect(actuation.activateScene).toHaveBeenCalledWith('garage-open');
       expect(fired().at(-1)).toMatchObject({ ok: true, actor: { userId: 'user_1', deviceId: 'phone' } });
@@ -192,8 +283,9 @@ describe('phone NFC sticker taps', () => {
   });
 
   it('without the location secret the phone location refuses (so the GET route cannot fire a sticker as the phone)', async () => {
-    const dispatch = new TriggerDispatchService({
-      config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, logger,
+    usage = { recordUse: vi.fn() };
+    dispatch = new TriggerDispatchService({
+      nfcUsage: usage, config, contentIdResolver: { resolve: () => null }, actuationGateway: actuation, logger,
       clock: () => now, createDispatchId: () => 'd-3', scheduler: { after: () => () => {} },
     });
     expect(await dispatch.handleTrigger('phone', 'nfc', '04a1b2c3d4e5f6')).toMatchObject({ ok: false, code: 'AUTH_FAILED' });

@@ -65,6 +65,9 @@ it('keeps the protected household access section classified after contract compi
   const operation = catalog.contractOperation(route);
   expect(operation).toMatchObject({ action: 'admin.enter', access: 'protected', operationId: 'iam.access.section' });
   expect(catalog.action(operation.action)).toMatchObject({ authority: 'admin', callerKinds: ['account'], proof: ['session'] });
+  expect(catalog.contractOperation({ ...route, operation: '/admin/household/nfc' })).toMatchObject({
+    action: 'admin.enter', access: 'protected', operationId: 'iam.household.nfc.page',
+  });
   const explorer = { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' };
   expect(catalog.contractOperation(explorer)).toMatchObject({ action: 'explorer.view', access: 'protected', operationId: 'explorer.page' });
   const plugin = browserRouteInventoryPlugin({

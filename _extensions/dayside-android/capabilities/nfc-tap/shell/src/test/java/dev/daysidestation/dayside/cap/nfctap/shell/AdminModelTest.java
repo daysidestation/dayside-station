@@ -11,6 +11,10 @@ import org.junit.Test;
 import java.util.List;
 
 public class AdminModelTest {
+    @Test public void olderServerHasNoAmbienceRooms() {
+        assertEquals(0, AdminModel.of(null, "04aa").ambienceRooms.length());
+    }
+
     @Test public void aMappedTagShowsItsTitleAndContent() throws Exception {
         AdminModel m = AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"04a1b2c3d4e5f6\",\"note\":\"Ear\","
                 + "\"mapping\":{\"contentId\":\"plex:674686\",\"title\":\"The Ear Book\"}}"), null);
@@ -42,6 +46,15 @@ public class AdminModelTest {
 
     @Test public void mappedWithNoContentIdIsNotMapped() throws Exception {
         assertFalse(AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"aa11\",\"mapping\":{\"title\":\"x\"}}"), null).mapped);
+    }
+
+    @Test public void anActionTagKeepsItsTriggerEvenWithoutContent() throws Exception {
+        AdminModel m = AdminModel.of(new JSONObject("{\"state\":\"action\",\"uid\":\"04aa\",\"mapping\":{\"title\":\"Movie night\","
+                + "\"trigger\":{\"action\":\"scene\",\"scene\":\"scene.movie_night\"}}}"), null);
+        assertTrue(m.mapped);
+        assertEquals("scene", m.triggerAction);
+        assertEquals("scene.movie_night", m.trigger.getString("scene"));
+        assertEquals("", m.contentId);
     }
 
     @Test public void searchRowsAreLibraryContainersOfPlexOnceEach() throws Exception {
@@ -121,5 +134,88 @@ public class AdminModelTest {
         assertEquals("", none.art);
         assertEquals("https://h/y.jpg", none.withArtIfNone("https://h/y.jpg").art);
         assertEquals("https://h/x.jpg", withArt.withArtIfNone("https://h/y.jpg").art);
+    }
+
+    @Test public void personPreviewDoesNotSignIn() throws Exception {
+        AdminModel missingPhoto = AdminModel.fromDetail(new JSONObject(
+                "{kind:'person',mapping:{personId:'alex'},readerActions:[{reader:'desk',action:'agenda'}]}"));
+        assertEquals("person", missingPhoto.kind);
+        assertTrue(missingPhoto.mapped);
+        assertEquals("alex", missingPhoto.title);
+        assertEquals("", missingPhoto.art);
+        assertTrue(missingPhoto.effects().contains("desk"));
+        assertNull(missingPhoto.command("run", null, true));
+    }
+
+    @Test public void duplicateAlbumTitlesKeepContentIds() throws Exception {
+        List<AdminModel.Row> albums = AdminModel.rows(new JSONObject(
+                "{items:[{id:'c:plex:21',title:'Album'},{id:'c:plex:22',title:'Album'}]}"));
+        JSONObject selected = TagAssignmentEditor.build("content",
+                new JSONObject().put("contentId", albums.get(1).contentId).put("personId","unused"));
+        assertEquals("plex:22", selected.getString("contentId"));
+        assertEquals(1, selected.length());
+    }
+
+    @Test public void allTriggerTypesRoundTrip() throws Exception {
+        for (String fields : new String[]{"action:'play',target:'a',contentId:'plex:1'",
+                "action:'queue',target:'b',contentId:'plex:2'", "action:'play-next',target:'c',contentId:'plex:3'",
+                "action:'scene',scene:'scene.movie'", "action:'ha-service',service:'light.on',entity:'light.one',data:{v:2}",
+                "action:'open',target:'d',path:'/page'", "action:'clear',target:'e'",
+                "action:'script',endpoint:'job',params:{items:[1,2]}"}) {
+            JSONObject trigger = new JSONObject("{" + fields + "}");
+            JSONObject assignment = TagAssignmentEditor.build("action", trigger);
+            assertEquals(1, assignment.length());
+            AdminModel model = AdminModel.fromDetail(new JSONObject().put("kind","action").put("mapping",assignment));
+            assertEquals(trigger.length(), model.trigger.length());
+            java.util.Iterator<String> keys = trigger.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                assertEquals(trigger.get(key).toString(), model.trigger.get(key).toString());
+            }
+            assertFalse(model.effects().isEmpty());
+        }
+    }
+
+    @Test public void invalidArgumentsAreRejected() throws Exception {
+        for (String bad : new String[]{"action:'play'", "action:'script',endpoint:'id',params:[]",
+                "action:'open',target:'a',path:'relative'", "action:'ha-service',service:'invalid'",
+                "action:'clear',target:'bad room'", "action:'scene',scene:''"}) {
+            try {
+                TagAssignmentEditor.build("action", new JSONObject("{" + bad + "}"));
+                org.junit.Assert.fail(bad);
+            } catch (IllegalArgumentException expected) { }
+        }
+    }
+
+    @Test public void protectedDetailKeepsItsHistoryAndRefusesEdits() throws Exception {
+        AdminModel model = AdminModel.fromDetail(new JSONObject("{uid:'aa',kind:'action',revision:'r',editable:false,"
+                + "canMap:true,canRemove:true,mapping:{protected:true,title:'Reserved'},"
+                + "history:[{atMs:1,reader:'hall',kind:'person',outcome:'preview'},{atMs:2,reader:'desk',kind:'action',outcome:'failed'}]}"));
+        assertTrue(model.mapped);
+        assertNull(model.command("remove", null, true));
+        assertNull(model.command("save", new JSONObject().put("personId","test"), true));
+        assertEquals(2, model.history().size());
+        assertTrue(model.history().get(1).contains("desk"));
+        assertTrue(model.history().get(1).contains("failed"));
+    }
+
+    @Test public void inconsistentDetailNeverOffersAnAssignmentOrRun() throws Exception {
+        for (String bad : new String[]{"kind:'person',mapping:{}", "kind:'action',mapping:{trigger:{action:'clear'},personId:'p'}",
+                "kind:'unmapped',mapping:{contentId:'plex:1'}"}) {
+            AdminModel view = AdminModel.fromDetail(new JSONObject("{uid:'aa',editable:true,revision:'r',canMap:true,canRemove:true," + bad + "}"));
+            assertTrue(view.mapped);
+            assertFalse(view.canMap || view.canRemove || view.canRun);
+        }
+    }
+
+    @Test public void typeSwitchDropsOldFieldsAndUsesCurrentRevision() throws Exception {
+        AdminModel view = AdminModel.fromDetail(new JSONObject("{uid:'aa',kind:'person',mapping:{personId:'p'},editable:true,revision:'r',canMap:true}"));
+        JSONObject save = view.command("save", TagAssignmentEditor.build("action", new JSONObject(
+                "{action:'scene',scene:'movie',target:'old',personId:'p'}")), true);
+        assertEquals("r", save.getString("revision"));
+        JSONObject assignment = save.getJSONObject("assignment");
+        assertEquals(1, assignment.length());
+        assertEquals(2, assignment.getJSONObject("trigger").length());
+        assertEquals("scene.movie", assignment.getJSONObject("trigger").getString("scene"));
     }
 }
