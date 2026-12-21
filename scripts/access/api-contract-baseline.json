@@ -2610,6 +2610,13 @@
         {
           "surfaceId": "http.device",
           "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/nfc/admin",
+          "variant": "read",
+          "operationId": "nfc.admin"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
           "operation": "POST /api/v1/device/:deviceId/nfc/taps",
           "variant": "",
           "operationId": "nfc.taps",
@@ -2648,6 +2655,94 @@
       ],
       "serviceId": "nfc",
       "authority": null
+    },
+    {
+      "id": "nfc.household.read",
+      "resourceType": "household",
+      "scope": "household",
+      "defaultRoles": [
+        "admin",
+        "owner"
+      ],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/nfc",
+          "variant": "read",
+          "operationId": "nfc.household"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/nfc",
+          "variant": "map",
+          "operationId": "nfc.household",
+          "conditional": true
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/nfc",
+          "variant": "remove",
+          "operationId": "nfc.household",
+          "conditional": true
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "nfc",
+      "authority": "admin"
+    },
+    {
+      "id": "nfc.household.map",
+      "resourceType": "household",
+      "scope": "household",
+      "defaultRoles": [
+        "admin",
+        "owner"
+      ],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/nfc",
+          "variant": "map",
+          "operationId": "nfc.household"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "nfc",
+      "authority": "admin"
+    },
+    {
+      "id": "nfc.household.remove",
+      "resourceType": "household",
+      "scope": "household",
+      "defaultRoles": [
+        "admin",
+        "owner"
+      ],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/nfc",
+          "variant": "remove",
+          "operationId": "nfc.household"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "nfc",
+      "authority": "admin"
     },
     {
       "id": "admin.enter",

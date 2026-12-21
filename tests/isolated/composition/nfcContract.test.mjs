@@ -42,7 +42,9 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const member = { householdId: 'home', accountId: 'owner-account', personId: 'person-1',
     storageKey: device.owner, active: true, revision: 1, roles: ['teacher'], ageClass: 'adult' };
   const browser = {...member,roles:['admin'],personId:'web',accountId:'browser',storageKey:'web'};
+  const keeper = {...member,roles:['owner'],personId:'keeper',accountId:'keeper',storageKey:'keeper'};
   let sessionActive = true;
+  const session = {id:'session',authMethod:'passkey',proofAt:Date.now()};
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   const deviceProofs = createDeviceTrustModule({ ownerOf: id => id === 'phone' ? device.owner : null,
     checkDeviceToken: () => true, now: () => NOW, adapters: { keys: new MemoryKeyStore([bioKey]) }, logger });
@@ -83,11 +85,11 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
       commitHouseholdAuth: (service, _, value) => { auth[service] = value; return true; } }, getProfile: () => ({ active: true }) });
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
-    homes: [{ householdId: 'home', primary: true, personIds: [member.personId, browser.personId] }] });
+    homes: [{ householdId: 'home', primary: true, personIds: [member.personId, browser.personId, keeper.personId] }] });
   const choose = (enabled = true) => selectInstalledContracts({ enabled, configService, dataService, scopedHouseholds: ['home'] });
   expect(choose().owners).not.toContain('__capabilities/device-dispatch');
   const legacyRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
-  legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member,browser] });
+  legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member,browser,keeper] });
   legacyRuntime.routes = { enabledFor: () => true, isCurrent: () => true };
   legacyRuntime.eligibilityConflicts = () => false;
   const registry = new ServiceCredentialRegistry({
@@ -119,7 +121,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     runtime.policies.activate('home', current.revision, { ...current, grants });
   };
   const captureRuntime = runtime => {
-    runtime.sessionStore = {resolve:()=>sessionActive};
+    runtime.sessionStore = {resolve:()=>sessionActive ? session : null};
 
     const administration = createPolicyAdministration({ runtime, dataService,
     browserCutover: { surface: () => ({ enabledFor: () => false }) } });
@@ -128,15 +130,17 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
       const router = express.Router();
       router.use(express.json(), (req, res, next) => { req.householdId = 'home';
         if (req.headers.cookie) {
-          req.authIdentity={householdId:'home',membership:browser,actor:{kind:'account',id:'browser'},
-            session:{id:'session'},evidence:[{kind:'session',ref:'session',expiresAt:Date.now()+60000}]};
-          req.roles=['admin'];
+          const membership = runtime.directory.forAccount('home', browser.accountId);
+          req.authIdentity={householdId:'home',membership,actor:{kind:'account',id:'browser'},
+            session,
+            evidence:[{kind:'session',ref:'session',expiresAt:Date.now()+60000}]};
+          req.roles=membership.roles;
           req.user={sub:browser.personId};
         }
         next(); },
         workloadResolver(registry, workloadScope));
       router.use('/api/v1', permissionGate({ requireAdmission: enforce,
-        roles:{admin:{apps:['admin']}},appRoutes:{admin:['admin/*']}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
+        roles:{admin:{apps:['admin']},owner:{apps:['admin']},member:{apps:['admin']}},appRoutes:{admin:['admin/*']}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       router.use('/api/v1/device', createDeviceRouter({ tabletEscape, phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
         phoneNfcTokenCheck, phoneOtpEnrollment: otp, otpRegistry: registry, otpTlsProxyIp: '127.0.0.1' }));
       router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({manager:admin.manager}));
@@ -204,7 +208,17 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   dataService.system.writeAtomic('auth/nfc-contract-review', { approved: false });
   expect(choose(false).owners).toContain('__capabilities/device-dispatch');
   const read = compiled.permissions.find(p => p.id === 'nfc.tags.read');
+  expect(read).toMatchObject({ serviceId:'nfc', resourceType:'device', scope:'household',
+    defaultRoles:['admin','owner'], effects:['read'], authority:null, sensitive:false });
+  expect(catalog.action(read.id)).toMatchObject({ relationship:'device-owner', authority:null });
   expect(read.operations).toHaveLength(4);
+  const householdActions = ['read', 'map', 'remove'].map(op => 'nfc.household.' + op);
+  for (const id of householdActions) {
+    expect(compiled.permissions.find(p => p.id === id)).toMatchObject({ serviceId:'nfc', resourceType:'household',
+      scope:'household', defaultRoles:['admin','owner'], sensitive:false, authority:'admin',
+      effects:[id.endsWith('.read') ? 'read' : 'write'] });
+    expect(catalog.action(id)).toMatchObject({ authority:'admin', callerKinds:['account'], surfaces:['browser'], proof:['session'] });
+  }
   expect(read.operations.filter(op => op.conditional)).toHaveLength(3);
   expect(compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post['x-dayside-iam'].variants.map.additionalActions)
     .toEqual(['nfc.tags.read']);
@@ -240,7 +254,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   await enrollment(app, options, issue.credential, 'http').expect(403);
   await enrollment(app, options).expect(403);
   const setRoles = (roles, revision) => runtime.memberships.write('home', {
-    householdId: 'home', schema: 'household-memberships/v1', revision, members: [{ ...member, roles, revision }, browser],
+    householdId: 'home', schema: 'household-memberships/v1', revision, members: [{ ...member, roles, revision }, browser, keeper],
   });
   setRoles(['admin'], 2);
   const otpRequest = { op: 'issue', owner: { type: 'user', id: device.owner }, requestId: randomUUID() };
@@ -284,24 +298,102 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const phone = await post('admin',readRequest).expect(200);
   expect(phone.body).toMatchObject({status:'listed',canMap:true,canRemove:true});
   const web = payload=>request(app).post('/api/v1/admin/household/nfc').set('Cookie','sid=x').send(payload);
+  // Both built-in defaults work through the mounted adapter without explicit grants.
+  const reviseMembership = (accountId, roles, ageClass = 'adult') => {
+    const snapshot = runtime.memberships.read('home');
+    const revision = snapshot.revision + 1;
+    runtime.memberships.write('home', { ...snapshot, revision,
+      members: snapshot.members.map(m => m.accountId === accountId ? {...m, roles, revision, ageClass} : m) });
+  };
+  const setBrowser = (roles, ageClass) => reviseMembership(browser.accountId, roles, ageClass);
+  const adminApi = suffix => request(app).get('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x');
+  const baselineDisk = structuredClone(h.disk);
+  expect((await web({op:'read'}).expect(200)).body.tags).toEqual(phone.body.tags);
+  expect(h.disk).toEqual(baselineDisk);
+  const uid = '04ab1234';
+  for (const role of ['admin', 'owner']) {
+    setBrowser([role]);
+    const view = (await web({op:'read',uid}).expect(200)).body.admin;
+    expect(view.canMap).toBe(true);
+    const saved = (await web({op:'map',uid,revision:view.revision,contentId:'plex:111'}).expect(200)).body.admin;
+    expect(saved.mapping.contentId).toBe('plex:111');
+    expect((await web({op:'remove',uid,revision:saved.revision}).expect(200)).body.admin.state).toBe('unmapped');
+    const discovery = (await adminApi('/catalog').expect(200)).body.permissions;
+    for (const id of householdActions) expect(discovery.find(p => p.id === id)).toEqual(compiled.permissions.find(p => p.id === id));
+    expect(discovery.find(p => p.id === read.id)).toEqual(read);
+  }
+  const beforeCustom = runtime.policies.read('home');
+  const customRoles = [
+    { id:'reader', name:'Reader', direct:[read.id], parents:[] },
+    { id:'nfc-all', name:'NFC all', direct:[], parents:[], selectors:[{serviceId:'nfc',effects:'*',includeFuture:true}] },
+    { id:'nfc-reader', name:'NFC reader', direct:[], parents:[], selectors:[{serviceId:'nfc',effects:['read'],includeFuture:true}] },
+    { id:'inherits-admin', name:'Inherits admin', direct:[], parents:['admin'] },
+  ];
+  const assigned = { ...beforeCustom, grants:[...beforeCustom.grants, ...['access.policy.read','grants.change'].filter(id => catalog.action(id)).map(action => ({
+    id:action,action,scope:'household',effect:'allow',grantee:{kind:'role',id:'owner'},
+  }))], roles:customRoles, assignments:customRoles.map(role => ({
+    id:'assign-'+role.id,roleId:role.id,subject:{kind:'person',id:browser.personId},resource:null,
+  })) };
+  runtime.policies.activate('home',beforeCustom.revision,assigned);
+  const projection = (await adminApi('').expect(200)).body;
+  expect(projection.canChange).toBe(true);
+  expect(projection.roleActions).toContain(read.id);
+  for (const id of householdActions) expect(projection.roleActions).not.toContain(id);
+  for (const role of ['admin','owner']) expect(projection.roles.find(r => r.id === role).direct).toEqual(expect.arrayContaining(householdActions));
+  for (const role of customRoles) {
+    const summary = projection.roles.find(r => r.id === role.id);
+    for (const id of householdActions) expect([...summary.direct,...summary.inherited.map(r => r.action),...summary.futureActions]).not.toContain(id);
+  }
+  expect(projection.roles.find(r => r.id === 'nfc-reader').direct).toEqual([read.id]);
+  for (const id of householdActions) {
+    expect(projection.permissions.find(row => row.personId === browser.personId && row.action === id)).toMatchObject({access:'allowed',editable:false});
+    const current = runtime.policies.read('home');
+    expect(() => runtime.policies.activate('home',current.revision,{
+      ...current,roles:[...customRoles,{id:'restricted',name:'Restricted',direct:[id],parents:[]}],
+    })).toThrow();
+  }
+  // Even a direct policy allow cannot replace verified administrator authority.
+  const withCustom = runtime.policies.read('home');
+  runtime.policies.activate('home',withCustom.revision,{...withCustom,grants:[...withCustom.grants,
+    ...householdActions.map(action => ({id:'attempt-'+action,action,scope:'household',effect:'allow',
+      grantee:{kind:'person',id:browser.personId}}))]});
+  const noAuthorityDisk = structuredClone(h.disk);
+  const deniedView = (await web({op:'read',uid}).expect(200)).body.admin;
+  for (const [roles,ageClass] of [[['member'],'adult'],[['member'],'child']]) {
+    setBrowser(roles,ageClass);
+    await web({op:'read'}).expect(403);
+    await web({op:'map',uid,revision:deniedView.revision,contentId:'plex:2'}).expect(403);
+    await web({op:'remove',uid,revision:deniedView.revision}).expect(403);
+    expect(h.disk).toEqual(noAuthorityDisk);
+    for (const action of householdActions) expect(await runtime.accessService.authorize({householdId:'home',
+      actor:{kind:'account',id:browser.accountId},surface:'browser',
+      evidence:[{kind:'session',expiresAt:Date.now()+60000}]},action,
+      {type:'household',id:'home',householdId:'home'})).toMatchObject({effect:'deny',reason:'forbidden'});
+  }
+  setBrowser(['admin']);
+  const current = runtime.policies.read('home');
+  runtime.policies.activate('home',current.revision,beforeCustom);
   grants.push(...['read','map','remove'].map(op=>({id:'web.'+op,action:'nfc.household.'+op,scope:'household',
     effect:'allow',grantee:{kind:'role',id:'admin'}})));
   installPolicy(runtime);
-  expect((await web({op:'read'}).expect(200)).body.tags).toEqual(phone.body.tags);
   const detail=(await web({op:'read',uid:'04ff0011'}).expect(200)).body.admin;
   const edit={op:'map',uid:'04ff0011',revision:detail.revision,contentId:'plex:2'};
   for (const op of ['read', 'map', 'remove']) {
     const previous = grants;
+    const beforeDenial = structuredClone(h.disk);
+    const removeCommand = {op:'remove',uid:'04aa',revision:h.repo.revisionFor('04aa')};
     grants = grants.map(g => g.id === 'web.' + op ? {...g,effect:'deny'} : g);
     installPolicy(runtime);
     if (op === 'read') {
       await web({op:'read'}).expect(403);
       await web(edit).expect(403);
+      await web(removeCommand).expect(403);
     } else {
       const view = (await web({op:'read',uid:'04aa'}).expect(200)).body.admin;
       expect([view.canMap,view.canRemove]).toEqual([op !== 'map',op !== 'remove']);
       await web(op === 'map' ? edit : {op,uid:view.uid,revision:view.revision}).expect(403);
     }
+    expect(h.disk).toEqual(beforeDenial);
     grants = previous;
     installPolicy(runtime);
   }
@@ -314,6 +406,35 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   sessionActive=false;
   await web({op:'read'}).expect(401);
   sessionActive=true;
+  // A device with only read access cannot write, record a scan or dispatch.
+  const savedPhoneGrants = grants;
+  grants = grants.filter(g => g.grantee.kind !== 'person' || !['nfc.tags.map','nfc.tags.remove','nfc.taps.submit'].includes(g.action));
+  installPolicy(runtime);
+  const readDisk = structuredClone(h.disk);
+  const readScans = structuredClone(h.observed);
+  const phoneDetail = (await post('admin',{...readRequest,uid:'04aa',lockState:'locked'}).expect(200)).body.admin;
+  expect(phoneDetail).toMatchObject({canMap:false,canRemove:false});
+  await post('admin',{...readRequest,uid:'04aa',revision:phoneDetail.revision,contentId:'plex:111'}).expect(400);
+  await post('admin',{...body,requestId:'read-only-map'}).expect(403);
+  await post('admin',{op:'remove',uid:'04aa',revision:phoneDetail.revision,requestId:'read-only-remove',lockState:'unlocked'}).expect(403);
+  await post('taps',{uid:'04aa',tapId:'read-only-tap',lockState:'unlocked'}).expect(403);
+  await post('admin',readRequest,'wrong').expect(401);
+  device.nfc_admin = false;
+  await post('admin',readRequest).expect(403);
+  device.nfc_admin = true;
+  grants = grants.filter(g => !(g.action === read.id && g.grantee.kind === 'person'));
+  installPolicy(runtime);
+  await post('admin',readRequest).expect(403);
+  for (const role of ['admin','owner']) {
+    reviseMembership(member.accountId,[role]);
+    await post('admin',readRequest).expect(200);
+  }
+  reviseMembership(member.accountId,['teacher']);
+  expect(h.disk).toEqual(readDisk);
+  expect(h.observed).toEqual(readScans);
+  expect(handleEvent).not.toHaveBeenCalled();
+  grants = savedPhoneGrants;
+  installPolicy(runtime);
   const mapped = await post('admin', body);
   expect(mapped.body.admin?.mapping?.title).toBe('Synthetic book');
   const wrongToken = await post('admin', body, 'wrong');

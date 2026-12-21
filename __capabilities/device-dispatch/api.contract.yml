@@ -196,7 +196,7 @@ operations:
     selector: {in: body, name: op, value: map}
     http: &admin
       summary: Read, map or remove a phone NFC tag
-      description: Requires an eligible enrolled admin phone, owner and device access, and the configured unlock or signing proof. Tag descriptions require nfc.tags.read.
+      description: Requires an eligible enrolled admin phone and independent owner and device access. Mutations require the configured unlock or signing proof. Tag descriptions require nfc.tags.read.
       security: [{device: []}]
       requestBody:
         required: true
