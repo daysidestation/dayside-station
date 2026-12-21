@@ -879,3 +879,40 @@ describe('SearchMode partial results', () => {
     expect(screen.getByTestId('stream-status-line')).toHaveTextContent('3 sources still answering');
   });
 });
+
+import { joinZoom } from '../meetings/zoomApi.js';
+import { fetchLinkPreview, playLinkOn } from './link/shareLinkApi.js';
+const zoomFleet = { devices: [{ id: 'tv', name: 'Living Room TV' }, { id: 'office', name: 'Office' }] };
+vi.mock('../meetings/zoomApi.js', () => ({
+  zoomAvailability: async id => ({ available: id === 'tv', wakeable: true }),
+  joinZoom: vi.fn(async () => ({ status: 'busy' })),
+}));
+vi.mock('./link/shareLinkApi.js', () => ({
+  fetchShareTargets: async () => ({ phone: true, targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'office' }] }),
+  fetchLinkPreview: vi.fn(), playLinkOn: vi.fn(),
+}));
+
+it('keeps Zoom out of search and joins only an eligible room on explicit confirmation', async () => {
+  sessionStorage.clear();
+  render(<FleetContext.Provider value={zoomFleet}><Harness /></FleetContext.Provider>);
+  const input = screen.getByTestId('search-mode-input');
+  const url = 'https://zoom.us/j/123456789?pwd=opaque';
+  const invite = 'Meet here\n' + url + '\nPasscode: private';
+  fireEvent.paste(input, { clipboardData: { getData: () => invite } });
+  const join = await screen.findByText('Join on Living Room TV');
+  expect(screen.queryByText('This phone')).toBeNull();
+  expect(screen.queryByText('Join on Office')).toBeNull();
+  expect(joinZoom).not.toHaveBeenCalled();
+  fireEvent.click(join);
+  expect(joinZoom).toHaveBeenCalledTimes(1);
+  expect(joinZoom).toHaveBeenCalledWith('tv', expect.objectContaining({ url }));
+  expect(await screen.findByText('Living Room TV is busy')).toBeTruthy();
+  fireEvent.click(screen.getByText('Clear invitation'));
+  fireEvent.change(screen.getByTestId('search-mode-input'), { target: { value: 'https://zoom.us/register/private' } });
+  expect(screen.getByText(/Paste one direct Zoom/)).toBeTruthy();
+  expect(fetchLinkPreview).not.toHaveBeenCalled();
+  expect(playLinkOn).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem('media-app.last-search')).toBeNull();
+  expect(handleInputSpy.mock.calls.flat().filter(Boolean)).toEqual([]);
+  expect(linkWords.mock.calls.flat().filter(Boolean)).toEqual([]);
+});

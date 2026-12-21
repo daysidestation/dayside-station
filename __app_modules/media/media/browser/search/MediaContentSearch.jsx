@@ -23,6 +23,8 @@
 // behavior change) that light up ResultRowActions on the container ▶ and
 // leaf ⋯ respectively, wired to the exact same playContainerAsQueue /
 // dispatch plumbing SearchMode uses (Details opens the info view from search).
+import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+import { useZoomSearch } from './link/ZoomLinkResult.jsx';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
 import { useSearchContext } from "./useSearchContext.js";
@@ -116,6 +118,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   // A pasted YouTube link or video id (link/useLinkResult.js): the box's words as
   // typed or pasted, and one result for that video above the rest.
   const [boxText, setBoxText] = useState('');
+  const zoom = useZoomSearch(() => setBoxText(''));
   const link = useLinkResult(boxText);
   const linkItem = link.item;
   const transformResults = useCallback((results, { query = '', searching = false, crossScope = false } = {}) => {
@@ -264,6 +267,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
         <ScopeChips />
         <div
           className="media-search-input-wrap"
+          {...zoom.handlers}
           onKeyDownCapture={(e) => {
             // Alt+↓ in the box opens the destination list (before the
             // combobox reads ↓ as a move through the results).
@@ -282,9 +286,9 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           // keystroke) and re-renders the controlled box with its old value
           // before its onChange runs, so React sees no change and the key is
           // lost — "silly" typed left "l" in the box (2026-11-28).
-          onInput={(e) => { if (e.target?.tagName === 'INPUT') setBoxText(e.target.value ?? ''); }}
+          onInput={(e) => { if (e.target?.tagName === 'INPUT' && classifyZoom(e.target.value).kind === 'other') setBoxText(e.target.value ?? ''); }}
         >
-          <ContentCombobox
+          {zoom.result || <ContentCombobox
             inputRef={inputRef}
             value=""
             onChange={handleChange}
@@ -333,7 +337,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
             // A one-shot Play on… / Add on… picker is a destination choice made FOR this search: its
             // modal takes focus, which must not read as leaving the search (FIND.1a/AC5).
             destinationInteractionActive={destinationInteractionActive || oneShotAction !== null}
-          />
+          />}
         </div>
       </div>
     </div>

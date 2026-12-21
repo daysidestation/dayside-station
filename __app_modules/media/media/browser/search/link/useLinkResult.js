@@ -13,6 +13,7 @@
 // `phone` job). Normal search runs alongside, untouched.
 //
 // Reference: __docs/reference/core/share.md ("Played from Media's search")
+import { classifyZoom } from '../../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { FleetContext } from "../../fleet/FleetProvider.jsx";
@@ -47,7 +48,7 @@ export function isLinkItem(item) {
  */
 export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api = null } = {}) {
   const calls = useMemo(() => api ?? { fetchLinkPreview, fetchShareTargets, playLinkOn }, [api]);
-  const candidate = useMemo(() => linkCandidate(text), [text]);
+  const candidate = useMemo(() => classifyZoom(text).kind === 'other' ? linkCandidate(text) : null, [text]);
   const url = candidate?.url ?? null;
   const logFieldsRef = useRef(null);
   logFieldsRef.current = candidate?.logFields ?? null;

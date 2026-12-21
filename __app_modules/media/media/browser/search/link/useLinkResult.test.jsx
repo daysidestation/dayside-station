@@ -142,3 +142,16 @@ describe('useLinkResult', () => {
     expect(api.playLinkOn).toHaveBeenLastCalledWith(expect.any(String), 'livingroom-tv', { from: null });
   });
 });
+
+it('aborts stale previews and never previews video links embedded in Zoom invitations', async () => {
+  const { api, rerender, result } = setup('https://youtu.be/jNQXAC9IVRw');
+  await settle();
+  const signal = api.fetchLinkPreview.mock.calls[0][1].signal;
+  rerender({ words: 'https://youtu.be/aaaaaaaaaaa https://zoom.us/j/123456789' });
+  await settle();
+  expect(signal.aborted).toBe(true);
+  expect(result.current.item).toBeNull();
+  rerender({ words: 'https://zoom.us/register/private' });
+  await settle();
+  expect(api.fetchLinkPreview).toHaveBeenCalledTimes(1);
+});

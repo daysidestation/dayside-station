@@ -1,3 +1,5 @@
+import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+
 // Recent searches (owner ruling 2026-11-27): the words a person searched AND
 // acted on (opened or played a result), each kept with the scope it ran in,
 // so picking one reruns it the same way. Per browser, in localStorage
@@ -20,7 +22,7 @@ function storage() {
 
 function normalize(entry) {
   const text = String(entry?.text ?? '').trim();
-  if (text.length < 2) return null;
+  if (text.length < 2 || classifyZoom(text).kind !== 'other') return null;
   return {
     text,
     scopeKey: entry?.scopeKey ?? null,
@@ -37,6 +39,9 @@ function read() {
     parsed = raw ? JSON.parse(raw) : [];
   } catch { parsed = []; }
   cache = (Array.isArray(parsed) ? parsed : []).map(normalize).filter(Boolean).slice(0, RECENT_SEARCHES_CAP);
+  if (Array.isArray(parsed) && parsed.some(entry => classifyZoom(entry?.text).kind !== 'other')) {
+    try { storage()?.setItem(RECENT_SEARCHES_KEY, JSON.stringify(cache)); } catch { /* keep filtered copy */ }
+  }
   return cache;
 }
 
