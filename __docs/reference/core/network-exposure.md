@@ -593,6 +593,10 @@ Telegram → Production Server → [Dev Proxy] → Your Local Machine
 
 #### Setup
 
+Webhook forwarding is available only for legacy single-household installations.
+Installations using scoped sessions or requiring IAM isolation refuse the toggle
+and route webhook requests to the local provider handlers.
+
 1. **Configure LOCAL_DEV_HOST** in production:
    ```yaml
    # In secrets.yml or environment

@@ -7,6 +7,12 @@ import { stationIngress, roomAccess } from '#api/middleware/screenIdentityResolv
 import { createProxyRouter } from '#api/v1/routers/proxy.mjs';
 import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
+import { InMemoryRequestDeduplicationStore } from '#adapters/http/InMemoryRequestDeduplicationStore.mjs';
+import { createHomebotRouter } from '../../__app_modules/household/homebot/server/api/homebot.mjs';
+import { createNutribotRouter } from '../../__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs';
+import { createFitnessRouter } from '../../__app_modules/wellness/fitness/server/api/fitness.mjs';
+import { FitnessWebhookService } from '../../__app_modules/wellness/fitness/server/application/services/FitnessWebhookService.mjs';
+import { StravaWebhookAdapter } from '../../__app_modules/wellness/fitness/server/adapters/strava/StravaWebhookAdapter.mjs';
 import { createJournalistRouter } from '../../__app_modules/personal/journalist/server/api/journalist.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
@@ -180,6 +186,59 @@ it('captures conditional dev forwarding even while disabled and preserves the re
   await request(capture.result).post('/webhook').expect(200, { local: true });
   await request(capture.result).post('/dev/proxy_toggle').expect(200);
   await request(capture.result).delete('/webhook/child').expect(202, { method: 'DELETE', originalUrl: '/webhook/child' });
+});
+
+it('leaves scoped webhook forwarding unmounted and preserves the actual provider checks', async () => {
+  const catalog = new ActionCatalog();
+  const forwarded = [];
+  const delivered = [];
+  const bots = ['nutribot', 'journalist', 'homebot'];
+  const paths = [...bots.map(bot => `/api/v1/${bot}/webhook`), '/api/v1/fitness/provider/webhook'];
+  const proxy = createDevProxy({ allowForwarding: false, forwarder: {
+    getTargetHost: () => 'test.example',
+    forward: async input => { forwarded.push(input); return { status: 202 }; },
+  } });
+  const logger = { info() {}, warn() {}, error() {}, debug() {} };
+  const adapter = new StravaWebhookAdapter({ verifyToken: 'challenge-secret', logger });
+  const fitnessWebhookService = new FitnessWebhookService({ householdId: 'home', providerWebhookAdapters: { strava: adapter }, logger });
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    const app = express().use(express.json());
+    app.use('/api/v1/dev', proxy.router);
+    if (proxy.middleware) app.use(paths, proxy.middleware);
+    const routerOptions = bot => ({ logger, secretToken: `${bot}-secret`,
+      idempotencyStore: new InMemoryRequestDeduplicationStore(),
+      webhookHandler: (req, res) => { delivered.push([bot, req.body.update_id]); res.sendStatus(200); },
+    });
+    app.use('/api/v1/nutribot', createNutribotRouter({}, routerOptions('nutribot')));
+    app.use('/api/v1/journalist', createJournalistRouter({}, routerOptions('journalist')));
+    app.use('/api/v1/homebot', createHomebotRouter(routerOptions('homebot')));
+    app.use('/api/v1/fitness', createFitnessRouter({ fitnessWebhookService, logger }));
+    return app;
+  } });
+  expect(capture.mounted.filter(row => row.unboundTerminal)).toEqual([]);
+  expect(capture.mounted.filter(row => paths.includes(row.operation.split(' ')[1])).map(row => row.operation).sort())
+    .toEqual([...paths.map(path => `POST ${path}`), `GET ${paths.at(-1)}`, `HEAD ${paths.at(-1)}`].sort());
+  const client = request(capture.result);
+  await client.post('/api/v1/dev/proxy_toggle').expect(403);
+  await client.post('/api/v1/dev/proxy_toggle').expect(403);
+  await client.get('/api/v1/dev/proxy_status').expect(200, { proxyEnabled: false, targetHost: 'test.example', configured: true });
+  for (const bot of bots) {
+    const path = `/api/v1/${bot}/webhook`;
+    const post = token => client.post(path).set('x-telegram-bot-api-secret-token', token)
+      .send({ update_id: 7, message: { chat: { id: 4 }, message_id: 1, text: 'fixture' } });
+    await post('wrong').expect(200, { ok: true });
+    expect(delivered.some(([name]) => name === bot)).toBe(false);
+    await post(`${bot}-secret`).expect(200);
+    await post(`${bot}-secret`).expect(200, { ok: true, skipped: true, reason: 'duplicate' });
+    await client.delete(`${path}/child`).expect(404);
+  }
+  const path = paths.at(-1);
+  const query = { 'hub.mode': 'subscribe', 'hub.challenge': 'echo' };
+  await client.get(path).query(query).expect(403);
+  await client.get(path).query({ ...query, 'hub.verify_token': 'challenge-secret' }).expect(200, { 'hub.challenge': 'echo' });
+  expect(delivered).toEqual(bots.map(bot => [bot, 7]));
+  expect(forwarded).toEqual([]);
+  expect(proxy.getState().proxyEnabled).toBe(false);
 });
 
 it('captures room seat mutations and preserves the station refusal and allowed effect', async () => {

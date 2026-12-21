@@ -1093,6 +1093,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const devHost = configService.get('LOCAL_DEV_HOST') || configService.getSecret('LOCAL_DEV_HOST');
   const dataDir = configService.getDataDir();
   const devProxy = createDevProxy({
+    // Forwarding precedes each webhook handler's provider-specific checks and
+    // has no scoped dispatch authority. Disable it for the whole installation.
+    allowForwarding: !scopedAuthRuntime && !rollout.required,
     logger: rootLogger,
     forwarder: new DevRequestForwarder({ dataDir, devHost, logger: rootLogger.child({ module: 'dev-proxy' }) }),
   });
@@ -5863,10 +5866,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // DevProxy middleware - only intercepts webhook routes
-  app.use('/api/v1/nutribot/webhook', devProxy.middleware);
-  app.use('/api/v1/journalist/webhook', devProxy.middleware);
-  app.use('/api/v1/homebot/webhook', devProxy.middleware);
-  app.use('/api/v1/fitness/provider/webhook', devProxy.middleware);
+  if (devProxy.middleware) {
+    app.use('/api/v1/nutribot/webhook', devProxy.middleware);
+    app.use('/api/v1/journalist/webhook', devProxy.middleware);
+    app.use('/api/v1/homebot/webhook', devProxy.middleware);
+    app.use('/api/v1/fitness/provider/webhook', devProxy.middleware);
+  }
 
   // ==========================================================================
   // Concierge endpoint (OpenAI-compatible /v1) — for HA Voice / external clients
