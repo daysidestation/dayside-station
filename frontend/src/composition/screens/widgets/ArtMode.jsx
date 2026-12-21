@@ -19,6 +19,7 @@ import ArtLayer from './ArtLayer.jsx';
 import ArtPlacards from './ArtPlacards.jsx';
 import { resolveAdvance } from './resolveAdvance.js';
 import './ArtMode.css';
+import './ArtModeFonts.css';
 
 const DIM_STEP = 0.1;
 const DIM_MAX = 0.85;
@@ -182,7 +183,7 @@ function ArtMode({
   const [manualPaused, setManualPaused] = useState(false);
   const paused = music ? audioPaused : manualPaused;
   const sceneKind = (matchingProfile || music) ? 'active' : 'art';
-  const frameSrc = useMemo(() => DaysideMediaPath('media/img/ui/frame.png'), []);
+  const frameSrc = useMemo(() => DaysideMediaPath('media/img/ui/artmode/frame.png'), []);
   const mountedRef = useRef(true);
   useEffect(() => () => {
     mountedRef.current = false;

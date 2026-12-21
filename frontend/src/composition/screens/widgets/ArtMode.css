@@ -9,7 +9,7 @@
 /* Nameplate typefaces. Without these the plaque text silently falls back to a
    default serif (no Cormorant/Garamond is installed on the kiosk). EB Garamond
    carries true small-caps for the artist line. */
-@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=EB+Garamond:ital,wght@0,500;0,600;1,500&display=swap");
+
 
 .artmode,
 .artmode * {
@@ -175,10 +175,10 @@
   text-align: center;
   border-radius: 2px;
   border: 1px solid #5d4514;
-  /* Real brushed-brass photo; CSS gradient stays as a fallback layer behind it. */
+  /* Locally authored geometric brass artwork; gradient remains as a fallback layer. */
   background-color: #c79a3e;
   background-image:
-    url('/api/v1/static/img/ui/plaque/brass.jpg'),
+    url('/api/v1/static/img/ui/artmode/brass.jpg'),
     linear-gradient(180deg, #7a5c1d 0%, #e7c266 16%, #f6e3a0 36%, #d8ad4d 62%, #9a772b 100%);
   background-size: cover, cover;
   background-position: center, center;
@@ -198,9 +198,9 @@
   height: 0.85em;
   transform: translateY(-50%);
   border-radius: 50%;
-  /* Real brass screw photo; CSS radial-gradient stays as a fallback behind it. */
+  /* Locally authored geometric rivet artwork; CSS radial-gradient remains as a fallback. */
   background:
-    url('/api/v1/static/img/ui/plaque/rivet.png') center / contain no-repeat,
+    url('/api/v1/static/img/ui/artmode/rivet.png') center / contain no-repeat,
     radial-gradient(circle at 36% 30%, #fdeeb8, #8a6a23 68%, #5a4412);
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
 }
@@ -311,7 +311,7 @@
   background-color: #18181a;
   background-image:
     linear-gradient(rgba(20, 20, 23, 0.88), rgba(20, 20, 23, 0.88)),
-    url('/api/v1/static/img/ui/plaque/brass.jpg'),
+    url('/api/v1/static/img/ui/artmode/brass.jpg'),
     linear-gradient(180deg, #2c2c31 0%, #3a3a40 36%, #1d1d20 100%);
   background-size: cover, cover, cover;
   background-position: center, center, center;
@@ -346,7 +346,7 @@
 .artmode__music-plaque::before,
 .artmode__music-plaque::after {
   background:
-    url('/api/v1/static/img/ui/plaque/rivet.png') center / contain no-repeat,
+    url('/api/v1/static/img/ui/artmode/rivet.png') center / contain no-repeat,
     radial-gradient(circle at 36% 30%, #6a6a70, #2a2a2e 68%, #141416);
   filter: saturate(0) brightness(0.5) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
 }
