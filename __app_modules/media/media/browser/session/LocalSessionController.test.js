@@ -167,6 +167,18 @@ describe('LocalSessionController — transport', () => {
     expect(c.getSnapshot().currentItem).toBeNull();
   });
 
+  it('keeps relative steps and restart inside the active cut', () => {
+    const c = makeController();
+    c.store.dispatch({ type: 'LOAD_ITEM', item: { contentId: 'p:1', format: 'video', segment: { start: 25, end: 31 } } });
+    const handle = { seek: vi.fn() };
+    c.setPlayerHandle(handle);
+    c.onPlayerPositionTick(28);
+    c.transport.seekRel(10);
+    expect(handle.seek).toHaveBeenLastCalledWith(31);
+    c.transport.restartCurrent();
+    expect(handle.seek).toHaveBeenLastCalledWith(25);
+  });
+
   it('seek position changes only after real Player evidence; seekRel resolves from the hot tier', () => {
     const c = makeController();
     const handle = { play: vi.fn(), pause: vi.fn(), seek: vi.fn() };

@@ -686,6 +686,26 @@ describe('RemoteSessionController', () => {
       snapshot: { state: 'playing', position, currentItem: item, config: { playbackRate: 1 } },
     });
 
+    it('bounds a step to the cut and names its elapsed time while waiting', async () => {
+      vi.useFakeTimers();
+      try {
+        const { fleetStore, ackRouter, http, ctl } = setup();
+        const unsub = ctl.position.subscribe(() => {});
+        const report = playing(100);
+        report.snapshot.queue = { currentIndex: 0, items: [{ ...item, segment: { start: 80, end: 105 } }] };
+        fleetStore.receive(report);
+        const pending = ctl.transport.seekRel(10);
+        expect(http).toHaveBeenCalledWith('api/v1/device/tv/session/transport',
+          expect.objectContaining({ action: 'seekAbs', value: 105 }), 'POST');
+        ackRouter.resolve({ commandId: 'cmd-1', ok: true, appliedAt: screenAt(0) });
+        await pending;
+        vi.advanceTimersByTime(500);
+        fleetStore.receive({ ...report, ts: screenAt(-200) });
+        expect(ctl.position.get().intent.cue).toBe('Seeking to 0:25…');
+        unsub();
+      } finally { vi.useRealTimers(); }
+    });
+
     it('a drag to 600 from 100 with reports 100, 101, 602 never draws below 600 and ends following 602', async () => {
       vi.useFakeTimers();
       try {

@@ -1,3 +1,4 @@
+import { playbackTimeline } from '../timeline.mjs';
 /**
  * Seek bumps (the fast-forward / rewind keys) scoped to what is playing.
  *
@@ -13,27 +14,19 @@
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/** The item's clip window, or null when it is not a real span. */
-export function clipWindow(item) {
-  const s = item?.segment;
-  if (!s || !isFiniteNumber(s.start) || !isFiniteNumber(s.end) || s.end <= s.start) return null;
-  return { start: s.start, end: s.end };
-}
+export { clipWindow } from '../timeline.mjs';
 
 /**
  * Seconds per bump: a twelfth of the clip (5–20 s), else a fiftieth of the
  * file (at least 5 s), else 10 s when nothing is known.
  */
 export function bumpIncrement(duration, window) {
-  if (window) return clamp(Math.round((window.end - window.start) / 12), 5, 20);
+  if (window) return clamp(Math.round(playbackTimeline({ segment: window }).duration / 12), 5, 20);
   if (isFiniteNumber(duration) && duration > 0) return Math.max(5, Math.floor(duration / 50));
   return 10;
 }
 
 /** Where a bump lands: inside the clip window when there is one, else the file. */
 export function bumpTarget(current, delta, window, duration) {
-  const at = (isFiniteNumber(current) ? current : 0) + delta;
-  if (window) return clamp(at, window.start, window.end);
-  const hi = isFiniteNumber(duration) && duration > 0 ? duration : Infinity;
-  return clamp(at, 0, hi);
+  return playbackTimeline({ segment: window, duration }).step(current, delta);
 }

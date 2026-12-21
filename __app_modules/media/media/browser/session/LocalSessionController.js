@@ -1,3 +1,4 @@
+import { sessionTimeline } from '../controller/sessionTimeline.js';
 import { createRecoveryIdentity, recoverySessionKey, sameRecoveryTarget, getRecoveryLedger, readContentPosition } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 // frontend/src/modules/Media/session/LocalSessionController.js
 // The local half of the controller symmetry seam (controllerShape.js): a thin
@@ -962,8 +963,9 @@ export function createLocalSessionController({
         store.dispatch({ type: 'STOP' });
         position.set(0);
       },
-      seekAbs: (seconds) => {
+      seekAbs: (requested) => {
         beginAction();
+        const seconds = sessionTimeline(snap()).bound(Number(requested) || 0);
         const opOrigin = pendingOrigin;
         recoveryIdentity.acceptUserIntent('seek');
         mediaLog.transportCommand({ action: 'seekAbs', value: seconds, target: 'local' });
@@ -986,7 +988,7 @@ export function createLocalSessionController({
         const current = typeof mediaTime === 'number' && Number.isFinite(mediaTime)
           ? mediaTime
           : (position.get().seconds ?? snap().position ?? 0);
-        controller.transport.seekAbs(Math.max(0, current + delta));
+        controller.transport.seekAbs(sessionTimeline(snap()).step(current, delta));
       },
       // STEER.4a/AC3: return a live stream to its live edge. The media element
       // owns the edge (its newest seekable moment), so the move is made there.

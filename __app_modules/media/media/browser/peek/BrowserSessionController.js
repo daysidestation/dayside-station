@@ -4,7 +4,7 @@ import { createPositionClock, clockAt } from "./positionClock.js";
 import { normalizePlaybackQualityChange, normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import {
   CONTROL_SPECS, createSerializer, playStateOf, itemOf, itemTarget, stepItemTarget,
-  queueOf, queueEditTarget, seekTarget,
+  queueOf, queueEditTarget, createSeekControls,
 } from "./intentControls.js";
 
 function defaultUuid() {
@@ -154,14 +154,14 @@ export function createBrowserSessionController({
 
   // A seek, like a screen's: the `seek` intent, held at the target at once.
   // Without an intent store it is a plain command.
-  const seekTo = (target, sendSeek) => {
+  const seekTo = (target, sendSeek, spec) => {
     if (!intentStore) return sendSeek();
     const at = nowFn();
     const anchor = clock.anchor();
     held = { position: target, at, rate: anchor?.rate ?? 1, playing: anchor?.playing === true };
     heldShowing = true;
     return intentStore.open(deviceId, 'seek', {
-      ...CONTROL_SPECS.seek, value: target, send: () => acked(sendSeek()),
+      ...spec, value: target, send: () => acked(sendSeek()),
     });
   };
 
@@ -252,16 +252,9 @@ export function createBrowserSessionController({
         ? intentStore.valueOr(deviceId, 'playState', playStateOf(snapshot()?.state))
         : playStateOf(snapshot()?.state)) === 'playing' ? 'paused' : 'playing'),
       stop,
-      seekAbs: (seconds) => seekTo(seekTarget(snapshot(), seconds), () => transport('seekAbs', seconds)),
-      // As a screen's Remote: a ±10 s steps from what the bar shows, the held
-      // target counted on while the target plays, else the clock.
-      seekRel: (delta) => seekTo(
-        seekTarget(snapshot(), drawn(nowFn()) + (Number(delta) || 0)),
-        () => transport('seekRel', delta),
-      ),
+      ...createSeekControls({ snapshot, position: () => drawn(nowFn()), send: transport, hold: seekTo }),
       goLive: () => transport('goLive'),
       skipNext: () => stepItem(1, 'skipNext'), skipPrev: () => stepItem(-1, 'skipPrev'),
-      restartCurrent: () => transport('seekAbs', 0),
       retry: (target) => transport('retry', target),
     },
     queue: {

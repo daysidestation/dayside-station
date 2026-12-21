@@ -561,3 +561,47 @@ describe('SeekBar: a screen seek intent', () => {
     expect(screen.getByTestId('np-seek-remaining')).toHaveTextContent('-3:00');
   });
 });
+
+describe('queued clip timeline', () => {
+  beforeEach(() => {
+    state.snapshot = makeSnapshot({ duration: 5115 });
+    state.snapshot.queue = { currentIndex: 1, items: [
+      { contentId: 'plex:100', segment: { start: 1, end: 20 } },
+      { contentId: 'plex:100', segment: { start: 24.5, end: 183 } },
+    ] };
+    state.position.seconds = 163;
+  });
+
+  it.each(['local', { deviceId: 'livingroom-tv' }])('shows the active cut on %j and sends recording times', target => {
+    render(<SeekBar target={target} />);
+    const bar = screen.getByRole('slider');
+    expect(bar).toHaveAttribute('aria-valuetext', '2:18 of 2:38');
+    expect(screen.getByTestId('np-seek-remaining')).toHaveTextContent('-0:20');
+    measureTrack(bar);
+    firePointer(bar, 'pointerdown', 100);
+    expect(screen.getByTestId('np-seek-elapsed')).toHaveTextContent('1:19');
+    firePointer(bar, 'pointerup', 100);
+    expect(transport.seekAbs).toHaveBeenLastCalledWith(103.75);
+    for (const [key, time] of [['Home', 24.5], ['End', 183], ['ArrowRight', 168]]) {
+      fireEvent.keyDown(bar, { key });
+      expect(transport.seekAbs).toHaveBeenLastCalledWith(time);
+    }
+  });
+
+  it('drops a drag if a different window replaces the same recording', () => {
+    const { rerender } = render(<SeekBar target="local" />);
+    const bar = screen.getByRole('slider');
+    measureTrack(bar);
+    firePointer(bar, 'pointerdown', 100);
+    state.snapshot.queue.items[1].segment = { start: 224.5, end: 383 };
+    rerender(<SeekBar target="local" />);
+    firePointer(bar, 'pointerup', 100);
+    expect(transport.seekAbs).not.toHaveBeenCalled();
+  });
+
+  it('ignores an out-of-sync queue entry', () => {
+    state.snapshot.currentItem.contentId = 'plex:200';
+    render(<SeekBar target="local" />);
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '5115');
+  });
+});
