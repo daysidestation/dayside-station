@@ -2,6 +2,7 @@
 // traversal, whitespace, backslashes and several authority spellings.
 const directJoin = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*zoom\.us(?::443)?\/[jw]\/[0-9]{9,11}\/?(?:\?[^#]*)?$/i;
 const invitationDetails = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*zoom\.us(?::443)?\/(?:u\/[a-z0-9_-]+|meeting\/[0-9]{9,11}\/ics)\/?(?:\?[^#]*)?$/i;
+const scheme = /^[a-z][a-z0-9+.-]*:/i;
 const zoomCandidate = /zoom\.us|zoomgov\.com|zoommtg:|zoomus:/i;
 const forbidden = /[\s\u0000-\u001f\u007f-\u009f\\#<>"`]/u;
 
@@ -21,7 +22,9 @@ export function parseZoomUrl(url) {
 function isZoomCandidate(token) {
   if (zoomCandidate.test(token)) return true;
   try {
-    return zoomCandidate.test(new URL(token).hostname);
+    // Only for rejection, inspect bare encoded authorities including a port.
+    const candidate = scheme.test(token) ? token : 'https://' + token;
+    return zoomCandidate.test(new URL(candidate).hostname);
   } catch {
     return false;
   }

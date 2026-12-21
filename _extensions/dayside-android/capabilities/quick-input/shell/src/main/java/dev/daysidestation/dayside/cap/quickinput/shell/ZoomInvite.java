@@ -10,6 +10,7 @@ public final class ZoomInvite {
     private static final String END = "/?(?:\\?[^\\p{Cc}\\\\#\u0060]*)?";
     private static final Pattern JOIN = Pattern.compile(ROOT + "/[jw]/[0-9]{9,11}" + END);
     private static final Pattern DETAIL = Pattern.compile(ROOT + "/(?i:u/[a-z0-9_-]+|meeting/[0-9]{9,11}/ics)" + END);
+    private static final Pattern SCHEME = Pattern.compile("(?i)^[a-z][a-z0-9+.-]*:");
     private static final Pattern CANDIDATE = Pattern.compile("(?i)zoom\\.us|zoomgov\\.com|zoommtg:|zoomus:");
     private static final Pattern SPLIT = Pattern.compile("[\\s\\p{Z}\ufeff<>\"]+");
     final String kind, url;
@@ -22,7 +23,8 @@ public final class ZoomInvite {
         // Browsers skip extra separators after a special scheme. Only inspect this
         // normalized authority for rejection. JOIN still checks the original token.
         String normalized = token.replace('\\', '/');
-        int start = normalized.indexOf(':') + 1;
+        java.util.regex.Matcher scheme = SCHEME.matcher(normalized);
+        int start = scheme.find() ? scheme.end() : 0;
         while (start < normalized.length() && normalized.charAt(start) == '/') start++;
         String host = normalized.substring(start).split("[/?#]", 2)[0];
         try {
