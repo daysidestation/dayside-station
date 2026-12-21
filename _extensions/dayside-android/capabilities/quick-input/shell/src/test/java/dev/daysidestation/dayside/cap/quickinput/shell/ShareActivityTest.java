@@ -218,4 +218,22 @@ public class ShareActivityTest {
         assertEquals("Launch sent to TV", ShareSheetState.Meeting.feedback("launched", false, "TV"));
         assertEquals("Zoom opened on TV", ShareSheetState.Meeting.feedback("launched", true, "TV"));
     }
+
+    @Test public void rotationDuringDiscoveryCannotRebindTheInvitation() {
+        ShareSheetState.Meeting retained = ShareActivity.meeting("https://zoom.us/j/123456789", null);
+        Runnable late = retained.load("first", null, request -> {
+            // Recreation starts a new load before this call returns.
+            retained.load("second", null, unexpected -> {
+                fail("New owner must not receive the first owner’s discovery");
+                return "{}";
+            }).run();
+            return LIVE.replace("screen-b\",\"label", "screen-b\",\"deviceId\":\"tv\",\"label");
+        });
+        late.run();
+        assertEquals("first", retained.owner);
+        assertEquals("Account changed. Share again.", retained.message);
+        assertNull(retained.state.chosen());
+        assertFalse(retained.begin("second"));
+        assertFalse(retained.begin("first"));
+    }
 }

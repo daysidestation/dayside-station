@@ -273,11 +273,13 @@ public class ShareActivity extends Activity {
             intent.removeExtra(Intent.EXTRA_TEXT);
             intent.removeExtra(Intent.EXTRA_SUBJECT);
             intent.setClipData(null);
+            String active = CaptureScope.current();
+            if (active != null) meeting.bind(active);
             state = meeting.state;
             build();
             render();
             if (meeting.pending != null) watchMeeting();
-            else if (meeting.message == null && meeting.owner == null) {
+            else if (meeting.message == null && state.destinationsState() == ShareSheetState.Destinations.LOADING) {
                 ShellStart.ensure(this);
                 worker.execute(this::load);
             }
@@ -470,7 +472,7 @@ public class ShareActivity extends Activity {
                 meeting.dismiss();
                 words = meeting.message = "Account changed. Share again.";
             }
-            if (words != null || meeting.owner == null) {
+            if (words != null || state.destinationsState() == ShareSheetState.Destinations.LOADING) {
                 layout.addView(CaptureUi.text(this, words == null ? status : words, Type.BODY, t.inkMuted, false));
             } else {
                 addDestinations(t);

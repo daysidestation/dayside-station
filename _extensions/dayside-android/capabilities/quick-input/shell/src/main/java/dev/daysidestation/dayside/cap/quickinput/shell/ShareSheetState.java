@@ -303,7 +303,7 @@ final class ShareSheetState {
         final ShareSheetState state = new ShareSheetState(System::currentTimeMillis, 0);
         private volatile String url;
         private volatile boolean dismissed;
-        String owner;
+        volatile String owner;
         volatile String message;
         java.util.concurrent.CompletableFuture<Void> pending;
 
@@ -312,9 +312,19 @@ final class ShareSheetState {
             if (url == null) message = "Share one direct Zoom meeting or webinar link.";
         }
 
+        /** Pin the first account before any discovery call, including across rotation. */
+        synchronized boolean bind(String scope) {
+            if (dismissed || message != null) return false;
+            if (owner == null) owner = scope;
+            if (owner != null && owner.equals(scope)) return true;
+            dismiss();
+            message = "Account changed. Share again.";
+            return false;
+        }
+
         /** Run the port call on a worker, then apply its result on the main thread. */
         Runnable load(String scope, String shortcut, Port port) {
-            if (message != null) return () -> {};
+            if (!bind(scope)) return () -> {};
             try {
                 String answer = port.call(new JSONObject().put("op", "meeting-targets").put("owner", scope));
                 return () -> loaded(scope, shortcut, answer);
@@ -322,7 +332,7 @@ final class ShareSheetState {
         }
 
         private void loaded(String scope, String shortcut, String answer) {
-            owner = scope;
+            if (!bind(scope)) return;
             try {
                 List<ShareActivity.Target> rooms = ShareActivity.destinations(answer);
                 rooms.removeIf(t -> t.group == ShareActivity.Group.PHONE || t.deviceId.isEmpty());
@@ -343,13 +353,7 @@ final class ShareSheetState {
         }
 
         boolean begin(String current) {
-            if (message != null || url == null) return false;
-            if (owner == null || !owner.equals(current)) {
-                clear();
-                message = "Account changed. Share again.";
-                return false;
-            }
-            return state.beginSend();
+            return owner != null && url != null && bind(current) && state.beginSend();
         }
 
         boolean submit(String current, Port port, java.util.concurrent.Executor executor) {

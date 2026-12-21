@@ -19,8 +19,12 @@ public final class ZoomInvite {
     private static boolean sensitive(String token) {
         if (CANDIDATE.matcher(token).find()) return true;
         if (!token.contains("%") && token.chars().allMatch(c -> c < 128)) return false;
-        int start = token.indexOf("://");
-        String host = token.substring(start < 0 ? 0 : start + 3).split("[/?#]", 2)[0];
+        // Browsers skip extra separators after a special scheme. Only inspect this
+        // normalized authority for rejection. JOIN still checks the original token.
+        String normalized = token.replace('\\', '/');
+        int start = normalized.indexOf(':') + 1;
+        while (start < normalized.length() && normalized.charAt(start) == '/') start++;
+        String host = normalized.substring(start).split("[/?#]", 2)[0];
         try {
             return CANDIDATE.matcher(IDN.toASCII(URLDecoder.decode(host, "UTF-8"))).find();
         } catch (Exception malformed) { return false; }
