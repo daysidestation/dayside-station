@@ -1,8 +1,9 @@
+import { playbackTimeline } from '../../timeline.mjs';
 import { dashStartAligned } from '../renderers/dashStreamUrl.js';
 import { useChapters } from '../../chapters/useChapters.js';
 import { toContentSeconds } from '../lib/recovery/contentTimeline.js';
 import { sameRecoveryTarget } from '../lib/recovery/recoveryIdentity.js';
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { recordPlaybackProgress } from '../lib/recordPlaybackProgress.js';
 import { playLogTitle } from '../lib/playLogItem.js';
 import { getProgressPercent } from '../lib/helpers.js';
@@ -160,9 +161,8 @@ export function useCommonMediaController({
   if (!recoveryMountIdRef.current) recoveryMountIdRef.current = `controller-mount-${++_controllerMountSeq}`;
 
   const segment = meta.segment || null;
-  const segStart = segment?.start ?? 0;
-  const segEnd = segment?.end ?? null;
-  const segDuration = segment ? (segment.end - segment.start) : null;
+  const clip = useMemo(() => playbackTimeline({ segment }), [segment]);
+  const { start: segStart, end: segEnd, duration: segDuration } = clip;
 
   const containerRef = useRef(null);
   const [seconds, setSeconds] = useState(0);
@@ -583,7 +583,7 @@ export function useCommonMediaController({
     const clickX = event.clientX - rect.left;
     const clickPercent = clickX / rect.width;
     if (segDuration) {
-      mediaEl.currentTime = segStart + (clickPercent * segDuration);
+      mediaEl.currentTime = clip.recordingTime(clickPercent * segDuration);
     } else {
       mediaEl.currentTime = clickPercent * duration;
     }
@@ -594,7 +594,7 @@ export function useCommonMediaController({
       duration,
       segment: segment ? { start: segStart, end: segEnd } : null
     });
-  }, [duration, getMediaEl, segStart, segDuration, assetId, segment, segEnd, recoveryIdentity]);
+  }, [duration, getMediaEl, clip, segStart, segDuration, assetId, segment, segEnd, recoveryIdentity]);
 
   const chapters = useChapters(isAudio && !segDuration ? { ...meta, duration } : null);
 

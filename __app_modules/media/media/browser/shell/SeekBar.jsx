@@ -1,14 +1,13 @@
-import { ChapterRail, useChapters } from '../../../../../__capabilities/playback/browser/chapters.mjs';
+import { ChapterRail } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // frontend/src/modules/Media/shell/SeekBar.jsx
 // Live seek bar bound to any session controller. Reads the hot position tier
 // (tick-rate updates re-render only this component), holds a local scrub
 // value while dragging, commits transport.seekAbs on release. Fully
 // keyboard-operable (role="slider", arrow keys / Home / End). Live content
 // gets a LIVE badge instead of a scrubber.
-import React, { useContext, useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useSessionController } from "../controller/useSessionController.js";
-import { usePlaybackPosition } from "../controller/usePlaybackPosition.js";
-import { PeekContext } from "../peek/PeekContext.js";
+import { useSessionTimeline } from '../controller/useSessionTimeline.js';
 import { intentCue, intentWords } from "../peek/intent.js";
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { formatTime } from "./formatTime.js";
@@ -20,9 +19,7 @@ const KEYBOARD_STEP_S = 5;
 
 export function SeekBar({ target, availability = null, onCommand = null, pendingAction = false }) {
   const { controller, snapshot, transport, capabilities } = useSessionController(target);
-  const live = usePlaybackPosition(controller);
-  const intents = useContext(PeekContext)?.intents ?? null;
-  const remoteId = target === 'local' ? null : target?.deviceId ?? null;
+  const { timeline, chapters, position, step, intent: seekIntent } = useSessionTimeline(controller, snapshot, target);
   const { pending: pendingGoLive, run: runGoLive } = useKeyedSubmission();
   const [scrub, setScrub] = useState(null);
   const trackRef = useRef(null);
@@ -33,15 +30,14 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   const latestSeekAttemptRef = useRef(0);
 
   const item = snapshot?.currentItem;
-  const chapters = useChapters(item);
   const hasItem = Boolean(item);
   const liveItem = capabilities.live === true || item?.isLive === true;
-  const duration = Number.isFinite(item?.duration) && item.duration > 0 ? item.duration : 0;
+  const { duration } = timeline;
   const canSeek = hasItem && !liveItem && availability?.available !== false && capabilities.seekable && duration > 0 && !pendingAction;
   const owner = snapshot?.meta?.playbackOwner;
   const contextKey = JSON.stringify([
     target === 'local' ? 'local' : target?.deviceId,
-    snapshot?.sessionId, item?.contentId,
+    snapshot?.sessionId, item?.contentId, timeline.start, timeline.end,
     snapshot?.queue?.items?.[snapshot?.queue?.currentIndex]?.queueItemId,
     owner?.ownerInstanceId, owner?.playbackRevision,
   ]);
@@ -104,8 +100,8 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
     );
   }
 
-  const position = (scrub?.context === context ? scrub.seconds : null) ?? live.seconds ?? snapshot.position ?? 0;
-  const clamped = Math.min(Math.max(0, position), duration || 0);
+  const recording = scrub?.context === context ? scrub.seconds : position;
+  const clamped = duration ? timeline.elapsed(recording) : 0;
   const fraction = duration > 0 ? clamped / duration : 0;
   const pct = `${(fraction * 100).toFixed(3)}%`;
   const ownsGesture = () => dragBindingRef.current?.context === contextRef.current
@@ -119,7 +115,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
     if (!rect || !(rect.width > 0) || !(duration > 0)) return null;
     if (!Number.isFinite(e.clientX)) return null;
     const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    return Math.round(frac * duration);
+    return timeline.recordingTime(timeline.isClip ? frac * duration : Math.round(frac * duration));
   };
 
   const commitSeek = (seconds) => {
@@ -196,14 +192,10 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   const onKeyDown = (e) => {
     if (!canSeek) return;
     let next = null;
-    // A screen's arrows step from its open seek intent (the spot asked for),
-    // else from the clock drawn here, so presses during the gap add up
-    // (Global Constraints: relative commands step from valueOr).
-    const from = remoteId && intents ? intents.valueOr(remoteId, 'seek', clamped) : clamped;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = Math.min(duration, from + KEYBOARD_STEP_S);
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = Math.max(0, from - KEYBOARD_STEP_S);
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = duration;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = step(KEYBOARD_STEP_S, recording);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = step(-KEYBOARD_STEP_S, recording);
+    else if (e.key === 'Home') next = timeline.start;
+    else if (e.key === 'End') next = timeline.end;
     if (next == null) return;
     e.preventDefault();
     commitSeek(next);
@@ -213,7 +205,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   // tier: while its gap is open the bar, thumb and time already show the
   // target, the cue takes the time-remaining slot and the elapsed time pulses;
   // when it closes unmet, the words say so below. This device has none.
-  const intent = scrub?.context === context ? null : (live.intent ?? null);
+  const intent = scrub?.context === context ? null : (seekIntent ?? null);
   // The cue slot carries the open gap's cue, Lost's "trying" included; the
   // words below, only what follows a closed gap.
   const seekCue = intent?.showIntent ? (intentCue(intent) ?? intentWords(intent)) : null;
@@ -248,7 +240,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
         {duration > 0 && <div className="np-seek-thumb" style={{ left: pct }} />}
       </div>
       <span className={`np-seek-time${seekCue ? ' np-seek-cue' : ''}`} data-testid="np-seek-remaining" role={seekCue ? 'status' : undefined}>
-        {seekCue ?? (duration ? `-${formatTime(Math.max(0, duration - clamped))}` : '–:––')}
+        {seekCue ?? (duration ? `-${formatTime(timeline.remaining(recording))}` : '–:––')}
       </span>
       {!canSeek && capabilities.reason && (
         <div className="np-control-unavailable" role="status">{capabilities.reason}</div>

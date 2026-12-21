@@ -7,7 +7,7 @@
 // what plays next. The host reads them off the Player handle on its poll and
 // puts them on the payload as `data.clip`; modules never read the player.
 
-const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+import { clipWindow } from '../timeline.mjs';
 
 const call = (fn) => {
   try { return typeof fn === 'function' ? fn() : null; } catch (_) { return null; }
@@ -51,14 +51,9 @@ const describeEntry = (entry, step = null) => {
  *     workTitle: string|null, workYear: number|null, step: number|null}|null }|null}
  *   null when the item is not a clip.
  */
-const isClip = (entry) => {
-  const segment = entry && typeof entry === 'object' ? entry.segment : null;
-  return !!segment && isFiniteNumber(segment.start) && isFiniteNumber(segment.end) && segment.end > segment.start;
-};
-
 export function clipContext(item, handle) {
-  if (!isClip(item)) return null;
-  const { segment } = item;
+  const segment = clipWindow(item);
+  if (!segment) return null;
   const nowPlaying = call(handle?.getNowPlaying?.bind(handle));
   const snapshot = call((handle?.peekQueueSnapshot ?? handle?.getQueueSnapshot)?.bind(handle));
   const items = Array.isArray(snapshot?.items) ? snapshot.items : [];
@@ -79,12 +74,12 @@ export function clipContext(item, handle) {
   // A break between clips (a commercial, a family photo; see the sequence
   // `breaks:` rule) is not what the band means by next: name the next CLIP.
   // With no clip ahead at all, the plain next entry stands.
-  let nextAt = upcoming.findIndex((entry) => isClip(entry));
+  let nextAt = upcoming.findIndex(clipWindow);
   if (nextAt < 0 && upcoming[0]) nextAt = 0;
   const next = nextAt >= 0 ? upcoming[nextAt] : null;
 
   return {
-    segment: { start: segment.start, end: segment.end },
+    segment,
     // The clip's OWN name (the piece sounding), which no surround payload
     // holds: the payload is the concert's.
     title: item.title ?? null,

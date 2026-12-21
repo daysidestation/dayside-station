@@ -1,3 +1,4 @@
+import { playbackTimeline } from '../../../../../../__capabilities/playback/browser/timeline.mjs';
 // The band under a clip: one piece cut from a whole concert. Three zones —
 // the piece NOW playing (its own name, the loudest type in the band, beside a
 // small grid of the concert's pieces with this one lit), how far into it we
@@ -95,9 +96,6 @@ export function gridShape(n) {
 /** The grid's height budget: cells shrink for a big concert so it always fits the band. */
 const GRID_HEIGHT_REM = 3.2;
 
-const validWindow = (segment) => Boolean(segment)
-  && isFiniteNumber(segment.start) && isFiniteNumber(segment.end) && segment.end > segment.start;
-
 /**
  * Fit the band's two text zones to the room under the picture. Mutates the elements' font
  * sizes directly (React sets none on them) and re-runs when the words change,
@@ -162,8 +160,8 @@ export default function ClipBand({ data = null, position = 0, logger = null }) {
   const nextTextRef = useRef(null);
 
   const clip = data?.clip;
-  const segment = clip?.segment;
-  const valid = validWindow(segment);
+  const timeline = playbackTimeline(clip);
+  const valid = timeline.isClip;
   const title = valid ? smartQuotes(trimmed(clip.title)) : null;
   const next = valid ? clip.next : null;
   const nextTitle = next ? smartQuotes(trimmed(next.title)) : null;
@@ -204,11 +202,10 @@ export default function ClipBand({ data = null, position = 0, logger = null }) {
 
   if (!valid) return null;
 
-  const length = segment.end - segment.start;
-  const at = isFiniteNumber(position) ? position : segment.start;
-  const elapsed = clamp(at - segment.start, 0, length);
-  const remaining = clamp(segment.end - at, 0, length);
-  const number = clipNumber(data.segments, segment.start);
+  const length = timeline.duration;
+  const elapsed = timeline.elapsed(position);
+  const remaining = timeline.remaining(position);
+  const number = clipNumber(data.segments, timeline.start);
 
   return (
     <section className="clip-band" ref={bandRef}>
