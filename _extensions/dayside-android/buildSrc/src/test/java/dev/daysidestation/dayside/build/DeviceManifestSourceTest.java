@@ -54,10 +54,11 @@ public class DeviceManifestSourceTest {
         assertTrue(xml.contains("android:foregroundServiceType=\"microphone|location\""));
     }
 
-    @Test public void aDeviceWithNeitherGetsAnEmptyManifest() {
+    @Test public void aDeviceWithNeitherKeepsItsIconWithoutChangingTheLauncher() {
         String xml = DeviceManifestSource.render(device(Collections.emptyList(), Collections.emptyList()));
         assertFalse(xml.contains("uses-permission"));
-        assertFalse(xml.contains("<application"));
+        assertTrue(xml.contains("<application android:icon="));
+        assertFalse(xml.contains("<activity"));
     }
 
     // ── permissions only a kiosk needs ────────────────────────────────────────
@@ -156,8 +157,21 @@ public class DeviceManifestSourceTest {
         assertTrue(restated.contains("android:resizeableActivity=\"false\""));
         assertTrue(restated.contains("android:supportsPictureInPicture=\"false\""));
         assertFalse(restated.contains("intent-filter"));
-        // The kiosk window stays the launcher entry, for casts; it is not HOME.
-        assertTrue(xml.contains("<intent-filter tools:node=\"removeAll\" />"));
+        int window = xml.indexOf(KIOSK);
+        assertTrue(window > 0);
+        assertTrue(xml.substring(window, xml.indexOf("</activity>", window))
+                .contains("<intent-filter tools:node=\"removeAll\" />"));
+        assertNativeLauncher(xml);
+    }
+
+    private static void assertNativeLauncher(String xml) {
+        assertEquals(1, count(xml, "android.intent.category.LAUNCHER"));
+        int at = xml.indexOf("android.intent.category.LAUNCHER");
+        String entry = xml.substring(xml.lastIndexOf("<activity-alias ", at), xml.indexOf("</activity-alias>", at));
+        assertTrue(entry.contains("android:targetActivity=\"" + NATIVE_HOME + "\""));
+        assertTrue(entry.contains("android.intent.action.MAIN"));
+        assertFalse(entry.contains("android:enabled=\"false\""));
+        assertFalse(entry.contains("android.intent.category.HOME"));
     }
 
     @Test public void aNativeHomeWithoutAKioskWindowStillGetsTheAlias() {
@@ -165,6 +179,7 @@ public class DeviceManifestSourceTest {
                 Arrays.asList("device-owner", "native-home")));
         assertEquals(1, count(xml, ALIAS));
         assertFalse(xml.contains("KioskActivity"));
+        assertNativeLauncher(xml);
     }
 
     // ── https links of the household site ─────────────────────────────────────

@@ -103,9 +103,8 @@ public final class DeviceManifestSource {
             s.append("    <uses-permission android:name=\"").append(p)
              .append("\" tools:ignore=\"ProtectedPermissions\" />\n");
         }
-        // One launcher icon. In a kiosk build the kiosk Activity (declared by the
-        // webview-host shell half) is the app's front door, so the setup Activity
-        // gives up its MAIN/LAUNCHER filter. It stays exported and startable by name.
+        // Native Home owns the app icon even while the optional Android HOME role is released.
+        boolean nativeHome = d.capabilities.contains(NATIVE_HOME_CAPABILITY);
         boolean kiosk = d.capabilities.contains(KIOSK_CAPABILITY);
         if (!"none".equals(d.controlBind) || !d.foregroundServiceTypes.isEmpty() || kiosk || !linkHost.isEmpty() || personal || hasHomeAlias(d)) {
             if (personal) {
@@ -122,11 +121,17 @@ public final class DeviceManifestSource {
                  .append(String.join("|", d.foregroundServiceTypes)).append("\"\n");
                 s.append("            tools:node=\"merge\" />\n");
             }
-            if (kiosk && !personal) {
+            if ((kiosk || nativeHome) && !personal) {
                 s.append("        <activity android:name=\"dev.daysidestation.dayside.shell.MainActivity\"\n");
                 // Stated again here: at target 31 and above lint reads this fragment on its
                 // own and refuses an activity with an intent-filter element and no exported.
                 s.append("            android:exported=\"true\" tools:node=\"merge\">\n");
+                s.append("            <intent-filter tools:node=\"removeAll\" />\n");
+                s.append("        </activity>\n");
+            }
+            if (nativeHome && kiosk) {
+                // Casts start this window explicitly. It must not supply a second app icon.
+                s.append("        <activity android:name=\"").append(KIOSK_ACTIVITY).append("\" android:exported=\"true\" tools:node=\"merge\">\n");
                 s.append("            <intent-filter tools:node=\"removeAll\" />\n");
                 s.append("        </activity>\n");
             }
@@ -192,6 +197,15 @@ public final class DeviceManifestSource {
                 s.append("                <action android:name=\"android.intent.action.MAIN\" />\n");
                 s.append("                <category android:name=\"android.intent.category.HOME\" />\n");
                 s.append("                <category android:name=\"android.intent.category.DEFAULT\" />\n");
+                s.append("            </intent-filter>\n");
+                s.append("        </activity-alias>\n");
+            }
+            if (nativeHome) {
+                s.append("        <activity-alias android:name=\"dev.daysidestation.dayside.shell.NativeHomeLauncher\"\n");
+                s.append("            android:targetActivity=\"").append(NATIVE_HOME_ACTIVITY).append("\" android:exported=\"true\">\n");
+                s.append("            <intent-filter>\n");
+                s.append("                <action android:name=\"android.intent.action.MAIN\" />\n");
+                s.append("                <category android:name=\"android.intent.category.LAUNCHER\" />\n");
                 s.append("            </intent-filter>\n");
                 s.append("        </activity-alias>\n");
             }
