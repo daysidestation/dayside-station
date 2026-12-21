@@ -62,6 +62,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // Catalog discovery already has an embedded administrator guard in both modes.
     const catalogDiscovery = owner === 'access' && action === 'admin.enter' && path === '/api/v1/admin/access/catalog';
     const householdNfc = operation === 'POST /api/v1/admin/household/nfc';
+    const meetingContract = path === '/api/v1/device/:deviceId/meetings/zoom'
+      && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const nfcContract = householdNfc || boundDevice === 'phone' && method === 'POST'
       && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
@@ -72,8 +74,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
-      || householdNfc || administration || stationActivity || stationEffect || mixed || staff;
-    if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
+      || meetingContract || householdNfc || administration || stationActivity || stationEffect || mixed || staff;
+    if (!isPublic && ((!enforce && !catalogDiscovery && !meetingContract && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
     const surfaceId = 'http.' + owner;
     const selector = { surfaceId, channel: 'http', operation };
     if (!catalog.action(action)) catalog.registerAction(boundPerson ? { ...policy, relationship: 'subject' } : policy);

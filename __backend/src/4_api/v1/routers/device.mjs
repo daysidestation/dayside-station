@@ -179,7 +179,62 @@ function nfcAuthorization(req, phoneInbox, deviceId, checkToken) {
   }, effect) };
 }
 
-export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
+const meetingAccess = new WeakMap();
+export function bindMeetingAccess(req, access) { meetingAccess.set(req, access); }
+
+const parseMeeting = express.json({ limit: '4kb', inflate: false });
+const invalidMeeting = res => res.status(400).json({ status: 'invalid' });
+// Before the general parsers and request logging. Body-parser exceptions may
+// themselves contain invitation data and must not reach error reporters.
+export function meetingBody(req, res, next) {
+  if (!/^\/api\/v1\/device\/[^/]+\/meetings\/zoom\/?$/i.test(req.path)) return next();
+  res.set('Cache-Control', 'private, no-store');
+  if (req.originalUrl.includes('?')) return invalidMeeting(res);
+  if (req.method !== 'POST') {
+    return req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0 ? invalidMeeting(res) : next();
+  }
+  if (!req.is('application/json')) return invalidMeeting(res);
+  return parseMeeting(req, res, error => error ? invalidMeeting(res) : next());
+}
+
+const meetingStatuses = new Map([
+  ['launched', 200], ['invalid', 400], ['forbidden', 403], ['busy', 409], ['conflict', 409],
+  ['not_installed', 422], ['not_allowed', 422], ['refused', 422], ['unavailable', 503], ['unconfirmed', 504],
+]);
+
+function meetingHandler(meetings) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const access = meetingAccess.get(req);
+    if (!access) return res.status(403).json({ status: 'forbidden' });
+    const { deviceId } = req.params;
+    const { body } = req;
+    if (req.originalUrl.includes('?') || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(deviceId)) return invalidMeeting(res);
+    if (req.method === 'POST' && (!req.is('application/json') || !isRecord(body)
+        || Object.keys(body).length !== 2 || typeof body.url !== 'string' || typeof body.dispatchId !== 'string'
+        || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.dispatchId)
+        || Buffer.byteLength(JSON.stringify(body)) > 4096)) return invalidMeeting(res);
+    if (!meetings) return res.status(503).json({ status: 'unavailable' });
+    const authorize = () => access.authorize(meetings.phone);
+    try {
+      if (!await authorize()) return res.status(403).json({ status: 'forbidden' });
+      const capability = meetings.capability(deviceId);
+      if (!capability) return res.status(422).json({ status: 'unsupported' });
+      if (req.method !== 'POST') return res.json({ available: true, wakeable: capability.wakeable === true });
+      const { dispatchId, url } = body;
+      const result = await meetings.join({ deviceId, url, dispatchId, principalId: access.principalId, authorize });
+      const status = meetingStatuses.has(result?.status) ? result.status : 'unconfirmed';
+      const receipt = { status, dispatchId };
+      if (status === 'launched') receipt.observedInFront = result.observedInFront === true || null;
+      if (status === 'unconfirmed' && ['timeout', 'not_observed'].includes(result?.reason)) receipt.reason = result.reason;
+      return res.status(meetingStatuses.get(status)).json(receipt);
+    } catch {
+      return res.status(503).json({ status: 'unavailable' });
+    }
+  };
+}
+
+export function createDeviceRouter({ meetings, fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
   phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null,
   tabletEscape = null, parentUnlocks = null,
@@ -188,6 +243,8 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   // and the direct write a phone's mix command falls back to when the screen is offline.
   audioMix = null } = {}) {
   const router = express.Router();
+  router.get('/:deviceId/meetings/zoom', meetingHandler(meetings));
+  router.post('/:deviceId/meetings/zoom', meetingHandler(meetings));
 
   // Never dispatch a station id through broad fleet routes (including /config).
   router.use(asyncHandler(async (req, res, next) => {

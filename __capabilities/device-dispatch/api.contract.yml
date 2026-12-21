@@ -1,6 +1,30 @@
 version: 1
 owner: __capabilities/device-dispatch
 permissions:
+  - id: device.meetings.join
+    serviceId: device
+    resourceType: device
+    scope: household
+    defaultRoles: []
+    sensitive: true
+    resolver: meeting.device
+    effects: [execute]
+    relationship: device-owner
+    callerKinds: [device, account]
+    surfaces: [service, browser]
+    proof: [device, session]
+  - id: device.meetings.read
+    serviceId: device
+    resourceType: device
+    scope: household
+    defaultRoles: []
+    sensitive: true
+    resolver: meeting.device
+    effects: [read]
+    relationship: device-owner
+    callerKinds: [device, account]
+    surfaces: [service, browser]
+    proof: [device, session]
   - id: tablet.escape.request
     serviceId: tablet
     resourceType: device
@@ -110,6 +134,77 @@ permissions:
     surfaces: [browser]
     proof: [session]
 operations:
+  - surfaceId: http.device
+    channel: http
+    operation: POST /api/v1/device/:deviceId/meetings/zoom
+    variant: ''
+    action: device.meetings.join
+    operationId: device.meetings.join
+    access: protected
+    http:
+      summary: Launch Zoom immediately on an authorized screen
+      description: Requires a current browser session or a bound phone and its owner with destination permission.
+      security: [{device: []}, {session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, dispatchId]
+              additionalProperties: false
+              properties:
+                url: {type: string, format: uri}
+                dispatchId: {type: string, format: uuid}
+      responses:
+        '200': {description: Capability or launch receipt}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Not authorized}
+        '409': {description: Busy or dispatch conflict}
+        '422': {description: Unsupported destination}
+        '503': {description: Unavailable}
+        '504': {description: Launch unconfirmed}
+  - surfaceId: http.device
+    channel: http
+    operation: HEAD /api/v1/device/:deviceId/meetings/zoom
+    variant: ''
+    action: device.meetings.read
+    operationId: device.meetings.head
+    access: protected
+    http:
+      summary: Check whether an authorized screen supports Zoom
+      description: Requires a current browser session or a bound phone and its owner with destination permission.
+      security: [{device: []}, {session: []}]
+      responses:
+        '200': {description: Capability or launch receipt}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Not authorized}
+        '409': {description: Busy or dispatch conflict}
+        '422': {description: Unsupported destination}
+        '503': {description: Unavailable}
+        '504': {description: Launch unconfirmed}
+  - surfaceId: http.device
+    channel: http
+    operation: GET /api/v1/device/:deviceId/meetings/zoom
+    variant: ''
+    action: device.meetings.read
+    operationId: device.meetings.read
+    access: protected
+    http:
+      summary: Check whether an authorized screen supports Zoom
+      description: Requires a current browser session or a bound phone and its owner with destination permission.
+      security: [{device: []}, {session: []}]
+      responses:
+        '200': {description: Capability or launch receipt}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Not authorized}
+        '409': {description: Busy or dispatch conflict}
+        '422': {description: Unsupported destination}
+        '503': {description: Unavailable}
+        '504': {description: Launch unconfirmed}
   - surfaceId: http.device
     channel: http
     operation: POST /api/v1/device/:deviceId/tablet-escape

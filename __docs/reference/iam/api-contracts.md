@@ -8,7 +8,7 @@ For a new installation or public demo, leave both settings unset. Each accepts t
 
 | Where to set `DAYSIDE_IAM_CONTRACTS` | Unset or `0` | `1` |
 | --- | --- | --- |
-| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Install the IAM catalog in scoped composition and evaluate NFC migration eligibility |
+| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Install the IAM catalog and Zoom meeting contracts in scoped composition and evaluate NFC migration eligibility |
 | GitHub Actions repository variable | Skip the Architecture workflow's `api-contracts` job | Build, capture a disposable installation and compare against the reviewed baseline |
 
 Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry. The separate layer audit warnings for `api-no-apps` and `apps-no-global-timers` can be enforced locally with `npm run audit:layers -- --strict`.
@@ -18,7 +18,7 @@ Restart the backend after an environment change. Existing authentication, ACLs, 
 The [startup selector](../../../__backend/src/5_composition/access/foundation.mjs) checks system data in this order.
 
 1. A valid `auth/nfc-contract-active` record keeps **both** IAM and NFC contracts installed even with the flag off. An invalid active record stops startup. Preserve this record during rollback.
-2. Before activation, the disabled setting skips the review receipt and installs neither contract. With the flag enabled and no receipt, only IAM is selected. The catalog route is `GET /api/v1/admin/access/catalog` and requires authorized access.
+2. Before activation, the disabled setting skips the review receipt and installs neither contract. With the flag enabled and no receipt, IAM and [Zoom meeting permissions](devices.md#zoom-on-a-room-screen) are selected independently of NFC. The catalog route is `GET /api/v1/admin/access/catalog` and requires authorized access.
 3. With the flag enabled, a review at `auth/nfc-contract-review` must match the primary household and its served phone fleet. Verify each phone's enrollment, owner, inbox credential, admin eligibility, proof requirements and before/after decisions for submit, map, remove and read. A failed review blocks activation. Successful installation persists the active record.
 
 Before activation, return to `0` and restart to withdraw the catalog. After activation, keep the enforced checks in place and investigate mismatches using the [rollout runbook](../../runbooks/identity-access-rollout.md) and [decision logs](../../runbooks/iam-observability.md). Removing the activation record could restore older permissions. A successful empty-fleet rehearsal cannot establish eligibility for real phones.

@@ -152,6 +152,7 @@ import { createBooksModule } from "../../__capabilities/book-catalog/server/comp
 import { createFinanceApiRouter } from "../../__app_modules/money/finance/server/composition/financeApi.mjs";
 import { createCostApiRouter } from '#composition/modules/costApi.mjs';
 import { createHomeAutomationApiRouter, createHomeDashboardApiRouter } from "../../__app_modules/household/home/server/composition/homeApi.mjs";
+import { meetingBody } from '#api/v1/routers/device.mjs';
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
@@ -671,6 +672,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1/fitness/provider/webhook', express.json({ reviver: stravaJsonReviver }));
   // Keep parser errors (which may quote fragments of a code or a proof)
   // out of the general error reporter and constrain this sensitive payload.
+  app.use(meetingBody);
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
     if (!/^\/api\/v1\/device\/[^/]+\/(?:otp\/enroll|tablet-escape)\/?$/i.test(req.path)) return next();
@@ -3590,6 +3592,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // the provider's provenance scene following the real fetch.
   // __docs/reference/core/share.md. After wakeAndLoadService (it plays there).
   // ==========================================================================
+  let shareTargets = [];
   try {
     const { createMediaShare, createShareScreens } = await import("../../__app_modules/media/media/server/composition/share.mjs");
     const { createShare } = await import("../../__app_modules/household/share/server/composition/share.mjs");
@@ -3612,6 +3615,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     });
     const share = createShare({ configService, householdId, dataService, handlers: [mediaShare.handler], destinations: [journalDestination], rootLogger });
     v1Routers.share = share.router;
+    if (householdId === mediaOwner) shareTargets = share.policy.targets;
   } catch (err) {
     rootLogger.error('share.wiring-failed', { error: err.message });
   }
@@ -3707,6 +3711,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
+    householdId, shareTargets,
     otpRegistry: workloads,
     parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
     tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,

@@ -320,3 +320,10 @@ it('a phone\'s mix press gets the same enforced decision as its volume press', a
     .toBe((await request(app).put('/api/v1/device/tv/session/volume').send(volume)).status);
   expect(config).toHaveBeenCalledTimes(2);
 });
+
+it('never authorizes Zoom via generic fleet control, even with a valid device binding', () => {
+  const path = prefix + 'meetings/zoom';
+  for (const method of ['GET', 'POST']) {
+    expect(deviceBinding(path, policyForHttp(method, path))).toBe(false);
+  }
+});

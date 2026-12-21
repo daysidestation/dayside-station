@@ -1,7 +1,7 @@
 import { bindHouseholdNfc } from '#api/v1/routers/admin/nfc.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
-import { hasEmbeddedDeviceCheck, bindNfcDispatch } from '#api/v1/routers/device.mjs';
+import { hasEmbeddedDeviceCheck, bindNfcDispatch, bindMeetingAccess } from '#api/v1/routers/device.mjs';
 import { contractBinding, contractParentKey, refuseContract, workloadPermission } from './contractDispatch.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
@@ -328,3 +328,77 @@ export const nfcContracts = Object.freeze({
     },
   ]))}),
 });
+
+// Dispatch a short authorization check each time. Never retain an IAM write
+// lock while a screen wakes, so a revocation can take effect before launch.
+async function meetingAdapter({ req, res, runtime, primary, dispatch, invoke }) {
+  res.set('Cache-Control', 'private, no-store');
+  const deviceId = req.params.deviceId;
+  if (!primary || req.householdId !== primary || req.screen) return res.status(403).json({ status: 'forbidden' });
+  const identity = req.authIdentity;
+  const target = { type: 'device', id: deviceId, householdId: primary };
+  const action = req.method === 'POST' ? 'device.meetings.join' : 'device.meetings.read';
+  let ctx, revalidate, verifyPermission, principalId;
+  if (identity?.session) {
+    if (identity.actor?.kind !== 'account' || identity.householdId !== primary || req.headers.authorization) {
+      return res.status(403).json({ status: 'forbidden' });
+    }
+    ctx = { ...identity, surface: 'browser' };
+    principalId = JSON.stringify([primary, 'account', identity.actor.id]);
+    revalidate = () => runtime.routes.isCurrent(identity)
+      && !runtime.eligibilityConflicts(primary, identity.membership)
+      && !!runtime.sessionStore.resolve({ householdId: primary, accountId: identity.actor.id, sid: identity.session.id });
+  } else {
+    if (!req.headers.authorization || !req.verifyWorkload) return res.status(401).json({ status: 'unauthenticated' });
+    const principal = await req.verifyWorkload(action, target);
+    if (principal?.kind !== 'device' || !principal.credentialId || principal.householdId !== primary
+        || principal.owner?.householdId !== primary || req.get('X-Dayside-Device') !== 'fleet:' + principal.id) {
+      return res.status(403).json({ status: 'forbidden' });
+    }
+    const { id, owner } = principal;
+    const pinned = workloadPermission(principal, req.verifyWorkload);
+    verifyPermission = phone => async (operation, resource) => {
+      const current = await pinned(operation, resource);
+      const member = runtime.directory.forAccount(primary, owner.accountId);
+      return current?.owner?.personId === owner.personId && current.owner.accountId === owner.accountId
+        && member?.active && member.personId === owner.personId
+        && !runtime.eligibilityConflicts(primary, member)
+        && await phone(req, id, member.storageKey, principal) ? current : null;
+    };
+    ctx = { householdId: primary, actor: { kind: 'device', id }, surface: 'service', deviceOwner: owner,
+      evidence: [{ kind: 'device', expiresAt: Date.now() + 65000 }] };
+    principalId = JSON.stringify([primary, 'device', id, owner.personId]);
+  }
+  bindMeetingAccess(req, { principalId, authorize: async phone => {
+    if (req.householdId !== primary || req.params.deviceId !== deviceId || req.screen || res.destroyed) return false;
+    try {
+      return await dispatch({ ctx, input: { deviceId }, verifyPermission: verifyPermission?.(phone), revalidate,
+        invoke: ({ ctx: current }) => {
+          if (res.destroyed || res.writableEnded || !runtime.routes.enabledFor(req)) return false;
+          // A household-wide entitlement alone cannot authorize a particular screen.
+          const { grants } = runtime.policies.readForDecision(primary);
+          const has = (kind, id) => grants.some(g => g.action === action && g.effect === 'allow'
+            && g.scope === 'resource' && g.resource?.type === 'device' && g.resource.id === deviceId
+            && g.grantee.kind === kind && g.grantee.id === id);
+          return (has('person', current.membership.personId) || has('account', current.membership.accountId))
+            && (current.actor.kind === 'account' || has('device', current.actor.id));
+        },
+      });
+    } catch (error) {
+      if ([401, 403].includes(accessErrorStatus(error))) return false;
+      throw error;
+    }
+  } });
+  return invoke();
+}
+
+export const meetingContracts = {
+  resolvers: { 'meeting.device': (ctx, { deviceId }) => ({
+    type: 'device', id: deviceId, householdId: ctx.householdId,
+    ownerId: ctx.actor.kind === 'device' ? ctx.deviceOwner.personId : ctx.membership?.personId,
+  }) },
+  httpAdapters: Object.fromEntries(['GET', 'HEAD', 'POST'].map(method => [
+    contractParentKey({ surfaceId: 'http.device', channel: 'http', operation: method + ' ' + phonePath + 'meetings/zoom' }),
+    meetingAdapter,
+  ])),
+};
