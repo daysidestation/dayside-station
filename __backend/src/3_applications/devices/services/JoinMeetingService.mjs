@@ -17,7 +17,7 @@ export class JoinMeetingService {
   }
 
   async join({ deviceId, url, dispatchId, principalId, authorize }) {
-    if (!uuid.test(dispatchId)) return { status: 'invalid' };
+    if (typeof dispatchId !== 'string' || !uuid.test(dispatchId)) return { status: 'invalid' };
     const receipt = status => ({ status, dispatchId });
     if (!parseZoomUrl(url)) return receipt('invalid');
     if (!principalId || !deviceId || await authorize() !== true) return receipt('forbidden');
@@ -33,7 +33,9 @@ export class JoinMeetingService {
         if (blocked(state)) return receipt(blocked(state));
         if (state.power === 'off' && state.wakeable === true) {
           const wake = await this.fleet.powerOn(deviceId);
-          if (wake?.kind !== 'ok' || !await this.#ready(deviceId)) return receipt('unavailable');
+          if (wake?.kind !== 'ok') return receipt('unavailable');
+          const refusal = await this.#waitForWake(deviceId);
+          if (refusal) return receipt(refusal);
         }
         state = await this.inspect(deviceId);
         if (await authorize() !== true) return receipt('forbidden');
@@ -45,31 +47,29 @@ export class JoinMeetingService {
       } finally {
         this.#rooms.delete(deviceId);
       }
-    });
+    }).catch(error => receipt(error?.code === 'IDEMPOTENCY_CONFLICT' ? 'conflict' : 'unconfirmed'));
     this.#pending.set(key, { fingerprint, promise });
     try { return await promise; }
-    catch (error) {
-      if (error.code === 'IDEMPOTENCY_CONFLICT') return receipt('conflict');
-      return receipt('unconfirmed');
-    } finally { this.#pending.delete(key); }
+    finally { this.#pending.delete(key); }
   }
 
-  async #ready(deviceId) {
+  async #waitForWake(deviceId) {
     const deadline = Date.now() + 45000;
     const poll = async () => {
-      if (this.waitReady) return (await this.waitReady(deviceId, 45000)) === true;
+      if (this.waitReady) return (await this.waitReady(deviceId, 45000)) === true ? null : 'unavailable';
       while (Date.now() < deadline) {
         const state = await this.inspect(deviceId);
-        if (blocked(state)) return false;
-        if (state.power === 'on') return true;
+        const refusal = blocked(state);
+        if (refusal) return refusal;
+        if (state.power === 'on') return null;
         await delay(500);
       }
-      return false;
+      return 'unavailable';
     };
     let timer;
     try {
       return await Promise.race([poll(), new Promise(resolve => {
-        timer = setTimeout(() => resolve(false), 45000);
+        timer = setTimeout(() => resolve('unavailable'), 45000);
       })]);
     } finally { clearTimeout(timer); }
   }
