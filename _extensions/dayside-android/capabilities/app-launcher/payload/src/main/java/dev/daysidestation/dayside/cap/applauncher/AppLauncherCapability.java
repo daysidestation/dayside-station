@@ -102,7 +102,7 @@ public final class AppLauncherCapability implements Capability, AppLaunch {
             out.error = "bad_request";
             return out;
         } catch (Exception e) {
-            note("resolve failed: " + e);
+            note("resolve failed: " + e.getClass().getSimpleName());
             out.error = "not_installed";
             return out;
         }
@@ -163,7 +163,7 @@ public final class AppLauncherCapability implements Capability, AppLaunch {
             note("launched " + component);
             return o.put("launched", true).put("component", component);
         } catch (Exception e) {
-            note("launch failed: " + e);
+            note("launch failed: " + e.getClass().getSimpleName());
             return Replies.err("launch_failed");
         }
     }

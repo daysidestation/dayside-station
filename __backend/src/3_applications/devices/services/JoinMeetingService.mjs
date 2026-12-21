@@ -1,0 +1,76 @@
+import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { parseZoomUrl } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+function blocked(state) {
+  if (state?.allowed !== true) return 'unavailable';
+  if (state.busy !== false) return 'busy';
+  return null;
+}
+
+export class JoinMeetingService {
+  #pending = new Map();
+  #rooms = new Set();
+  constructor({ fleet, launcher, idempotency, inspect, waitReady }) {
+    Object.assign(this, { fleet, launcher, idempotency, inspect, waitReady });
+  }
+
+  async join({ deviceId, url, dispatchId, principalId, authorize }) {
+    if (!uuid.test(dispatchId)) return { status: 'invalid' };
+    const receipt = status => ({ status, dispatchId });
+    if (!parseZoomUrl(url)) return receipt('invalid');
+    if (!principalId || !deviceId || await authorize() !== true) return receipt('forbidden');
+    const key = JSON.stringify([principalId, deviceId, dispatchId]);
+    const fingerprint = createHash('sha256').update(new URL(url).href).digest('hex');
+    const prior = this.#pending.get(key);
+    if (prior) return prior.fingerprint === fingerprint ? prior.promise : receipt('conflict');
+    const promise = this.idempotency.runWithIdempotency(key, { fingerprint }, async () => {
+      if (this.#rooms.has(deviceId)) return receipt('busy');
+      this.#rooms.add(deviceId);
+      try {
+        let state = await this.inspect(deviceId);
+        if (blocked(state)) return receipt(blocked(state));
+        if (state.power === 'off' && state.wakeable === true) {
+          const wake = await this.fleet.powerOn(deviceId);
+          if (wake?.kind !== 'ok' || !await this.#ready(deviceId)) return receipt('unavailable');
+        }
+        state = await this.inspect(deviceId);
+        if (await authorize() !== true) return receipt('forbidden');
+        if (blocked(state)) return receipt(blocked(state));
+        if (state.power !== 'on') return receipt('unavailable');
+        return { ...await this.launcher.openZoom(deviceId, url), dispatchId };
+      } catch {
+        return receipt('unconfirmed');
+      } finally {
+        this.#rooms.delete(deviceId);
+      }
+    });
+    this.#pending.set(key, { fingerprint, promise });
+    try { return await promise; }
+    catch (error) {
+      if (error.code === 'IDEMPOTENCY_CONFLICT') return receipt('conflict');
+      return receipt('unconfirmed');
+    } finally { this.#pending.delete(key); }
+  }
+
+  async #ready(deviceId) {
+    const deadline = Date.now() + 45000;
+    const poll = async () => {
+      if (this.waitReady) return (await this.waitReady(deviceId, 45000)) === true;
+      while (Date.now() < deadline) {
+        const state = await this.inspect(deviceId);
+        if (blocked(state)) return false;
+        if (state.power === 'on') return true;
+        await delay(500);
+      }
+      return false;
+    };
+    let timer;
+    try {
+      return await Promise.race([poll(), new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), 45000);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+}

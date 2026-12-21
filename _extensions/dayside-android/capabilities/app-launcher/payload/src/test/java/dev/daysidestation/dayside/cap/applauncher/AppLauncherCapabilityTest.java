@@ -35,6 +35,7 @@ public class AppLauncherCapabilityTest {
         /** What a request's package, or a whole intent: URI, resolves to: "package/class". */
         final Map<String, String> installed = new HashMap<>();
         boolean refuseStart;
+        boolean failStart;
 
         @Override public AppLauncherCapability.Target resolve(LaunchRequest request) {
             String key = request.intentUri != null ? request.intentUri : request.pkg;
@@ -45,6 +46,7 @@ public class AppLauncherCapabilityTest {
         }
 
         @Override public boolean start(AppLauncherCapability.Target target) {
+            if (failStart) throw new IllegalStateException("pwd=sentinel");
             order.add("start " + target.component());
             return !refuseStart;
         }
@@ -86,6 +88,14 @@ public class AppLauncherCapabilityTest {
     }
 
     private JSONObject post(String body) throws Exception { return TestCore.call(core, "POST", "/launch", null, body); }
+
+    @Test public void launchExceptionNotesRedactInvitation() throws Exception {
+        core.settings().set("launcher.allowed", "com.example.game");
+        platform.failStart = true;
+        assertEquals("launch_failed", post("{\"package\":\"com.example.game\"}").getString("error"));
+        List<String> notes = ((FakeShell) core.shell()).notes;
+        assertFalse(notes.toString().contains("sentinel"));
+    }
 
     @Test public void declaresItsSettingsRouteAndService() {
         assertEquals("nothing may be launched until a device says so", "", core.settings().get("launcher.allowed"));
