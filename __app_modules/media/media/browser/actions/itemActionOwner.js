@@ -3,6 +3,15 @@ import { createUndoLedger } from "../session/undoLedger.js";
 import { expandContainerInput, isContainerInput } from "../session/containerExpansion.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
+/**
+ * A list someone put together (a playlist, a Plex collection), which has no order of its
+ * own whatever is in it. A text library level is also typed `collection`, and is a work.
+ */
+function isHandMadeList(item) {
+  const type = item?.type ?? item?.metadata?.type;
+  return type === 'playlist' || (type === 'collection' && String(item.contentId).startsWith('plex:'));
+}
+
 /** Shared owner algorithm, used by the local controller and screen owner. */
 export function createItemActionOwner({ targetId, capture, revision, apply, getPendingCommit, fetchImpl, now = Date.now }) {
   const ledger = createUndoLedger({ targetId, capture, revision, restore: (snapshot, record) => {
@@ -50,8 +59,8 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
       if (kind === 'playNow' || kind === 'shuffle') {
         const ordered = [...inputs];
         // A work the server is sure plays in its own order (a course, a book) keeps it,
-        // whoever asked: only a list with some other item in it is shuffled.
-        const shuffle = kind === 'shuffle' && ordered.some(offersShuffle);
+        // whoever asked: only a list someone made, or one with some other item in it, is shuffled.
+        const shuffle = kind === 'shuffle' && (isHandMadeList(item) || ordered.some(offersShuffle));
         if (shuffle) {
           for (let i = ordered.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));

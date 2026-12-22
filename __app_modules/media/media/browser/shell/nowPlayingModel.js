@@ -1,5 +1,5 @@
 import { playbackStateLabel } from './stateCopy.js';
-import { containerTitleOf, personLine, personOf, placeLine, showTitleOf } from '../browse/browseHeaderModel.js';
+import { containerTitleOf, parentKindOf, personLine, personOf, placeLine, showTitleOf } from '../browse/browseHeaderModel.js';
 // shell/nowPlayingModel.js
 // Pure rules for the Now Playing view (spec addendum "Now Playing",
 // 2026-11-27): one hero, one status, the queue around what plays now.
@@ -60,7 +60,7 @@ function saidLine(item, entry) {
   if (makers) return [makers, place];
   const show = showTitleOf(said);
   const named = place === show || place?.startsWith(`${show} · `);
-  const wanted = said.terms.parent === 'season' || !place || place === said.terms.ordinal;
+  const wanted = (parentKindOf(said) === 'season' && said.terms.kind !== 'course') || !place || place === said.terms.ordinal;
   return [wanted && !named ? show : null, place];
 }
 

@@ -7,7 +7,7 @@ const { block } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaysideAPI: vi.fn(async (path) => (path.includes('/list/')
+  DaysideAPI: vi.fn(async (path) => (path === '/api/v1/fitness/menu/5'
     ? { items: [{ id: 'plex:20', label: 'Sample Workouts', type: 'show', list: { plex: '20' }, ...block }] }
     : { fitness: { plex: { nav_items: [{ type: 'collection', name: 'Workouts', target: { collection_id: 5 } }] } } })),
   normalizeImageUrl: (url) => url,

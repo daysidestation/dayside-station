@@ -1392,7 +1392,8 @@ remain generic filesystem media.
   shared with `DetailView`): the one Play control (its main part, **▶ Play on
   <dest>**, and its ▾ destination list for this one play) and More ⋯ from
   `actions/itemMenuTable.js` (Shuffle and Add to Queue live there; a course, a
-  book or another work that plays in order has no Shuffle). With a
+  book or another work that plays in order has no Shuffle; a playlist made of
+  such works has it, and it shuffles them). With a
   saved spot PLAY names it — **Resume on <dest> · 42:10**, or **Continue S3E7
   on <dest>** for a show under way — and **From the start** moves into More
   (`itemMenuTable.resumeLabel`). A collection plays whole and replaces the
@@ -2403,8 +2404,9 @@ held) replays from the start of that item when you press Play after a restore.
 ### J9. External trigger
 An external system opens `/media?play=<contentId>` (plus optional shuffle/
 shader/volume) and the content autoplays locally — exactly once, idempotent
-across refreshes. Remote dispatch from external systems goes through the
-Device API, never through this app's URL.
+across refreshes. A course or a book opened with `shuffle=1` still plays in its
+order. Remote dispatch from external systems goes through the Device API, never
+through this app's URL.
 
 ---
 

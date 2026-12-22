@@ -3631,7 +3631,7 @@ emits `reason: "initial"` with a fresh snapshot.
 |---|---|---|
 | `play` | contentId | On load, replace any current local session with this content and autoplay. |
 | `queue` | contentId | On load, resolve via Queue API and append to the local queue. No auto-start. |
-| `shuffle` | `1` | Apply shuffle when starting from `play` or `queue`. |
+| `shuffle` | `1` | With `play`: the `shuffle` item action (9.13 Shuffle), so a course or a book named by the link plays in its order; a single item plays as it is, with shuffle on. Without `play`: turns the session's shuffle on. |
 | `shader` | string | Initial shader. |
 | `volume` | `0..1` float | Initial volume. |
 
@@ -3639,7 +3639,7 @@ emits `reason: "initial"` with a fresh snapshot.
 Remote-dispatch parameters (e.g., `device=<id>`) MUST NOT be honored (C8.2).
 
 **Precedence.** If both `play` and `queue` are supplied, `play` wins;
-`queue` is appended after the played item.
+`queue` is appended after the played item (after the whole list, when `play` is shuffled).
 
 **Idempotency.** URL-command processing MUST be idempotent across refreshes.
 The app persists `media-app.url-command-token` in `localStorage` and dedupes
@@ -4003,7 +4003,8 @@ do. The web app's pages say those words:
   2 of 31". A season with only a number gives way to its show ("Harbor Lane · S1 E3",
   "Morning Stretch · Session 3 of 12"); past the first it is named after the show where
   the ordinal does not say it ("Morning Stretch · Season 2 · Session 3 of 12"). A film
-  gives its year, a clip its date.
+  gives its year, a clip its date. The info view links the show beside this line
+  (`showLinked`), so there an episode of a numbered season is "S1 E3" alone.
 - **Person** (`personOf`): the credits with role `maker`, never the container's owner.
 - **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
   A maker with no id is plain text: no route opens a search with words in it. The info
@@ -4020,10 +4021,17 @@ do. The web app's pages say those words:
   the owner they share (`actions/itemActionOwner.js`) has the rule too: a `shuffle` whose
   expanded items are all `inOrder`, none `unsure`, keeps their order and sets
   `config.shuffle` false. One item in any other order, or without `terms`, and the list is
-  shuffled. The queue's own Shuffle button is not covered: it is asked for what is playing.
+  shuffled. A list someone made has no order of its own: a `shuffle` whose `item.type` is
+  `playlist`, or `collection` with a `plex:` id, is always shuffled (a text library level is
+  also a `collection`, and keeps its order). A `?play=` link has only an id, so a playlist
+  it names follows its items. `/api/v1/queue` knows no such exception: a playlist of only
+  in-order items keeps its order where the server builds the queue (a speaker, or a screen
+  opened by a `play`/`queue` address with `shuffle=1` and no item action).
+  The queue's own Shuffle button is not covered: it is asked for what is playing.
 - **Now Playing and a screen's Remote** (`nowPlayingModel.heroSubtitle`): the makers and
-  the place, for an item that carries its `relations`. With no maker, an episode or a
-  session (Fitness) is named by its show; a lesson by its course, and by its show only where
+  the place, for an item that carries its `relations`. With no maker, an item whose parent
+  in the `tree` is a season is named by its show, whatever its library's kind ("Harbor Lane ·
+  Named · 3 of 12"); a lesson by its course, and by its show only where
   the place names no course. With no place, what the item is in ("Ada Quill · Lantern EP").
 
 Without `terms` (search rows, older answers), and for a kind of `unknown` or a library's

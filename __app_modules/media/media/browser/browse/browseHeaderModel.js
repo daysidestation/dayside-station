@@ -121,6 +121,14 @@ const parentNode = (item) => listOf(item?.relations?.tree).find((node) => node.r
 /** A season with no name but its number, which places nothing without its show. */
 const NUMBERED_SEASON = /^(?:season|series)\s+(\d+)$/i;
 
+/** An ordinal that says its season's number: "S1 E3". */
+const SAYS_SEASON = /^S\d+ E\d+$/;
+
+/** The kind of container an item is directly in ("season", "album"), or null. */
+export function parentKindOf(item) {
+  return parentNode(item)?.kind ?? null;
+}
+
 /** The title of the show an item is in, or ''. */
 export function showTitleOf(item) {
   const title = listOf(item?.relations?.tree).find((node) => node.kind === 'show')?.title;
@@ -138,7 +146,7 @@ export function containerTitleOf(item) {
   const season = NUMBERED_SEASON.exec(title);
   if (!season) return title;
   const show = showTitleOf(item);
-  if (/^S\d+ E\d+$/.test(wordsOf(item)?.ordinal ?? '')) return show;
+  if (SAYS_SEASON.test(wordsOf(item)?.ordinal ?? '')) return show;
   return show && Number(season[1]) !== 1 ? `${show} · ${title}` : show || title;
 }
 
@@ -147,8 +155,11 @@ export function containerTitleOf(item) {
  * "Lake Day · Jul 4, 2024", a film's year. Its container's title is left out where it only repeats
  * the item's own title, its place or its unit, and a length is never said (the facts
  * line says it). Null for a container, and without the server's words.
+ *
+ * `showLinked`: the page links the show beside this line, so an episode of a numbered
+ * season is "S1 E3" alone.
  */
-export function placeLine(item) {
+export function placeLine(item, { showLinked = false } = {}) {
   const terms = wordsOf(item);
   if (!terms) return null;
   const ordinal = typeof terms.ordinal === 'string' ? terms.ordinal.trim() : '';
@@ -159,6 +170,7 @@ export function placeLine(item) {
   // With no place of its own, a container that has a page is named by its link.
   if (!place) return title && !contentIdOf(parentNode(item).id) && !sameWords(title, item.title) ? title : null;
   if (sameWords(title, item.title) || sameWords(title, terms.units)) title = '';
+  if (showLinked && SAYS_SEASON.test(ordinal) && sameWords(title, showTitleOf(item))) title = '';
   return [title, place].filter(Boolean).join(' · ');
 }
 

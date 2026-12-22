@@ -12,7 +12,7 @@ import {
 } from './browseHeaderModel.js';
 
 const describer = new MediaDescriber({
-  readConfig: () => ({ library_kinds: { Audiobooks: 'book', Courses: 'course', Talks: 'talks', Fitness: 'sessions' } }),
+  readConfig: () => ({ library_kinds: { Audiobooks: 'book', Courses: 'course', Talks: 'talks', Fitness: 'sessions', Vault: 'collection' } }),
 });
 
 /** An info answer: `item` with its words, relations and picture. */
@@ -253,6 +253,21 @@ describe('the person line and the links', () => {
   });
 });
 
+describe('the place on a page that links the show', () => {
+  it.each([
+    ['episode', 'S1 E3'],
+    ['namedSeasonEpisode', 'The Lost Reels · S1 E3'],
+    ['sessionInSeason1', 'Morning Stretch · Session 3 of 12'],
+    ['sessionInSeason2', 'Morning Stretch · Season 2 · Session 3 of 12'],
+    ['lesson', 'How to Listen · Lesson 2 of 31'],
+    ['track', 'Night Songs · Track 3 of 12'],
+    ['film', '1999'],
+    ['season', null],
+  ])('%s', (name, place) => {
+    expect(placeLine(ITEMS[name], { showLinked: true })).toBe(place);
+  });
+});
+
 describe('the line under what plays', () => {
   const instructed = { ...ITEMS.sessionInSeason1, relations: { ...ITEMS.sessionInSeason1.relations, credits: [credit('maker', 'Instructor', 'Mara Fenwick')] } };
   const single = plex({ ...album('Lantern EP', '', { index: 1, parentLeafCount: 1 }), title: 'Lantern', grandparentTitle: 'Ada Quill' });
@@ -263,6 +278,7 @@ describe('the line under what plays', () => {
     ['a session', ITEMS.sessionInSeason1, 'Morning Stretch · Session 3 of 12'],
     ['a session of a later season', ITEMS.sessionInSeason2, 'Morning Stretch · Season 2 · Session 3 of 12'],
     ['a session of a named season', ITEMS.sessionInNamedSeason, 'Morning Stretch · Evenings · Session 3 of 12'],
+    ['an item of a named season in a library of collections', plex({ ...episode, parentTitle: 'Named' }, { section: 'Vault', itemIndex: 3, itemCount: 12 }), 'Harbor Lane · Named · 3 of 12'],
     ['a session with an instructor', instructed, 'Mara Fenwick · Morning Stretch · Session 3 of 12'],
     ['a session with no number', unplaced, 'Morning Stretch · Evenings'],
     ['a lesson', ITEMS.lesson, 'How to Listen · Lesson 2 of 31'],

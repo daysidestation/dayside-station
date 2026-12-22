@@ -160,6 +160,14 @@ describe('DetailView in the server\'s words', () => {
     render(<MantineProvider><DetailView contentId="plex:3" /></MantineProvider>);
     expect(screen.getByTestId('detail-facts')).toHaveTextContent('Track · Ada Quill — Night Songs · 3 min');
   });
+  it('an episode\'s show is said once, by its link', () => {
+    contentState.info = { title: 'The Kite', type: 'episode', duration: 720, metadata: { type: 'episode' },
+      terms: { kind: 'show', unit: 'episode', units: 'episodes', collection: 'show', parent: 'season', ordinal: 'S1 E3' },
+      relations: { tree: [{ role: 'parent', kind: 'season', id: 'plex:12', title: 'Season 1' }, { role: 'grandparent', kind: 'show', id: 'plex:11', title: 'Harbor Lane' }], credits: [] } };
+    render(<MantineProvider><DetailView contentId="plex:13" /></MantineProvider>);
+    expect(screen.getByTestId('detail-place')).toHaveTextContent(/^S1 E3$/);
+    expect(screen.getByRole('button', { name: 'Show: Harbor Lane' })).toBeInTheDocument();
+  });
   it('without words there is no place and no person line', () => {
     const { terms: _t, relations: _r, ...bare } = lesson;
     contentState.info = bare;

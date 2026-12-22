@@ -109,7 +109,7 @@ export function DetailView({ contentId, focusPlay = false }) {
     // FIND.8a/AC2: what kind of thing it is and how long, in words ("Movie · 1 hr 56 min").
     // Lines of their own say where it stands and who made it, once the server has said so:
     // the facts line then leaves out a track's artist and album.
-    const place = placeLine(detailItem);
+    const place = placeLine(detailItem, { showLinked: true });
     const { tree, credits } = (detailItem.terms && detailItem.relations) || {};
     const facts = resultSubtitle(detailItem, { context: !(tree?.length || credits?.length) });
     const description = info.description || info.metadata?.summary || null;

@@ -210,6 +210,8 @@ export function createFitnessRouter(config) {
     fitnessSessionOperations,
     defaultHouseholdId = null,
     fitnessContentService,
+    // MediaDescriber (terms, relations, art) for the menu's items; without one they have none.
+    mediaDescriber = null,
     fitnessHardwareService,
     garageHumanActivity = null,
     garageSpeakerHealth = null,
@@ -603,7 +605,14 @@ export function createFitnessRouter(config) {
     if (dropped > 0) {
       logger.warn?.('fitness.content_scope.menu_filtered', { menuId: String(id), dropped, kept: kept.length, allowed: [...allowed] });
     }
-    res.json({ id: String(id), items: kept.map(item => toListItem(item)) });
+    const items = kept.map(item => toListItem(item));
+    // A description that fails leaves the menu as it was; it still lists.
+    if (mediaDescriber) try {
+      items.forEach((entry, i) => mediaDescriber.attach(entry, kept[i]));
+    } catch (error) {
+      logger.warn?.('fitness.menu.describe_failed', { menuId: String(id), error: error?.message });
+    }
+    res.json({ id: String(id), items });
   }));
 
   router.get('/show/:id/playable', asyncHandler(async (req, res) => {

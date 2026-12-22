@@ -1,7 +1,8 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
 import { clearUrlCommandToken, useUrlCommand } from "./useUrlCommand.js";
+import { createLocalSessionController } from '../session/LocalSessionController.js';
 
 // A deep link is a play picked by following it.
 const LINK = { surface: 'media', initiation: 'picked', entry: { point: 'link', section: null, position: null } };
@@ -31,7 +32,7 @@ describe('useUrlCommand', () => {
 
   it('applies ?shuffle=1, ?shader=dark, ?volume=0.5 as config patches', () => {
     const ctl = makeController();
-    renderHook(() => useUrlCommand(ctl, '?play=plex:1&shuffle=1&shader=dark&volume=0.5'));
+    renderHook(() => useUrlCommand(ctl, '?queue=plex:1&shuffle=1&shader=dark&volume=0.5'));
     expect(ctl.config.setShuffle).toHaveBeenCalledWith(true);
     expect(ctl.config.setShader).toHaveBeenCalledWith('dark');
     expect(ctl.config.setVolume).toHaveBeenCalledWith(50); // 0.5 * 100
@@ -83,6 +84,52 @@ describe('useUrlCommand', () => {
     renderHook(() => useUrlCommand(ctl, ''));
     expect(ctl.queue.playNow).not.toHaveBeenCalled();
     expect(ctl.queue.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link that plays shuffled', () => {
+  const lesson = { terms: { kind: 'course', unit: 'lesson', inOrder: true } };
+  const song = { terms: { kind: 'music', unit: 'track', inOrder: false } };
+  const rows = (words) => [1, 2, 3].map((n) => ({ id: `plex:${n}`, title: `Part ${n}`, itemType: 'leaf', ...words }));
+  const open = (search, items) => {
+    const fetchImpl = vi.fn(async () => ({ ok: true, json: async () => ({ items }) }));
+    const controller = createLocalSessionController({ clientId: 'c1', fetchImpl });
+    renderHook(() => useUrlCommand(controller, search));
+    const queued = () => controller.getSnapshot().queue.items.map((item) => item.contentId);
+    return { controller, queued };
+  };
+  beforeEach(() => { localStorage.clear(); vi.spyOn(Math, 'random').mockReturnValue(0); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('sends one shuffle item action, and patches no config itself', () => {
+    const controller = { ...makeController(), execute: vi.fn(() => ({ ok: true })) };
+    renderHook(() => useUrlCommand(controller, '?play=plex:9&shuffle=1&maxResolution=720'));
+    expect(controller.execute).toHaveBeenCalledTimes(1);
+    expect(controller.execute.mock.calls[0][0]).toMatchObject({
+      kind: 'shuffle', clearRest: true, item: { contentId: 'plex:9', maxResolution: '720', playContext: LINK },
+    });
+    expect(controller.config.setShuffle).not.toHaveBeenCalled();
+    expect(controller.queue.playNow).not.toHaveBeenCalled();
+  });
+  it('plays a course in its order, shuffle off', async () => {
+    const { controller, queued } = open('?play=plex:9&shuffle=1', rows(lesson));
+    await waitFor(() => expect(queued()).toEqual(['plex:1', 'plex:2', 'plex:3']));
+    expect(controller.getSnapshot().config.shuffle).toBe(false);
+  });
+  it('shuffles an album, shuffle on, with the shader and volume of the link', async () => {
+    const { controller, queued } = open('?play=plex:9&shuffle=1&shader=dark&volume=0.3', rows(song));
+    await waitFor(() => expect(queued()).toHaveLength(3));
+    expect(queued()).not.toEqual(['plex:1', 'plex:2', 'plex:3']);
+    expect(controller.getSnapshot().config).toMatchObject({ shuffle: true, shader: 'dark', volume: 30 });
+  });
+  it('plays a single item, which lists nothing, as it is', async () => {
+    const { controller, queued } = open('?play=plex:9&shuffle=1', []);
+    await waitFor(() => expect(queued()).toEqual(['plex:9']));
+    expect(controller.getSnapshot().config.shuffle).toBe(true);
+  });
+  it('keeps what ?queue= appends after what it plays', async () => {
+    const { queued } = open('?play=plex:9&shuffle=1&queue=plex:50', rows(lesson));
+    await waitFor(() => expect(queued()).toEqual(['plex:1', 'plex:2', 'plex:3', 'plex:50']));
   });
 });
 

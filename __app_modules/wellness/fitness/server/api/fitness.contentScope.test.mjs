@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createFitnessRouter } from './fitness.mjs';
+import { MediaDescriber } from '../../../../../__capabilities/content-catalog/server/media-describer.mjs';
 import { FitnessConfigService } from '../application/FitnessConfigService.mjs';
 
 const show = (lib) => ({ title: 'Show', thumbnail: '/t', metadata: { librarySectionID: lib } });
@@ -50,13 +51,13 @@ describe('fitness show content scope', () => {
 
 describe('fitness menu content scope', () => {
   const item = (lib, id) => ({ id: `plex:${id}`, title: `T${id}`, thumbnail: '/t', librarySectionID: lib, metadata: {} });
-  const menuApp = ({ items, config = { plex: { library_id: 14 } } }) => {
+  const menuApp = ({ items, config = { plex: { library_id: 14 } }, mediaDescriber }) => {
     const warn = vi.fn();
     const fitnessContentService = { listMenu: vi.fn().mockResolvedValue({ kind: 'found', items }) };
     const fitnessConfigService = Object.create(FitnessConfigService.prototype);
     fitnessConfigService.configProjection = { raw: () => config };
     const app = express();
-    app.use('/', createFitnessRouter({ fitnessContentService, fitnessConfigService, logger: { info() {}, warn, error() {} } }));
+    app.use('/', createFitnessRouter({ fitnessContentService, fitnessConfigService, mediaDescriber, logger: { info() {}, warn, error() {} } }));
     return { app, warn };
   };
 
@@ -79,6 +80,23 @@ describe('fitness menu content scope', () => {
   it('widens by config', async () => {
     const { app } = menuApp({ items: [item(14, 1), item(8, 2)], config: { plex: { library_id: 14 }, content_scope: { menus: [14, 8] } } });
     expect((await request(app).get('/menu/55')).body.items).toHaveLength(2);
+  });
+
+  it("says what each item is: its words, what it belongs to and its picture", async () => {
+    const mediaDescriber = new MediaDescriber({ readConfig: () => ({ library_kinds: { 14: 'sessions' } }) });
+    const workouts = { id: 'plex:1', title: 'Sample Workouts', thumbnail: '/t', itemType: 'container', metadata: { type: 'show', librarySectionID: 14 } };
+    const { app } = menuApp({ items: [workouts, item(8, 2)], mediaDescriber });
+    const { items } = (await request(app).get('/menu/55')).body;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: 'plex:1', ...mediaDescriber.describe(workouts) });
+    expect(items[0].terms.kind).toBe('sessions');
+  });
+
+  it('still lists the menu when an item cannot be described', async () => {
+    const { app, warn } = menuApp({ items: [item(14, 1)], mediaDescriber: { attach() { throw new Error('no words'); } } });
+    const res = await request(app).get('/menu/55');
+    expect(res.body.items.map((i) => i.id)).toEqual(['plex:1']);
+    expect(warn).toHaveBeenCalledWith('fitness.menu.describe_failed', { menuId: '55', error: 'no words' });
   });
 
   it('drops an item whose library is unknown', async () => {

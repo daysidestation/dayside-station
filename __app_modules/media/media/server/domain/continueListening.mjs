@@ -34,6 +34,7 @@
 
 import { isSpotFinished, timestampEpoch, compareTimestamps } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isHiddenByRemoval } from "./householdMediaList.mjs";
+import { isInOrderKind } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 
 export const DEFAULT_MIN_LISTENED_MIN = 5;
@@ -50,9 +51,6 @@ export const DEFAULT_UNPLAYED_DAYS = 90;
 /** Long audio with no library kind known (the phone's long-form line). */
 export const LONG_FORM_SECONDS = 20 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// The kinds heard in order (content-catalog media kinds' inOrder rule; orderedWork.libraryKindOf
-// answers them: `books` in config reads as book).
-const ORDERED_KINDS = new Set(['course', 'book', 'talks', 'poems', 'scripture']);
 const AUDIO_TYPES = new Set(['track', 'audiobook', 'podcast', 'audio']);
 /** Text kinds that are Continue listening's (a hymn is sung, not resumed). */
 const CONTINUE_TEXT_KINDS = new Set(['scripture', 'talk', 'poem']);
@@ -121,7 +119,7 @@ export function isLongFormAudio(item, kind) {
   const type = item?.type ?? null;
   if (isContinueTextKind(item?.textKind)) return true;
   if (item?.textKind === 'hymn') return false;
-  if (kind && ORDERED_KINDS.has(kind)) return true;
+  if (isInOrderKind(kind)) return true;
   if (type === 'audiobook' || type === 'podcast') return true;
   if (kind === 'music') return false;
   return AUDIO_TYPES.has(type) && (Number(item?.duration) || 0) >= LONG_FORM_SECONDS;
@@ -134,7 +132,7 @@ export function isLongFormAudio(item, kind) {
  * @param {string|null} [textKind] - the item's text kind
  */
 export function collapsesIntoParent(kind, textKind = null) {
-  return Boolean(kind && ORDERED_KINDS.has(kind)) || isContinueTextKind(textKind);
+  return isInOrderKind(kind) || isContinueTextKind(textKind);
 }
 
 /**

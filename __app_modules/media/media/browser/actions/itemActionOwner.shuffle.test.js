@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createItemActionOwner } from './itemActionOwner.js';
 import { createIdleSessionSnapshot } from '@shared-contracts/media/shapes.mjs';
+import { decodeItemAction } from '@shared-contracts/media/item-action.mjs';
+import { resultToQueueInput } from '../search/resultToQueueInput.js';
+import { toItem } from '../household/householdModel.js';
 
 const LESSON = { kind: 'course', unit: 'lesson', inOrder: true };
+const TALK = { kind: 'talks', unit: 'talk', inOrder: true };
+const POEM = { kind: 'poems', unit: 'poem', inOrder: true };
 const SONG = { kind: 'music', unit: 'track', inOrder: false };
 const rows = (terms) => terms.map((words, i) => ({ id: `plex:${i + 1}`, title: `Part ${i + 1}`, itemType: 'leaf', ...(words ? { terms: words } : {}) }));
 const IN_ORDER = ['plex:1', 'plex:2', 'plex:3', 'plex:4'];
@@ -45,5 +50,34 @@ describe('a shuffle of a work that plays in its own order', () => {
     expect(ids).not.toEqual(IN_ORDER);
     expect([...ids].sort()).toEqual(IN_ORDER);
     expect(shuffle).toBe(true);
+  });
+
+  // Every way a list reaches the owner: a page header (the info answer), a row (the list
+  // answer), a household tile, and the wire to a screen.
+  const HEADER = (id, type) => ({ id, type, title: 'Talks to keep', metadata: { type } });
+  const ROW = (id, type) => ({ id, title: 'Talks to keep', metadata: { type } });
+  const TILE = (id, type) => toItem({ contentId: id, type, kind: 'collection', title: 'Talks to keep' });
+  const sent = (item) => ({ ...resultToQueueInput(item), itemType: 'container' });
+  const wired = (item) => decodeItemAction(JSON.stringify({ kind: 'shuffle', operationId: 'op', tappedAt: 1, item })).item;
+  it.each([['header', HEADER], ['row', ROW], ['tile', TILE]])('a list someone made of in-order items shuffles, from its %s', async (_from, build) => {
+    for (const type of ['playlist', 'collection']) {
+      const item = sent(build('plex:9', type));
+      for (const reached of [item, wired(item)]) {
+        const { ids, shuffle } = await shuffled([TALK, TALK, TALK, TALK], { item: reached });
+        expect(ids).not.toEqual(IN_ORDER);
+        expect([...ids].sort()).toEqual(IN_ORDER);
+        expect(shuffle).toBe(true);
+      }
+    }
+  });
+  it.each([
+    ['a course', 'plex:9', 'season', LESSON],
+    ['a book', 'plex:9', 'album', { kind: 'book', unit: 'chapter', inOrder: true }],
+    ['a poem collection', 'text:poem/hearth', 'series', POEM],
+    ['a level of the text library', 'text:talk/conf', 'collection', TALK],
+  ])('%s keeps its order', async (_name, id, type, words) => {
+    for (const build of [HEADER, ROW, TILE]) {
+      expect(await shuffled([words, words, words, words], { item: sent(build(id, type)) })).toEqual({ ids: IN_ORDER, shuffle: false });
+    }
   });
 });
