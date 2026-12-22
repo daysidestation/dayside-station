@@ -24831,6 +24831,138 @@
       ],
       "serviceId": "state-gates",
       "authority": "admin"
+    },
+    {
+      "id": "cli.packs.disable",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli packs disable",
+          "variant": "",
+          "operationId": "cli.packs.disable"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "starter-library",
+      "authority": null
+    },
+    {
+      "id": "cli.packs.install",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli packs install",
+          "variant": "",
+          "operationId": "cli.packs.install"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "starter-library",
+      "authority": null
+    },
+    {
+      "id": "cli.packs.list",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli packs list",
+          "variant": "",
+          "operationId": "cli.packs.list"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "starter-library",
+      "authority": null
+    },
+    {
+      "id": "cli.packs.preview",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli packs preview",
+          "variant": "",
+          "operationId": "cli.packs.preview"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "starter-library",
+      "authority": null
+    },
+    {
+      "id": "cli.packs.rollback",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli packs rollback",
+          "variant": "",
+          "operationId": "cli.packs.rollback"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "starter-library",
+      "authority": null
+    },
+    {
+      "id": "cli.packs.status",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli packs status",
+          "variant": "",
+          "operationId": "cli.packs.status"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "starter-library",
+      "authority": null
     }
   ]
 }

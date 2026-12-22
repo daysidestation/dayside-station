@@ -61,7 +61,6 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     const resource = { size: artifact.length, mimeType: 'application/octet-stream',
       open: () => Readable.from([artifact]) };
     const body = () => new ReadableStream({ start(controller) { controller.enqueue(artifact); controller.close(); } });
-    const opened = () => ({ kind: 'opened', status: 200, contentType: 'application/octet-stream', body: body() });
     const cachedImages = new Map();
     const cacheWrites = [];
     const imageResource = { ...resource, mimeType: 'image/jpeg' };
@@ -87,7 +86,6 @@ it('compiles the installed proxy declarations and preserves every mounted delive
           compositeHeroService: { get: hit('composite', input => composite.get(input)) },
           getSubtitleSidecar: { execute: hit('subtitle', () => ({ kind: 'found', vtt: 'WEBVTT\n' })) },
           remoteThumbnailService: { get: hit('thumbnail', path => thumbnails.get(path)) },
-          libbyCoverService: { open: hit('cover', opened) }, libbyStreamService: { open: hit('libby', opened) },
           dynamicStreamService: { open: hit('stream', () => ({ kind: 'playlist', body: '#EXTM3U\n' })) },
         });
         return express().use((req, _res, next) => {
@@ -167,7 +165,6 @@ it('compiles the installed proxy declarations and preserves every mounted delive
 
     const routes = [
       ['/audio/plex/item?stream=audio', 'audio'], ['/komga/composite/book/1', 'composite'],
-      ['/libby/cover/card/title', 'cover'], ['/libby/stream/handle', 'libby'],
       ['/local-content/stream/talk/item', 'local-content'], ['/media/item', 'media'],
       ['/media/stream/item', 'media.stream'], ['/plex/subtitles/123/456', 'subtitle'],
       ['/retroarch/thumbnail/item', 'thumbnail'], ['/stream?src=https%3A%2F%2Fexample.invalid%2Fvideo', 'stream'],
