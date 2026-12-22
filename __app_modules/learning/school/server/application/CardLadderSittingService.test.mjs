@@ -1546,11 +1546,21 @@ describe('CardLadderSittingService.achievementRecord', () => {
       } };
     },
   };
-  it('reports done days in range and current sign-offs per package, skipping an unreadable one', async () => {
-    const { service, logger } = make({ peek: () => view });
+  it('reports done days in range and current sign-offs per package', async () => {
+    const { service } = make({ peek: () => ({ ...view, listPackages: () => ['korean-vocab'] }) });
     const out = await service.achievementRecord({ userId: 'test-learner', from: '2026-09-21', to: '2026-09-27' });
     expect(out).toEqual({ packages: [{ package: 'korean-vocab', doneDays: ['2026-09-22'], signOffs: [{ wordId: 'gawi', day: '2026-09-20' }] }] });
-    expect(logger.warn).toHaveBeenCalledWith('school.card-ladder.achievement-package-skipped', expect.objectContaining({ package: 'korean-3-2' }));
+  });
+  it('fails when one package cannot be read: without its words the count of the others is wrong', async () => {
+    const { service } = make({ peek: () => view });
+    await expect(service.achievementRecord({ userId: 'test-learner', from: '2026-09-21', to: '2026-09-27' })).rejects.toThrow(/korean-3-2.*boom/);
+  });
+  it('asks the store to fail on a damaged file, which it otherwise reads as empty', async () => {
+    const readDay = vi.fn(view.readDay);
+    const readStatus = vi.fn(() => emptyStatusV3());
+    await make({ peek: () => ({ ...view, listPackages: () => ['korean-vocab'], readDay, readStatus }) }).service.achievementRecord({ userId: 'test-learner', from: '2026-09-22', to: '2026-09-27' });
+    expect(readDay.mock.calls).toEqual([['test-learner', 'korean-vocab', '2026-09-22', { strict: true }]]);
+    expect(readStatus.mock.calls).toEqual([['test-learner', 'korean-vocab', { strict: true }]]);
   });
   it('is live only and needs a listing store', async () => {
     await expect(make({ mode: 'test', peek: () => view }).service.achievementRecord({ userId: 'test-learner' })).rejects.toThrow(/live/);

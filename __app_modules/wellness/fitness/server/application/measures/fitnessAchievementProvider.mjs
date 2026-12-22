@@ -15,7 +15,10 @@
  *
  * Read-only. Each run log is read once per call; one that throws makes only
  * the activities read from it unavailable (`game-variety` is read from all of
- * them, and still names the games it could read). A milestone is dated by the household study day
+ * them, and still names the games it could read). A race that is listed but
+ * whose own file will not say when it began is unknown for its riders alone
+ * (`learners[id].unavailable`); a run file that will not open does not say
+ * whose it is, so it is unknown for everybody. A milestone is dated by the household study day
  * it happened on and keyed so that re-reading history gives the same key and
  * day forever — the economy pays it in exactly one week.
  *
@@ -219,7 +222,7 @@ export function createFitnessAchievementProvider({
   }
 
   /** race-pb (milestone). A race of any date that will not open may have set the bar, so there is no limit to the wait for it. */
-  async function racePbs({ learnerIds, week, studyDay, reads }) {
+  async function racePbs({ learnerIds, week, studyDay, reads, unknownFor }) {
     const { unreadable } = await reads.raceFiles();
     if (unreadable.length) throw new Error(`unreadable run files: ${unreadable.join(', ')}`);
     const pbs = findPersonalBests(await reads.raceRows(), learnerIds)
@@ -227,7 +230,10 @@ export function createFitnessAchievementProvider({
       .filter((pb) => pb.date && pb.date >= addDays(week.from, -1) && pb.date <= addDays(week.to, 1));
     const out = {};
     for (const pb of pbs) {
-      const ms = typeof races.get === 'function' ? await raceStart(pb.raceId) : null;
+      let ms = null;
+      if (typeof races.get === 'function') {
+        try { ms = await raceStart(pb.raceId); } catch (err) { unknownFor(pb.learnerId, err); continue; }
+      }
       const day = Number.isFinite(ms) ? studyDay(ms) : pb.date;
       if (!inWeek(day, week)) continue;
       (out[pb.learnerId] ??= []).push({ key: `${pb.courseId}:${pb.raceId}`, day, label: `New best on ${courseLabel(pb.courseId)}` });
@@ -334,7 +340,7 @@ export function createFitnessAchievementProvider({
   };
 
   /** Races run to their finish. A race ended early does not count, nor does a rider parked before finishing. */
-  async function racePlays({ learnerIds, week, schoolMs, studyDay, reads }) {
+  async function racePlays({ learnerIds, week, schoolMs, studyDay, reads, unknownFor }) {
     const { unread, unreadable } = await reads.raceFiles();
     mustOpen(schoolMs.toMs, unreadable.filter((id) => unread.includes(id)));
     const wanted = new Set(learnerIds);
@@ -345,7 +351,9 @@ export function createFitnessAchievementProvider({
       if (!riders.length) continue;
       let ms = null; // a race that will not open goes by its folder once the wait is over
       if (Number(String(e.id).slice(8, 10)) < MORNING_HOUR) {
-        try { ms = await raceStart(e.id); } catch (err) { if (!waitIsOver(schoolMs.toMs)) throw err; }
+        try { ms = await raceStart(e.id); } catch (err) {
+          if (!waitIsOver(schoolMs.toMs)) { for (const p of riders) unknownFor(p.userId, err); continue; }
+        }
       }
       const day = Number.isFinite(ms) ? studyDay(ms) : e.date;
       for (const p of riders) out.push([p.userId, day]);
@@ -438,8 +446,14 @@ export function createFitnessAchievementProvider({
       const unavailable = [];
       const t0 = Date.now();
       await Promise.all(SOURCES.map(async (src) => {
+        const unknown = new Set(); // the learners this source could not be read for
+        const unknownFor = (learnerId, err) => {
+          unknown.add(learnerId);
+          logger?.warn?.('fitness.achievements.source-failed', { activities: src.activities, learnerId, error: err?.message ?? String(err) });
+        };
         try {
-          const got = await src.read(a);
+          const got = await src.read({ ...a, unknownFor });
+          for (const id of unknown) (learners[id].unavailable ??= []).push(...src.activities);
           if (src.kind === 'contest') { Object.assign(contests, got); return; }
           if (src.kind === 'played') {
             for (const id of learnerIds) learners[id].played = got.played[id];
@@ -447,7 +461,8 @@ export function createFitnessAchievementProvider({
             return;
           }
           for (const activity of src.activities) {
-            for (const id of learnerIds) learners[id].milestones[activity] = got[activity]?.[id] ?? [];
+            // Left out where unknown: an empty list would say they did nothing.
+            for (const id of learnerIds) if (!unknown.has(id)) learners[id].milestones[activity] = got[activity]?.[id] ?? [];
           }
         } catch (err) {
           logger?.warn?.('fitness.achievements.source-failed', { activities: src.activities, error: err?.message ?? String(err) });
