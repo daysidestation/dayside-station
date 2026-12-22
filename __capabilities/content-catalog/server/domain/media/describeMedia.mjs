@@ -95,6 +95,8 @@ function withParentCount(position, relations) {
  * A container takes its words from its level and has no ordinal. `terms.unsure` is true
  * (and otherwise absent) when the kind is only the source's default because a parent that
  * could name another was not read: the words are to be shown, never kept over better ones.
+ * A person is labelled with the kind's own word (an audiobook's maker is its "Author"),
+ * whatever the source wrote; a role the kind has no word for keeps the source's.
  * @param {Object} item - a catalog item (entity or plain object with metadata)
  * @param {Object} [opts]
  * @param {Map<string,string>|Object} [opts.libraryKinds] - libraryKindsMap, or the raw config
@@ -113,12 +115,10 @@ export function describeMedia(item, { libraryKinds = new Map(), defaultTerms = n
   const relations = relationsOf(item, source);
   const container = containerOf(item);
   const position = container ? {} : withParentCount(positionOf(item, context), relations);
+  const terms = termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: container?.level ?? null });
   return {
-    terms: {
-      ...termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: container?.level ?? null }),
-      ...(unsure ? { unsure: true } : {}),
-    },
-    relations,
+    terms: { ...terms, ...(unsure ? { unsure: true } : {}) },
+    relations: { ...relations, credits: relations.credits.map((person) => ({ ...person, label: terms.roles[person.role] ?? person.label })) },
     art: artOf(item, resolved),
   };
 }

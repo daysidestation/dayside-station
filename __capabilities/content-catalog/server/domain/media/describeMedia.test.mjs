@@ -147,3 +147,27 @@ describe('what a container\'s source says it stands for', () => {
     expect(describeMedia({ itemType: 'container', metadata: { type: 'season', sourceType: 'plexFilter', mediaKind: 'show' } }).terms.collection).toBe('season');
   });
 });
+
+describe('a person is named by the kind\'s own word', () => {
+  const people = (mediaKind, extra = {}) => describeMedia({
+    metadata: {
+      mediaKind, ...extra,
+      relations: { credits: [{ role: 'maker', label: 'Artist', name: 'Ada Quill', id: 'plex:1' }, { role: 'composer', label: 'Composer', name: 'Bo Reed' }] },
+    },
+  }).relations.credits;
+  it.each([
+    ['music', 'Artist'],
+    ['book', 'Author'],
+    ['talks', 'Speaker'],
+    ['course', 'Presenter'],
+    ['clip', 'Artist'], // a kind with no word for its maker keeps the source's
+  ])('%s: %s', (kind, label) => {
+    expect(people(kind)).toEqual([
+      { role: 'maker', label, name: 'Ada Quill', id: 'plex:1' },
+      { role: 'composer', label: 'Composer', name: 'Bo Reed' },
+    ]);
+  });
+  it('a source\'s own role word wins', () => {
+    expect(people('book', { mediaTerms: { roles: { maker: 'Storyteller' } } })[0].label).toBe('Storyteller');
+  });
+});
