@@ -104,7 +104,7 @@ function seat(gameId, user, level) {
   const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   /** The transcript as this screen has it saved, which is what a reload would find. */
   const saved = () => {
-    const id = localStorage.getItem(`gaming:piano-${gameId}:active:${user}`);
+    const id = localStorage.getItem(`gaming:piano-${gameId}:active:${user ?? 'household'}`);
     return JSON.parse(localStorage.getItem(`gaming:piano-${gameId}:snapshot:${id}`) ?? 'null');
   };
   return {
@@ -292,6 +292,18 @@ describe.each(['checkers', 'connect-four'])('%s: hints and the weekly level gem'
     // It was played, and it was a first win at that level.
     expect(evidence.learners['kid-a'].played).toEqual([{ game: gameId, day: '2026-11-04' }]);
     expect(evidence.learners['kid-a'].milestones['board-game-level'].map((m) => m.key)).toEqual([`${gameId}:5`]);
+  }, 60_000);
+
+  it.each([['a guest', null], ['a player in local practice', 'kid-a']])('%s has no weekly gem to lose: the fourth hint says the usual words', async (_who, user) => {
+    const a = await start(user, 5);
+    if (user) a.missReplies(1);
+    await hintAndPlay(a, 3);
+    await a.turn();
+    if (user) expect(screen.getByText(/Local practice/)).toBeTruthy();
+    await a.hint({ hold: true });
+    expect(screen.queryByText(/weekly gem/)).toBeNull();
+    expect(screen.getByText(/^Suggested (move|column) is glowing\.$/)).toBeTruthy();
+    expect(glowing()).toBe(true);
   }, 60_000);
 
   it('an offline reply and the hints are both kept, and the rematch starts with neither', async () => {

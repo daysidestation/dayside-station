@@ -392,9 +392,14 @@ export function useChessPersistenceLifecycle({
         });
       }
       if (record && userId) {
+        // Noted first, like the archive: if this request is lost, the next launch
+        // sends the result again, with the time the game ended.
+        const closed = closedGamesRef.current;
+        closed?.noteResult({ ...record, ended_at: new Date(endedAt).toISOString() });
         const request = Promise.resolve(gatewayRef.current.saveGameRecord(userId, record));
         matchGateRef.current?.registerCompletion?.(request);
         request.then((saved) => {
+          if (saved?.ladder) closed?.resultReceived(record.game_id);
           if (!mountedRef.current || lifecycleRef.current.gameId !== gameId) return;
           if (!saved?.ladder) return;
           // The head-to-head record rides with the ladder outcome: the result

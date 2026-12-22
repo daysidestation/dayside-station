@@ -183,13 +183,16 @@ export function createChessRouter({
         logger?.warn?.('chess.game.head-to-head-failed', { userId, reason: error.message });
       }
     }
-    const boardGameDay = boardGameDayService?.record({
-      learnerId: userId,
-      gameId: 'chess',
-      gameSessionId: record.game_id,
-      completed: record.completed,
-      result: record.result,
-    }) ?? null;
+    // A result sent again was counted toward its own day, which may not be this one.
+    const boardGameDay = (ladder.repeated
+      ? boardGameDayService && { ...boardGameDayService.current(userId), counted: false, duplicate: true }
+      : boardGameDayService?.record({
+        learnerId: userId,
+        gameId: 'chess',
+        gameSessionId: record.game_id,
+        completed: record.completed,
+        result: record.result,
+      })) ?? null;
     return res.status(201).json({ saved: true, ladder, head_to_head: headToHead, boardGameDay });
   }));
 

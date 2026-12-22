@@ -223,6 +223,16 @@ describe('POST /api/v1/piano-games/chess/games', () => {
     expect(res.body.boardGameDay).toMatchObject({ completedGames: 3, counted: true });
   });
 
+  it('a game the ladder already has is answered, and does not count toward another day', async () => {
+    const ladderService = { ...ladderStub(), recordGame: vi.fn(async () => ({ persisted: true, repeated: true, promoted: false })) };
+    const boardGameDayService = { record: vi.fn(), current: vi.fn(() => ({ studyDate: '2026-08-29', completedGames: 0 })) };
+    const app = appWith({ engine: {}, configService: stubConfig(), ladderService, boardGameDayService });
+    const res = await request(app).post('/api/v1/piano-games/chess/games?user=learner4').send(body);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ saved: true, boardGameDay: { completedGames: 0, counted: false, duplicate: true } });
+    expect(boardGameDayService.record).not.toHaveBeenCalled();
+  });
+
   it('refuses without a user, so nothing is filed anonymously', async () => {
     const ladderService = ladderStub();
     const app = appWith({ engine: {}, configService: stubConfig(), ladderService });

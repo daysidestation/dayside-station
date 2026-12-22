@@ -408,14 +408,15 @@ export function useAddressedBoardGame({
   /**
    * A suggestion was shown in this position. Counted once per position, and
    * kept at once: a reload must not take it back.
-   * @returns {boolean} whether this is the hint that cost the game the weekly gem
+   * @returns {boolean} whether this is the hint that cost the game the weekly gem.
+   *   A guest's game and an unranked one had none to lose.
    */
   const noteHint = useCallback((position) => {
     if (hintedRef.current.includes(position)) return false;
     const before = hintedRef.current.length;
     hintedRef.current = [...hintedRef.current, position];
     keepStanding();
-    const lost = hintsKeepGem(before) && !hintsKeepGem(before + 1);
+    const lost = Boolean(userRef.current) && rankedRef.current !== false && hintsKeepGem(before) && !hintsKeepGem(before + 1);
     if (lost) logger.info('game.gem-lost-to-hints', { gameId, gameSessionId, hints: before + 1 });
     return lost;
   }, [gameId, gameSessionId, keepStanding, logger]);

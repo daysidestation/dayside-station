@@ -274,9 +274,9 @@ describe('one game saved here and on the server', () => {
     ...incident, game_id: 'g1', final_fen: null, moves: moves.map((m, i) => ({ ply: i + 1, san: 'x', ...m, undone: false })), help: { hints: 0, best_moves: 0, takebacks: 0 }, ...over,
   });
   const serves = (record, over = {}) => serverReply({ game_id: record.game_id, record, ...over });
-  const open = async (fetchResumable = async () => null) => {
-    const view = renderHook(() => useChessAuthority({ userId: USER, seed: 1, fetchResumable, sendArchive: async () => null }));
-    await waitFor(() => expect(view.result.current.ready).toBe(true));
+  const open = async (fetchResumable = async () => null, { sendArchive = async () => null, sendResult = async () => null } = {}) => {
+    const view = renderHook(() => useChessAuthority({ userId: USER, seed: 1, fetchResumable, sendArchive, sendResult }));
+    await waitFor(() => expect(view.result.current.ready).toBe(true), { timeout: 3500 });
     return view;
   };
   const line = (view) => view.result.current.session.state.history.map((m) => `${m.from}${m.to}`);
@@ -326,6 +326,66 @@ describe('one game saved here and on the server', () => {
     try { (await played()).unmount(); } finally { Date.now = realNow; }
     const further = copy([...WE, { from: 'f1', to: 'c4' }], { ended_at: '2020-01-01T00:00:00Z' });
     expect(line(await open(serves(further)))).toHaveLength(5);
+  });
+
+  it('a game given up here is not offered again while the server refuses to hear of it', async () => {
+    const first = await played();
+    await act(async () => {
+      first.result.current.closedGames.note(copy(WE, { ended_by: 'resigned' }));
+      await first.result.current.abandon();
+    });
+    first.unmount();
+    const sendArchive = vi.fn(async () => null);
+    const next = await open(serves(copy(WE.slice(0, 2))), { sendArchive });
+    expect(sendArchive).toHaveBeenCalledWith(expect.objectContaining({ game_id: 'g1', ended_by: 'resigned' }));
+    expect(line(next)).toEqual([]);
+    next.unmount();
+    // Played on past that point on another screen, it is a game in progress.
+    expect(line(await open(serves(copy([...WE, { from: 'f1', to: 'c4' }]), { sendArchive })))).toHaveLength(5);
+  });
+
+  it('an ending that hangs on its way out does not hide the open game, and is still received when it arrives', async () => {
+    const first = await played();
+    await act(async () => {
+      first.result.current.closedGames.note(copy(WE, { ended_by: 'resigned' }));
+      first.result.current.closedGames.noteResult({ game_id: 'g1', result: 'win' });
+      await first.result.current.abandon();
+    });
+    first.unmount();
+    let arrive;
+    const sendArchive = () => new Promise((resolve) => { arrive = resolve; });
+    // The server's own answer is slow too: it has all of its three seconds.
+    const slow = async () => { await new Promise((resolve) => { setTimeout(resolve, 2200); }); return serves(copy([{ from: 'd2', to: 'd4' }], { game_id: 'other' }))(); };
+    const next = await open(slow, { sendArchive, sendResult: () => new Promise(() => {}) });
+    expect(line(next)).toEqual(['d2d4']);
+    await act(async () => { arrive({ archived: true }); });
+    expect(next.result.current.closedGames.unsent()).toEqual([{ archive: null, result: { game_id: 'g1', result: 'win' } }]);
+  });
+
+  it('a new game with the same opening, begun on another screen, is not the one finished or left here', async () => {
+    const first = await played();
+    first.unmount();
+    const theirs = serves(copy(WE.slice(0, 2), { game_id: 'theirs' }));
+    const next = await open(theirs);
+    expect(line(next)).toEqual(['e2e4', 'e7e5']);
+    expect(next.result.current.lineageRef.current.gameIds).toEqual(['theirs']);
+    next.unmount();
+    window.localStorage.clear();
+
+    // Fool's mate, finished here under an id of its own.
+    const MATE = [{ from: 'f2', to: 'f3' }, { from: 'e7', to: 'e5' }, { from: 'g2', to: 'g4' }, { from: 'd8', to: 'h4' }];
+    const finish = async (id) => {
+      const view = await open();
+      if (id) act(() => { view.result.current.noteGameId(id); });
+      for (const m of MATE) await act(async () => { await view.result.current.move(m); });
+      view.unmount();
+    };
+    await finish('lost');
+    expect(line(await open(serves(copy(MATE.slice(0, 2), { game_id: 'theirs' }))))).toEqual(['f2f3', 'e7e5']);
+    window.localStorage.clear();
+    // A checkpoint from before the ids were kept still goes by its moves.
+    await finish(null);
+    expect(line(await open(serves(copy(MATE.slice(0, 2), { game_id: 'theirs' }))))).toEqual([]);
   });
 
   it('another game on the server still beats an unrelated one here', async () => {

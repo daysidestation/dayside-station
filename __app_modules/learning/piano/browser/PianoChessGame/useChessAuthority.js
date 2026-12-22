@@ -3,7 +3,7 @@ import { chessRuleModule } from "../../../../../__capabilities/gaming/portable/r
 import { createCheckpointedLocalAuthority, isResumableSession } from "../../../../../__capabilities/gaming/browser/platform/authority/createCheckpointedLocalAuthority.js";
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { gameIdsOf, playedMoves, stepsOf } from '../../../../games/chess/portable/resumeSlot.mjs';
-import { archiveGame, fetchResumableGame } from './chessApi.js';
+import { archiveGame, fetchResumableGame, saveGameRecord } from './chessApi.js';
 import { createClosedGames } from './closedGames.js';
 import { replayArchivedGame } from './chessResume.js';
 import {
@@ -16,6 +16,8 @@ const ACTOR = 'piano-player';
 const NO_LINEAGE = Object.freeze({ gameIds: Object.freeze([]), base: 0 });
 // The server keeps no more of a player's games than this (`MAX_SLOT_GAMES`).
 const MAX_GAME_IDS = 12;
+// How long a launch waits for the endings it sends again before it asks for the open game.
+const RESEND_TIMEOUT_MS = 1000;
 const joinIds = (...lists) => [...new Set(lists.flat())].slice(-MAX_GAME_IDS);
 
 /**
@@ -45,6 +47,7 @@ export function sessionIdleMs(session, now = Date.now()) {
 export function useChessAuthority({
   userId = 'household', initialFen, seed, playerColor = 'w', fetchResumable = fetchResumableGame,
   sendArchive = archiveGame,
+  sendResult = saveGameRecord,
   // Off for a live game: the server holds that board (useLiveChessBoard),
   // and this screen's resume slot is never read, written or cleared by one.
   enabled = true,
@@ -85,15 +88,37 @@ export function useChessAuthority({
   );
   const sendArchiveRef = useRef(sendArchive);
   sendArchiveRef.current = sendArchive;
-  /** Ask the server, once it has been told of every game it has not heard the end of. */
-  const askAfterClosing = useCallback((fetchGame) => async (who) => {
-    const unsent = closedGames?.unsent() ?? [];
-    await Promise.all(unsent.map(async (archive) => {
-      const answer = await Promise.resolve(sendArchiveRef.current(archive)).catch(() => null);
-      logger().info('chess.archive.sent-again', { userId: who, gameId: archive.game_id, received: Boolean(answer?.archived) });
-      if (answer?.archived) closedGames.received(archive.game_id);
-    }));
-    return fetchGame(who);
+  const sendResultRef = useRef(sendResult);
+  sendResultRef.current = sendResult;
+  /**
+   * Tell the server of every game it has not heard the end of, so that it does
+   * not offer one of them. The wait is short and apart from the ask that follows:
+   * one that is slow or lost is known by `covers`, and must not hide the open game.
+   */
+  const sendUnsent = useCallback(async (who) => {
+    const again = async (event, gameId, send, received) => {
+      const answer = await Promise.resolve().then(send).catch(() => null);
+      const has = received(answer);
+      logger().info(event, { userId: who, gameId, received: has });
+      return has;
+    };
+    const archives = [];
+    for (const { archive, result } of closedGames?.unsent() ?? []) {
+      if (archive) {
+        archives.push(again('chess.archive.sent-again', archive.game_id, () => sendArchiveRef.current(archive), (answer) => Boolean(answer?.archived))
+          .then((has) => { if (has) closedGames.received(archive.game_id); }));
+      }
+      // Nothing below depends on the ladder, so nothing waits for it.
+      if (result) {
+        again('chess.result.sent-again', result.game_id, () => sendResultRef.current(who, result), (answer) => Boolean(answer?.ladder))
+          .then((has) => { if (has) closedGames.resultReceived(result.game_id); });
+      }
+    }
+    if (!archives.length) return;
+    let timer;
+    const limit = new Promise((resolve) => { timer = setTimeout(resolve, RESEND_TIMEOUT_MS); });
+    await Promise.race([Promise.all(archives), limit]);
+    clearTimeout(timer);
   }, [closedGames]);
 
   const start = useCallback(async ({ fresh = false, nextSeed = seed } = {}) => {
@@ -112,7 +137,7 @@ export function useChessAuthority({
     let decision = null;
     const prior = fresh ? null : localStorage.getItem(indexKey);
     if (!fresh) {
-      const serverAsk = persistent ? askServer(askAfterClosing(fetchResumable), userId) : Promise.resolve({ outcome: 'not-asked' });
+      const serverAsk = persistent ? sendUnsent(userId).then(() => askServer(fetchResumable, userId)) : Promise.resolve({ outcome: 'not-asked' });
       // A FINISHED GAME IS NOT A GAME IN PROGRESS — see `isResumableSession` and
       // the identical guard in the other two board games.
       let local = { present: false };
@@ -164,7 +189,11 @@ export function useChessAuthority({
       if (local.present && !local.unreadable && server?.game && replay?.ok) {
         const localMoves = priorSession?.state?.history || [];
         const shared = Math.min(replay.moves.length, localMoves.length);
-        const sameLine = replay.moves.slice(0, shared)
+        const serverIds = gameIdsOf(server.game.record);
+        // Both copies say which game they are: then the moves say nothing, for two
+        // games may open alike. Only a copy with no ids is known by its moves.
+        const named = here.gameIds.length > 0 && serverIds.length > 0;
+        const sameLine = !named && replay.moves.slice(0, shared)
           .every((m, i) => m.from === localMoves[i].from && m.to === localMoves[i].to);
         local.continuesServer = sameLine && replay.moves.length <= localMoves.length;
         // One game saved in two places, whichever of them is further along.
@@ -172,7 +201,7 @@ export function useChessAuthority({
         // KNOWN BY ITS ID, IT IS THE SAME GAME WHATEVER THE LINES SAY: a takeback
         // makes them differ. The newer copy is the one with more steps, counted
         // in the game itself; two devices' clocks are never compared.
-        if (gameIdsOf(server.game.record).some((id) => here.gameIds.includes(id))) {
+        if (serverIds.some((id) => here.gameIds.includes(id))) {
           const steps = here.base + localMoves.length + 2 * (priorSession?.state?.undone_history?.length || 0);
           const serverSteps = stepsOf(server.game.record);
           local.sameGame = true;
@@ -286,7 +315,7 @@ export function useChessAuthority({
   // definitionKey captures the authored initial position without depending on
   // a freshly allocated definition object. The seed is run setup, not definition.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adoptStanding, askAfterClosing, closedGames, definitionKey, indexKey, persistent, standing]);
+  }, [adoptStanding, closedGames, definitionKey, indexKey, persistent, sendUnsent, standing]);
 
   const firstUserRef = useRef(userId);
   useEffect(() => {

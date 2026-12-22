@@ -473,12 +473,27 @@ Two devices' clocks are never compared. The tablet keeps the game's ids and its
 steps beside the checkpoint (`gaming:piano-chess:standing:<user>`), and marks and
 help merge to the stricter value whichever copy is used.
 
-**An ending the server did not hear** (`closedGames.js`). The archive is one
-request, and it is what closes a game on the server. The tablet keeps it until
-the server says it is on file and sends it again before the next launch asks for
-a game to resume. Until then a server copy of that game is not offered. The
-result itself (`saveGameRecord`, the ladder) is never sent again, and the server
-files a finished game once per `game_id`.
+**An ending the server did not hear** (`closedGames.js`). A finished game is two
+requests: the archive, which closes the game on the server, and the result
+(`saveGameRecord`), which the ladder counts. The tablet keeps each until the
+server answers that it has it, and sends it again at the next launch
+(`chess.archive.sent-again`, `chess.result.sent-again`). The launch waits at most
+1 s for the archives, then asks for a game to resume, which has its own 3 s; it
+does not wait for the results. Until the archive is received a server copy of that
+game is not offered (`chess.resume.server-copy-closed-here`).
+
+The server files a finished game once per `game_id`, and the ladder counts it
+once: each entry in `ladder.yml` `results` keeps its `game_id`, and a result whose
+id is already there changes nothing (answered `repeated: true`, logged
+`chess.ladder.already-recorded`), nor does it count toward the board-game day
+again. A result sent again keeps the time the game ended, but is judged by the
+level the player is on when it arrives. A result without a `game_id` is always
+counted as a new game.
+
+**Which copies are the same game.** By id, when both copies name any: ids in
+common are the same game, none in common are different games, even if they open
+alike. The moves are compared only when one copy has no ids (a checkpoint from
+before 2026-12).
 
 **A second screen offers the game in progress on the first.** Every move saves
 the game, and the server does not know that a board is still open somewhere. Once

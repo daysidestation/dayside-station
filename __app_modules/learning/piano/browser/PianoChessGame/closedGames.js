@@ -8,9 +8,10 @@ const KEEP = 12;
  * request: when it alone fails, the server still offers the game as it stood a
  * few plies before the end, and a win can be played, and counted, twice.
  *
- * An entry holds the archive itself until the server says it is on file, so the
- * next launch can send it again (the server files a finished game once), and
- * the ids and steps of the game, so its old copy is known for what it is.
+ * An entry holds the archive, and the result for the ladder, each until the
+ * server says it has it, so the next launch can send it again (the server files
+ * and counts a finished game once), and the ids and steps of the game, so its
+ * old copy is known for what it is.
  */
 export function createClosedGames({ userId, storage = window.localStorage, logger = null }) {
   const key = `gaming:piano-chess:closed:${userId}`;
@@ -25,17 +26,29 @@ export function createClosedGames({ userId, storage = window.localStorage, logge
       logger?.warn?.('chess.closed.save-failed', { userId, error: error.message });
     }
   };
+  /** One entry a game: the archive and the result are noted, and received, each on its own. */
+  const put = (gameId, facts) => {
+    const entries = read();
+    const known = entries.find((entry) => entry.ids[0] === gameId) ?? { ids: [gameId], steps: 0 };
+    write([...entries.filter((entry) => entry !== known), { ...known, ...facts }]);
+  };
+  const drop = (gameId, field) => write(read().map((entry) => (entry.ids[0] === gameId ? { ...entry, [field]: undefined } : entry)));
   return {
     /** Call it before the archive is sent. */
     note(archive) {
-      if (!archive?.game_id) return;
-      write([...read().filter((entry) => entry.ids[0] !== archive.game_id), { ids: gameIdsOf(archive), steps: stepsOf(archive), archive }]);
+      if (archive?.game_id) put(archive.game_id, { ids: gameIdsOf(archive), steps: stepsOf(archive), archive });
     },
-    /** The server has it on file. */
-    received(gameId) {
-      write(read().map((entry) => (entry.ids[0] === gameId ? { ids: entry.ids, steps: entry.steps } : entry)));
+    /** Call it before the result is sent to the ladder. */
+    noteResult(result) {
+      if (result?.game_id) put(result.game_id, { result });
     },
-    unsent: () => read().map((entry) => entry.archive).filter(Boolean),
+    /** The server has the archive on file. */
+    received: (gameId) => drop(gameId, 'archive'),
+    /** The ladder has the result. */
+    resultReceived: (gameId) => drop(gameId, 'result'),
+    /** @returns {Array<{archive: object|null, result: object|null}>} what the server has not said it has, oldest first */
+    unsent: () => read().filter((entry) => entry.archive || entry.result)
+      .map(({ archive = null, result = null }) => ({ archive, result })),
     /**
      * Is this server copy a game that ended here? One continued elsewhere past
      * that point is not, nor is one the household pinned as it stood.

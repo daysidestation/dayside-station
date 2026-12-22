@@ -32,6 +32,7 @@ import request from '../../../../../tests/_lib/memory-http/request.mjs';
 import { saveYaml } from '../../../../../__backend/src/0_system/utils/FileIO.mjs';
 import { DEFAULT_LADDER_POLICY } from '../../../../games/chess/portable/ladder.mjs';
 import { createChessRouter } from '../../../../games/chess/server/api/chess.mjs';
+import { createChessLadderService } from '../../../../games/chess/server/application/ChessLadderService.mjs';
 import { createChessResumeService } from '../../../../games/chess/server/application/ChessResumeService.mjs';
 import { createChessArchiveStore } from '../../../../games/chess/server/composition/runtime.mjs';
 import { createPianoAchievementEvidence } from '../../server/composition/achievements.mjs';
@@ -252,9 +253,17 @@ describe('a chess win and the weekly level gem', () => {
 });
 
 describe('a finished game never comes back from an older server copy', () => {
-  /** The server's resume slot and archive, answering this board's own requests. */
+  /** The server's resume slot, archive and ladder, answering this board's own requests. */
   function onServer() {
-    const server = { slot: null, archived: [], up: true, answers: true };
+    const server = { slot: null, archived: [], up: true, answers: true, ladder: { unlocked_through: 5, results: [] } };
+    const ladderService = createChessLadderService({
+      readConfig: async () => ({}), readProgress: () => server.ladder, writeProgress: (_user, next) => { server.ladder = JSON.parse(JSON.stringify(next)); return true; },
+    });
+    saveGameRecord.mockImplementation(async (user, record) => {
+      if (server.ladderDown) return null;
+      const ladder = await ladderService.recordGame(user, record);
+      return server.ladderMute ? null : { saved: true, ladder };
+    });
     const service = createChessResumeService({
       readSlot: () => server.slot, writeSlot: (_user, next) => { server.slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date(),
     });
@@ -272,6 +281,7 @@ describe('a finished game never comes back from an older server copy', () => {
     return server;
   }
   afterEach(() => {
+    saveGameRecord.mockImplementation(async () => null);
     saveGameProgress.mockImplementation(async () => null);
     archiveGame.mockImplementation(async () => ({ archived: true }));
     fetchResumableGame.mockImplementation(async () => ({ game: null, window_days: 3 }));
@@ -312,5 +322,33 @@ describe('a finished game never comes back from an older server copy', () => {
     expect(archiveGame).not.toHaveBeenCalled();
     player.leave();
     expect(saveGameRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['neither request arrived', { up: false, ladderDown: true }, 0],
+    ['both arrived, but their answers did not', { answers: false, ladderMute: true }, 1],
+  ])('%s: the next launch sends the result again, and the ladder has the win once', async (_name, trouble, atFirst) => {
+    const server = onServer();
+    saveGameRecord.mockClear();
+    const player = seat('kid-a', 5, SERVED);
+    await player.open();
+    await player.pass(3_000);
+    Object.assign(server, trouble);
+    const won = await player.mate();
+    player.leave();
+    expect(server.ladder.results).toHaveLength(atFirst);
+    vi.setSystemTime(Date.now() + 12 * H);
+    await newBoard(player); // still failing
+    player.leave();
+    Object.assign(server, { up: true, answers: true, ladderDown: false, ladderMute: false });
+    await newBoard(player);
+    player.leave();
+    expect(server.ladder.results).toEqual([expect.objectContaining({ level: 5, result: 'win', counted: true, game_id: won.game_id })]);
+    // Dated when it was won, not when it arrived.
+    if (!atFirst) expect(server.ladder.results[0].at).toBe(won.ended_at);
+    saveGameRecord.mockClear();
+    await newBoard(player);
+    player.leave();
+    expect(saveGameRecord).not.toHaveBeenCalled();
   });
 });

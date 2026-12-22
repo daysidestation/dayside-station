@@ -56,6 +56,7 @@ const holdNotes = (notes) => mockUsePianoMidiNotes.mockReturnValue({
 
 describe('help validity: seams the per-task tests could not see', () => {
   beforeEach(() => {
+    localStorage.clear(); // a result nobody acknowledged is sent again by the next board
     vi.useFakeTimers();
     mockUsePianoMidi.mockReturnValue({ connected: true, status: 'connected' });
     requestOpponentMove.mockReset();

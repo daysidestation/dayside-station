@@ -300,7 +300,8 @@ none). A hint counts when the suggestion is shown, once per position. A win with
 `MAX_GEM_HINTS` (3, `portable/game-opponents/gemHints.mjs`) does not count for the
 [weekly level gem](../economy/economy.md); hints cost nothing else: not the ladder, not the
 first-win milestone, not the game as played. The board says "This game no longer counts for the
-weekly gem." once, with the hint that passes the limit.
+weekly gem." once, with the hint that passes the limit; never to a guest, nor in a
+game that is already unranked, which had no gem to lose.
 
 ## Rung log (dated promotions)
 
