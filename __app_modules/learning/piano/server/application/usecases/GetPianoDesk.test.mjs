@@ -149,7 +149,7 @@ test('carries the score poster when the library has one', () => {
 });
 
 test('carries the Polish gem and diamond the piece log holds for the piece', () => {
-  const entries = { a: [{ scoreId: SCORE, level: 'bronze' }, { scoreId: SCORE, level: 'gold' }, { scoreId: SCORE, level: 'polish-gem' }, { scoreId: 'files:other.mxl', level: 'polish-diamond' }] };
+  const entries = { a: [{ at: null, scoreId: SCORE, level: 'bronze' }, { at: null, scoreId: SCORE, level: 'silver' }, { scoreId: SCORE, level: 'gold' }, { scoreId: SCORE, level: 'polish-gem' }, { scoreId: 'files:other.mxl', level: 'polish-diamond' }] };
   const pieceLog = { list: (user) => entries[user] ?? [] };
   const { piece } = deskFor({ a: [{ scoreKey: KEY, record: record() }] }, { pieceLog }).execute().players[0];
   assert.deepEqual(piece.polish, { gem: true, diamond: false });

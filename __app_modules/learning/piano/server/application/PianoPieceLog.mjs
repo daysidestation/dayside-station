@@ -12,6 +12,10 @@
  * PianoLearnCoachService), so legacy credit and re-derived history never
  * reach this file.
  *
+ * Levels reached before Bronze was noted here are written once per player by
+ * `seed()` with `at: null`: they stop the level being noted again and are never
+ * a milestone.
+ *
  * Best-effort, always: `note()` never throws, because a failed append must
  * never cost a child the take they just saved. A lost append loses that gem;
  * it can never pay twice.
@@ -54,6 +58,25 @@ export class PianoPieceLog {
       this.#logger?.warn?.('piano.piece-log.append-failed', { ...base, error: error?.message ?? String(error) });
       return null;
     }
+  }
+
+  /**
+   * Levels a player held before their coins were dated, undated. A piece already here at any higher level gets an
+   * undated Bronze too: its passages may have been cut again since. Throws when it cannot write.
+   */
+  seed(userId, levels) {
+    const have = this.list(userId);
+    const higher = have.filter((entry) => entry?.scoreId && entry.level !== 'bronze')
+      .map((entry) => ({ scoreId: entry.scoreId, level: 'bronze', passages: null, fingerprint: entry.fingerprint ?? null }));
+    const added = [];
+    const known = new Set(have.map((entry) => JSON.stringify([entry?.scoreId, entry?.level])));
+    for (const { scoreId, level, passages = null, fingerprint = null } of [...levels, ...higher]) {
+      const key = JSON.stringify([scoreId, level]);
+      if (known.has(key)) continue;
+      known.add(key);
+      added.push({ at: null, scoreId, level, passages, fingerprint });
+    }
+    if (added.length && this.#store.append(String(userId), ...added) === false) throw new Error('write returned false');
   }
 
   /** Has this player a `level` entry for the piece? Throws if the file cannot be read. */

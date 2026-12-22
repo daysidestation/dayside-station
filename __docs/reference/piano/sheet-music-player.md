@@ -933,7 +933,8 @@ passed `together` at 80% with 8 wrong notes, then faced two takes with zero wron
 Tests: `shared/music/learnCoach.silverBars.test.mjs` ("Almost on your own").
 
 The progress is additive saved state, never the capped evidence: `state.silverBar[unit] = { clean, allowed,
-lastDay }` and `state.silverFails[unit] = { dayKey, count }` (failed checks per household day, reset on a new
+lastDay, start, end }` (the unit's bars: an entry counts only for them, since a new cut can deal the id to other bars; an
+entry with no bars, from before they were stored, still counts) and `state.silverFails[unit] = { dayKey, count }` (failed checks per household day, reset on a new
 day). While the allowance is open the check is judged at the lower threshold, so the verdict the kiosk shows
 agrees with the count; the take is still counted `clean` only if it reached the bar. An allowance take counts
 only while it moves the unit toward met (a passage must still end with a clean check, so its second allowance
@@ -1338,8 +1339,9 @@ Levels are `bronze` (every passage has its first certificate), `silver`, `gold`,
 written by [Polish rewards](#polish-rewards-the-piece-gem-and-the-diamond), not by
 the coach service. `piano-piece` pays for `silver` and `gold` alone. The
 `piano-whole-piece` milestone (the Whole Piece pearl) reads `bronze`, `silver`,
-`gold` and `polish-diamond` (as `diamond`); it ignores a `bronze` dated after a
-higher level of the same piece, which only an edited plan can cause.
+`gold` and `polish-diamond` (as `diamond`); it ignores a `bronze` dated after
+`gold` or the diamond of the same piece, which only an edited plan can cause. (The final join
+can be played before every passage is Bronze, so `silver` does not rule a later `bronze` out.)
 
 - It is written only when **one saved take** moves the piece from "not all" to
   "all". Before and after are projected with the same plan and the same legacy
@@ -1366,7 +1368,10 @@ saved take earns to a dated log. The weekly contests `coins-bronze`,
 ```yaml
 # users/{id}/apps/piano/coin-log.yml
 schema: piano.coin-log/v1
+created: "2026-11-16T20:00:00.000Z"
+seeded: "2026-11-16T20:00:00.000Z"
 entries:
+  - { at: null, scoreId: "files:…", unitId: "b", metal: gold, start: 8, end: 15, fingerprint: "…" }
   - { at: "2026-11-18T20:00:00.000Z", scoreId: "files:…", unitId: "a", metal: bronze, start: 0, end: 7, fingerprint: "…" }
 ```
 
@@ -1376,22 +1381,34 @@ piece's own certificate is bronze. A take that earns Gold on a unit with no firs
 certificate earns both coins. `at` is when the server recorded the take.
 
 - **Only a saved take adds coins**, judged like the piece log: units certified
-  after the take and not before it, under one plan and one legacy record. A coin
-  earned before this log shipped has no entry.
-- **One entry per score, unit and metal, for ever.**
+  after the take and not before it, under one plan and one legacy record.
+- **Coins from before the log** are written once per child with `at: null`, at the
+  child's first coaching event and before it is saved (the save replaces the
+  summaries they are read from): every saved state's summary, archived ones too
+  (`coinsBeforeLog.mjs`). Passages come straight from the summary; joins are rebuilt from
+  its passages and matched to the state by bars. Piece levels the summary proves go to
+  the piece log the same way, and a piece already in that log gets an undated `bronze`.
+  Undated entries block a second coin for the same music and count in no week. `seeded`
+  marks it done. If it fails, the take is saved, its coins and `bronze` are not dated,
+  and the next event tries again. Credit from the older `learn` record (before the coach)
+  is not in a summary and is not written.
+- **One entry per score, unit, bars and metal, for ever.**
 - **An edited plan.** Passage ids and bars come from the plan, so a passage that is
   split, merged or renamed loses its certificate and is drawn as new. Its coin is
   earned again on screen, but adds no entry when its bars are already logged under
   a unit the plan no longer has: covered together by several such units for a
   passage, inside a single one for a join. A unit still in the plan never blocks another.
-  A kept id given other bars has had its one coin.
+  An id dealt again to other bars is a new unit and pays.
 - **Best effort.** A failed append never fails the take; it loses those coins.
 - **A log that has gone is an error, not an empty log.** The store remembers each log
-  this server has read. While one is missing, or has no entries list, nothing is
+  this server has read and how many entries it had. While one is missing, has no
+  entries list or has fewer entries than before (cut short, or an older copy), nothing is
   appended (that would replace the child's history) and the coin contests wait for
-  up to 6 hours after the week. After a log is deleted on purpose, restart the server.
+  up to 6 hours after the week. A log whose `created` falls in the judged week or later
+  makes them wait the same way, since a restart forgets what was there and the real log
+  may be missing. After a log is deleted or shortened on purpose, restart the server.
 
-Logs: `piano.coin-log.appended`, `piano.coin-log.already-noted`,
+Logs: `piano.coin-log.appended`, `piano.coin-log.already-noted`, `piano.coin-log.seeded`, `piano.learn.coins-not-seeded`,
 `piano.coin-log.append-failed`, `piano.learn.coins-not-noted`,
 `piano.achievements.coin-log-unreadable`, `piano.achievements.coin-ignored`.
 

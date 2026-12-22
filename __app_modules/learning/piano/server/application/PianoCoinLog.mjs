@@ -8,8 +8,12 @@
  * passage's first certificate as `silver` and draws it Bronze; a join's
  * `silver` is drawn Silver; `gold` is Gold on either.
  *
- * One entry per score, unit and metal, for ever. The coach service calls
+ * One entry per score, unit, bars and metal, for ever. The coach service calls
  * `note()` only for the coins one saved take earned.
+ *
+ * COINS FROM BEFORE THE LOG are written once per child by `seed()`, with
+ * `at: null` (see coinsBeforeLog.mjs). They block a second coin for the same
+ * music and count in no week.
  *
  * WHEN A PLAN IS EDITED a passage can come back under a new id with no
  * certificate. Its coins are drawn again as it is replayed, but music already
@@ -36,12 +40,13 @@ export function coinsEarned(before, after) {
 const proofOf = (metal) => (metal === 'gold' ? 'gold' : 'own');
 
 /**
- * Whether the log already holds this coin: the same unit and metal, or the same
- * bars under a unit the plan no longer has (split, merged or renamed). A unit
+ * Whether the log already holds this coin: the same unit, bars and metal, or the
+ * same bars under a unit the plan no longer has (split, merged or renamed; an id
+ * dealt again to other bars is another unit). A unit
  * still in the plan never blocks another, so a join and its halves each pay.
  */
 function alreadyEarned({ unit, metal }, entries, units) {
-  if (entries.some((entry) => entry.unitId === unit.id && entry.metal === metal)) return true;
+  if (entries.some((entry) => entry.unitId === unit.id && entry.metal === metal && entry.start === unit.start && entry.end === unit.end)) return true;
   const retired = entries.filter((entry) => proofOf(entry.metal) === proofOf(metal)
     && !units.some((now) => now.id === entry.unitId && now.start === entry.start && now.end === entry.end));
   if (retired.some((entry) => entry.start <= unit.start && entry.end >= unit.end)) return true;
@@ -98,15 +103,37 @@ export class PianoCoinLog {
     }
   }
 
-  /** Every entry for one player, oldest first. Throws if the file cannot be read, or was here before and has gone. */
+  /** Whether this player's coins from before the log are written down. Throws as `list` does. */
+  isSeeded(userId) {
+    return this.#store.isSeeded(String(userId));
+  }
+
+  /**
+   * Writes a player's coins from before the log, undated, and marks it done in the same write, so half a seed is
+   * never taken for a whole one. Throws when it cannot: the caller must not date coins until it has worked.
+   */
+  seed(userId, coins) {
+    const have = this.#store.list(String(userId));
+    const same = (a, b) => ['scoreId', 'unitId', 'metal', 'start', 'end'].every((key) => a?.[key] === b[key]);
+    const added = [];
+    for (const coin of coins) {
+      if (![...have, ...added].some((entry) => same(entry, coin))) added.push({ at: null, ...coin });
+    }
+    if (this.#store.append(String(userId), added, { seeded: true }) === false) throw new Error('write returned false');
+    this.#logger?.info?.('piano.coin-log.seeded', { userId, coins: added.length });
+    return added;
+  }
+
+  /** Every entry for one player, oldest first. Throws if the file cannot be read, or was here before and has gone or lost entries. */
   list(userId) {
     return this.#store.list(String(userId));
   }
 
   /**
    * One player's entries, for judging the week `{from, to}`. `fresh`: there is no log, and it is too soon after a
-   * start to tell a player with no coins from a file that is missing for a moment. Throws as `list` does.
-   * @returns {{entries: object[], fresh: boolean}}
+   * start to tell a player with no coins from a file that is missing for a moment. `created`: when the log was
+   * started, which may be after a real one went missing. Throws as `list` does.
+   * @returns {{entries: object[], fresh: boolean, exists: boolean, created: string|null}}
    */
   readForWeek(userId, week) {
     return this.#store.readForWeek(String(userId), week);

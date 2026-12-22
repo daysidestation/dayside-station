@@ -404,3 +404,26 @@ describe('Almost on your own: a 95% step before the Silver check', () => {
     expect(at(0.9)).toContain('nearly');
   });
 });
+
+describe('a Silver bar belongs to its bars', () => {
+  const planFor = (inMeasure, outMeasure) => createCoachPlan({ scoreId: 'files:cut.mxl', fingerprint: 'content', tempoMap: [{ onsetQuarter: 0, bpm: 100 }],
+    segments: [{ id: 'a', inMeasure, outMeasure, playableParts: ['rh'] }] });
+  const checkOf = (plan) => plan.tasks.find((task) => task.assist === 'none');
+  const stateWith = (plan, entry) => ({ version: 1, scoreId: plan.scoreId, fingerprint: plan.fingerprint, revision: 1, achievements: {}, counts: {}, evidence: [], reviews: {}, silverBar: { a: entry } });
+  const certified = (plan, entry) => Boolean(projectCoach({ plan, state: stateWith(plan, entry), dayKey: '2026-12-02' }).certifications.a.silver);
+
+  it('is ignored when the id is dealt to other bars, and kept when it names none', () => {
+    const met = { clean: 2, allowed: 0, lastDay: '2026-12-01' };
+    expect(certified(planFor(0, 3), { ...met, start: 0, end: 3 })).toBe(true);
+    expect(certified(planFor(4, 7), { ...met, start: 0, end: 3 })).toBe(false);
+    expect(certified(planFor(4, 7), met)).toBe(true); // written before bars were stored
+  });
+
+  it('is written with its bars, starting again from nothing on other bars', () => {
+    const plan = planFor(4, 7);
+    const good = { status: 'completed', inputContractVersion: 'onsets-v1', criteria: { completeness: 1, cleanliness: 1, placement: 1 }, diagnostics: { expected_notes: 4, matched_notes: 4, wrong_notes: 0, missed_notes: 0 } };
+    const next = applyCoachEvent(stateWith(plan, { clean: 5, allowed: 1, lastDay: '2026-12-01', start: 0, end: 3 }),
+      { id: 'one', type: 'outcome', task: checkOf(plan), result: good }, { plan, now: '2026-12-02T18:00:00.000Z', dayKey: '2026-12-02' });
+    expect(next.silverBar.a).toEqual({ clean: 1, allowed: 0, lastDay: '2026-12-02', start: 4, end: 7 });
+  });
+});

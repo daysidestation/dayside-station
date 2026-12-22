@@ -10,7 +10,7 @@ export const PIECE_LOG_SCHEMA = 'piano.piece-log/v1';
  *
  *   schema: piano.piece-log/v1
  *   entries:
- *     - { at: ISO, scoreId: 'files:…', level: bronze|silver|gold, passages: 12, fingerprint: '…' }
+ *     - { at: ISO|null, scoreId: 'files:…', level: bronze|silver|gold, passages: 12, fingerprint: '…' }
  *     - { at: ISO, scoreId: 'files:…', level: polish-gem|polish-diamond, passages: null, fingerprint: '…', tempoPercent: 92, score: 97 }
  *
  * Append-only by contract. Passage certification is derived on every read and
@@ -38,8 +38,8 @@ export class YamlPianoPieceLogStore {
     return Array.isArray(stored?.entries) ? stored.entries : [];
   }
 
-  append(userId, entry) {
-    saveYamlToPathAtomic(this.#file(userId), { schema: PIECE_LOG_SCHEMA, entries: [...this.list(userId), entry] }, { durable: true });
+  append(userId, ...added) {
+    saveYamlToPathAtomic(this.#file(userId), { schema: PIECE_LOG_SCHEMA, entries: [...this.list(userId), ...added] }, { durable: true });
     return true;
   }
 }

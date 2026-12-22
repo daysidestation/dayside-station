@@ -4,6 +4,7 @@ import { sittingTakes } from '#shared/music/learnCoach.mjs';
 import { applyMoodJudgement, moodBasisLive } from '#shared/music/learnMood.mjs';
 import { practiceKeyOfScore as keyOfScore } from '../../portable/music/practiceKey.mjs';
 import { coinsEarned } from './PianoCoinLog.mjs';
+import { coinsBeforeLog } from './coinsBeforeLog.mjs';
 
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const SCORE = /^[a-z0-9-]{1,120}$/;
@@ -14,6 +15,7 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 
 export class PianoLearnCoachService {
   #queues = new Map();
+  #seeded = new Set(); // players whose coins from before the log are known to be written
   /** `skipping` reads the household's `sheetmusic.learn.skipping` policy on each call, so a config reload applies. */
   constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, coinLog = null, skipping = null, moodJudge = null }) {
     this.moodJudge = moodJudge;
@@ -52,15 +54,16 @@ export class PianoLearnCoachService {
    * `before` and `after` share a plan and a legacy record, so legacy credit, a
    * plan edit or a policy change can never be the cause.
    */
-  #notePiece({ userId, plan, event, before, after, now }) {
+  #notePiece({ userId, plan, event, before, after, now, seeded }) {
     if (event.type !== 'outcome') return;
     const total = after.piece.total;
     if (!(total > 0)) return;
+    // Without the older coins nobody can say whether these passages are new, so Bronze is not noted then.
     // Piece Bronze is every passage's first certificate (stored `silver`; joins are not counted in it).
     // Piece Silver is the whole piece played: the final join (or the one passage of a one-passage piece).
     // Piece Gold is Polish open: every passage and join below the top Gold. Credit an old all-Silver piece earned before joins existed
     // is never paid again: the piece log keeps one entry per level.
-    const reached = { bronze: after.piece.silver === total && before.piece.silver < total,
+    const reached = { bronze: seeded && after.piece.silver === total && before.piece.silver < total,
       silver: after.piece.pieceSilver && !before.piece.pieceSilver,
       gold: after.piece.polishReady === true && before.piece.polishReady !== true };
     for (const level of ['bronze', 'silver', 'gold']) {
@@ -69,9 +72,29 @@ export class PianoLearnCoachService {
       this.pieceLog?.note({ userId, scoreId: plan.scoreId, level, passages: total, fingerprint: plan.fingerprint, at: now });
     }
   }
+  /**
+   * Writes down, once per player, the coins and piece levels held before coins were dated. It must run before a save:
+   * the save replaces the summary they are read from. False when it failed: it is tried again at the next event, which
+   * then finds this take's coins in the summary too, so they stay undated.
+   */
+  #seedCoins(userId) {
+    if (!this.coinLog?.seed || this.#seeded.has(userId)) return true;
+    try {
+      if (!this.coinLog.isSeeded(userId)) {
+        const { coins, levels } = coinsBeforeLog(this.datastore.listPractice(userId, { strict: true }) ?? []);
+        this.pieceLog?.seed?.(userId, levels);
+        this.coinLog.seed(userId, coins);
+      }
+      this.#seeded.add(userId);
+      return true;
+    } catch (error) {
+      this.logger?.warn?.('piano.learn.coins-not-seeded', { userId, error: error?.message ?? String(error) });
+      return false;
+    }
+  }
   /** The coins this one saved take earned, dated. Judged as `#notePiece` is, so only play can be the cause. */
-  #noteCoins({ userId, plan, event, before, after, now }) {
-    if (event.type !== 'outcome' || !this.coinLog) return;
+  #noteCoins({ userId, plan, event, before, after, now, seeded }) {
+    if (event.type !== 'outcome' || !this.coinLog || !seeded) return;
     try {
       const coins = coinsEarned(before, after);
       if (coins.length) this.coinLog.note({ userId, scoreId: plan.scoreId, coins, segments: after.segments, fingerprint: plan.fingerprint, at: now });
@@ -137,7 +160,9 @@ export class PianoLearnCoachService {
   }
   async get(userId, scoreKey, wanted = null) {
     return this.#serial(userId, scoreKey, () => {
-      this.#scope(userId, scoreKey);this.#recover(userId, scoreKey);
+      this.#scope(userId, scoreKey);
+      if (this.receiptStore.loadPending(userId, scoreKey)) this.#seedCoins(userId); // finishing that save replaces a summary
+      this.#recover(userId, scoreKey);
       return { ...this.#response(this.#scope(userId, scoreKey), wanted?.fingerprint ? wanted : null), reviewsToday: this.#reviewsToday(userId, scoreKey) };
     });
   }
@@ -225,7 +250,10 @@ export class PianoLearnCoachService {
   }
   async record(userId, scoreKey, body) {
     return this.#serial(userId, scoreKey, async () => {
-      this.#scope(userId, scoreKey);this.#recover(userId, scoreKey);
+      this.#scope(userId, scoreKey);
+      // Once, and before anything is saved: tried again after this take's save, it would miss the take's coins.
+      const seeded = this.#seedCoins(userId);
+      this.#recover(userId, scoreKey);
       const event = body?.event;
       if (!ID.test(String(event?.id)) || event.profileId !== userId || !['selection', 'outcome', 'set-aside', 'skip-rhythm', 'review-skip'].includes(event.type)) fail('Invalid coaching event');
       const plan = this.#plan(body.plan, scoreKey);
@@ -260,8 +288,8 @@ export class PianoLearnCoachService {
       this.receiptStore.savePending(userId, scoreKey, { id: event.id, stateAfter: state, receipt: acknowledged });
       this.#recover(userId, scoreKey);
       // Only after the take is durably saved, and never on a replayed receipt.
-      this.#notePiece({ userId, plan, event, before, after, now });
-      this.#noteCoins({ userId, plan, event, before, after, now });
+      this.#notePiece({ userId, plan, event, before, after, now, seeded });
+      this.#noteCoins({ userId, plan, event, before, after, now, seeded });
       this.logger?.info?.('piano.learn.saved', { userId, scoreId: plan.scoreId, eventId: event.id, revision: state.revision });
       if (event.type === 'outcome') this.#askMood({ userId, scoreKey, plan, state, now, dayKey });
       return this.#response(this.#scope(userId, scoreKey), plan);

@@ -19,7 +19,7 @@ function provider({ games = {}, unread = {}, attempts = {}, rungs = {}, pieces =
     attemptStore: { listCreatedBetween: (id) => attempts[id] ?? [] },
     rungLog: { list: (id) => rungs[id] ?? [] },
     pieceLog: { list: (id) => pieces[id] ?? [] },
-    coinLog: { readForWeek: () => ({ entries: [], fresh: false }) },
+    coinLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
     logger,
     now,
   });
@@ -104,7 +104,7 @@ describe('piano achievement provider', () => {
       attemptStore: { listCreatedBetween: () => [{ created_at: '2026-11-02T15:00:00Z', purpose: 'challenge', verdict: { passed: true } }] },
       rungLog: { list: () => [] },
       pieceLog: { list: () => [] },
-      coinLog: { readForWeek: () => ({ entries: [], fresh: false }) },
+      coinLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
       logger,
     });
     const out = await p.week(args);
@@ -124,6 +124,7 @@ describe('piano achievement provider', () => {
       { at: '2026-11-04T18:00:00Z', scoreId: 'files:old/minuet.mxl', level: 'silver' }, // already finished in October
       { at: 'garbage', scoreId: 'files:x.mxl', level: 'silver' },
       { at: '2026-11-04T18:00:00Z', scoreId: 'files:x.mxl', level: 'bronze' },
+      { at: null, scoreId: 'files:y.mxl', level: 'silver' }, // held before the dates began
     ] } }).week(args);
     expect(out.learners.kidB.milestones['piano-piece']).toEqual([
       { key: 'silver:files:sheets/fur-elise-easy.mxl', day: '2026-11-03', label: 'Fur Elise Easy all Silver' },
@@ -233,7 +234,7 @@ describe('piano game contests', () => {
   it('a failing game leaves the other contests and the games played readable', async () => {
     const out = await createPianoAchievementProvider({
       gameHistory: history((game) => { if (game === 'tiles-2048') throw new Error('EACCES'); return game === 'chess' ? [win('kidB', 1, '2026-11-03T18:00:00Z')] : []; }),
-      attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] }, coinLog: { readForWeek: () => ({ entries: [], fresh: false }) },
+      attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] }, coinLog: { readForWeek: () => ({ entries: [], fresh: false, exists: false, created: null }) },
     }).week(args);
     expect(out.unavailable).toEqual(['tiles-2048-score', 'game-variety']);
     expect(out.contests['tiles-2048-score']).toBeUndefined();

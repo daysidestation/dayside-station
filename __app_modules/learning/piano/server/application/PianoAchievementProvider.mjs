@@ -52,7 +52,11 @@
  *
  * A coin contest is held the same way while a player's coin log cannot be read
  * or has gone missing; after that limit the players whose log reads are judged.
- * A player with no log holds it for that first hour.
+ * A player with no log holds it for that first hour. A log started in the week
+ * or later counts as one that cannot be read, though its coins are shown: it may
+ * have been started while the real one was missing.
+ *
+ * Coins and piece levels with no date (`at: null`) are from before the logs.
  *
  * Levels and rungs are in the units the game stores and shows: chess's
  * opponent levels are zero-based (Level 0 … Level 9), the others one-based.
@@ -129,7 +133,7 @@ function attemptPurpose(attempt) {
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
  * @param {{list(userId): Array<{at, scoreId, level}>}} [deps.pieceLog]  PianoPieceLog
- * @param {{readForWeek(userId, week): {entries: Array<{at, scoreId, unitId, metal}>, fresh: boolean}}} [deps.coinLog]  PianoCoinLog
+ * @param {{readForWeek(userId, week): {entries: Array<{at, scoreId, unitId, metal, start, end}>, fresh: boolean, exists: boolean, created: string|null}}} [deps.coinLog]  PianoCoinLog
  * @param {object} [deps.logger]
  * @param {string[]} [deps.games]  board games to read
  * @param {() => number} [deps.now]
@@ -158,8 +162,12 @@ export function createPianoAchievementProvider({
           continue;
         }
         if (log.fresh) fresh = true;
+        const createdMs = Date.parse(log.created ?? '');
+        const older = Number.isFinite(createdMs) && studyDay(createdMs) < week.from;
+        if (log.exists && !older) complete = false;
         const first = new Map(); // a coin is earned once, on its earliest date
         for (const entry of log.entries) {
+          if (entry?.at === null) continue; // from before coins were dated
           if (!usable(entry)) {
             const seen = `${id}\u0000${JSON.stringify(entry)}`;
             if (!badCoins.has(seen)) logger?.warn?.('piano.achievements.coin-ignored', { userId: id, at: entry?.at ?? null, metal: entry?.metal ?? null, unitId: entry?.unitId ?? null });
@@ -168,7 +176,7 @@ export function createPianoAchievementProvider({
           }
           const atMs = Date.parse(entry.at);
           const candidate = { day: studyDay(atMs), atMs, metal: entry.metal };
-          const key = JSON.stringify([entry.scoreId, entry.unitId, entry.metal]);
+          const key = JSON.stringify([entry.scoreId, entry.unitId, entry.metal, entry.start, entry.end]);
           if (earlier(candidate, first.get(key))) first.set(key, candidate);
         }
         coins.set(id, [...first.values()].filter((coin) => inWeek(coin.day, week)));
@@ -346,9 +354,10 @@ export function createPianoAchievementProvider({
         const candidate = { day: studyDay(atMs), atMs, key: `${level}:${entry.scoreId}`, scoreId: entry.scoreId, level, words };
         if (earlier(candidate, first.get(candidate.key))) first.set(candidate.key, candidate);
       }
-      // A piece finished at a higher level before is not newly all Bronze: its plan was edited and its passages replayed.
+      // A piece all Gold before is not newly all Bronze: its passages were cut again and replayed. Silver says nothing:
+      // the final join can be played before every passage has its coin.
       const replayed = (piece) => piece.level === 'bronze'
-        && [...first.values()].some((other) => other.scoreId === piece.scoreId && other.atMs < piece.atMs);
+        && [...first.values()].some((other) => other.scoreId === piece.scoreId && (other.level === 'gold' || other.level === 'diamond') && other.atMs < piece.atMs);
       out[id] = [...first.values()]
         .filter((piece) => inWeek(piece.day, week) && !replayed(piece))
         .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))

@@ -492,13 +492,15 @@ const BAR_EPSILON = 1e-9;
 
 /**
  * Where a unit stands on its Silver bar (2026-12-02), from additive saved state (never from the capped evidence):
- * `state.silverBar[unit] = { clean, allowed, lastDay }` counts checks that reached the bar (`clean`) or were counted
+ * `state.silverBar[unit] = { clean, allowed, lastDay, start, end }` counts checks that reached the bar (`clean`) or were counted
  * under the allowance (`allowed`); `state.silverFails[unit] = { dayKey, count }` counts failed checks per day. The
- * allowance opens once the unit's failed checks today reached `allowance.after`. `task` is the plan's Silver check.
+ * allowance opens once the unit's failed checks today reached `allowance.after`. An entry belongs to its bars: a unit id
+ * can be dealt again to other bars, where it counts for nothing (one with no bars, from before they were stored, still counts). `task` is the plan's Silver check.
  */
 export function silverBarProgress(task, state, dayKey = null) {
   const unit = task.passageId;
-  const saved = state?.silverBar?.[unit] ?? {};
+  const kept = state?.silverBar?.[unit];
+  const saved = kept && (kept.start == null || (kept.start === task.range.start && kept.end === task.range.end)) ? kept : {};
   const failed = state?.silverFails?.[unit];
   const fails = dayKey && failed?.dayKey === dayKey ? failed.count : 0;
   const allowance = task.allowance ?? null;
@@ -1734,7 +1736,8 @@ function applyCoachEventToState(state, event, { plan, now, dayKey, legacy = {} }
   if (checkTask) {
     const taken = silverBarTake(silverBarProgress(checkTask, current, dayKey), result);
     checkCounted = Boolean(taken.counted);
-    if (taken.counted) next.silverBar = { ...current.silverBar, [checkTask.passageId]: { clean: taken.clean, allowed: taken.allowed, lastDay: dayKey ?? null } };
+    if (taken.counted) next.silverBar = { ...current.silverBar, [checkTask.passageId]: { clean: taken.clean, allowed: taken.allowed, lastDay: dayKey ?? null,
+      start: checkTask.range.start, end: checkTask.range.end } };
     else if (dayKey && !taken.close) {
       const prior = current.silverFails?.[checkTask.passageId];
       next.silverFails = { ...current.silverFails, [checkTask.passageId]: { dayKey, count: (prior?.dayKey === dayKey ? prior.count : 0) + 1 } };
