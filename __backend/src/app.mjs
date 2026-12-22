@@ -4268,6 +4268,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       cycleGameConfig: () => fitnessConfigService.getCycleGameConfig(householdId),
       gliderRuns: fitnessServices.skylineGliderRunService,
       gliderActs: fitnessServices.skylineGliderCourseCatalog,
+      invadersRuns: fitnessServices.skylineInvadersRunService,
       reflexBallRuns: fitnessServices.reflexBallRunService,
       fitnessRings,
       sessions: fitnessServices.sessionService,

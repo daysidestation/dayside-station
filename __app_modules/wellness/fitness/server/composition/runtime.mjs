@@ -35,7 +35,7 @@ export function createFitnessServices(config) {
     haGateway: preloadedHaGateway,
     loadFitnessConfig,
     openaiAdapter,
-    // Late-bound economy hook: a race or glider run saved drops the Gem Board's kept board.
+    // Late-bound economy hook: a race, Skyline or Reflex Ball run saved drops the Gem Board's kept board.
     onEvidenceChanged = null,
     logger = console
   } = config;
@@ -69,7 +69,7 @@ export function createFitnessServices(config) {
     runStore: skylineInvadersRunStore,
     logger,
   });
-  const skylineInvadersRunService = new SkylineInvadersRunService({ datastore: skylineInvadersRunStore, progress: skylineInvadersProgressService, logger });
+  const skylineInvadersRunService = new SkylineInvadersRunService({ datastore: skylineInvadersRunStore, progress: skylineInvadersProgressService, logger, onEvidenceChanged });
   const skylineInvadersLevelCatalog = new SkylineInvadersLevelCatalog({ configService, logger });
 
   const reflexBallRunService = new ReflexBallRunService({

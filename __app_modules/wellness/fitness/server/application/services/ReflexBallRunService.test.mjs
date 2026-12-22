@@ -91,6 +91,7 @@ describe('ReflexBallRunService', () => {
     await svc.save(honest('rb-c', 'player-c', 30, T0), 'home');
     const week = { fromMs: T0 - 3 * DAY, toMs: T0 };
     expect((await svc.periodBests(week, 'home')).map((r) => [r.run_id, r.streak])).toEqual([['rb-a2', 20], ['rb-b', 20]]);
+    expect((await svc.periodRuns(week, 'home')).map((r) => r.run_id)).toEqual(['rb-a2', 'rb-b', 'rb-a1']);
     await svc.void('rb-a2', 'parent-a', 'home');
     expect((await svc.periodBests(week, 'home')).map((r) => r.run_id)).toEqual(['rb-b', 'rb-a1']);
   });

@@ -15,11 +15,13 @@ function valid(record) {
 }
 
 export class SkylineInvadersRunService {
-  constructor({ datastore, progress = null, logger = console } = {}) {
+  /** `onEvidenceChanged(source)` is told after a NEW run is saved (the economy's Gem Board). */
+  constructor({ datastore, progress = null, logger = console, onEvidenceChanged = null } = {}) {
     if (!datastore) throw new Error('SkylineInvadersRunService requires datastore');
     this.datastore = datastore;
     this.progress = progress;
     this.logger = logger;
+    this.onEvidenceChanged = onEvidenceChanged;
   }
   async save(record, householdId) {
     if (!valid(record)) { const error = new Error('invalid Skyline Invaders run'); error.code = 'INVALID_RUN'; throw error; }
@@ -37,10 +39,13 @@ export class SkylineInvadersRunService {
     } catch (error) {
       this.logger.warn?.('fitness.skyline_invaders.progress.record_failed', { runId: record.run.id, error: error.message });
     }
+    try { this.onEvidenceChanged?.('fitness.skyline-invaders-run'); } catch { /* never fails the save */ }
     return { created: true, record, file };
   }
   get(runId, householdId) { return this.datastore.findById(runId, householdId); }
   listByDate(date, householdId) { return this.datastore.findByDate(date, householdId); }
   /** Every saved run, in no particular order. */
   listAll(householdId) { return this.datastore.findAll(householdId); }
+  /** The ids of the run files dated `from` to `to` (UTC start date) that no listing shows because they could not be read. */
+  listUnread({ from, to }, householdId) { return this.datastore.findUnread({ from, to }, householdId); }
 }

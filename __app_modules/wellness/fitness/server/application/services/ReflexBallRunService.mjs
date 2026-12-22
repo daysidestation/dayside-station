@@ -4,7 +4,6 @@ import {
 
 const coded = (message, code) => Object.assign(new Error(message), { code });
 const byStreak = (a, b) => (b.streak - a.streak) || (Date.parse(a.started_at) - Date.parse(b.started_at));
-const recordsByStreak = (a, b) => byStreak(row(a), row(b));
 const DAY_MS = 86_400_000;
 // A week that starts at 4 am local touches at most 9 UTC dates.
 const MAX_DATES = 9;
@@ -127,22 +126,26 @@ export class ReflexBallRunService {
   }
 
   /**
-   * Each player's best visible run started in [fromMs, toMs), best first. Of
-   * equal streaks the earlier comes first: a tie does not take the lead.
+   * Every visible run started in [fromMs, toMs), best first. Of equal streaks
+   * the earlier comes first: a tie does not take the lead.
    */
-  async periodBests({ fromMs, toMs = Infinity }, householdId) {
+  async periodRuns({ fromMs, toMs = Infinity }, householdId) {
     const mode = this.mode(householdId);
-    const bests = new Map();
+    const rows = [];
     for (const date of this.#datesBetween(fromMs, Math.min(toMs, this.clock.now()))) {
       for (const record of await this.datastore.findByDate(date, householdId) || []) {
         if (!record?.run || !record.rider?.user_id || !isRunVisible(record, mode)) continue;
         const at = Date.parse(record.run.started_at);
-        if (!(at >= fromMs && at < toMs)) continue;
-        const held = bests.get(record.rider.user_id);
-        if (!held || recordsByStreak(record, held) < 0) bests.set(record.rider.user_id, record);
+        if (at >= fromMs && at < toMs) rows.push(row(record));
       }
     }
-    return [...bests.values()].sort(recordsByStreak).map(row);
+    return rows.sort(byStreak);
+  }
+
+  /** Each player's best visible run started in [fromMs, toMs), best first. */
+  async periodBests(window, householdId) {
+    const seen = new Set();
+    return (await this.periodRuns(window, householdId)).filter((r) => !seen.has(r.user_id) && seen.add(r.user_id));
   }
 
   /** The ids of the run files that could hold a run started in [fromMs, toMs) but could not be read. */

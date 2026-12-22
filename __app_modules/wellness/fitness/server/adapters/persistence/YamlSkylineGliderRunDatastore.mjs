@@ -1,15 +1,9 @@
 import path from 'path';
-import { ensureDir, fileSignature, listDirsMatching, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
-
-// Parsed runs at most; a household with more re-parses the oldest it dropped.
-const MAX_PARSED = 4_096;
+import { ensureDir, listSubdirectories, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { createParsedRunLoader } from './parsedRunFiles.mjs';
 
 export class YamlSkylineGliderRunDatastore {
-  // file -> { signature, record }. Every run is parsed once per change of its
-  // file (mtime, size, inode): the Gem Board's glider achievements list every
-  // run on each fresh read, ~330 files and ~50 ms of YAML a time (2026-12-01).
-  // Readers get copies; a failed read or parse is never kept.
-  #parsed = new Map();
+  #load = createParsedRunLoader();
 
   constructor({ configService } = {}) {
     if (!configService) throw new Error('YamlSkylineGliderRunDatastore requires configService');
@@ -35,22 +29,18 @@ export class YamlSkylineGliderRunDatastore {
     const dir = path.join(this._base(householdId), date);
     return listYamlFiles(dir).map((id) => this.#load(path.join(dir, id))).filter(Boolean);
   }
-  #load(base) {
-    const file = `${base}.yml`;
-    const signature = fileSignature(file);
-    const hit = this.#parsed.get(file);
-    if (signature && hit?.signature === signature) return structuredClone(hit.record);
-    const record = loadYamlSafe(base);
-    if (!signature || !record) { this.#parsed.delete(file); return record; }
-    this.#parsed.delete(file);
-    this.#parsed.set(file, { signature, record: structuredClone(record) });
-    while (this.#parsed.size > MAX_PARSED) this.#parsed.delete(this.#parsed.keys().next().value);
-    return record;
+  /** The run files of the days `from` to `to` that the listings leave out because they are not readable YAML. */
+  async findUnread({ from, to }, householdId) {
+    return this._dates(householdId).filter((date) => date >= from && date <= to).flatMap((date) => {
+      const dir = path.join(this._base(householdId), date);
+      return listYamlFiles(dir).filter((id) => !this.#load(path.join(dir, id)));
+    });
   }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }
   _dates(householdId) {
-    return listDirsMatching(this._base(householdId), /^\d{4}-\d{2}-\d{2}$/);
+    // Throws when the folder cannot be listed: "could not read" is never "no runs".
+    return listSubdirectories(this._base(householdId)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   }
 }

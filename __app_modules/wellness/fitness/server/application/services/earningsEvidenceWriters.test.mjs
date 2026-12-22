@@ -4,6 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CycleRaceService } from './CycleRaceService.mjs';
 import { SkylineGliderRunService } from './SkylineGliderRunService.mjs';
+import { SkylineInvadersRunService } from './SkylineInvadersRunService.mjs';
 import { createSessionsChangedFanout } from '../../composition/sessionsChangedFanout.mjs';
 
 const glider = (id = 'run-1') => ({ schema: 'skyline-glider-run/v1', run: { id, course_id: 'mountain-pass', status: 'completed', duration_s: 60,
@@ -35,6 +36,18 @@ describe('fitness earnings evidence writers', () => {
     onEvidenceChanged.mockClear();
     await svc.save(glider(), 'home');
     expect(onEvidenceChanged).not.toHaveBeenCalled();
+  });
+
+  it('a new Skyline Invaders run tells the economy; a repeat does not, and a failing listener never fails the save', async () => {
+    const onEvidenceChanged = vi.fn(() => { throw new Error('boom'); });
+    const store = new Map();
+    const datastore = { findById: async (id) => store.get(id) ?? null, create: async (r) => { store.set(r.run.id, r); return 'run.yml'; } };
+    const svc = new SkylineInvadersRunService({ datastore, onEvidenceChanged, logger: { info() {}, warn() {} } });
+    const round = { schema: 'skyline-invaders-run/v1', run: { id: 'run-1', level_id: 'invaders-1-1', status: 'failed', duration_s: 60, stars: 0, score: 40,
+      started_at: '2026-10-06T17:00:00.000Z', ended_at: '2026-10-06T17:01:00.000Z' }, rider: { user_id: 'kid1' } };
+    expect((await svc.save(round, 'home')).created).toBe(true);
+    await svc.save(round, 'home');
+    expect(onEvidenceChanged.mock.calls).toEqual([['fitness.skyline-invaders-run']]);
   });
 
   it('a workout saved or deleted reaches both the state-gates reconcile and the economy', async () => {

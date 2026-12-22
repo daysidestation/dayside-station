@@ -1,7 +1,10 @@
 import path from 'path';
-import { ensureDir, listDirsMatching, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { ensureDir, listSubdirectories, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { createParsedRunLoader } from './parsedRunFiles.mjs';
 
 export class YamlSkylineInvadersRunDatastore {
+  #load = createParsedRunLoader();
+
   constructor({ configService } = {}) {
     if (!configService) throw new Error('YamlSkylineInvadersRunDatastore requires configService');
     this.configService = configService;
@@ -24,12 +27,20 @@ export class YamlSkylineInvadersRunDatastore {
   }
   async findByDate(date, householdId) {
     const dir = path.join(this._base(householdId), date);
-    return listYamlFiles(dir).map((id) => loadYamlSafe(path.join(dir, id))).filter(Boolean);
+    return listYamlFiles(dir).map((id) => this.#load(path.join(dir, id))).filter(Boolean);
+  }
+  /** The run files of the days `from` to `to` that the listings leave out because they are not readable YAML. */
+  async findUnread({ from, to }, householdId) {
+    return this._dates(householdId).filter((date) => date >= from && date <= to).flatMap((date) => {
+      const dir = path.join(this._base(householdId), date);
+      return listYamlFiles(dir).filter((id) => !this.#load(path.join(dir, id)));
+    });
   }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }
   _dates(householdId) {
-    return listDirsMatching(this._base(householdId), /^\d{4}-\d{2}-\d{2}$/);
+    // Throws when the folder cannot be listed: "could not read" is never "no runs".
+    return listSubdirectories(this._base(householdId)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   }
 }

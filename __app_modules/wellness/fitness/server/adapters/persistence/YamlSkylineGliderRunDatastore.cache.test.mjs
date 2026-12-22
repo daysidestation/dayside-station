@@ -11,6 +11,7 @@ vi.mock('#system/utils/FileIO.mjs', async (importOriginal) => {
   return { ...actual, loadYamlSafe: (...args) => { parses.n += 1; return actual.loadYamlSafe(...args); } };
 });
 const { YamlSkylineGliderRunDatastore } = await import('./YamlSkylineGliderRunDatastore.mjs');
+const { YamlSkylineInvadersRunDatastore } = await import('./YamlSkylineInvadersRunDatastore.mjs');
 
 let root;
 let store;
@@ -31,6 +32,14 @@ describe('YamlSkylineGliderRunDatastore parse cache', () => {
     const first = parses.n;
     expect(await store.findAll('home')).toHaveLength(2);
     expect(parses.n).toBe(first);
+  });
+
+  it('so are Skyline Invaders runs, the unread check included', async () => {
+    const invaders = new YamlSkylineInvadersRunDatastore({ configService: { getHouseholdPath: (relative) => path.join(root, relative) } });
+    await invaders.create(record('run-1'), 'home');
+    await invaders.findUnread({ from: '2026-10-05', to: '2026-10-11' }, 'home');
+    expect(await invaders.findAll('home')).toHaveLength(1);
+    expect(parses.n).toBe(1);
   });
 
   it('hands out copies: a caller that edits a run cannot change the next read', async () => {

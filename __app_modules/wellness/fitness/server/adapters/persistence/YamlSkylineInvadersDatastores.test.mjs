@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { YamlSkylineInvadersRunDatastore } from './YamlSkylineInvadersRunDatastore.mjs';
+import { YamlSkylineGliderRunDatastore } from './YamlSkylineGliderRunDatastore.mjs';
 import { YamlSkylineInvadersProgressDatastore } from './YamlSkylineInvadersProgressDatastore.mjs';
 
 let root;
@@ -27,6 +28,27 @@ describe('Skyline Invaders datastores', () => {
     expect(await store.findById('run-1', 'home')).toBeNull();
     expect(await store.findByDate('2026-11-11', 'home')).toEqual([]);
     expect(await store.findAll('home')).toEqual([]);
+  });
+  it('names the run files of a range of days it cannot read; reading the runs still skips them', async () => {
+    for (const Store of [YamlSkylineInvadersRunDatastore, YamlSkylineGliderRunDatastore]) {
+      const store = new Store({ configService: configService() });
+      const file = await store.create(record(), 'home');
+      const torn = path.join(path.dirname(file), 'run-2.yml');
+      fs.writeFileSync(torn, 'run: [unclosed');
+      expect(await store.findUnread({ from: '2026-11-11', to: '2026-11-12' }, 'home')).toEqual(['run-2']);
+      expect(await store.findUnread({ from: '2026-11-12', to: '2026-11-18' }, 'home')).toEqual([]);
+      expect(await store.findAll('home')).toEqual([record()]);
+      fs.writeFileSync(torn, fs.readFileSync(file)); // mended in place
+      expect(await store.findUnread({ from: '2026-11-11', to: '2026-11-12' }, 'home')).toEqual([]);
+      expect(await store.findAll('home')).toHaveLength(2);
+    }
+  });
+  it('a run log that is there but cannot be listed throws, never reads as empty', async () => {
+    fs.mkdirSync(path.join(root, 'fitness/log'), { recursive: true });
+    for (const [name, Store] of [['skyline-invaders', YamlSkylineInvadersRunDatastore], ['skyline-glider', YamlSkylineGliderRunDatastore]]) {
+      fs.writeFileSync(path.join(root, 'fitness/log', name), 'not a folder');
+      await expect(new Store({ configService: configService() }).findAll('home')).rejects.toThrow();
+    }
   });
   it('stores one progress file per rider', async () => {
     const store = new YamlSkylineInvadersProgressDatastore({ configService: configService() });
