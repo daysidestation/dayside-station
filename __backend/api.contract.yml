@@ -24,7 +24,255 @@ permissions:
   callerKinds: [account, device]
   surfaces: [browser, kiosk, room]
   proof: [session, device]
-operations: []
+operations:
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "GET /api/v1/cost/budgets"
+  variant: ""
+  operationId: "cost.budgets.get"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.budgets"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Evaluate budget status and configured alerts, or return the unconfigured message."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"budgets": {"type": "array", "items": {"$ref": "#/components/schemas/CostBudgetStatus"}}, "message": {"type": "string"}}, "required": ["budgets"]}, "examples": {"sample": {"value": {"budgets": [], "message": "Budget service not configured"}}, "configured": {"value": {"budgets": [{"budgetId": "fixture-budget", "budgetName": "Fixture budget", "spent": 1.25, "limit": 1, "percentSpent": 125, "remaining": 0, "isOverBudget": true, "isWarning": true, "isCritical": true, "periodStart": "2026-01-01T00:00:00.000Z", "periodEnd": "2026-01-31T23:59:59.999Z"}]}}}}}}
+      "401": {"description": "Current account session required", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}
+      "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "GET /api/v1/cost/dashboard"
+  variant: ""
+  operationId: "cost.dashboard.get"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.dashboard"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Summarize spending and evaluate budget status, including configured budget alerts."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"period": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}, "required": ["start", "end"]}, "totalSpend": {"type": "number"}, "categoryBreakdown": {"type": "object", "additionalProperties": {"type": "number"}}, "budgetStatuses": {"type": "array", "items": {"$ref": "#/components/schemas/CostBudgetStatus"}}, "entryCount": {"type": "integer"}}, "required": ["period", "totalSpend", "categoryBreakdown", "budgetStatuses", "entryCount"]}, "examples": {"sample": {"value": {"period": {"start": "2026-01-01T00:00:00.000Z", "end": "2026-01-31T23:59:59.999Z"}, "totalSpend": 1.25, "categoryBreakdown": {"ai": 1.25}, "budgetStatuses": [], "entryCount": 1}}}}}}
+      "401": {"description": "Current account session required", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}
+      "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "GET /api/v1/cost/entries"
+  variant: ""
+  operationId: "cost.entries.get"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.entries"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "List paginated cost entries with optional category criteria. The userId input is accepted by the query adapter. The reporting service applies household and category filters."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"entries": {"type": "array", "items": {"$ref": "#/components/schemas/CostEntry"}}, "total": {"type": "integer"}, "page": {"type": "integer"}, "limit": {"type": "integer"}}, "required": ["entries", "total", "page", "limit"]}, "examples": {"sample": {"value": {"entries": [{"id": "fixture-entry", "occurredAt": "2026-01-15T00:00:00.000Z", "amount": {"amount": 1.25, "currency": "USD"}, "category": "ai", "entryType": "usage", "attribution": {"householdId": "fixture"}, "usage": null, "description": "Fixture usage", "metadata": {}, "spreadSource": null, "reconcilesUsage": false, "variance": null}], "total": 1, "page": 1, "limit": 50}}}}}}
+      "401": {"description": "Current account session required", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}
+      "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+    - {"name": "category", "in": "query", "required": false, "schema": {"type": "string"}, "example": "ai"}
+    - {"name": "userId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture-user"}
+    - {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 1}
+    - {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 50}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "GET /api/v1/cost/spend/category"
+  variant: ""
+  operationId: "cost.spend.category.get"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.category"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Aggregate spend by category at the requested depth."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"category": {"type": "string"}, "amount": {"type": "number"}}, "required": ["category", "amount"]}}, "examples": {"sample": {"value": [{"category": "ai", "amount": 1.25}]}}}}}
+      "401": {"description": "Current account session required", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}
+      "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+    - {"name": "depth", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 2}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "GET /api/v1/cost/spend/resource"
+  variant: ""
+  operationId: "cost.spend.resource.get"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.resource"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Aggregate spend by resource."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"resource": {"type": "string"}, "amount": {"type": "number"}}, "required": ["resource", "amount"]}}, "examples": {"sample": {"value": [{"resource": "fixture-resource", "amount": 1.25}]}}}}}
+      "401": {"description": "Current account session required", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}
+      "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "GET /api/v1/cost/spend/user"
+  variant: ""
+  operationId: "cost.spend.user.get"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.user"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Aggregate spend by user."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "amount": {"type": "number"}}, "required": ["userId", "amount"]}}, "examples": {"sample": {"value": [{"userId": "fixture-user", "amount": 1.25}]}}}}}
+      "401": {"description": "Current account session required", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}
+      "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "HEAD /api/v1/cost/budgets"
+  variant: ""
+  operationId: "cost.budgets.head"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.budgets"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Evaluate budget status and configured alerts, or return the unconfigured message."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response headers"}
+      "401": {"description": "Current account session required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Surface or dependency unavailable"}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "HEAD /api/v1/cost/dashboard"
+  variant: ""
+  operationId: "cost.dashboard.head"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.dashboard"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Summarize spending and evaluate budget status, including configured budget alerts."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response headers"}
+      "401": {"description": "Current account session required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Surface or dependency unavailable"}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "HEAD /api/v1/cost/entries"
+  variant: ""
+  operationId: "cost.entries.head"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.entries"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "List paginated cost entries with optional category criteria. The userId input is accepted by the query adapter. The reporting service applies household and category filters."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response headers"}
+      "401": {"description": "Current account session required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Surface or dependency unavailable"}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+    - {"name": "category", "in": "query", "required": false, "schema": {"type": "string"}, "example": "ai"}
+    - {"name": "userId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture-user"}
+    - {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 1}
+    - {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 50}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "HEAD /api/v1/cost/spend/category"
+  variant: ""
+  operationId: "cost.spend.category.head"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.category"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Aggregate spend by category at the requested depth."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response headers"}
+      "401": {"description": "Current account session required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Surface or dependency unavailable"}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+    - {"name": "depth", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 2}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "HEAD /api/v1/cost/spend/resource"
+  variant: ""
+  operationId: "cost.spend.resource.head"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.resource"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Aggregate spend by resource."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response headers"}
+      "401": {"description": "Current account session required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Surface or dependency unavailable"}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+- surfaceId: "finance-household"
+  channel: "http"
+  operation: "HEAD /api/v1/cost/spend/user"
+  variant: ""
+  operationId: "cost.spend.user.head"
+  action: "finance.full.read"
+  access: "protected"
+  registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.user"}
+  permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  http:
+    description: "Aggregate spend by user."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response headers"}
+      "401": {"description": "Current account session required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Surface or dependency unavailable"}
+    parameters:
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 operationGroups:
 - defaults:
     surfaceId: http.proxy
@@ -788,6 +1036,10 @@ operationGroups:
   paths:
   - {path: /api/v1/proxy/stream, id: proxy.stream}
 components:
+  schemas:
+    CostMoney: {"type": "object", "properties": {"amount": {"type": "number"}, "currency": {"type": "string"}}, "required": ["amount", "currency"]}
+    CostBudgetStatus: {"type": "object", "properties": {"budgetId": {"type": "string"}, "budgetName": {"type": "string"}, "spent": {"type": "number"}, "limit": {"type": "number"}, "percentSpent": {"type": "number"}, "remaining": {"type": "number"}, "isOverBudget": {"type": "boolean"}, "isWarning": {"type": "boolean"}, "isCritical": {"type": "boolean"}, "periodStart": {"type": "string"}, "periodEnd": {"type": "string"}}, "required": ["budgetId", "budgetName", "spent", "limit", "percentSpent", "remaining", "isOverBudget", "isWarning", "isCritical", "periodStart", "periodEnd"]}
+    CostEntry: {"type": "object", "properties": {"id": {"type": "string"}, "occurredAt": {"type": "string"}, "amount": {"$ref": "#/components/schemas/CostMoney"}, "category": {"type": "string"}, "entryType": {"type": "string", "enum": ["usage", "subscription", "purchase", "transaction"]}, "attribution": {"type": "object", "properties": {"householdId": {"type": "string"}, "userId": {"type": "string"}, "feature": {"type": "string"}, "resource": {"type": "string"}, "tags": {"type": "object", "additionalProperties": {"type": "string"}}}, "required": ["householdId"]}, "usage": {"anyOf": [{"type": "object", "properties": {"quantity": {"type": "number"}, "unit": {"type": "string"}}, "required": ["quantity", "unit"]}, {"type": "null"}]}, "description": {"type": ["string", "null"]}, "metadata": {"type": "object", "properties": {"provider": {"type": "string"}, "model": {"type": "string"}}}, "spreadSource": {"anyOf": [{"type": "object", "properties": {"name": {"type": "string"}, "originalAmount": {"$ref": "#/components/schemas/CostMoney"}, "spreadMonths": {"type": "integer"}, "startDate": {"type": "string"}}, "required": ["name", "originalAmount", "spreadMonths", "startDate"]}, {"type": "null"}]}, "reconcilesUsage": {"type": "boolean"}, "variance": {"anyOf": [{"$ref": "#/components/schemas/CostMoney"}, {"type": "null"}]}}, "required": ["id", "occurredAt", "amount", "category", "entryType", "attribution", "usage", "description", "metadata", "spreadSource", "reconcilesUsage", "variance"]}
   parameters:
     ProxyRelativePath:
       name: splat

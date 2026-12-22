@@ -36,3 +36,32 @@ it('registers every mounted finance and cost operation with its full HTTP key', 
   expect(policyForHttp('GET', '/api/v1/finance/accounts/:accountId')).toBeNull();
   expect(policyForHttp('GET', '/api/v1/ledger/data')).toBeNull();
 });
+
+import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
+
+it('attests only an actual preceding financial handoff guard', async () => {
+  const catalog = createFoundationActionCatalog();
+  const scopedAuth = { catalog, authorization: () => ({}), routes: {} };
+  const capture = async (order, alter = () => {}) => captureExpressAssembly({
+    Router: express.Router, catalog,
+    assemble() {
+      const guard = sensitiveBrowserAccess({ scopedAuth, browserCutover: { surface: () => ({}) } });
+      alter(guard);
+      const app = express();
+      const mountGuard = () => app.use('/api/v1', guard);
+      const mountFinance = () => app.use('/api/v1/finance', createFinanceRouter({ financeService: {} }));
+      if (order === 'before') { mountGuard(); mountFinance(); }
+      else { mountFinance(); mountGuard(); }
+      return app;
+    },
+  });
+  const guarded = await capture('before');
+  expect(guarded.mounted.filter(row => row.mountedBinding)).toHaveLength(30);
+  const bare = await capture('after');
+  expect(bare.mounted.some(row => row.mountedBinding)).toBe(false);
+  const replaced = await capture('before', guard => {
+    const route = guard.stack.find(layer => layer.route?.path === '/finance' && layer.route.methods.get);
+    route.route.stack[0].handle = (_req, _res, next) => next();
+  });
+  expect(replaced.mounted.find(row => row.operation === 'GET /api/v1/finance').mountedBinding).toBeUndefined();
+});

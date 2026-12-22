@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import express from 'express';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createProxyRouter, createProxyPassthroughHandlers } from '#api/v1/routers/proxy.mjs';
 import { ProxyService } from '#system/proxy/ProxyService.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -104,11 +104,11 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     expect(observations.issues).toEqual([]);
     expect(observations.rows).toHaveLength(496);
     expect(observations.rows.filter(row => row.action)).toHaveLength(48);
-    const manifests = loadContractManifests(['__backend']);
-    const { declaration, errors } = expandContractManifest(manifests[0]);
+    const [manifest] = loadContractManifests(['__backend']);
+    const { declaration, errors } = expandContractManifest({ ...manifest, operations: [] });
     expect(errors).toEqual([]);
     expect(declaration.operations).toHaveLength(496);
-    const compiled = compileContracts({ catalog, manifests, rows: observations.rows });
+    const compiled = compileContracts({ catalog, manifests: [declaration], rows: observations.rows });
     expect(compiled.issues).toEqual([]);
     expect(compiled.operations).toHaveLength(496);
     expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -200,3 +200,52 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     await new Promise(resolve => upstream.close(resolve));
   }
 }, 30000);
+
+import { financeFixture } from '../tests/_lib/api-contract/financeFixture.mjs';
+import { CostApiService } from '#apps/cost/CostApiService.mjs';
+import { CostReportingService } from '#apps/cost/services/CostReportingService.mjs';
+import { CostBudgetService } from '#apps/cost/services/CostBudgetService.mjs';
+import { CostEntry, CostBudget, Money, CostCategory, Attribution } from '#domains/cost/index.mjs';
+
+it('preserves the shared finance permission and cost reporting effects for actual mounted operations', async () => {
+  const entry = new CostEntry({ id: 'fixture-entry', occurredAt: new Date('2026-01-15'), amount: new Money(1.25, 'USD'),
+    category: new CostCategory(['ai']), entryType: 'usage', attribution: new Attribution({ householdId: 'fixture', userId: 'alice', resource: 'fixture-resource' }) });
+  const findByPeriod = vi.fn(() => [entry]);
+  const sendAlert = vi.fn(async () => {});
+  const budget = new CostBudget({ id: 'fixture-budget', name: 'Fixture budget', period: 'monthly',
+    amount: new Money(1, 'USD'), householdId: 'fixture' });
+  const findAll = vi.fn(() => [budget]);
+  const budgetService = new CostBudgetService({ budgetRepository: { findAll }, costRepository: { findByPeriod },
+    alertGateway: { sendAlert }, logger: {} });
+  const reporting = new CostReportingService({ costRepository: { findByPeriod }, budgetService, logger: {} });
+  const costApiService = new CostApiService({ reportingService: reporting, budgetService, referenceTime: () => new Date(2026, 0, 15) });
+  const { app, validate, grants, state, member, identity, catalog } = await financeFixture({ costApiService });
+  const call = request(app);
+  const prefix = '/api/v1/cost';
+  for (const path of ['/dashboard', '/spend/category', '/spend/user', '/spend/resource', '/entries', '/budgets']) {
+    validate('get', prefix + path, await call.get(prefix + path).query({ household: 'fixture' }).expect(200));
+    validate('head', prefix + path, await call.head(prefix + path).query({ household: 'fixture' }).expect(200));
+  }
+  const permission = catalog.permissions().find(p => p.id === 'finance.full.read');
+  expect(permission.operations).toHaveLength(14);
+  expect(permission.defaultRoles).toEqual([]);
+  expect(permission.effects).toEqual(['read', 'write', 'execute']);
+  expect(sendAlert).toHaveBeenCalledOnce();
+  const before = findByPeriod.mock.calls.length;
+  const budgetsBefore = findAll.mock.calls.length;
+  state.household = identity.householdId = member.householdId = 'secondary';
+  await call.get(prefix + '/dashboard').expect(403);
+  state.household = identity.householdId = member.householdId = 'fixture';
+  const [grant] = grants.splice(grants.findIndex(g => g.action === 'finance.full.read'), 1);
+  await call.get(prefix + '/dashboard').expect(403);
+  await call.head(prefix + '/entries').expect(403);
+  await call.get(prefix + '/budgets').expect(403);
+  expect(findAll).toHaveBeenCalledTimes(budgetsBefore);
+  expect(sendAlert).toHaveBeenCalledOnce();
+  expect(findByPeriod).toHaveBeenCalledTimes(before);
+  // A non-enabled household retains its existing legacy role path.
+  state.enabled = false;
+  await call.get(prefix + '/dashboard').expect(200);
+  expect(findByPeriod).toHaveBeenCalledTimes(before + 2);
+  grants.push(grant);
+});

@@ -13,6 +13,7 @@ import { contractParentKey, dispatchContract, supportsExplorerAssumption } from 
 import { selectHttpContract } from './routerPolicies.mjs';
 import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
+import { financeHandoffBinding, financeHandoffAdmitted } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { httpRouteGuardBinding } from '#api/middleware/accessGuard.mjs';
 
 const capturing = new WeakSet();
@@ -168,6 +169,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   const headPaths = new Set();
   const contractLayers = new Map();
   const observedRouteLayers = new Map();
+  const precedingFinanceHandoffs = new Map();
+  const observedFinanceHandoffs = new Map();
   // Use Express's matcher with the original owning router's settings. Mount
   // prefixes use middleware matching (non-strict and non-ending), while the
   // leaf uses its router's route matching. Replay each captured prefix, since
@@ -220,6 +223,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     }
     for (const row of rows) {
       if (layer?.route) observedRouteLayers.set(row, layer);
+      const handoffs = precedingFinanceHandoffs.get(row.operation);
+      if (handoffs?.length === 1) observedFinanceHandoffs.set(row, handoffs[0]);
       if (source) row.source = source;
       if (owner) row.sourceOwner = owner;
       const operation = `${method} ${path}`;
@@ -232,7 +237,24 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     for (const layer of router.stack) {
       if (layer.route) {
         const { path, methods, stack } = layer.route;
-        if (stack.at(-1)?.handle === routerHandoff) continue;
+        if (stack.at(-1)?.handle === routerHandoff) {
+          // Handoffs are guards, not endpoint observations. Record only the
+          // actual factory-created first handler with its exact live binding.
+          const handler = stack[0]?.handle;
+          const entry = financeHandoffBinding(handler);
+          if (stack.length === 2 && entry && liveCatalog.surface(entry) === entry
+              && literalPath(path) && Object.keys(methods).length === 1) {
+            const method = Object.keys(methods)[0].toUpperCase();
+            let full = concatenated(parent, path);
+            if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
+            if (entry.operation === method + ' ' + full && stack.every(item => item.method === method.toLowerCase())) {
+              const existing = precedingFinanceHandoffs.get(entry.operation) ?? [];
+              existing.push(handler);
+              precedingFinanceHandoffs.set(entry.operation, existing);
+            }
+          }
+          continue;
+        }
         const hasFixedRefusal = handlers => handlers.length === 1 && isFixedHttpRefusal(handlers[0].handle);
         const fixedRefusalFor = method => hasFixedRefusal(stack.filter(handler => !handler.method || handler.method === method));
         for (const route of pathsFor(path)) {
@@ -317,6 +339,9 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     const guarded = httpRouteGuardBinding(first?.handle);
     const registered = liveCatalog.surface?.(row);
     if (!registered) return null;
+    if (registered.surfaceId === 'finance-household') {
+      return financeHandoffBinding(observedFinanceHandoffs.get(row)) === registered ? registered : null;
+    }
     if (guarded === registered || inherited?.registeredBinding(layer, row) === registered) return registered;
     return null;
   }
@@ -353,6 +378,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       if (joined) {
         if (runtime.catalog.legacySurface(legacyKey) !== joined || mountedGuard(legacyKey, layer) !== joined
             || req.headers['x-explorer-assumption'] !== undefined) return res.sendStatus(403);
+        if (joined.surfaceId === 'finance-household'
+            && !financeHandoffAdmitted(req, observedFinanceHandoffs.get(legacyKey), joined)) return res.sendStatus(403);
         return legacy.call(this, req, res, next);
       }
       const selectKey = () => selectHttpContract(runtime.catalog, parent, req);

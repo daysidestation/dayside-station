@@ -40,6 +40,19 @@ function householdActions(catalog, browserCutover, householdId, services) {
     if (action.scope === 'system' || !action.callerKinds.includes('account')) continue;
     const add = (type, id, editable = false) => rows.push({ ...action, resource: { type, id, householdId }, editable });
     const permission = permissions.get(action.id);
+    const financial = operations.filter(row => row.action === action.id);
+    if (financial.length) {
+      // These grants have an existing app-scoped target and cutover-specific
+      // editing rule. The compiled resolver is intentionally unavailable to
+      // generic discovery; it must not replace the reviewed grant target.
+      if (enabled) rows.push({ ...action,
+        ...(permission ? { serviceId: permission.serviceId, effects: permission.effects } : {}),
+        resource: { type: 'app', id: 'finance', householdId },
+        editable: financial.every(row => row.kind === 'data')
+          && !action.authority && !action.checks.length && action.scope === 'household',
+      });
+      continue;
+    }
     if (permission) {
       const binding = catalog.contractOperation(permission.operations[0]);
       const requirement = binding?.action === permission.id
@@ -77,11 +90,7 @@ function householdActions(catalog, browserCutover, householdId, services) {
           rows.push({ ...action, authority: 'admin', resource: { type: 'service', id: row.service, householdId } });
         }
         break;
-      default: {
-        const entries = operations.filter(row => row.action === action.id);
-        if (enabled && entries.length) add('app', 'finance', entries.every(row => row.kind === 'data')
-          && !action.authority && !action.checks.length && action.scope === 'household');
-      }
+      default: break;
     }
   }
   return rows;

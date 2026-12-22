@@ -7,6 +7,20 @@ import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
+// The binding and the request receipt belong to the actual installed guard.
+const financeBindings = new WeakMap();
+const financeAdmissions = new WeakMap();
+
+export const financeHandoffBinding = handler => financeBindings.get(handler);
+
+export function financeHandoffAdmitted(req, handler, binding) {
+  const admitted = financeAdmissions.get(req);
+  financeAdmissions.delete(req);
+  return Boolean(admitted) && admitted.handler === handler && admitted.binding === binding
+    && admitted.method === req.method && admitted.url === req.originalUrl
+    && admitted.identity === req.authIdentity && admitted.householdId === req.householdId;
+}
+
 /** Apply live grants before handing sensitive requests to the existing app routers. */
 export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes = {}, sessionCurrent = () => true, installationHousehold }) {
   const router = Router();
@@ -15,43 +29,54 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
   router.use(personalAccess({ scopedAuth, sessionCurrent, appRoutes }));
   const admin = browserCutover.surface('admin');
   const finance = browserCutover.surface('finance-household');
-  const guard = (surface, id, execute, entry) => async (req, res, next) => {
-    // A scoped household must never fall through to network roles on rollback.
-    if (!surface.enabledFor(req) && !scopedAuth.routes.enabledFor(req)) return next();
-    res.set('Cache-Control', 'private, no-store');
-    const identity = req.authIdentity;
-    if (!identity?.session || identity.actor?.kind !== 'account') return res.status(401).json({ code: 'unauthenticated' });
-    if (req.householdId !== identity.householdId || !scopedAuth.routes.enabledFor(req)) {
-      return res.status(403).json({ code: 'forbidden' });
-    }
-    try {
-      const current = surface.captureAvailability(req.householdId);
-      if ([req.query.household, req.query.householdId, req.body?.household, req.body?.householdId]
-          .some(id => id !== undefined && id !== identity.householdId)) return res.status(403).json({ code: 'forbidden' });
-      if (id === 'finance' && installationHousehold && identity.householdId !== installationHousehold) {
-        // Provider adapters, metrics and cost stores are installation-bound.
-        const { action, projectionId } = entry;
-        if (projectionId?.startsWith('finance.cost.') || ['finance.metrics.read', 'finance.transaction.write',
-          'finance.payroll.sync', 'finance.refresh', 'finance.categorize.apply'].includes(action)
-          || (action === 'finance.accounts.read' && req.query.refresh === 'true')
-          || (action === 'finance.transactions.read' && !req.query.budgetDate && (req.query.startDate || req.query.endDate))) {
-          return res.status(403).json({ code: 'forbidden' });
-        }
-      }
-      const admit = accessed => {
-        if (accessed?.projectionId) req.accessData = accessed;
-        if (id === 'finance') req.financeHouseholdId = identity.householdId;
-        current();
-        if (!scopedAuth.routes.isCurrent(identity)) return res.status(401).json({ code: 'unauthenticated' });
-        admitScopedApplication(req, id);
+  const guard = (surface, id, execute, entry) => {
+    const handler = async (req, res, next) => {
+      const handoff = () => {
+        if (entry) financeAdmissions.set(req, { handler, binding: entry, method: req.method,
+          url: req.originalUrl, identity: req.authIdentity, householdId: req.householdId });
         return next();
       };
-      return await execute(req, res, admit);
-    } catch (error) {
-      const status = accessErrorStatus(error) ?? error.status;
-      if (!status || res.headersSent) return next(error);
-      return res.status(status).json({ code: error.code });
-    }
+      // Express otherwise invokes a GET guard for HEAD before the explicit HEAD guard.
+      if (entry && !entry.operation.startsWith(req.method + ' ')) return next('route');
+      // A scoped household must never fall through to network roles on rollback.
+      if (!surface.enabledFor(req) && !scopedAuth.routes.enabledFor(req)) return handoff();
+      res.set('Cache-Control', 'private, no-store');
+      const identity = req.authIdentity;
+      if (!identity?.session || identity.actor?.kind !== 'account') return res.status(401).json({ code: 'unauthenticated' });
+      if (req.householdId !== identity.householdId || !scopedAuth.routes.enabledFor(req)) {
+        return res.status(403).json({ code: 'forbidden' });
+      }
+      try {
+        const current = surface.captureAvailability(req.householdId);
+        if ([req.query.household, req.query.householdId, req.body?.household, req.body?.householdId]
+            .some(id => id !== undefined && id !== identity.householdId)) return res.status(403).json({ code: 'forbidden' });
+        if (id === 'finance' && installationHousehold && identity.householdId !== installationHousehold) {
+          // Provider adapters, metrics and cost stores are installation-bound.
+          const { action, projectionId } = entry;
+          if (projectionId?.startsWith('finance.cost.') || ['finance.metrics.read', 'finance.transaction.write',
+            'finance.payroll.sync', 'finance.refresh', 'finance.categorize.apply'].includes(action)
+            || (action === 'finance.accounts.read' && req.query.refresh === 'true')
+            || (action === 'finance.transactions.read' && !req.query.budgetDate && (req.query.startDate || req.query.endDate))) {
+            return res.status(403).json({ code: 'forbidden' });
+          }
+        }
+        const admit = accessed => {
+          if (accessed?.projectionId) req.accessData = accessed;
+          if (id === 'finance') req.financeHouseholdId = identity.householdId;
+          current();
+          if (!scopedAuth.routes.isCurrent(identity)) return res.status(401).json({ code: 'unauthenticated' });
+          admitScopedApplication(req, id);
+          return handoff();
+        };
+        return await execute(req, res, admit);
+      } catch (error) {
+        const status = accessErrorStatus(error) ?? error.status;
+        if (!status || res.headersSent) return next(error);
+        return res.status(status).json({ code: error.code });
+      }
+    };
+    if (entry) financeBindings.set(handler, entry);
+    return handler;
   };
   const authenticate = req => sessionCurrent(req.authIdentity) ? { ...req.authIdentity, surface: 'browser' } : null;
   const adminEntry = scopedAuth.catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' });

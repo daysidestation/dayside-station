@@ -81,6 +81,7 @@ import { join } from 'node:path';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
+import { financeFixture } from '../../../_lib/api-contract/financeFixture.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 
 it('requires explicit management authority and rejects a competing persisted revision', async () => {
@@ -133,6 +134,17 @@ it('requires explicit management authority and rejects a competing persisted rev
       expect.objectContaining({ personId: 'bob', action: 'admin.enter', access: 'denied', effect: 'allow',
         effective: { effect: 'deny', reason: 'forbidden', conditional: false, policyRevision: 2 } }),
     ]));
+    const beforeFinance = page.permissions.filter(row => row.action.startsWith('finance.'));
+    await financeFixture({ catalog });
+    const afterFinance = (await api.inspect(actor)).permissions.filter(row => row.action.startsWith('finance.'));
+    expect(afterFinance.map(({ serviceId, effects, ...row }) => row)).toEqual(
+      beforeFinance.map(({ serviceId, effects, ...row }) => row));
+    const compiledPage = await api.inspect(actor, { catalogAvailable: true });
+    expect(compiledPage.roleActions.filter(action => action.startsWith('finance.'))).toEqual([]);
+    expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.overview.read').editable).toBe(true);
+    expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.transaction.write').editable).toBe(false);
+    expect((await api.preview(actor, { ...candidate, action: 'finance.overview.read' }, 2)).digest).toBeTruthy();
+    expect((await api.preview(actor, { ...candidate, action: 'finance.transaction.write' }, 2)).status).toBe(403);
     for (const changes of [{ action: 'grants.change' }, { personId: 'kid' }, { action: 'finance.transaction.write' }]) {
       expect((await api.preview(actor, { ...candidate, ...changes }, 2)).status).toBe(403);
     }
