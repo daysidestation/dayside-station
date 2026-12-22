@@ -3,7 +3,7 @@
  * item's kind from its content id alone (a payload with no declared media
  * type). A declared `mediaType` always wins over this list.
  */
-export const AUDIO_SOURCES = Object.freeze(['audio', 'music', 'podcast', 'audiobook', 'libby', 'hymn', 'primary', 'singalong']);
+export const AUDIO_SOURCES = Object.freeze(['audio', 'music', 'podcast', 'audiobook', 'hymn', 'primary', 'singalong']);
 
 const AUDIO = new Set(AUDIO_SOURCES);
 

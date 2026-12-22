@@ -83,7 +83,7 @@ describe('MediaApp item quality overrides', () => {
   });
 
   it('does not offer video conversion on audio or unrelated providers', () => {
-    wrap(<><ItemQualityButton item={{ contentId: 'plex:9', format: 'audio' }} /><ItemQualityButton item={{ contentId: 'libby:9', format: 'video' }} /></>);
+    wrap(<><ItemQualityButton item={{ contentId: 'plex:9', format: 'audio' }} /><ItemQualityButton item={{ contentId: 'shelf:9', format: 'video' }} /></>);
     expect(screen.queryByRole('button', { name: /quality/i })).not.toBeInTheDocument();
   });
 

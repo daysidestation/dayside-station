@@ -17,7 +17,7 @@ function sourceOf(item) {
   return id.includes(':') ? id.split(':')[0] : 'plex';
 }
 
-/** A parent key as a content id in the item's own source (a Libby part's book is `libby:loan/…`). */
+/** A parent key as a content id in the item's own source (a part's book is `<source>:…`). */
 function qualifiedIn(source, key) {
   const value = String(key);
   return value.includes(':') ? value : `${source}:${value}`;

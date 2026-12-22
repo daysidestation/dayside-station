@@ -117,7 +117,6 @@ import { PlaybackSessionRegistry } from "../../__capabilities/playback/server/pu
 import { ReportPlaybackSession } from "../../__capabilities/playback/server/public.mjs";
 import { createPlexSurfaceIdentityResolver } from '#composition/modules/plexSurfaceIdentity.mjs';
 import { createSpotDevicePolicy } from '#composition/modules/spotDevicePolicy.mjs';
-import { createConfiguredLibbyRuntime } from "../../__capabilities/content-catalog/server/composition/libby.mjs";
 
 // Logging system
 import { getDispatcher } from "./0_system/logging/dispatcher.mjs";
@@ -1424,13 +1423,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const prefixAliases = contentPrefixes.aliases || {};
   const storagePaths = contentPrefixes.storagePaths || {};
 
-  const { config: libbyConfig, runtime: libbyRuntime } = createConfiguredLibbyRuntime({
-    configService,
-    householdId,
-    dataPath: dataBasePath,
-    logger: rootLogger.child({ module: 'libby' }),
-  });
-
   const { registry: contentRegistry, savedQueryService, sequenceStore } = createContentRegistry({
     mediaBasePath,
     plex: mediaLibConfig,  // Bootstrap key stays 'plex' for now
@@ -1450,15 +1442,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       catalogReader: () => dataService.household.read('gaming/retroarch/catalog')
     },
     storagePaths,                // Collection → media_memory filename mapping
-    libby: libbyConfig,
   }, {
     httpClient: axios,
     mediaProgressMemory,
     app,
     configService,
     logger: rootLogger,
-    libbyClient: libbyRuntime?.client,
-    libbyLeaseService: libbyRuntime?.leases,
   });
 
   // Create proxy service for content domain (used for media library passthrough)
@@ -1613,8 +1602,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     reportPlaybackSession,
     playLedger,
     isKnownSpotDevice: createSpotDevicePolicy({ configService, householdId, logger: rootLogger.child({ module: 'content' }) }),
-    libbyStreamService: libbyRuntime?.streamService,
-    libbyCoverService: libbyRuntime?.coverService,
     logger: rootLogger.child({ module: 'content' })
   });
   // Search indexes (media file names, sing-along titles) build now, in the
@@ -3616,8 +3603,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       contentRegistry,
       rootLogger,
       env: process.env,
-      // The household's Libby account (built earlier in createApp); null when Libby is not configured.
-      libbyClient: libbyRuntime?.client ?? null,
       screens: createShareScreens({ wakeAndLoadService, sessionControlService }),
       notify: (username, { title, body }) => notificationStack.notificationService.send({
         title, body, category: 'household_alert', urgency: 'normal', metadata: { username },

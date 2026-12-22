@@ -89,7 +89,6 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   'media-app':      'media/app',
   // The household's edition of each canon text, per volume ({scripture: {ot: esv}}), set in /admin.
   'text-editions':  'media/text-editions',
-  libby:            'media/libby',
   // Audio intake auto-routing: each phone's default screen (`sources:`).
   intake:           'media/intake',
   // Provenance bumper: streaming-service tiers and lookup policy.

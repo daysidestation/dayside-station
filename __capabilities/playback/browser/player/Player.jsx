@@ -3355,7 +3355,7 @@ const Player = forwardRef(function Player(props, ref) {
     const share = shareFromParams(payload);
     // A single shared video is not resolved here: its intro holds the play request until the fetch has
     // something to play, and SinglePlayer asks /play then (resolving it now would only pick a stream).
-    const singleShare = Boolean(share?.jobId) && !share.playlist && !(op === 'play-now' && payload.clearRest);
+    const singleShare = Boolean(share?.jobId) && !share.playlist;
     // A hand-off of one item (a move, or a start position from another device) is the leaf that was
     // playing there: it swaps in NOW and SinglePlayer's own /play fetch is the only one. Resolving it
     // here first cost a /queue probe and then a /play for the same id before the swap; a YouTube id
@@ -3405,9 +3405,8 @@ const Player = forwardRef(function Player(props, ref) {
       contentId,
       thumbnail: info.thumbnail || `/api/v1/display/${contentId}`,
       title: info.title || contentId,
-      // A share plays from its start (shareRef.withItemShares), never from the household's playhead, unless the
-      // share keeps its items' own resume (`shareResume`, a shared book).
-      ...(share ? { share: itemShare(share, 0, payload.origin ?? null), ...(share.resume ? {} : { resume: false }) } : {}),
+      // A share plays from its start (shareRef.withItemShares), never from the household's playhead.
+      ...(share ? { share: itemShare(share, 0, payload.origin ?? null), resume: false } : {}),
     };
     if (op !== 'add') Object.assign(item, withLoadStart([item], 0, loadStart)[0]);
 

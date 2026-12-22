@@ -43,7 +43,7 @@ describe('changing the current visit quality', () => {
     expect(result.snapshot.queue.items[1]).toEqual(before.queue.items[1]);
     expect(before.currentItem.maxResolution).toBe('1080');
   });
-  it.each([{ contentId: 'plex:42', format: 'audio' }, { contentId: 'libby:42', format: 'video' }])('refuses unsupported active media: %j', currentItem => {
+  it.each([{ contentId: 'plex:42', format: 'audio' }, { contentId: 'shelf:42', format: 'video' }])('refuses unsupported active media: %j', currentItem => {
     expect(playbackQualityChange({ ...snapshot(), currentItem }, { contentId: currentItem.contentId, quality: { maxResolution: '720' } }))
       .toMatchObject({ ok: false, code: 'QUALITY_UNSUPPORTED' });
   });

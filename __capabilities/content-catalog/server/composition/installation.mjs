@@ -2,7 +2,6 @@
 import { ContentSourceRegistry } from "../adapters/ContentSourceRegistry.mjs";
 import { FileAdapter } from "#adapters/content/media/files/FileAdapter.mjs";
 import { PlexAdapter } from "../adapters/providers/plex/PlexAdapter.mjs";
-import { LibbyAdapter } from "#adapters/content/media/libby/LibbyAdapter.mjs";
 import { LocalContentAdapter } from "../adapters/providers/local-content/LocalContentAdapter.mjs";
 import { ScriptureResolver } from "../adapters/providers/readalong/resolvers/scripture.mjs";
 import { ListAdapter } from "../adapters/providers/list/ListAdapter.mjs";
@@ -25,7 +24,6 @@ import { YamlRotationStore } from "../adapters/persistence/YamlRotationStore.mjs
 import { YamlSurroundSegmentReader } from "../adapters/persistence/YamlSurroundSegmentReader.mjs";
 import mediaManifest from "#adapters/content/media/files/manifest.mjs";
 import plexManifest from "../adapters/providers/plex/manifest.mjs";
-import libbyManifest from "#adapters/content/media/libby/manifest.mjs";
 import immichManifest from "../adapters/providers/gallery/immich/manifest.mjs";
 import listManifest from "../adapters/providers/list/manifest.mjs";
 import singalongManifest from "../adapters/providers/singalong/manifest.mjs";
@@ -42,13 +40,6 @@ export function createStationSequenceStore(rootDir, logger) {
 export function createCatalogSources(config, deps = {}, { curriculumEnrichment } = {}) {
   const { httpClient, mediaProgressMemory, mediaKeyResolver, app } = deps;
   const registry = new ContentSourceRegistry();
-
-  if (config.libby?.username && deps.libbyClient && deps.libbyLeaseService) {
-    registry.register(
-      new LibbyAdapter({ client: deps.libbyClient, leases: deps.libbyLeaseService }),
-      { category: libbyManifest.capability, provider: libbyManifest.provider },
-    );
-  }
 
   // Register media adapter (also handles local media browsing/roots)
   if (config.mediaBasePath) {

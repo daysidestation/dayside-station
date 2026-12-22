@@ -22,10 +22,8 @@ import { GratitudePrintPresentationService } from '../../../__app_modules/person
 import { ProviderFitnessContentCatalog } from "../../../__app_modules/wellness/fitness/server/adapters/ProviderFitnessContentCatalog.mjs";
 import { INSTALLED_STATE_GATES_POLICY } from './modules/installedStateGatesPolicy.mjs';
 import { YamlStateGatesPolicySource } from "../../../__capabilities/state-gates/server/adapters/index.mjs";
-import { createLibbyRuntime } from "../../../__capabilities/content-catalog/server/composition/libby.mjs";
 import { createMediaHouseModule } from "../../../__app_modules/media/media/server/composition/mediaHouse.mjs";
 import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
-import { LibbyStreamGateway } from '#adapters/content/media/libby/LibbyStreamGateway.mjs';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { createDeviceStartStatusService, stopDeviceStartStatusService } from './modules/deviceStartStatus.mjs';
 import { createHomeAssistantBridgeModule } from './modules/homeAssistantBridge.mjs';
@@ -451,17 +449,6 @@ const contracts = [
       expect(eventBus.publish).toHaveBeenCalledWith('school.language.day-complete', expect.objectContaining({
         learnerId: 'test-learner', corpusId: corpus.id, programId: 'sentence-ladder',
       }));
-    },
-  },
-  {
-    id: 'libby.stream-http-policy-stays-in-adapter',
-    verify() {
-      const runtime = createLibbyRuntime({ dataPath: '/fixture', username: 'reader', fetch: vi.fn() });
-      expect(runtime.streamGateway).toBeInstanceOf(LibbyStreamGateway);
-      expect(runtime.streamService).toEqual(expect.any(Object));
-      const applicationSource = fs.readFileSync(new URL("../../../__capabilities/content-catalog/server/application/proxy/LibraryMediaStreamService.mjs", import.meta.url), 'utf8');
-      expect(applicationSource).not.toMatch(/\bfetch\b|new URL|listen\.libbyapp|overdrive\.com|redirect:\s*['"]manual/);
-      runtime.leases.dispose();
     },
   },
   {

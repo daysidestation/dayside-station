@@ -1,39 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { isSharedMediaSource, isDirectSource } from './ISharedMediaSource.mjs';
+import { ISharedMediaSource, isSharedMediaSource } from './ISharedMediaSource.mjs';
 
 const recognize = () => null;
 
 describe('isSharedMediaSource', () => {
-  it('takes a fetched source (recognize + fetch)', () => {
+  it('takes a source that recognizes and fetches', () => {
     expect(isSharedMediaSource({ recognize, fetch: async () => {} })).toBe(true);
   });
-  it('takes a direct source (recognize + resolve)', () => {
-    expect(isSharedMediaSource({ recognize, resolve: async () => {} })).toBe(true);
-  });
-  it('refuses a source that can neither fetch nor resolve', () => {
+  it('refuses a source that cannot do both', () => {
     expect(isSharedMediaSource({ recognize })).toBe(false);
     expect(isSharedMediaSource(null)).toBe(false);
     expect(isSharedMediaSource({ fetch: async () => {} })).toBe(false);
   });
-});
-
-describe('isDirectSource', () => {
-  it('is true only for a source that resolves and does not fetch', () => {
-    expect(isDirectSource({ recognize, resolve: async () => {} })).toBe(true);
-    expect(isDirectSource({ recognize, fetch: async () => {} })).toBe(false);
-    expect(isDirectSource({ recognize, fetch: async () => {}, resolve: async () => {} })).toBe(false);
-    expect(isDirectSource(null)).toBe(false);
-    expect(isDirectSource(undefined)).toBe(false);
-  });
-});
-
-describe('a subclass of the port', () => {
-  it('that only resolves is direct (the base class defines no fetch)', async () => {
-    const { ISharedMediaSource } = await import('./ISharedMediaSource.mjs');
-    class Direct extends ISharedMediaSource { recognize() { return null; } async resolve() { return { declined: 'unavailable' }; } }
-    class Fetched extends ISharedMediaSource { recognize() { return null; } async fetch() { return { kind: 'failed', error: 'x' }; } }
-    expect(isSharedMediaSource(new Direct())).toBe(true);
-    expect(isDirectSource(new Direct())).toBe(true);
-    expect(isDirectSource(new Fetched())).toBe(false);
+  it('refuses a subclass that defines no fetch (the base class defines none)', () => {
+    class Unfinished extends ISharedMediaSource { recognize() { return null; } }
+    class Fetched extends Unfinished { async fetch() { return { kind: 'failed', error: 'x' }; } }
+    expect(isSharedMediaSource(new Unfinished())).toBe(false);
+    expect(isSharedMediaSource(new Fetched())).toBe(true);
   });
 });

@@ -71,12 +71,12 @@ describe('a Plex track reported from the shared AudioPlayer', () => {
 });
 
 describe('other sources reported from the shared AudioPlayer', () => {
-  it('a Libby part reports libby', () => {
-    const { node } = mount({ id: 'libby:loan/c1/t1/part/p1', assetId: 'libby:loan/c1/t1/part/p1', title: 'Part 1',
-      mediaUrl: '/libby/part', mediaType: 'audio', format: 'audio', duration: 200,
-      metadata: { type: 'track', provider: 'libby', parentTitle: 'Test Book' } });
+  it('a book part reports shelf', () => {
+    const { node } = mount({ id: 'shelf:book/c1/t1/part/p1', assetId: 'shelf:book/c1/t1/part/p1', title: 'Part 1',
+      mediaUrl: '/shelf/part', mediaType: 'audio', format: 'audio', duration: 200,
+      metadata: { type: 'track', provider: 'shelf', parentTitle: 'Test Book' } });
     tick(node, 30);
-    expect(playLogs()[0]).toMatchObject({ type: 'libby' });
+    expect(playLogs()[0]).toMatchObject({ type: 'shelf' });
   });
   it('an Audiobookshelf book still reports files', () => {
     const { node } = mount({ id: 'abs:book-1', assetId: 'abs:book-1', title: 'Test Book',
