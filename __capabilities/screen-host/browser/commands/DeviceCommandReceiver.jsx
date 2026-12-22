@@ -17,8 +17,8 @@ import { deriveCapabilities, handlerFor } from './handlerTable.js';
  *     input: { home: fn, ... }, load: { 'play-now': fn, display: fn }, other: { system: fn, ... } }
  * where the groups are the contract's (shared/contracts/media/capabilities.mjs) and `other` holds the commands the
  * contract does not list (system, session, handoff, adopt-snapshot). The receiver
- *   - hears the exact topic `screen:<deviceId>` (plus `topics`, the transitional ones such as wake-and-load's
- *     `homeline:<id>` until step 6 moves it) and, where a surface still needs it, a wildcard (`wildcard: true`);
+ *   - hears the exact topic `screen:<deviceId>` plus `topics` (wake-and-load's `homeline:<id>` until step 6 moves it,
+ *     and the topic a device is configured to have its content sent to), and never a wildcard;
  *   - runs a command once per commandId;
  *   - refuses a command with no handler at once, UNSUPPORTED, never a timeout;
  *   - ADVERTISES exactly the words of the handler table on its presence frame, derived from it on every beat, so the
@@ -97,7 +97,6 @@ export function announcePresence({ deviceId, getCapabilities = () => null, send 
 }
 
 const REJECT_ALL = () => false;
-const ENVELOPES = (msg) => Boolean(msg) && typeof msg === 'object' && msg.type === 'command' && validateCommandEnvelope(msg).valid;
 
 /** Which handler takes this envelope: [handler, group, word]; handler is undefined when the table has none. */
 function resolve(handlers, envelope) {
@@ -114,11 +113,10 @@ const defaultRefusal = (envelope, { group, word }) => ({
 /**
  * @param {object} opts
  * @param {string|null} opts.deviceId  identity for presence and acks; the exact topic is `screen:<deviceId>`.
- *   With none the receiver answers nothing and only hears when `wildcard` is on.
+ *   With none the receiver hears nothing, answers nothing and announces nothing.
  * @param {object} opts.handlers       the handler table (read at message time, so it may change between renders)
  * @param {boolean} [opts.enabled=true] false: hears nothing, announces nothing
  * @param {string[]} [opts.topics] more exact topics to hear (transitional: wake-and-load's `homeline:<id>` until step 6)
- * @param {boolean} [opts.wildcard=false] also hear every well-formed envelope on any topic (a screen's own topic)
  * @param {boolean} [opts.announce=true] send presence (with a deviceId); false when another mount does it
  * @param {boolean} [opts.dedupe=true] run a commandId once
  * @param {(envelope: object) => boolean} [opts.accept] a surface's own addressing and guardrails
@@ -129,7 +127,7 @@ const defaultRefusal = (envelope, { group, word }) => ({
  * @returns {{ ack: (commandId: string, fields?: object) => boolean }}
  */
 export function useDeviceCommandReceiver({
-  deviceId, handlers, enabled = true, topics = [], wildcard = false, announce = true, dedupe = true,
+  deviceId, handlers, enabled = true, topics = [], announce = true, dedupe = true,
   accept, refusal = defaultRefusal, failureMessage, onRefused, onFailed,
 } = {}) {
   const live = useRef({});
@@ -143,7 +141,7 @@ export function useDeviceCommandReceiver({
   useEffect(() => { seen.current = new Map(); }, [deviceId]);
 
   const onMessage = useCallback((envelope) => {
-    if (!ENVELOPES(envelope)) return;
+    if (!envelope || typeof envelope !== 'object' || envelope.type !== 'command' || !validateCommandEnvelope(envelope).valid) return;
     const { handlers: table, accept: take, refusal: refuseWith, failureMessage: failWith, onRefused: told, onFailed: failedTo, dedupe: once } = live.current;
     const deviceHere = deviceId;
     if (take) { if (!take(envelope)) return; } else if (envelope.targetDevice && envelope.targetDevice !== deviceHere) return;
@@ -185,9 +183,8 @@ export function useDeviceCommandReceiver({
   const exact = useMemo(() => (topicKey ? topicKey.split('|') : []), [topicKey]);
   const filter = useMemo(() => {
     if (!enabled) return REJECT_ALL;
-    if (wildcard) return ENVELOPES;
     return exact.length ? exact : REJECT_ALL;
-  }, [enabled, wildcard, exact]);
+  }, [enabled, exact]);
   useWebSocketSubscription(filter, onMessage, [onMessage]);
 
   useEffect(() => {

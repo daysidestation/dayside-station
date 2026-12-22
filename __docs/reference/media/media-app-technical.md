@@ -4464,8 +4464,9 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 table (`{ transport, queue, config, input, load, other }`, each group a map of word to handler; `other` holds the
 commands the contract does not list: system, session, handoff, adopt-snapshot) and:
 
-- subscribes to the exact topic `screen:<deviceId>`, plus `topics` the surface still needs (wake-and-load's
-  `homeline:<id>` until step 6) and, only where a surface has not moved yet, a wildcard;
+- subscribes to the exact topic `screen:<deviceId>`, plus `topics` the surface needs (wake-and-load's
+  `homeline:<id>` until step 6, and the device's own configured content topic), and never to a wildcard; with no
+  device id it hears nothing;
 - runs a command once per `commandId`, however many topics it arrives on;
 - refuses a command with no handler at once (`UNSUPPORTED`, in the surface's own words if it gives them), never a
   timeout, and answers a handler that throws `COMMAND_FAILED`;
@@ -4482,19 +4483,27 @@ The fitness kiosk (`FitnessCastReceiver`) is on it. The piano kiosk is not (tick
 The screen framework is on it too: `useScreenCommands` is the table (`screenHandlerTable` in
 `commands/screenCapabilities.js`: every word of the contract, each through the one handler that puts the envelope on
 the ActionBus) run by `useDeviceCommandReceiver` with `accept` set to the screen's own addressing and guardrails
-(`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`), no commandId dedupe (as before) and the
-wildcard. `SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
+(`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`) and no commandId dedupe (as before).
+`SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
 keep answering from ActionBus events at the times they always have (step 7 changes that, not this) but send through the
 receiver's own `createAckSender` and `announcePresence`, so there is one ack frame builder, one 60 s id window and one
 presence beat in the code base.
 
-**The screen framework keeps its wildcard, deliberately.** An exact-topic receiver on the screen table hears a load
-(`homeline:<id>`), transport, volume, input and queue edits (`screen:<id>`) (`screenReceiver.exactTopic.test.jsx`
-proves it), but it would not hear an envelope sent to a topic of the device's own: `WebSocketContentAdapter`
-broadcasts a content-control load to the device's configured `content_control.topic`, and screen clients only hear
-that through the wildcard. Which devices are configured that way lives in the household data, not the repo, so it was not checked. Dropping the wildcard is safe once no household device is configured with a topic of its
-own (or once `homeline:`/configured-topic delivery moves to `screen:<id>`, step 6); until then it would silently
-drop those loads.
+**The screen framework has no wildcard.** `useScreenCommands` hears exactly `screen:<id>`, `homeline:<id>` (wake-and-load,
+until step 6) and the topic its device is configured to have content sent to: a device whose `content_control` provider
+is `websocket` has a `topic` of its own, and `WebSocketContentAdapter` broadcasts its loads there. The browser learns
+that topic from the screen config: `GET /api/v1/screens/:id` (`ScreensQueryService.getScreen`, given a
+`commandTopicFor(deviceId)` resolver by `app.mjs`, which reads the household's devices) adds
+`websocket.commandTopics: [<topic>]` to a copy of the screen document when `websocket.guardrails.device` is such a
+device, and nothing otherwise. `screenReceiver.wire.test.jsx` proves a load, transport, volume, input and queue edit
+arrive on each of the three topics and that the client asks the server for exactly those topics (never `*`).
+Consequence: a screen with commands on but no `guardrails.device` hears nothing (before, it ran untargeted envelopes
+from any topic); an ad-hoc screen has its resolved browser id.
+
+**One mount.** The screen renders `ScreenCommandReceiver` (`frontend/src/composition/screens/`), which runs
+`useScreenCommands` and `ScreenSessionPublishers` (acks and handler presence when `commands: true`, device state when
+`publishState: true`) together, from one device id: "online" and "controllable" cannot diverge, and with no device id
+it renders and sends nothing.
 
 The phone (Dayside Android Now playing) draws only what the list says: the D-pad keys, and every Media3 control
 of its remote player (Next, Previous, ±10 s, seek bar, speed, queue tap, queue edits, shuffle, repeat, volume)

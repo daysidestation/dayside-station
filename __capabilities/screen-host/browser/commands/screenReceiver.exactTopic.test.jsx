@@ -1,9 +1,8 @@
 /**
- * Can the screen framework drop its wildcard? Its handler table on an EXACT-topic receiver (no wildcard) hears a
- * load (wake-and-load, homeline:<id>), transport, volume and input (SessionControlService, screen:<id>): that part is
- * proven here. What it would lose is every envelope sent to a topic of the device's own (content_control.topic,
- * WebSocketContentAdapter): proven below too, which is why useScreenCommands keeps its wildcard until the household's
- * configured topics are retired (see media-app-technical.md, "One receiver for every surface").
+ * The screen framework's handler table on an EXACT-topic receiver (no wildcard): it hears a load (wake-and-load,
+ * homeline:<id>), transport, volume and input (SessionControlService, screen:<id>), and an envelope on the topic its
+ * device is configured to (content_control.topic, WebSocketContentAdapter) when that topic is given to it. A topic it
+ * was not given is not heard. useScreenCommands is this receiver, fed those topics.
  */
 import React from 'react';
 import { renderHook } from '@testing-library/react';
@@ -63,9 +62,19 @@ describe('the screen framework table on exact topics only', () => {
     unmount();
   });
 
-  it('would NOT hear an envelope sent to the device\'s own configured topic: why the wildcard stays', () => {
+  it('hears a configured topic when it is given one, and a topic it was not given not at all', () => {
+    const { unmount } = renderHook(() => useDeviceCommandReceiver({
+      deviceId: DEVICE, handlers: screenHandlerTable(handle), topics: [HOMELINE_TOPIC(DEVICE), 'screen-topic-x'], dedupe: false,
+    }));
+    wsService._dispatch(onWire('screen-topic-x', { command: 'display', commandId: 'configured', params: { contentId: 'plex:3' } }));
+    wsService._dispatch(onWire('another-topic', { command: 'display', commandId: 'stray', params: { contentId: 'plex:3' } }));
+    expect(handle.mock.calls.map(([env]) => env.commandId)).toEqual(['configured']);
+    unmount();
+  });
+
+  it('does not hear the configured topic when it is not given', () => {
     const { unmount } = mount();
-    wsService._dispatch(onWire('office', { command: 'display', commandId: 'configured', params: { contentId: 'plex:3' } }));
+    wsService._dispatch(onWire('screen-topic-x', { command: 'display', commandId: 'configured', params: { contentId: 'plex:3' } }));
     expect(handle).not.toHaveBeenCalled();
     unmount();
   });

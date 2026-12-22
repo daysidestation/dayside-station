@@ -9,14 +9,21 @@ export class ScreensQueryService {
   #repository;
   #logger;
   #expandScreensaverPreset;
+  #commandTopicFor;
 
-  constructor({ screensRepository, logger = console, expandScreensaverPreset = null } = {}) {
+  /**
+   * @param {(deviceId: string) => string|null} [commandTopicFor] the topic a device is configured to hear commands on
+   *   besides screen:<id> / homeline:<id> (its own content_control topic), or null; served to the screen as
+   *   `websocket.commandTopics` so its receiver subscribes to exactly the topics it needs.
+   */
+  constructor({ screensRepository, logger = console, expandScreensaverPreset = null, commandTopicFor = null } = {}) {
     if (!screensRepository) {
       throw new Error('ScreensQueryService requires screensRepository');
     }
     this.#repository = screensRepository;
     this.#logger = logger;
     this.#expandScreensaverPreset = expandScreensaverPreset;
+    this.#commandTopicFor = commandTopicFor;
   }
 
   roomView({ stationId, householdId, appId }, screen) {
@@ -87,7 +94,21 @@ export class ScreensQueryService {
     }
 
     this.#logger.debug?.('screens.get.success', { screenId });
-    return { outcome: 'found', screen: config };
+    return { outcome: 'found', screen: this.#withCommandTopics(config, screenId) };
+  }
+
+  /** A copy of the screen naming its device's own command topic, when it has one (the stored document is not touched). */
+  #withCommandTopics(config, screenId) {
+    const device = config.websocket?.guardrails?.device;
+    if (!this.#commandTopicFor || typeof device !== 'string' || !device) return config;
+    let topic = null;
+    try {
+      topic = this.#commandTopicFor(device);
+    } catch (error) {
+      this.#logger.warn?.('screens.get.command-topic-failed', { screenId, error: error?.message });
+    }
+    if (typeof topic !== 'string' || !topic) return config;
+    return { ...config, websocket: { ...config.websocket, commandTopics: [topic] } };
   }
 }
 

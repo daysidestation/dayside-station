@@ -93,11 +93,12 @@ describe('DeviceCommandReceiver', () => {
       unmount();
     });
 
-    it('with a wildcard it also hears an envelope on any topic', () => {
+    it('hears the configured topics it is given, and no other', () => {
       const play = vi.fn();
-      const { unmount } = mount({ transport: { play } }, { wildcard: true });
-      wsService._dispatch(onWire('office', transport('w', 'play')));
-      expect(play).toHaveBeenCalledTimes(1);
+      const { unmount } = mount({ transport: { play } }, { topics: ['screen-topic-x'] });
+      wsService._dispatch(onWire('screen-topic-x', transport('w', 'play')));
+      wsService._dispatch(onWire('other-topic', transport('v', 'play')));
+      expect(play.mock.calls.map(([env]) => env.commandId)).toEqual(['w']);
       unmount();
     });
 
@@ -205,12 +206,12 @@ describe('DeviceCommandReceiver', () => {
       unmount();
     });
 
-    it('with no identity it answers nothing and announces nothing (a screen without a device id)', () => {
+    it('with no identity it answers nothing and announces nothing, and hears nothing (a screen without a device id)', () => {
       const play = vi.fn();
-      const { unmount } = renderHook(() => useDeviceCommandReceiver({ deviceId: null, handlers: { transport: { play } }, wildcard: true }));
+      const { unmount } = renderHook(() => useDeviceCommandReceiver({ deviceId: null, handlers: { transport: { play } } }));
       const { targetDevice: _none, ...untargeted } = onWire('office', transport('n-1', 'play'));
       wsService._dispatch(untargeted);
-      expect(play).toHaveBeenCalledTimes(1);
+      expect(play).not.toHaveBeenCalled();
       expect(send).not.toHaveBeenCalled();
       unmount();
     });

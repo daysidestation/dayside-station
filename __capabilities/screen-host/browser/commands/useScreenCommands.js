@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
-import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
+import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { resolveBriefMode } from '@shared-contracts/media/playerFeatures.mjs';
 import { deliverPress } from '../input/deliverPress.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
@@ -313,14 +313,20 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
     logger().warn('commands.unhandled-kind', { command });
   }, []);
 
-  // Heard by predicate (any topic: a screen also hears the topic its own device is configured to), only when the
-  // screen has commands on; the handler table is the shared receiver's. Acks and presence are CommandAckPublisher's.
+  // Heard on exact topics only, when the screen has commands on: screen:<id>, homeline:<id> (wake-and-load) and the
+  // topic the server says this device's content is configured to go to (`websocket.commandTopics`, if it has one).
+  // The handler table is the shared receiver's. Acks and presence are CommandAckPublisher's.
   const handlers = useMemo(() => screenHandlerTable(handleMessage), [handleMessage]);
+  const deviceId = wsConfig?.guardrails?.device ?? null;
+  const configured = wsConfig?.commandTopics;
+  const topicKey = [deviceId ? HOMELINE_TOPIC(deviceId) : null, ...(Array.isArray(configured) ? configured : [])]
+    .filter((t) => typeof t === 'string' && t.length > 0).join('|');
+  const topics = useMemo(() => (topicKey ? topicKey.split('|') : []), [topicKey]);
   useDeviceCommandReceiver({
-    deviceId: wsConfig?.guardrails?.device ?? null,
+    deviceId,
     handlers,
     enabled,
-    wildcard: true,
+    topics,
     announce: false,
     dedupe: false,
     accept,
