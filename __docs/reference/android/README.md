@@ -39,6 +39,23 @@ provisioned. Both are described in `kiosk.md`.
 Trusted kiosk pages use the scoped native methods on `window.dayside` for piano
 tools and Portal input. The control port requires a token.
 
+## Package names
+
+Every package, application id and component of the app is under `dev.daysidestation.dayside`
+(each kiosk adds its device key, for example `dev.daysidestation.dayside.portal`). The earlier
+`net.kckern.daylight` and `dev.daylightstation.daylight` ids no longer appear in source,
+device files or backend references.
+
+`net.kckern.*` is left in three places, none of them this app:
+
+| Where | Why it stays |
+|---|---|
+| `_extensions/audio-bridge` (`net.kckern.audiobridge`) | A separate helper APK with its own id. Changing an installed APK's id is a reinstall on the device, so it keeps its id until it is retired or replaced. |
+| `_extensions/supervision-guard` (`net.kckern.supervisionguard`) | Source preparation only. It is not installed, and its README requires explicit commissioning first. |
+| Tests and history | The owner-transfer tests use the retired helper ids (`net.kckern.portalkeys`, `net.kckern.pianobridge`) as the "previous owner", and the piano docs describe that old bridge. |
+
+New code and new devices use `dev.daysidestation.dayside` only.
+
 ## Shell and payload
 
 Each app has two parts.
