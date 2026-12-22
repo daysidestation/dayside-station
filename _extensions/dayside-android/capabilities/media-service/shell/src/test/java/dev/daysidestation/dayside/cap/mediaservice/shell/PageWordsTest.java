@@ -106,6 +106,16 @@ public class PageWordsTest {
         assertFalse(PageWords.container(null, "plex:20").hasWords());
     }
 
+    /** An item in row form has no tree, and its words still say its course plays in order: no Shuffle on the course's page. */
+    @Test public void aCourseFromARowIsNotShuffled() {
+        for (MediaFacts lesson : new MediaFacts[] { HomeWords.COURSE, HomeWords.COURSES }) {
+            MediaFacts page = PageWords.container(lesson, "plex:20");
+            assertEquals("course", page.words().collection);
+            assertFalse(ItemPage.seasonShuffles(page.words()));
+        }
+        assertTrue("a show's season", ItemPage.seasonShuffles(PageWords.container(HomeWords.SHOW, "plex:20").words()));
+    }
+
     /** Every way to a season's page takes its words along where they are known. */
     @Test public void theRoutesToASeasonCarryItsWords() throws Exception {
         String dir = "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/";

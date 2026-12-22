@@ -303,6 +303,12 @@ final class Starting {
         return s.withTextKind(intent.getStringExtra(EXTRA_TEXT_KIND));
     }
 
+    /**
+     * Whether a tap on a starting item's by-line may search for its words, by home's type for the item: a track's or an
+     * album's names an artist. A playlist's or a show's says something else, and an unknown one is not guessed at.
+     */
+    static boolean lineSearches(String type) { return "track".equals(type) || "album".equals(type); }
+
     /** Sets the tapped item's text kind: one of home's four, else "". */
     Starting withTextKind(String kind) {
         textKind = TextFields.kind(kind);

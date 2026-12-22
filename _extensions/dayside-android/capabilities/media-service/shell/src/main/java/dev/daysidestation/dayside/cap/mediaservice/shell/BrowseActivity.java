@@ -2033,8 +2033,9 @@ public final class BrowseActivity extends Activity {
         final String saidParent = parentNoun();
         if (LevelFacts.of(answer).hasWords()) { levelMedia = LevelFacts.of(answer); levelNow = !offline; }
         // Only home's own answer is remembered: an offline one (what is kept) never replaces it.
-        // A video level is never kept: its marks and places are only true now, and offline it says it needs a connection.
-        if (!offline && keptLevel()) LevelFacts.keep(prefs().edit(), parent, answer).putString(cacheKey(), items == null ? "[]" : items.toString()).apply();
+        // A video level's rows are never kept: their marks and places are only true now, and offline it says it needs a
+        // connection. What it is called is, so words saved for it are never older than its last answer.
+        if (!offline) LevelFacts.answered(prefs().edit(), parent, answer, keptLevel() ? cacheKey() : null).apply();
         status.setOnClickListener(null);
         if (beforeSearch != null) {
             // A search is on screen: home's fresh answer is what the level goes back to when it ends.
@@ -3596,6 +3597,7 @@ public final class BrowseActivity extends Activity {
     private void sayWordsAgain() {
         if (!"level".equals(mode)) return;
         sayCountAgain();
+        if (levelField != null) hintLevelField(levelField);
         if (!detail()) return;
         fillHeader();
         redrawRows();
@@ -5330,7 +5332,7 @@ public final class BrowseActivity extends Activity {
         row.setOnClickListener(v -> play(id, false, name, sub, cover, null, -1, MediaKind.spoken(kind), n.optString("textKind", "")));
         attachMenu(row, menu, n);
         UiTelemetry.tag(row, "browse.track");
-        row.describe((hymn ? "Hymn " + number + ", " + name + (sub.isEmpty() ? "" : ", " + sub) : DetailLook.rowSpoken(pageWords(), pageKind, number, name, seconds))
+        row.describe((hymn ? HymnNumber.spoken(pageWords(), n.optInt("number", 0)) + ", " + name + (sub.isEmpty() ? "" : ", " + sub) : DetailLook.rowSpoken(pageWords(), pageKind, number, name, seconds))
                 + RecordingMark.spoken(recording) + (playing ? ", playing" : ""));
         row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         return row;
@@ -5621,9 +5623,7 @@ public final class BrowseActivity extends Activity {
         EditText f = new EditText(this);
         t.style(f, Type.BODY, t.ink, false);
         f.setHintTextColor(t.inkMuted);
-        String hint = songbook() ? "Hymn number or title" : "Search " + (title.isEmpty() ? "here" : title);
-        f.setHint(hint);
-        f.setContentDescription(hint);
+        hintLevelField(f);
         f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         f.setSingleLine(true);
         f.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
@@ -5655,6 +5655,12 @@ public final class BrowseActivity extends Activity {
         f.setLayoutParams(lp);
         levelField = f;
         return f;
+    }
+
+    private void hintLevelField(EditText f) {
+        String hint = songbook() ? HymnNumber.hint(pageWords()) : "Search " + (title.isEmpty() ? "here" : title);
+        f.setHint(hint);
+        f.setContentDescription(hint);
     }
 
     /** Searches this level for what is typed (LevelSearch); nothing typed puts the level back as it was. */

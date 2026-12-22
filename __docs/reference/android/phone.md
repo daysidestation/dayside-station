@@ -3869,7 +3869,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   `browse.az_seek {letter, skip}`.
 - **Searching one level** (owner, 2026-12-15: "enter hymns and songs, search for something,
   then see results"; `LevelSearch`): a browse level and a songbook have a search field at the
-  top ("Search Audiobooks"; a songbook's says "Hymn number or title"). Words find titles of this
+  top ("Search Audiobooks"; a songbook's says "Hymn number or title", or "Song number or title", by the page's words). Words find titles of this
   level only, every word anywhere in the title, accents and "&" folded, 250 ms after typing
   stops. A level all loaded is searched as it is; one of up to 1,000 titles (the size rides
   with its More row as `total`), or one not in title order, is read whole once, a page at a
@@ -4186,7 +4186,9 @@ old classifier's names, and on a role word ("Author", "Speaker") that is not on 
 person. In the shells' and the payload's main code it also fails on a new `startsWith`, `contains`, `equals`,
 `matches` or compiled pattern on a text or song id's prefix (`text:`, `singalong:`, `readalong:`, …), and on a new
 pattern over "season" or a title compared with "Season …" or "Specials"; the ones that exist are listed there with
-what each decides. It reads one line at a time: a test spelled another way is not caught. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without shell-kit;
+what each decides. It reads one line at a time and sees only a literal written in the test itself: a prefix held in a
+constant or a variable, or a pattern spelled another way, is not seen. The list is by file and literal, so a second
+use of a listed literal in the same file passes too. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without shell-kit;
 the phone's Play tab says the lexicon's words over it.
 
 ### The series line: where an episode sits

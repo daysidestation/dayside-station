@@ -652,6 +652,11 @@ final class Lookup {
         body.put("groups", reordered);
     }
 
+    /** What an item is, in home's word ("track", "album", "playlist"); "" when it gave none. */
+    static String type(JSONObject info) {
+        return Json.first(Json.str(info, "type"), Json.str(info == null ? null : info.optJSONObject("metadata"), "type"));
+    }
+
     /**
      * What a track belongs to, from its info: {album:{id, title, kind}, artist:{id, title, kind}}
      * as browse media ids, a book library's being a book and an author, a talks library's a

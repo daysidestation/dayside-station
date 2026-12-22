@@ -299,6 +299,38 @@ public class QueueModelTest {
         }
     }
 
+    /** A fresh stream session is made from the player's copy, which never learned them: the entry's facts go with it. */
+    @Test public void learnedFactsSurviveAFreshForm() {
+        Player p = new Player();
+        QueueModel<String> m = new QueueModel<>(s -> s.split("[#+]")[0], s -> false, s -> false, new Random(7));
+        m.listFacts((own, known) -> known.contains("+") ? own.split("\\+")[0] + known.substring(known.indexOf('+')) : own);
+        m.attach(p);
+        m.replace(Arrays.asList("a#1"), 0, 30_000, 0, "A", "c:a", null, false);
+        assertTrue(m.spliceSource(Arrays.asList("a#l+f", "b#l+g"), 0));
+        assertEquals("a#1+f", m.nowEntry().item);
+        assertTrue(m.replaceNow("a#2", 40_000));
+        assertEquals("a#2+f", m.nowEntry().item);
+        assertEquals("the player takes the same form", Arrays.asList("a#2+f", "b#l+g"), p.items);
+        assertEquals(40_000, p.position);
+        assertEquals(1, p.swaps);
+        assertTrue("one that is not playing", m.replaceAt(1, "b#2"));
+        assertEquals("b#2+g", m.at(1).item);
+        assertEquals("b#2+g", p.items.get(1));
+        assertFalse("another item", m.replaceNow("b#3", 0));
+        assertFalse(m.replaceNow(null, 0));
+        assertFalse(m.replaceAt(1, null));
+        assertEquals("a#2+f", m.nowEntry().item);
+    }
+
+    /** The queue's entry speaks for the player's item only while it is that item. */
+    @Test public void theEntryPlayingIsKnownByItsId() {
+        q.replace(album("a", 2), 0, -1, 0, "A", "c:a", null, false);
+        assertTrue(QueueModel.nowIs(q.nowEntry(), "a1"));
+        assertFalse("the queue has moved on and the screen's player has not", QueueModel.nowIs(q.nowEntry(), "a2"));
+        assertFalse("no queue", QueueModel.nowIs(null, "a1"));
+        assertFalse("nothing in the player", QueueModel.nowIs(q.nowEntry(), null));
+    }
+
     @Test public void aListThatSaysNothingNewLeavesTheTrackAsItIs() {
         q.replace(Arrays.asList("a5"), 0, -1, 0, "A", "c:a", null, false);
         QueueModel.Entry<String> before = q.nowEntry();

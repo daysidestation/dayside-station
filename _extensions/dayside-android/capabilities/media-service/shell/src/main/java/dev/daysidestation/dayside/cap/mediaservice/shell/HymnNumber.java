@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.Lexicon;
+
 import org.json.JSONObject;
 
 import java.util.List;
@@ -24,6 +26,15 @@ final class HymnNumber {
         if (pageId == null || !pageId.startsWith(prefix) || pageId.length() == prefix.length()) return false;
         String book = pageId.substring(prefix.length());
         return book.indexOf('/') < 0 && book.indexOf('|') < 0;
+    }
+
+    /** A song's number as TalkBack says it, by the page's words ("Hymn 5", "Song 5"); a hymn until home has said. */
+    static String spoken(Lexicon.Words page, int number) { return page.said() ? page.ordinal(number, 0) : "Hymn " + number; }
+
+    /** The field's hint ("Hymn number or title", "Song number or title"); a hymn's until home has said. */
+    static String hint(Lexicon.Words page) {
+        String unit = page.said() ? page.unit : "hymn";
+        return Character.toUpperCase(unit.charAt(0)) + unit.substring(1) + " number or title";
     }
 
     /** {@link #find}: the hymn is on a page not loaded yet; load the next one and look again. */

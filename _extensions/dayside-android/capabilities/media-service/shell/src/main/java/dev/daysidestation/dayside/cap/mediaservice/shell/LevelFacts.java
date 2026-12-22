@@ -32,6 +32,17 @@ final class LevelFacts {
         return saved.hasWords() || !rowFor.equals(parent) ? saved : row;
     }
 
+    /**
+     * Saves home's own answer for the page {@code parent}: what it is called always, its rows under {@code rowsKey}
+     * where they are kept (null for a level whose rows are true only now). Returns {@code edit}.
+     */
+    static SharedPreferences.Editor answered(SharedPreferences.Editor edit, String parent, JSONObject answer, String rowsKey) {
+        keep(edit, parent, answer);
+        if (rowsKey == null) return edit;
+        org.json.JSONArray items = answer.optJSONArray("items");
+        return edit.putString(rowsKey, items == null ? "[]" : items.toString());
+    }
+
     /** Saves {@code answer}'s block as {@code parent}'s; an answer without words leaves the saved one. Returns {@code edit}. */
     static SharedPreferences.Editor keep(SharedPreferences.Editor edit, String parent, JSONObject answer) {
         MediaFacts media = of(answer);

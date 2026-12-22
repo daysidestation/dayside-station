@@ -1015,7 +1015,8 @@ public final class MediaServiceCapability implements Capability {
             if ("parents".equals(op)) {
                 String cid = Json.str(request, "id");
                 if (!ContentId.valid(cid)) return failure(400, "bad_request");
-                return new Outcome(200, Replies.ok().put("parents", Lookup.parents(api.info(cid), kinds())));
+                JSONObject info = api.info(cid);
+                return new Outcome(200, Replies.ok().put("type", Lookup.type(info)).put("parents", Lookup.parents(info, kinds())));
             }
             if ("progress".equals(op)) {
                 JSONArray ids = request.optJSONArray("ids");

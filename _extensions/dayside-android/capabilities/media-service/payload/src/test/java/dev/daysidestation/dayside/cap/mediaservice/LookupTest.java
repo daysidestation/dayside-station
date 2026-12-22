@@ -131,6 +131,14 @@ public class LookupTest {
         assertEquals(0, Lookup.parents(new JSONObject(), KINDS).length());
     }
 
+    /** Home's own word for what an item is, where it says one. */
+    @Test public void anItemsTypeIsHomes() throws Exception {
+        assertEquals("album", Lookup.type(new JSONObject().put("type", "album")));
+        assertEquals("playlist", Lookup.type(new JSONObject().put("metadata", new JSONObject().put("type", "playlist"))));
+        assertEquals("", Lookup.type(new JSONObject()));
+        assertEquals("", Lookup.type(null));
+    }
+
     /** A screen start of an episode queues its show: the show and season come from the episode's info. */
     @Test public void anEpisodesParentsAreItsShowAndSeason() throws Exception {
         JSONObject info = new JSONObject().put("contentId", "plex:266154").put("type", "episode").put("metadata", new JSONObject()

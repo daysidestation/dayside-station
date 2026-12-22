@@ -143,6 +143,12 @@ final class QueueModel<T> {
     Entry<T> at(int i) { return list.get(i); }
     int nowIndex() { return now; }
     Entry<T> nowEntry() { return now < 0 ? null : list.get(now); }
+
+    /**
+     * Whether {@code entry} ({@link #nowEntry}; null for no queue or nothing in it) is the item a player holds as
+     * {@code id}. The two part for a moment at a change of track: the queue hears of it before a controller does.
+     */
+    static boolean nowIs(Entry<?> entry, String id) { return entry != null && entry.id.equals(id); }
     int rev() { return rev; }
     String label() { return label; }
     String sourceId() { return sourceId; }
@@ -565,8 +571,10 @@ final class QueueModel<T> {
      * is another item.
      */
     boolean replaceNow(T item, long positionMs) {
-        if (now < 0 || !setForm(now, item)) return false;
-        sink.swap(now, item, Math.max(0, positionMs));
+        if (now < 0) return false;
+        T form = known(now, item);
+        if (!setForm(now, form)) return false;
+        sink.swap(now, form, Math.max(0, positionMs));
         changed();
         return true;
     }
@@ -577,10 +585,21 @@ final class QueueModel<T> {
      * nothing changed) when {@code index} is the item playing, out of range, or another item.
      */
     boolean replaceAt(int index, T item) {
-        if (index == now || index < 0 || index >= list.size() || !setForm(index, item)) return false;
-        sink.refresh(index, item);
+        if (index == now || index < 0 || index >= list.size()) return false;
+        T form = known(index, item);
+        if (!setForm(index, form)) return false;
+        sink.refresh(index, form);
         changed();
         return true;
+    }
+
+    /**
+     * {@code item} with what the entry at {@code index} knows of it ({@link #listFacts}): a new form is made from the
+     * player's copy, which never learned what a list said of it later. Null or another item as it is.
+     */
+    private T known(int index, T item) {
+        Entry<T> cur = list.get(index);
+        return item == null || !cur.id.equals(idOf.apply(item)) ? item : factsOf.apply(item, cur.item);
     }
 
     /** The entry at {@code index} holds {@code item} (the same id) in every region and the source order. */

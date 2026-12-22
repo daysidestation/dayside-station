@@ -224,7 +224,14 @@ public class NowPlayingActivity extends Activity {
     }
     /** The queue learned more of the item playing (a list that came after its track): no player event says so. */
     private void drawLearned() {
-        if (!remote() && controller != null && starting == null && namesMeta != null && namesMedia != mediaNow()) render();
+        MediaController c = controller;
+        if (remote() || c == null || starting != null || namesMeta == null) return;
+        MediaItem item = c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
+        QueueController q = QueueController.live();
+        // At a change of track the queue is ahead of this controller: the old track's own copy would be drawn without
+        // what the queue knew of it. The controller's own event draws the new one.
+        if (item == null || q == null || !QueueModel.nowIs(q.model().nowEntry(), item.mediaId)) return;
+        if (namesMedia != mediaNow()) render();
     }
     private final Runnable queueLearned = this::drawLearned;
     /** The queue {@link #queueLearned} listens to; null for none. */
@@ -5520,22 +5527,26 @@ public class NowPlayingActivity extends Activity {
         final boolean book = !(begun != null ? begun.textKind : NodeItems.textKind(item)).isEmpty();
         final String kind = book ? "albums" : kindAsked;
         note("player.lookup", "kind", kind, "book", book);
-        if (cid.isEmpty() || io == null) { if (!words.isEmpty() && !book) BrowseActivity.search(this, words, kind); return; }
+        if (cid.isEmpty() || io == null) { if (begun == null && !words.isEmpty() && !book) BrowseActivity.search(this, words, kind); return; }
         io.execute(() -> {
             JSONObject page = null, artist = null;
+            String type = "";
             try {
-                JSONObject parents = new JSONObject(media.parents(cid, 6000)).optJSONObject("parents");
+                JSONObject answer = new JSONObject(media.parents(cid, 6000));
+                type = answer.optString("type", "");
+                JSONObject parents = answer.optJSONObject("parents");
                 page = parents == null ? null : parents.optJSONObject("albums".equals(kind) ? "album" : "artist");
                 artist = parents == null ? null : parents.optJSONObject("artist");
             } catch (Exception unreachable) { /* the search on the name instead */ }
             JSONObject p = page;
+            final boolean search = !words.isEmpty() && !book && (begun == null || Starting.lineSearches(type));
             // The album's page pages through its artist's albums (the parent's children).
             String pagesIn = "albums".equals(kind) && artist != null ? artist.optString("id", null) : null;
             main.post(() -> {
                 if (isFinishing()) return;
                 if (p != null && !p.optString("id").isEmpty()) {
                     BrowseActivity.open(this, "level", p.optString("id"), p.optString("kind"), p.optString("title"), "", "", pagesIn);
-                } else if (!words.isEmpty() && !book) {
+                } else if (search) {
                     BrowseActivity.search(this, words, kind);
                 }
             });

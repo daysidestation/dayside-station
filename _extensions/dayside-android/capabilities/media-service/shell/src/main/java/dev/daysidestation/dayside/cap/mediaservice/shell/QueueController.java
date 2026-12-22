@@ -122,7 +122,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
     static MediaItem known(MediaItem playing) {
         QueueController q = live;
         QueueModel.Entry<MediaItem> now = q == null ? null : q.model.nowEntry();
-        return now != null && playing != null && now.id.equals(playing.mediaId) ? now.item : playing;
+        return playing != null && QueueModel.nowIs(now, playing.mediaId) ? now.item : playing;
     }
 
     void release() {

@@ -354,4 +354,11 @@ public class StartingTest {
         film.video = true;
         assertFalse(film.longFace());
     }
+
+    /** A by-line names an artist only on a track or an album; a playlist's or a show's says something else. */
+    @Test public void aStartingItemsLineIsSearchedOnlyForATrackOrAnAlbum() {
+        assertTrue(Starting.lineSearches("track"));
+        assertTrue(Starting.lineSearches("album"));
+        for (String other : new String[] { "playlist", "artist", "show", "collection", "", null }) assertFalse(other, Starting.lineSearches(other));
+    }
 }

@@ -61,10 +61,24 @@ public class LevelFactsTest {
         return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
     }
 
+    /** A video level's rows are never kept, but what it is called is, on every answer of its own. */
+    @Test public void anAnswersWordsAreSavedWhetherOrNotItsRowsAre() throws Exception {
+        LevelFacts.answered(editor, "c:plex:1", answer("season"), null);
+        assertEquals("season", LevelFacts.saved(prefs, "c:plex:1").words().collection);
+        assertEquals("only the words", 1, kept.size());
+        LevelFacts.answered(editor, "c:plex:1", answer("course"), null);
+        assertEquals("the newest", "course", LevelFacts.saved(prefs, "c:plex:1").words().collection);
+        LevelFacts.answered(editor, "c:plex:2", answer("album").put("items", new org.json.JSONArray().put(1)), "rows");
+        assertEquals("[1]", kept.get("rows"));
+        LevelFacts.answered(editor, "c:plex:2", new JSONObject().put("ok", true), "rows");
+        assertEquals("[]", kept.get("rows"));
+        assertEquals("album", LevelFacts.saved(prefs, "c:plex:2").words().collection);
+    }
+
     /** Where home's rows are saved for a page, its block is saved with them: the page itself, a neighbour, a warmed shelf. */
     @Test public void theBlockIsSavedWhereverTheRowsAre() throws Exception {
         String src = browse();
-        assertTrue(src.contains("LevelFacts.keep(prefs().edit(), parent, answer).putString(cacheKey(),"));
+        assertTrue(src.contains("if (!offline) LevelFacts.answered(prefs().edit(), parent, answer, keptLevel() ? cacheKey() : null).apply();"));
         assertTrue(src.contains("LevelFacts.keep(prefs().edit(), e.id, a).putString(key,"));
         assertTrue(src.contains("LevelFacts.keep(kept.edit(), ask[2], a).putString(cacheKeyOf(\"level\", ask[2]),"));
     }
