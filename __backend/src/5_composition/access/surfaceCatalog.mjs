@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { matchesRegisteredDispatch, matchesWorkloadObservation, registeredBindingDTO } from './registeredDispatch.mjs';
+import { matchesRegisteredDispatch, matchesSocketObservation, matchesWorkloadObservation, registeredBindingDTO } from './registeredDispatch.mjs';
 import { matchesBrowserRegistration } from './browserEntryContract.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
@@ -72,6 +72,7 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     const contract = catalog.contractOperation?.(row);
     if (contract?.registeredDispatch && (!matchesRegisteredDispatch(contract, catalog.surface(row))
         || !isDeepStrictEqual(row.mountedBinding, registeredBindingDTO(catalog.surface(row)))
+        || row.channel === 'ws' && !matchesSocketObservation(contract, row)
         || ['cli', 'job'].includes(row.channel) && !matchesWorkloadObservation(contract, row))) {
       unclassified.push(row);
       continue;

@@ -153,6 +153,7 @@
             "workloadAuthority": {"enum": ["operator", "recovery", "operator-inventory", "delegated-cli", "scheduler", "agent_scheduler", "ambient"]},
             "source": {"$ref": "#/definitions/ownerPath"},
             "workloadModule": {"$ref": "#/definitions/id"},
+            "socketPolicy": {"enum": ["session", "interest", "projection", "queue-delivery", "queue-command"]},
             "projectionId": {"$ref": "#/definitions/id"},
             "effectTarget": {"$ref": "#/definitions/id"}
           },

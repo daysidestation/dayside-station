@@ -84,13 +84,38 @@ export function matchesWorkloadObservation(operation, observation) {
       && (!observation.workloadListenerListening || observation.workloadListenerConfigured)));
 }
 
+// These policies describe distinct existing socket authority boundaries.
+export function matchesSocketObservation(operation, row) {
+  const policy = operation.registeredDispatch?.socketPolicy;
+  if (operation.channel !== 'ws' || operation.owner !== '__backend'
+      || row?.sourceOwner !== '__backend' || row.source !== '__backend/src/5_composition/access/scopedSocketAccess.mjs'
+      || !policy || row.socketPolicy !== policy
+      || operation.resourceType && operation.resourceType !== row.socketResourceType || !matchesRegisteredDispatch(operation, row.mountedBinding)) return false;
+  const { action, operation: selector } = operation;
+  if (policy === 'session' || policy === 'interest') return action === 'access.sessions.self'
+    && row.socketResourceType === 'sessions' && (policy === 'session' ? selector === 'upgrade /ws' : selector.startsWith('subscribe '));
+  if (policy === 'queue-command' || policy === 'queue-delivery') return action === 'media.queue'
+    && row.socketResourceType === 'media' && selector === (policy === 'queue-command' ? 'publish media:command' : 'deliver media:queue');
+  return policy === 'projection' && selector.startsWith('deliver ') && operation.registeredDispatch.kind === 'data';
+}
+
+function validSocketPermission(operation, permission, observation) {
+  const self = operation.action === 'access.sessions.self';
+  return permission.resolver === (self ? 'browser.sessions' : registeredResolver)
+    && permission.resourceType === observation.socketResourceType && permission.scope === (self ? 'person' : 'household')
+    && permission.sensitive === true && permission.relationship === (self ? 'subject' : undefined)
+    && isDeepStrictEqual(permission.callerKinds, ['account']) && isDeepStrictEqual(permission.surfaces, ['browser'])
+    && isDeepStrictEqual(permission.proof, ['session']) && !permission.authority && !permission.policyDomain && !permission.checks?.length
+    && isDeepStrictEqual(permission.effects, operation.action === 'media.queue' ? ['read', 'write', 'execute'] : ['read']);
+}
+
 export function reviewedRegistration(operation, permission, observation, binding, action) {
   if (!matchesRegisteredDispatch(operation, binding) || !observation?.observed || observation.ambiguous
       || observation.unboundTerminal || observation.legacyOperation
       || !isDeepStrictEqual(observation.registeredBinding, registeredBindingDTO(binding))
       || !isDeepStrictEqual(observation.mountedBinding, registeredBindingDTO(binding))
       || observation.action !== operation.action || !permission || !action
-      || permission.resolver !== registeredResolver || permission.defaultRoles.length
+      || operation.channel !== 'ws' && permission.resolver !== registeredResolver || permission.defaultRoles.length
       || permission.scope !== action.scope || !permission.proof || !permission.callerKinds || !permission.surfaces) return false;
   // Ownership comes from the mounted source. A registration label cannot
   // override that source's owner or replace missing ownership evidence.
@@ -100,6 +125,9 @@ export function reviewedRegistration(operation, permission, observation, binding
   if (['cli', 'job'].includes(operation.channel)) {
     if (!validWorkloadPermission(operation, permission) || !matchesWorkloadObservation(operation, observation)) return false;
   } else if (operation.registeredDispatch.workloadAuthority || operation.registeredDispatch.source) return false;
+  if (operation.channel === 'ws') {
+    if (!matchesSocketObservation(operation, observation) || !validSocketPermission(operation, permission, observation)) return false;
+  } else if (operation.registeredDispatch.socketPolicy) return false;
   if (operation.owner !== observation.sourceOwner || !observation.source?.startsWith(operation.owner + '/')) return false;
   return binding.kind === 'data' ? permission.effects.includes('read')
     : permission.effects.some(effect => effect !== 'read');

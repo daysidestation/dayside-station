@@ -296,6 +296,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
           report('invalid_browser_entry', entry);
         } else if (entry.browserEntry.retainRegistration) joined.push(binding);
       }
+      if (entry.channel === 'ws' && !entry.registeredDispatch) report('invalid_registered_dispatch', entry);
       if (entry.registeredDispatch) {
         const binding = catalog.legacySurface(entry);
         if (Object.hasOwn(httpAdapters, JSON.stringify([entry.surfaceId, entry.channel, entry.operation]))
@@ -463,7 +464,9 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       ...(browserEntryOwners ? { owner, browserEntryOwners } : {}),
       ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) }));
   const legacy = [...observed.values()].flatMap(row => {
-    if (declared.has(key(row))) return [];
+    // Scoped socket effects require a reviewed join after compilation. A
+    // removed declaration must not reactivate its original registration.
+    if (declared.has(key(row)) || row.channel === 'ws') return [];
     const registered = catalog.legacySurface(row);
     if (registered && (registered.action ?? null) === (row.action ?? null)) return [row];
     if (!row.legacyOperation) return [];

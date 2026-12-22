@@ -42,6 +42,8 @@ it('declares every built SPA entry once, including the three existing IAM pages'
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
   const catalog = createBrowserSurfaceCatalog();
   const manifests = loadContractManifests(['frontend', ...iamContracts.owners]);
+  const [backend] = loadContractManifests(['__backend']);
+  manifests.push({ version: 1, owner: backend.owner, permissions: backend.permissions.filter(row => row.id === 'access.sessions.self'), operations: [] });
   edit(manifests[0]);
   const mounts = inspectBuiltBrowserSurfaces(manifest, catalog);
   const rows = inventory({ mounted: mounts.mounted, registrations: catalog.inventory() }).rows;
@@ -55,6 +57,12 @@ it('compiles browser entry declarations and retains only the real admin and fina
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
   expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(118);
+  expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
+    expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
+  ]);
+  expect(result.operations.find(row => row.operation === '/settings/sessions')).toMatchObject({
+    action: 'access.sessions.self', resolver: 'browser.sessions', permissionRef: { owner: '__backend', action: 'access.sessions.self' },
+  });
   expect(catalog.surfaces().filter(row => row.channel === 'spa').map(row => row.operation).sort()).toEqual(['/admin/*', '/budget', '/finances']);
   expect(catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' })).toBe(
     catalog.registeredDispatchSurface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' }));

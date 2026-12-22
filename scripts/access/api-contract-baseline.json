@@ -458,15 +458,6 @@
     {"key":["missing-declaration","entropy","http.entropy","http","HEAD /api/v1/entropy","","entropy.read","__backend/src/4_api/v1/routers/entropy.mjs",null],"count":1},
     {"key":["missing-declaration","entropy","http.entropy","http","HEAD /api/v1/entropy/:source","","entropy.read","__backend/src/4_api/v1/routers/entropy.mjs",null],"count":1},
     {"key":["missing-declaration","entropy","http.entropy","http","HEAD /api/v1/entropy/status","","entropy.read","__backend/src/4_api/v1/routers/entropy.mjs",null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","deliver gaming","","games.party.buzzer.read",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","deliver media:queue","","media.queue",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","deliver rider_select","","fitness.selector.read",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","deliver vibration","","fitness.sensor.read",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","subscribe gaming","","access.sessions.self",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","subscribe media:queue","","access.sessions.self",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","subscribe rider_select","","access.sessions.self",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","subscribe vibration","","access.sessions.self",null,null],"count":1},
-    {"key":["missing-declaration","eventbus","browser-socket","ws","upgrade /ws","","access.sessions.self",null,null],"count":1},
     {"key":["missing-declaration","feed","http.feed","http","DELETE /api/v1/feed/annotations/:annotationId","","feed.write","__app_modules/media/feed/server/api/feed.mjs",null],"count":1},
     {"key":["missing-declaration","feed","http.feed","http","GET /api/v1/feed/annotations","","feed.history","__app_modules/media/feed/server/api/feed.mjs",null],"count":1},
     {"key":["missing-declaration","feed","http.feed","http","GET /api/v1/feed/data/export","","feed.export","__app_modules/media/feed/server/api/feed.mjs",null],"count":1},
@@ -1036,7 +1027,6 @@
     {"key":["missing-declaration","location","http.location","http","POST /api/v1/location/points","","location.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","location","http.location","http","PUT /api/v1/location/places/:id","","location.places.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","media-source","http.media-source","http","POST /api/v1/media-source/check","","media-source.write","__app_modules/media/media/server/api/mediaSource.mjs",null],"count":1},
-    {"key":["missing-declaration","media","browser-socket","ws","publish media:command","","media.queue",null,null],"count":1},
     {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/continue/hide/:contentId","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
     {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/favourites","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
     {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/removed","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
@@ -1558,6 +1548,99 @@
     {"key":["missing-declaration","trigger","http.trigger","http","PUT /api/v1/trigger/:location/:type/:value/note","","trigger.write","__capabilities/device-dispatch/server/api/trigger.mjs",null],"count":1}
   ],
   "permissions": [
+    {
+      "id": "fitness.selector.read",
+      "resourceType": "fitness.equipment",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "deliver rider_select",
+          "variant": "",
+          "operationId": "socket.deliver.rider.select"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.sensor.read",
+      "resourceType": "fitness.equipment",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "deliver vibration",
+          "variant": "",
+          "operationId": "socket.deliver.vibration"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "games.party.buzzer.read",
+      "resourceType": "games.party.buzzer",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "deliver gaming",
+          "variant": "",
+          "operationId": "socket.deliver.gaming"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "party-games",
+      "authority": null
+    },
+    {
+      "id": "media.queue",
+      "resourceType": "media",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "deliver media:queue",
+          "variant": "",
+          "operationId": "socket.deliver.media.queue"
+        },
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "publish media:command",
+          "variant": "",
+          "operationId": "socket.publish.media.command"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "media",
+      "authority": null
+    },
     {
       "id": "tablet.escape.request",
       "resourceType": "device",
@@ -10067,6 +10150,42 @@
       "defaultRoles": [],
       "operations": [
         {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "upgrade /ws",
+          "variant": "",
+          "operationId": "socket.upgrade.ws"
+        },
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "subscribe gaming",
+          "variant": "",
+          "operationId": "socket.subscribe.gaming"
+        },
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "subscribe media:queue",
+          "variant": "",
+          "operationId": "socket.subscribe.media.queue"
+        },
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "subscribe rider_select",
+          "variant": "",
+          "operationId": "socket.subscribe.rider.select"
+        },
+        {
+          "surfaceId": "browser-socket",
+          "channel": "ws",
+          "operation": "subscribe vibration",
+          "variant": "",
+          "operationId": "socket.subscribe.vibration"
+        },
+        {
+          "owner": "frontend",
           "surfaceId": "personal-settings",
           "channel": "spa",
           "operation": "/settings/sessions",
@@ -10079,7 +10198,11 @@
         "read"
       ],
       "serviceId": "iam",
-      "authority": null
+      "authority": null,
+      "owner": "__backend",
+      "browserEntryOwners": [
+        "frontend"
+      ]
     },
     {
       "id": "job.run",
