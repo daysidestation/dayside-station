@@ -105,7 +105,7 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     expect(observations.rows).toHaveLength(496);
     expect(observations.rows.filter(row => row.action)).toHaveLength(48);
     const [manifest] = loadContractManifests(['__backend']);
-    const { declaration, errors } = expandContractManifest({ ...manifest, operations: [] });
+    const { declaration, errors } = expandContractManifest({ ...manifest, permissions: manifest.permissions.filter(p => ['media.play', 'proxy.read'].includes(p.id)), operations: [] });
     expect(errors).toEqual([]);
     expect(declaration.operations).toHaveLength(496);
     const compiled = compileContracts({ catalog, manifests: [declaration], rows: observations.rows });
@@ -248,4 +248,233 @@ it('preserves the shared finance permission and cost reporting effects for actua
   await call.get(prefix + '/dashboard').expect(200);
   expect(findByPeriod).toHaveBeenCalledTimes(before + 2);
   grants.push(grant);
+});
+
+it('declares the reviewed mounted device, room seat and shutdown operations', () => {
+  const [manifest] = loadContractManifests(['__backend']);
+  const { declaration, errors } = expandContractManifest(manifest);
+  expect(errors).toEqual([]);
+  expect(declaration.operations.filter(operation => [
+    'device.read', 'device.control.read', 'device.control.write', 'activity.record',
+    'admin.shutdown.read', 'admin.shutdown.write',
+  ].includes(operation.action))).toHaveLength(54);
+});
+
+import { deviceFixture, deviceGrant } from '../tests/_lib/api-contract/deviceFixture.mjs';
+import { createDeviceRouter } from '#api/v1/routers/device.mjs';
+import { createAdminHouseholdRouter } from '#api/v1/routers/admin/household.mjs';
+import { DeviceFleetControlService } from '#apps/devices/services/DeviceFleetControlService.mjs';
+import { DeviceScreenControlService } from '#apps/devices/services/DeviceScreenControlService.mjs';
+import { ScreenOverrideService } from '#apps/devices/services/ScreenOverrideService.mjs';
+import { VolumeBoostService } from '#apps/devices/services/VolumeBoostService.mjs';
+import { KioskCooldownService } from '#apps/shutdown/KioskCooldownService.mjs';
+import { createRoomActivities } from '#composition/access/roomActivities.mjs';
+import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
+import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+it('retains the mounted fleet, cooldown and signed room seat checks after compilation', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'device-contract-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const now = Date.now();
+  let clockTime = now;
+  const clock = { now: () => clockTime };
+  const calls = [];
+  const hit = (method, result) => (...args) => { calls.push([method, ...args]); return result(...args); };
+  let screenOn = false;
+  let level = 50;
+  const capabilities = { deviceControl: true, contentControl: true, osControl: true, videoCall: false, volume: 'explicit', audioDevice: true };
+  const device = {
+    getState: hit('state', () => ({ id: 'screen-a', type: 'screen', capabilities, power: { state: screenOn ? 'on' : 'off' }, content: { screenOn } })),
+    getStatus: () => ({ screenOn }),
+    powerOn: hit('power-on', () => { screenOn = true; return { ok: true }; }),
+    powerOff: hit('power-off', () => { screenOn = false; return { ok: true }; }),
+    setScreen: hit('screen', value => { screenOn = value; return { ok: true }; }),
+    getVolume: hit('volume-read', () => ({ ok: true, level })),
+    setVolume: hit('volume', value => { level = value; return { ok: true, level }; }),
+    volumePolicy: { cap: 70, boostMax: 90 },
+    hasCapability: () => true,
+    setAudioDevice: hit('audio', () => ({ ok: true })),
+  };
+  const devices = { get: id => id === 'screen-a' ? device : null, listDevices: hit('list', () => [
+    { id: 'screen-a', type: 'screen', capabilities },
+  ]) };
+  const fleetService = new DeviceFleetControlService({ devices, logger: {}, callControl: { hasActive: () => false },
+    volumeBoosts: new VolumeBoostService({ clock }), configuration: {
+      householdDevices: hit('config', () => ({ devices: { 'screen-a': { bluetooth_input: { keyboards: ['fixture'] } } } })),
+    } });
+  const overrides = new ScreenOverrideService({ clock });
+  const screenService = new DeviceScreenControlService({ devices, logger: {}, screenOverrides: overrides,
+    nowMs: clock.now, holdPolicy: { onMinutes: () => 10, offMinutes: () => 10 } });
+  const snapshot = { sessionId: 'fixture-session', state: 'playing', currentItem: { contentId: 'plex:1', format: 'video', surround: { fixture: true } },
+    position: 1, queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', shader: null, volume: 50 },
+    meta: { ownerId: 'screen-a', updatedAt: new Date(now).toISOString() } };
+  let online = true;
+  const sessionService = { configured: () => true, canWake: () => false, playing: hit('playing', () => ['screen-a']),
+    snapshot: hit('snapshot', () => ({ online, snapshot, lastSeenAt: new Date(now).toISOString() })) };
+  const dispatchService = { configured: () => true, logLoadStart: () => {}, checkInput: () => ({ ok: true }),
+    load: hit('load', () => ({ ok: true })), adopt: hit('adopt', (_id, _snapshot, dispatchId) => ({ kind: 'adopted', dispatchId, result: { ok: true } })) };
+  const ambient = { configured: () => true, status: hit('ambient', () => ({ tier: 'art', expiresAt: null })) };
+  const phoneInbox = { serves: () => true, keeps: hit('keeps', deviceId => ({ deviceId, installs: [], kept: {}, waiting: [], received: [], refused: [] })) };
+  const presenceService = { configured: () => true, get: hit('presence', () => ({ presence: { receivedAt: null, devices: [] }, transitions: [], gate: null })) };
+  const startStatusService = { get: hit('start', () => null) };
+  let cooldownDoc = { devices: {} };
+  const cooldowns = new KioskCooldownService({ clock, timezone: 'UTC', logger: {},
+    repo: { read: async () => structuredClone(cooldownDoc), save: async value => { cooldownDoc = value; calls.push(['cooldown-save']); } } });
+  await cooldowns.trip({ deviceId: 'screen-a', kind: 'break', score: 3 });
+  const diagnostics = hit('diagnostics', () => ({ mode: 'configured', enforcement: { writer: 'refused', consumers: [], incidents: [] } }));
+  const registry = new ServiceCredentialRegistry({
+    repository: new YamlServiceCredentialStore({ householdIds: () => ['home'], dataService: { household: { resolvePath: key => join(root, key) } } }),
+    secrets: new NodeServiceCredentialSecrets(), runManagementAuthorized: (_, effect) => effect(), now: clock.now,
+  });
+  const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const stationCookie = async (id, permissions) => {
+    const { credential: claim } = await registry.issue({ ctx: { householdId: 'home' }, householdId: 'home',
+      credentialId: id, id, kind: 'device', usages: ['station'],
+      grants: permissions.map(([action, app]) => deviceGrant(action, 'app', app, { kind: 'device', id })) });
+    await registry.redeemStation({ householdId: 'home', claim, publicKey: keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') });
+    const { challenge } = await registry.stationChallenge({ householdId: 'home', credentialId: id });
+    const { credential } = await registry.stationSession({ householdId: 'home', challenge,
+      signature: sign('sha256', Buffer.from(challenge), keys.privateKey).toString('base64') });
+    return '__Host-dayside_station=' + credential;
+  };
+  const good = await stationCookie('screen-a', ['piano', 'fitness', 'school'].flatMap(app =>
+    ['activity.record', 'room.view'].map(action => [action, app])));
+  const partial = await stationCookie('partial', [['activity.record', 'fitness']]);
+  const roomOnly = await stationCookie('room-only', [['room.view', 'fitness']]);
+  const reader = generateKeyPairSync('ed25519');
+  const activitySeats = createRoomActivities({ clock: clock.now, runtime: {
+    delegation: { snapshot: () => ({ revision: 1, homes: [{ householdId: 'home' }] }),
+      member: (_state, id) => id === 'fixture-person' ? { householdId: 'home', revision: 1 } : null },
+  }, dataService: { household: { readStrictEntry: () => ({ value: { piano: { gates: [] }, fitness: { gates: [] }, school: { gates: [] },
+    readerKey: reader.publicKey.export({ type: 'spki', format: 'pem' }) } }) } } });
+  const issue = vi.spyOn(activitySeats, 'issueRoomSeat');
+  const stationOrigin = 'https://station.example';
+  const f = await deviceFixture({
+    stationRegistry: { verifyStation: registry.verifyStation.bind(registry) },
+    async beforeCompile({ app, grants, credentialGrants }) {
+      for (const [suffix, type] of [['ambience', 'device-ambient'], ['presence', 'device']]) {
+        const grant = deviceGrant('device.read', type, 'screen-a');
+        grants.push(grant); credentialGrants.push(grant);
+        const previous = calls.length;
+        const head = await request(app).head('/api/v1/device/screen-a/' + suffix).set({ Authorization: 'Bearer fixture-proof', 'X-Dayside-Device': 'fleet:screen-a' });
+        expect(head.status, 'legacy ' + suffix + ' HEAD').toBe(403);
+        expect(calls).toHaveLength(previous);
+        grants.pop(); credentialGrants.pop();
+      }
+    },
+    beforeGate(app, { registry, runtime, appRoutes }) {
+      app.use('/api/v1', roomAccess({ registry, stationOrigin, installationHousehold: 'home', scopedAuth: runtime, appRoutes, activitySeats }));
+    },
+    mount(app) {
+      app.use('/api/v1/device', createDeviceRouter({ fleetService, presenceService, sessionService, screenService, dispatchService,
+        phoneInbox, startStatusService, ambienceRuntime: ambient }));
+      app.use('/api/v1/admin/household', createAdminHouseholdRouter({ householdAdminService: {},
+        shutdownDiagnostics: { householdId: 'home', read: diagnostics }, kioskCooldowns: cooldowns }));
+    },
+  });
+  expect(f.rows).toHaveLength(54);
+  const before = calls.length;
+  const base = '/api/v1/device';
+  const path = base + '/screen-a';
+  await f.send('GET', path + '/on').expect(403);
+  await f.send('GET', base + '/playing').expect(403);
+  f.grant('device.read', 'device', 'screen-a');
+  await f.send('GET', base + '/playing').expect(403);
+  expect(calls).toHaveLength(before);
+  for (const [action, type, id] of [
+    ['device.read', 'fleet', 'home'], ['device.read', 'device-storage', 'screen-a'], ['device.read', 'device-ambient', 'screen-a'],
+    ['device.control.read', 'device', 'screen-a'], ['device.control.write', 'device', 'screen-a'],
+    ['device.control.write', 'device-media', 'screen-a'], ['device.control.write', 'device-audio', 'screen-a'],
+  ]) f.grant(action, type, id);
+  const reads = ['', '/config', '/playing', '/self/input', '/screen-a', '/screen-a/ambience', '/screen-a/keeps',
+    '/screen-a/presence', '/screen-a/session', '/screen-a/start-status', '/screen-a/volume', '/screen-a/screen/override'];
+  for (const suffix of reads) {
+    const url = base + suffix;
+    f.validate('GET', url.replace('/screen-a', '/:deviceId'), await f.send('GET', url).expect(200));
+    const prior = calls.length;
+    const status = (await f.send('HEAD', url)).status;
+    if (['/screen-a/ambience', '/screen-a/presence'].includes(suffix)) {
+      expect(status, url).toBe(403);
+      expect(calls).toHaveLength(prior);
+    } else expect(status, url).toBe(200);
+  }
+  const remote = await f.send('GET', path + '/session?view=remote').expect(200);
+  expect(remote.body.currentItem).not.toHaveProperty('surround');
+  online = false;
+  f.validate('GET', base + '/:deviceId/session', await f.send('GET', path + '/session').expect(503));
+  online = true;
+  for (const [suffix, contractSuffix] of [['on', 'on'], ['off', 'off'], ['toggle', 'toggle'], ['screen/toggle', 'screen/toggle'],
+    ['screen/on', 'screen/:state'], ['volume/+', 'volume/:level'], ['audio/speaker', 'audio/:audioDevice'], ['load?play=plex:1', 'load']]) {
+    f.validate('GET', base + '/:deviceId/' + contractSuffix, await f.send('GET', path + '/' + suffix).expect(200));
+    await f.send('HEAD', path + '/' + suffix).expect(200);
+  }
+  for (const [method, suffix, payload] of [
+    ['POST', 'screen/override', { state: 'on', minutes: 10 }], ['DELETE', 'screen/override', undefined],
+    ['POST', 'screen/suppress-wake', { minutes: 15 }], ['POST', 'volume/boost', { level: 85, minutes: 5 }],
+    ['DELETE', 'volume/boost', undefined], ['POST', 'load', { mode: 'adopt', snapshot, dispatchId: 'fixture-dispatch' }],
+  ]) f.validate(method, base + '/:deviceId/' + suffix, await f.send(method, path + '/' + suffix, payload).expect(200), payload);
+  expect(level).toBe(70);
+  expect(calls.some(call => call[0] === 'adopt')).toBe(true);
+  const effects = calls.length;
+  await f.send('GET', base + '/other/on').expect(403);
+  await f.send('GET', path + '/on?display=other').expect(403);
+  await f.send('GET', path + '/load?unexpected=fixture').expect(403);
+  await f.send('GET', path + '/audio/speaker').set('X-Dayside-Device', 'fleet:other').expect(403);
+  await f.send('POST', path + '/screen/override', { state: 'off', householdId: 'foreign' }).expect(403);
+  expect(calls).toHaveLength(effects);
+  const shutdown = '/api/v1/admin/household/shutdown';
+  const admin = { admin: true };
+  await f.send('GET', shutdown + '/status', undefined, admin).expect(403);
+  f.grant('admin.shutdown.read', 'router', 'household', f.account);
+  f.grant('admin.shutdown.write', 'device', 'screen-a', f.account);
+  for (const suffix of ['/status', '/cooldowns']) {
+    f.validate('GET', shutdown + suffix, await f.send('GET', shutdown + suffix, undefined, admin).expect(200));
+    await f.send('HEAD', shutdown + suffix, undefined, admin).expect(200);
+  }
+  const release = shutdown + '/cooldowns/screen-a/release';
+  const stored = structuredClone(cooldownDoc);
+  await f.send('POST', release, undefined, admin).set('test-sub', 'other').expect(403);
+  await f.send('POST', release, undefined, admin).set('test-home', 'foreign').expect(403);
+  expect(cooldownDoc).toEqual(stored);
+  f.validate('POST', shutdown + '/cooldowns/:deviceId/release', await f.send('POST', release, undefined, admin).expect(200));
+  expect(cooldownDoc.devices['screen-a'].released_by).toBe('adult');
+  const seat = (app, cookie = good, payload = {}) => request(f.result).post('/api/v1/' + app + '/activity/seat')
+    .set({ Host: 'station.example', Origin: stationOrigin, 'X-Forwarded-Proto': 'https', Cookie: cookie }).send(payload);
+  await seat('fitness', partial).expect(403);
+  await seat('fitness', roomOnly).expect(403);
+  await seat('fitness').set('Origin', 'https://foreign.example').expect(403);
+  await seat('fitness').set('as', 'adult').expect(403);
+  expect(issue).not.toHaveBeenCalled();
+  for (const app of ['piano', 'fitness', 'school']) {
+    const res = await seat(app).expect(200);
+    f.validate('POST', '/api/v1/' + app + '/activity/seat', res, {});
+  }
+  const payload = JSON.stringify({ purpose: 'dayside.activity', hostId: 'home', stationId: 'screen-a', activityId: 'fitness',
+    participantId: 'fixture-person', revision: 1, proof: 'verified', eventId: 'fixture-event', expiresAt: now + 30000 });
+  const evidence = { payload, signature: sign(null, Buffer.from(payload), reader.privateKey).toString('base64url') };
+  f.validate('POST', '/api/v1/fitness/activity/seat', await seat('fitness', good, evidence).expect(200), evidence);
+  await seat('fitness', good, { ...evidence, payload: payload.replace('fixture-event', 'other-event') }).expect(403);
+  await seat('fitness', good, { participantId: 'forged' }).expect(403);
+  const stationGet = suffix => request(f.result).get(path + suffix).set({
+    Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good,
+  });
+  const projection = await stationGet('').expect(200);
+  expect(projection.body).toEqual({ content: { screenOn } });
+  f.validate('GET', base + '/:deviceId', projection);
+  const oldScreenState = screenOn;
+  await stationGet('/screen/off').set('Origin', 'https://foreign.example').expect(403);
+  expect(screenOn).toBe(oldScreenState);
+  f.validate('GET', base + '/:deviceId/screen/:state', await stationGet('/screen/off').set('Origin', stationOrigin).expect(200));
+  expect(screenOn).toBe(false);
+  await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'screen-a', expectedVersion: 2 });
+  await seat('fitness').expect(401);
+  expect(issue).toHaveBeenCalledTimes(6);
+  f.revoke();
+  await f.send('GET', path + '/on').expect(403);
+  await f.send('POST', release, undefined, admin).expect(403);
 });

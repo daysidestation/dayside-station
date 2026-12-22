@@ -339,50 +339,8 @@
     {"key":["missing-declaration","device-trust","http.device-trust","http","POST /api/v1/device-trust/devices/:deviceId/keys","","device.trust.write","__capabilities/device-trust/server/api/device-trust.mjs",null],"count":1},
     {"key":["missing-declaration","device-trust","http.device-trust","http","POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/confirm","","device.trust.write","__capabilities/device-trust/server/api/device-trust.mjs",null],"count":1},
     {"key":["missing-declaration","device-trust","http.device-trust","http","POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/revoke","","device.trust.write","__capabilities/device-trust/server/api/device-trust.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","DELETE /api/v1/device/:deviceId/screen/override","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","DELETE /api/v1/device/:deviceId/volume/boost","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/ambience","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/audio/:audioDevice","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/commands","","device.inbox.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/keeps","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/load","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/mix","","device.control.read","__capabilities/audio-mix/server/api/mixRouter.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/off","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/on","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/presence","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/screen/:state","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/screen/override","","device.control.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/screen/toggle","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/session","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/start-status","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/toggle","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/volume","","device.control.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/:deviceId/volume/:level","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/config","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","GET /api/v1/device/self/input","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/ambience","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/audio/:audioDevice","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/commands","","device.inbox.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/keeps","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/load","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/mix","","device.control.read","__capabilities/audio-mix/server/api/mixRouter.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/off","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/on","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/presence","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/screen/:state","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/screen/override","","device.control.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/screen/toggle","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/session","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/start-status","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/toggle","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/volume","","device.control.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/:deviceId/volume/:level","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/config","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","HEAD /api/v1/device/self/input","","device.read","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/ack","","device.inbox.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/ambience","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/excursion","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
@@ -391,8 +349,6 @@
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/keep","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/keep/cancel","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/keeps","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/load","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/mix/import","","device.control.write","__capabilities/audio-mix/server/api/mixRouter.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/nfc/admin","","device.manage.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/offline-binding","","device.offline.write","__backend/src/app.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/offline-progress","","device.offline.write","__backend/src/app.mjs",null],"count":1},
@@ -400,8 +356,6 @@
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/presence","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/reboot","","device.manage.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/recover","","device.manage.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/screen/override","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/screen/suppress-wake","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/session/brief/close","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/session/claim","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/session/countdown/cancel","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
@@ -418,13 +372,10 @@
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/session/tracks","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/session/transport","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/unkeep","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/:deviceId/volume/boost","","device.control.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/audio-bridge/heal","","device.manage.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/station/challenge","","device.enrollment.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/station/redeem","","device.enrollment.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/station/session","","device.enrollment.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/mix","","device.control.write","__capabilities/audio-mix/server/api/mixRouter.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/mix/surface","","device.control.write","__capabilities/audio-mix/server/api/mixRouter.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/session/add-only","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/session/end-of-queue","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/session/fit","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
@@ -1089,7 +1040,6 @@
     {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId/console/settings","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId/console/status","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/members/:username","","admin.profile.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/shutdown/status","","admin.shutdown.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","GET /api/v1/household/roster","","household.read","__backend/src/4_api/v1/routers/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household","","admin.roster.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices","","installation.devices.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
@@ -1099,7 +1049,6 @@
     {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId/console/settings","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId/console/status","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/members/:username","","admin.profile.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/shutdown/status","","admin.shutdown.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/household/roster","","household.read","__backend/src/4_api/v1/routers/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/devices","","installation.devices.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/devices/:deviceId/console/actions/:action","","installation.console.write","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
@@ -8887,6 +8836,575 @@
         "execute"
       ],
       "serviceId": "finance",
+      "authority": null
+    },
+    {
+      "id": "device.read",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device",
+          "variant": "",
+          "operationId": "device.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId",
+          "variant": "",
+          "operationId": "device.deviceId.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/ambience",
+          "variant": "",
+          "operationId": "device.deviceId.ambience.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/keeps",
+          "variant": "",
+          "operationId": "device.deviceId.keeps.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/presence",
+          "variant": "",
+          "operationId": "device.deviceId.presence.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/session",
+          "variant": "",
+          "operationId": "device.deviceId.session.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/start-status",
+          "variant": "",
+          "operationId": "device.deviceId.start-status.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/config",
+          "variant": "",
+          "operationId": "device.config.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/playing",
+          "variant": "",
+          "operationId": "device.playing.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/self/input",
+          "variant": "",
+          "operationId": "device.self.input.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device",
+          "variant": "",
+          "operationId": "device.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId",
+          "variant": "",
+          "operationId": "device.deviceId.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/ambience",
+          "variant": "",
+          "operationId": "device.deviceId.ambience.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/keeps",
+          "variant": "",
+          "operationId": "device.deviceId.keeps.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/presence",
+          "variant": "",
+          "operationId": "device.deviceId.presence.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/session",
+          "variant": "",
+          "operationId": "device.deviceId.session.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/start-status",
+          "variant": "",
+          "operationId": "device.deviceId.start-status.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/config",
+          "variant": "",
+          "operationId": "device.config.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/playing",
+          "variant": "",
+          "operationId": "device.playing.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/self/input",
+          "variant": "",
+          "operationId": "device.self.input.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "device",
+      "authority": null
+    },
+    {
+      "id": "device.control.read",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__capabilities/audio-mix",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/mix",
+          "variant": "",
+          "operationId": "device.deviceId.mix.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/screen/override",
+          "variant": "",
+          "operationId": "device.deviceId.screen.override.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/volume",
+          "variant": "",
+          "operationId": "device.deviceId.volume.get"
+        },
+        {
+          "owner": "__capabilities/audio-mix",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/mix",
+          "variant": "",
+          "operationId": "device.deviceId.mix.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/screen/override",
+          "variant": "",
+          "operationId": "device.deviceId.screen.override.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/volume",
+          "variant": "",
+          "operationId": "device.deviceId.volume.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "device",
+      "authority": null,
+      "owner": "__backend",
+      "sharedWith": [
+        "__capabilities/audio-mix"
+      ]
+    },
+    {
+      "id": "device.control.write",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "DELETE /api/v1/device/:deviceId/screen/override",
+          "variant": "",
+          "operationId": "device.deviceId.screen.override.delete"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "DELETE /api/v1/device/:deviceId/volume/boost",
+          "variant": "",
+          "operationId": "device.deviceId.volume.boost.delete"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/audio/:audioDevice",
+          "variant": "",
+          "operationId": "device.deviceId.audio.audioDevice.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/load",
+          "variant": "",
+          "operationId": "device.deviceId.load.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/off",
+          "variant": "",
+          "operationId": "device.deviceId.off.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/on",
+          "variant": "",
+          "operationId": "device.deviceId.on.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/screen/:state",
+          "variant": "",
+          "operationId": "device.deviceId.screen.state.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/screen/toggle",
+          "variant": "",
+          "operationId": "device.deviceId.screen.toggle.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/toggle",
+          "variant": "",
+          "operationId": "device.deviceId.toggle.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/volume/:level",
+          "variant": "",
+          "operationId": "device.deviceId.volume.level.get"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/audio/:audioDevice",
+          "variant": "",
+          "operationId": "device.deviceId.audio.audioDevice.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/load",
+          "variant": "",
+          "operationId": "device.deviceId.load.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/off",
+          "variant": "",
+          "operationId": "device.deviceId.off.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/on",
+          "variant": "",
+          "operationId": "device.deviceId.on.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/screen/:state",
+          "variant": "",
+          "operationId": "device.deviceId.screen.state.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/screen/toggle",
+          "variant": "",
+          "operationId": "device.deviceId.screen.toggle.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/toggle",
+          "variant": "",
+          "operationId": "device.deviceId.toggle.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/volume/:level",
+          "variant": "",
+          "operationId": "device.deviceId.volume.level.head"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/load",
+          "variant": "",
+          "operationId": "device.deviceId.load.post"
+        },
+        {
+          "owner": "__capabilities/audio-mix",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/mix/import",
+          "variant": "",
+          "operationId": "device.deviceId.mix.import.post"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/screen/override",
+          "variant": "",
+          "operationId": "device.deviceId.screen.override.post"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/screen/suppress-wake",
+          "variant": "",
+          "operationId": "device.deviceId.screen.suppress-wake.post"
+        },
+        {
+          "owner": "__backend",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/volume/boost",
+          "variant": "",
+          "operationId": "device.deviceId.volume.boost.post"
+        },
+        {
+          "owner": "__capabilities/audio-mix",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "PUT /api/v1/device/:deviceId/mix",
+          "variant": "",
+          "operationId": "device.deviceId.mix.put"
+        },
+        {
+          "owner": "__capabilities/audio-mix",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "PUT /api/v1/device/:deviceId/mix/surface",
+          "variant": "",
+          "operationId": "device.deviceId.mix.surface.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "device",
+      "authority": null,
+      "owner": "__backend",
+      "sharedWith": [
+        "__capabilities/audio-mix"
+      ]
+    },
+    {
+      "id": "activity.record",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household-identity",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/activity/seat",
+          "variant": "",
+          "operationId": "fitness.activity.seat.post"
+        },
+        {
+          "surfaceId": "http.household-identity",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/activity/seat",
+          "variant": "",
+          "operationId": "piano.activity.seat.post"
+        },
+        {
+          "surfaceId": "http.household-identity",
+          "channel": "http",
+          "operation": "POST /api/v1/school/activity/seat",
+          "variant": "",
+          "operationId": "school.activity.seat.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "household-identity",
+      "authority": null
+    },
+    {
+      "id": "admin.shutdown.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/shutdown/cooldowns",
+          "variant": "",
+          "operationId": "admin.household.shutdown.cooldowns.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/shutdown/status",
+          "variant": "",
+          "operationId": "admin.household.shutdown.status.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/shutdown/cooldowns",
+          "variant": "",
+          "operationId": "admin.household.shutdown.cooldowns.head"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/shutdown/status",
+          "variant": "",
+          "operationId": "admin.household.shutdown.status.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "shutdown",
+      "authority": "admin"
+    },
+    {
+      "id": "admin.shutdown.write",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/shutdown/cooldowns/:deviceId/release",
+          "variant": "",
+          "operationId": "admin.household.shutdown.cooldowns.deviceId.release.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "shutdown",
+      "authority": "admin"
+    },
+    {
+      "id": "device.content-trim.write",
+      "resourceType": "content-trims",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "PUT /api/v1/device/:deviceId/mix/content-trim",
+          "variant": "",
+          "operationId": "device.deviceId.mix.content-trim.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "device",
       "authority": null
     }
   ]

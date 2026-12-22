@@ -1,4 +1,4 @@
-# Explicit mounted proxy methods and paths. No operation is generated from installed inventory.
+# Explicit mounted backend methods and paths. No operation is generated from installed inventory.
 version: 1
 owner: __backend
 permissions:
@@ -24,7 +24,1068 @@ permissions:
   callerKinds: [account, device]
   surfaces: [browser, kiosk, room]
   proof: [session, device]
+- id: device.read
+  serviceId: device
+  resourceType: device
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  - write
+  - execute
+  callerKinds:
+  - device
+  surfaces:
+  - kiosk
+  - room
+  - service
+  proof:
+  - device
+- id: device.control.read
+  serviceId: device
+  resourceType: device
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  - write
+  - execute
+  callerKinds:
+  - device
+  surfaces:
+  - kiosk
+  - room
+  - service
+  proof:
+  - device
+  sharedWith:
+  - __capabilities/audio-mix
+- id: device.control.write
+  serviceId: device
+  resourceType: device
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  - write
+  - execute
+  callerKinds:
+  - device
+  surfaces:
+  - kiosk
+  - room
+  - service
+  proof:
+  - device
+  sharedWith:
+  - __capabilities/audio-mix
+- id: activity.record
+  serviceId: household-identity
+  resourceType: app
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  - write
+  - execute
+  callerKinds:
+  - device
+  surfaces:
+  - kiosk
+  - room
+  proof:
+  - device
+- id: admin.shutdown.read
+  authority: admin
+  serviceId: shutdown
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  callerKinds:
+  - account
+  surfaces:
+  - browser
+  proof:
+  - session
+- id: admin.shutdown.write
+  authority: admin
+  serviceId: shutdown
+  resourceType: device
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  - write
+  - execute
+  callerKinds:
+  - account
+  surfaces:
+  - browser
+  proof:
+  - session
 operations:
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "DELETE /api/v1/device/:deviceId/screen/override"
+  variant: ""
+  operationId: "device.deviceId.screen.override.delete"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Clear manual screen override and resume wake when applicable. Room stations can clear their own override. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "cleared": {"anyOf": [{"$ref": "#/components/schemas/DeviceScreenHold"}, {"type": "null"}]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "cleared": {"state": "on", "until": 1893456000000}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "DELETE /api/v1/device/:deviceId/volume/boost"
+  variant: ""
+  operationId: "device.deviceId.volume.boost.delete"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Clear boost and restore volume cap. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceVolumeResult"}, "examples": {"sample": {"value": {"ok": true, "cleared": true, "restoredTo": 70}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.household"
+  channel: "http"
+  operation: "GET /api/v1/admin/household/shutdown/cooldowns"
+  variant: ""
+  operationId: "admin.household.shutdown.cooldowns.get"
+  action: "admin.shutdown.read"
+  access: "protected"
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  http:
+    description: "List active kiosk cooldowns using the household router grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"cooldowns": {"type": "array", "items": {"type": "object", "properties": {"deviceId": {"type": "string"}, "lockedUntil": {"type": "string"}, "kind": {"type": "string"}, "hold": {"type": "boolean"}}, "required": ["deviceId", "lockedUntil", "kind", "hold"]}}}, "required": ["cooldowns"]}, "examples": {"sample": {"value": {"cooldowns": [{"deviceId": "screen-a", "lockedUntil": "2030-01-01T00:00:00Z", "kind": "break", "hold": true}]}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+      "404": {"description": "Household unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "SHUTDOWN_HOUSEHOLD_UNAVAILABLE"}}}}}}
+- surfaceId: "http.household"
+  channel: "http"
+  operation: "GET /api/v1/admin/household/shutdown/status"
+  variant: ""
+  operationId: "admin.household.shutdown.status.get"
+  action: "admin.shutdown.read"
+  access: "protected"
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  http:
+    description: "Read shutdown diagnostics for the installation household using the household router grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "locked": {"type": "boolean"}, "lockedUntil": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "invalid": {"type": "boolean"}, "source": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "hold": {"type": "boolean"}, "kind": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "timezone": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "enforcement": {"type": "object", "properties": {"incidentReporting": {"type": "string"}, "incidentReportingError": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "consumers": {"type": "array", "items": {"type": "object"}}, "incidents": {"type": "array", "items": {"type": "object"}}}, "required": ["consumers", "incidents"]}}, "required": ["mode", "enforcement"]}, "examples": {"sample": {"value": {"mode": "legacy", "locked": false, "lockedUntil": null, "invalid": false, "source": null, "hold": false, "kind": null, "timezone": "UTC", "enforcement": {"incidentReporting": "not-writer", "incidentReportingError": null, "consumers": [], "incidents": []}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+      "404": {"description": "Household unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "SHUTDOWN_HOUSEHOLD_UNAVAILABLE"}}}}}}
+    parameters: [{"name": "householdId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device"
+  variant: ""
+  operationId: "device.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "List configured fleet devices. Requires the fleet target for the installation household. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "count": {"type": "integer"}, "devices": {"type": "array", "items": {"$ref": "#/components/schemas/DeviceListEntry"}}}, "required": ["ok", "count", "devices"]}, "examples": {"sample": {"value": {"ok": true, "count": 1, "devices": [{"id": "screen-a", "type": "screen", "name": "Fixture screen", "location": null, "icon": null, "defaultVolume": 50, "capabilities": {"deviceControl": true, "osControl": false, "contentControl": true, "videoCall": false, "volume": "explicit", "audioDevice": false}}]}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId"
+  variant: ""
+  operationId: "device.deviceId.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read fleet device state from configured power and content adapters. A current room station may read its own screen state projection. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}, "type": {"type": "string"}, "capabilities": {"$ref": "#/components/schemas/DeviceCapabilityFlags"}, "power": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "content": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["ok", "id", "type", "capabilities", "power", "content"]}, {"type": "object", "properties": {"content": {"type": "object", "properties": {"screenOn": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}}, "required": ["screenOn"]}}, "required": ["content"]}]}, "examples": {"sample": {"value": {"ok": true, "id": "screen-a", "type": "screen", "capabilities": {"deviceControl": true, "osControl": false, "contentControl": true, "videoCall": false, "volume": "explicit", "audioDevice": false}, "power": {"state": "on"}, "content": {"screenOn": true}}}, "station": {"value": {"content": {"screenOn": true}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/ambience"
+  variant: ""
+  operationId: "device.deviceId.ambience.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read ambient tier; an expired arm is cleared. Requires a device-ambient target. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"tier": {"type": "string"}, "expiresAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["tier", "expiresAt"]}, "examples": {"sample": {"value": {"tier": "art", "expiresAt": null}}, "armed": {"value": {"tier": "music", "expiresAt": 1893456000000}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/audio/:audioDevice"
+  variant: ""
+  operationId: "device.deviceId.audio.audioDevice.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Select configured hardware audio output. Requires device-audio resource. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+    parameters: [{"name": "audioDevice", "in": "path", "required": true, "schema": {"type": "string"}, "example": "speaker"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/keeps"
+  variant: ""
+  operationId: "device.deviceId.keeps.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read the phone inbox and kept-media state using a device-storage target. May initialize an inbox. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "deviceId": {"type": "string"}, "installs": {"type": "array", "items": {"type": "object", "properties": {"installId": {"type": "string"}, "model": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "firstSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastPollAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "current": {"type": "boolean"}, "live": {"type": "boolean"}, "gone": {"type": "boolean"}}, "required": ["installId", "model", "firstSeenAt", "lastPollAt", "current", "live", "gone"]}}, "kept": {"type": "object"}, "waiting": {"type": "array", "items": {"type": "object"}}, "received": {"type": "array", "items": {"type": "object"}}, "refused": {"type": "array", "items": {"type": "object"}}, "storeUnavailable": {"type": "boolean"}}, "required": ["ok", "deviceId", "installs", "kept", "waiting", "received", "refused"]}, "examples": {"sample": {"value": {"ok": true, "deviceId": "screen-a", "installs": [], "kept": {}, "waiting": [], "received": [], "refused": []}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/load"
+  variant: ""
+  operationId: "device.deviceId.load.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Dispatch wake and load. Requires device-media resource and signed fleet caller header; only documented query keys accepted. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceLoadResult"}, "examples": {"sample": {"value": {"ok": true}}, "failed": {"value": {"ok": false, "failedStep": "wake", "error": "No response"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "422": {"description": "Content unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceLoadResult"}, "examples": {"sample": {"value": {"ok": false, "failedStep": "prewarm", "code": "CONTENT_NOT_FOUND"}}}}}}
+      "500": {"description": "Dispatch unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "WakeAndLoadService not configured"}}}}}}
+    parameters: [{"name": "X-Dayside-Device", "in": "header", "required": true, "schema": {"type": "string"}, "example": "fleet:screen-a"}, {"name": "play", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex:1"}, {"name": "queue", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex:2"}, {"name": "list", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}, {"name": "shuffle", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "volume", "in": "query", "required": false, "schema": {"type": "string"}, "example": "50"}, {"name": "quality", "in": "query", "required": false, "schema": {"type": "string"}, "example": "auto"}, {"name": "maxVideoResolution", "in": "query", "required": false, "schema": {"type": "string"}, "example": "1080"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/off"
+  variant: ""
+  operationId: "device.deviceId.off.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Power off the configured device; force can end an active call. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "action": {"enum": ["on", "off"]}, "error": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "409": {"description": "Active call", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Active videocall in progress", "code": "DEVICE_BUSY"}}}}}}
+    parameters: [{"name": "force", "in": "query", "required": false, "schema": {"enum": ["true", "false"]}, "example": "true"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/on"
+  variant: ""
+  operationId: "device.deviceId.on.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Power on the configured device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "action": {"enum": ["on", "off"]}, "error": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/presence"
+  variant: ""
+  operationId: "device.deviceId.presence.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read the last presence report and transition history and gate state for the device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"presence": {"type": "object", "properties": {"receivedAt": {"anyOf": [{"type": "number"}, {"type": "string"}, {"type": "null"}]}, "devices": {"type": "array", "items": {"type": "object"}}}, "required": ["receivedAt", "devices"]}, "transitions": {"type": "array", "items": {"type": "object"}}, "gate": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["presence", "transitions", "gate"]}, "examples": {"sample": {"value": {"presence": {"receivedAt": null, "devices": []}, "transitions": [], "gate": null}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/screen/:state"
+  variant: ""
+  operationId: "device.deviceId.screen.state.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Set screen state. Room station access is limited to its own screen on/off. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+    parameters: [{"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off"]}, "example": "on"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/screen/override"
+  variant: ""
+  operationId: "device.deviceId.screen.override.get"
+  action: "device.control.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  http:
+    description: "Read the current override, dropping an expired hold. Room stations may read their own state-only projection. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"override": {"anyOf": [{"anyOf": [{"$ref": "#/components/schemas/DeviceScreenHold"}, {"type": "object", "properties": {"state": {"enum": ["on", "off"]}}, "required": ["state"]}]}, {"type": "null"}]}}, "required": ["override"]}, "examples": {"sample": {"value": {"override": {"state": "on", "until": 1893456000000}}}, "none": {"value": {"override": null}}, "station": {"value": {"override": {"state": "on"}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/screen/toggle"
+  variant: ""
+  operationId: "device.deviceId.screen.toggle.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Toggle screen power and update its manual hold. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screenOn": {"type": "boolean"}, "override": {"anyOf": [{"$ref": "#/components/schemas/DeviceScreenHold"}, {"type": "null"}]}, "result": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok"]}}, "required": ["screenOn", "override", "result"]}, "examples": {"sample": {"value": {"screenOn": true, "override": {"state": "on", "until": 1893456000000}, "result": {"ok": true}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/session"
+  variant: ""
+  operationId: "device.deviceId.session.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read session snapshot or remote projection; idle/wakeable devices can return no content. Offline devices return the last known snapshot. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceSessionSnapshot"}, "examples": {"sample": {"value": {"sessionId": "fixture-session", "state": "playing", "currentItem": {"contentId": "plex:1", "format": "video", "title": "Fixture"}, "position": 1, "queue": {"items": [], "currentIndex": -1, "upNextCount": 0}, "config": {"shuffle": false, "repeat": "off", "shader": null, "volume": 50}, "meta": {"ownerId": "screen-a", "updatedAt": "2026-01-01T00:00:00Z"}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Offline or unavailable", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, {"type": "object", "properties": {"offline": {"type": "boolean"}, "lastKnown": {"anyOf": [{"$ref": "#/components/schemas/DeviceSessionSnapshot"}, {"type": "null"}]}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["offline", "lastKnown", "lastSeenAt"]}]}, "examples": {"sample": {"value": {"offline": true, "lastKnown": {"sessionId": "fixture-session", "state": "playing", "currentItem": {"contentId": "plex:1", "format": "video", "title": "Fixture"}, "position": 1, "queue": {"items": [], "currentIndex": -1, "upNextCount": 0}, "config": {"shuffle": false, "repeat": "off", "shader": null, "volume": 50}, "meta": {"ownerId": "screen-a", "updatedAt": "2026-01-01T00:00:00Z"}}, "lastSeenAt": "2026-01-01T00:00:00Z"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "204": {"description": "No active playback"}
+    parameters: [{"name": "view", "in": "query", "required": false, "schema": {"enum": ["remote"]}, "example": "remote"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/start-status"
+  variant: ""
+  operationId: "device.deviceId.start-status.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read current start progress or null before any dispatch. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "status": {"anyOf": [{"$ref": "#/components/schemas/DeviceStartProgress"}, {"type": "null"}]}}, "required": ["ok", "status"]}, "examples": {"sample": {"value": {"ok": true, "status": {"topic": "device-start", "deviceId": "screen-a", "dispatchId": "fixture-dispatch", "phase": "started", "step": null, "stepStatus": null, "error": null, "contentId": "plex:1", "lastFailure": null, "stale": false, "updatedAt": "2026-01-01T00:00:00Z"}}}, "empty": {"value": {"ok": true, "status": null}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/toggle"
+  variant: ""
+  operationId: "device.deviceId.toggle.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Read power state and switch it; an active call prevents powering off. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "action": {"enum": ["on", "off"]}, "error": {"type": "string"}}, "required": ["ok", "action"]}, "examples": {"sample": {"value": {"ok": true, "action": "on"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "409": {"description": "Active call", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Active videocall in progress", "code": "DEVICE_BUSY"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/volume"
+  variant: ""
+  operationId: "device.deviceId.volume.get"
+  action: "device.control.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  http:
+    description: "Read hardware level and volume ceiling; may drop an expired boost. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceVolumeResult"}, "examples": {"sample": {"value": {"ok": true, "level": 50, "ceiling": 70, "ceilingSource": "cap"}}, "unreadable": {"value": {"ok": false, "error": "Volume read not supported", "ceiling": null, "ceilingSource": "ungoverned"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/volume/:level"
+  variant: ""
+  operationId: "device.deviceId.volume.level.get"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Set a hardware volume level or step by one notch; enforce the volume cap. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceVolumeResult"}, "examples": {"sample": {"value": {"ok": true, "level": 55}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+    parameters: [{"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "+"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/config"
+  variant: ""
+  operationId: "device.config.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read the fleet configuration. Requires the fleet target; explicit household overrides are refused. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"devices": {"type": "object", "additionalProperties": {"type": "object"}}}, "required": []}, "examples": {"sample": {"value": {"devices": {"screen-a": {"type": "screen"}}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/playing"
+  variant: ""
+  operationId: "device.playing.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read playing device identifiers from the session cache using the fleet target. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "count": {"type": "integer"}, "devices": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "count", "devices"]}, "examples": {"sample": {"value": {"ok": true, "count": 1, "devices": ["screen-a"]}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/self/input"
+  variant: ""
+  operationId: "device.self.input.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read input capability for the signed calling device. Fleet header must identify that device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "device": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "keyboard": {"type": "boolean"}}, "required": ["ok", "device", "keyboard"]}, "examples": {"sample": {"value": {"ok": true, "device": "screen-a", "keyboard": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+    parameters: [{"name": "X-Dayside-Device", "in": "header", "required": true, "schema": {"type": "string"}, "example": "fleet:screen-a"}]
+- surfaceId: "http.household"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/household/shutdown/cooldowns"
+  variant: ""
+  operationId: "admin.household.shutdown.cooldowns.head"
+  action: "admin.shutdown.read"
+  access: "protected"
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  http:
+    description: "List active kiosk cooldowns using the household router grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Unavailable"}
+      "404": {"description": "Household unavailable"}
+- surfaceId: "http.household"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/household/shutdown/status"
+  variant: ""
+  operationId: "admin.household.shutdown.status.head"
+  action: "admin.shutdown.read"
+  access: "protected"
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  http:
+    description: "Read shutdown diagnostics for the installation household using the household router grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Unavailable"}
+      "404": {"description": "Household unavailable"}
+    parameters: [{"name": "householdId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device"
+  variant: ""
+  operationId: "device.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "List configured fleet devices. Requires the fleet target for the installation household. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId"
+  variant: ""
+  operationId: "device.deviceId.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read fleet device state from configured power and content adapters. A current room station may read its own screen state projection. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/ambience"
+  variant: ""
+  operationId: "device.deviceId.ambience.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read ambient tier; an expired arm is cleared. Requires a device-ambient target. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/audio/:audioDevice"
+  variant: ""
+  operationId: "device.deviceId.audio.audioDevice.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Select configured hardware audio output. Requires device-audio resource. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "400": {"description": "Invalid input"}
+      "404": {"description": "Unknown device"}
+    parameters: [{"name": "audioDevice", "in": "path", "required": true, "schema": {"type": "string"}, "example": "speaker"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/keeps"
+  variant: ""
+  operationId: "device.deviceId.keeps.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read the phone inbox and kept-media state using a device-storage target. May initialize an inbox. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/load"
+  variant: ""
+  operationId: "device.deviceId.load.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Dispatch wake and load. Requires device-media resource and signed fleet caller header; only documented query keys accepted. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Unavailable"}
+      "404": {"description": "Unknown device"}
+      "422": {"description": "Content unavailable"}
+      "500": {"description": "Dispatch unavailable"}
+    parameters: [{"name": "X-Dayside-Device", "in": "header", "required": true, "schema": {"type": "string"}, "example": "fleet:screen-a"}, {"name": "play", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex:1"}, {"name": "queue", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex:2"}, {"name": "list", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}, {"name": "shuffle", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "volume", "in": "query", "required": false, "schema": {"type": "string"}, "example": "50"}, {"name": "quality", "in": "query", "required": false, "schema": {"type": "string"}, "example": "auto"}, {"name": "maxVideoResolution", "in": "query", "required": false, "schema": {"type": "string"}, "example": "1080"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/off"
+  variant: ""
+  operationId: "device.deviceId.off.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Power off the configured device; force can end an active call. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+      "409": {"description": "Active call"}
+    parameters: [{"name": "force", "in": "query", "required": false, "schema": {"enum": ["true", "false"]}, "example": "true"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/on"
+  variant: ""
+  operationId: "device.deviceId.on.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Power on the configured device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/presence"
+  variant: ""
+  operationId: "device.deviceId.presence.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read the last presence report and transition history and gate state for the device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Unavailable"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/screen/:state"
+  variant: ""
+  operationId: "device.deviceId.screen.state.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Set screen state. Room station access is limited to its own screen on/off. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "400": {"description": "Invalid input"}
+      "404": {"description": "Unknown device"}
+    parameters: [{"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off"]}, "example": "on"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/screen/override"
+  variant: ""
+  operationId: "device.deviceId.screen.override.head"
+  action: "device.control.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  http:
+    description: "Read the current override, dropping an expired hold. Room stations may read their own state-only projection. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/screen/toggle"
+  variant: ""
+  operationId: "device.deviceId.screen.toggle.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Toggle screen power and update its manual hold. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/session"
+  variant: ""
+  operationId: "device.deviceId.session.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read session snapshot or remote projection; idle/wakeable devices can return no content. Offline devices return the last known snapshot. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Offline or unavailable"}
+      "404": {"description": "Unknown device"}
+      "204": {"description": "No active playback"}
+    parameters: [{"name": "view", "in": "query", "required": false, "schema": {"enum": ["remote"]}, "example": "remote"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/start-status"
+  variant: ""
+  operationId: "device.deviceId.start-status.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read current start progress or null before any dispatch. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Unavailable"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/toggle"
+  variant: ""
+  operationId: "device.deviceId.toggle.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Read power state and switch it; an active call prevents powering off. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
+      "409": {"description": "Active call"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/volume"
+  variant: ""
+  operationId: "device.deviceId.volume.head"
+  action: "device.control.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  http:
+    description: "Read hardware level and volume ceiling; may drop an expired boost. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "400": {"description": "Invalid input"}
+      "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/volume/:level"
+  variant: ""
+  operationId: "device.deviceId.volume.level.head"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Set a hardware volume level or step by one notch; enforce the volume cap. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "400": {"description": "Invalid input"}
+      "404": {"description": "Unknown device"}
+    parameters: [{"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "+"}]
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/config"
+  variant: ""
+  operationId: "device.config.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read the fleet configuration. Requires the fleet target; explicit household overrides are refused. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/playing"
+  variant: ""
+  operationId: "device.playing.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read playing device identifiers from the session cache using the fleet target. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Unavailable"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/self/input"
+  variant: ""
+  operationId: "device.self.input.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read input capability for the signed calling device. Fleet header must identify that device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+    parameters: [{"name": "X-Dayside-Device", "in": "header", "required": true, "schema": {"type": "string"}, "example": "fleet:screen-a"}]
+- surfaceId: "http.household"
+  channel: "http"
+  operation: "POST /api/v1/admin/household/shutdown/cooldowns/:deviceId/release"
+  variant: ""
+  operationId: "admin.household.shutdown.cooldowns.deviceId.release.post"
+  action: "admin.shutdown.write"
+  access: "protected"
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.shutdown.write"}
+  http:
+    description: "Release an active cooldown and notify enforcement. Requires current adult admin account and exact device grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"released": {"type": "boolean"}}, "required": ["released"]}, "examples": {"sample": {"value": {"released": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Service unavailable"}}}}}}
+      "404": {"description": "No active cooldown or household unavailable", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, {"type": "object", "properties": {"released": {"type": "boolean"}}, "required": ["released"]}]}, "examples": {"sample": {"value": {"released": false}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "POST /api/v1/device/:deviceId/load"
+  variant: ""
+  operationId: "device.deviceId.load.post"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Adopt a validated session snapshot with a nonempty dispatch ID. Requires device-media resource. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "adopted": {"type": "boolean"}, "dispatchId": {"type": "string"}}, "required": ["ok", "adopted", "dispatchId"]}, "examples": {"sample": {"value": {"ok": true, "adopted": true, "dispatchId": "fixture-dispatch"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "409": {"description": "Idempotency conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Dispatch ID conflict"}}}}}}
+      "502": {"description": "Adoption failed", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "adopted": {"type": "boolean"}, "dispatchId": {"type": "string"}}, "required": ["ok", "adopted", "dispatchId"]}, "examples": {"sample": {"value": {"ok": false, "adopted": false, "dispatchId": "fixture-dispatch"}}}}}}
+      "500": {"description": "Dispatch unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "WakeAndLoadService not configured"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"enum": ["adopt"]}, "snapshot": {"$ref": "#/components/schemas/DeviceSessionSnapshot"}, "dispatchId": {"type": "string", "minLength": 1}}, "required": ["mode", "snapshot", "dispatchId"]}, "examples": {"sample": {"value": {"mode": "adopt", "snapshot": {"sessionId": "fixture-session", "state": "playing", "currentItem": {"contentId": "plex:1", "format": "video", "title": "Fixture"}, "position": 1, "queue": {"items": [], "currentIndex": -1, "upNextCount": 0}, "config": {"shuffle": false, "repeat": "off", "shader": null, "volume": 50}, "meta": {"ownerId": "screen-a", "updatedAt": "2026-01-01T00:00:00Z"}}, "dispatchId": "fixture-dispatch"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "POST /api/v1/device/:deviceId/screen/override"
+  variant: ""
+  operationId: "device.deviceId.screen.override.post"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Set the manual screen hold and screen power. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "override": {"anyOf": [{"$ref": "#/components/schemas/DeviceScreenHold"}, {"type": "null"}]}, "result": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok"]}}, "required": ["ok", "override", "result"]}, "examples": {"sample": {"value": {"ok": true, "override": {"state": "on", "until": 1893456000000}, "result": {"ok": true}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"enum": ["on", "off"]}, "minutes": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "on", "minutes": 10}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "POST /api/v1/device/:deviceId/screen/suppress-wake"
+  variant: ""
+  operationId: "device.deviceId.screen.suppress-wake.post"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Apply a bounded wake suppression window; relay only to the configured wake device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "until": {"type": "number"}, "relayed": {"type": "boolean"}}, "required": ["ok", "until", "relayed"]}, "examples": {"sample": {"value": {"ok": true, "until": 1893456000000, "relayed": true}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"minutes": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": []}, "examples": {"sample": {"value": {"minutes": 15}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "POST /api/v1/device/:deviceId/volume/boost"
+  variant: ""
+  operationId: "device.deviceId.volume.boost.post"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  http:
+    description: "Set time-boxed boosted volume and schedule restoration of cap. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceVolumeResult"}, "examples": {"sample": {"value": {"ok": true, "level": 85, "ceiling": 85, "cap": 70, "boostMax": 90, "until": "2030-01-01T00:00:00Z"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid input", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid value"}}}}}}
+      "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "409": {"description": "No volume policy", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Device has no volume cap to boost past", "code": "NO_VOLUME_POLICY"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"level": {"type": "integer", "minimum": 0, "maximum": 100}, "minutes": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "string"}]}}, "required": ["level", "minutes"]}, "examples": {"sample": {"value": {"level": 85, "minutes": 10}}}}}}
+- surfaceId: "http.household-identity"
+  channel: "http"
+  operation: "POST /api/v1/fitness/activity/seat"
+  variant: ""
+  operationId: "fitness.activity.seat.post"
+  action: "activity.record"
+  access: "protected"
+  registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
+  http:
+    description: "Issue a short-lived guest or reader-signed activity seat. Requires a current device station cookie on the dedicated HTTPS origin, matching Origin, no account identity, and exact app grants for both activity.record and room.view."
+    security: [{"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"seatId": {"type": "string"}}, "required": ["seatId"]}, "examples": {"sample": {"value": {"seatId": "fixture-seat"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {}, "required": [], "additionalProperties": false}, {"type": "object", "properties": {"payload": {"type": "string", "maxLength": 2048}, "signature": {"type": "string", "pattern": "^[\\w-]{86}$"}}, "required": ["payload", "signature"], "additionalProperties": false}]}, "examples": {"sample": {"value": {}}, "signed": {"value": {"payload": "{\"purpose\": \"dayside.activity\", \"revision\": 1, \"hostId\": \"home\", \"stationId\": \"screen-a\", \"activityId\": \"fitness\", \"participantId\": \"fixture-person\", \"proof\": \"verified\", \"eventId\": \"fixture-event\", \"expiresAt\": 1893456000000}", "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}}}}
+- surfaceId: "http.household-identity"
+  channel: "http"
+  operation: "POST /api/v1/piano/activity/seat"
+  variant: ""
+  operationId: "piano.activity.seat.post"
+  action: "activity.record"
+  access: "protected"
+  registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
+  http:
+    description: "Issue a short-lived guest or reader-signed activity seat. Requires a current device station cookie on the dedicated HTTPS origin, matching Origin, no account identity, and exact app grants for both activity.record and room.view."
+    security: [{"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"seatId": {"type": "string"}}, "required": ["seatId"]}, "examples": {"sample": {"value": {"seatId": "fixture-seat"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {}, "required": [], "additionalProperties": false}, {"type": "object", "properties": {"payload": {"type": "string", "maxLength": 2048}, "signature": {"type": "string", "pattern": "^[\\w-]{86}$"}}, "required": ["payload", "signature"], "additionalProperties": false}]}, "examples": {"sample": {"value": {}}, "signed": {"value": {"payload": "{\"purpose\": \"dayside.activity\", \"revision\": 1, \"hostId\": \"home\", \"stationId\": \"screen-a\", \"activityId\": \"piano\", \"participantId\": \"fixture-person\", \"proof\": \"verified\", \"eventId\": \"fixture-event\", \"expiresAt\": 1893456000000}", "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}}}}
+- surfaceId: "http.household-identity"
+  channel: "http"
+  operation: "POST /api/v1/school/activity/seat"
+  variant: ""
+  operationId: "school.activity.seat.post"
+  action: "activity.record"
+  access: "protected"
+  registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
+  http:
+    description: "Issue a short-lived guest or reader-signed activity seat. Requires a current device station cookie on the dedicated HTTPS origin, matching Origin, no account identity, and exact app grants for both activity.record and room.view."
+    security: [{"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"seatId": {"type": "string"}}, "required": ["seatId"]}, "examples": {"sample": {"value": {"seatId": "fixture-seat"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {}, "required": [], "additionalProperties": false}, {"type": "object", "properties": {"payload": {"type": "string", "maxLength": 2048}, "signature": {"type": "string", "pattern": "^[\\w-]{86}$"}}, "required": ["payload", "signature"], "additionalProperties": false}]}, "examples": {"sample": {"value": {}}, "signed": {"value": {"payload": "{\"purpose\": \"dayside.activity\", \"revision\": 1, \"hostId\": \"home\", \"stationId\": \"screen-a\", \"activityId\": \"school\", \"participantId\": \"fixture-person\", \"proof\": \"verified\", \"eventId\": \"fixture-event\", \"expiresAt\": 1893456000000}", "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}}}}
 - surfaceId: "finance-household"
   channel: "http"
   operation: "GET /api/v1/cost/budgets"
@@ -1037,6 +2098,13 @@ operationGroups:
   - {path: /api/v1/proxy/stream, id: proxy.stream}
 components:
   schemas:
+    DeviceCapabilityFlags: {"type": "object", "properties": {"deviceControl": {"type": "boolean"}, "osControl": {"type": "boolean"}, "contentControl": {"type": "boolean"}, "videoCall": {"type": "boolean"}, "volume": {"enum": ["explicit", "os", null]}, "audioDevice": {"type": "boolean"}}, "required": ["deviceControl", "osControl", "contentControl", "videoCall", "volume", "audioDevice"]}
+    DeviceListEntry: {"type": "object", "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "location": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "defaultVolume": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "capabilities": {"$ref": "#/components/schemas/DeviceCapabilityFlags"}}, "required": ["id", "type", "capabilities"]}
+    DeviceScreenHold: {"type": "object", "properties": {"state": {"enum": ["on", "off"]}, "until": {"type": "number"}}, "required": ["state", "until"]}
+    DeviceSessionSnapshot: {"type": "object", "properties": {"sessionId": {"type": "string"}, "state": {"enum": ["idle", "ready", "loading", "playing", "paused", "buffering", "stalled", "ended", "error"]}, "currentItem": {"anyOf": [{"type": "object", "properties": {"contentId": {"type": "string"}, "format": {"enum": ["video", "dash_video", "hls_video", "audio", "singalong", "readalong", "readable_paged", "readable_flow", "app", "image", "composite", "game"]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["contentId", "format"]}, {"type": "null"}]}, "position": {"type": "number", "minimum": 0}, "queue": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"queueItemId": {"type": "string"}, "contentId": {"type": "string"}, "priority": {"enum": ["upNext", "queue"]}}, "required": ["queueItemId", "contentId"]}}, "currentIndex": {"type": "integer"}, "upNextCount": {"type": "integer", "minimum": 0}}, "required": ["items", "currentIndex", "upNextCount"]}, "config": {"type": "object", "properties": {"shuffle": {"type": "boolean"}, "repeat": {"enum": ["off", "one", "all"]}, "shader": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "volume": {"type": "number", "minimum": 0, "maximum": 100}, "playbackRate": {"type": "number"}, "fit": {"enum": ["fit", "zoom", "fill"]}, "fullscreen": {"type": "boolean"}}, "required": ["shuffle", "repeat", "shader", "volume"]}, "meta": {"type": "object", "properties": {"ownerId": {"type": "string"}, "updatedAt": {"type": "string"}}, "required": ["ownerId", "updatedAt"]}}, "required": ["sessionId", "state", "currentItem", "position", "queue", "config", "meta"]}
+    DeviceVolumeResult: {"type": "object", "properties": {"ok": {"type": "boolean"}, "level": {"type": "number"}, "error": {"type": "string"}, "appliedIndex": {"type": "integer"}, "maxIndex": {"type": "integer"}, "ceiling": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "ceilingSource": {"enum": ["boost", "cap", "ungoverned"]}, "boostUntil": {"type": "string"}, "until": {"type": "string"}, "cap": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "boostMax": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "requested": {"type": "number"}, "capped": {"type": "boolean"}, "cleared": {"type": "boolean"}, "restoredTo": {"type": "number"}}, "required": ["ok"]}
+    DeviceStartProgress: {"type": "object", "properties": {"topic": {"type": "string"}, "deviceId": {"type": "string"}, "dispatchId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "phase": {"type": "string"}, "step": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "stepStatus": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "contentId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "stale": {"type": "boolean"}, "updatedAt": {"type": "string"}}, "required": ["deviceId", "phase", "stale", "updatedAt"]}
+    DeviceLoadResult: {"type": "object", "properties": {"ok": {"type": "boolean"}, "deviceId": {"type": "string"}, "dispatchId": {"type": "string"}, "failedStep": {"type": "string"}, "error": {"type": "string"}, "permanent": {"type": "boolean"}, "code": {"type": "string"}, "adopted": {"type": "boolean"}}, "required": ["ok"]}
     CostMoney: {"type": "object", "properties": {"amount": {"type": "number"}, "currency": {"type": "string"}}, "required": ["amount", "currency"]}
     CostBudgetStatus: {"type": "object", "properties": {"budgetId": {"type": "string"}, "budgetName": {"type": "string"}, "spent": {"type": "number"}, "limit": {"type": "number"}, "percentSpent": {"type": "number"}, "remaining": {"type": "number"}, "isOverBudget": {"type": "boolean"}, "isWarning": {"type": "boolean"}, "isCritical": {"type": "boolean"}, "periodStart": {"type": "string"}, "periodEnd": {"type": "string"}}, "required": ["budgetId", "budgetName", "spent", "limit", "percentSpent", "remaining", "isOverBudget", "isWarning", "isCritical", "periodStart", "periodEnd"]}
     CostEntry: {"type": "object", "properties": {"id": {"type": "string"}, "occurredAt": {"type": "string"}, "amount": {"$ref": "#/components/schemas/CostMoney"}, "category": {"type": "string"}, "entryType": {"type": "string", "enum": ["usage", "subscription", "purchase", "transaction"]}, "attribution": {"type": "object", "properties": {"householdId": {"type": "string"}, "userId": {"type": "string"}, "feature": {"type": "string"}, "resource": {"type": "string"}, "tags": {"type": "object", "additionalProperties": {"type": "string"}}}, "required": ["householdId"]}, "usage": {"anyOf": [{"type": "object", "properties": {"quantity": {"type": "number"}, "unit": {"type": "string"}}, "required": ["quantity", "unit"]}, {"type": "null"}]}, "description": {"type": ["string", "null"]}, "metadata": {"type": "object", "properties": {"provider": {"type": "string"}, "model": {"type": "string"}}}, "spreadSource": {"anyOf": [{"type": "object", "properties": {"name": {"type": "string"}, "originalAmount": {"$ref": "#/components/schemas/CostMoney"}, "spreadMonths": {"type": "integer"}, "startDate": {"type": "string"}}, "required": ["name", "originalAmount", "spreadMonths", "startDate"]}, {"type": "null"}]}, "reconcilesUsage": {"type": "boolean"}, "variance": {"anyOf": [{"$ref": "#/components/schemas/CostMoney"}, {"type": "null"}]}}, "required": ["id", "occurredAt", "amount", "category", "entryType", "attribution", "usage", "description", "metadata", "spreadSource", "reconcilesUsage", "variance"]}

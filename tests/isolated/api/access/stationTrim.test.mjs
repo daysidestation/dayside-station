@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module';
+import { createDeviceRouter } from '#api/v1/routers/device.mjs';
+import { compileMountedDevices } from '../../../_lib/api-contract/deviceFixture.mjs';
 import express from 'express';
 import request from 'supertest';
 import { it, expect, vi } from 'vitest';
@@ -60,7 +63,7 @@ it('admits only current station cookies with both exact grants for the mounted t
       } } }) };
   const setContentTrim = vi.fn(async ({ selector, db }) => ({ ok: true, selector, db }));
   const applyMixCommand = vi.fn();
-  const { result: app } = await captureExpressAssembly({ Router: express.Router, catalog,
+  const { result: app, mounted } = await captureExpressAssembly({ Router: createRequire(new URL('../../../../__backend/package.json', import.meta.url))('express').Router, catalog,
     policyRuntime: () => ({ runtime, primary: householdId, enforce: true }), assemble() {
       const app = express();
       app.set('trust proxy', 'loopback');
@@ -80,9 +83,10 @@ it('admits only current station cookies with both exact grants for the mounted t
           if (req.get('test-revoke')) await registry.revoke({ ctx, householdId, credentialId: 'key-screen-a', expectedVersion: 2 });
           next();
         });
-      app.use('/api/v1/device', createMixRouter({ setContentTrim, applyMixCommand }));
+      app.use('/api/v1/device', createDeviceRouter({ audioMix: { router: createMixRouter({ setContentTrim, applyMixCommand }) } }));
       return app;
     } });
+  expect(compileMountedDevices(catalog, mounted).compiled.operations).toHaveLength(52);
   const put = (id = 'screen-a', cookie = good, suffix = '/content-trim') => request(app).put('/api/v1/device/' + id + '/mix' + suffix)
     .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: stationOrigin,
       Cookie: cookie, 'X-Dayside-Device': 'fleet:' + id })

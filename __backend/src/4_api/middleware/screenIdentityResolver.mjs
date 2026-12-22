@@ -163,8 +163,8 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         if (!activitySeats || req.get('Origin') !== stationOrigin || !canRecord(station)) return res.sendStatus(403);
         req.screen = { id: station.id, householdId, appId: activity, activity: true };
         if (req.path.endsWith('/seat')) {
-          // A compiled contract that retires this binding must supply its own
-          // dispatcher. Until then only the current station-grant path may issue.
+          // A reviewed contract may join this exact registered seat handler.
+          // The original binding and both current station grants remain mandatory.
           const binding = seats.find(seat => seat.path === req.path)?.binding;
           if (catalog && (!binding || catalog.surface(binding) !== binding ||
               binding.operation !== req.method + ' ' + req.baseUrl.toLowerCase() + req.path)) return res.sendStatus(403);

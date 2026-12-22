@@ -189,6 +189,7 @@ function baseDocument() {
       session: { type: 'http', scheme: 'bearer' },
       sessionCookie: { type: 'apiKey', in: 'cookie', name: 'dayside_session' },
       device: { type: 'http', scheme: 'bearer' },
+      stationCookie: { type: 'apiKey', in: 'cookie', name: '__Host-dayside_station' },
       service: { type: 'http', scheme: 'bearer' },
     } },
   };
