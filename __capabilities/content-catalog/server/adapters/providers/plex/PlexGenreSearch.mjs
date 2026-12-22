@@ -6,7 +6,7 @@ const LIST_DEADLINE_MS = 15_000;
 const SIZE_DEADLINE_MS = 1500;
 const READS_AT_ONCE = 3;
 const SECTION_TYPES = new Set(['movie', 'show', 'artist']);
-const MAX_MATCHES = 6;
+const MAX_MATCHES = 8;
 
 /**
  * Finds a library's genres by name. Plex's own search never returns a genre as something to
@@ -21,6 +21,7 @@ export class PlexGenreSearch {
   #logger;
   #index = null; // { at, genres, complete }
   #loading = null;
+  #vocabulary = null; // { means(text, name), prepare(names) }: other words for a genre
   #sizes = new Map(); // localId -> { at, size }
 
   constructor({ client, sections, clock = () => Date.now(), logger = null }) {
@@ -43,19 +44,27 @@ export class PlexGenreSearch {
     try {
       const wanted = new Set(libraryIds.map(String));
       const matches = this.#genres()
-        .filter((g) => ` ${g.name} `.includes(` ${words} `) && (wanted.size === 0 || wanted.has(g.section.id)))
-        .sort((a, b) => a.name.length - b.name.length)
+        .map((g) => ({ ...g, named: ` ${g.name} `.includes(` ${words} `) }))
+        .filter((g) => (g.named || this.#vocabulary?.means(words, g.title)) && (wanted.size === 0 || wanted.has(g.section.id)))
+        .sort((a, b) => (b.name === words) - (a.name === words) || a.named - b.named || a.name.length - b.name.length)
         .slice(0, MAX_MATCHES);
       const sized = await Promise.all(matches.map(async (g) => ({ ...g, size: await this.#sizeOf(g.localId, signal) })));
       const byName = new Map();
       for (const g of sized.filter(({ size }) => size !== 0).sort((a, b) => (b.size ?? 0) - (a.size ?? 0))) {
         if (!byName.has(g.name)) byName.set(g.name, g);
       }
-      return [...byName.values()].map(({ localId, title, size, section }) => ({ localId, title, size: size ?? 0, section }));
+      return [...byName.values()].map(({ localId, title, size, section, named }) => ({
+        localId, title, size: size ?? 0, section, ...(named ? {} : { synonym: true }),
+      }));
     } catch (error) {
       if (!signal?.aborted) this.#logger?.warn?.('plex.search.genres-failed', { error: error?.message });
       return [];
     }
+  }
+
+  /** Lets a genre be found by other words for it. */
+  useVocabulary(vocabulary) {
+    this.#vocabulary = vocabulary;
   }
 
   /** Reads the genre names now, when they are missing or old. One read at a time. */
@@ -102,6 +111,7 @@ export class PlexGenreSearch {
     await Promise.all(Array.from({ length: READS_AT_ONCE }, worker));
     this.#index = { at: this.#clock(), genres: genres.length ? genres : (this.#index?.genres ?? []), complete: failed === 0 };
     this.#logger?.info?.('plex.search.genres-read', { genres: genres.length, failed });
+    this.#vocabulary?.prepare(this.#index.genres.map(({ title }) => title)); // in the background
   }
 
   async #sizeOf(localId, signal) {

@@ -1590,6 +1590,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     eventBus,
     lessonGoodFaithGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'lesson-good-faith' }),
     searchIntentGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'search-intent' }),
+    genreWordsGateway: scopedGateway(sharedAiGateway, { app: 'media', feature: 'genre-words' }),
     // Owner push at the top of a lesson's presence ladder: the head of
     // household's HA notify service, as harvester health. Off unless
     // videos.practice.presence_ladder.notify_top_rung is true (read per push).

@@ -44,6 +44,16 @@ suite('rankByIntent', () => {
     expect(ids(rankByIntent(results, 'beethoven').ranked)).toEqual(['plex:artist', 'plex:show', 'plex:movie', 'plex:album']);
   });
 
+  it('puts a genre found by another word where an exact name would go, over a tiny exact one', () => {
+    const results = scored('christmas', [
+      item('plex:collection', 'Christmas', 'collection', { childCount: 147 }),
+      item('plex:tiny', 'Christmas', 'genre', { childCount: 2, librarySectionType: 'artist' }),
+      item('plex:holiday', 'Holiday', 'genre', { childCount: 113, librarySectionType: 'artist', match: { kind: 'synonym' } }),
+      item('plex:artist', 'Now! Christmas', 'artist'),
+    ]);
+    expect(ids(rankByIntent(results, 'christmas').ranked)).toEqual(['plex:collection', 'plex:holiday', 'plex:artist', 'plex:tiny']);
+  });
+
   it('does not lead with a collection of one that only contains the words', () => {
     const results = scored('christmas', [
       item('plex:tiny', 'Christmas, Bible', 'collection', { childCount: 1 }), item('plex:artist', 'Now! Christmas', 'artist'),

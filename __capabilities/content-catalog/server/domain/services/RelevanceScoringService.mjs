@@ -69,6 +69,8 @@ const MATCH_RANK = Object.freeze({
   book: 1950,
   heading: 1900,
   name: 1900,
+  // Another word for a genre's name ("christmas" for "Holiday"): above any partial title.
+  synonym: 1800,
   phrase: 900,
   words: 700,
   // The household's own lists (watchlists, programs, menus, queries). The adapter

@@ -3805,7 +3805,12 @@ export class PlexAdapter {
     return this.#genreSearch.prepare();
   }
 
-  #genreItem({ localId, title, size, section }) {
+  /** @param {{means: Function, prepare: Function}} vocabulary - other words for a genre's name */
+  useGenreVocabulary(vocabulary) {
+    this.#genreSearch.useVocabulary(vocabulary);
+  }
+
+  #genreItem({ localId, title, size, section, synonym = false }) {
     return new ListableItem({
       id: `plex:${localId}`,
       source: 'plex',
@@ -3821,6 +3826,7 @@ export class PlexAdapter {
         librarySectionID: section.id,
         librarySectionTitle: section.title,
         librarySectionType: section.type,
+        ...(synonym ? { match: { kind: 'synonym' } } : {}),
         childCount: size,
       },
     });

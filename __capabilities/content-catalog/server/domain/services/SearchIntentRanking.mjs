@@ -53,6 +53,15 @@ export function isShareable(kind) {
   return !PRIVATE_OR_PLUMBING.has(kind);
 }
 
+/** The words name this whole thing: by its own name, or a genre by another word for it. */
+function namesIt(item, query) {
+  return normalizeText(item.title) === query || item.metadata?.match?.kind === 'synonym';
+}
+
+function isTiny(item, kind) {
+  return (kind === 'collection' || kind === 'genre') && sizeOf(item) < MIN_GROUP_SIZE;
+}
+
 function stepOf(item, kind, query, broad) {
   if (item.score >= 10000 || item.metadata?.match?.kind === 'reference') return STEP.DIRECT;
   if (PRIVATE_OR_PLUMBING.has(kind)) return STEP.PLUMBING;
@@ -63,9 +72,10 @@ function stepOf(item, kind, query, broad) {
     return ` ${title} `.includes(` ${query} `) ? STEP.GROUP : STEP.LIST_WITH_ITEM;
   }
   if (exact && broad && kind === 'playlist') return STEP.EXACT_PLAYLIST;
-  if (exact && (!broad || GROUP_KINDS.has(kind))) return STEP.EXACT;
-  // A collection of one film whose name only contains the words is no wider than the film.
-  const tiny = (kind === 'collection' || kind === 'genre') && sizeOf(item) < MIN_GROUP_SIZE;
+  const tiny = isTiny(item, kind);
+  if (!tiny && broad && GROUP_KINDS.has(kind) && namesIt(item, query)) return STEP.EXACT;
+  if (exact && !broad) return STEP.EXACT;
+  // A collection of one film is no wider than the film.
   return GROUP_KINDS.has(kind) && !tiny ? STEP.GROUP : STEP.SINGLE;
 }
 
@@ -84,7 +94,8 @@ function exactOrder(kind) {
 export function rankByIntent(items, text) {
   const query = normalizeText(text);
   const entries = items.map((item, index) => ({ item, index, kind: kindOf(item) }));
-  const broad = entries.some(({ item, kind }) => (kind === 'collection' || kind === 'genre') && normalizeText(item.title) === query);
+  const broad = entries.some(({ item, kind }) => (kind === 'collection' || kind === 'genre')
+    && normalizeText(item.title) === query && !isTiny(item, kind));
   for (const entry of entries) entry.step = stepOf(entry.item, entry.kind, query, broad);
   entries.sort((a, b) => (a.step - b.step)
     || (a.step === STEP.EXACT
