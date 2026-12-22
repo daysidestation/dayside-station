@@ -1,6 +1,9 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { ActionCatalog, createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
@@ -16,6 +19,15 @@ import { MedicalReadingsService } from './server/application/health/MedicalReadi
 import { AggregateHealthUseCase } from './server/application/health/AggregateHealthUseCase.mjs';
 import { BudgetService } from './server/application/health/BudgetService.mjs';
 import { HealthOperations } from './server/application/health/HealthOperations.mjs';
+
+import { FoodLogReview, nutritionLogVersion } from './server/application/nutrition/FoodLogReview.mjs';
+import { createNutriLog } from './server/nutrition-records.mjs';
+import { YamlFoodLogDatastore } from './server/adapters/persistence/yaml/YamlFoodLogDatastore.mjs';
+import { YamlNutriListDatastore } from './server/adapters/persistence/yaml/YamlNutriListDatastore.mjs';
+import { YamlObservationStore } from './server/adapters/persistence/yaml/YamlObservationStore.mjs';
+import { createObservationPairingService } from './server/application/nutrition/ObservationPairingService.mjs';
+import { NutritionReceiptPublisher } from './server/application/nutrition/NutritionReceiptPublisher.mjs';
+import { NutritionReceiptRenderer } from './server/rendering/NutritionReceiptRenderer.mjs';
 
 const owner = '__app_modules/wellness/health';
 const prefix = '/api/v1/health';
@@ -59,14 +71,45 @@ it('reconciles Health mounts and enforces personal and administrator access befo
     load: user => goals[user],
     save: (doc, user) => { goals[user] = structuredClone(doc); },
   }, healthStore, nutriListStore: {}, clock: { now: () => 1 }, logger: {} });
+  const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-contract-'));
+  onTestFinished(() => fs.rmSync(fixtureDir, { recursive: true, force: true }));
+  const dataService = { user: { resolveDir: (relative, user) => path.join(fixtureDir, user, relative) } };
+  const nutritionItems = new YamlNutriListDatastore({ dataService, logger: {} });
+  const foodLogs = new YamlFoodLogDatastore({ configService: { getUserDir: user => path.join(fixtureDir, user) }, logger: {} });
+  const reviewService = new FoodLogReview({ foodLogs, items: nutritionItems, logger: {} });
+  const log = createNutriLog({
+    userId: 'reader', conversationId: 'telegram:reader', meal: { date: '2026-01-01', time: 'morning' },
+    metadata: { source: 'text', messageId: '22' }, timezone: 'America/Los_Angeles',
+    timestamp: new Date('2026-01-01T18:00:00Z'),
+    items: [{ id: 'food000001', label: 'Example food', grams: 100, unit: 'g', amount: 100, calories: 90, protein: 5, carbs: 10, fat: 3, icon: 'default', color: 'green' }],
+  });
+  await foodLogs.save(log);
+  const observations = new YamlObservationStore({ dataService, logger: {} });
+  const receiptWrites = [];
+  let checkpoint = null;
+  const publisher = new NutritionReceiptPublisher({
+    destinationFor: user => 'telegram:' + user,
+    linkFor: (log, destination) => log.conversationId === destination && log.metadata.messageId ? { messageId: log.metadata.messageId, caption: false } : null,
+    foodLogs, items: nutritionItems,
+    checkpoints: { load: () => structuredClone(checkpoint), save: (_user, state) => { checkpoint = structuredClone(state); } },
+    renderer: new NutritionReceiptRenderer(),
+    surface: { updateMessage: (...args) => receiptWrites.push(args) }, logger: { info() {}, warn() {} },
+  });
   const healthOperations = new HealthOperations({
     healthData: {
       loadDayClosedData: user => closures[user],
       markDayStatus: (user, date, status) => { closures[user][date] = status; },
       clearDayStatus: (user, date) => { delete closures[user][date]; },
     },
-    nutritionItems: {}, nutritionInput: {},
+    nutritionItems, nutritionInput: { reviewPending: input => reviewService.execute(input) },
     today: () => '2026-01-02', newId: () => 'food-1',
+  });
+  const observationPairing = createObservationPairingService({
+    observationStore: observations,
+    entries: {
+      find: (user, uuid) => healthOperations.findNutritionItem(user, uuid),
+      update: (user, uuid, changes) => healthOperations.updateNutritionItem(user, uuid, changes, { ratify: false }),
+    }, logger: {},
   });
   const coachDocs = { reader: {}, other: {} };
   const capture = await captureExpressAssembly({ Router: express.Router, catalog,
@@ -83,7 +126,7 @@ it('reconciles Health mounts and enforces personal and administrator access befo
       });
       app.use('/api/v1', personalAccess({ scopedAuth: runtime, sessionCurrent: () => true, appRoutes: [] }));
       const router = createHealthRouter({ healthOperations, medicalService, healthService, budgetService, catalogService: { getByUpc() {} },
-        savedMealsService: {}, templateService: {}, catalogAuditService: {}, observationPairing: {}, logger: {} });
+        savedMealsService: {}, templateService: {}, catalogAuditService: {}, observationPairing, receiptPublisherProvider: () => publisher, logger: {} });
       router.use('/mentions', createHealthMentionsRouter({ mentionSuggestions: {} }));
       app.use(prefix, router);
       app.use('/api/v1/health-dashboard', createHealthDashboardRouter({ dashboardService: {
@@ -106,10 +149,10 @@ it('reconciles Health mounts and enforces personal and administrator access befo
   expect(compiled.permissions.every(permission => permission.scope === 'person' && permission.sensitive && !permission.defaultRoles.length)).toBe(true);
   const app = request(capture.result);
   const auth = call => call.set('Authorization', 'Bearer verified');
-  const validate = (method, path, body, response) => {
+  const validate = (method, path, body, response, status = 200) => {
     const op = compiled.openApi.paths[path][method];
     if (body) expect(validateApiPayload(op.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
-    expect(validateApiPayload(op.responses['200'].content['application/json'].schema, response, compiled.openApi)).toEqual([]);
+    expect(validateApiPayload(op.responses[status].content['application/json'].schema, response, compiled.openApi)).toEqual([]);
   };
   const status = await auth(app.get(prefix + '/status')).expect(200);
   validate('get', prefix + '/status', null, status.body);
@@ -158,6 +201,94 @@ it('reconciles Health mounts and enforces personal and administrator access befo
   grants.push(removedGrant);
   await auth(app.get(prefix + '/daily?personId=q')).expect(403);
   expect(merged.other).toEqual({});
+  const pendingPath = prefix + '/nutrition/pending/{id}/review';
+  const pendingUrl = pendingPath.replace('{id}', log.id);
+  const pendingContract = compiled.openApi.paths[pendingPath].post;
+  const pendingSchema = pendingContract.requestBody.content['application/json'].schema;
+  const reviewBody = { ...pendingContract.requestBody.content['application/json'].examples.sample.value,
+    expectedVersion: nutritionLogVersion(log), items: [{ id: 'food000001', calories: 100 }], portionFactor: 1 };
+  const rejectedAction = { ...reviewBody, action: 'approve' };
+  const beforeReview = nutritionLogVersion(await foodLogs.findById('reader', log.id));
+  await auth(app.post(pendingUrl)).send(rejectedAction).expect(400);
+  expect(nutritionLogVersion(await foodLogs.findById('reader', log.id))).toBe(beforeReview);
+  expect(validateApiPayload(pendingSchema, rejectedAction, compiled.openApi)).not.toEqual([]);
+  const unsupported = { ...reviewBody, items: [{ id: 'food000001', name: 'Invalid review field' }] };
+  await auth(app.post(pendingUrl)).send(unsupported).expect(400);
+  expect(validateApiPayload(pendingSchema, unsupported, compiled.openApi)).not.toEqual([]);
+  expect(nutritionLogVersion(await foodLogs.findById('reader', log.id))).toBe(beforeReview);
+  const reviewed = await auth(app.post(pendingUrl)).send(reviewBody).expect(200);
+  validate('post', pendingPath, reviewBody, reviewed.body);
+  expect(reviewed.body).toMatchObject({ success: true, logUuid: log.id, status: 'accepted', version: expect.any(String) });
+  const [entry] = await nutritionItems.findByLogId('reader', log.id);
+  expect(entry.calories).toBe(100);
+  const replay = await auth(app.post(pendingUrl)).send(reviewBody).expect(200);
+  validate('post', pendingPath, reviewBody, replay.body);
+  expect(replay.body).toEqual(reviewed.body);
+  expect(await nutritionItems.findByLogId('reader', log.id)).toHaveLength(1);
+  const capturedAgain = { expectedVersion: reviewed.body.version, operationId: 'capture-again', action: 'capture' };
+  const alreadyProcessed = await auth(app.post(pendingUrl)).send(capturedAgain).expect(200);
+  validate('post', pendingPath, capturedAgain, alreadyProcessed.body);
+  expect(alreadyProcessed.body).toEqual({ success: true, logUuid: log.id, status: 'accepted', alreadyProcessed: true });
+  await auth(app.post(pendingUrl + '?personId=q')).send(reviewBody).expect(403);
+
+  const weight = observations.append('reader', { kind: 'weight', value: 82, unit: 'g', scaleId: 'scale-1', at: '2026-01-01 18:04:12' });
+  const otherWeight = observations.append('other', { kind: 'weight', value: 90, unit: 'g', scaleId: 'scale-1', at: '2026-01-01 18:04:12' });
+  const pairPath = prefix + '/nutrition/observations/{id}/pair';
+  const dismissPath = prefix + '/nutrition/observations/{id}/dismiss';
+  for (const route of [pairPath, dismissPath]) {
+    const idParam = compiled.openApi.paths[route].post.parameters.find(p => p.name === 'id');
+    expect(validateApiPayload(idParam.schema, idParam.example, compiled.openApi)).toEqual([]);
+    expect(validateApiPayload(idParam.schema, 'example', compiled.openApi)).not.toEqual([]);
+  }
+  const pairBody = { entryUuid: entry.uuid };
+  const badPair = await auth(app.post(pairPath.replace('{id}', 'example'))).send(pairBody).expect(400);
+  validate('post', pairPath, pairBody, badPair.body, 400);
+  await auth(app.post(pairPath.replace('{id}', otherWeight.id))).send(pairBody).expect(404);
+  expect(observations.get('other', otherWeight.id)).toEqual(otherWeight);
+  const paired = await auth(app.post(pairPath.replace('{id}', weight.id))).send(pairBody).expect(200);
+  validate('post', pairPath, pairBody, paired.body);
+  expect((await nutritionItems.findByUuid('reader', entry.uuid)).grams).toBe(82);
+  const dismissible = observations.append('reader', { kind: 'container', value: 'mug', scaleId: 'scale-1', at: '2026-01-01 19:00:00' });
+  const dismissed = await auth(app.post(dismissPath.replace('{id}', dismissible.id))).expect(200);
+  validate('post', dismissPath, null, dismissed.body);
+  expect(observations.get('reader', dismissible.id).status).toBe('dismissed');
+
+  const restorePath = prefix + '/nutrition/restore';
+  const oldRows = await nutritionItems.findByDate('reader', '2026-01-01');
+  for (const [body, status] of [[{ entryIds: [] }, 400], [{ entryIds: ['missing'] }, 409]]) {
+    const refused = await auth(app.post(restorePath)).send(body).expect(status);
+    validate('post', restorePath, null, refused.body, status);
+    expect(await nutritionItems.findByDate('reader', '2026-01-01')).toEqual(oldRows);
+  }
+  await auth(app.delete(prefix + '/nutrilist/' + entry.uuid)).expect(200);
+  const restoreBody = { entryIds: [entry.uuid] };
+  const restored = await auth(app.post(restorePath)).send(restoreBody).expect(200);
+  validate('post', restorePath, restoreBody, restored.body);
+  expect(await nutritionItems.findByUuid('reader', entry.uuid)).toMatchObject({ grams: 82 });
+
+  const receiptPath = prefix + '/nutrition/receipts/reconcile';
+  const missingReceipt = { logIds: ['missing'], dryRun: true };
+  const absent = await auth(app.post(receiptPath)).send(missingReceipt).expect(404);
+  validate('post', receiptPath, missingReceipt, absent.body, 404);
+  const badReceipt = await auth(app.post(receiptPath)).send({ logIds: [] }).expect(400);
+  validate('post', receiptPath, null, badReceipt.body, 400);
+  const previewBody = { logIds: [log.id], dryRun: true };
+  const preview = await auth(app.post(receiptPath)).send(previewBody).expect(200);
+  validate('post', receiptPath, previewBody, preview.body);
+  expect(preview.body.receipts).toHaveLength(1);
+  expect(preview.body.receipts[0]).toMatchObject({ logId: log.id, delivery: 'preview' });
+  expect(receiptWrites).toEqual([]);
+  expect(checkpoint).toBeNull();
+  const stale = { logIds: [log.id], dryRun: false, expectedFingerprints: { [log.id]: 'a'.repeat(64) } };
+  const refusedReceipt = await auth(app.post(receiptPath)).send(stale).expect(409);
+  validate('post', receiptPath, stale, refusedReceipt.body, 409);
+  expect(receiptWrites).toEqual([]);
+  expect(checkpoint).toBeNull();
+  const applyBody = { ...stale, expectedFingerprints: { [log.id]: preview.body.receipts[0].fingerprint } };
+  const applied = await auth(app.post(receiptPath)).send(applyBody).expect(200);
+  validate('post', receiptPath, applyBody, applied.body);
+  expect(applied.body.receipts[0].delivery).toBe('updated');
+  expect(receiptWrites).toHaveLength(1);
   const config = { parsed: { example: true } };
   const coach = '/api/v1/admin/health-coach/members/reader/config/goals';
   await auth(app.put(coach)).send(config).expect(403);
