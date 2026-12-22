@@ -4004,8 +4004,14 @@ do. The web app's pages say those words:
   a clip its date.
 - **Person** (`personOf`): the credits with role `maker`, never the container's owner.
 - **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
-  A maker with no id is plain text: no route opens a search with words in it. In
-  Browse the breadcrumb keeps its links and the header shows only those it lacks.
+  A maker with no id is plain text: no route opens a search with words in it. The info
+  view shows every link. In Browse the parent chip (`parentOf`: the artist, author or show)
+  is always shown, also under a breadcrumb that names it; any other container only where
+  neither the breadcrumb nor that chip has it.
+- **Library pages** (`textLibraryPageOf`): a poem's `tree` names its folder
+  (`readalong:poetry/<collection>`), which has no info; the link opens
+  `text:poem/<collection>`. A talk maps to `text:talk/<series>/<conference>` by the same
+  rule, but its `tree` is empty, so it has no link.
 - **Shuffle** (`offersShuffle`): not offered where `terms.inOrder` is true, unless the
   words are `unsure`. This app shuffles a play on this device itself, so the server's
   own rule does not cover it.

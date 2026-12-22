@@ -1381,8 +1381,9 @@ remain generic filesystem media.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
   or season), the name, the parent as a linked chip with its picture (a book's
-  author, an album's artist, a season's show) unless the breadcrumb above
-  links to it already, one muted facts line
+  author, an album's artist, a season's show) also when the breadcrumb above
+  names the same parent, a chip for any other container the page is in only
+  where neither the breadcrumb nor that chip shows it, one muted facts line
   (`browseHeaderModel.headerFacts`: kind, year, content rating, up to three
   genres, country for people, seasons/episodes, books/albums, a book's length),
   and the summary clamped to 3 lines on the Mac and 2 on a phone, with **Show
@@ -1413,6 +1414,8 @@ remain generic filesystem media.
   for each (its album and artist, its season and show). Above them the item's
   place ("Night Songs · Track 3 of 12"), below them its makers when the chips do
   not name them. The words are the server's (media tech doc, `ContentInfo`).
+  A poem's collection opens its Library page (`text:poem/<collection>`), which
+  has a header and lists the poems. A talk's page has no such chip.
 - **Focus on arrival**: Back returns to the row you left, scrolled where you
   left it; otherwise a container page puts focus on its PLAY (unless you are
   typing).

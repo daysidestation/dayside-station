@@ -26,6 +26,7 @@ function plex(raw, { section = null, labels = null, facts = {}, ...meta } = {}) 
     ...(container ? { itemType: 'container' } : {}),
     metadata: {
       type: raw.type, year: raw.year, librarySectionTitle: section, ...(labels ? { labels } : {}),
+      ...(container && raw.parentRatingKey ? { parentRatingKey: raw.parentRatingKey, parentTitle: raw.parentTitle } : {}),
       ...plexMediaFacts(raw, facts), ...meta,
     },
   });
@@ -67,10 +68,8 @@ const ITEMS = {
   chapterOfScripture: text('readalong:scripture/v1/ed/1', 'chapter', 'First Book 1', 'scripture', {
     relations: { tree: [treeNode('parent', 'collection', { title: 'Volume One' })], credits: [] },
   }),
-  talk: text('talk:conf/ab202410/11', 'chapter', 'On Patience', 'talks', {
-    itemIndex: 3, itemCount: 33, librarySectionTitle: 'Talks',
-    relations: { tree: [treeNode('parent', 'collection', { id: 'readalong:talks/conf/ab202410', title: 'Autumn 2024' })], credits: [credit('maker', 'Speaker', 'Tomas Reed')] },
-  }, { duration: 720 }),
+  // A talk's source gives it a place but no relations.
+  talk: text('talk:conf/ab202410/11', 'talk', 'On Patience', 'talks', { itemIndex: 3, itemCount: 33 }, { duration: 720 }),
   conference: text('text:talk/conf/ab202410', 'series', 'Autumn 2024', 'talks', {}, { itemType: 'container' }),
   conferences: text('text:talk/conf', 'collection', 'Conference', 'talks', {}, { itemType: 'container' }),
   poemsRoot: text('text:poem', 'collection', 'Poems', 'poems', {}, { itemType: 'container' }),
@@ -115,7 +114,7 @@ describe('one row per kind: label, place, person, links', () => {
     ['poemCollection', 'Poem collection', null, '', []],
     ['hymn', 'Hymn', 'Hymn 12', 'Mara Fenwick', ['Hymnbook: Hymns']],
     ['chapterOfScripture', 'Chapter', 'Volume One', '', []],
-    ['talk', 'Talk', 'Autumn 2024 · Talk 3 of 33', 'Tomas Reed', ['Series: Autumn 2024']],
+    ['talk', 'Talk', 'Talk 3 of 33', '', []],
     ['conference', 'Series', null, '', []],
     ['conferences', 'Collection', null, '', []],
     ['poemsRoot', 'Collection', null, '', []],
@@ -186,8 +185,34 @@ describe('the person line and the links', () => {
     expect(person.names).toEqual([{ name: 'Ada Quill', contentId: 'plex:1' }, { name: 'Mara Fenwick', contentId: null }]);
     expect(links.map((link) => link.contentId)).toEqual(['plex:2']);
   });
-  it('leaves out what the page links to already, and an id no page opens by', () => {
-    expect(goToOf(ITEMS.album, ['plex:1']).links).toEqual([]);
+  const ids = (item, shown) => goToOf(item, shown).links.map((link) => link.contentId);
+  it.each([
+    ['album', 'plex:1', 'Artist: Ada Quill'],
+    ['audiobook', 'plex:1', 'Author: Tomas Reed'],
+    ['season', 'plex:11', 'Show: Harbor Lane'],
+    ['courseSeason', 'plex:11', 'Show: Great Lessons'],
+  ])('Browse keeps the parent chip of %s, whatever the breadcrumb names', (name, parentId, chip) => {
+    for (const item of [ITEMS[name], without(ITEMS[name])]) {
+      for (const shown of [[], [parentId]]) {
+        const { links, person } = goToOf(item, shown);
+        expect(links.map((link) => `${link.role}: ${link.title}`)).toEqual([chip]);
+        expect(links[0].thumbnail).toBe(`/api/v1/proxy/plex/library/metadata/${parentId.slice(5)}/thumb`);
+        expect(person).toBeNull();
+      }
+    }
+  });
+  it('Browse shows any other container only where the breadcrumb does not; without a breadcrumb list every link is given', () => {
+    const { tree } = ITEMS.season.relations;
+    const season = { ...ITEMS.season, relations: { credits: [], tree: [treeNode('parent', 'collection', { id: 'plex:42', title: 'Sea Films' }), ...tree] } };
+    expect(ids(season, [])).toEqual(['plex:11', 'plex:42']);
+    expect(ids(season, ['plex:42'])).toEqual(['plex:11']);
+    expect(ids(season, ['plex:11', 'plex:42'])).toEqual(['plex:11']);
+    expect(ids(season)).toEqual(['plex:42', 'plex:11']);
+  });
+  it('a poem\'s collection opens its Library page', () => {
+    expect(goToOf(ITEMS.poem).links).toEqual([{ contentId: 'text:poem/hearth', title: 'Hearth', role: 'Poem collection', thumbnail: null }]);
+  });
+  it('leaves out an id no page opens by', () => {
     const bare = { ...ITEMS.clip, relations: { tree: [{ role: 'parent', kind: 'event', id: 'f00d-1', title: 'Lake Day' }], credits: [] } };
     expect(goToOf(bare).links).toEqual([]);
   });

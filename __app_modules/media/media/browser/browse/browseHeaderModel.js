@@ -5,6 +5,7 @@
 // (`GET /api/v1/info/:source/:id`, PlexAdapter container metadata).
 import { formatDuration } from "../search/resultPresentation.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
+import { textLibraryPageOf } from "./textLibraryPage.js";
 import { kindLabel, isBook, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 const PROXY_THUMB = (ratingKey) => `/api/v1/proxy/plex/library/metadata/${ratingKey}/thumb`;
@@ -191,7 +192,7 @@ function linksOf(item) {
   if (!item?.terms || !tree.length) return [parentOf(item)].filter(Boolean);
   const links = [];
   for (const node of tree) {
-    const contentId = contentIdOf(node.id);
+    const contentId = (node.role === 'parent' && textLibraryPageOf(item.id)) || contentIdOf(node.id);
     if (!contentId || !node.title || links.some((link) => link.contentId === contentId)) continue;
     const plexKey = /^plex:(\d+)$/.exec(contentId)?.[1];
     links.push({ contentId, title: node.title, role: nodeRole(node, item), thumbnail: plexKey ? PROXY_THUMB(plexKey) : null });
@@ -200,20 +201,26 @@ function linksOf(item) {
 }
 
 /**
- * What a page links to and who it names, each once: `links` are the containers the item
- * is in, `person` its makers. A container that is also the one maker is a link under the
- * maker's own label; with several makers the person line has the link. `shown` are
- * content ids the page links to already (its breadcrumb).
- * Without the server's words: the one parent (`parentOf`), whatever is shown.
+ * What a page links to and who it names: `links` are the containers the item is in,
+ * `person` its makers. A container that is also the one maker is a link under the maker's
+ * own label; with several makers the person line has the link.
+ *
+ * `shown` (Browse only) are the content ids the breadcrumb links to. There the parent chip
+ * (`parentOf`: the artist, author or show) is always first, whatever the breadcrumb names,
+ * and any other container is a link only where neither has it. Without `shown`, every link.
  */
-export function goToOf(item, shown = []) {
+export function goToOf(item, shown = null) {
   const person = personOf(item);
   let links = linksOf(item);
-  if (!item?.terms) return { links, person };
   const made = person?.names.length === 1 ? links.find((link) => link.contentId === person.names[0].contentId) : null;
   if (made) links = links.map((link) => (link === made ? { ...link, role: person.label ?? link.role } : link));
   else if (person) links = links.filter((link) => !person.names.some(({ contentId }) => contentId === link.contentId));
-  return { links: links.filter((link) => !shown.includes(link.contentId)), person: made ? null : person };
+  if (shown) {
+    const parent = parentOf(item);
+    const chip = links.find((link) => link.contentId === parent?.contentId) ?? parent;
+    links = [chip, ...links.filter((link) => link !== chip && !shown.includes(link.contentId))].filter(Boolean);
+  }
+  return { links, person: made ? null : person };
 }
 
 /**

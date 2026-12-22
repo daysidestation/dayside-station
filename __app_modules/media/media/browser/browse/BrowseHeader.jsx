@@ -29,7 +29,7 @@ export function BrowseHeader({
   const facts = headerFacts(item, { itemCount, durationSeconds, unwatched });
   const kind = headerKind(item);
   const art = headerArt(item);
-  // The breadcrumb above keeps its links; the header adds the ones it lacks.
+  // The parent chip is always here; another container only where the breadcrumb lacks it.
   const { links, person } = goToOf(item, shownLinks);
   const summary = summaryOverride !== undefined ? summaryOverride : (item?.description || item?.metadata?.summary || null);
   useEffect(() => {
