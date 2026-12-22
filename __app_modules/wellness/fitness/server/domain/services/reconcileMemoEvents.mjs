@@ -12,15 +12,35 @@ function reviewed(data, decision) {
   return kept;
 }
 
+// Within a single list, a stale save may replay an entire unkeyed record.
+// Preserve multiplicity and never use this fallback to join different lists.
+function missingRecords(incoming, stored, key) {
+  const counts = new Map();
+  const identity = item => key(item) || JSON.stringify(item);
+  for (const item of incoming) {
+    const id = identity(item);
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  return stored.filter(item => {
+    const id = identity(item);
+    if (!counts.get(id)) return true;
+    counts.set(id, counts.get(id) - 1);
+    return false;
+  });
+}
+
 // Keep the incoming event order. Only import missing memo events from disk,
 // inserting them by timestamp without sorting unrelated client events.
 export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
   const events = [...(session.timeline?.events || [])];
-  const summaries = [...(session.summary?.voiceMemos || [])];
+  // Without a timestamp we cannot correlate an old summary with an event.
+  // Regenerate only the projections we explicitly marked on the last write.
+  const originalSummaries = source =>
+    (source.summary?.voiceMemos || []).filter(m => !m.derivedFromTimeline);
+  const summaries = originalSummaries(session);
   const key = e => e.data?.memoId || legacyKey({ ...e.data, timestamp: e.timestamp });
-  const known = new Set(events.filter(isMemo).map(e => e.type + key(e)));
-  for (const e of previous.timeline?.events || []) {
-    if (!isMemo(e) || known.has(e.type + key(e))) continue;
+  const stored = (previous.timeline?.events || []).filter(isMemo);
+  for (const e of missingRecords(events.filter(isMemo), stored, item => key(item) && item.type + key(item))) {
     const index = events.findIndex(other => other?.timestamp > e.timestamp);
     events.splice(index < 0 ? events.length : index, 0, e);
   }
@@ -35,10 +55,7 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
     if (text(m)) contents.push(e);
   }
   const identify = m => m.memoId || candidates.get(legacyKey(m));
-  const present = new Set(summaries.map(m => identify(m) || legacyKey(m)));
-  for (const m of previous.summary?.voiceMemos || []) {
-    if (!present.has(identify(m) || legacyKey(m))) summaries.push(m);
-  }
+  summaries.push(...missingRecords(summaries, originalSummaries(previous), m => identify(m) || legacyKey(m)));
   const seen = new Set();
   const voiceMemos = [];
   for (const m of summaries) {
@@ -54,7 +71,7 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
   for (const m of voiceMemos) {
     if (m.memoId) continue;
     const signature = legacyKey(m);
-    unmatched.set(signature, (unmatched.get(signature) || 0) + 1);
+    if (signature) unmatched.set(signature, (unmatched.get(signature) || 0) + 1);
   }
   for (const e of contents) {
     const memoId = e.data.memoId;
@@ -63,12 +80,13 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
       seen.add(memoId);
     } else {
       const signature = legacyKey({ ...e.data, timestamp: e.timestamp });
-      if (unmatched.get(signature)) {
+      if (signature && unmatched.get(signature)) {
         unmatched.set(signature, unmatched.get(signature) - 1);
         continue;
       }
     }
     const memo = reviewed({
+      ...(!memoId && e.timestamp == null ? { derivedFromTimeline: true } : {}),
       ...(memoId ? { memoId } : {}), timestamp: e.timestamp, transcript: text(e.data),
       durationSeconds: e.data.durationSeconds ?? e.data.duration_seconds ?? 0,
       ...(e.data.reviewReason ? { reviewReason: e.data.reviewReason } : {}),

@@ -160,3 +160,15 @@ it('keeps timeline-only legacy memos visible in history after an append', async 
   await store.save(await read(), hid);
   expect(await history()).toEqual(['legacy-fixture', 'fixture']);
 });
+
+it('keeps unmatched summaries and timeline entries without timestamps across repeated saves', async () => {
+  const stale = { ...base,
+    summary: { voiceMemos: [{ transcript: 'summary-fixture' }] },
+    timeline: { events: [{ type: 'voice_memo', data: { transcript: 'event-fixture' } }] },
+  };
+  for (let i = 0; i < 4; i++) {
+    await store.save(i % 2 ? await read() : stale, hid);
+    const [history] = await store.findByDate('2026-12-21', hid);
+    expect(history.voiceMemos.map(m => m.transcript)).toEqual(['summary-fixture', 'event-fixture']);
+  }
+});
