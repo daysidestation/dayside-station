@@ -136,6 +136,7 @@
           "properties": {
             "owner": {"$ref": "#/definitions/id"},
             "kind": {"enum": ["data", "command"]},
+            "conditionalPolicy": {"const": "learning-asset-visibility"},
             "projectionId": {"$ref": "#/definitions/id"},
             "effectTarget": {"$ref": "#/definitions/id"}
           },

@@ -41,24 +41,32 @@ import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
+import { installLearning } from '#composition/learning.mjs';
+import { installRooms } from '../../../__capabilities/learning/server/composition.mjs';
 import { checkApiContracts } from '../../../scripts/access/check-api-contracts.mjs';
 
 export const contentOwner = '__capabilities/content-catalog';
+export const learningOwner = '__capabilities/learning';
 export const agendaOwner = '__app_modules/household/agenda';
 
 export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   const catalog = new ActionCatalog();
-  const member = { householdId: 'home', personId: 'p', accountId: 'a', roles: ['admin'], ageClass: 'adult', active: true };
-  const grants = ['admin.content.read', 'admin.content.write', 'content.read', 'content.write', 'participant-launches.write'].map(action => ({
+  const member = { householdId: 'home', personId: 'p', storageKey: 'p', accountId: 'a', roles: ['admin'], ageClass: 'adult', active: true };
+  const grants = ['admin.content.read', 'admin.content.write', 'content.read', 'content.write', 'participant-launches.write', 'participant-launches.read', 'learning.read'].map(action => ({
     id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'account', id: 'a' },
   }));
+  grants.push(...['learning.preparation.read', 'learning.preparation.write'].map(action => ({
+    id: action, action, scope: 'self', effect: 'allow', grantee: { kind: 'account', id: 'a' },
+  })));
   const session = { live: true };
   const runtime = { catalog, routes: { enabledFor: () => true, isCurrent: () => true },
+    directory: { forAccount: () => member, storageOwner: () => member },
     sessionStore: { resolve: () => session.live },
-    accessService: new AccessService({ audit: () => true, catalog, memberships: { forAccount: () => member }, clock: () => 1,
+    accessService: new AccessService({ audit: () => true, catalog, memberships: { forAccount: () => member, member: (_home, id) => member.personId === id ? member : null }, clock: () => 1,
       policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agenda-contract-'));
   onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let learning, rooms;
   const agendasDir = id => path.join(dir, id, 'agendas');
   const clock = () => new Date('2026-11-16T20:00:00Z');
   const series = new YamlSeriesRepository({ agendasDir });
@@ -137,14 +145,27 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
         req.householdId = 'home';
         if (req.get('Authorization') === 'Bearer verified') {
           req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'a' },
-            session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
-          req.user = { sub: 'a', hid: 'home', roles: ['sysadmin'] };
+            membership: member, session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
+          req.user = { sub: member.personId, hid: 'home', roles: member.roles };
+          req.roles = member.roles.includes('admin') ? ['sysadmin'] : [];
         }
         next();
       });
+      learning = installLearning({
+        householdId: 'home', dataService: { content: { resolveDir: () => path.join(dir, 'learning') } },
+        peopleDirectory: { list: () => ['p', 'other'].map(id => ({ active: true, person: { id, kind: 'user' }, display: { name: id } })) },
+        contentRegistry: { get: () => null },
+        encyclopedia: { getArticle: async title => ({ title, text: 'Germination', canStore: true }) },
+      });
+      rooms = installRooms({ learning, householdId: 'home', actorFor: req => req.get('x-phone') !== undefined ? { token: req.get('x-phone') }
+          : { id: req.user?.sub, host: req.user?.roles.includes('admin') } });
       const mounts = {
         'admin/content': createAdminContentRouter({ householdContext: { resolve: () => 'home' }, listManagementService }),
         'admin/content/agendas': createAdminAgendasRouter({ householdId: 'home', planning, program, seriesCommands, logger: {} }),
+        'admin/content/lessons': learning.router,
+        'learning/preparation': learning.preparation,
+        'learning/images': learning.images,
+        'participant-launches/rooms': rooms.router,
         'admin/content/segments': createAdminContentSegmentsRouter({ writer: {} }),
         catalog: createCatalogRouter({ generateCatalog() {}, contentExpression: { fromQuery() {} } }),
         content: createContentRouter({ contentDiscovery: {}, updateContentProgress, composePresentationUseCase }),
@@ -163,11 +184,12 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
     } });
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
-  const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner].includes(row.sourceOwner));
+  const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner, learningOwner].includes(row.sourceOwner));
   expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(118);
   expect(rows.filter(row => row.sourceOwner === agendaOwner)).toHaveLength(19);
+  expect(rows.filter(row => row.sourceOwner === learningOwner)).toHaveLength(41);
   expect(rows.every(row => row.mountedBinding)).toBe(true);
-  const compiled = compileContracts({ catalog, manifests: loadContractManifests([contentOwner, agendaOwner]), rows });
+  const compiled = compileContracts({ catalog, manifests: loadContractManifests([contentOwner, agendaOwner, learningOwner]), rows });
   expect(compiled.issues).toEqual([]);
   const selector = ({ surfaceId, channel, operation, variant }) => JSON.stringify([surfaceId, channel, operation, variant]);
   expect(compiled.operations.map(selector).sort()).toEqual(rows.map(selector).sort());
@@ -190,5 +212,5 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
     if (body) expect.soft(validateApiPayload(op.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
     expect.soft(validateApiPayload(op.responses[response.status].content['application/json'].schema, response.body, compiled.openApi)).toEqual([]);
   };
-  return { app: capture.result, lists, planning, progress, member, session, compiled, validate };
+  return { catalog, rows, learning, rooms, app: capture.result, lists, planning, progress, member, session, compiled, validate };
 }

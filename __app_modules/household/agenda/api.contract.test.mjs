@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { expect, it } from 'vitest';
-import { contentAgendaFixture, contentOwner, agendaOwner } from '../../../tests/_lib/api-contract/contentAgendaFixture.mjs';
+import { contentAgendaFixture, contentOwner, agendaOwner, learningOwner } from '../../../tests/_lib/api-contract/contentAgendaFixture.mjs';
 
 it('reconciles agenda mounts and guards creation and revision-checked edits', async () => {
   const { app, planning, member, session, compiled, validate } = await contentAgendaFixture({ reviewBaseline: true });
@@ -44,6 +44,6 @@ it('reconciles agenda mounts and guards creation and revision-checked edits', as
   expect(await planning.listSeries({ householdId: 'home' })).toEqual(before);
   for (const [method, action] of [['get', 'admin.content.read'], ['post', 'admin.content.write']]) {
     expect(compiled.openApi.paths[route][method]['x-dayside-iam'].variants[''].permissionRef).toEqual({ owner: contentOwner, action });
-    expect(compiled.permissions.find(p => p.id === action).sharedWith).toEqual([agendaOwner]);
+    expect(compiled.permissions.find(p => p.id === action).sharedWith).toEqual([agendaOwner, learningOwner]);
   }
 }, 90000);

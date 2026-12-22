@@ -75,7 +75,7 @@ export class ActionCatalog {
     return JSON.stringify([surfaceId, channel, operation, variant]);
   }
 
-  registerSurface({ surfaceId, channel, operation, action, owner, kind, projectionId = null, effectTarget = null, operationIdFor = null }) {
+  registerSurface({ surfaceId, channel, operation, action, owner, kind, projectionId = null, effectTarget = null, operationIdFor = null, conditionalPolicy = null }) {
     const selector = { surfaceId, channel, operation };
     const key = this.#key(selector);
     const unavailable = kind === 'unavailable' && channel === 'http' && action == null && !projectionId && !effectTarget && !operationIdFor;
@@ -87,10 +87,11 @@ export class ActionCatalog {
       || (!unavailable && !['data', 'command'].includes(kind))
       || (kind === 'data' && (!this.projection(action, projectionId) || effectTarget !== null || operationIdFor !== null))
       || (kind === 'command' && (!isAccessIdentifier(effectTarget) || projectionId !== null))
-      || (operationIdFor !== null && typeof operationIdFor !== 'function')) {
+      || (operationIdFor !== null && typeof operationIdFor !== 'function')
+      || (conditionalPolicy !== null && (channel !== 'http' || kind !== 'data' || !isAccessIdentifier(conditionalPolicy)))) {
       throw new ValidationError('Invalid or duplicate surface operation', { code: 'invalid_binding' });
     }
-    const entry = Object.freeze({ ...selector, action, owner, kind, projectionId, effectTarget, operationIdFor });
+    const entry = Object.freeze({ ...selector, action, owner, kind, projectionId, effectTarget, operationIdFor, ...(conditionalPolicy ? { conditionalPolicy } : {}) });
     this.#surfaces.set(key, entry);
     return entry;
   }

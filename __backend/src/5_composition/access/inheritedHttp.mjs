@@ -9,6 +9,7 @@ import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { contractBinding, contractParentKey } from './contractDispatch.mjs';
+import { learningAssetPolicy } from './registeredDispatch.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
@@ -85,7 +86,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (boundPerson && current.relationship !== 'subject') return hold();
     if (current.scope !== policy.scope || current.authority !== policy.authority) return hold();
     if (!catalog.surface(selector)) {
-      const binding = { ...selector, owner, action, kind };
+      const binding = { ...selector, owner, action, kind, ...(assetBinding ? { conditionalPolicy: learningAssetPolicy } : {}) };
       if (kind === 'data') {
         const projectionId = action + '.response';
         const permits = boundIntake ? permitsIntake
@@ -235,7 +236,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const rule = layers.get(layer)?.get(method);
     if (!rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
     const entry = catalog.surface(selector);
-    return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner ? entry : null;
+    return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner
+      && (entry.conditionalPolicy ?? null) === (rule.assetBinding ? learningAssetPolicy : null) ? entry : null;
   }
   return { classify, install, registeredBinding };
 }
