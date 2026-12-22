@@ -231,6 +231,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} Notes={NotesApp} /></PhoneServiceAuth>} />
           <Route path="/capture" element={<PhoneServiceAuth><CapturePage takeEntry={takeCaptureEntry} /></PhoneServiceAuth>} />
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
+          <Route path="/finance" element={<Navigate to="/finances" replace />} />
           <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
         </Route>
