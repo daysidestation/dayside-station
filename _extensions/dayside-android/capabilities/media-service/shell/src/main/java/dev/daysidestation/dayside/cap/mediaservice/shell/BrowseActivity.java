@@ -6373,10 +6373,10 @@ public final class BrowseActivity extends Activity {
                 media, main, (id, label, snapshot) -> {
                     if (TargetPicker.LOCAL.equals(id)) { play(mediaId, false, name, by, cover); return; }
                     action(shuffle ? "shuffle_on_screen" : "play_on_screen");
+                    // The screen's answer holds its whole queue, too much for an Intent: Now playing reads what the picker kept (ScreenMemory).
                     startActivity(Starting.put(new Intent(this, NowPlayingActivity.class)
                             .putExtra(NowPlayingActivity.EXTRA_TARGET, id)
                             .putExtra(Starting.EXTRA_TARGET_NAME, label)
-                            .putExtra(RemoteControlService.EXTRA_SNAPSHOT, snapshot)
                             .putExtra(Starting.EXTRA_PLAY, true)
                             .putExtra(Starting.EXTRA_SHUFFLE, shuffle)
                             .putExtra(Starting.EXTRA_LONG, MediaKind.spoken(kind))

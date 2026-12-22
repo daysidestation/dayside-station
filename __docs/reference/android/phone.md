@@ -1916,11 +1916,12 @@ from the phone, under 2 s from home).
   that shows a start shows that start.
 - **Mini player long-press** (`MiniPlayer.longPress`, `MiniPlayerMenu`, `ItemSheet`). A long-press on the bar (haptic tick; the bar's description still ends "Open Now playing") opens the item sheet: the item (cover, title, by-line, Playing / Paused / Starting…), **Open Now playing**, **Play on…** (opens Now playing with the target picker up: `MiniPlayer.EXTRA_PICKER`), and last, destructive, **Stop and clear** for this phone or **Stop on <screen>** when the bar shows a screen. A start still showing "Starting…" has no stop row. Stop and clear acts on the bar's own target through its `NowPlayingNote.Transport.stopAndClear()`: on this phone `QueueController.stopAndClear` stops the player, clears the whole queue (the item playing too) and returns a `StopUndo` (a `QueueModel.QueueSnapshot` of every region, source, shuffle, repeat, plus the place and whether it was playing); the bar leaves at once and a 6 s **Undo** line shows ("Stopped and cleared"). Undo (`Transport.restore`) brings back the same queue, item and place (playing again if it was) while the token is live (`StopUndo.WINDOW_MS`, 8 s) and nothing else changed the queue (a new play or an add makes it stale: "Couldn't bring it back"). The empty queue is saved at once and the Undo snapshot lives in memory only, so a cleared queue stays cleared after a restart (a lost process loses the Undo). If the queue controller has nothing to snapshot but the player still holds an item, Stop and clear falls back to the player's own stop and clear (no Undo); a transport that cannot stop says "Couldn't stop it", so the bar never stays up silently. The Undo line sits above any bottom nav (`Snack`'s bottom inset). **TalkBack:** every long-press surface offers a "More options for <title>" action (`MoreOptions`): the mini player, queue rows, library rows, and home's Continue cards, kept cards and playlist tiles. A screen's stop is the screen's own stop with no Undo (its state is the screen's to keep).
 - **Switching to a screen.** The picker reads each screen's session as it opens; that
-  answer goes with the pick into Now playing and the remote (`ScreenPlayer` starts from
-  it, greyed and with no commands, "Checking <screen>…", until its own first read).
+  answer is kept (`ScreenMemory`) before the row can be picked, and Now playing and the remote read it there
+  (`ScreenPlayer` starts from it, greyed and with no commands, "Checking <screen>…", until its own first read).
   Each screen's last answer is kept on the phone with its time (`ScreenMemory`, 30
   minutes), from the picker's checks and the remote's own reads, so a screen opened
-  later starts from it too.
+  later starts from it too. No Intent carries an answer: it holds the screen's whole queue, and Android
+  refuses an Intent near 1 MB.
 - **Play on…** opens at once from the cached screens list, every screen row
   "Checking…" and refreshed in place, all checked at the same time; the list itself is
   refreshed behind it. A tap on a row still being checked says "Checking… plays here
@@ -3494,7 +3495,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   backend words it, `PLAYBACK_OWNER_UNAVAILABLE` as "<screen> isn't playing anything".
 - **Speed reaches the screen (shell 267).** The payload's `ScreenRemote` whitelists the transport actions it sends; `rate`
   was missing, so a speed change was refused as a bad request before any call. `rate` is now a transport action with its
-  value checked (0.5 to 2.0 in steps of 0.05) and goes out as `POST /api/v1/device/<id>/session/transport`
+  value checked (0.5 to 3.0 in steps of 0.05) and goes out as `POST /api/v1/device/<id>/session/transport`
   `{action:'rate', value, commandId, origin}`; a value outside the range or step is refused before any call. Tested at the
   HTTP call (method, path, body), with every other transport action (play, pause, skips, seeks) checked to still go out.
 - **Later playlist items on this phone, rate limits, queued shares (shell 266).** The player's data source is wrapped in a
@@ -3564,7 +3565,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   acknowledgement it ends the gap as arrived-unconfirmed (no cue, no failure line; the target stays shown and runs on
   from there while the screen plays, `PendingSeek.shown`) until a report with evidence replaces it. A timeout with an
   acknowledgement and no evidence ends the same way; a timeout with no acknowledgement reads "<screen> didn't answer".
-- **Speed on a screen.** `ScreenCommands.rate` sends `transport` action `rate` (0.5 to 2.0); the snapshot's
+- **Speed on a screen.** `ScreenCommands.rate` sends `transport` action `rate` (0.5 to 3.0); the snapshot's
   `playbackRate` is the screen's real rate. The speed control is offered only when the snapshot carries it
   (`COMMAND_SET_SPEED_AND_PITCH`), runs through the speed intent ("Changing speed…", "<screen> didn't change speed"),
   and is otherwise greyed with TalkBack "Speed, not available on this screen". The sheet's line names the item's

@@ -654,10 +654,7 @@ public class NowPlayingActivity extends Activity {
         if (saved == null && !fromHistory) { if (!takeShare(getIntent())) takeStarting(getIntent()); }
         else if (saved != null) { starting = Starting.restore(saved); restoreShare(saved); }
         else stripShare(getIntent());
-        // The first frame: what the mini player (or a screen's last answer) already showed.
-        if (saved == null && remote() && getIntent() != null && target.equals(getIntent().getStringExtra(EXTRA_TARGET))) {
-            pickedSnapshot = getIntent().getStringExtra(RemoteControlService.EXTRA_SNAPSHOT);
-        }
+        // The first frame: what the mini player (or a screen's last answer, openingFrame) already showed.
         if (starting == null) starting = fromNote(target);
         if (starting == null) frame = openingFrame(target);
         loadScreens();
@@ -729,7 +726,7 @@ public class NowPlayingActivity extends Activity {
         }
         setIntent(intent);
         String asked = intent == null ? "" : intent.getStringExtra(EXTRA_TARGET);
-        if (asked != null && !asked.isEmpty() && !asked.equals(target)) switchTo(asked, namedIn(intent, asked), intent.getStringExtra(RemoteControlService.EXTRA_SNAPSHOT));
+        if (asked != null && !asked.isEmpty() && !asked.equals(target)) switchTo(asked, namedIn(intent, asked), null);
         else if (controller == null && pending == null && started) connect();
         if (!takeShare(intent)) takeStarting(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_PAD, false) && padHere()) showPad(true);
@@ -1788,6 +1785,7 @@ public class NowPlayingActivity extends Activity {
                         Bundle args = new Bundle();
                         args.putString(RemoteControlService.EXTRA_DEVICE, target);
                         args.putString(RemoteControlService.EXTRA_NAME, targetName);
+                        // In this process only (RemoteControlService is not exported and has no process of its own): no size limit.
                         if (pickedSnapshot != null) args.putString(RemoteControlService.EXTRA_SNAPSHOT, pickedSnapshot);
                         pickedSnapshot = null;
                         c.sendCustomCommand(new SessionCommand(RemoteControlService.TARGET, Bundle.EMPTY), args);
