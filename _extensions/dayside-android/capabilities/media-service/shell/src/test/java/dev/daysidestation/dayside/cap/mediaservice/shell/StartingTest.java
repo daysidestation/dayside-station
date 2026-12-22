@@ -401,4 +401,25 @@ public class StartingTest {
         assertEquals("one place stamps it", 2, np.split("itemChangedAt = SystemClock", -1).length);
         assertFalse(np.contains("Player.EVENT_TIMELINE_CHANGED"));
     }
+
+    // ── what ends the item on the stage ───────────────────────────────────────
+
+    /** Words that come late raise an item transition for the same item in the same place: it closes nothing. */
+    @Test public void lateWordsAreNoMove() {
+        assertFalse(Starting.moved(NO_TIMELINE, "plex:1", 3, "plex:1", 3));
+        assertFalse(Starting.moved(Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE, "plex:1", 3, "plex:1", 3));
+    }
+
+    @Test public void anotherItemOrTheSameOneAgainIsAMove() {
+        assertTrue(Starting.moved(NO_TIMELINE, "plex:1", 3, "plex:2", 4));
+        assertTrue("the same track twice in a row", Starting.moved(NO_TIMELINE, "plex:1", 3, "plex:1", 4));
+        assertTrue("the same item loaded again", Starting.moved(Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED, "plex:1", 0, "plex:1", 0));
+    }
+
+    @Test public void nowPlayingEndsAnItemOnlyOnAMove() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(np.contains("if (Starting.moved(remote() ? -1 : timelineReason, heldId, heldIndex, idOf(item), c.getCurrentMediaItemIndex())) { closeSpeedSheet(); videoStage.onTransition(); }"));
+        assertEquals("one place", 2, np.split("videoStage.onTransition\\(\\)", -1).length);
+    }
 }

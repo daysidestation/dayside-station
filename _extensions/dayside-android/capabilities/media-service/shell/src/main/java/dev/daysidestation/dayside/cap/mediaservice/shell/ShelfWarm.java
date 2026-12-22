@@ -29,6 +29,17 @@ final class ShelfWarm {
     /** The key of a first page as the level asks for it: its browse id and its video kind. */
     static String key(String browseId, String videoKind) { return browseId + "|" + (videoKind == null ? "" : videoKind); }
 
+    /**
+     * Whether an answer may be held: home's own (not one from an outage), with rows, and sure of what it calls the
+     * level and every row. An unsure one is asked for again when the page is opened.
+     */
+    static boolean keeps(org.json.JSONObject answer) {
+        org.json.JSONArray items = answer.optJSONArray("items");
+        if (items == null || answer.optBoolean("offline") || LevelFacts.of(answer).unsure()) return false;
+        for (int i = 0; i < items.length(); i++) if (LevelFacts.of(items.optJSONObject(i)).unsure()) return false;
+        return true;
+    }
+
     /** Home's answer for a first page, kept (only an ok answer with rows). */
     static synchronized void put(String key, String answer, long now) {
         if (answer == null || !answer.contains("\"items\"")) return;

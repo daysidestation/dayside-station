@@ -1751,8 +1751,9 @@ public class NowPlayingActivity extends Activity {
                     reconnectMs = 1000;
                     final String connectedTo = idOf(c.getCurrentMediaItem());
                     c.addListener(new Player.Listener() {
-                        /** The item held at the last events, and why the timeline changed in these (-1: it did not). */
+                        /** The item held at the last events and its place, and why the timeline changed in these (-1: it did not). */
                         private String heldId = connectedTo;
+                        private int heldIndex = c.getCurrentMediaItemIndex();
                         private int timelineReason = -1;
                         @Override public void onTimelineChanged(androidx.media3.common.Timeline timeline, int reason) {
                             if (timelineReason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) timelineReason = reason;
@@ -1761,6 +1762,7 @@ public class NowPlayingActivity extends Activity {
                             String now = idOf(player.getCurrentMediaItem());
                             if (Starting.itemChanged(timelineReason, heldId, now)) itemChangedAt = SystemClock.elapsedRealtime();
                             heldId = now;
+                            heldIndex = player.getCurrentMediaItemIndex();
                             timelineReason = -1;
                             render();
                         }
@@ -1771,7 +1773,11 @@ public class NowPlayingActivity extends Activity {
                             render();
                         }
                         @Override public void onIsPlayingChanged(boolean isPlaying) { if (isPlaying) videoStage.onPlaying(); render(); }
-                        @Override public void onMediaItemTransition(MediaItem item, int reason) { closeSpeedSheet(); videoStage.onTransition(); render(); }
+                        @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                            // Raised for the same item's new words too: those are only drawn.
+                            if (Starting.moved(remote() ? -1 : timelineReason, heldId, heldIndex, idOf(item), c.getCurrentMediaItemIndex())) { closeSpeedSheet(); videoStage.onTransition(); }
+                            render();
+                        }
                         @Override public void onPlayerError(androidx.media3.common.PlaybackException error) { videoStage.onError(); talkPictureError(error); render(); }
                         @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize size) { render(); }
                     });
@@ -2233,10 +2239,12 @@ public class NowPlayingActivity extends Activity {
     private float boxArtWh() { return homeShape != MediaShape.Shape.NONE ? 0f : remoteArtWh; }
 
     /** The item's art: a video's landscape backdrop when it has one (ArtFrame.pick), else its cover. */
-    private Uri pickArt(androidx.media3.common.MediaMetadata meta) {
+    private Uri pickArt(androidx.media3.common.MediaMetadata meta) { return pickArt(meta, isVideo()); }
+
+    private Uri pickArt(androidx.media3.common.MediaMetadata meta, boolean video) {
         String backdrop = meta.extras == null ? "" : meta.extras.getString(NodeItems.EXTRA_BACKDROP, "");
         remoteArtBackdrop = backdrop != null && backdrop.startsWith("https://");
-        String url = ArtFrame.pick(isVideo(), backdrop, meta.artworkUri == null ? "" : meta.artworkUri.toString());
+        String url = ArtFrame.pick(video, backdrop, meta.artworkUri == null ? "" : meta.artworkUri.toString());
         return url == null || url.isEmpty() ? null : Uri.parse(url);
     }
 
@@ -5432,7 +5440,7 @@ public class NowPlayingActivity extends Activity {
         boolean video = hasItem && isVideo();
         // A text item with no cover shows the open book (its glyph), not a music note.
         boolean textItem = hasItem && !NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()).isEmpty();
-        String key = (uri == null ? "" : uri.toString()) + "|" + hasItem + "|" + target + "|" + video + "|" + textItem;
+        String key = (uri == null ? "" : uri.toString()) + "|" + hasItem + "|" + target + "|" + video + "|" + textItem + "|" + audioOnlyHere();
         MediaShape.Shape says = homeShapeNow(hasItem);
         if (key.equals(shownArtwork)) {
             homeShape = MediaShape.held(homeShape, says, !glyphShown);
@@ -5475,17 +5483,21 @@ public class NowPlayingActivity extends Activity {
         // The box has the media's own shape (a cover square from the first draw, a video's art measured: ArtFrame)
         // and the picture fills it, cropped to it, so nothing letterboxes; no card or fill behind it (full bleed).
         boolean pictureArt = isVideo();
-        // A video's still fills its box (it is the box's shape) unless home gave the box another; a cover is fitted
-        // inside its square, never cropped. What is fitted and leaves room has a blurred fill beside it (phone 371).
+        // A video's still fills its box unless home gave the box another shape or the still is wider than it; a cover is
+        // fitted inside its square, never cropped. What is fitted and leaves room has a blurred fill beside it (phone 371).
         float wh = bitmap.getHeight() > 0 ? bitmap.getWidth() / (float) bitmap.getHeight() : 0f;
         boolean artBox = pictureArt && (remote() || audioOnlyHere());
-        boolean other = artBox && MediaShape.disagrees(homeShape, wh);
+        if (artBox && wh > 0) {
+            remoteArtWh = wh;
+            homeShape = MediaShape.settled(homeShape, wh);
+        }
+        // Only where no moving picture shares the box: the fill lies over the video's surface.
+        boolean other = artBox && (MediaShape.disagrees(homeShape, wh) || MediaShape.wider(boxArtWh(), wh));
         art.setScaleType(pictureArt && !other ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
         boolean fill = pictureArt ? other : MediaShape.fitWithFill(1f, wh);
         artFill.setImageBitmap(fill ? android.graphics.Bitmap.createScaledBitmap(bitmap, 8, 8, true) : null);
         artFill.setVisibility(fill ? View.VISIBLE : View.GONE);
         if (artBox && wh > 0) {
-            remoteArtWh = wh;
             artFrame.setRatio(presentation().boxRatio(boxArtWh()));
             placeLeftover();
         }
@@ -5508,7 +5520,7 @@ public class NowPlayingActivity extends Activity {
         artFrame.setRatio(presentation().boxRatio(0f));
     }
 
-    /** The blurred fill behind a cover that is not square (MediaShape.fitWithFill) or a still of another shape than its box (disagrees). */
+    /** The blurred fill behind a cover that is not square (MediaShape.fitWithFill) or a still of another shape than its box (disagrees) or wider than it (wider). */
     private ImageView artFill;
 
     /** A stand-in glyph is in the box (not a picture): it is sized to the box, see {@link #padGlyph}. */
@@ -9252,7 +9264,7 @@ public class NowPlayingActivity extends Activity {
                         note("player.swipe-skip", "direction", forward ? "next" : "previous");
                         float out = (forward ? -1 : 1) * view.getWidth();
                         // The cover that slides in is the next (or previous) item's, never the old one again.
-                        final Uri incoming = incomingArt(forward);
+                        final MediaItem incoming = incomingItem(forward);
                         view.animate().translationX(out).alpha(0f).setDuration(160).withEndAction(() -> {
                             if (controller == null) return;
                             if (forward) skipNext(); else controller.seekToPrevious();
@@ -9275,22 +9287,27 @@ public class NowPlayingActivity extends Activity {
     }
 
     /**
-     * The cover of the item a swipe goes to: Uri.EMPTY when it has none (a neutral box), null
-     * when the swipe stays on this item (a chapter, a restart).
+     * The item a swipe goes to; null when the swipe stays on this one (a chapter, a restart).
      */
-    private Uri incomingArt(boolean forward) {
+    private MediaItem incomingItem(boolean forward) {
         MediaController c = controller;
         if (c == null || !chapters.isEmpty()) return null;
         int to = forward ? c.getNextMediaItemIndex() : c.getPreviousMediaItemIndex();
         // Previous past 3 s restarts this item (Media3's rule): the same cover stays.
         if (!forward && c.getCurrentPosition() > 3000) return null;
         if (to == C.INDEX_UNSET || to < 0 || to >= c.getMediaItemCount()) return null;
-        Uri u = c.getMediaItemAt(to).mediaMetadata.artworkUri;
-        return u == null ? Uri.EMPTY : u;
+        return c.getMediaItemAt(to);
     }
 
-    /** Draws the incoming item's cover from memory (or a neutral box) before the player says it moved. */
-    private void showIncoming(Uri uri) {
+    /**
+     * Draws the incoming item's cover from memory (or a neutral box) before the player says it moved, in that item's
+     * own box. When the player does not move after all, the next render draws its item and box again.
+     */
+    private void showIncoming(MediaItem item) {
+        boolean video = NodeItems.isVideo(item);
+        Uri uri = pickArt(item.mediaMetadata, video);
+        remoteArtWh = 0f;
+        homeShape = MediaShape.ofHome(NodeItems.media(item), video, remoteArtBackdrop);
         String url = uri == null ? "" : uri.toString();
         Bitmap seen = url.isEmpty() ? null : PlaylistArtwork.cachedAny(url, 900);
         if (seen != null) showArtwork(seen); else placeholder(R.drawable.dayside_np_note);

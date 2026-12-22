@@ -114,4 +114,17 @@ public class TextKindExtraTest {
         back.media = QueueState.readMedia(saved);
         assertSame(MediaFacts.NONE, MediaFacts.decode((String) NodeItems.extrasOf(back, "s1").get(MediaFacts.EXTRA)));
     }
+
+    /** Words home was not sure of are not saved; where the item is from and its picture's shape are. */
+    @Test public void theSavedQueueDropsUnsureWords() throws Exception {
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, "{\"terms\":{\"kind\":\"show\",\"unsure\":true},\"relations\":{\"tree\":[{\"role\":\"parent\",\"id\":\"plex:20\"}]},\"shape\":\"tall\"}");
+        MediaFacts back = MediaFacts.decode(QueueState.readMedia(saved));
+        assertFalse(back.hasWords());
+        assertEquals("plex:20", back.parentId());
+        assertEquals("tall", back.shape());
+        JSONObject none = new JSONObject();
+        QueueState.writeMedia(none, "{\"terms\":{\"kind\":\"show\",\"unsure\":true}}");
+        assertEquals("nothing else to save", 0, none.length());
+    }
 }

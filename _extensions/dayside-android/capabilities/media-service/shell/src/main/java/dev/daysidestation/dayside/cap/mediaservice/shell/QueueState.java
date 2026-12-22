@@ -184,11 +184,13 @@ final class QueueState {
     };
 
     /**
-     * An item's media block ({@link MediaFacts#EXTRA}) into its saved form; nothing for none.
-     * Copied as text: it is not parsed on the main thread.
+     * What home says an item is, for a queue restored without home ("" and null for nothing). Copied as text: it is not
+     * parsed on the main thread, but for the rare block whose words home was not sure of ({@link MediaFacts#unsure}),
+     * which are left out; its relations and shape are saved.
      */
     static void writeMedia(JSONObject saved, String media) throws org.json.JSONException {
-        if (media != null && !media.isEmpty()) saved.put(MediaFacts.EXTRA, media);
+        String text = media != null && media.contains("\"unsure\":true") ? MediaFacts.decode(media).withoutUnsureWords().encode() : media;
+        if (text != null && !text.isEmpty()) saved.put(MediaFacts.EXTRA, text);
     }
 
     /** The saved block as it was written, "" for none; broken text reads as {@link MediaFacts#NONE} later. */

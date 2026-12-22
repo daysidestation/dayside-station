@@ -256,6 +256,15 @@ final class Starting {
     }
 
     /**
+     * Whether a controller's item transition ends the item on the stage: another item, the same one at another place
+     * (a track twice in a row), or the playlist loaded again ({@code timelineReason}, -1 when not). The same item in
+     * its place with new words is none. A screen's playlist changes with its queue, so its reason is not asked. Pure.
+     */
+    static boolean moved(int timelineReason, String heldId, int heldIndex, String nowId, int nowIndex) {
+        return heldIndex != nowIndex || itemChanged(timelineReason, heldId, nowId);
+    }
+
+    /**
      * Whether the player now holds the tapped item: never while it shows our own request or
      * still holds the previous item; at once when its item or list is the tapped id; else on
      * a change after the tap, a matching name, or (connected after the change) playing a while.

@@ -31,4 +31,26 @@ public class ShelfWarmTest {
         assertNull(ShelfWarm.videoKind("library"));
         assertNull(ShelfWarm.videoKind(null));
     }
+
+    private static org.json.JSONObject page(String level, String row) throws Exception {
+        return new org.json.JSONObject("{\"ok\":true,\"media\":{\"terms\":" + level + "},\"items\":[{\"id\":\"c:plex:1\"},{\"id\":\"c:plex:2\",\"media\":{\"terms\":" + row + "}}]}");
+    }
+
+    /** A page whose name or any row home was not sure of is asked for again when it is opened. */
+    @Test public void anUnsurePageIsNotKept() throws Exception {
+        String sure = "{\"kind\":\"course\"}", unsure = "{\"kind\":\"show\",\"unsure\":true}";
+        org.junit.Assert.assertTrue(ShelfWarm.keeps(page(sure, sure)));
+        org.junit.Assert.assertFalse("the level", ShelfWarm.keeps(page(unsure, sure)));
+        org.junit.Assert.assertFalse("a row", ShelfWarm.keeps(page(sure, unsure)));
+        org.junit.Assert.assertTrue("no words at all is an older home", ShelfWarm.keeps(new org.json.JSONObject("{\"ok\":true,\"items\":[{\"id\":\"c:plex:1\"}]}")));
+        org.junit.Assert.assertFalse(ShelfWarm.keeps(new org.json.JSONObject("{\"ok\":true,\"items\":[],\"offline\":true}")));
+        org.junit.Assert.assertFalse(ShelfWarm.keeps(new org.json.JSONObject("{\"ok\":false}")));
+    }
+
+    @Test public void bothWarmersAsk() throws Exception {
+        String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(2, browse.split("ShelfWarm\\.put\\(", -1).length - 1);
+        assertEquals(2, browse.split("ShelfWarm\\.keeps\\(a\\)", -1).length - 1);
+    }
 }

@@ -1601,7 +1601,7 @@ run full bleed with square corners.
 
 | Shape | Ratio (w/h) | Handling |
 |---|---|---|
-| landscape | ≥ 1.3 (1.2 and up) | full width; height from the ratio, clamped 16:9 to 2.39:1; letterboxed fit; full bleed, square corners |
+| landscape | ≥ 1.3 (1.2 and up) | full width; full bleed, square corners. The box is 16:9 where home gave the shape, else the picture's ratio clamped 16:9 to 2.39:1. A still taller than it is cropped above and below; one more than 5 % wider is shown whole over the fill (`MediaShape.wider`) |
 | square | 0.9 to 1.1 | inset 16 dp from the window's edges; side = min(width − 32 dp, height the words and transport leave); fitted; rounded |
 | tall | ≤ 0.8 | inset; capped at the square's height (so narrower); fitted, never cropped to landscape; rounded |
 | vertical video | ≤ 0.6, video only | inset; about 45 % of the screen; blurred fill beside it; rounded |
@@ -1614,13 +1614,21 @@ A loaded picture whose shape is not its box's (more than 5 % off) is fitted insi
 so a video's art on a screen's view, or at Audio only here, has its box on the first frame: an episode's still is
 landscape, one with no still is its season's poster, a clip held upright is vertical. The box is then that shape's
 own whatever the picture measures; one of another shape (a poster set as an episode's still) is shown whole in it
-over the fill (`MediaShape.disagrees`). Not taken from home:
+over the fill (`MediaShape.disagrees`). "Tall" is the exception: home says it for what Plex files the item as, and a
+clip or a lesson filed as a film may have a frame of itself, so a picture that is not tall takes the box
+(`MediaShape.settled`). A film from a library whose Plex agent looks nothing up is "landscape" (`plexArtShape`), and
+that is taken. Not taken from home:
 
 - a moving picture on this phone keeps its own shape;
 - a landscape `backdrop` makes a landscape box, since home describes the cover;
 - audio is always the square;
-- a film's "tall" and an unknown kind's "square": home says these for the kind without looking at the picture, and
-  the poster of a home film is often a frame of it. The box is the kind's own, then the measured picture's.
+- a film's "tall" and an unknown kind's "square": home says these for the kind without looking at the picture. The
+  box is the kind's own, then the measured picture's.
+
+The fill lies over the video's surface, so only art with no moving picture in its box is fitted: a screen's view, or
+Audio only here. Turning Audio only on or off draws the art again (`renderArtwork`'s key). A swipe draws the next
+item's picture in that item's box before the player says it moved (`showIncoming`); when it does not move, the next
+render brings back the old item's picture and box.
 
 Facts that come after the item shape the box only while the glyph is in it (`MediaShape.held`): once a picture shows,
 its box stays until the art changes. Without home's shape the measured picture still decides. The square's
@@ -1881,7 +1889,9 @@ from the phone, under 2 s from home).
   track changed or the start "failed"). With the previous item unknown, a change after
   the tap, a matching name or playing for 1.5 s counts as landed. A change is another item
   id or another playlist (`Starting.itemChanged`): words, art or a length that come late for
-  the same item are none, though the controller raises an item transition for them. Once the media service
+  the same item are none, though the controller raises an item transition for them. Nor do they close an open speed sheet
+  or start the video's stage again (`Starting.moved`): another id does, the same item at another place in the queue, or
+  on this phone the same one loaded again. Once the media service
   has answered the tap (`Starting.answered`, in process, stamped once the player has taken
   the items; only for a start on this phone with a known id) and the player has changed since,
   what it holds is the answer, even the item that played before: a re-tapped album
@@ -3559,10 +3569,10 @@ One screen, `BrowseActivity` (not exported), in three modes:
   (`COMMAND_SET_SPEED_AND_PITCH`), runs through the speed intent ("Changing speed…", "<screen> didn't change speed"),
   and is otherwise greyed with TalkBack "Speed, not available on this screen". The sheet's line names the item's
   collection ("Remembered for this course"), or "this video" for a video home sent no words for (`SpeedSteps.screenLine`).
-- **Art frame (`ArtFrame`).** A video's art is never cropped: a landscape `backdrop` (the snapshot's optional
+- **Art frame (`ArtFrame`).** A video's art is never cropped at its sides: a landscape `backdrop` (the snapshot's optional
   `backdrop` field, carried as the item extra `backdrop`) is preferred for the 16:9 frame; otherwise the art is
-  shown in the shape home gave it ("Home's shape" above), else whole in a frame of its own measured shape, limited to
-  16:9 and 2:3, with the blurred page behind. Before the bitmap is measured the frame is a placeholder of the expected
+  shown in the shape home gave it ("Home's shape" above), else in a box of its own measured shape. A landscape still
+  taller than 16:9 is cropped above and below; one more than 5 % wider than its box is whole over the blurred fill. Before the bitmap is measured the frame is a placeholder of the expected
   shape (portrait for a film without a backdrop, 16:9 for a share). Square art stays square. The screen note for a pause says nothing when this
   phone paused it (the play button shows the pause; a screen's view never says "this phone", phone 369) and names
   the screen with PlaceLabel otherwise ("Paused in office": the screens list's short name and preposition,
@@ -4193,7 +4203,9 @@ travel in. What home sent no words for says `Lexicon.DEFAULT`: "collection" / "t
   and claims no order (`ItemPage.seasonShuffles`). Words that arrive after the first frame are said again
   (`BrowseActivity.sayWordsAgain`).
 - **Words home is not sure of.** Home marks words `unsure` when it could not read what would name the kind, so they
-  are only its default for one. They are said when nothing better is known and are never saved. They never replace sure
+  are only its default for one. They are said when nothing better is known and are never saved: a saved queue keeps such an item's relations and
+  shape without them (`QueueState.writeMedia`), and a shelf warmed ahead is not held when its level or a row has them
+  (`ShelfWarm.keeps`). They never replace sure
   ones: the page's level (`LevelFacts.keep`, `MediaFacts.or`), its about (`PageWords.aboutAfter`), the Continue card's
   item, or a queue entry's facts, which take only the source from an unsure list (`MediaFacts.learned`). A season of
   them offers no Shuffle. The payload asks home again for a level that has any (`BrowseCache.askAgain`). A show's one

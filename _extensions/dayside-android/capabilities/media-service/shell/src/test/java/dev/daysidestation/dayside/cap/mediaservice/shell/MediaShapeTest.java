@@ -189,4 +189,58 @@ public class MediaShapeTest {
         // A taller phone: width-capped, the slack split by the player's centring.
         assertEquals(328 * d, Presentation.stackHeight(360 * d, 16 * d, (900 - 86) * d, deck, 12 * d, 1f));
     }
+
+    /** Home's "tall" is said for what Plex files an item as, so a picture of another shape has the box; its other shapes hold. */
+    @Test public void tallGivesWayToAPictureThatIsNot() throws Exception {
+        for (String kind : new String[] { "clip", "course", "show" }) {
+            MediaShape.Shape says = home(kind, "tall");
+            assertEquals(kind + ": the box before the picture", MediaShape.Shape.TALL, says);
+            assertEquals(kind + ": a frame of itself", MediaShape.Shape.NONE, MediaShape.settled(says, 16f / 9f));
+            assertEquals(kind + ": a poster", MediaShape.Shape.TALL, MediaShape.settled(says, 2f / 3f));
+        }
+        assertEquals("not measured", MediaShape.Shape.TALL, MediaShape.settled(MediaShape.Shape.TALL, 0f));
+        assertEquals("a poster set as an episode's still", MediaShape.Shape.LANDSCAPE, MediaShape.settled(MediaShape.Shape.LANDSCAPE, 2f / 3f));
+        assertEquals(MediaShape.Shape.VERTICAL, MediaShape.settled(MediaShape.Shape.VERTICAL, 16f / 9f));
+        assertEquals(MediaShape.Shape.NONE, MediaShape.settled(MediaShape.Shape.NONE, 16f / 9f));
+    }
+
+    /** A still more than 5 % wider than its box is shown whole over the fill; a narrower one fills it, cropped above and below. */
+    @Test public void aWideStillIsFitted() {
+        assertTrue("scope in home's 16:9 box", MediaShape.wider(0f, 2.39f));
+        assertTrue("1.85:1 is 4 % wider: no", !MediaShape.wider(0f, 1.85f));
+        assertTrue(MediaShape.wider(0f, 2f));
+        assertFalse(MediaShape.wider(0f, 16f / 9f));
+        assertFalse("an older still", MediaShape.wider(0f, 4f / 3f));
+        assertFalse("the box is the picture's own", MediaShape.wider(2.2f, 2.2f));
+        assertTrue("wider than any box", MediaShape.wider(3f, 3f));
+        assertFalse(MediaShape.wider(0f, 0f));
+        assertFalse("a poster", MediaShape.wider(0f, 2f / 3f));
+    }
+
+    /** The fill lies over the video's surface, so only art with no moving picture in its box has one. */
+    @Test public void onlyArtWithoutAMovingPictureIsFitted() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(np.contains("boolean artBox = pictureArt && (remote() || audioOnlyHere());"));
+        assertTrue(np.contains("boolean other = artBox && (MediaShape.disagrees(homeShape, wh) || MediaShape.wider(boxArtWh(), wh));"));
+    }
+
+    /** A swipe draws the next picture in the next item's box: decided from that item before anything is drawn. */
+    @Test public void aSwipedPictureHasItsOwnBox() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        int at = np.indexOf("private void showIncoming(MediaItem item)");
+        assertTrue(at > 0);
+        String body = np.substring(at, np.indexOf("shownArtwork = null;", at));
+        int measured = body.indexOf("remoteArtWh = 0f;"), shape = body.indexOf("homeShape = MediaShape.ofHome(NodeItems.media(item), video, remoteArtBackdrop);");
+        int drawn = body.indexOf("showArtwork(seen)");
+        assertTrue(measured > 0 && shape > 0 && measured < drawn && shape < drawn);
+    }
+
+    /** Audio only turned on for the item playing draws its picture again: its box is then the picture's. */
+    @Test public void audioOnlyIsAnotherDrawing() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(np.contains("+ \"|\" + textItem + \"|\" + audioOnlyHere();"));
+    }
 }

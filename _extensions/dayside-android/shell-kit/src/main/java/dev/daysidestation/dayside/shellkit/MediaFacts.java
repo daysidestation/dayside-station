@@ -54,6 +54,18 @@ public final class MediaFacts {
     /** Home said words for it, and was sure of them. */
     public boolean sure() { return hasWords() && !unsure(); }
 
+    /** This, to be saved: words home was not sure of are left out, the rest is kept. */
+    public MediaFacts withoutUnsureWords() {
+        if (!unsure()) return this;
+        try {
+            JSONObject rest = new JSONObject(block.toString());
+            rest.remove("terms");
+            return of(rest);
+        } catch (JSONException impossible) {
+            return this;
+        }
+    }
+
     /** What is known after home answers {@code later}: that, unless it has no words, or unsure ones where these are sure. */
     public MediaFacts or(MediaFacts later) {
         return !later.hasWords() || later.unsure() && sure() ? this : later;

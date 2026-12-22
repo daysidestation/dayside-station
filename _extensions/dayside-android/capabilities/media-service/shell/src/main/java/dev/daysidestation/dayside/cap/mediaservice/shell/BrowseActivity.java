@@ -1866,7 +1866,7 @@ public final class BrowseActivity extends Activity {
                     if (!history.current() || ShelfWarm.warm(ask[2], SystemClock.elapsedRealtime())) return;
                     String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
                     JSONObject a = new JSONObject(answer);
-                    if (!a.optBoolean("offline") && a.has("items")) ShelfWarm.put(ask[2], answer, SystemClock.elapsedRealtime());
+                    if (ShelfWarm.keeps(a)) ShelfWarm.put(ask[2], answer, SystemClock.elapsedRealtime());
                 } catch (Exception skipped) {
                     /* it loads when it is opened, as before */
                 } finally {
@@ -1914,7 +1914,7 @@ public final class BrowseActivity extends Activity {
                     if (!history.current() || ShelfWarm.warm(key, SystemClock.elapsedRealtime())) return;
                     String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
                     JSONObject a = new JSONObject(answer);
-                    if (!history.current() || a.optBoolean("offline") || !a.has("items")) return;
+                    if (!history.current() || !ShelfWarm.keeps(a)) return;
                     ShelfWarm.put(key, answer, SystemClock.elapsedRealtime());
                     // The phone keeps it too: next time this shelf draws at once, even before anything is warm.
                     LevelFacts.keep(kept.edit(), ask[2], a).putString(cacheKeyOf("level", ask[2]), a.optJSONArray("items").toString()).apply();
