@@ -3311,7 +3311,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const devicesConfig = configService.getHouseholdDevices(householdId);
   // dayside_host is the callback URL for this app - derive from app port or device config
   const appPort = configService.getAppPort();
-  const daysideHost = devicesConfig.daysideHost || `http://localhost:${appPort}`;
+  // `daylightHost` is the key the household file carried before the rename: still read, so a file not yet
+  // moved to `daysideHost` keeps its device-reachable address instead of falling back to this server's loopback.
+  const daysideHost = devicesConfig.daysideHost || devicesConfig.daylightHost || `http://localhost:${appPort}`;
   const deviceServices = await createDeviceServices({
     devicesConfig: devicesConfig.devices || {},
     screenAddressResolver,
