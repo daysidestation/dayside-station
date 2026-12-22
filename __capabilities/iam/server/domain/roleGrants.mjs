@@ -14,20 +14,23 @@ const uniqueIds = values => Array.isArray(values) && values.every(isAccessIdenti
 
 // The compiler reviews ordinary household defaults. Independent action authority
 // is retained even when an action is included in the built-in catalog bundle.
-const ordinary = p => p?.scope === 'household' && p.sensitive === false
+const household = p => p?.scope === 'household'
   && p.effects?.length > 0 && p.effects.every(effect => ordinaryEffects.includes(effect));
+const ordinary = p => household(p) && p.sensitive === false;
 const authority = p => p.authority || p.id.startsWith('admin.')
-  || ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage'].includes(p.id);
-export const isDelegableRolePermission = p => ordinary(p) && !authority(p);
+  || ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage', 'explorer.assume'].includes(p.id);
+// An administrator may place a sensitive household permission in a role by
+// naming it. Defaults and future selections never include one.
+export const isDelegableRolePermission = p => household(p) && !authority(p);
 
 // Resolve a single reviewed default source with its actual inheritance path.
 // The authorization preview uses the same selection as runtime expansion.
 export function futureRolePermissions(source, permissions) {
   if (source.defaultRole) {
     return permissions.filter(p => p.defaultRoles?.includes(source.defaultRole)
-      && (source.path.length === 1 ? ordinary(p) : isDelegableRolePermission(p) && p.defaultRoles.includes('admin')));
+      && ordinary(p) && (source.path.length === 1 || !authority(p) && p.defaultRoles.includes('admin')));
   }
-  return permissions.filter(p => isDelegableRolePermission(p) && p.defaultRoles?.includes('admin')
+  return permissions.filter(p => ordinary(p) && !authority(p) && p.defaultRoles?.includes('admin')
     && p.serviceId === source.serviceId
     && (source.effects === '*' || p.effects.every(effect => source.effects.includes(effect))));
 }

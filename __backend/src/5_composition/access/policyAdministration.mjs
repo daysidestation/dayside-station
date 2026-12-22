@@ -296,6 +296,13 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
   runtime.explorerAssumption = assumption;
   const administration = createAdministration({
     ...runtime, history, eligibleTargets, externalSubject, workloadTargets, enrolledWorkloads,
+    // A registered service checks its own records and offers no target to pick,
+    // so a role made of these permissions is assigned across the household.
+    householdWide: entry => entry.resourceType === 'household' || entry.operations.length > 0
+      && entry.operations.every(row => {
+        const operation = runtime.catalog.contractOperation(row);
+        return Boolean(operation?.registeredDispatch) && operation.action === entry.id;
+      }),
     externalSubjects(identity) {
       const subjects = new Map();
       for (const share of runtime.delegation.snapshot()?.shares ?? []) {

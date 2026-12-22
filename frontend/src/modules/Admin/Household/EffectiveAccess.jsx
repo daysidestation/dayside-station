@@ -21,6 +21,13 @@ const unmetLabels = decision => (decision.unmetConditions ?? []).map(condition =
 export function DecisionSummary({ decision }) {
   const effective = decision.effective;
   if (!effective?.sources) return <>{decision.access ?? decision.effect}</>;
+  // The grant is in place. The service picks the record, so only a live request can check it.
+  if (decision.effect === 'allow' && decision.access === 'conditional' && effective.reason === 'foreign_resource') {
+    return <Stack gap={2}>
+      <Text size="sm" fw={600}>Allowed when signed in</Text>
+      <Text size="xs">The service checks each request</Text>
+    </Stack>;
+  }
   return <Stack gap={2}>
     <Text size="sm" fw={600}>{decision.access === 'unavailable' ? 'Unavailable · ' : effective.conditional ? 'Conditional · ' : ''}{effective.effect}</Text>
     <Text size="xs">{reasonLabel(effective)}</Text>

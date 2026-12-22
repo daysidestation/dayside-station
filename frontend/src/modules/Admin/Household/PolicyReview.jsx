@@ -17,7 +17,7 @@ function Decision({ decision }) {
   return <Stack gap="xs"><Text size="sm">{explain(decision)}</Text><DecisionSummary decision={decision} /></Stack>;
 }
 
-export default function PolicyReview({ preview, busy, failure, onPublish, onCancel, onRefresh }) {
+export default function PolicyReview({ preview, roles = [], busy, failure, onPublish, onCancel, onRefresh }) {
   if (failure) return <Alert color="red" role="alert">
     <Stack gap="xs">
       <Text>{failure.status === 409 ? 'The policy or its targets changed. Refresh and review the change again.'
@@ -53,7 +53,7 @@ export default function PolicyReview({ preview, busy, failure, onPublish, onCanc
     {(preview.diff?.assignmentChanges ?? []).map(({ before, after }) => {
       const assignment = after ?? before;
       return <Paper key={assignment.id} withBorder p="sm">
-        <Text fw={600}>{after ? 'Assign' : 'Revoke'} {assignment.roleId}</Text>
+        <Text fw={600}>{after ? 'Assign' : 'Revoke'} {roles.find(role => role.id === assignment.roleId)?.name ?? assignment.roleId}</Text>
         <Text size="sm">{assignment.subject.kind} · {assignment.subject.id}</Text>
         <Text size="sm">{assignment.resource ? assignment.resource.type + ' · ' + assignment.resource.id : 'Household'}</Text>
       </Paper>;

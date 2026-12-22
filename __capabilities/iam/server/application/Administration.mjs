@@ -8,9 +8,9 @@ const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], householdWide = entry => entry.resourceType === 'household', workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], clock = Date.now }) {
   const pending = new Map();
-  const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService });
+  const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService, householdWide });
 
   async function authorized(identity, action, effect, dispatch, mode = 'live') {
     if (!identity?.householdId || identity.actor?.kind !== 'account'
@@ -295,7 +295,7 @@ export function createAdministration({ hash, policies, directory, accessService,
           groupMemberIds: members.filter(assignmentMember).map(member => member.personId),
           householdRoles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).filter(role => {
             const assigned = assignmentRole(policy, permissions(householdId), role.id);
-            return assigned?.permissions.every(entry => entry.resourceType === 'household');
+            return assigned?.permissions.every(householdWide);
           }).map(role => role.id),
           assignmentSubjects: [
             ...members.filter(member => assignmentMember(member) && member.accountId !== identity.actor.id)

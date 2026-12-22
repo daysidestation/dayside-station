@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandRoleGrants, describeRoles } from '../../../../__capabilities/iam/server/domain/roleGrants.mjs';
+import { expandRoleGrants, describeRoles, isDelegableRolePermission } from '../../../../__capabilities/iam/server/domain/roleGrants.mjs';
 import { resolveGrants } from '../../../../__capabilities/iam/server/domain/resolveGrants.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 
@@ -123,6 +123,21 @@ describe('role expansion', () => {
     expect(actions({ ...inheriting, assignments: policy.assignments }, restricted, lens)).toEqual([]);
     for (const id of ['nfc.private', 'nfc.system', 'nfc.inject', 'nfc.owner', adminEnter.id]) {
       expect(actions(inheriting, restricted, pat)).not.toContain(id);
+    }
+  });
+
+  it('adds a sensitive household permission only where a role names it', () => {
+    const calendar = permission('calendar.read', 'calendar', 'router', ['read'], { sensitive: true });
+    const catalog = [...upgraded, calendar];
+    const named = { ...policy, roles: [role('helper', [calendar.id])], assignments: [assignment('help', 'helper', pat.actor)] };
+    expect(actions(named, catalog, pat)).toContain(calendar.id);
+    expect(actions({ ...named, assignments: [] }, catalog, pat)).not.toContain(calendar.id);
+    const automatic = { ...named, roles: [role('helper', [], ['admin'], [{ serviceId: 'calendar', effects: '*', includeFuture: true }])] };
+    expect(actions(automatic, catalog, pat)).not.toContain(calendar.id);
+    expect(actions(named, catalog, ada)).not.toContain(calendar.id);
+    for (const [id, overrides] of [['camera.view', { authority: 'admin' }], ['health.history', { scope: 'person' }], ['installation.config.read', { scope: 'system' }],
+      ['admin.roster.read', {}], ['explorer.assume', {}], ['grants.change', {}]]) {
+      expect(isDelegableRolePermission(permission(id, 'x', 'router', ['read'], { sensitive: true, ...overrides })), id).toBe(false);
     }
   });
 

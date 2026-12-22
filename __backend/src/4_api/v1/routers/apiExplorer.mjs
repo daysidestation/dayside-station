@@ -117,7 +117,7 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
     }
   }
 
-  async function visiblePermission(ctx, rule, policy, params = {}, resolved = null) {
+  async function visiblePermission(ctx, rule, policy, params = {}, resolved = null, explain = row => accessService.explain(row)) {
     const action = catalog.action(rule.action);
     if (!action?.callerKinds.includes('account') || !action.surfaces.includes('browser')) return false;
     const { resource, unresolved } = resolved ?? await resolve(ctx, rule, params);
@@ -129,7 +129,7 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
       { type: rule.resourceType, id: null, householdId: ctx.householdId, ownerId: ctx.membership?.personId },
     ];
     for (const target of candidates) {
-      const decision = await accessService.explain({ ctx, action: rule.action, policy, resource: target });
+      const decision = await explain({ ctx, action: rule.action, policy, resource: target });
       if (target.id
         ? decision.effect === 'allow' || (decision.matchedGrants?.effect === 'allow'
           && ['approval_required', 'strong_sign_in_required'].includes(decision.reason))
@@ -140,12 +140,21 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
 
   async function visibility(ctx, policy) {
     const visible = new Map();
+    // Many operations share one permission and target. The caller and policy are
+    // fixed for this listing, so each distinct question is evaluated once.
+    const decisions = new Map();
+    const explain = row => {
+      const id = JSON.stringify([row.action, row.resource]);
+      if (!decisions.has(id)) decisions.set(id, accessService.explain(row));
+      return decisions.get(id);
+    };
+    const permitted = rule => visiblePermission(ctx, rule, policy, {}, null, explain);
     for (const rule of rules()) {
       if (rule.access === 'public') visible.set(key(rule), []);
-      if (rule.access !== 'protected' || !await visiblePermission(ctx, rule, policy)) continue;
+      if (rule.access !== 'protected' || !await permitted(rule)) continue;
       const additional = [];
       for (const permission of rule.additionalPermissions ?? []) {
-        if (ordinary(permission) && await visiblePermission(ctx, { ...rule, ...permission }, policy)) additional.push(permission.action);
+        if (ordinary(permission) && await permitted({ ...rule, ...permission })) additional.push(permission.action);
       }
       visible.set(key(rule), [rule.action, ...additional]);
     }

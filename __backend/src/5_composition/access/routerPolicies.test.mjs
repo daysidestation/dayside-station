@@ -117,3 +117,10 @@ it('selects only documented commands on a captured parent', () => {
     expect(selectHttpContract(catalog, parent, { body })).toBeNull();
   }
 });
+
+it('opens only the supervision question every page asks before sign-in', () => {
+  expect(policyForHttp('GET', '/api/v1/supervision/bootstrap').proof).toContain('open');
+  for (const [method, path] of [['POST', 'bootstrap'], ['GET', 'access'], ['GET', 'catalog'], ['GET', 'health'], ['POST', 'parent-command']]) {
+    expect(policyForHttp(method, '/api/v1/supervision/' + path)?.proof ?? []).not.toContain('open');
+  }
+});

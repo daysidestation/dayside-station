@@ -13,7 +13,7 @@ export function assignmentRole(policy, catalog, roleId) {
   return permissions.length ? { ...role, permissions } : null;
 }
 
-export function createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService }) {
+export function createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService, householdWide }) {
   async function targets(identity, policy, role, subject) {
     if (!role || new Set(role.permissions.map(entry => entry.resourceType)).size !== 1) return [];
     const rows = workloadSubject(subject) ? await workloadTargets(identity, role, subject) : await eligibleTargets(identity, role);
@@ -72,7 +72,7 @@ export function createAssignmentTargets({ eligibleTargets, externalSubject, work
         || (!member.external && directory.forAccount(identity.householdId, member.accountId)?.personId !== member.personId))) return denied;
     const external = people.some(member => member.external);
     const resource = assignment.resource;
-    const scoped = external || role.permissions.some(entry => entry.resourceType !== 'household');
+    const scoped = external || !role.permissions.every(householdWide);
     if (!resource && scoped) return denied;
     let target;
     if (resource) {

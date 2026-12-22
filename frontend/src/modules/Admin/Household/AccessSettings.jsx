@@ -133,7 +133,7 @@ function ScopedAccessSettings({ householdId }) {
       Unavailable means this member cannot sign in to use the operation.</Text>
     </>}
     {message && <Text role="status">{message}</Text>}
-    <PolicyReview preview={currentPreview} busy={busy} failure={failure?.scope === view.current ? failure : null} onPublish={() => submit()}
+    <PolicyReview preview={currentPreview} roles={data.roles} busy={busy} failure={failure?.scope === view.current ? failure : null} onPublish={() => submit()}
       onCancel={() => setPreview(null)} onRefresh={refresh} />
     {show('effective') && <Table.ScrollContainer minWidth={700}><Table>
       <Table.Thead><Table.Tr><Table.Th>Person</Table.Th><Table.Th>Permission</Table.Th>

@@ -5,30 +5,27 @@ owner: __app_modules/household/supervision
 components:
   schemas:
     SupervisionBootstrap: {"type":"object","properties":{"enabled":{"type":"boolean"}},"required":["enabled"],"additionalProperties":true}
-permissions:
-- {"id":"supervision.read","serviceId":"supervision","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+permissions: []
 operations:
-- surfaceId: http.supervision
+- surfaceId: http.platform
   channel: http
   operation: "GET /api/v1/supervision/bootstrap"
   variant: ""
   operationId: supervision.bootstrap.get
-  action: supervision.read
-  access: protected
-  registeredDispatch: {"owner":"supervision","kind":"data","projectionId":"supervision.read.response"}
+  action: null
+  access: public
+  reason: "Every page asks this before it draws anything, the sign-in page included."
   http:
     description: "Tell a household screen whether supervision is turned on."
-    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SupervisionBootstrap"},"examples":{"sample":{"value":{"enabled":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
-- surfaceId: http.supervision
+    responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SupervisionBootstrap"},"examples":{"sample":{"value":{"enabled":false}}}}}}}
+- surfaceId: http.platform
   channel: http
   operation: "HEAD /api/v1/supervision/bootstrap"
   variant: ""
   operationId: supervision.bootstrap.head
-  action: supervision.read
-  access: protected
-  registeredDispatch: {"owner":"supervision","kind":"data","projectionId":"supervision.read.response"}
+  action: null
+  access: public
+  reason: "Every page asks this before it draws anything, the sign-in page included."
   http:
     description: "Tell a household screen whether supervision is turned on."
-    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details"}}

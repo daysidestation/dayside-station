@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
-import { iamContracts } from '#composition/access/policyAdministration.mjs';
+import { iamContracts, nativePilotContract } from '#composition/access/policyAdministration.mjs';
 import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '#composition/access/browserSurfaceInventory.mjs';
 import { browserRouteInventoryPlugin } from '../../../../frontend/scripts/browser-route-inventory.mjs';
 
@@ -57,7 +57,8 @@ it('keeps new screen apps, development routes and changed production paths unres
 
 it('keeps the protected household access section classified after contract compilation', () => {
   const catalog = createFoundationActionCatalog();
-  const manifests = loadContractManifests(iamContracts.owners);
+  // Registered operations need a captured mount, which this browser check does not have.
+  const manifests = loadContractManifests(iamContracts.owners).map(nativePilotContract);
   const rows = manifests.flatMap(manifest => manifest.operations.map(row => ({ ...row, observed: true })));
   rows.push({ ...catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' }), observed: true });
   const result = compileContracts({ catalog, manifests, rows, resolvers: iamContracts.resolvers });

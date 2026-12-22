@@ -71,3 +71,16 @@ it('retains the preview support reference if its response body cannot be parsed'
   fireEvent.click(screen.getByRole('button', { name: 'Preview restore revision 1' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('unreadable-preview'));
 });
+
+it('names the assigned role and says the grant takes effect', () => {
+  const decision = (effect, sources) => ({ effect, sources, access: 'conditional',
+    effective: { effect: 'deny', conditional: true, reason: 'foreign_resource', sources, unmetConditions: ['session'] } });
+  const preview = { revision: 2, diff: { assignmentChanges: [{ before: null,
+    after: { id: 'a', roleId: 'role-2', subject: { kind: 'person', id: 'pat' }, resource: null } }] },
+  changes: [{ subject: { kind: 'person', id: 'pat' }, action: 'calendar.read', resource: { type: 'router', id: null },
+    before: decision('deny', []), after: decision('allow', ['role.1']) }] };
+  render(<MantineProvider><PolicyReview preview={preview} roles={[{ id: 'role-2', name: 'Calendar helper' }]} /></MantineProvider>);
+  expect(screen.getByText('Assign Calendar helper')).toBeTruthy();
+  expect(screen.getAllByText('Allowed when signed in')).toHaveLength(1);
+  expect(screen.getAllByText(/Conditional · deny/)).toHaveLength(1);
+});

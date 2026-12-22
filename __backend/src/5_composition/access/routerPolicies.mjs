@@ -121,7 +121,9 @@ const deviceControl = new Set(['on', 'off', 'toggle', 'screen', 'load', 'audio',
 export function policyForHttp(method, path) {
   if (typeof path !== 'string' || !path.startsWith('/') || /[?#%\\\s]|\/\//.test(path)) return null;
   const read = reads.has(method);
-  if ((read && ['/build.txt', '/api/v1/ping'].includes(path))
+  // Every page asks whether supervision is on before it draws anything, the
+  // sign-in page included. The handler identifies the screen by its own cookie.
+  if ((read && ['/build.txt', '/api/v1/ping', '/api/v1/supervision/bootstrap'].includes(path))
       || (method === '*' && ['/healthz', '/api/v1/health/live'].includes(path))) {
     return policy('platform', 'data', { scope: 'system', credential: open, delegated: true });
   }
