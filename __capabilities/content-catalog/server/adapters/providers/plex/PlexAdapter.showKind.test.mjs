@@ -8,9 +8,12 @@ import { QueueService } from '../../../../../playback/server/application/service
  * route that answers them, for at most one read of the show.
  */
 const LIB = { librarySectionID: 2, librarySectionTitle: 'Invented Library' };
+const EVENT_FAILED = 'plex.series-count.fetch-failed';
+/** A /children row: Plex sends no labels on it. */
+const row = ({ Label, ...item }) => item;
 const COURSE = [{ tag: 'kind:course' }, { tag: 'Governed' }];
 
-function plexWith({ showLabels = COURSE, seasonLabels, episodeLabels = {}, libraryKinds, onShow, childCount = 1 } = {}) {
+function plexWith({ showLabels = COURSE, seasonLabels, episodeLabels = {}, libraryKinds, onShow, onSeason, childCount = 1, clock } = {}) {
   const show = { ratingKey: '1', type: 'show', title: 'Sample Lectures', childCount, ...LIB, ...(showLabels ? { Label: showLabels } : {}) };
   const season = (key, index) => ({
     ratingKey: key, type: 'season', title: `Season ${index}`, index, parentRatingKey: '1', parentTitle: 'Sample Lectures', leafCount: 3,
@@ -24,11 +27,11 @@ function plexWith({ showLabels = COURSE, seasonLabels, episodeLabels = {}, libra
   const one = (item) => ({ Metadata: [item] });
   const routes = {
     '/library/metadata/1': () => (onShow ? onShow(one(show)) : one(show)),
-    '/library/metadata/1/children': () => ({ size: 2, viewGroup: 'season', Metadata: [season('2', 1), season('3', 2)] }),
-    '/library/metadata/2': () => one(season('2', 1)),
+    '/library/metadata/1/children': () => ({ size: 2, viewGroup: 'season', Metadata: [season('2', 1), season('3', 2)].map(row) }),
+    '/library/metadata/2': () => (onSeason ? onSeason(one(season('2', 1))) : one(season('2', 1))),
     '/library/metadata/3': () => one(season('3', 2)),
-    '/library/metadata/2/children': () => ({ size: 3, viewGroup: 'episode', Metadata: [episode(1), episode(2), episode(3)] }),
-    '/library/metadata/3/children': () => ({ size: 1, viewGroup: 'episode', Metadata: [episode(4, '3')] }),
+    '/library/metadata/2/children': () => ({ size: 3, viewGroup: 'episode', Metadata: [episode(1), episode(2), episode(3)].map(row) }),
+    '/library/metadata/3/children': () => ({ size: 1, viewGroup: 'episode', Metadata: [episode(4, '3')].map(row) }),
     '/library/metadata/11': () => one(episode(1)),
   };
   const calls = [];
@@ -44,14 +47,15 @@ function plexWith({ showLabels = COURSE, seasonLabels, episodeLabels = {}, libra
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
   const adapter = new PlexAdapter(
     { host: 'http://plex.test:32400', token: 't', logger, ...(libraryKinds ? { libraryKinds: () => libraryKinds } : {}) },
-    { httpClient: { get }, logger },
+    { httpClient: { get }, logger, ...(clock ? { clock } : {}) },
   );
   const describer = new MediaDescriber({ readConfig: () => ({ library_kinds: libraryKinds ?? null }) });
   const words = (item) => {
     const { kind, unit, inOrder } = describer.describe(item).terms;
     return [kind, unit, inOrder];
   };
-  return { adapter, calls, words, logger, showReads: () => calls.filter((path) => path === '/library/metadata/1').length };
+  const unsure = (item) => describer.describe(item).terms.unsure;
+  return { adapter, calls, words, unsure, logger, showReads: () => calls.filter((path) => path === '/library/metadata/1').length };
 }
 
 const LESSON = ['course', 'lesson', true];
@@ -79,12 +83,31 @@ describe('a course labelled only on its show', () => {
     expect(queue.startIndex).toBe(0);
   });
 
-  it("an item's own kind label wins over its show's", async () => {
-    const season = plexWith({ seasonLabels: [{ tag: 'kind:talks' }] });
-    expect(season.words(await season.adapter.getItem('2'))[0]).toBe('talks');
-    expect((await season.adapter.getList('1')).map(season.words).map(([kind]) => kind)).toEqual(['talks', 'talks']);
-    const mixed = plexWith({ episodeLabels: { 2: [{ tag: 'kind:clip' }] } });
-    expect((await mixed.adapter.getList('2')).map(mixed.words).map(([kind]) => kind)).toEqual(['course', 'clip', 'course']);
+  // A row in the show's list takes the show's kind: Plex sends no labels on a list's rows.
+  it.each([
+    ['the show only', COURSE, undefined, { page: 'course', row: 'course', listed: 'course', alone: 'course', ordered: true }],
+    ['the season only', null, COURSE, { page: 'course', row: 'show', listed: 'course', alone: 'course', ordered: true }],
+    ['both, the season a show', COURSE, [{ tag: 'kind:show' }], { page: 'show', row: 'course', listed: 'show', alone: 'show', ordered: false }],
+  ])('a kind label on %s', async (_, showLabels, seasonLabels, expected) => {
+    const kindOf = async (read) => {
+      const plex = plexWith({ showLabels, seasonLabels });
+      const answer = await read(plex.adapter);
+      return plex.words(Array.isArray(answer) ? answer[0] : answer)[0];
+    };
+    const { adapter } = plexWith({ showLabels, seasonLabels });
+    const queue = await new QueueService({ random: () => 0 }).resolveQueue(await adapter.resolvePlayables('2'), 'plex', { shuffle: true });
+    expect({
+      page: await kindOf((plex) => plex.getItem('2')),
+      row: await kindOf((plex) => plex.getList('1')),
+      listed: await kindOf((plex) => plex.getList('2')),
+      alone: await kindOf((plex) => plex.getItem('11')),
+      ordered: queue.map((item) => item.localId).join() === '11,12,13',
+    }).toEqual(expected);
+  });
+
+  it("an episode's own kind label wins over its season's and its show's", async () => {
+    const { adapter, words } = plexWith({ seasonLabels: [{ tag: 'kind:talks' }], episodeLabels: { 1: [{ tag: 'kind:clip' }] } });
+    expect(words(await adapter.getItem('11'))[0]).toBe('clip');
   });
 
   it("a list takes only the kind from the show, never its other labels", async () => {
@@ -164,7 +187,7 @@ describe("a show that cannot be read", () => {
     const { adapter, words, logger } = plexWith({ onShow: () => { throw new Error('plex down'); } });
     expect(words(await adapter.getItem('2'))).toEqual(EPISODE);
     expect((await adapter.getList('2')).map(words)).toEqual([EPISODE, EPISODE, EPISODE]);
-    expect(logger.debug).toHaveBeenCalledWith('plex.series-count.fetch-failed', expect.objectContaining({ kind: 'show' }));
+    expect(logger.debug).toHaveBeenCalledWith(EVENT_FAILED, expect.objectContaining({ kind: 'show' }));
     expect(logger.error.mock.calls.filter(([event]) => event === 'plex.getList.exception')).toEqual([]);
   });
 
@@ -172,6 +195,47 @@ describe("a show that cannot be read", () => {
     const { adapter, words } = plexWith({ onShow: () => new Promise(() => {}) });
     const started = Date.now();
     expect(words(await adapter.getItem('2'))).toEqual(EPISODE);
-    expect(Date.now() - started).toBeLessThan(1500);
+    expect((await adapter.getList('2')).map(words)).toEqual([EPISODE, EPISODE, EPISODE]);
+    expect(Date.now() - started).toBeLessThan(1200);
+  });
+
+  it('is asked again a few seconds later, and what it then says replaces the failure', async () => {
+    let now = 0;
+    let down = true;
+    const { adapter, words, showReads } = plexWith({
+      clock: () => now, onShow: (show) => { if (down) throw new Error('plex down'); return show; },
+    });
+    await adapter.getItem('2');
+    down = false;
+    now = 4_000;
+    expect(words(await adapter.getItem('2'))).toEqual(EPISODE);
+    expect(showReads()).toBe(1);
+    now = 5_000;
+    expect(words(await adapter.getItem('2'))).toEqual(LESSON);
+    expect(showReads()).toBe(2);
+  });
+
+  it('a show read by another route replaces the failure at once', async () => {
+    let down = true;
+    const { adapter, words } = plexWith({ clock: () => 0, onShow: (show) => { if (down) throw new Error('plex down'); return show; } });
+    await adapter.getItem('2');
+    down = false;
+    await adapter.getItem('1');
+    expect(words(await adapter.getItem('2'))).toEqual(LESSON);
+  });
+
+  it('says the kind is unsure, keeping the usual words, unless a label or the library names it', async () => {
+    const onShow = () => { throw new Error('plex down'); };
+    const down = plexWith({ onShow });
+    expect(down.unsure(await down.adapter.getItem('2'))).toBe(true);
+    expect((await down.adapter.getList('2')).map(down.unsure)).toEqual([true, true, true]);
+    expect(down.unsure(await down.adapter.getItem('11'))).toBe(true);
+    const labelled = plexWith({ onShow, seasonLabels: COURSE });
+    expect((await labelled.adapter.getList('2')).map(labelled.unsure)).toEqual([undefined, undefined, undefined]);
+    const configured = plexWith({ onShow, libraryKinds: { 'Invented Library': 'course' } });
+    expect((await configured.adapter.getList('2')).map(configured.unsure)).toEqual([undefined, undefined, undefined]);
+    const plain = plexWith({ showLabels: null });
+    expect((await plain.adapter.getList('2')).map(plain.unsure)).toEqual([undefined, undefined, undefined]);
+    expect(plain.unsure(await plain.adapter.getItem('11'))).toBeUndefined();
   });
 });

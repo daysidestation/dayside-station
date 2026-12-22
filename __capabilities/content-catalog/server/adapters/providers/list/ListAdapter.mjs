@@ -470,7 +470,7 @@ export class ListAdapter {
         if (resolved?.adapter?.getItem) {
           try {
             const canonicalId = `${resolved.adapter.source}:${resolved.localId}`;
-            const childItem = await resolved.adapter.getItem(canonicalId);
+            const childItem = await resolved.adapter.getItem(canonicalId, { inheritKind: false });
             if (childItem?.thumbnail) thumbnail = childItem.thumbnail;
           } catch { /* thumbnail is decorative */ }
         }

@@ -4,7 +4,8 @@
  *
  * Facts an adapter may put in `metadata` (all optional):
  * - kind: `labels` (Plex `kind:<kind>`), `mediaKind` (declared), `libraryKind`
- *   (older declared form), `librarySectionID` / `librarySectionTitle`, `defaultKind`
+ *   (older declared form), `librarySectionID` / `librarySectionTitle`, `defaultKind`,
+ *   `kindUnread` (a parent whose label could name the kind could not be read)
  * - words: `mediaTerms` (a manifest's override of single words)
  * - place: `itemIndex` (or `number`), `itemCount`, `parentIndex`, `discCount`,
  *   `series.episode` ({number, of}), `year`, `capturedAt` / `originallyAvailableAt`
@@ -13,7 +14,7 @@
  *
  * @module content-catalog/domain/media/describeMedia
  */
-import { libraryKindsMap, resolveKind } from './mediaKinds.mjs';
+import { libraryKindsMap, resolveKindWithSource } from './mediaKinds.mjs';
 import { termsFor } from './mediaTerms.mjs';
 import { relationsOf } from './mediaRelations.mjs';
 import { artOf } from './mediaArt.mjs';
@@ -91,7 +92,9 @@ function withParentCount(position, relations) {
 }
 
 /**
- * A container takes its words from its level and has no ordinal.
+ * A container takes its words from its level and has no ordinal. `terms.unsure` is true
+ * (and otherwise absent) when the kind is only the source's default because a parent that
+ * could name another was not read: the words are to be shown, never kept over better ones.
  * @param {Object} item - a catalog item (entity or plain object with metadata)
  * @param {Object} [opts]
  * @param {Map<string,string>|Object} [opts.libraryKinds] - libraryKindsMap, or the raw config
@@ -103,13 +106,18 @@ function withParentCount(position, relations) {
  */
 export function describeMedia(item, { libraryKinds = new Map(), defaultTerms = null, context = null, source = null, kind = null } = {}) {
   const kinds = libraryKinds instanceof Map ? libraryKinds : libraryKindsMap(libraryKinds);
-  const resolved = kind ?? resolveKind(item, kinds);
+  const own = resolveKindWithSource(item, kinds);
+  const resolved = kind ?? own.kind;
   const meta = item?.metadata ?? {};
+  const unsure = meta.kindUnread === true && own.from === 'default' && resolved === own.kind;
   const relations = relationsOf(item, source);
   const container = containerOf(item);
   const position = container ? {} : withParentCount(positionOf(item, context), relations);
   return {
-    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: container?.level ?? null }),
+    terms: {
+      ...termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: container?.level ?? null }),
+      ...(unsure ? { unsure: true } : {}),
+    },
     relations,
     art: artOf(item, resolved),
   };

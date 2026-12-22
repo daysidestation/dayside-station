@@ -360,10 +360,12 @@ const PART_MISS_TTL_MS = 30_000;
 const SERIES_COUNT_DEADLINE_MS = 800;
 const SERIES_COUNT_TTL_MS = 10 * 60_000;
 const SERIES_COUNT_CACHE_MAX = 500;
+// A show that could not be read is not waited for again this soon: a page reads a season and then its list.
+const SHOW_READ_FAILED_TTL_MS = 5_000;
 
-/** An item's labels with its show's kind label added, unless the item names a kind itself. */
-function withShowKind(labels, showKind) {
-  return showKind && !kindFromLabels(labels) ? [...labels, showKind] : labels;
+/** An item's labels with the kind label it takes from its season or show, unless it names a kind itself. */
+function withInheritedKind(labels, inheritedKind) {
+  return inheritedKind && !kindFromLabels(labels) ? [...labels, inheritedKind] : labels;
 }
 
 /** A positive integer, or null. */
@@ -429,8 +431,10 @@ export class PlexAdapter {
   #sectionTypeFailedAt = null; // a failing section list is retried at most once per SEARCH_SECTION_TYPES_RETRY_MS
   // The series line's counts (SERIES_COUNT_*): `season:<key>` -> episodes, `show:<key>` -> seasons.
   // A show's entry also holds its labels, which name the kind of its seasons and episodes.
-  // Only what was read is kept, never a failure. Bounded; oldest drop.
-  #seriesCounts = new Map(); // key -> { at, count, labels }
+  // A season's entry holds its own labels, which win over its show's for its episodes.
+  // Only what was read is kept, but for a show's failed read, kept SHOW_READ_FAILED_TTL_MS
+  // with no labels. Bounded; oldest drop.
+  #seriesCounts = new Map(); // key -> { at, count, labels, failed? }
   #seriesCountReads = new Map(); // key -> the one in-flight read, shared
 
   /**
@@ -799,6 +803,8 @@ export class PlexAdapter {
         let showLabels = [];
         let seasonCount = null;
         let episodeCount = null;
+        let inheritedKind = null;
+        let kindUnread = false; // a season or show whose labels could name the kind was not read
         if (item.type === 'episode') {
           const cache = opts.showLabelCache;
           const showKey = item.grandparentRatingKey;
@@ -809,6 +815,7 @@ export class PlexAdapter {
             if (cache && cache.has(showKey)) {
               showLabels = cache.get(showKey);
               seasonCount = cache.get(`seasons:${showKey}`) ?? this.#keptSeriesCount(`show:${showKey}`);
+              if (cache.get(`unread:${showKey}`)) kindUnread = true;
               return;
             }
             try {
@@ -824,21 +831,27 @@ export class PlexAdapter {
               }
             } catch (err) {
               // Debug log but don't fail - episode can still play without show labels
+              kindUnread = true;
               if (process.env.NODE_ENV !== 'production') {
                 this.logger.debug?.('plex.show-labels.fetch-failed', { error: err.message });
               }
               // Cache the empty result to avoid retrying failed fetches
               if (cache) {
                 cache.set(showKey, []);
+                cache.set(`unread:${showKey}`, true);
               }
             }
           };
           const readSeason = async () => {
             if (!seasonKey) return;
             try {
-              episodeCount = await this.#seriesCount('season', seasonKey, opts.signal);
+              const season = await this.#seriesFacts('season', seasonKey, opts.signal);
+              episodeCount = season?.count ?? null;
+              inheritedKind = kindLabelIn(season?.labels);
+              if (!season) kindUnread = true;
             } catch {
               // The caller cancelled: the line keeps its number without the count.
+              kindUnread = true;
             }
           };
           await Promise.all([readShow(), readSeason()]);
@@ -856,9 +869,12 @@ export class PlexAdapter {
         }
 
         if (item.type === 'show') this.#keepShow(item);
-        const showKind = item.type === 'season' && opts.inheritKind !== false ? await this.#seasonShowKind(item, opts.signal) : null;
+        if (item.type === 'season') {
+          this.#keepSeason(item);
+          if (opts.inheritKind !== false) ({ inheritedKind, kindUnread } = await this.#seasonShowKind(item, opts.signal));
+        }
 
-        return this._toPlayableItem(item, { showLabels, showKind, seasonCount, episodeCount, trackCount });
+        return this._toPlayableItem(item, { showLabels, inheritedKind, kindUnread, seasonCount, episodeCount, trackCount });
       }
 
       // Otherwise treat as container path. Ask for the header only (a zero-size
@@ -924,6 +940,8 @@ export class PlexAdapter {
       let path;
       let sectionTypeFilter = null;
       let showFacts = null; // the show's season count and labels, for its seasons and episodes
+      let seasonKind = null; // the listed season's own kind label
+      let listsSeason = false;
       if (!localId) {
         // Empty - list all library sections
         path = '/library/sections';
@@ -939,7 +957,15 @@ export class PlexAdapter {
         // A season's episodes say how many seasons the show has, as an episode read alone
         // does, and take the kind the show's label names: the show is read once, beside the
         // season's children (and is usually kept). A show's own list has it already.
+        // The season's own label wins over its show's for its episodes. Plex sends no labels
+        // on a list's rows, so a season's row in its show's list takes the show's kind even
+        // when the season has a label of its own; only a read of that season would tell.
+        if (type === 'season') {
+          this.#keepSeason(meta);
+          seasonKind = kindLabelIn(meta.Label);
+        }
         if (type === 'season' && meta.parentRatingKey) {
+          listsSeason = true;
           showFacts = this.#seriesFacts('show', String(meta.parentRatingKey)).catch(() => null);
         } else if (type === 'show') {
           showFacts = this.#keepShow(meta);
@@ -1008,11 +1034,12 @@ export class PlexAdapter {
         : null;
       const show = await showFacts;
       const seasonCount = show?.count ?? null;
-      const showKind = kindLabelIn(show?.labels);
+      const inheritedKind = seasonKind ?? kindLabelIn(show?.labels);
       return this._toContainerItems(items, {
         ...(episodeCount ? { episodeCount } : {}),
         ...(seasonCount ? { seasonCount } : {}),
-        ...(showKind ? { showKind } : {}),
+        ...(inheritedKind ? { inheritedKind } : {}),
+        ...(listsSeason && !show?.labels ? { kindUnread: true } : {}),
         ...(trackCount ? { trackCount } : {}),
         ...(discCount ? { discCount } : {}),
       });
@@ -1493,11 +1520,11 @@ export class PlexAdapter {
    * Convert Plex metadata to ListableItem
    * @param {Object} item - Plex metadata object
    * @param {Object} [opts]
-   * @param {string|null} [opts.showKind] - The `kind:` label of a season's show
+   * @param {string|null} [opts.inheritedKind] - The `kind:` label of a season's show
    * @returns {ListableItem}
    * @private
    */
-  _toListableItem(item, { showKind = null } = {}) {
+  _toListableItem(item, { inheritedKind = null } = {}) {
     const isContainer = ['show', 'season', 'artist', 'album'].includes(item.type) ||
                        !!item.key?.includes('/children');
     const id = item.ratingKey || item.key?.replace(/^\//, '').replace(/\/children$/, '');
@@ -1525,7 +1552,7 @@ export class PlexAdapter {
     if (item.type === 'playlist' && item.playlistType) metadata.playlistType = item.playlistType;
     Object.assign(metadata, plexPersonTags(item));
     // A `kind:<kind>` label names the item's media kind; the rest are the media facts.
-    const listLabels = withShowKind(this._extractLabels(item.Label), item.type === 'season' ? showKind : null);
+    const listLabels = withInheritedKind(this._extractLabels(item.Label), item.type === 'season' ? inheritedKind : null);
     if (listLabels.length) metadata.labels = listLabels;
     Object.assign(metadata, plexMediaFacts(item));
 
@@ -1572,7 +1599,9 @@ export class PlexAdapter {
    * @param {Object} item - Plex metadata object
    * @param {Object} [opts] - Options
    * @param {string[]} [opts.showLabels] - Pre-fetched show-level labels for episodes
-   * @param {string|null} [opts.showKind] - The `kind:` label of a season's or an episode's show
+   * @param {string|null} [opts.inheritedKind] - The `kind:` label a season takes from its show, or an
+   *   episode from its season, else its show
+   * @param {boolean} [opts.kindUnread] - Whether a season or show that could name the kind was not read
    * @returns {PlayableItem|ListableItem}
    * @private
    */
@@ -1604,8 +1633,9 @@ export class PlexAdapter {
         ...plexContainerFacts(item, this.proxyPath),
         ...plexMediaFacts(item),
       };
-      const containerLabels = withShowKind(this._extractLabels(item.Label), item.type === 'season' ? opts.showKind : null);
+      const containerLabels = withInheritedKind(this._extractLabels(item.Label), item.type === 'season' ? opts.inheritedKind : null);
       if (containerLabels.length) containerMetadata.labels = containerLabels;
+      if (item.type === 'season' && opts.kindUnread) containerMetadata.kindUnread = true;
 
       // Add parent info for containers
       // Seasons have shows as parents, albums have artists as parents
@@ -1638,7 +1668,7 @@ export class PlexAdapter {
     }
 
     // Extract labels from item
-    const itemLabels = withShowKind(this._extractLabels(item.Label), item.type === 'episode' ? opts.showKind : null);
+    const itemLabels = withInheritedKind(this._extractLabels(item.Label), item.type === 'episode' ? opts.inheritedKind : null);
 
     // Merge with show-level labels if provided (for episodes)
     let allLabels = itemLabels;
@@ -1750,6 +1780,7 @@ export class PlexAdapter {
 
     // Media facts (kind default, place, relations, picture shape): spec 2026-12-11.
     Object.assign(metadata, plexMediaFacts(item, opts));
+    if (item.type === 'episode' && opts.kindUnread) metadata.kindUnread = true;
 
     const mergedE = this.#curriculumMerge(item);
     if (mergedE?.piano) metadata.piano = mergedE.piano;
@@ -3575,11 +3606,11 @@ export class PlexAdapter {
     return this.#sectionTypeCache?.types ?? null;
   }
 
-  /** What was kept of a series (SERIES_COUNT_TTL_MS): `{count, labels}`, or null. */
+  /** What was kept of a series: `{count, labels}` (both null for a show's failed read), or null. */
   #keptSeries(key) {
     const kept = this.#seriesCounts.get(key);
     if (!kept) return null;
-    if (this.#clock() - kept.at < SERIES_COUNT_TTL_MS) return kept;
+    if (this.#clock() - kept.at < (kept.failed ? SHOW_READ_FAILED_TTL_MS : SERIES_COUNT_TTL_MS)) return kept;
     this.#seriesCounts.delete(key);
     return null;
   }
@@ -3597,23 +3628,27 @@ export class PlexAdapter {
     return facts;
   }
 
+  /** Keeps a season that was read: its episode count and its own labels. Answers them. */
+  #keepSeason(season) {
+    const facts = { count: positiveCount(season?.leafCount), labels: this._extractLabels(season?.Label) };
+    if (season?.ratingKey != null && facts.count != null) this.#keepSeries(`season:${season.ratingKey}`, facts);
+    return facts;
+  }
+
   /**
-   * The `kind:` label a season takes from its show, or null. The show is read only when
-   * neither the season's own label nor its library names the kind; a show already kept
-   * is used either way. A failed or slow read (SERIES_COUNT_DEADLINE_MS) answers null.
+   * The `kind:` label a season takes from its show, and whether the show went unread. The
+   * show is read only when neither the season's own label nor its library names the kind; a
+   * show already kept is used either way. A failed or slow read (SERIES_COUNT_DEADLINE_MS)
+   * or a caller that cancelled leaves the kind unread.
+   * @returns {Promise<{inheritedKind: string|null, kindUnread: boolean}>}
    */
   async #seasonShowKind(season, signal) {
-    if (!season.parentRatingKey || kindFromLabels(season.Label)) return null;
+    const none = { inheritedKind: null, kindUnread: false };
+    if (!season.parentRatingKey || kindFromLabels(season.Label)) return none;
     const showKey = String(season.parentRatingKey);
-    const kept = this.#keptSeries(`show:${showKey}`);
-    if (kept) return kindLabelIn(kept.labels);
-    if (this.#libraryNamesKind(season)) return null;
-    try {
-      return kindLabelIn((await this.#seriesFacts('show', showKey, signal))?.labels);
-    } catch {
-      // The caller cancelled: the season is described without its show.
-      return null;
-    }
+    if (!this.#keptSeries(`show:${showKey}`) && this.#libraryNamesKind(season)) return none;
+    const show = await this.#seriesFacts('show', showKey, signal).catch(() => null);
+    return { inheritedKind: kindLabelIn(show?.labels), kindUnread: !show?.labels };
   }
 
   /** Whether the household's config names the kind of an item's library. */
@@ -3625,21 +3660,22 @@ export class PlexAdapter {
     }
   }
 
-  /** Keeps what was read of a series; a season or album with no count is never kept. */
-  #keepSeries(key, { count, labels = null }) {
-    if (count == null && !labels) return;
+  /** Keeps what was read of a series, or a show's failed read; an album with no count is never kept. */
+  #keepSeries(key, { count, labels = null, failed = false }) {
+    if (count == null && !labels && !failed) return;
     this.#seriesCounts.delete(key);
     if (this.#seriesCounts.size >= SERIES_COUNT_CACHE_MAX) {
       this.#seriesCounts.delete(this.#seriesCounts.keys().next().value);
     }
-    this.#seriesCounts.set(key, { at: this.#clock(), count, labels });
+    this.#seriesCounts.set(key, { at: this.#clock(), count, labels, failed });
   }
 
   /**
    * A season's episode count (its leafCount) or a show's season count (Specials left out)
-   * and labels, for the series line and the kind. One short read (SERIES_COUNT_DEADLINE_MS), shared by concurrent
-   * callers, so no single caller's abort cancels it; each stops waiting on its own signal
-   * instead (rejecting with an AbortError). A failed or slow read answers null and is not kept.
+   * and labels, for the series line and the kind. One short read (SERIES_COUNT_DEADLINE_MS),
+   * shared by concurrent callers, so no single caller's abort cancels it; each stops waiting
+   * on its own signal instead (rejecting with an AbortError). A failed or slow read answers no
+   * count and no labels; a show's is remembered SHOW_READ_FAILED_TTL_MS, a season's is not.
    * @param {'season'|'show'|'album'} kind - season and album: leafCount; show: seasons
    * @param {string} ratingKey
    * @param {AbortSignal} [signal]
@@ -3655,6 +3691,7 @@ export class PlexAdapter {
         .then((data) => {
           const meta = data?.MediaContainer?.Metadata?.[0];
           if (kind === 'show') return this.#keepShow(meta);
+          if (kind === 'season') return this.#keepSeason(meta);
           const facts = { count: positiveCount(meta?.leafCount), labels: null };
           this.#keepSeries(key, facts);
           return facts;
@@ -3662,6 +3699,8 @@ export class PlexAdapter {
         .catch((err) => {
           // The line keeps its number without the count.
           this.logger.debug?.('plex.series-count.fetch-failed', { kind, error: err?.message });
+          // A show read by another route in the meantime stands.
+          if (kind === 'show' && !this.#keptSeries(key)) this.#keepSeries(key, { count: null, failed: true });
           return null;
         })
         .finally(() => { this.#seriesCountReads.delete(key); });

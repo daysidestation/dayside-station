@@ -873,7 +873,7 @@ export class QueryAdapter {
         if (parentIds?.length && adapter.getItem) {
           for (const entry of parentIds) {
             const pid = String(entry.id || entry);
-            const parentItem = await adapter.getItem(pid).catch(() => null);
+            const parentItem = await adapter.getItem(pid, { inheritKind: false }).catch(() => null);
             if (parentItem?.thumbnail) {
               item.thumbnail = parentItem.thumbnail;
               return;

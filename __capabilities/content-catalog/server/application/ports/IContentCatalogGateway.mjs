@@ -3,6 +3,11 @@ export class IContentCatalogGateway {
   resolve() { throw new Error('resolve must be implemented'); }
   resolveSource() { throw new Error('resolveSource must be implemented'); }
   hasSource() { throw new Error('hasSource must be implemented'); }
+  /**
+   * getItem(resolution, contentRef, { inheritKind }?) — `inheritKind: false` answers the item
+   * from its own record, without reading its parent for its kind: for a caller that does not
+   * describe the item (a thumbnail, a title). Sources may ignore it.
+   */
   getItem() { throw new Error('getItem must be implemented'); }
   /** getList(resolution, contentRef, {viewer, participantLaunchVersion}) forwards request context to a source. */
   getList() { throw new Error('getList must be implemented'); }
