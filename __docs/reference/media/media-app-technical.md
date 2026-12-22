@@ -3690,11 +3690,21 @@ an id without its source (`shared/contracts/media/episodeContext.mjs`).
 
 An item also carries what home says it is: `terms` (its words), `relations`
 (what it belongs to, who made it, the list it was started from) and `art` (its
-picture and shape). A session snapshot has all three on `currentItem`, and
-`terms` with `art.shape` alone on each queue row. All are optional, a broken one
-reads as missing, and none is validated: words never make a snapshot invalid
+picture and shape). A session snapshot has all three on `currentItem`. Each queue
+row has `terms`, `art.shape` and `relations.source` (the list it was started from)
+and nothing else of them, so a moved session still says "From Sunday · 3 of 40" on
+every item. Adoption (`preparePlaybackOwnerAdoption`) gives the current row the
+current item's `relations` and `art` back. All are optional, a broken one reads as
+missing, and none is validated: words never make a snapshot invalid
 (`shared/contracts/media/itemMedia.mjs`). The phone's payload turns them into the
 same block its own queue carries (`ScreenRemote`, `MediaBlock`).
+
+Three reports leave some or all of this out:
+
+- A hub speaker's queue rows have none; only its `currentItem` does, and it can
+  come a moment after the artist and album.
+- The phone's own report to the house inbox has none.
+- An arcade game has none.
 
 ### 9.2 `SessionSnapshot`
 Central portable type.

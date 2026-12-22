@@ -30,7 +30,7 @@ import { readItemShare, shareOfItem } from '../../../../shared/contracts/media/s
 import { presentedEpisodeContext } from '../../../../shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '../../../../shared/contracts/media/series.mjs';
 import { presentedCredits } from '../../../../shared/contracts/media/itemCredits.mjs';
-import { presentedMedia, withStartedFrom } from '../../../../shared/contracts/media/itemMedia.mjs';
+import { presentedMedia, withStartedFrom, withoutMedia } from '../../../../shared/contracts/media/itemMedia.mjs';
 import { withCurrentInitiation } from '../player/lib/playContextFields.js';
 
 let _logger;
@@ -671,7 +671,8 @@ export function createPlayerSessionBridge({
   const getCurrentItem = (current = undefined) => {
     const nowPlaying = readNowPlayingMeta();
     if (nowPlaying?.stopped === true && nowPlaying.item === null) return null;
-    const hint = current?.qualityOverrides ? { ...readHint(), ...current } : readHint();
+    // The hint may be the container the player was mounted on, whose words are not this entry's.
+    const hint = current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
     const item = normalizePlayableItem(nowPlaying?.item ?? null, hint);
     if (!item) return null;
     if (item.duration == null) {

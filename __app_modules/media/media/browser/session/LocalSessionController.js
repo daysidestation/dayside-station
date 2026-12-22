@@ -22,7 +22,7 @@ import { withInitiation, withCurrentInitiation } from "../../../../../__capabili
 import { createItemActionOwner } from "../actions/itemActionOwner.js";
 import { createLocalSessionControls } from "./localSessionControls.js";
 import { normalizePlaybackQuality, playbackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
-import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
+import { presentedMedia, withStartedFrom } from '@shared-contracts/media/itemMedia.mjs';
 
 function defaultUuid() {
   try {
@@ -63,13 +63,28 @@ function itemFromQueueEntry(entry) {
   };
 }
 
-function observedItemPatch(observation = {}) {
+/**
+ * What home says the playing item is, as its /play answer has it, with the list its queue entry was started
+ * from. A field that says what `current` already says keeps its object: the same facts are not a change.
+ */
+function observedMedia(source, current, entry) {
+  const said = presentedMedia(source);
+  const block = withStartedFrom(said, entry);
+  if (!said.relations) delete block.relations;
+  for (const field of Object.keys(block)) {
+    if (JSON.stringify(block[field]) === JSON.stringify(current?.[field])) block[field] = current[field];
+  }
+  return block;
+}
+
+function observedItemPatch(observation = {}, current = null, entry = null) {
   const { duration, media } = observation;
   const patch = {};
   const source = media && typeof media === 'object' ? media : {};
   for (const key of ['format', 'mediaType', 'title', 'thumbnail']) {
     if (source[key] != null) patch[key] = source[key];
   }
+  Object.assign(patch, observedMedia(source, current, entry));
   if (source.contentTimeline && typeof source.contentTimeline === 'object') patch.contentTimeline = source.contentTimeline;
   if (typeof source.isLive === 'boolean') patch.isLive = source.isLive;
   if (source.isLive === true) patch.duration = null;
@@ -1238,6 +1253,8 @@ export function createLocalSessionController({
     onNativeObservationEvent,
     onPlayerObservation: (contentId, observation = {}) => {
       if (snap().currentItem?.contentId !== contentId) return;
+      const { currentItem, queue } = snap();
+      const entry = queue.items[queue.currentIndex];
       const playerState = observation.stalled === true && observation.paused === false
         ? 'buffering'
         : (observation.paused === true
@@ -1252,7 +1269,7 @@ export function createLocalSessionController({
       store.dispatch({
         type: 'PLAYER_OBSERVATION',
         contentId,
-        itemPatch: observedItemPatch(observation),
+        itemPatch: observedItemPatch(observation, currentItem, entry?.contentId === contentId ? entry : currentItem),
         playerState,
         __playerDriven: true,
       });

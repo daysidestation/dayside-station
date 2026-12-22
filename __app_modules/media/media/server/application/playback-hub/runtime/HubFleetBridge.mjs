@@ -199,6 +199,10 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
 /** How long a read of a slot's queue stands while its playlist position holds. */
 export const QUEUE_REFRESH_MS = 15000;
 
+/** A track whose words could not be read is asked about again after this long, at most this many times in all. */
+export const WORDS_RETRY_MS = 30000;
+export const WORDS_MAX_TRIES = 5;
+
 export class HubFleetBridge {
   /** @type {{ observeHubStatus: Function, publishDeviceState: Function }} */ #realtimeGateway;
   /** @type {object} */ #logger;
@@ -223,11 +227,16 @@ export class HubFleetBridge {
    */
   #lanes = new Map();
   #readCredits;
+  #readWords;
   #credits = new Map();
 
-  /** Optional catalog lookup for hub cache files stripped of their audio tags. */
-  attachTrackCredits(readCredits) {
+  /**
+   * Optional catalog lookup for hub cache files stripped of their audio tags, and another for what home says
+   * the track is (itemMedia.mjs). The credits are published as soon as they are read; the words follow.
+   */
+  attachTrackCredits(readCredits, readWords = null) {
     this.#readCredits = readCredits;
+    this.#readWords = readWords;
     this.#credits.clear();
   }
 
@@ -404,7 +413,7 @@ export class HubFleetBridge {
     }
     let entry = this.#credits.get(deviceId);
     if (entry?.id !== id || nowMs >= entry.retryAt) {
-      entry = { id, retryAt: Infinity };
+      entry = { id, retryAt: Infinity, words: null, wordsAt: 0, wordsTries: 0 };
       this.#credits.set(deviceId, entry);
       const read = this.#readCredits;
       Promise.resolve().then(() => read(id)).then(credits => {
@@ -414,7 +423,7 @@ export class HubFleetBridge {
           return;
         }
         entry.credits = credits;
-        this.#handleLane(entry.lane, entry.at, new Date(entry.at).toISOString());
+        this.#republish(entry);
       }).catch(() => { entry.retryAt = this.#clock.now() + 60000; });
     }
     entry.lane = lane;
@@ -423,7 +432,38 @@ export class HubFleetBridge {
       if (nonEmpty(entry.credits?.[field])) item[field] = entry.credits[field];
     }
     // What home says the track is, so a remote names it as the phone's own player does.
-    Object.assign(item, presentedMedia(entry.credits));
+    Object.assign(item, entry.words);
+    this.#readWordsWhenDue(deviceId, entry, nowMs);
+  }
+
+  /**
+   * Starts a read of the track's words when one is due: its credits stand, it has no words yet, and it has not
+   * been asked about too often. Never throws and is never waited for.
+   */
+  #readWordsWhenDue(deviceId, entry, nowMs) {
+    if (!this.#readWords || !entry.credits || entry.words) return;
+    if (entry.wordsTries >= WORDS_MAX_TRIES || nowMs < entry.wordsAt) return;
+    entry.wordsTries += 1;
+    entry.wordsAt = Infinity;
+    const read = this.#readWords;
+    Promise.resolve().then(() => read(entry.id)).then(answer => {
+      if (this.#credits.get(deviceId) !== entry) return;
+      const words = presentedMedia(answer);
+      if (!words.terms) {
+        entry.wordsAt = this.#clock.now() + WORDS_RETRY_MS;
+        return;
+      }
+      entry.words = words;
+      this.#republish(entry);
+    }).catch((err) => {
+      entry.wordsAt = this.#clock.now() + WORDS_RETRY_MS;
+      this.#logger.debug?.('playback-hub.fleet-bridge.words_error', { deviceId, trackId: entry.id, error: err?.message });
+    });
+  }
+
+  /** The entry's lane again, as last polled, with what has been read of its track since. */
+  #republish(entry) {
+    this.#handleLane(entry.lane, entry.at, new Date(entry.at).toISOString());
   }
 
   /** Where the last published position should have reached by now. @private */

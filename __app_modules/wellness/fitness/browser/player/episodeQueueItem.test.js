@@ -153,3 +153,13 @@ describe('helpers', () => {
     expect(browseContainerIdOf({})).toBeNull();
   });
 });
+
+describe('buildEpisodeQueueItem — what home says the episode is', () => {
+  it("passes the answer's terms, relations and art on, changing nothing else", () => {
+    const block = { terms: { unit: 'workout' }, relations: { tree: [], credits: [] }, art: { url: '/a', shape: 'wide' } };
+    const args = { container: { id: 'plex:10', info: {} }, plexId: '200', displayUrl };
+    const plain = buildEpisodeQueueItem({ ...args, episode: apiItems[1] });
+    expect(buildEpisodeQueueItem({ ...args, episode: { ...apiItems[1], ...block } })).toEqual({ ...plain, ...block });
+    expect(plain).not.toHaveProperty('terms');
+  });
+});

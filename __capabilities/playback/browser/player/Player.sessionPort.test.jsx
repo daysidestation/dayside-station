@@ -361,6 +361,24 @@ describe('Player session port', () => {
       .toEqual(['plex:adopt-a', 'plex:adopt-b']);
   });
 
+  it('an adopted playlist keeps the list it was started from on every entry, and the makers of the current one', async () => {
+    const credits = [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }];
+    const source = (ordinal) => ({ kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal, count: 3 });
+    const adopted = adoptionSnapshot({
+      items: [1, 2, 3].map((n) => ({ queueItemId: `q${n}`, contentId: `plex:${n}`, format: 'audio', priority: 'queue', relations: { source: source(n) } })),
+      executionOrder: ['q1', 'q2', 'q3'],
+    });
+    adopted.currentItem.relations = { tree: [], credits, source: source(1) };
+    const ref = createRef();
+    render(<Player ref={ref} play={[]} />);
+    await waitFor(() => expect(ref.current).toBeTruthy());
+    act(() => { expect(ref.current.adoptSessionSnapshot(adopted, { autoplay: false })).toEqual({ ok: true }); });
+    await waitFor(() => expect(ref.current.getQueueSnapshot().items).toHaveLength(3));
+    const { items } = ref.current.getQueueSnapshot();
+    expect(items[0].relations).toEqual({ tree: [], credits, source: source(1) });
+    expect(items[1].relations).toEqual({ source: source(2) });
+  });
+
   it.each(['empty', 'error'])('revokes stale %s queue initialization side effects after adoption', async (mode) => {
     let settlePending;
     DaysideAPI.mockImplementationOnce(() => new Promise((resolve, reject) => {

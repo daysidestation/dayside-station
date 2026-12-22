@@ -48,12 +48,21 @@ describe('withRowMedia', () => {
   const row = { queueItemId: 'q1', contentId: 'plex:1', title: 'A', terms, relations, art };
   const snapshot = (items, currentItem = null) => ({ currentItem, queue: { items, currentIndex: 0, upNextCount: 0 } });
 
-  it('a queue row keeps its words and its picture shape; only the current item keeps its relations', () => {
+  it('a queue row keeps its words and its picture shape; only the current item keeps what it belongs to and who made it', () => {
     const current = { contentId: 'plex:1', format: 'audio', terms, relations, art };
     const out = withRowMedia(snapshot([row], current));
     expect(out.queue.items[0]).toEqual({ queueItemId: 'q1', contentId: 'plex:1', title: 'A', terms, art: { shape: 'square' } });
     expect(out.currentItem).toBe(current);
     expect(row.relations).toBe(relations);
+  });
+
+  it('a queue row keeps the list it was started from, and nothing else of its relations', () => {
+    const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 3, count: 40 };
+    const listed = { ...row, relations: { ...relations, source } };
+    const a = withRowMedia(snapshot([listed])).queue.items[0];
+    expect(a.relations).toEqual({ source });
+    expect(withRowMedia(snapshot([{ ...listed }])).queue.items[0].relations).toBe(a.relations);
+    expect(withRowMedia(snapshot([{ ...listed, relations: { source: 'Sunday' } }])).queue.items[0]).not.toHaveProperty('relations');
   });
 
   it('gives equal references for an unchanged row, so an unchanged queue still compares as unchanged', () => {

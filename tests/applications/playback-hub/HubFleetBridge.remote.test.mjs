@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { HubFleetBridge, mapLaneToSnapshot } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
-import { hubTrackCredits } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
+import { describe, it, expect, vi } from 'vitest';
+import { HubFleetBridge, mapLaneToSnapshot, WORDS_MAX_TRIES, WORDS_RETRY_MS } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
+import { hubTrackCredits, hubTrackWords } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const NOW = '2026-12-01T12:00:00.000Z';
@@ -95,21 +95,81 @@ describe('HubFleetBridge queue reads', () => {
     expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
   });
 
-  it("a speaker's track says what home says it is; without that answer its credits stand", async () => {
-    const block = { terms: { unit: 'track' }, relations: { credits: [] }, art: { url: '/a', shape: 'square' } };
-    const plex = {
-      async getMetadata() { return { MediaContainer: { Metadata: [{ type: 'track', grandparentTitle: 'Artist', parentTitle: 'Album' }] } }; },
-      async getItem(id) { if (id === 'plex:111') throw new Error('away'); return { id }; },
-    };
-    const read = hubTrackCredits(plex, { describe: () => block });
-    expect(await read('111')).toEqual({ artist: 'Artist', album: 'Album' });
+  const BLOCK = { terms: { unit: 'track' }, relations: { credits: [] }, art: { url: '/a', shape: 'square' } };
+  const CREDITS = { artist: 'Artist', album: 'Album' };
+  const metadata = { MediaContainer: { Metadata: [{ type: 'track', grandparentTitle: 'Artist', parentTitle: 'Album' }] } };
+  const current = (r) => r.published.at(-1).snapshot.currentItem;
+
+  it("a speaker's artist is published before its words, which follow when they land", async () => {
     const r = rig();
-    r.bridge.attachTrackCredits(read);
+    let land;
+    const plex = { getMetadata: async () => metadata, getItem: () => new Promise((resolve) => { land = resolve; }) };
+    r.bridge.attachTrackCredits(hubTrackCredits(plex), hubTrackWords(plex, { describe: () => BLOCK }));
     r.emit([lane()]);
     await settle();
-    const { snapshot } = r.published.at(-1);
-    expect(snapshot.currentItem).toMatchObject({ artist: 'Artist', ...block });
-    expect(validateSessionSnapshot(snapshot).valid).toBe(true);
+    expect(current(r)).toMatchObject(CREDITS);
+    expect(current(r)).not.toHaveProperty('terms');
+    // Transport and volume go on while the words are read.
+    r.emit([lane({ paused: true, volume: 31 })]);
+    expect(r.published.at(-1).snapshot).toMatchObject({ state: 'paused', config: { volume: 31 }, currentItem: CREDITS });
+    land({ id: 'plex:222' });
+    await settle();
+    expect(r.published.at(-1).snapshot).toMatchObject({ state: 'paused', config: { volume: 31 }, currentItem: { ...CREDITS, ...BLOCK } });
+    expect(validateSessionSnapshot(r.published.at(-1).snapshot).valid).toBe(true);
+  });
+
+  it('the words are given a short time, and a read that hangs is cancelled', async () => {
+    let signal;
+    const plex = { getItem: (_id, opts) => { signal = opts.signal; return new Promise(() => {}); } };
+    await expect(hubTrackWords(plex, { describe: () => BLOCK }, { timeoutMs: 5 })('222')).resolves.toBeNull();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it.each([
+    ['a failed read', { getItem: async () => { throw new Error('away'); }, describe: () => BLOCK }],
+    ['a describe that throws', { getItem: async (id) => ({ id }), describe: () => { throw new Error('no words'); } }],
+    ['an answer without words', { getItem: async () => null, describe: () => BLOCK }],
+  ])('%s keeps the credits, and is tried again a few times and then no more', async (_name, { getItem, describe: describeItem }) => {
+    const r = rig();
+    const plex = { getMetadata: vi.fn(async () => metadata), getItem: vi.fn(getItem) };
+    r.bridge.attachTrackCredits(hubTrackCredits(plex), hubTrackWords(plex, { describe: describeItem }));
+    const poll = async () => { r.emit([lane()]); await settle(); };
+    await poll();
+    expect(current(r)).toMatchObject(CREDITS);
+    r.clock.t = WORDS_RETRY_MS - 1;
+    await poll();
+    expect(plex.getItem).toHaveBeenCalledTimes(1);
+    for (let i = 1; i < WORDS_MAX_TRIES + 4; i += 1) { r.clock.t = i * WORDS_RETRY_MS; await poll(); }
+    expect(plex.getItem).toHaveBeenCalledTimes(WORDS_MAX_TRIES);
+    expect(plex.getMetadata).toHaveBeenCalledTimes(1);
+    expect(current(r)).toMatchObject(CREDITS);
+    expect(current(r)).not.toHaveProperty('terms');
+  });
+
+  it('words that were missing are added when a later try has them, once', async () => {
+    const r = rig();
+    const words = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(BLOCK);
+    r.bridge.attachTrackCredits(async () => CREDITS, words);
+    r.emit([lane()]);
+    await settle();
+    for (const t of [1, 2, 3]) { r.clock.t = t * WORDS_RETRY_MS; r.emit([lane()]); await settle(); }
+    expect(current(r)).toMatchObject({ ...CREDITS, ...BLOCK });
+    expect(words).toHaveBeenCalledTimes(2);
+  });
+
+  it("words that land after a skip are not put on the next track", async () => {
+    const r = rig();
+    let finish;
+    r.bridge.attachTrackCredits(async (id) => ({ artist: id }), (id) => (id === '111' ? new Promise((resolve) => { finish = resolve; }) : null));
+    r.emit([lane({ trackId: '111' })]);
+    await settle();
+    r.emit([lane({ trackId: '222' })]);
+    await settle();
+    finish(BLOCK);
+    await settle();
+    r.emit([lane({ trackId: '222', paused: true })]);
+    expect(current(r).artist).toBe('222');
+    expect(current(r)).not.toHaveProperty('terms');
   });
 
   it('reports paused speed without unlocking speed commands', () => {

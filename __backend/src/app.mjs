@@ -139,7 +139,7 @@ import { initializeIntegrations, loadHouseholdIntegrations, loadSystemBots, getM
 import { bootstrapLifeplan } from "../../__app_modules/personal/life/server/composition.mjs";
 import { createPushSender, createNotifyServiceRecipientResolver, bootstrapNotifications } from '#composition/modules/notifications.mjs';
 import { createPlaybackStallDetector } from '#composition/modules/playbackStall.mjs';
-import { createHubFleetBridge, getHubFleetBridge, hubTrackCredits } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
+import { createHubFleetBridge, getHubFleetBridge, hubTrackCredits, hubTrackWords } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
 import { createPlexHubSessions } from "../../__app_modules/media/media/server/composition/plexHubSessions.mjs";
 import { createArcadeBluetoothRuntime } from "../../__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs";
 import { createArcadeGameSessionTracking, createArcadeGameAuthorization } from "../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs";
@@ -3271,7 +3271,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       // queue so a speaker's session lists its tracks.
       getHubFleetBridge()?.attachQueueSource(playbackHubContainer.gateway);
       const plex = contentRegistry.get('plex');
-      if (plex) getHubFleetBridge()?.attachTrackCredits(hubTrackCredits(plex, contentServices.mediaDescriber));
+      if (plex) getHubFleetBridge()?.attachTrackCredits(
+        hubTrackCredits(plex),
+        contentServices.mediaDescriber ? hubTrackWords(plex, contentServices.mediaDescriber) : null,
+      );
     }
   } catch (err) {
     rootLogger.error('playback-hub.bootstrap_failed', {

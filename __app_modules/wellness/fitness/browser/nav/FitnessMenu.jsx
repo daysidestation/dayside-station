@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Alert, Text } from '@mantine/core';
 import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx';
 import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import FitnessModuleMenu from "./FitnessModuleMenu.jsx";
 import "./FitnessMenu.scss";
 
@@ -318,6 +319,7 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
         image: show.image,
         labels: show.labels,
         type: show.type || null,
+        ...presentedMedia(show),
         ...resumeMeta
       }]);
     }

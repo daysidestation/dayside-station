@@ -8,7 +8,8 @@
  *
  * The server puts all three on a queue item and on a /play answer. A screen's session report passes them on
  * in `currentItem` (playerSessionBridge.normalizePlayableItem), and a phone reads them there as it reads its
- * own player's item. A queue row carries `terms` and `art.shape` only ({@link withRowMedia}).
+ * own player's item. A queue row carries `terms`, `art.shape` and `relations.source` only ({@link withRowMedia});
+ * whoever adopts the session gives the current row the rest back ({@link withItemRelations}).
  *
  * Every field is optional, and one that is not an object is read as missing: words never make a snapshot
  * invalid. This module is the one place the fields are named.
@@ -42,22 +43,52 @@ export function withStartedFrom(media, entry) {
   };
 }
 
-// One `{ shape }` per art object, so an unchanged row compares as unchanged (clipQueueWire.sameItems).
-const shapes = new WeakMap();
-function shapeOnly(art) {
-  if (!record(art) || !art.shape) return null;
-  if (!shapes.has(art)) shapes.set(art, { shape: art.shape });
-  return shapes.get(art);
+/** `item` without its block, for a merge where another item's words must not come through. */
+export function withoutMedia(item) {
+  const { terms: _terms, relations: _relations, art: _art, ...rest } = item ?? {};
+  return rest;
+}
+
+/**
+ * A queue `entry` with what the playing `item`, the same content, says of it: a published row leaves out its
+ * makers, what it belongs to and its picture, and the item has them. The entry's own list stands when the
+ * item names none.
+ */
+export function withItemRelations(entry, item) {
+  const { relations, art } = presentedMedia(item);
+  if (!relations && !art) return entry;
+  return {
+    ...entry,
+    ...(relations ? { relations: withStartedFrom({ relations }, entry).relations } : {}),
+    ...(art ? { art } : {}),
+  };
+}
+
+// One trimmed object per whole one, so an unchanged row compares as unchanged (clipQueueWire.sameItems).
+const trimmed = new WeakMap();
+function only(value, field) {
+  if (!record(value) || !value[field]) return null;
+  if (!trimmed.has(value)) trimmed.set(value, { [field]: value[field] });
+  return trimmed.get(value);
 }
 
 function rowMedia(item) {
   if (!record(item) || !FIELDS.some((field) => field in item)) return item;
-  const { terms, relations: _relations, art, ...rest } = item;
-  const shape = shapeOnly(art);
-  return { ...rest, ...(record(terms) ? { terms } : {}), ...(shape ? { art: shape } : {}) };
+  const { terms, relations, art } = item;
+  const list = record(record(relations)?.source) ? only(relations, 'source') : null;
+  const shape = only(art, 'shape');
+  return {
+    ...withoutMedia(item),
+    ...(record(terms) ? { terms } : {}),
+    ...(list ? { relations: list } : {}),
+    ...(shape ? { art: shape } : {}),
+  };
 }
 
-/** A session snapshot as it is reported: each queue row with its words and picture shape, without its relations. */
+/**
+ * A session snapshot as it is reported: each queue row with its words, its picture's shape and the list it was
+ * started from. What it belongs to and who made it are on `currentItem` alone.
+ */
 export function withRowMedia(snapshot) {
   const items = snapshot?.queue?.items;
   if (!Array.isArray(items)) return snapshot;

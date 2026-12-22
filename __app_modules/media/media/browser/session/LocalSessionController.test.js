@@ -434,6 +434,28 @@ describe('LocalSessionController — player events', () => {
     }));
   });
 
+  it('takes what home says the item is from the Player, keeping the list the queue started it from', () => {
+    const c = makeController();
+    const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 3, count: 40 };
+    c.queue.playNow({ contentId: 'plex:1', title: 'A', format: 'audio', terms: { unit: 'track', ordinal: 'Track 3 of 40' }, relations: { source } });
+    const credits = [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }];
+    const media = () => ({ contentId: 'plex:1', terms: { unit: 'track', ordinal: 'Track 1', units: 'tracks' }, relations: { tree: [], credits }, art: { url: '/a', shape: 'square' } });
+    c.onPlayerObservation('plex:1', { media: media() });
+    const seen = c.getSnapshot();
+    for (const item of [seen.currentItem, seen.queue.items[0]]) {
+      expect(item).toMatchObject({ terms: { units: 'tracks', ordinal: 'Track 3 of 40' }, relations: { tree: [], credits, source }, art: { url: '/a', shape: 'square' } });
+    }
+    // The same facts again are no change.
+    c.onPlayerObservation('plex:1', { media: media() });
+    expect(c.getSnapshot()).toBe(seen);
+    // Words alone take the place in the list and leave the relations as they are.
+    c.onPlayerObservation('plex:1', { media: { contentId: 'plex:1', terms: { unit: 'track', ordinal: 'Track 1', units: 'tracks' } } });
+    expect(c.getSnapshot()).toBe(seen);
+    // An observation without them takes nothing away.
+    c.onPlayerObservation('plex:1', { media: { contentId: 'plex:1', terms: 'x' } });
+    expect(c.getSnapshot()).toBe(seen);
+  });
+
   it.each([0, Number.POSITIVE_INFINITY])(
     'clears a known duration when Player explicitly reports %s as unknown or unbounded',
     (unknownDuration) => {

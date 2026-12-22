@@ -204,6 +204,18 @@ describe('createPlayerSessionBridge', () => {
     bridge.stop();
   });
 
+  it("a quality change never gives a track its container's words", () => {
+    const current = { queueItemId: 'g1', contentId: 'plex:1', format: 'audio', qualityOverrides: { maxResolution: 480 } };
+    const queueSnapshot = { currentIndex: 0, upNextCount: 0, items: [current] };
+    const hint = { contentId: 'plex:10', title: 'An Album', terms: { unit: 'album' }, relations: RELATIONS, art: ART };
+    const bridge = startBridge(() => makeHandle({ meta: { contentId: 'plex:1', format: 'audio' }, queueSnapshot }), { getItemHint: () => hint });
+    vi.advanceTimersByTime(1000);
+    const item = registry.getCurrent().queueController.getCurrentItem(current);
+    expect(item).toMatchObject({ contentId: 'plex:1', qualityOverrides: expect.any(Object) });
+    for (const field of ['terms', 'relations', 'art']) expect(item).not.toHaveProperty(field);
+    bridge.stop();
+  });
+
   it('words that come after the item are a queue change, once', () => {
     let meta = { contentId: 'plex:1', format: 'audio', title: 'A' };
     const bridge = startBridge(() => makeHandle({ meta }));
