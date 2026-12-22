@@ -54,7 +54,9 @@ export class LifePlanOperations {
   updateSection(username, section, data) {
     const plan = this.plans.load(username);
     if (!plan) return { kind: 'missing-plan' };
-    if (plan[section] === undefined) return { kind: 'unknown-section' };
+    // Own fields only: an inherited name (__proto__, constructor, a method)
+    // would otherwise reach Object.assign and rewrite the plan class itself.
+    if (!Object.hasOwn(plan, section) || plan[section] === undefined) return { kind: 'unknown-section' };
     if (Array.isArray(plan[section])) plan[section] = data;
     else if (typeof plan[section] === 'object' && plan[section] !== null) Object.assign(plan[section], data);
     else plan[section] = data;
