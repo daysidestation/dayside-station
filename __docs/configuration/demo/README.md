@@ -40,7 +40,15 @@ EOF
 bash tools/config/render-examples.sh __docs/configuration/demo/data ./data demo.values
 ```
 
-The script refuses to write into a `data/` folder that already holds files, and fails if any `{{VARIABLE}}` is left without a value. It renders static install configuration only; it does not generate current calendars, journals, or demo activity. Then start the container and sign in as `marmee` after setting her password (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
+The script refuses to write into a `data/` folder that already holds files, and fails if any `{{VARIABLE}}` is left without a value. It renders static install configuration only. To fill the calendar and journals with current synthetic activity, run:
+
+```bash
+node tools/config/seed-demo-activity.mjs --data-dir ./data
+```
+
+The seeder uses a fixed bank of written entries and covers 14 days either side of the household's current date. Run it again on a later day to move the activity forward: it replaces only the entries it wrote. It refuses to run unless the data folder holds the demo's `demo-seed.marker`, so it cannot write into an ordinary household. `--seed` and `--today` make a run repeatable, and `--dry-run` prints counts without writing.
+
+Then start the container and sign in as `marmee` after setting her password (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
 
 ## Adding to it
 
