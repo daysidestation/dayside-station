@@ -1605,7 +1605,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     // SSoT: GovernanceEngine is sole authority for lock decisions.
     // videoLocked=true when media is governed AND phase is pending/locked.
     // Autoplay is allowed when video is not locked (ungoverned, unlocked, or warning phase).
-    const canAutoplay = !videoHeld;
+    // An open voice memo also refuses autoplay: its microphone would hear the video.
+    const canAutoplay = !videoHeld && !voiceMemoOverlayState?.open;
     const stableGuid = String(
       enhancedCurrentItem.guid
         || enhancedCurrentItem.contentId
@@ -1641,7 +1642,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         riderIds: riderIdsOf(playRosterRef.current),
       })
     };
-  }, [enhancedCurrentItem, currentItem?.launchContext, currentItem?.playbackRate, videoHeld]);
+  }, [enhancedCurrentItem, currentItem?.launchContext, currentItem?.playbackRate, videoHeld, voiceMemoOverlayState?.open]);
 
   const autoplayEnabled = Boolean(playObject?.autoplay);
 

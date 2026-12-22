@@ -10,6 +10,7 @@ export function useVoiceMemoPause({
   const owner = useRef(null);
   const previous = useRef(false);
   const wasOpen = useRef(false);
+  const original = useRef(null);
   useLayoutEffect(() => {
     const prior = owner.current;
     const same = prior && prior.element === mediaElement && prior.contentId === contentId
@@ -44,4 +45,29 @@ export function useVoiceMemoPause({
       mediaElement.play()?.catch?.(() => {});
     }
   }, [mediaElement, contentId, memoOpen, videoPlayerPaused, locked, lastPauseToggleRef, debounceMs]);
+
+  // The decision above acts once per request. An open memo is a standing hold:
+  // recovery can attach another element, and elements autoplay on their own.
+  // Runs after the decision so the pause it owns is recorded first.
+  useLayoutEffect(() => {
+    if (!memoOpen) { original.current = null; return undefined; }
+    if (!mediaElement) return undefined;
+    original.current ??= mediaElement;
+    const silence = () => {
+      if (mediaElement.paused) return;
+      mediaElement.pause();
+      // A gate that released the original video mid-memo asks to play only once,
+      // so closing the memo honours it. A replacement earns no resume.
+      if (original.current === mediaElement) {
+        owner.current = { element: mediaElement, contentId, src: mediaElement.currentSrc, memo: true };
+      }
+    };
+    silence();
+    mediaElement.addEventListener?.('play', silence);
+    mediaElement.addEventListener?.('playing', silence);
+    return () => {
+      mediaElement.removeEventListener?.('play', silence);
+      mediaElement.removeEventListener?.('playing', silence);
+    };
+  }, [mediaElement, contentId, memoOpen]);
 }

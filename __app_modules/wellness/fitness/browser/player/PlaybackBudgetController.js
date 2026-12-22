@@ -191,7 +191,8 @@ export class PlaybackBudgetController {
     if (!renew) { this.grants = []; this.used = 0; this.emit(); }
     const revision = this.retry?.revision ?? this.revision;
     const timeout = new Error('observe timed out');
-    const started = this.retry?.started ?? this.now();
+    // Each attempt is timed on its own: a replayed receipt carries a fresh serverNow.
+    const started = this.now();
     let timer = null;
     const answer = Promise.race([
       Promise.resolve().then(() => this.observe(body)),
@@ -239,7 +240,7 @@ export class PlaybackBudgetController {
         this.logger?.warn?.('fitness.playback_budget.unavailable', { message: error.message, renew, sequence: body.sequence });
       }
       this.retryAfter = this.now() + 2000;
-      this.retry = { body, revision, started, usedAtRequest, renew };
+      this.retry = { body, revision, usedAtRequest, renew };
       this.nextPoll = this.retryAfter;
       if (renew && this.eligible() && !this.covered()) {
         if (this.input.media?.paused === false) this.resume = true;

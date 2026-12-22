@@ -197,6 +197,31 @@ describe('scheduling', () => {
   });
 });
 
+it('ages out a discarded record while the session keeps its decision', async () => {
+  const decision = { deleted: true };
+  const sessions = {
+    getSession: async () => ({ endTime: 1 }),
+    appendVoiceMemo: async (i, h, m) => m,
+    memoDecision: vi.fn(() => decision),
+  };
+  const { worker, transcribeVoiceMemo } = makeWorker({ sessions });
+  const record = await store.create({ buffer: AUDIO, sessionId: '20260907120000' });
+
+  await worker.tick();
+  expect(store.get(null, record.ref)).toMatchObject({ discarded: true, state: ARTIFACT_STATES.EXPIRED });
+  expect(store.get(null, record.ref).audioPurgedAt).not.toBeNull();
+
+  now += RECORD_RETENTION_MS - 1;
+  await worker.tick();
+  expect(store.get(null, record.ref)).toBeTruthy();
+
+  now += 1;
+  expect((await worker.tick()).deleted).toBe(1);
+  expect(store.get(null, record.ref)).toBeNull();
+  expect(decision).toEqual({ deleted: true });
+  expect(transcribeVoiceMemo).not.toHaveBeenCalled();
+});
+
 it('isolates a failed purge at startup and on later sweeps without a provider', async () => {
   const purged = [];
   const artifacts = {

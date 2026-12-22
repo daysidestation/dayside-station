@@ -55,9 +55,14 @@ export class VoiceMemoRetryWorker {
       if (!records) continue;
       for (const record of records) {
         const ref = record?.ref;
-        if (this.#guard(() => this.#memos?.applyMemoDecision?.(householdId, record), ref)) continue;
+        const discarded = this.#guard(() => this.#memos?.applyMemoDecision?.(householdId, record), ref);
+        if (discarded && !stats) continue;
         this.#guard(() => {
-          if (stats) this.#retain(householdId, record, stats);
+          // Discarding rewrites the record, so retention must judge the current one.
+          // The session keeps the decision after the record itself ages out.
+          const current = discarded ? this.#artifacts.get(householdId, ref) : record;
+          if (!current) return;
+          if (stats) this.#retain(householdId, current, stats);
           else if (record.audioPurgedAt == null && record.reviewUntil != null && record.reviewUntil <= this.#clock.now()) {
             this.#artifacts.purgeAudio(householdId, ref, this.#clock.now());
           }

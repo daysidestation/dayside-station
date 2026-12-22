@@ -120,7 +120,8 @@ it.each([false, true])('replays a charged renewal once and settles actual play (
   let record = { generation: 1, localDate: '2026-12-21', spentMs: 0, reservations: {} };
   const receipts = new Map();
   const observe = vi.fn(body => {
-    if (receipts.has(body.sequence)) return receipts.get(body.sequence);
+    // PlaybackBudgetService replays the receipt under a refreshed server clock.
+    if (receipts.has(body.sequence)) return { ...receipts.get(body.sequence), serverNow: Date.now() };
     for (const s of body.settlements) record = settleBudget(record, s.id, s.playedMs);
     let grant;
     if (body.requestGrant) {
