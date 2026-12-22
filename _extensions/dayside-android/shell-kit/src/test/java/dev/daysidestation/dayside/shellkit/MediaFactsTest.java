@@ -44,4 +44,54 @@ public class MediaFactsTest {
         assertEquals("Ada Quill", f.relationsJson().getJSONArray("credits").getJSONObject(0).getString("name"));
         assertEquals(40, f.relationsJson().getJSONObject("source").getInt("count"));
     }
+
+    // ── the words of the container an item is directly in ───────────────────────
+
+    private static MediaFacts leaf(String kind, String collection, String collections, String unit, String parent, String tree) {
+        return MediaFacts.decode("{\"terms\":{\"kind\":\"" + kind + "\",\"collection\":\"" + collection + "\",\"collections\":\"" + collections
+                + "\",\"unit\":\"" + unit + "\",\"units\":\"" + unit + "s\",\"parent\":\"" + parent + "\",\"ordinal\":\"Item 3 of 9\",\"inOrder\":true},"
+                + "\"relations\":{\"tree\":[" + tree + "]}}");
+    }
+
+    private static final String SEASON = "{\"role\":\"parent\",\"kind\":\"season\",\"id\":\"plex:20\",\"title\":\"One\"},"
+            + "{\"role\":\"grandparent\",\"kind\":\"show\",\"id\":\"plex:2\",\"title\":\"A Show\"}";
+
+    @Test public void anEpisodesParentIsItsSeasonNotItsShow() {
+        MediaFacts episode = leaf("show", "show", "shows", "episode", "season", SEASON);
+        Lexicon.Words w = episode.parentWords();
+        assertEquals("season", w.collection);
+        assertEquals("seasons", w.collections);
+        assertEquals("episode", w.unit);
+        assertEquals("the place is the episode's, not the season's", "", w.place);
+        assertEquals("the episode's own words are unchanged", "show", episode.words().collection);
+        assertEquals("Item 3 of 9", episode.words().place);
+    }
+
+    @Test public void aLessonsParentIsItsCourse() {
+        Lexicon.Words w = leaf("course", "course", "courses", "lesson", "course", SEASON).parentWords();
+        assertEquals("course", w.collection);
+        assertEquals("courses", w.collections);
+        assertTrue(w.inOrder);
+    }
+
+    @Test public void anyOtherParentIsTheItemsCollectionByHomesOwnWord() {
+        // A collection home renamed ("anthology") is that on its page too, whatever the plain parent word is.
+        Lexicon.Words w = leaf("poems", "anthology", "anthologies", "poem", "poem collection",
+                "{\"role\":\"parent\",\"kind\":\"collection\",\"id\":\"readalong:poetry/sample\"}").parentWords();
+        assertEquals("anthology", w.collection);
+        assertEquals("anthologies", w.collections);
+        assertSame(Lexicon.DEFAULT, MediaFacts.NONE.parentWords());
+    }
+
+    @Test public void theParentIsTheNearestInTheTree() {
+        assertEquals("plex:20", leaf("show", "show", "shows", "episode", "season", SEASON).parentId());
+        assertEquals("", leaf("show", "show", "shows", "episode", "season", "{\"role\":\"grandparent\",\"id\":\"plex:2\"}").parentId());
+        assertEquals("", MediaFacts.NONE.parentId());
+    }
+
+    @Test public void onlyABlockWithTermsHasWords() {
+        assertTrue(MediaFacts.decode("{\"terms\":{\"kind\":\"music\"}}").hasWords());
+        assertFalse(MediaFacts.decode("{\"shape\":\"square\"}").hasWords());
+        assertFalse(MediaFacts.NONE.hasWords());
+    }
 }

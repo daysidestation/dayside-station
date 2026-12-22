@@ -1,0 +1,70 @@
+package dev.daysidestation.dayside.cap.mediaservice.shell;
+
+import static org.junit.Assert.*;
+
+import android.content.SharedPreferences;
+
+import org.json.JSONObject;
+import org.junit.Test;
+
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashMap;
+import java.util.Map;
+
+public class LevelFactsTest {
+    private final Map<String, String> kept = new HashMap<>();
+    private final SharedPreferences prefs = (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { SharedPreferences.class },
+            (p, m, a) -> { assertEquals("getString", m.getName()); return kept.getOrDefault((String) a[0], (String) a[1]); });
+    private final SharedPreferences.Editor editor = (SharedPreferences.Editor) Proxy.newProxyInstance(getClass().getClassLoader(),
+            new Class<?>[] { SharedPreferences.Editor.class },
+            (p, m, a) -> { assertEquals("putString", m.getName()); kept.put((String) a[0], (String) a[1]); return p; });
+
+    private static JSONObject answer(String collection) throws Exception {
+        return new JSONObject().put("ok", true).put("media", new JSONObject().put("terms", new JSONObject().put("collection", collection)));
+    }
+
+    @Test public void eachLevelsBlockIsKeptUnderItsOwnPage() throws Exception {
+        LevelFacts.keep(editor, "c:plex:1", answer("album"));
+        LevelFacts.keep(editor, "c:plex:2", answer("playlist"));
+        assertEquals("album", LevelFacts.saved(prefs, "c:plex:1").words().collection);
+        assertEquals("playlist", LevelFacts.saved(prefs, "c:plex:2").words().collection);
+        assertFalse("a page with none saved has none, whatever was shown before it", LevelFacts.saved(prefs, "c:plex:3").hasWords());
+        assertFalse(LevelFacts.saved(prefs, null).hasWords());
+    }
+
+    /** A page's words do not change with an answer that says none (an older home, one that could not describe it). */
+    @Test public void anAnswerWithoutWordsLeavesTheSavedOnes() throws Exception {
+        LevelFacts.keep(editor, "c:plex:1", answer("album"));
+        LevelFacts.keep(editor, "c:plex:1", new JSONObject().put("ok", true));
+        LevelFacts.keep(editor, "c:plex:1", new JSONObject().put("media", "x"));
+        assertEquals("album", LevelFacts.saved(prefs, "c:plex:1").words().collection);
+        LevelFacts.keep(editor, "c:plex:1", answer("record"));
+        assertEquals("record", LevelFacts.saved(prefs, "c:plex:1").words().collection);
+    }
+
+    private static String browse() throws Exception {
+        Path p = Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java");
+        return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+    }
+
+    /** Where home's rows are saved for a page, its block is saved with them: the page itself, a neighbour, a warmed shelf. */
+    @Test public void theBlockIsSavedWhereverTheRowsAre() throws Exception {
+        String src = browse();
+        assertTrue(src.contains("LevelFacts.keep(prefs().edit(), parent, answer).putString(cacheKey(),"));
+        assertTrue(src.contains("LevelFacts.keep(prefs().edit(), e.id, a).putString(key,"));
+        assertTrue(src.contains("LevelFacts.keep(kept.edit(), ask[2], a).putString(cacheKeyOf(\"level\", ask[2]),"));
+    }
+
+    /** buildPage runs on every page change (opened, swiped, another panel), before anything is drawn. */
+    @Test public void aPageChangeReplacesTheLastPagesBlock() throws Exception {
+        String src = browse();
+        int from = src.indexOf("private void buildPage() {"), to = src.indexOf("private void startLevel() {");
+        String build = src.substring(from, to);
+        int reset = build.indexOf("levelMedia = LevelFacts.saved(prefs(), parent);");
+        assertTrue(reset > 0 && reset < build.indexOf("headerBox = new LinearLayout(this);"));
+    }
+}

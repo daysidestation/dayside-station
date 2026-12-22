@@ -1,0 +1,41 @@
+package dev.daysidestation.dayside.cap.mediaservice.shell;
+
+import dev.daysidestation.dayside.shellkit.Lexicon;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
+import org.json.JSONObject;
+
+/**
+ * What a page is called, by what home said of it: the page's about, else its level's own block, else what the item
+ * a Continue card armed it with says of the container it is directly in, else {@link Lexicon#DEFAULT}. Pure.
+ */
+final class PageWords {
+    private PageWords() { }
+
+    /**
+     * @param about       the page's about, or null until it comes
+     * @param level       the page's level block ({@link LevelFacts}), or null
+     * @param armed       whether the page shown is the one the card armed (a swipe leaves it)
+     * @param item        what home said of the armed item: the item's own words, never the page's as they are
+     * @param itemContent the card's content id
+     * @param page        the page's content id
+     */
+    static Lexicon.Words of(JSONObject about, MediaFacts level, boolean armed, MediaFacts item, String itemContent, String page) {
+        MediaFacts own = about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media"));
+        if (own.hasWords()) return own.words();
+        if (level != null && level.hasWords()) return level.words();
+        if (armed && item != null && directlyIn(item, itemContent, page)) return item.parentWords();
+        return Lexicon.DEFAULT;
+    }
+
+    /**
+     * Whether the page is the container the armed item is directly in: its tree says so. A show, an artist and a
+     * playlist hold an item at a distance, and the item's words name none of them. No tree names a text library page
+     * ({@code text:}), so there the card says it: a text card's content id is the book, conference or collection its
+     * part is in.
+     */
+    private static boolean directlyIn(MediaFacts item, String itemContent, String page) {
+        if (page == null || page.isEmpty()) return false;
+        return page.equals(item.parentId()) || (TextEdition.isText("c:" + page) && TextEdition.strip(page).equals(TextEdition.strip(itemContent)));
+    }
+}

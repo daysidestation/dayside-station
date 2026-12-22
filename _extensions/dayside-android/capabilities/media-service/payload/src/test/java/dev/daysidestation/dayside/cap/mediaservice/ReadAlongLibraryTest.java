@@ -406,4 +406,57 @@ public class ReadAlongLibraryTest {
         assertEquals(2, level.getInt("total"));
         assertEquals(900, level.getLong("totalDurationSec"));
     }
+
+    // ── a level's own words, beside its rows ────────────────────────────────────
+
+    private JSONObject browsed(String parent) throws Exception {
+        return cap.call(new JSONObject().put("op", "browse").put("parent", parent)).body;
+    }
+
+    /** Home's answer for a level: {@code rows} rows and the level's own description ("" for none). */
+    private static String level(String description, int rows) throws Exception {
+        JSONArray items = new JSONArray();
+        for (int i = 1; i <= rows; i++) {
+            items.put(new JSONObject().put("id", "plex:" + (100 + i)).put("contentId", "plex:" + (100 + i)).put("title", "Sample " + i)
+                    .put("kind", "poem").put("playable", true).put("mediaType", "audio").put("itemType", "leaf"));
+        }
+        JSONObject answer = new JSONObject().put("title", "A Sample Level").put("items", items).put("total", rows);
+        return (description.isEmpty() ? answer : MediaBlockTest.described(answer, description)).toString();
+    }
+
+    private static final String PLAYLIST = "\"terms\":{\"kind\":\"music\",\"collection\":\"playlist\",\"collections\":\"playlists\",\"unit\":\"track\",\"units\":\"tracks\"}";
+
+    @Test public void eachKindOfLevelCarriesItsOwnWordsWhole() throws Exception {
+        api.responses.put("text-browse poem/sample", level(MediaBlockTest.DESCRIBED_POEM, 2));
+        JSONObject text = browsed("c:text:poem/sample");
+        assertEquals("poem collection", text.getJSONObject("media").getJSONObject("terms").getString("collection"));
+        assertTrue("a page's block is the whole one", text.getJSONObject("media").has("relations"));
+        api.responses.put("list plex:500 50 0", level(MediaBlockTest.DESCRIBED_BOOK, 2));
+        assertEquals("chapter", MediaBlockTest.unit(browsed("c:plex:500")));
+        api.responses.put("list plex:900 50 0", level(MediaBlockTest.DESCRIBED_COURSE, 2));
+        assertEquals("lesson", MediaBlockTest.unit(cap.call(new JSONObject().put("op", "browse").put("parent", "c:plex:900").put("kind", "season")).body));
+        api.responses.put("queue plex:9", level(PLAYLIST, 2));
+        assertEquals("playlist", browsed("a:0|plex:9").getJSONObject("media").getJSONObject("terms").getString("collection"));
+    }
+
+    @Test public void aHeldLevelKeepsItsWordsAndANewAnswerReplacesThem() throws Exception {
+        api.responses.put("list plex:500 50 0", level(MediaBlockTest.DESCRIBED_BOOK, 2));
+        api.responses.put("list plex:900 50 0", level("", 2));
+        browsed("c:plex:500");
+        assertFalse("never another level's", browsed("c:plex:900").has("media"));
+        assertEquals("from the held rows, still with their level's words", "chapter", MediaBlockTest.unit(browsed("c:plex:500")));
+        assertEquals(1, java.util.Collections.frequency(api.calls, "list plex:500 50 0"));
+        now += 10 * 60_000L;
+        api.responses.put("list plex:500 50 0", level("", 2));
+        assertFalse("home says no words for it now", browsed("c:plex:500").has("media"));
+    }
+
+    /** A later page's rows alone may say another kind (a shelf that mixes them): only the first page speaks for the level. */
+    @Test public void aMorePageDoesNotChangeTheLevelsWords() throws Exception {
+        api.responses.put("list plex:500 50 0", level(MediaBlockTest.DESCRIBED_BOOK, 2));
+        api.responses.put("list plex:500 50 50", level(PLAYLIST, 2));
+        browsed("c:plex:500");
+        assertEquals("chapter", MediaBlockTest.unit(browsed("m:50|plex:500")));
+        assertEquals("chapter", MediaBlockTest.unit(browsed("c:plex:500")));
+    }
 }

@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.shellkit;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -36,6 +37,49 @@ public final class MediaFacts {
 
     /** What the item and its collection are called, and the kind home resolved; {@link Lexicon#DEFAULT} when home did not say. */
     public Lexicon.Words words() { return Lexicon.of(terms()); }
+
+    /** Whether home said any words for it: without them {@link #words} is {@link Lexicon#DEFAULT}. */
+    public boolean hasWords() { return terms() != null; }
+
+    /** The id of the container the item is directly in (its season, album or songbook), or "" when home named none. */
+    public String parentId() {
+        JSONObject parent = parent();
+        return parent == null || parent.isNull("id") ? "" : parent.optString("id", "");
+    }
+
+    /**
+     * What the container the item is directly in is called, from the item's own terms: its collection and units
+     * ("album" of tracks). A season is the exception: an item's collection names its show, and its {@code parent}
+     * word the season ("season", or "course"), whose plural home does not send; it is formed as home forms it.
+     * No place: that is the item's.
+     */
+    public Lexicon.Words parentWords() {
+        JSONObject terms = terms(), parent = parent();
+        if (terms == null) return Lexicon.DEFAULT;
+        try {
+            JSONObject of = new JSONObject(terms.toString());
+            of.remove("ordinal");
+            Object word = terms.opt("parent");
+            if (parent != null && "season".equals(parent.optString("kind")) && word instanceof String && !((String) word).isEmpty()
+                    && !word.equals(terms.opt("collection"))) {
+                of.put("collection", word).put("collections", word + "s");
+            }
+            return Lexicon.of(of);
+        } catch (JSONException impossible) {
+            return Lexicon.DEFAULT;
+        }
+    }
+
+    /** The nearest entry of the item's tree (role "parent"), or null. */
+    private JSONObject parent() {
+        JSONObject relations = relationsJson();
+        JSONArray tree = relations == null ? null : relations.optJSONArray("tree");
+        for (int i = 0; tree != null && i < tree.length(); i++) {
+            JSONObject node = tree.optJSONObject(i);
+            if (node != null && "parent".equals(node.optString("role"))) return node;
+        }
+        return null;
+    }
 
     JSONObject terms() { return block.optJSONObject("terms"); }
 

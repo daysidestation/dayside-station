@@ -1,0 +1,64 @@
+package dev.daysidestation.dayside.cap.mediaservice.shell;
+
+import static org.junit.Assert.*;
+
+import dev.daysidestation.dayside.shellkit.Lexicon;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
+import org.json.JSONObject;
+import org.junit.Test;
+
+public class PageWordsTest {
+    private static String terms(String collection, String unit, String parent) {
+        return "\"terms\":{\"collection\":\"" + collection + "\",\"collections\":\"" + collection + "s\",\"unit\":\"" + unit + "\",\"units\":\"" + unit
+                + "s\",\"parent\":\"" + parent + "\"}";
+    }
+
+    private static MediaFacts facts(String collection, String unit) { return MediaFacts.decode("{" + terms(collection, unit, collection) + "}"); }
+
+    private static MediaFacts leaf(String collection, String unit, String parent, String parentKind, String parentId, String grandparentId) {
+        return MediaFacts.decode("{" + terms(collection, unit, parent) + ",\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"" + parentKind
+                + "\",\"id\":\"" + parentId + "\"},{\"role\":\"grandparent\",\"kind\":\"x\",\"id\":\"" + grandparentId + "\"}]}}");
+    }
+
+    private static final MediaFacts EPISODE = leaf("show", "episode", "season", "season", "plex:20", "plex:2");
+    private static final MediaFacts TRACK = leaf("album", "track", "album", "album", "plex:30", "plex:3");
+
+    private static String armed(MediaFacts item, String content, String page) {
+        Lexicon.Words w = PageWords.of(null, MediaFacts.NONE, true, item, content, page);
+        return w == Lexicon.DEFAULT ? "default" : w.collection + "/" + w.unit;
+    }
+
+    @Test public void thePagesOwnBlockThenTheLevelsThenTheArmedItemsParentThenTheDefault() throws Exception {
+        JSONObject about = new JSONObject().put("media", new JSONObject("{" + terms("course", "lesson", "course") + "}"));
+        MediaFacts level = facts("season", "episode");
+        assertEquals("course", PageWords.of(about, level, true, EPISODE, "plex:21", "plex:20").collection);
+        assertEquals("season", PageWords.of(new JSONObject().put("year", "1999"), level, true, TRACK, "plex:31", "plex:30").collection);
+        assertEquals("album", PageWords.of(null, MediaFacts.NONE, true, TRACK, "plex:31", "plex:30").collection);
+        assertSame(Lexicon.DEFAULT, PageWords.of(null, MediaFacts.NONE, false, TRACK, "plex:31", "plex:30"));
+        assertSame(Lexicon.DEFAULT, PageWords.of(null, null, true, null, null, null));
+    }
+
+    @Test public void theArmedItemSpeaksForThePageItIsDirectlyIn() {
+        assertEquals("season/episode", armed(EPISODE, "plex:21", "plex:20"));
+        assertEquals("album/track", armed(TRACK, "plex:31", "plex:30"));
+    }
+
+    /** An artist, a show and a playlist hold it at a distance: its words would name the wrong thing. */
+    @Test public void theArmedItemSaysNothingOfAPageFurtherUpOrAPlaylist() {
+        assertEquals("the artist", "default", armed(TRACK, "plex:31", "plex:3"));
+        assertEquals("the show", "default", armed(EPISODE, "plex:21", "plex:2"));
+        assertEquals("a playlist", "default", armed(TRACK, "plex:31", "plex:9"));
+        assertEquals("a playlist the card itself names", "default", armed(TRACK, "plex:9", "plex:9"));
+        assertEquals("its own page", "default", armed(EPISODE, "plex:21", "plex:21"));
+    }
+
+    /** A text page's id ("text:") is in no tree: the card's own content id says the page is what its part is in. */
+    @Test public void aTextPageIsKnownByTheCardsContentId() {
+        MediaFacts poem = leaf("poem collection", "poem", "poem collection", "collection", "readalong:poetry/sample", "");
+        assertEquals("poem collection/poem", armed(poem, "text:poem/sample", "text:poem/sample"));
+        assertEquals("default", armed(poem, "text:poem/sample", "text:poem"));
+        MediaFacts chapter = leaf("book", "chapter", "book", "collection", "", "");
+        assertEquals("in the edition this phone shows", "book/chapter", armed(chapter, "text:scripture/bom/alma", "text:scripture/bom/alma@esv"));
+    }
+}

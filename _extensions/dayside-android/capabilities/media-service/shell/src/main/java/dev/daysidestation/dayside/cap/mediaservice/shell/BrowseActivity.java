@@ -1042,6 +1042,7 @@ public final class BrowseActivity extends Activity {
         rowViews.clear();
         about = null;
         aboutAnswered = false;
+        levelMedia = LevelFacts.saved(prefs(), parent);
         // Arming lasts the page view: back on the page, the button's own row is armed again.
         armedId = "";
         progressLine = null;
@@ -1878,7 +1879,7 @@ public final class BrowseActivity extends Activity {
                     if (!history.current() || a.optBoolean("offline") || !a.has("items")) return;
                     ShelfWarm.put(key, answer, SystemClock.elapsedRealtime());
                     // The phone keeps it too: next time this shelf draws at once, even before anything is warm.
-                    kept.edit().putString(cacheKeyOf("level", ask[2]), a.optJSONArray("items").toString()).apply();
+                    LevelFacts.keep(kept.edit(), ask[2], a).putString(cacheKeyOf("level", ask[2]), a.optJSONArray("items").toString()).apply();
                     warmed.incrementAndGet();
                 } catch (Exception skipped) {
                     /* that shelf loads when it is opened, as before */
@@ -1989,9 +1990,10 @@ public final class BrowseActivity extends Activity {
         JSONArray items = answer.optJSONArray("items");
         boolean offline = answer.optBoolean("offline");
         if (answer.optJSONObject("level") != null) textLevel = answer.optJSONObject("level");
+        if (LevelFacts.of(answer).hasWords()) levelMedia = LevelFacts.of(answer);
         // Only home's own answer is remembered: an offline one (what is kept) never replaces it.
         // A video level is never kept: its marks and places are only true now, and offline it says it needs a connection.
-        if (!offline && keptLevel()) prefs().edit().putString(cacheKey(), items == null ? "[]" : items.toString()).apply();
+        if (!offline && keptLevel()) LevelFacts.keep(prefs().edit(), parent, answer).putString(cacheKey(), items == null ? "[]" : items.toString()).apply();
         status.setOnClickListener(null);
         if (beforeSearch != null) {
             // A search is on screen: home's fresh answer is what the level goes back to when it ends.
@@ -3890,6 +3892,12 @@ public final class BrowseActivity extends Activity {
     /** Home's words for what the card arms (EXTRA_ARM_MEDIA); NONE when the card had none. */
     private MediaFacts armMedia = MediaFacts.NONE;
 
+    /**
+     * What home said the page shown is, from its level's answer: the last one saved until this one's comes, NONE before
+     * any. {@link #buildPage} replaces it on every page change, so it is never another page's.
+     */
+    private MediaFacts levelMedia = MediaFacts.NONE;
+
     private boolean armActive() { return !armId.isEmpty() && armParent.equals(parent); }
 
     /** A show's seasons in order (its rows that open a season). */
@@ -5047,7 +5055,7 @@ public final class BrowseActivity extends Activity {
                         JSONObject a = new JSONObject(media.browse(browseId(e.kind, e.id), 0, 50, WAIT_MS));
                         if (history.current() && a.optBoolean("ok") && !a.optBoolean("offline")) {
                             JSONArray items = a.optJSONArray("items");
-                            prefs().edit().putString(key, items.toString()).apply();
+                            LevelFacts.keep(prefs().edit(), e.id, a).putString(key, items.toString()).apply();
                             // The first rows' covers too: the page lands drawn.
                             for (int i = 0; rows && i < items.length() && i < 8; i++) {
                                 String u = items.optJSONObject(i) == null ? "" : items.optJSONObject(i).optString("artUrl", "");
