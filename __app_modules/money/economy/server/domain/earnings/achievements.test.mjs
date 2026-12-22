@@ -101,6 +101,28 @@ describe('activity-contest', () => {
   });
 });
 
+describe('a Reflex Ball streak contest', () => {
+  const rs = ruleset([{ id: 'reflex-streak', label: 'Longest Reflex Ball streak', kind: 'activity-contest', match: { activity: 'reflex-streak' }, reward: { gems: 1 } }]);
+  const board = (closed, standings) => {
+    const contests = { 'reflex-streak': { closed, standings } };
+    const learners = ['kid', 'sib'].map((learnerId) => ({ ...evaluate(rs, null, { learnerId, contests }), learnerName: learnerId }));
+    return buildGemBoard({ ruleset: rs, week: { windows: { school: WEEK }, learners } });
+  };
+  const row = (learnerId, value, score = value) => ({ learnerId, score, value, unit: 'in-a-row' });
+  const held = (b) => ['kid', 'sib'].map((id) => b.totals[id].week);
+
+  it('has one holder, who changes when someone passes them, and pays only once the week is over', () => {
+    expect(held(board(false, [row('kid', 17)]))).toEqual([1, 0]);
+    expect(held(board(false, [row('kid', 17), row('sib', 17, 16.5)]))).toEqual([1, 0]); // a tie does not take it
+    const passed = board(false, [row('sib', 18), row('kid', 17)]);
+    expect(held(passed)).toEqual([0, 1]);
+    expect(passed.totals.sib.earned).toBe(0);
+    expect(passed.categories[0]).toMatchObject({ id: 'reflex-ball', label: 'Reflex Ball', group: 'games', cadence: 'contest' });
+    expect(passed.cells['reflex-ball'].sib.parts[0].score).toMatchObject({ value: 18, unit: 'in-a-row' });
+    expect(board(true, [row('sib', 18), row('kid', 17)]).totals.sib.earned).toBe(1);
+  });
+});
+
 describe('activity-contest evidence carries what the score measures', () => {
   const rs = ruleset([{ id: 'race', kind: 'activity-contest', match: { activity: 'race' }, reward: { gems: 1 } }]);
   it('passes the readable value, its unit and the course through to the line', () => {

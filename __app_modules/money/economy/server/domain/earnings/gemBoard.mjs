@@ -68,6 +68,7 @@ const FLASHCARDS = defaultRow('flashcards', 'Flashcards', 'school');
 const READING = defaultRow('reading', 'Reading', 'school');
 const RACING = defaultRow('racing', 'Cycle Race', 'games');
 const GLIDER = defaultRow('skyline-glider', 'Skyline Glider', 'games');
+const REFLEX_BALL = defaultRow('reflex-ball', 'Reflex Ball', 'games');
 const RING_CONTESTS = defaultRow('ring-contests', 'Most Rings', 'move');
 /** Where a rule sits on the board when its `gem` block does not say. */
 const ROW_BY_ACTIVITY = Object.freeze({
@@ -78,6 +79,7 @@ const ROW_BY_ACTIVITY = Object.freeze({
   race: RACING, 'race-pb': RACING,
   'glider-act': GLIDER, 'glider-bells': GLIDER,
   'ring-improved': RING_CONTESTS,
+  'reflex-streak': REFLEX_BALL,
   'board-game-level': Object.freeze({ group: 'games' }),
   'rings-lifetime': Object.freeze({ group: 'move' }),
 });
@@ -271,7 +273,8 @@ function cell(row, learner, lifetimeByRule, week, contestBoard) {
  * `unit`. Units: `rings` (the ring contest: award-week rings), `rings-vs-usual`
  * (most improved: rings over (+) or under (−) their 4-week average, whole
  * rings), `seconds` / `metres` (a race: the time on a distance course, the
- * distance on a timed one), else `points`. Null when the line has no score.
+ * distance on a timed one), `in-a-row` (Reflex Ball: the week's longest streak),
+ * else `points`. Null when the line has no score.
  */
 function contestEntry(line) {
   if (line.kind === 'ring-contest') {

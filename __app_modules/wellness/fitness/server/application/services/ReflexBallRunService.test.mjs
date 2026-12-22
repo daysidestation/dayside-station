@@ -67,7 +67,7 @@ describe('ReflexBallRunService', () => {
     await expect(svc.save(honest('rb-3', 'guest'), 'home')).rejects.toMatchObject({ code: 'INVALID_RUN' });
   });
 
-  it('the board: the player\'s best and today\'s top runs, unverified runs hidden', async () => {
+  it('the board: the player\'s best and everyone\'s best this week, unverified runs hidden', async () => {
     const { svc } = service({ anti_cheat: { mode: 'mark' }, board_size: 2 });
     const yesterday = T0 - 86_400_000;
     await svc.save(honest('rb-old', 'player-a', 30, yesterday), 'home');
@@ -77,8 +77,32 @@ describe('ReflexBallRunService', () => {
     await svc.save(pendulum('rb-cheat', 'player-a', 40, T0 + 180_000), 'home');
     const board = await svc.board({ userId: 'player-a', since: new Date(T0 - 3_600_000).toISOString() }, 'home');
     expect(board.best).toMatchObject({ run_id: 'rb-old', streak: 30 });
-    expect(board.today.map((row) => [row.run_id, row.user_id, row.streak])).toEqual([['rb-b', 'player-b', 25], ['rb-a', 'player-a', 18]]);
-    expect(board.todayBest).toMatchObject({ run_id: 'rb-a', streak: 18 });
+    expect(board.week.map((row) => [row.run_id, row.user_id, row.streak])).toEqual([['rb-b', 'player-b', 25], ['rb-a', 'player-a', 18]]);
+    expect(board.weekBest).toMatchObject({ run_id: 'rb-a', streak: 18 });
+  });
+
+  it('periodBests: one row a player inside the window, the earlier of equal streaks first, a void run gone', async () => {
+    const { svc } = service();
+    const DAY = 86_400_000;
+    await svc.save(honest('rb-before', 'player-a', 40, T0 - 3 * DAY - 1), 'home');
+    await svc.save(honest('rb-b', 'player-b', 20, T0 - DAY), 'home');
+    await svc.save(honest('rb-a1', 'player-a', 12, T0 - 3 * DAY), 'home');
+    await svc.save(honest('rb-a2', 'player-a', 20, T0 - 2 * DAY), 'home');
+    await svc.save(honest('rb-c', 'player-c', 30, T0), 'home');
+    const week = { fromMs: T0 - 3 * DAY, toMs: T0 };
+    expect((await svc.periodBests(week, 'home')).map((r) => [r.run_id, r.streak])).toEqual([['rb-a2', 20], ['rb-b', 20]]);
+    await svc.void('rb-a2', 'parent-a', 'home');
+    expect((await svc.periodBests(week, 'home')).map((r) => r.run_id)).toEqual(['rb-b', 'rb-a1']);
+  });
+
+  it('tells the economy when a new run, a verify or a void may move the week, and a failing listener never fails the save', async () => {
+    const { svc } = service();
+    const told = [];
+    svc.onEvidenceChanged = (source) => { told.push(source); throw new Error('listener down'); };
+    await svc.save(honest('rb-1', 'player-a'), 'home');
+    await svc.save(honest('rb-1', 'player-a'), 'home'); // a repeat changes nothing
+    await svc.void('rb-1', 'parent-a', 'home');
+    expect(told).toEqual(['fitness.reflex-ball-run', 'fitness.reflex-ball-run']);
   });
 
   it('review lists unverified runs with their reasons; a parent verifies one and it counts', async () => {
@@ -96,7 +120,7 @@ describe('ReflexBallRunService', () => {
     await expect(svc.verify('missing', 'parent-a', 'home')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('the board reads the best index and today\'s folder only, never every run file', async () => {
+  it('the board reads the best index and the week\'s folders only, never every run file', async () => {
     const { svc, datastore } = service();
     await svc.save(honest('rb-old', 'player-a', 30, T0 - 5 * 86_400_000), 'home');
     await svc.save(honest('rb-a', 'player-a', 18), 'home');
@@ -104,7 +128,7 @@ describe('ReflexBallRunService', () => {
     datastore.calls.findByDate = [];
     const board = await svc.board({ userId: 'player-a', since: new Date(T0 - 3_600_000).toISOString() }, 'home');
     expect(board.best).toMatchObject({ run_id: 'rb-old', streak: 30 });
-    expect(board.today.map((r) => r.run_id)).toEqual(['rb-a']);
+    expect(board.week.map((r) => r.run_id)).toEqual(['rb-a']);
     expect(datastore.calls.findAll).toBe(0);
     expect(datastore.calls.findByDate).toEqual(['2026-12-17']);
     expect(datastore.index.players['player-a'].map((r) => r.run_id)).toEqual(['rb-old', 'rb-a']);
@@ -128,7 +152,7 @@ describe('ReflexBallRunService', () => {
     cfg.current = { anti_cheat: { mode: 'mark' } };
     const marked = await svc.board({ userId: 'player-a', since }, 'home');
     expect(marked.best).toMatchObject({ run_id: 'rb-a' });
-    expect(marked.today.map((r) => r.run_id)).toEqual(['rb-a']);
+    expect(marked.week.map((r) => r.run_id)).toEqual(['rb-a']);
     expect((await svc.review('home')).runs.map((r) => r.run_id)).toEqual(['rb-cheat']);
     expect(await svc.isVisible(await svc.get('rb-cheat', 'home'), 'home')).toBe(false);
     await svc.verify('rb-cheat', 'parent-a', 'home');
@@ -145,7 +169,7 @@ describe('ReflexBallRunService', () => {
     expect(voided.verification).toMatchObject({ status: 'void', voided_by: 'parent-a', previous_status: 'counted' });
     const board = await svc.board({ userId: 'player-a', since }, 'home');
     expect(board.best).toMatchObject({ run_id: 'rb-a' });
-    expect(board.today.map((r) => r.run_id)).toEqual(['rb-a']);
+    expect(board.week.map((r) => r.run_id)).toEqual(['rb-a']);
     expect(logger.info).toHaveBeenCalledWith('fitness.reflex_ball.run.voided', expect.objectContaining({ runId: 'rb-b', voidedBy: 'parent-a' }));
     await expect(svc.void('nope', 'parent-a', 'home')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });

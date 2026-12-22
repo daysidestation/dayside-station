@@ -66,6 +66,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     interface Link {
         JSONObject session(String device) throws Exception;
         JSONObject command(JSONObject request) throws Exception;
+        /** The target's advertised capabilities as home's screen list said them (JSON), "" for none. Cheap: read on the main thread. */
+        default String capabilities(String device) { return ""; }
     }
 
     /** The line under the controls changed ("Office Screen is off", "Paused by Phone"). */
@@ -554,11 +556,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return moving ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
     }
 
+    /** What this target's command handler advertised (home's screen list, kept by Now playing); null when it said none. */
+    private DeviceSurface.Capabilities capabilities() {
+        return device == null ? null : DeviceSurface.Capabilities.parse(link.capabilities(device));
+    }
+
     /** What the screen can be asked now: the declared capabilities of this target. */
     private Commands commands() {
         // While reads are failing, the last answer is shown but nothing is offered to send.
         Commands.Builder c = new Commands.Builder();
-        for (int command : commandsFor(snap, device != null && misses == 0 && !unconfirmed)) c.add(command);
+        for (int command : commandsFor(snap, device != null && misses == 0 && !unconfirmed, capabilities())) c.add(command);
         return c.build();
     }
 
@@ -567,6 +574,50 @@ final class ScreenPlayer extends SimpleBasePlayer {
      * Android class a JVM test cannot read). {@code sendable}: a target is set and its reads are good.
      */
     static java.util.Set<Integer> commandsFor(ScreenSnapshot snap, boolean sendable) {
+        return commandsFor(snap, sendable, null);
+    }
+
+    /**
+     * As above, narrowed to what the target's command handler advertised ({@code caps}, home's screen list; null when
+     * it said none: today's guess). Capabilities only take away, never add (protocol step 4: the phone never offers a
+     * control outside them). Each Media3 command is the word its tap sends: Next is {@code skipNext}, a queue tap
+     * {@code jump}, an edit {@code remove}/{@code clear}/{@code reorder}, shuffle and repeat their config settings.
+     */
+    static java.util.Set<Integer> commandsFor(ScreenSnapshot snap, boolean sendable, DeviceSurface.Capabilities caps) {
+        java.util.Set<Integer> c = guessedCommands(snap, sendable);
+        if (caps == null) return c;
+        boolean hasPrevious = snap.current > 0;
+        boolean playing = ScreenCommands.playWhenReady(snap);
+        java.util.Set<Integer> kept = new java.util.LinkedHashSet<>();
+        for (int command : c) if (advertised(command, caps, hasPrevious, playing)) kept.add(command);
+        return kept;
+    }
+
+    /** Whether the target advertised the word this Media3 command sends; commands that send nothing are always kept. */
+    private static boolean advertised(int command, DeviceSurface.Capabilities caps, boolean hasPrevious, boolean playing) {
+        switch (command) {
+            case COMMAND_PLAY_PAUSE: return caps.has("transport", playing ? "pause" : "play");
+            case COMMAND_STOP: return caps.has("transport", "stop");
+            case COMMAND_SEEK_TO_NEXT: case COMMAND_SEEK_TO_NEXT_MEDIA_ITEM: return caps.has("transport", "skipNext");
+            case COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM: return caps.has("transport", "skipPrev");
+            // Previous restarts the item or skips back (Media3 picks by position): both words unless nothing is before it.
+            case COMMAND_SEEK_TO_PREVIOUS: return caps.has("transport", "seekAbs") && (!hasPrevious || caps.has("transport", "skipPrev"));
+            case COMMAND_SEEK_BACK: case COMMAND_SEEK_FORWARD: return caps.has("transport", "seekRel");
+            case COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM: case COMMAND_SEEK_TO_DEFAULT_POSITION: return caps.has("transport", "seekAbs");
+            case COMMAND_SET_SPEED_AND_PITCH: return caps.has("transport", "rate");
+            case COMMAND_SEEK_TO_MEDIA_ITEM: return caps.has("queue", "jump");
+            case COMMAND_CHANGE_MEDIA_ITEMS:
+                return caps.has("queue", "remove") || caps.has("queue", "clear") || caps.has("queue", "reorder");
+            case COMMAND_SET_SHUFFLE_MODE: return caps.has("config", "shuffle");
+            case COMMAND_SET_REPEAT_MODE: return caps.has("config", "repeat");
+            case COMMAND_SET_DEVICE_VOLUME: case COMMAND_ADJUST_DEVICE_VOLUME:
+            case COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS: case COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS:
+                return caps.has("config", "volume");
+            default: return true;
+        }
+    }
+
+    private static java.util.Set<Integer> guessedCommands(ScreenSnapshot snap, boolean sendable) {
         java.util.Set<Integer> c = new java.util.LinkedHashSet<>(java.util.Arrays.asList(
                 COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA, COMMAND_GET_DEVICE_VOLUME));
         if (!sendable || !snap.online()) return c;

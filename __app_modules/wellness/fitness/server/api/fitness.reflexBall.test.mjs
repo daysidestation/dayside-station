@@ -15,7 +15,7 @@ function app({ identity = null, scanWindows = null } = {}) {
       const created = !rows.has(record.run.id); rows.set(record.run.id, record); return { created, record };
     },
     get: async (id) => rows.get(id) ?? null,
-    board: async (query, household) => { calls.push(['board', query, household]); return { best: null, todayBest: null, today: [] }; },
+    board: async (query, household) => { calls.push(['board', query, household]); return { best: null, weekBest: null, week: [] }; },
     review: async (household) => { calls.push(['review', household]); return { runs: [{ run_id: 'rb-x' }], bests: [{ run_id: 'rb-b' }] }; },
     isVisible: (record) => record?.verification?.status !== 'void',
     void: async (id, by, household) => { calls.push(['void', id, by, household]); if (id === 'missing') throw coded('NOT_FOUND'); return { run: { id }, verification: { status: 'void', voided_by: by } }; },

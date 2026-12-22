@@ -32,6 +32,7 @@ describe('GemDetail formatting', () => {
   it('every value goes out with its unit', () => {
     expect(formatMeasure(1260, 'rings')).toBe('1,260 rings');
     expect(formatMeasure(1, 'rings')).toBe('1 ring');
+    expect(formatMeasure(17, 'in-a-row')).toBe('17 in a row');
     expect(formatMeasure(2340.4, 'metres')).toBe('2,340 m');
     expect(formatMeasure(35.6, 'rings-vs-usual')).toBe('36 rings more than usual');
     expect(formatMeasure(-2802, 'rings-vs-usual')).toBe('2,802 rings fewer than usual');

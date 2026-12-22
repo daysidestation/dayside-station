@@ -126,6 +126,9 @@ public class RemoteControlService extends MediaSessionService {
             @Override public JSONObject command(JSONObject request) throws Exception {
                 return new JSONObject(media.screenCommand(request, WAIT_MS));
             }
+            @Override public String capabilities(String device) {
+                return getSharedPreferences(NowPlayingActivity.PREFS, MODE_PRIVATE).getString("caps:" + device, "");
+            }
         };
         player = new ScreenPlayer(Looper.getMainLooper(), io, commandIo, link, line -> {
             extras.putString(EXTRA_STATUS, line);

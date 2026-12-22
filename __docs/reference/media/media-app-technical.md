@@ -4455,6 +4455,11 @@ none. The screen framework's receiver (`useCommandAckPublisher`, mounted by `Com
 what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` advertises its own narrower table
 (`FITNESS_CAST_CAPABILITIES`, pinned to `interpretCastCommand` by test).
 
+The phone (Dayside Android Now playing) draws only what the list says: the D-pad keys, and every Media3 control
+of its remote player (Next, Previous, ±10 s, seek bar, speed, queue tap, queue edits, shuffle, repeat, volume)
+through `ScreenPlayer.commandsFor(..., Capabilities)`; with no list it keeps its guess from the device type
+(see `android/phone.md`, "Advertised capabilities").
+
 ### 12.2 Known error codes
 
 | Code | HTTP | Meaning |

@@ -1823,9 +1823,17 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   screen that advertises no input has no D-pad face, and the pad shows only its advertised keys (arrows for
   `navigate`, OK for `select`, Back for `escape`, Home for `home`), so a receiver that takes Home and Back
   only shows those two. With no capabilities (an older home or receiver) the phone falls back to its guess
-  from the device type, as before. The transport row and the queue still follow the guess; their words are
-  already carried (`transport`, `queue`) for the next step. Home refuses a command outside the list at once
-  (`422 UNSUPPORTED`), so the two agree.
+  from the device type, as before. The transport row, the queue and the other Media3 controls follow the list too:
+  `ScreenPlayer.commandsFor(snapshot, sendable, Capabilities)` takes the guess (what the snapshot and its
+  `config.locked` allow) and keeps only the commands whose word the receiver advertised, never adding one.
+  Play/pause needs the word its tap would send now (`pause` while playing, else `play`), Stop `stop`, Next
+  `skipNext`, Previous-item `skipPrev`, Previous (restart or skip back, Media3 chooses) `seekAbs` plus `skipPrev`
+  unless nothing is before the item, ±10 s `seekRel`, the seek bar and Play from start `seekAbs`, speed
+  `rate`, a queue tap `jump`, queue editing (swipe remove, Clear, drag) any of `remove`/`clear`/`reorder`,
+  shuffle and repeat their `config` words, the session volume `config volume`. The service reads the list from
+  the same prefs Now playing keeps (`caps:<id>`, `ScreenPlayer.Link.capabilities`). A garage-style receiver
+  (play, pause, stop, seek, rate, volume, no queue edits) therefore shows no Next, Previous, queue tap, edit,
+  shuffle or repeat. Home refuses a command outside the list at once (`422 UNSUPPORTED`), so the two agree.
 - **Volume and power.** **Vol −** and **Vol +** sit at the two ends of a row under the context
   block, only while a screen's D-pad is up (`DeviceSurface.controls`, `NowPlayingFrame.volumeButtons`);
   in Player, and on a speaker, the phone's volume keys set the target's volume and there are no

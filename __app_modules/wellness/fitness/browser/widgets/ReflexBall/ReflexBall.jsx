@@ -16,6 +16,7 @@ import {
 } from '../../../shared/reflexBall.mjs';
 import { ballLinkView } from '../../../shared/reflexBallLink.mjs';
 import { KeyBar, LockedScreen, PlayScreen, RosterScreen, RunOverScreen, WhoScreen } from './ReflexBallScreens.jsx';
+import { goalBeaten, startOfWeek, streakGoals } from './streakGoals.js';
 import { householdPeople, reflexAction, reflexControls, reflexMenuKey } from './reflexBallPanel.js';
 import './ReflexBall.scss';
 
@@ -43,6 +44,8 @@ const MODULE_ID = 'reflex_ball';
 const IDENTITY_TOPIC = 'fitness.identity.detected';
 // How long "Missed!" shows after a streak breaks.
 const MISS_FLASH_MS = 900;
+// How long the cheer for a beaten goal shows before the next goal.
+const CHEER_MS = 2500;
 const START_SCREENS = Object.freeze(['who', 'roster', 'ready']);
 const CAPABILITY_ID = 'fitness.reflex-ball';
 const SCAN_WINDOW_REFRESH_MS = 45_000;
@@ -57,7 +60,6 @@ const GUEST = Object.freeze({ id: null, name: 'Guest', guest: true });
 const newRunId = () => globalThis.crypto?.randomUUID?.() || `reflex-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 // keepalive: a save started as the game closes still reaches the server.
 const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
-const startOfToday = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 const idOf = (entry) => entry?.id || entry?.userId || entry?.profileId || null;
 const newClientId = () => `reflex-${(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.floor(Math.random() * 1e9)}`)}`.replace(/[^A-Za-z0-9_-]/g, '');
 const emptyTally = () => ({ runs: 0, guestRuns: 0, bestStreak: 0, punches: 0, reasons: {} });
@@ -81,8 +83,9 @@ export default function ReflexBall({ onClose }) {
   const [player, setPlayer] = useState(null);
   const [board, setBoard] = useState(null);
   const [guestBest, setGuestBest] = useState(null);
-  const [runView, setRunView] = useState(null);      // { hits, streak, best, lastForce, peak }
+  const [runView, setRunView] = useState(null);      // { hits, streak, best, marks, startedAt, lastAt, lastLocalAt }
   const [missAt, setMissAt] = useState(0);             // when the last streak broke (the flash)
+  const [cheer, setCheer] = useState(null);           // the goal just beaten: { streak, whose, at }
   const [now, setNow] = useState(Date.now());
   const [result, setResult] = useState(null);         // the run-over card
   const [saveStatus, setSaveStatus] = useState('idle');
@@ -126,8 +129,10 @@ export default function ReflexBall({ onClose }) {
   const locked = !!player && ['ready', 'playing', 'over'].includes(phase) && !accessGranted && access.status !== 'loading';
   const screenName = locked ? 'locked' : phase;
 
+  const goals = streakGoals({ player, board, guestBest, nameOf });
+
   const live = useRef({});
-  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf, accessGranted, accessRider, clientId };
+  live.current = { config, ballId, session, player, board, guestBest, roster: ctx?.participantRoster || [], identity, onClose, nameOf, accessGranted, accessRider, clientId, goals };
 
   // ── Mount ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -150,7 +155,7 @@ export default function ReflexBall({ onClose }) {
   const refreshBoard = useCallback(async (forPlayer) => {
     const userId = forPlayer?.guest ? '' : forPlayer?.id || '';
     try {
-      const response = await fetch(`${API}/board?userId=${encodeURIComponent(userId)}&since=${encodeURIComponent(startOfToday())}`);
+      const response = await fetch(`${API}/board?userId=${encodeURIComponent(userId)}&since=${encodeURIComponent(startOfWeek(Date.now()).toISOString())}`);
       if (!response.ok) throw new Error(`board request failed (${response.status})`);
       setBoard(await response.json());
     } catch (error) {
@@ -207,7 +212,7 @@ export default function ReflexBall({ onClose }) {
         if (current?.record?.run.id !== record.run.id) return current;
         const verification = body?.record?.verification || current.verification;
         if (verification?.status !== 'unverified') return { ...current, verification };
-        return { ...current, verification, newBest: false, best: current.previousBest };
+        return { ...current, verification, newBest: false, weekLead: false, best: current.previousBest, weekBest: current.previousWeekBest };
       });
       setSaveStatus('saved');
       void refreshBoard(live.current.player);
@@ -232,11 +237,15 @@ export default function ReflexBall({ onClose }) {
     const counts = verification.status !== 'unverified';
     const newBest = counts && run.streak > (previousBest ?? 0);
     const best = newBest ? run.streak : previousBest;
+    const previousWeekBest = guest ? null : now_.board?.weekBest?.streak ?? null;
+    const weekBest = !guest && counts ? Math.max(run.streak, previousWeekBest ?? 0) : previousWeekBest;
+    // Ahead of everyone this week, the player's own earlier best included.
+    const weekLead = !guest && counts && !!now_.board && run.streak > (now_.board.week?.[0]?.streak ?? 0);
     log.info('fitness.reflex_ball.round.ended', {
       runId: meta.id, playerId: guest ? null : who?.id || null, guest, hits: round.hits, streaks: round.streaks, streak: run.streak,
       reason: run.endReason, detail: run.endDetail ?? null, roundMs: Math.max(0, (round.endedAt ?? round.lastAt) - round.startedAt),
       durationMs: stats.durationMs, peakForce: round.peakForce, avgGapMs: stats.avgGapMs, inferred: stats.inferred,
-      previousBest, newBest,
+      previousBest, newBest, weekLead,
       verdict: { status: verification.status, judged: verification.judged, suspect: verification.suspect, flags: verification.flags, mode: verification.mode },
       intervalCv: stats.intervalCv, forceTrend: stats.forceTrend, forceResidualCv: stats.forceResidualCv, hrSamples: hr.length,
     });
@@ -256,7 +265,7 @@ export default function ReflexBall({ onClose }) {
       void saveRecord(record);
     } else setSaveStatus('guest');
     if (!show) return;
-    setResult({ run, round, stats, verification, newBest, best, previousBest, guest, record, playerName: who?.name || '' });
+    setResult({ run, round, stats, verification, newBest, best, previousBest, weekLead, weekBest, previousWeekBest, guest, record, playerName: who?.name || '' });
     overAtRef.current = Date.now();
     goPhase('over');
   }, [goPhase, log, saveRecord]);
@@ -266,8 +275,9 @@ export default function ReflexBall({ onClose }) {
     for (const event of events) {
       if (event.type === 'round-ended') finishRound(event.round, { show: showEnd });
       else if (event.type === 'round-started') {
-        runMetaRef.current = { id: newRunId(), hr: [], beatenLogged: false };
+        runMetaRef.current = { id: newRunId(), hr: [], beatenLogged: false, best: 0 };
         setBestBeaten(false);
+        setCheer(null);
         setMissAt(0);
         log.sampled('fitness.reflex_ball.round.started', { runId: runMetaRef.current.id, playerId: live.current.player?.guest ? null : live.current.player?.id || null, guest: !!live.current.player?.guest, force: event.round.peakForce }, { maxPerMinute: 3, aggregate: true });
         goPhase('playing');
@@ -288,7 +298,14 @@ export default function ReflexBall({ onClose }) {
           setBestBeaten(true);
           log.info('fitness.reflex_ball.best.beaten', { runId: runMetaRef.current.id, playerId: playerId || null, guest: !!live.current.player?.guest, streak: round.bestStreak, previous: previousBest });
         }
-        setRunView({ hits: round.hits, streak: run.streak, best: round.bestStreak, lastForce: last.force, peak: round.peakForce });
+        const beaten = runMetaRef.current ? goalBeaten(live.current.goals, runMetaRef.current.best, round.bestStreak) : null;
+        if (runMetaRef.current) runMetaRef.current.best = round.bestStreak;
+        if (beaten) {
+          setCheer({ ...beaten, at: Date.now() });
+          log.info('fitness.reflex_ball.goal.beaten', { runId: runMetaRef.current.id, playerId: playerId || null, guest: !!live.current.player?.guest, goal: beaten.streak, streak: round.bestStreak });
+        }
+        setNow(Date.now());
+        setRunView({ hits: round.hits, streak: run.streak, best: round.bestStreak, marks: round.marks, startedAt: round.startedAt, lastAt: round.lastAt, lastLocalAt: round.lastLocalAt });
       }
     }
   }, [finishRound, goPhase, log]);
@@ -527,6 +544,9 @@ export default function ReflexBall({ onClose }) {
 
   // ── Render ───────────────────────────────────────────────────────────────
   const missed = missAt > 0 && now - missAt < MISS_FLASH_MS;
+  const cheering = cheer && now - cheer.at < CHEER_MS ? cheer : null;
+  // The round so far: by the ball's clock to its last hit, then by this screen's.
+  const elapsedMs = runView ? Math.max(0, runView.lastAt - runView.startedAt + Math.max(0, now - runView.lastLocalAt)) : 0;
   const leftShare = phase === 'over' ? Math.max(0, 1 - (now - overAtRef.current) / config.summary_ms) : 0;
   const playerFace = player && !player.guest ? avatarOf(player.id) : null;
   const content = (() => {
@@ -546,6 +566,7 @@ export default function ReflexBall({ onClose }) {
         phase={phase} player={player} avatarSrc={playerFace} run={runView}
         missed={missed} board={board} guestBest={guestBest}
         nameOf={nameOf} link={link} bestBeaten={bestBeaten}
+        goals={goals} cheer={cheering} elapsedMs={elapsedMs}
       />
     );
   })();
