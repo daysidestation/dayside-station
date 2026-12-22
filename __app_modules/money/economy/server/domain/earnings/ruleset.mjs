@@ -110,19 +110,24 @@ function nonNegativeInt(value, field) {
   return value;
 }
 
-/** `2` or `{silver: 2, gems: 1}` → `{silver, gems, pearls}`, all whole. */
+/**
+ * `2` or `{silver: 2, gems: 1}` → `{silver, gems, pearls?}`, all whole.
+ * `pearls` is named only when paid: a saved file with none stays readable by
+ * code from before pearls. Read it as `reward.pearls ?? 0`.
+ */
 export function normalizeReward(reward, field = 'reward') {
-  if (typeof reward === 'number') return { silver: nonNegativeInt(reward, field), gems: 0, pearls: 0 };
+  if (typeof reward === 'number') return { silver: nonNegativeInt(reward, field), gems: 0 };
   if (!reward || typeof reward !== 'object' || Array.isArray(reward)) fail(`${field} must be a number or {silver, gems, pearls}`, field);
   for (const key of Object.keys(reward)) {
     if (!CURRENCIES.includes(key)) fail(`${field} has an unknown currency "${key}"`, field);
     // Gold is minted only by the week close, never by a rule.
     if (key === 'gold') fail(`${field} cannot pay gold: rules pay silver, gems and pearls`, field);
   }
+  const pearls = nonNegativeInt(reward.pearls ?? 0, `${field}.pearls`);
   return {
     silver: nonNegativeInt(reward.silver ?? 0, `${field}.silver`),
     gems: nonNegativeInt(reward.gems ?? 0, `${field}.gems`),
-    pearls: nonNegativeInt(reward.pearls ?? 0, `${field}.pearls`),
+    ...(pearls ? { pearls } : {}),
   };
 }
 
@@ -206,13 +211,23 @@ function normalizeMatch(match, field) {
   return out;
 }
 
+/** YAML reads an unquoted date as a Date: that is its UTC day. Anything else is left as it is. */
+const dayText = (day) => (day instanceof Date && !Number.isNaN(day.getTime()) ? day.toISOString().slice(0, 10) : day);
+
+/** The weekday (0 Sunday, 1 Monday…) of a real `YYYY-MM-DD`; null when there is no such day. */
+function weekdayOf(day) {
+  const date = typeof day === 'string' && DAY.test(day) ? new Date(`${day}T00:00:00.000Z`) : null;
+  return date && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day ? date.getUTCDay() : null;
+}
+
 function normalizeEffective(effective, field) {
   if (effective == null) return null;
   const out = {};
   for (const key of ['from', 'to']) {
     if (effective[key] == null) continue;
-    if (!DAY.test(effective[key])) fail(`${field}.${key} must be YYYY-MM-DD`, field);
-    out[key] = effective[key];
+    const day = dayText(effective[key]);
+    if (!DAY.test(day)) fail(`${field}.${key} must be YYYY-MM-DD`, field);
+    out[key] = day;
   }
   return Object.keys(out).length ? out : null;
 }
@@ -335,11 +350,12 @@ function normalizeUsers(users, ruleIds) {
 }
 
 /** `awardsFrom`: a real `YYYY-MM-DD` that is a Monday, or null. */
-function normalizeAwardsFrom(day) {
-  if (day == null) return null;
-  const date = typeof day === 'string' && DAY.test(day) ? new Date(`${day}T00:00:00.000Z`) : null;
-  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) fail('awardsFrom must be a real date, YYYY-MM-DD', 'awardsFrom');
-  if (date.getUTCDay() !== 1) fail('awardsFrom must be a Monday', 'awardsFrom');
+function normalizeAwardsFrom(raw) {
+  if (raw == null) return null;
+  const day = dayText(raw);
+  const weekday = weekdayOf(day);
+  if (weekday == null) fail('awardsFrom must be a real date, YYYY-MM-DD', 'awardsFrom');
+  if (weekday !== 1) fail('awardsFrom must be a Monday', 'awardsFrom');
   return day;
 }
 
@@ -348,49 +364,90 @@ function checkAwardReward(rule, reward, field) {
   const name = `rule "${rule.id}": ${field}`;
   const contest = CONTEST_KINDS.has(rule.kind);
   if (reward.gems > 0) {
-    if (!contest) fail(`${name} cannot pay a gem: gems are for contests, a ${rule.kind} rule pays pearls`, `${field}.gems`);
+    if (!contest) fail(`${name} cannot pay a gem: only a contest pays gems${WEEKLY_KINDS.has(rule.kind) ? '; use a pearl' : ''}`, `${field}.gems`);
     if (reward.gems > 1) fail(`${name}.gems must be at most 1: a contest has one gem`, `${field}.gems`);
-    if (tieOf(rule, 'gems') !== 'split') fail(`${name} pays a gem, so the rule's tie must be split for gems`, `${field}.gems`);
+    if (tieOf(rule, 'gems') !== 'split') fail(`${name} pays a gem, so leaders who tie share it: set the gem tie to split`, `${field}.gems`);
   }
   if (reward.pearls > 0) {
-    if (contest) fail(`${name} cannot pay a pearl: a contest pays gems`, `${field}.pearls`);
+    if (contest) fail(`${name} cannot pay a pearl: a contest pays a gem`, `${field}.pearls`);
     if (!WEEKLY_KINDS.has(rule.kind)) fail(`${name} cannot pay a pearl: a ${rule.kind} rule can pay more than once a week`, `${field}.pearls`);
     if (reward.pearls > 1) fail(`${name}.pearls must be at most 1`, `${field}.pearls`);
-    if (rule.kind === 'milestone' && rule.cap?.count !== 1) fail(`${name} pays a pearl, so the rule's cap.count must be 1`, `${field}.pearls`);
+    if (rule.kind === 'milestone' && rule.cap?.count !== 1) fail(`${name} pays a pearl, so it pays once a week: set cap.count to 1`, `${field}.pearls`);
   }
 }
+
+/**
+ * A rule still in force needs real dates in order (a rule that has ended, or
+ * a file without `awardsFrom`, is read as it always was). One that pays a gem
+ * or a pearl also starts on a Monday and ends on a Sunday: a week is priced
+ * whole, so two rules meeting inside one would both pay it.
+ */
+function checkAwardDates(rule, pays, field) {
+  const { from, to } = rule.effective ?? {};
+  for (const [key, day, weekday, name] of [['from', from, 1, 'Monday'], ['to', to, 0, 'Sunday']]) {
+    if (!day) continue;
+    const actual = weekdayOf(day);
+    if (actual == null) fail(`rule "${rule.id}": ${field}.${key} must be a real date, not ${day}`, `${field}.${key}`);
+    if (pays && actual !== weekday) fail(`rule "${rule.id}" pays a gem or a pearl, so ${field}.${key} must be a ${name}`, `${field}.${key}`);
+  }
+  if (from && to && from > to) fail(`rule "${rule.id}": ${field}.from must not be after ${field}.to`, field);
+}
+
+/** Whether two rules are both in force on some day on or after `awardsFrom`. */
+function awardsOverlap(a, b, awardsFrom) {
+  const start = [awardsFrom, a.effective?.from, b.effective?.from].filter(Boolean).sort().at(-1);
+  return [a, b].every((r) => !r.effective?.to || r.effective.to >= start);
+}
+
+/** The contest a gem is the prize of: one a week, whichever rule pays it. */
+const contestOf = (rule) => (rule.kind === 'ring-contest' ? rule.kind : `${rule.kind}:${rule.match.activity}`);
 
 /**
  * The gem and pearl rules, for every rule in force on or after `awardsFrom`:
  * a gem is a contest's one prize, split on a tie; a pearl is a non-contest
  * rule's, at most one a week; a ring threshold pays neither; and each rule
- * that pays one has a `gem.category` of its own. A learner's own reward or
- * thresholds are held to the same.
+ * that pays one has a `gem.category` of its own. No two rules pay a gem for
+ * the same contest. A successor may take over a category or a contest from the
+ * Monday after the first rule ends. A learner's own reward or thresholds are
+ * held to the same.
  */
 function validateAwards(rules, users, awardsFrom) {
   if (!awardsFrom) return;
-  const byCategory = new Map(); // category → the rule id that has it
+  const awards = []; // the rules that pay a gem or a pearl, so far
   rules.forEach((rule, i) => {
-    if (!isAwardRule(rule, awardsFrom)) return;
+    if (!isAwardRule(rule, awardsFrom)) {
+      // It ends before `awardsFrom` yet starts after it: dates the wrong way round, not an old rule.
+      if (rule.effective.from >= awardsFrom) checkAwardDates(rule, false, `rules[${i}].effective`);
+      return;
+    }
     const variants = [
       { ...rule, field: `rules[${i}]` },
       ...Object.entries(users).filter(([, u]) => u.rules?.[rule.id])
         .map(([learnerId, u]) => ({ ...u.rules[rule.id], field: `users.${learnerId}.rules.${rule.id}` })),
     ];
-    let awards = false;
+    let pays = false;
+    let paysGem = false;
     for (const { reward, thresholds = [], field } of variants) {
       if (thresholds.some((t) => t.reward.gems > 0 || t.reward.pearls > 0)) {
         fail(`rule "${rule.id}": ${field}.thresholds pay silver only, never a gem or a pearl`, `${field}.thresholds`);
       }
       if (!reward) continue;
       checkAwardReward(rule, reward, `${field}.reward`);
-      if (reward.gems > 0 || reward.pearls > 0) awards = true;
+      if (reward.gems > 0) paysGem = true;
+      if (reward.gems > 0 || reward.pearls > 0) pays = true;
     }
-    if (!awards) return;
+    checkAwardDates(rule, pays, `rules[${i}].effective`);
+    if (!pays) return;
     const category = rule.gem?.category;
-    if (!category) fail(`rule "${rule.id}" pays a gem or a pearl, so it needs gem.category`, `rules[${i}].gem.category`);
-    if (byCategory.has(category)) fail(`rules "${byCategory.get(category)}" and "${rule.id}" share the gem.category "${category}"`, `rules[${i}].gem.category`);
-    byCategory.set(category, rule.id);
+    if (!category) fail(`rule "${rule.id}" pays a gem or a pearl, so it needs a gem.category`, `rules[${i}].gem.category`);
+    const contest = paysGem ? contestOf(rule) : null;
+    for (const other of awards) {
+      if (!awardsOverlap(other.rule, rule, awardsFrom)) continue;
+      const both = `rules "${other.rule.id}" and "${rule.id}"`;
+      if (contest && other.contest === contest) fail(`${both} both pay a gem for the same contest (${contest}): end one before the other starts`, `rules[${i}]`);
+      if (other.rule.gem.category === category) fail(`${both} share the gem.category "${category}": give each its own`, `rules[${i}].gem.category`);
+    }
+    awards.push({ rule, contest });
   });
 }
 

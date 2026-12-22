@@ -72,7 +72,8 @@ describe('gems and pearls (awardsFrom)', () => {
 
   it('keeps a pearl reward, whole only, and still refuses gold', () => {
     expect(doc([standard()]).rules[0].reward).toEqual({ silver: 0, gems: 0, pearls: 1 });
-    expect(doc([standard({ reward: 2 })]).rules[0].reward).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(doc([standard({ reward: 2 })]).rules[0].reward).toEqual({ silver: 2, gems: 0 });
+    expect(doc([standard({ reward: { silver: 2, pearls: 0 } })]).rules[0].reward).toEqual({ silver: 2, gems: 0 });
     expect(() => doc([standard({ reward: { pearls: 0.5 } })])).toThrow(/reward\.pearls must be a whole number/);
     expect(() => doc([contest({ reward: { gems: 0.5 } })])).toThrow(/reward\.gems must be a whole number/);
     expect(() => doc([standard({ reward: { gold: 1 } })])).toThrow(/gold/);
@@ -146,6 +147,52 @@ describe('gems and pearls (awardsFrom)', () => {
     expect(() => award(standard({ gem: { label: 'Moving' } }))).toThrow(/gem\.category/);
     expect(() => award([standard(), contest({ gem: { category: 'moving' } })])).toThrow(/"move" and "race".*"moving"/);
     expect(() => award([standard(), contest({ reward: 1, gem: { category: 'moving' } })])).not.toThrow();
+  });
+
+  it('a contest has one gem, whatever its rules are called', () => {
+    const other = { id: 'other', gem: { category: 'other' } };
+    expect(() => award([contest(), contest(other)])).toThrow(/"race" and "other" both pay a gem for the same contest \(activity-contest:race\)/);
+    expect(() => award([contest({ kind: 'ring-contest' }), contest({ kind: 'ring-contest', ...other })])).toThrow(/same contest \(ring-contest\)/);
+    expect(() => award([contest(), contest({ ...other, reward: 1 })], { 'kid-a': { rules: { other: { reward: { gems: 1 } } } } })).toThrow(/same contest/);
+    expect(() => award([contest(), contest({ ...other, reward: 1 })])).not.toThrow();
+    expect(() => award([contest(), contest({ ...other, match: { activity: 'glider-score' } }), contest({ kind: 'ring-contest', id: 'rings', gem: { category: 'rings' } })])).not.toThrow();
+  });
+
+  it('an award may be handed on at a week boundary, never within a week', () => {
+    const until = (to) => ({ effective: { to } });
+    const since = (from) => ({ id: 'next', effective: { from } });
+    for (const make of [standard, contest]) {
+      expect(() => award([make(until('2027-01-03')), make(since('2027-01-04'))])).not.toThrow();
+      expect(() => award([make(until('2027-01-10')), make(since('2027-01-04'))])).toThrow(/"(move|race)" and "next"/);
+      expect(() => award([make(until('2027-01-06'))])).toThrow(/effective\.to must be a Sunday/);
+      expect(() => award([make(since('2027-01-07'))])).toThrow(/effective\.from must be a Monday/);
+    }
+    expect(() => award([contest(until('2027-01-10')), contest({ ...since('2027-01-04'), gem: { category: 'other' } })])).toThrow(/same contest/);
+    // A rule that pays silver alone may start and end on any day.
+    expect(() => award(standard({ reward: 1, effective: { from: '2026-12-30', to: '2027-01-07' } }))).not.toThrow();
+  });
+
+  it('reads a YAML date, and refuses an impossible or inverted range on a rule still in force', () => {
+    const rs = doc([standard({ effective: { from: new Date('2026-12-28T00:00:00Z'), to: new Date('2027-01-03T00:00:00Z') } })], { awardsFrom: new Date('2026-12-28T00:00:00Z') });
+    expect(rs.awardsFrom).toBe(FROM);
+    expect(rs.rules[0].effective).toEqual({ from: FROM, to: '2027-01-03' });
+    expect(() => doc([standard()], { awardsFrom: new Date(NaN) })).toThrow(/awardsFrom/);
+    const dated = (effective) => standard({ reward: 1, effective });
+    expect(() => award(dated({ to: '2027-02-30' }))).toThrow(/effective\.to must be a real date/);
+    expect(() => award(dated({ from: '2027-02-01', to: '2027-01-01' }))).toThrow(/effective\.from must not be after/);
+    // Starting under the new model and ending before it: a mistyped year, not an old rule.
+    expect(() => award(dated({ from: '2027-02-01', to: '2026-12-01' }))).toThrow(/effective\.from must not be after/);
+    // An older file, and a rule that has ended, are read as they always were.
+    expect(() => doc([dated({ to: '2027-02-30' }), { ...dated({ from: '2027-02-01', to: '2027-01-01' }), id: 'b' }])).not.toThrow();
+    expect(() => award(dated({ from: '2026-12-01', to: '2026-11-31' }))).not.toThrow();
+  });
+
+  it('a refusal says how to put it right', () => {
+    expect(() => award(contest({ tie: 'all' }))).toThrow(/set the gem tie to split/);
+    expect(() => award(standard({ reward: { gems: 1 } }))).toThrow(/only a contest pays gems; use a pearl/);
+    let message = '';
+    try { award(standard({ kind: 'ring-threshold', reward: { gems: 1 } })); } catch (err) { message = err.message; }
+    expect(message).toMatch(/cannot pay a gem: only a contest pays gems$/);
   });
 
   it('a learner\'s own reward is held to the same rules', () => {
@@ -223,8 +270,8 @@ describe('withUserOverride — one learner\'s rates, returned as a new validated
 
   it('sets a reward and a multiplier without touching the household rule', () => {
     const next = withUserOverride(base, 'little', { multiplier: 2, rules: { korean: { reward: 3 } } });
-    expect(next.users.little).toEqual({ multiplier: 2, rules: { korean: { reward: { silver: 3, gems: 0, pearls: 0 } } } });
-    expect(next.rules[0].reward).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(next.users.little).toEqual({ multiplier: 2, rules: { korean: { reward: { silver: 3, gems: 0 } } } });
+    expect(next.rules[0].reward).toEqual({ silver: 2, gems: 0 });
     expect(base.users).toEqual({});
   });
 

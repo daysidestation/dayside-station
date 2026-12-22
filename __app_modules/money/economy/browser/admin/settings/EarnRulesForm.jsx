@@ -30,24 +30,30 @@ export const MATCH_KEY = {
 };
 const TIE_KINDS = new Set(['ring-contest', 'activity-contest']);
 const DAYS_KINDS = new Set(['ring-days', 'activity-days']);
-/** A tie set per currency, in words: "silver all, gems split". */
-const tieText = (tie) => Object.entries(tie).map(([currency, mode]) => `${currency} ${mode}`).join(', ');
+/** How a tie settles in one currency: `tie` is one word for all of them, or a map. */
+const tieFor = (tie, currency) => (typeof tie === 'string' ? tie : tie?.[currency]) ?? 'all';
+/** The tie with one currency changed: one word when silver and gems agree, else a map; a map's other keys are kept. */
+function withTie(tie, currency, mode) {
+  const { silver, gems, ...others } = { ...(typeof tie === 'object' ? tie : {}), silver: tieFor(tie, 'silver'), gems: tieFor(tie, 'gems'), [currency]: mode };
+  return silver === gems && !Object.keys(others).length ? silver : { silver, gems, ...others };
+}
 const editable = (r) => structuredClone(r);
 
-/** "250:2, 500:3+1" ⇄ [{at: 250, reward: {silver: 2}}, {at: 500, reward: {silver: 3, gems: 1}}]. */
+/** "250:2, 500:3+1" ⇄ [{at: 250, reward: {silver: 2}}, {at: 500, reward: {silver: 3, gems: 1}}]; a third figure is pearls. */
 export function thresholdsText(list) {
-  return (list || []).map((t) => `${t.at}:${t.reward?.silver ?? 0}${t.reward?.gems ? `+${t.reward.gems}` : ''}`).join(', ');
+  return (list || []).map(({ at, reward: { silver = 0, gems = 0, pearls = 0 } = {} }) => (
+    `${at}:${silver}${gems || pearls ? `+${gems}` : ''}${pearls ? `+${pearls}` : ''}`)).join(', ');
 }
 export function parseThresholds(text) {
   return String(text || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
     const [at, pay = '0'] = s.split(':');
-    const [silver, gems] = pay.split('+');
-    return { at: Number(at), reward: { silver: Number(silver) || 0, ...(gems ? { gems: Number(gems) || 0 } : {}) } };
+    const [silver, gems, pearls] = pay.split('+');
+    return { at: Number(at), reward: { silver: Number(silver) || 0, ...(gems ? { gems: Number(gems) || 0 } : {}), ...(pearls ? { pearls: Number(pearls) || 0 } : {}) } };
   });
 }
 
-const THRESHOLD = /^\s*\d+\s*:\s*\d+(\s*\+\s*\d+)?\s*$/;
-/** Whether every part of the text is a whole `rings:silver(+gems)`. */
+const THRESHOLD = /^\s*\d+\s*:\s*\d+(\s*\+\s*\d+){0,2}\s*$/;
+/** Whether every part of the text is a whole `rings:silver(+gems(+pearls))`. */
 export const thresholdsComplete = (text) => String(text || '').split(',').filter((p) => p.trim()).every((p) => THRESHOLD.test(p));
 const sameThresholds = (a, b) => thresholdsText(a) === thresholdsText(b);
 
@@ -63,7 +69,7 @@ function ThresholdsInput({ value, onChange, label }) {
     setText((t) => (sameThresholds(parseThresholds(t), value) ? t : thresholdsText(value)));
   }, [value]);
   return (
-    <TextInput size="xs" aria-label={label} description="rings:silver(+gems), …" value={text}
+    <TextInput size="xs" aria-label={label} description="rings:silver(+gems(+pearls)), …" value={text}
       onChange={(e) => {
         const t = e.currentTarget.value;
         setText(t);
@@ -95,6 +101,12 @@ function RuleRow({ rule, setRule, remove, kinds }) {
   const matchKey = MATCH_KEY[rule.kind];
   const reward = rule.reward || {};
   const setReward = (c, v) => set('reward', { ...reward, [c]: Number(v) || 0 });
+  // An emptied field removes its key, and an empty block the block.
+  const setGem = (k, v) => {
+    const gem = { ...(rule.gem || {}) };
+    if (v === '') delete gem[k]; else gem[k] = v;
+    set('gem', Object.keys(gem).length ? gem : undefined);
+  };
   return (
     <Table.Tr data-rule={rule.id}>
       <Table.Td>
@@ -122,7 +134,15 @@ function RuleRow({ rule, setRule, remove, kinds }) {
           <Text size="xs">silver</Text>
           <NumberInput size="xs" w={60} aria-label={`${rule.id} gems`} min={0} allowDecimal={false} value={reward.gems ?? 0} onChange={(v) => setReward('gems', v)} />
           <Text size="xs">gems</Text>
+          <NumberInput size="xs" w={60} aria-label={`${rule.id} pearls`} min={0} allowDecimal={false} value={reward.pearls ?? 0} onChange={(v) => setReward('pearls', v)} />
+          <Text size="xs">pearls</Text>
         </Group>
+        {(reward.gems > 0 || reward.pearls > 0) && (
+          <Group gap={4} mt={4} wrap="nowrap">
+            <TextInput size="xs" w={130} aria-label={`${rule.id} category`} placeholder="category" value={rule.gem?.category ?? ''} onChange={(e) => setGem('category', e.currentTarget.value)} />
+            <TextInput size="xs" w={150} aria-label={`${rule.id} gem label`} placeholder="board label" value={rule.gem?.label ?? ''} onChange={(e) => setGem('label', e.currentTarget.value)} />
+          </Group>
+        )}
         {rule.kind === 'ring-threshold' && (
           <Stack gap={4} mt={4}>
             <Group gap={4} wrap="nowrap">
@@ -154,9 +174,9 @@ function RuleRow({ rule, setRule, remove, kinds }) {
             <NumberInput size="xs" w={110} aria-label={`${rule.id} games`} description="different games" min={2} max={10} allowDecimal={false}
               value={rule.count ?? ''} onChange={(v) => set('count', v === '' ? undefined : Number(v))} />
           )}
-          {/* A tie per currency is shown, not edited: the select has one value for all of them. */}
-          {TIE_KINDS.has(rule.kind) && (rule.tie && typeof rule.tie === 'object' ? <Text size="xs">{tieText(rule.tie)}</Text> : (
-            <Select size="xs" w={110} aria-label={`${rule.id} tie`} data={['all', 'split', 'none']} value={rule.tie ?? 'all'} onChange={(v) => set('tie', v)} />
+          {TIE_KINDS.has(rule.kind) && ['silver', 'gems'].map((c) => (
+            <Select key={c} size="xs" w={110} aria-label={`${rule.id} ${c} tie`} description={`${c} tie`} data={['all', 'split', 'none']} allowDeselect={false}
+              value={tieFor(rule.tie, c)} onChange={(v) => set('tie', withTie(rule.tie, c, v))} />
           ))}
           {rule.effective && <Text size="xs" c="dimmed">{rule.effective.from || '…'} → {rule.effective.to || '…'}</Text>}
         </Stack>
@@ -350,6 +370,7 @@ export default function EarnRulesForm() {
     <Stack gap="md" className="economy-admin-settings economy-admin-settings-earning">
       <Text size="sm">Revision {ruleset.revision}{ruleset.revisedAt ? `, saved ${formatWhen(ruleset.revisedAt)} by ${ruleset.revisedBy || '—'}` : ' (the built-in rules)'}.</Text>
       {loadedFrom != null && <Alert color="blue">Revision {loadedFrom} is loaded into the editor. Save makes it the next revision.</Alert>}
+      {loadedFrom != null && ruleset.awardsFrom && !awardsFrom && <Alert color="red">This revision has no gem and pearl start date. Saving turns those rules off.</Alert>}
       {awardsFrom && <Text size="sm">Gems and pearls from {awardsFrom}.</Text>}
       <Group gap="sm" align="center">
         <Text size="sm" fw={500}>Makeup work (household)</Text>

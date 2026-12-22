@@ -38,7 +38,7 @@ describe('EarnRulesService', () => {
     const { service, store } = build();
     const next = await service.setUserOverride({ learnerId: 'little', patch: { multiplier: 2, rules: { 'korean-daily': { reward: 3 } } }, actorId: 'parent' });
     expect(next).toMatchObject({ revision: 1, revisedBy: 'parent', revisedAt: '2026-09-26T16:00:00.000Z' });
-    expect(next.users.little).toEqual({ multiplier: 2, rules: { 'korean-daily': { reward: { silver: 3, gems: 0, pearls: 0 } } } });
+    expect(next.users.little).toEqual({ multiplier: 2, rules: { 'korean-daily': { reward: { silver: 3, gems: 0 } } } });
     expect(store.doc.revision).toBe(1);
     // Revision 0 was the built-in default — never written, so nothing to archive.
     expect(store.archived).toEqual([]);
@@ -98,6 +98,12 @@ describe('EarnRulesService', () => {
     await service.replace({ doc: { rules, makeup: { percent: 25 } }, actorId: 'parent' });
     expect((await service.replace({ doc: { rules }, actorId: 'parent' })).makeup).toEqual({ percent: 25 });
     expect((await service.replace({ doc: { rules, makeup: null }, actorId: 'parent' })).makeup).toBeUndefined();
+  });
+
+  it('a saved file that pays no pearl never names one, so older code can still read it', async () => {
+    const { service, store } = build();
+    await service.setUserOverride({ learnerId: 'kid-a', patch: { rules: { 'korean-daily': { reward: 3 }, rings: { thresholds: [{ at: 100, reward: 2 }] } } }, actorId: 'parent' });
+    expect(JSON.stringify(store.doc)).not.toContain('pearls');
   });
 
   it('replace and a learner edit keep awardsFrom unless the document names it', async () => {
