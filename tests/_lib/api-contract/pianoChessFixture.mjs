@@ -6,6 +6,11 @@ import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { ActivitySeats, HouseholdDelegation, PeopleDirectory } from '../../../__capabilities/household-identity/server/public.mjs';
 import { ActivityReceipts } from '../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
+import { PianoGamesContainer } from '../../../__app_modules/learning/piano/server/application/game-platform/PianoGamesContainer.mjs';
+import { OpponentDialogueService } from '../../../__app_modules/learning/piano/server/application/game-platform/OpponentDialogueService.mjs';
+import { createChessResumeService } from '../../../__app_modules/games/chess/server/application/ChessResumeService.mjs';
+import { chessCommentary } from '../../../__capabilities/gaming/portable/rulesets/chess/dialogueAdapter.mjs';
+import { connectFourCommentary } from '../../../__capabilities/gaming/portable/rulesets/connect-four/commentary.mjs';
 import { SheetMusicAdminService } from '../../../__app_modules/learning/piano/server/application/SheetMusicAdminService.mjs';
 import { PianoLearnCoachService } from '../../../__app_modules/learning/piano/server/application/PianoLearnCoachService.mjs';
 import { pianoCoachFixture } from '../pianoCoachFixture.mjs';
@@ -76,11 +81,38 @@ export async function pianoChessFixture() {
   const configService = createChessConfigService({ readHouseholdConfig: () => ({ default_rung: 'easy' }),
     readUserConfig: user => nativeConfig.get(user), writeUserConfig: (user, value) => nativeConfig.set(user, structuredClone(value)) });
   const liveChess = createLiveChessService({ idFactory: () => 'match-1', clock: () => 1000, logger });
-  const generic = {
-    readConfig: (_game, user) => config.get(user) ?? { ladder: { roster_pack: 'connect-four' } },
-    writeConfig: (_game, user, patch) => { config.set(user, structuredClone(patch)); return patch; },
-    resumable: () => ({ window_days: 3, game: null }),
-  };
+  const gameRecords = [];
+  const archives = [];
+  const slots = new Map();
+  const nativeSlots = new Map();
+  const dialogueMode = { enabled: true, fails: false, calls: 0 };
+  const dialogue = new OpponentDialogueService({
+    dialogueGenerator: { available: true, generate: async () => {
+      dialogueMode.calls += 1;
+      if (dialogueMode.fails) throw new Error('fixture generator failure');
+      return 'A clever turn!';
+    } },
+    adapters: { chess: chessCommentary, 'connect-four': connectFourCommentary },
+    resolveOpponent: async game => ({ level: 1, position: 1, total: 1, rosterPack: game, opponent: { name: 'Pip' } }),
+    readConfig: async () => ({ personality: { enabled: dialogueMode.enabled } }), logger,
+  });
+  const now = () => new Date('2026-01-01T12:00:00Z');
+  const generic = new PianoGamesContainer({
+    games: { 'connect-four': { opponents: [{ name: 'Pip' }] }, 'tiles-2048': { solo: true, resumable: true } },
+    dialogue, logger, now,
+    repository: {
+      readConfig: (_game, user) => config.get(user) ?? { ladder: { roster_pack: 'connect-four' } },
+      writeConfig: (_game, user, patch) => { config.set(user, structuredClone(patch)); return true; },
+      saveRecord: (game, user, record) => { gameRecords.push({ game, user, record: structuredClone(record) }); return true; },
+      saveArchive: (game, user, record) => { archives.push({ game, user, record: structuredClone(record) }); return true; },
+      readResumeSlot: (game, user) => structuredClone(slots.get(game + '/' + user) ?? null),
+      writeResumeSlot: (game, user, value) => slots.set(game + '/' + user, structuredClone(value)),
+    },
+  });
+  const resumeService = createChessResumeService({
+    readSlot: user => structuredClone(nativeSlots.get(user) ?? null),
+    writeSlot: (user, value) => nativeSlots.set(user, structuredClone(value)), logger, now,
+  });
   const repairCalls = [];
   const coachFixture = pianoCoachFixture();
   const coach = new PianoLearnCoachService(coachFixture);
@@ -123,7 +155,11 @@ export async function pianoChessFixture() {
       });
       app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
         stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
-      const chess = createChessRouter({ configService, resumeService: { resumable: generic.resumable }, logger });
+      const chess = createChessRouter({ configService, resumeService, logger,
+        archiveStore: { save: (record, user) => { archives.push({ game: 'chess', user, record: structuredClone(record) }); return true; } },
+        commentaryService: { react: ({ userId, gameId, ply, level, playerColor, game, dialogue: prior }) =>
+          dialogue.react('chess', { userId, sessionId: gameId, ply, level, playerSide: playerColor, transcript: game, dialogue: prior }) },
+      });
       chess.use('/live', createLiveChessRouter({ liveChess, logger }));
       app.use('/api/v1/admin/sheet-music', createAdminSheetMusicRouter({ logger, service: sheetMusic }));
       app.use(pianoPrefix, createPianoRouter({ pianoContainer: { studioDatastore, composerSongStore: {} },
@@ -158,5 +194,5 @@ export async function pianoChessFixture() {
     expect(validateApiPayload(schema, false, document)).not.toEqual([]);
   };
   return { call: request(capture.result), auth: req => req.set({ Authorization: 'Bearer account-fixture', Host: 'browser.example', Origin: 'https://browser.example', 'X-Forwarded-Proto': 'https' }),
-    member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles };
+    member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots };
 }

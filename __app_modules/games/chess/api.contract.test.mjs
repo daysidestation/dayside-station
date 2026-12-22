@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { createGame, playMove } from '../../../__capabilities/gaming/portable/rulesets/chess/engine.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { pianoChessFixture, gamesPrefix, pianoOwner } from '../../../tests/_lib/api-contract/pianoChessFixture.mjs';
 
 it('reconciles native Chess shared actions and protects live games and participant reads', async () => {
@@ -50,4 +52,55 @@ it('reconciles native Chess shared actions and protects live games and participa
   await auth(call.head(root + '/users/other/resumable')).expect(403);
   expect(compiled.openApi.paths[root + '/config'].put['x-dayside-iam'].variants[''].permissionRef)
     .toEqual({ owner: pianoOwner, action: 'piano-games.write' });
+}, 90000);
+
+it('documents replayed dialogue and guest history/progress through native Chess', async () => {
+  const { call, auth, compiled, validate, dialogueMode, archives, nativeSlots, nativeConfig, origin, station } = await pianoChessFixture();
+  const root = gamesPrefix + '/chess';
+  const game = playMove(playMove(createGame(), 'e4').game, 'e5').game;
+  const quip = { gameId: 'match-1', ply: 2, level: 1, playerColor: 'w', game, dialogue: [] };
+  const generated = await auth(call.post(root + '/quip?user=player')).send(quip).expect(200);
+  expect(generated.body).toMatchObject({ eventId: 'match-1:2:chess-turn', source: 'ai', fallbackReason: null });
+  validate('post', root + '/quip', quip, generated);
+  const quipOp = compiled.openApi.paths[root + '/quip'].post;
+  const quipResponse = quipOp.responses['200'].content['application/json'];
+  expect(quipOp.requestBody.content['application/json'].examples.sample.value).toEqual(quip);
+  expect(quipResponse.examples.sample.value).toEqual(generated.body);
+  expect(validateApiPayload(quipResponse.schema, { ...generated.body, fallbackReason: false }, compiled.openApi)).not.toEqual([]);
+  dialogueMode.enabled = false;
+  const disabled = await auth(call.post(root + '/quip?user=player')).send(quip).expect(200);
+  validate('post', root + '/quip', quip, disabled);
+  expect(disabled.body.source).toBe('disabled');
+  expect(quipResponse.examples.disabled.value).toEqual(disabled.body);
+  dialogueMode.enabled = true;
+  dialogueMode.fails = true;
+  const fallback = await auth(call.post(root + '/quip?user=player')).send(quip).expect(200);
+  expect(quipResponse.examples.fallback.value).toEqual(fallback.body);
+  expect(fallback.body).toMatchObject({ source: 'fallback', fallbackReason: 'generation_error' });
+  const calls = dialogueMode.calls;
+  await auth(call.post(root + '/quip')).send({ ...quip, ply: 3 }).expect(400);
+  expect(dialogueMode.calls).toBe(calls);
+  const guest = { game_id: 'match-1', user_id: null, moves: game.moves, completed: false, result: null };
+  const archived = await auth(call.post(root + '/history')).send(guest).expect(201);
+  validate('post', root + '/history', guest, archived);
+  expect(archives[0]).toMatchObject({ user: 'guest', record: guest });
+  const progress = await auth(call.post(root + '/progress')).send(guest).expect(202);
+  validate('post', root + '/progress', guest, progress);
+  expect(progress.body).toEqual({ saved: false, reason: 'guest' });
+  expect(nativeSlots.size).toBe(0);
+  const unfinished = { ...guest, user_id: 'player', ended_by: 'in_progress' };
+  const stored = await auth(call.post(root + '/progress')).send(unfinished).expect(201);
+  validate('post', root + '/progress', unfinished, stored);
+  expect(nativeSlots.size).toBe(1);
+  const resumed = await auth(call.get(root + '/users/player/resumable')).expect(200);
+  validate('get', root + '/users/{userId}/resumable', undefined, resumed);
+  expect(resumed.body.game.record).toEqual(unfinished);
+  const schema = compiled.openApi.paths[root + '/progress'].post.requestBody.content['application/json'].schema;
+  expect(validateApiPayload(schema, { ...guest, moves: [] }, compiled.openApi)).not.toEqual([]);
+  await auth(call.put(root + '/config')).send({ default_rung: 'easy' }).expect(400);
+  expect(nativeConfig.size).toBe(0);
+  expect(compiled.openApi.paths[root + '/config'].put.parameters.find(p => p.name === 'user').required).toBe(true);
+  station.grants.push({ action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'piano-games' } });
+  await call.get(root + '/config').set({ Host: 'station.example', Origin: origin,
+    'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).expect(403);
 }, 90000);
