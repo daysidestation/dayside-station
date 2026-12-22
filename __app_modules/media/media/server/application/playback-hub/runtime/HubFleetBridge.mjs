@@ -318,6 +318,7 @@ export class HubFleetBridge {
       }
       const nowMs = this.#clock.now();
       const nowIso = new Date(nowMs).toISOString();
+      this.#forgetMissing(devices);
       for (const lane of devices) {
         this.#handleLane(lane, nowMs, nowIso);
       }
@@ -325,6 +326,20 @@ export class HubFleetBridge {
       this.#logger.warn?.('playback-hub.fleet-bridge.handle_error', {
         error: err?.message,
       });
+    }
+  }
+
+  /**
+   * Drops what is kept or being read of speakers the hub no longer lists, so a late answer does not publish
+   * one again. A status that is empty, or has a lane without a name, does not say who left: it drops nothing.
+   * @private
+   */
+  #forgetMissing(devices) {
+    const colors = new Set(devices.map((lane) => lane?.color));
+    if (colors.size === 0 || [...colors].some((color) => !nonEmpty(color))) return;
+    for (const color of this.#queues.keys()) if (!colors.has(color)) this.#queues.delete(color);
+    for (const deviceId of this.#credits.keys()) {
+      if (!colors.has(deviceId.slice(SPEAKER_DEVICE_ID_PREFIX.length))) this.#credits.delete(deviceId);
     }
   }
 

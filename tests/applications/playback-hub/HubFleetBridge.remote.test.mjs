@@ -118,6 +118,13 @@ describe('HubFleetBridge queue reads', () => {
     expect(validateSessionSnapshot(r.published.at(-1).snapshot).valid).toBe(true);
   });
 
+  it('a track read that answers when its time is up still gives its words', async () => {
+    const plex = { getItem: (id, { signal }) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => setTimeout(() => resolve({ id }), 10));
+    }) };
+    await expect(hubTrackWords(plex, { describe: () => BLOCK }, { timeoutMs: 5 })('222')).resolves.toEqual(BLOCK);
+  });
+
   it('the words are given a short time, and a read that hangs is cancelled', async () => {
     let signal;
     const plex = { getItem: (_id, opts) => { signal = opts.signal; return new Promise(() => {}); } };
@@ -170,6 +177,42 @@ describe('HubFleetBridge queue reads', () => {
     r.emit([lane({ trackId: '222', paused: true })]);
     expect(current(r).artist).toBe('222');
     expect(current(r)).not.toHaveProperty('terms');
+  });
+
+  const other = lane({ color: 'blue', position: 6, trackId: '111' });
+
+  it.each(['credits', 'words', 'queue'])('a speaker that left the hub is not published again when its %s land', async (late) => {
+    const r = rig();
+    const finish = [];
+    const hold = (value) => new Promise((resolve) => { finish.push(() => resolve(value)); });
+    const answer = (name, value) => (late === name ? hold(value) : value);
+    r.bridge.attachQueueSource({ getQueue: (slot) => (slot === 5 ? answer('queue', { ok: true, ...QUEUE }) : { ok: true, items: [] }) });
+    r.bridge.attachTrackCredits((id) => (id === '222' ? answer('credits', CREDITS) : CREDITS), (id) => (id === '222' ? answer('words', BLOCK) : BLOCK));
+    r.emit([lane({ trackId: '222' }), other]);
+    await settle();
+    expect(finish).toHaveLength(1);
+    r.emit([other]);
+    const before = r.published.filter((p) => p.deviceId.endsWith('grey')).length;
+    finish[0]();
+    await settle();
+    expect(r.published.filter((p) => p.deviceId.endsWith('grey'))).toHaveLength(before);
+  });
+
+  it.each([
+    ['empty', []],
+    ['with a lane it cannot name', [other, {}]],
+    ['malformed', undefined],
+  ])('a status that is %s takes no speaker\'s credits away', async (_name, devices) => {
+    const r = rig();
+    const reads = [];
+    r.bridge.attachTrackCredits((id) => { reads.push(id); return CREDITS; }, () => BLOCK);
+    r.emit([lane({ trackId: '222' }), other]);
+    await settle();
+    r.emit(devices);
+    r.emit([lane({ trackId: '222', paused: true }), other]);
+    expect(r.published.findLast((p) => p.deviceId.endsWith('grey')).snapshot.currentItem).toMatchObject({ ...CREDITS, ...BLOCK });
+    await settle();
+    expect(reads).toEqual(['222', '111']);
   });
 
   it('reports paused speed without unlocking speed commands', () => {
