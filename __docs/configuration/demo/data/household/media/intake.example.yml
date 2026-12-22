@@ -1,0 +1,10 @@
+# Audio intake: where a phone's audio plays when it streams to the playback
+# hub as a Bluetooth speaker. The demo household has no playback hub (that is
+# set by services.playback_hub in the system services file), so no phone is
+# routed. To route one, add it under sources, keyed by the hub's source id:
+#
+#   sources:
+#     <source-id>:
+#       default_screen: <screen device id from hardware/devices.yml>
+#       auto_route: true
+sources: {}

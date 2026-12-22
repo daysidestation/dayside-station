@@ -1,0 +1,14 @@
+# Arcade session badge: what the small overlay shows while someone plays a
+# game (player, system, time left), and for the browser arcade only, where it
+# sits and how big it is. Works with no extra hardware.
+#
+# fields: any of player, system_label, timer. A system can override any key
+# under systems.<system id>; `fields: []` on a system hides the badge there.
+defaults:
+  anchor: top-left
+  offset_x: 2%
+  offset_y: 2%
+  scale: 0.5
+  fields: [player, system_label, timer]
+
+systems: {}

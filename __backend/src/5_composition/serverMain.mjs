@@ -8,6 +8,7 @@
 import path from 'node:path';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
+import { startDemoMode } from './demoMode.mjs';
 import { isEmptyInstall, serveSetup } from './setupBoot.mjs';
 import { installCrashHandlers } from '#system/boot/installCrashHandlers.mjs';
 import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
@@ -70,6 +71,11 @@ export async function main() {
   const { dataDir, configDir, configPaths, configExists } = runtimePaths;
 
   console.log(`[Bootstrap] Config source: ${configPaths.source}, dataDir: ${dataDir}, dataRoot: ${configPaths.dataRoot}`);
+
+  // A demo household only (see demoMode.mjs). Before config loads, because the
+  // generator also writes settings.
+  const demoBootLogger = createDeferredLogger(() => createLogger({ source: 'backend', app: 'demo' }));
+  const demoMode = await startDemoMode({ env: process.env, dataDir, mediaDir: path.join(baseDir, 'media'), repoRoot, logger: demoBootLogger });
 
   // Hydrate process.env from config files (for logging config, etc.)
   hydrateProcessEnvFromConfigs(configDir);
@@ -226,6 +232,7 @@ export async function main() {
 
   // Replay the secrets provider's boot events now that every transport is attached.
   secretsBootLogger.flush();
+  demoBootLogger.flush();
 
   const logger = createLogger({
     source: 'backend',
@@ -275,6 +282,7 @@ export async function main() {
     configPaths,
     configExists,
     accessObservation,
+    onDataGenerated: demoMode?.onGenerated,
   });
   const capture = await captureExpressAssembly({
     policyRuntime: () => routeBinding,

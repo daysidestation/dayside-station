@@ -1,0 +1,9 @@
+# What Media offers to browse, and the scopes of its search. Both are empty:
+# the demo's own library is small (sounds and clips generated for it, and songs
+# and poems in the public domain), and search covers the whole catalog when no
+# scope is set. Mount only the demo's own media folder here, never a household
+# library.
+# Reference: __docs/reference/media/search-scopes.md
+
+browse: []
+searchScopes: []

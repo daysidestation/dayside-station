@@ -1,0 +1,15 @@
+# Feedback recorder: anyone can record a spoken note about a screen ("this
+# button is broken"). Notes are saved under feedback/ beside this file.
+#
+# Review asks the AI gateway whether a note is real feedback or a child
+# playing with the microphone, and closes that screen's recorder for a while
+# after a silly one. It is off in the demo, which has no AI service: every
+# note is kept as real feedback. Set enabled to true once an AI gateway is
+# configured.
+review:
+  enabled: false
+  min_confidence: 0.6        # a "not feedback" verdict below this is ignored
+  cooldown_minutes: 15       # first cooldown; doubles for each repeat in a day
+  max_cooldown_minutes: 240
+  blank_run_review_after: 3  # blank recordings in a row before they are reviewed
+  timeout_ms: 8000

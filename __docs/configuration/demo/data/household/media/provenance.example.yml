@@ -1,0 +1,13 @@
+# The provenance bumper: which streaming service a film or show "comes from",
+# shown as the Player starts it. Off in the demo household: it reads titles
+# from Plex and looks them up with Watchmode, both outside services. To turn
+# it on, connect Plex, put a Watchmode api_key in system auth, set enabled to
+# true, and list your services under providers.
+# Reference: __docs/reference/media/provenance.md
+enabled: false
+lookup:
+  region: US
+  refresh_days: 30
+providers:
+  free: []
+  subscribed: []

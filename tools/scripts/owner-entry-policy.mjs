@@ -17,6 +17,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/learning/portable/surfaces.mjs': null,
 
   '__app_modules/personal/notes/browser/NotesApp.jsx': null,
+  '__app_modules/personal/notes/server/composition.mjs': 'composition',
   '__app_modules/media/media/cli/contentfilter/rehearsal.mjs': null,
   '__app_modules/media/media/server/composition/occasions-job.mjs': 'composition',
   '__capabilities/home-control/server/application/ReadHomeAssistantEntity.mjs': 'application',

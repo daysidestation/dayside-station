@@ -1,0 +1,26 @@
+# Public kiosk shutdown: one NFC card tapped on a reader locks the children's
+# kiosk screens for a while. Nothing is bound in the demo: there is no card,
+# reader or kiosk yet, so a tap can never start a shutdown.
+#
+# While a shutdown is on, shutdown/lockdown.yml (beside this file) records it;
+# delete that file to end it early.
+schema_version: 1
+
+# How long one tap locks the screens. A repeat tap starts a fresh window.
+duration_seconds: 1800
+# How often the server re-checks the screens against lockdown.yml.
+reconcile_seconds: 5
+
+# The screens a shutdown locks: School screen ids and piano tablet device ids.
+targets:
+  school_screen_ids: []
+  piano_device_ids: []
+
+# The card that starts a shutdown, and the reader it must be tapped on:
+#   nfc:
+#     reader_id: study-reader
+#     tag_uid: 04a1b2c3d4e5f6
+# A Home Assistant script to run when a shutdown starts (lights, an
+# announcement):
+#   home_assistant:
+#     script: script.kiosk_shutdown_cue

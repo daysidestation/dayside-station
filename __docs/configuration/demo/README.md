@@ -38,13 +38,27 @@ EOF
 bash tools/config/render-examples.sh __docs/configuration/demo/data ./data demo.values
 ```
 
-The script refuses to write into a `data/` folder that already holds files, and fails if any `{{VARIABLE}}` is left without a value. It renders static install configuration only. To fill the calendar and journals with current synthetic activity, run:
+The script refuses to write into a `data/` folder that already holds files, and fails if any `{{VARIABLE}}` is left without a value.
+
+## Demo mode
+
+The files above are the household's settings. Its activity (today's budget, meals, workouts, notes) is generated while the demo runs, because a prepared copy would be out of date the next morning.
+
+The easiest way to run it is the demo image, which renders the household on first start and keeps it current. See the comments in [demo.Dockerfile](../../../tools/docker/demo.Dockerfile).
+
+- With `DAYSIDE_DEMO_MODE=true`, the server runs the generator before the household loads and every 15 minutes after that ([demoMode.mjs](../../../__backend/src/5_composition/demoMode.mjs)).
+- It also needs the `demo-seed.marker` file, which only this template carries. Without it, nothing is generated.
+- The normal server image does not contain the generator.
+- Most activity follows a four-week script that repeats ([script.mjs](../../../tools/config/demo/script.mjs)), so a date always shows the same events. Stories that must be current, such as a returned worksheet, are placed a number of days before today.
+- Today fills in as the day goes on. Entries that people add while trying the demo are kept.
+
+To run the generator by hand:
 
 ```bash
-node tools/config/seed-demo-activity.mjs --data-dir ./data
+node tools/config/seed-demo-activity.mjs --data-dir ./data --media-dir ./media
 ```
 
-The seeder uses a fixed bank of written entries and covers 14 days either side of the household's current date. Run it again on a later day to move the activity forward: it replaces only the entries it wrote. It refuses to run unless the data folder holds the demo's `demo-seed.marker`, so it cannot write into an ordinary household. `--seed` and `--today` make a run repeatable, and `--dry-run` prints counts without writing.
+`--now` and `--seed` make a run repeatable, `--areas` limits it to some apps, and `--dry-run` prints counts without writing.
 
 Then start the container and sign in as `olive` after setting a password for that account (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
 

@@ -1,0 +1,10 @@
+# Weekly review: which photos and videos never appear in the family's weekly
+# look back. The review reads photos from Immich; with no Immich server set up
+# in integrations.yml the review still opens, just without photos.
+#
+# hiddenTags: Immich tag names whose photos and videos are left out (grid, day
+# reel, counts). Matched without regard to case, against the tag name or its
+# full path, so a nested tag like "Private/NoShow" counts. Read at boot:
+# restart the backend after editing.
+hiddenTags:
+  - NoShow

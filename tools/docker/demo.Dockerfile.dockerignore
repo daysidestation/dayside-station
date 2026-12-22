@@ -1,0 +1,6 @@
+*
+!tools/config
+!tools/docker/demo-entrypoint.sh
+!__docs/configuration/demo/data
+**/.DS_Store
+**/node_modules

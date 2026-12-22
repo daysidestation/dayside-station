@@ -22,6 +22,7 @@ export const createNoOpHomeAutomationGateway = () => ({
   async callService() { return { ok: false, error: 'Not configured' }; },
   async activateScene() { return { ok: false, error: 'Not configured' }; },
   isConnected() { return false; },
+  isConfigured() { return false; },
   getProviderName() { return 'noop'; },
 });
 

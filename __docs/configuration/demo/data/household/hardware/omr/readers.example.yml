@@ -1,0 +1,11 @@
+# Bubble-sheet (OMR) readers: each entry is one physical answer-sheet reader
+# and the small relay board that sends its scans to the server. The demo
+# household has none, so the list is empty and school worksheets are marked on
+# screen instead.
+#
+# The server reads only each reader's `topic` (default: omr). The other keys
+# (Wi-Fi, server address, serial pins, NFC, buzzer, OTA password) are read by
+# the relay firmware tools when flashing a board; see
+# _extensions/omr-relay/config.example.yml for the full shape. Wi-Fi and OTA
+# passwords in this file are secrets: keep the real file out of version control.
+scanners: {}

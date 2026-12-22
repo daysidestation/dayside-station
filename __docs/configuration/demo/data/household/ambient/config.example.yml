@@ -1,0 +1,10 @@
+# Ambient light zones: each zone publishes the brightest of its light sensors
+# on its own event topic, and a screen config maps that topic to a dim curve.
+# Empty in the demo household: the sensors come from Home Assistant, an
+# outside service. To add one:
+#
+#   zones:
+#     - topic: ambient:kitchen
+#       entities:
+#         - sensor.kitchen_illuminance
+zones: []

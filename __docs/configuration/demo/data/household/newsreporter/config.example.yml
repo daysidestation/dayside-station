@@ -1,0 +1,42 @@
+# News reporters: scheduled jobs that fetch data, have an AI model write it
+# up, and print it on a receipt printer. Each top-level key is one reporter
+# and also its scheduler job id. See
+# __docs/reference/newsreporter/newsreporter-framework.md.
+#
+# The one reporter below is off in the demo: it fetches from the internet,
+# needs an AI provider, and prints to a thermal printer the demo household
+# does not have. A disabled reporter is listed but never scheduled or run.
+#
+# To turn it on: set up an AI provider and a printer, point the source at a
+# real address, and set enabled to true. The scheduler picks it up without a
+# restart.
+weather-receipt:
+  enabled: false
+  purpose: A short morning weather summary on the kitchen receipt printer.
+  schedule: '30 6 * * *'        # cron, in the household time zone
+
+  sources:
+    - type: http                # http is built; rss, harvester and agent are not yet
+      id: forecast
+      url: https://weather.example.com/forecast.json
+      jsonPath: $.periods       # optional: pick one part of the response
+
+  consolidate:
+    # model: openai/gpt-4o      # optional; the default model is used when left out
+    prompt: |
+      You are writing a short weather note for a family's morning receipt.
+      You are given a JSON array of forecast periods. Return ONLY a JSON
+      object of the form { "sections": [ ... ] } with one heading section
+      and one lines section of at most four short lines. If there is no
+      forecast, return { "sections": [] }.
+
+  sinks:
+    - type: printer
+      # printer: kitchen        # printer name; the default printer when left out
+      template:
+        header: WEATHER
+        divider: true
+        autoCut: true
+
+  on_empty: skip
+  on_error: log

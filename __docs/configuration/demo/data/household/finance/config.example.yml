@@ -1,0 +1,22 @@
+# Finance settings shown on the admin Finance page: which Buxfer accounts
+# payroll posts to, and which ClickUp lists feed the to-do count. Both are
+# empty in the demo: Buxfer and ClickUp are outside services, and the demo
+# household has no accounts.
+#
+# To turn them on: add the Buxfer login under household auth, then fill in
+# the account ids below from Buxfer. Budgets are not set here; they live in
+# finance/budget.config.yml beside this file.
+version: '1.0'
+
+buxfer:
+  payroll_account_id: null
+  direct_deposit_account_id: null
+  tax_rate: null              # e.g. 0.25
+
+clickup:
+  team_id: null
+  assignees: []
+  statuses: []
+  todo_lists: []
+  todo_statuses: []
+  todo_count: null

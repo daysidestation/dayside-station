@@ -14,6 +14,7 @@ const TABLET_ESCAPE = 'tablet.escape';
 import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
+import { createPersonalNotes } from '../../__app_modules/personal/notes/server/composition.mjs';
 import {hostname} from 'node:os';
 import {createKnowledgeRuntime,createAuthoredJournalEvidence,createJournalKnowledgeSource} from '../../__app_modules/personal/lifelog/server/knowledge-runtime.mjs';
 import { createTriageRuntime } from '../../__app_modules/personal/triage/server/composition.mjs';
@@ -610,7 +611,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, onDataGenerated = null }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -2442,6 +2443,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     owner: notesConfig.owner,
     missing: notesConfig.missing,
     adapter: notesAdapter,
+    personalNotes: createPersonalNotes({ dataService }),
   });
 
   v1Routers.lifelog = createLifelogApiRouter({
@@ -3234,6 +3236,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       },
     });
     economyApi.market.start();
+    // Demo mode writes coins from outside this process.
+    onDataGenerated?.(() => economyApi.market.ledger.invalidate());
   } catch (error) {
     rootLogger.error('economy.market.unavailable', { error: error.message });
   }
@@ -5952,7 +5956,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // === Weekly Review ===
-  if (immichConfig) {  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
+  {  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
 }
 
   // ==========================================================================

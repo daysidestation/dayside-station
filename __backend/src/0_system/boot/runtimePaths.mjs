@@ -9,6 +9,9 @@ export function backendModulePaths(moduleUrl) {
 /** The file that marks a data directory as a shadow copy, relative to that directory. */
 export const SHADOW_MARKER = path.join('system', 'config', 'shadow.yml');
 
+/** The file only the demo template carries (__docs/configuration/demo). */
+export const isDemoHousehold = (dataDir) => fileExists(path.join(dataDir, 'demo-seed.marker'));
+
 /**
  * Where the server reads its data. `DAYSIDE_BASE_PATH` (or the container's
  * own tree) is the household's data: `dataRoot: 'household'`. Only outside a

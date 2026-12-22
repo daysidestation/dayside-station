@@ -1,0 +1,8 @@
+# Life triage: requests found in a person's email, offered as cards. The queue
+# in the demo is sample data. Reading a real inbox needs a Gmail connection and
+# an AI gateway, so each person's mode is off. No credentials belong here.
+triage:
+  enabled: true
+  # Each person opts in by name. mode: off | dryRun (report only) | live
+  users:
+    olive: { mode: 'off' }

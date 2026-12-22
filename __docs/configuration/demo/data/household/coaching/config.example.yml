@@ -1,0 +1,33 @@
+# Health coach: when the coach sends its morning brief and weekly digest, and
+# when it reacts to a meal or a workout. Every message is written by the AI
+# gateway and delivered through the nutrition chat bot, so the demo household
+# sends none: the reactions below are switched off, and the scheduled briefs
+# only start once a nutrition chat bot conversation is configured.
+# To turn coaching on: set up the AI gateway and the nutrition bot, then set
+# post_meal.enabled and exercise_reaction.enabled to true.
+
+# Cron schedules, in the household time zone.
+morning_brief:
+  schedule: "0 10 * * *"
+
+weekly_digest:
+  schedule: "0 19 * * 0"
+
+# A day logged under min_calories counts as missing data (meals not logged),
+# not as low intake, unless it was closed with /done or /fast in the bot.
+logging_completeness:
+  min_calories: 1200
+
+# One message per meal: each new entry restarts the timer, and the coach
+# writes once the log has been still for quiet_minutes. Never during
+# quiet_hours.
+post_meal:
+  enabled: false
+  quiet_minutes: 10
+  quiet_hours: { start: "22:00", end: "07:00" }
+
+# A reaction to a new Strava activity that started today and burned more than
+# min_calories. Needs the Strava harvester as well.
+exercise_reaction:
+  enabled: false
+  min_calories: 200

@@ -1,0 +1,22 @@
+# Gratitude board: the two lists the household picks from (things we are
+# thankful for, things we hope for), how the board shows them, and how long
+# saved snapshots are kept. Everything here works offline.
+version: "1.0"
+
+categories:
+  - id: gratitude
+    name: "Gratitude"
+    icon: "thanks.svg"
+  - id: hopes
+    name: "Hopes"
+    icon: "hopes.svg"
+
+display:
+  options_per_page: 10
+  animation_duration_ms: 300
+  highlight_duration_ms: 5000
+
+snapshots:
+  enabled: true
+  retention_days: 30
+  directory: "gratitude/snapshots"

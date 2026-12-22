@@ -1,0 +1,15 @@
+# What a scanned code may do, and which printed web links the household
+# claims. The demo household has no barcode scanner, so nothing reads this
+# until one is added; the values below are the server's own defaults.
+
+# The actions a content scan may ask for.
+actions:
+  - queue
+  - play
+  - open
+
+# Printed web links that mean something to the household, checked in order.
+# Each rule needs an id, a `match` pattern anchored at both ends that captures
+# the page id as (?<id>...), a namespace and a platform. A bad rule is logged
+# and skipped. Any other link is treated as unknown. The demo claims none.
+url_rules: []

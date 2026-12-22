@@ -1,0 +1,12 @@
+# Pressure mats (step and stomp sensors used by fitness games). The demo
+# household has none, so the list is empty.
+#
+# A mat is listed by the id its board reports, for example:
+#
+#   pressure_mats:
+#     gym-step-mat:
+#       label: Gym step mat
+#       topic: pressure-mat
+#       device:
+#         host: the mat's LAN address, for its reset and calibrate commands
+pressure_mats: {}

@@ -1,0 +1,7 @@
+# Parental supervision: a parent's stop that locks the children's screens
+# until it is lifted, and approval mode (a parent must say yes before play when
+# no parent is home). Off in the demo: it needs kiosk devices, a parent's NFC
+# card or phone, and signing secrets in auth/supervision.yml. See
+# __docs/configuration/supervision.yml for a full example, and turn it on only
+# after the devices it names exist in hardware/devices.yml.
+enabled: false

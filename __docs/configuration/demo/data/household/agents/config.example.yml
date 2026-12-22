@@ -1,0 +1,31 @@
+# Memory settings for the AI agents (health coach, life-plan guide). Every
+# agent needs an AI provider, which the demo household does not have, so
+# every memory layer stays off and life-event suggestions are off.
+#
+# To turn them on: set up an AI provider, then enable a layer under default
+# (all agents) or under overrides.<agent id> (one agent). Settings left out
+# use the built-in defaults, which are all off. Restart after editing.
+#
+# Note: the server currently reads these settings from
+# system/config/agents.yml. This file is the copy the admin pages edit.
+
+default:
+  memory:
+    last_messages: false      # a number keeps that many recent turns
+    time_window_hours: null   # null = no time limit
+    working_memory:
+      enabled: false
+      scope: resource         # resource = shared across conversations; thread = one conversation
+    observational:            # summarizes long conversations (uses the AI model)
+      enabled: false
+    semantic_recall:          # needs a vector store and an embedding model
+      enabled: false
+
+# Per-agent settings, merged over default. Agent ids: health-coach, lifeplan-guide.
+overrides: {}
+
+# Life-plan guide: suggests life events from the calendar.
+lifeplan_guide:
+  life_event_signals:
+    mode: 'off'               # 'off', shadow (log only) or decide; quote off
+    min_confidence: 0.6

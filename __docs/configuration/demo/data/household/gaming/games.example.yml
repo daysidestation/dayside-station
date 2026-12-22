@@ -1,0 +1,24 @@
+# Game launcher and arcade play rules. Console games run in RetroArch on an
+# Android TV device, which the demo household does not have, so no launcher,
+# consoles or device folders are set here and the game list is empty.
+# Play-session tracking only watches; it never ends a game.
+#
+# To add RetroArch on an Android device:
+#   source:   host and port of the device's file server, plus playlists_path,
+#             thumbnails_path, thumbnail_subdir and games_path on the device.
+#   launch:   package, activity, device_constraint (android), cores_path,
+#             configfile; device_targets limits which games each device may run.
+#   consoles: one entry per system: label, core (libretro .so), core_name,
+#             menuStyle, and optional bezel geometry for the play-time badge.
+# A console entry also needs launch: set both together.
+
+# When games may be played, per weekday, as local HH:MM windows. Leave this
+# out and games are always available. Example:
+#   schedule:
+#     friday:   [{ start: '17:00', end: '24:00' }]
+#     saturday: [{ start: '06:00', end: '24:00' }]
+
+arcade_sessions:
+  # observe-only: record play sessions. enabled: also warn and stop a game when
+  # paid game time runs out (needs a device that reports its foreground app).
+  mode: observe-only
