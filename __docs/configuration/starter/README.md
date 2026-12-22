@@ -1,5 +1,7 @@
 # Starter configuration
 
+For an install with an empty `data/` folder, the server's own setup page creates these files: see [Installation, step 4](../../runbooks/installation.md#4-create-the-household). Use this folder to write them by hand instead.
+
 The smallest configuration a new install needs to boot. The `data/` folder here has the same layout as the `data/` folder the Compose file mounts into the container (`./data` → `/usr/src/app/data`), so you can copy it as is.
 
 Every value the user has to choose is marked with a `# ASK:` comment that holds the question to put to them. Ask each one, write the answer in place, and keep the answers consistent where two files name the same thing (the admin username appears in all three).

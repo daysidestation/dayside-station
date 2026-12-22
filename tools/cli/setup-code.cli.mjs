@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Issue the one-time code that lets the first administrator set a password.
+ * Issue the one-time code that sets up a new station: it creates the household
+ * in an empty data folder, or sets the first password of a household from files.
  *
  *   node tools/cli/setup-code.cli.mjs [--username NAME]
  *
@@ -17,8 +18,13 @@ import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationP
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
 import { AuthService } from '#apps/auth/AuthService.mjs';
 import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
+import { createHouseholdSetup, isEmptyInstall } from '#composition/setupBoot.mjs';
 
 export async function issueSetupCode({ dataDir, username = null }) {
+  if (isEmptyInstall(dataDir)) {
+    if (!username) throw new Error('This data folder is empty. Choose the administrator\'s username: add --username NAME');
+    return createHouseholdSetup(dataDir).prepare(username);
+  }
   const configService = await createConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
   const dataService = new DataService({ configService });
   const authentication = new NodeAuthenticationPrimitives();
@@ -56,7 +62,7 @@ async function main() {
     return 2;
   }
   const { username, code, expiresAt } = await issueSetupCode({ dataDir, ...options });
-  process.stdout.write(`Username:   ${username}\nSetup code: ${code}\nWorks once, until ${new Date(expiresAt).toLocaleTimeString()}. Enter it on the sign-in page.\n`);
+  process.stdout.write(`Username:   ${username}\nSetup code: ${code}\nWorks once, until ${new Date(expiresAt).toLocaleTimeString()}. Enter it on the station's page in a browser.\n`);
   return 0;
 }
 

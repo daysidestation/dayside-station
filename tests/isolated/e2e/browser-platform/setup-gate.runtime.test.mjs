@@ -363,3 +363,37 @@ test('a refused setup code explains why and keeps the typed password', async ({ 
   expect(body).toEqual({ username: 'fixture-admin', password: 'fixture-password', code: 'fixture-code' });
   await expect(page.getByLabel('Choose a Password', { exact: true })).toHaveValue('fixture-password');
 });
+
+test('an empty station creates its household and waits for the restart', async ({ page }) => {
+  let started = false;
+  const bodies = [];
+  await page.route(authContext, route => route.fulfill({ json: started ? configured : { ...unconfigured, newHousehold: true, setupAdmin: null } }));
+  await page.route('**/api/v1/auth/setup-status', route => (started
+    ? route.fulfill({ json: configured }) : route.abort('connectionrefused')));
+  await page.route('**/api/v1/auth/setup', route => {
+    bodies.push(route.request().postDataJSON());
+    return bodies.length === 1
+      ? route.fulfill({ status: 400, json: { code: 'invalid_input', field: 'timezone', error: 'Enter a time zone such as America/Chicago' } })
+      : route.fulfill({ status: 201, json: { username: 'owner' } });
+  });
+  await page.goto(adminMenus);
+  await expect(page).toHaveURL('/setup');
+  for (const [label, value] of Object.entries({
+    'Setup Code': ' fixture-code ', Username: 'Owner', 'Your Name': 'A Person', 'Birth Year': '1988',
+    'Household Name': 'Fixture House', 'Time Zone': 'Nowhere', Password: 'fixture-password', 'Confirm Password': 'different',
+  })) await page.getByRole('textbox', { name: label, exact: true }).or(page.getByLabel(label, { exact: true })).first().fill(value);
+  const submit = page.getByRole('button', { name: 'Create Household', exact: true });
+  await expect(submit).toBeDisabled();
+  await page.locator('input[autocomplete="new-password"]').nth(1).fill('fixture-password');
+  await submit.click();
+  await expect(page.getByText('Enter a time zone such as America/Chicago')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Time Zone' }).fill('America/Chicago');
+  await submit.click();
+  await expect(page.getByRole('heading', { name: 'Fixture House is saved', exact: true })).toBeVisible();
+  expect(bodies[1]).toEqual({
+    code: 'fixture-code', username: 'owner', displayName: 'A Person', birthyear: 1988,
+    householdName: 'Fixture House', timezone: 'America/Chicago', password: 'fixture-password',
+  });
+  started = true;
+  await page.waitForURL('**/admin**');
+});

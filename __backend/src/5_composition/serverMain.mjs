@@ -7,6 +7,7 @@
 
 import { createServer } from 'http';
 import dotenv from 'dotenv';
+import { isEmptyInstall, serveSetup } from './setupBoot.mjs';
 import { installCrashHandlers } from '#system/boot/installCrashHandlers.mjs';
 import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
@@ -38,10 +39,8 @@ const { envFile, repoRoot } = backendModulePaths(import.meta.url);
 // Load repo-root .env deterministically (nodemon/working-dir can vary)
 dotenv.config({ path: envFile });
 // Read once, here at boot: config init later sets DAYSIDE_DATA_PATH itself.
-const runtimePaths = resolveRuntimeDataPaths({
-  basePath: process.env.DAYSIDE_BASE_PATH,
-  dataPath: process.env.DAYSIDE_DATA_PATH,
-});
+const pathInputs = { basePath: process.env.DAYSIDE_BASE_PATH, dataPath: process.env.DAYSIDE_DATA_PATH };
+let runtimePaths = resolveRuntimeDataPaths(pathInputs);
 const { isDocker } = runtimePaths;
 
 export async function main() {
@@ -57,6 +56,12 @@ export async function main() {
   if (!baseDir) {
     console.error('[Bootstrap] Neither DAYSIDE_BASE_PATH nor DAYSIDE_DATA_PATH is set. Cannot start.');
     process.exit(1);
+  }
+
+  // An empty data folder gets the setup page. Any other folder starts below as usual.
+  if (isEmptyInstall(runtimePaths.dataDir)) {
+    await serveSetup({ dataDir: runtimePaths.dataDir, repoRoot, port: isDocker ? 3111 : 3112 });
+    runtimePaths = resolveRuntimeDataPaths(pathInputs);
   }
 
   // Derive data directory from base (data and media are siblings)
