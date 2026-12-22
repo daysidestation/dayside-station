@@ -75,6 +75,44 @@ describe('EarnRulesForm', () => {
     await waitFor(() => expect(api.earnRules.get).toHaveBeenCalledTimes(2));
   });
 
+  it('keeps a tie map, a pearl reward and awardsFrom through an edit and save', async () => {
+    const tie = { silver: 'all', gems: 'split' };
+    const rules = [
+      { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 1, pearls: 0 }, tie },
+      { id: 'variety', label: 'Variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 4, reward: { silver: 0, gems: 0, pearls: 1 } },
+    ];
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28', rules }, kinds: [...KINDS, 'activity-contest', 'activity-variety'] } });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    await screen.findByDisplayValue('Race');
+    expect(within(ruleRow('race')).getByText('silver all, gems split')).toBeInTheDocument();
+    expect(within(ruleRow('race')).queryByLabelText('race tie')).toBeNull();
+    expect(within(ruleRow('variety')).getByLabelText('variety activity')).toHaveValue('game-variety');
+    fireEvent.change(within(ruleRow('variety')).getByLabelText('variety games'), { target: { value: '5' } });
+    fireEvent.change(within(ruleRow('variety')).getByLabelText('variety silver'), { target: { value: '3' } });
+    fireEvent.change(within(ruleRow('race')).getByLabelText('race silver'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    const doc = api.earnRules.replace.mock.calls[0][0];
+    expect(doc.awardsFrom).toBe('2026-12-28');
+    expect(doc.rules[0]).toMatchObject({ tie, reward: { silver: 4, gems: 1 } });
+    expect(doc.rules[1]).toMatchObject({ count: 5, reward: { silver: 3, pearls: 1 } });
+  });
+
+  it('a loaded revision brings its own awardsFrom, like its makeup', async () => {
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28' }, kinds: KINDS } });
+    api.earnRules.history.mockResolvedValue({ ok: true, value: [{ ...RULESET, revision: 2 }] });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    expect(await screen.findByText('Gems and pearls from 2026-12-28.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load into editor' }));
+    expect(screen.queryByText('Gems and pearls from 2026-12-28.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    expect(api.earnRules.replace.mock.calls[0][0].awardsFrom).toBeNull();
+  });
+
   it('shows the server refusal as is', async () => {
     renderPage(<EarnRulesForm />);
     await screen.findByDisplayValue('Korean (each day done)');

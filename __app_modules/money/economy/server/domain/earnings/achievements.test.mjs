@@ -30,6 +30,11 @@ describe('validation', () => {
     expect(rs.rules[0]).toMatchObject({ days: 4, match: { activity: 'card-goal' } });
     expect(rs.rules[1].cap).toEqual({ per: 'week', count: 2 });
   });
+  it('knows the score, level and coin contests, and a whole piano piece', () => {
+    const contests = ['race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'coins-bronze', 'coins-silver', 'coins-gold', 'tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score', 'flashcards-score'];
+    for (const activity of contests) expect(() => ruleset([{ id: 'x', kind: 'activity-contest', match: { activity }, reward: 1 }]), activity).not.toThrow();
+    expect(() => ruleset([{ id: 'x', kind: 'milestone', match: { activity: 'piano-whole-piece' }, reward: 1 }])).not.toThrow();
+  });
 });
 
 describe('activity-days', () => {

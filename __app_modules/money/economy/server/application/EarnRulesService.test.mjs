@@ -38,7 +38,7 @@ describe('EarnRulesService', () => {
     const { service, store } = build();
     const next = await service.setUserOverride({ learnerId: 'little', patch: { multiplier: 2, rules: { 'korean-daily': { reward: 3 } } }, actorId: 'parent' });
     expect(next).toMatchObject({ revision: 1, revisedBy: 'parent', revisedAt: '2026-09-26T16:00:00.000Z' });
-    expect(next.users.little).toEqual({ multiplier: 2, rules: { 'korean-daily': { reward: { silver: 3, gems: 0 } } } });
+    expect(next.users.little).toEqual({ multiplier: 2, rules: { 'korean-daily': { reward: { silver: 3, gems: 0, pearls: 0 } } } });
     expect(store.doc.revision).toBe(1);
     // Revision 0 was the built-in default — never written, so nothing to archive.
     expect(store.archived).toEqual([]);
@@ -98,5 +98,14 @@ describe('EarnRulesService', () => {
     await service.replace({ doc: { rules, makeup: { percent: 25 } }, actorId: 'parent' });
     expect((await service.replace({ doc: { rules }, actorId: 'parent' })).makeup).toEqual({ percent: 25 });
     expect((await service.replace({ doc: { rules, makeup: null }, actorId: 'parent' })).makeup).toBeUndefined();
+  });
+
+  it('replace and a learner edit keep awardsFrom unless the document names it', async () => {
+    const { service } = build();
+    const rules = [{ id: 'green-day', kind: 'day-met', reward: 3 }];
+    await service.replace({ doc: { rules, awardsFrom: '2026-12-28' }, actorId: 'parent' });
+    expect((await service.replace({ doc: { rules }, actorId: 'parent' })).awardsFrom).toBe('2026-12-28');
+    expect((await service.setUserOverride({ learnerId: 'kid-a', patch: { multiplier: 2 }, actorId: 'parent' })).awardsFrom).toBe('2026-12-28');
+    expect((await service.replace({ doc: { rules, awardsFrom: null }, actorId: 'parent' })).awardsFrom).toBeUndefined();
   });
 });

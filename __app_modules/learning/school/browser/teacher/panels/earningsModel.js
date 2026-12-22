@@ -64,7 +64,7 @@ export function statusText(status) {
   return STATUS_TEXT[status] ?? status;
 }
 
-const ONCE = new Set(['section-week', 'week-met', 'ring-contest', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest']);
+const ONCE = new Set(['section-week', 'week-met', 'ring-contest', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'activity-variety']);
 
 /** What the inline rate field edits for a line, and how to label its unit. */
 export function editableRate(line) {
@@ -81,5 +81,6 @@ export function ratePatch(line, silver) {
     const rate = line.priced?.rate ?? { rings: 1, silver: 0 };
     return { rules: { [line.ruleId]: { rate: { rings: rate.rings, silver } } } };
   }
-  return { rules: { [line.ruleId]: { reward: { silver, gems: line.priced?.reward?.gems ?? 0 } } } };
+  const { gems = 0, pearls = 0 } = line.priced?.reward ?? {};
+  return { rules: { [line.ruleId]: { reward: { silver, gems, ...(pearls ? { pearls } : {}) } } } };
 }

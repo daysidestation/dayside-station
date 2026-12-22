@@ -26,9 +26,12 @@ import {
 export const MATCH_KEY = {
   unit: 'subject', 'section-day': 'subject', 'section-week': 'subject',
   'debrief-day': 'criterion', 'activity-days': 'activity', 'activity-contest': 'activity', milestone: 'activity',
+  'activity-variety': 'activity',
 };
 const TIE_KINDS = new Set(['ring-contest', 'activity-contest']);
 const DAYS_KINDS = new Set(['ring-days', 'activity-days']);
+/** A tie set per currency, in words: "silver all, gems split". */
+const tieText = (tie) => Object.entries(tie).map(([currency, mode]) => `${currency} ${mode}`).join(', ');
 const editable = (r) => structuredClone(r);
 
 /** "250:2, 500:3+1" ⇄ [{at: 250, reward: {silver: 2}}, {at: 500, reward: {silver: 3, gems: 1}}]. */
@@ -147,9 +150,14 @@ function RuleRow({ rule, setRule, remove, kinds }) {
             <NumberInput size="xs" w={110} aria-label={`${rule.id} min rings`} description="min rings" min={1} allowDecimal={false}
               value={rule.min ?? ''} onChange={(v) => set('min', v === '' ? undefined : Number(v))} />
           )}
-          {TIE_KINDS.has(rule.kind) && (
-            <Select size="xs" w={110} aria-label={`${rule.id} tie`} data={['all', 'split', 'none']} value={rule.tie ?? 'all'} onChange={(v) => set('tie', v)} />
+          {rule.kind === 'activity-variety' && (
+            <NumberInput size="xs" w={110} aria-label={`${rule.id} games`} description="different games" min={2} max={10} allowDecimal={false}
+              value={rule.count ?? ''} onChange={(v) => set('count', v === '' ? undefined : Number(v))} />
           )}
+          {/* A tie per currency is shown, not edited: the select has one value for all of them. */}
+          {TIE_KINDS.has(rule.kind) && (rule.tie && typeof rule.tie === 'object' ? <Text size="xs">{tieText(rule.tie)}</Text> : (
+            <Select size="xs" w={110} aria-label={`${rule.id} tie`} data={['all', 'split', 'none']} value={rule.tie ?? 'all'} onChange={(v) => set('tie', v)} />
+          ))}
           {rule.effective && <Text size="xs" c="dimmed">{rule.effective.from || '…'} → {rule.effective.to || '…'}</Text>}
         </Stack>
       </Table.Td>
@@ -303,6 +311,7 @@ export default function EarnRulesForm() {
   const { loading, value, error, reload } = useLoad(() => economyAdminApi.earnRules.get());
   const [rules, setRules] = useState(null);
   const [makeup, setMakeup] = useState(null);
+  const [awardsFrom, setAwardsFrom] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState(null);
@@ -313,7 +322,7 @@ export default function EarnRulesForm() {
   const ruleset = value?.ruleset;
   useEffect(() => {
     if (!ruleset) return;
-    setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setDirty(false); setLoadedFrom(null);
+    setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setAwardsFrom(ruleset.awardsFrom ?? null); setDirty(false); setLoadedFrom(null);
   }, [ruleset]);
   const kinds = useMemo(() => value?.kinds || [], [value]);
 
@@ -325,7 +334,8 @@ export default function EarnRulesForm() {
   const save = async () => {
     setBusy(true); setRefusal(null);
     logger.info('economy.admin.earn-rules.save', { rules: rules.length, from: ruleset.revision, loadedFrom });
-    const r = await economyAdminApi.earnRules.replace({ rules, makeup });
+    // Named only when there is one, here or in force: left out, the server keeps its own.
+    const r = await economyAdminApi.earnRules.replace({ rules, makeup, ...(awardsFrom || ruleset.awardsFrom ? { awardsFrom } : {}) });
     setBusy(false);
     if (!r.ok) { logger.warn('economy.admin.earn-rules.save.refused', { code: r.code }); setRefusal(r.message); return; }
     notifyOk('Earn rules saved', `Revision ${r.value.revision}.`);
@@ -333,13 +343,14 @@ export default function EarnRulesForm() {
   };
   const loadRevision = (h) => {
     logger.info('economy.admin.earn-rules.load-revision', { revision: h.revision });
-    setRules((h.rules || []).map(editable)); setMakeup(h.makeup ?? null); setDirty(true); setLoadedFrom(h.revision);
+    setRules((h.rules || []).map(editable)); setMakeup(h.makeup ?? null); setAwardsFrom(h.awardsFrom ?? null); setDirty(true); setLoadedFrom(h.revision);
   };
 
   return (
     <Stack gap="md" className="economy-admin-settings economy-admin-settings-earning">
       <Text size="sm">Revision {ruleset.revision}{ruleset.revisedAt ? `, saved ${formatWhen(ruleset.revisedAt)} by ${ruleset.revisedBy || '—'}` : ' (the built-in rules)'}.</Text>
       {loadedFrom != null && <Alert color="blue">Revision {loadedFrom} is loaded into the editor. Save makes it the next revision.</Alert>}
+      {awardsFrom && <Text size="sm">Gems and pearls from {awardsFrom}.</Text>}
       <Group gap="sm" align="center">
         <Text size="sm" fw={500}>Makeup work (household)</Text>
         <MakeupInput label="household makeup" value={makeup} onChange={(v) => { setMakeup(v); setDirty(true); }} />
@@ -360,7 +371,7 @@ export default function EarnRulesForm() {
       {refusal && <Alert color="red" title="Not saved">{refusal}</Alert>}
       <Group>
         <Button onClick={save} loading={busy} disabled={!dirty}>Save</Button>
-        <Button variant="subtle" onClick={() => { setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setDirty(false); setLoadedFrom(null); setRefusal(null); }} disabled={!dirty}>Revert</Button>
+        <Button variant="subtle" onClick={() => { setRules(ruleset.rules.map(editable)); setMakeup(ruleset.makeup ?? null); setAwardsFrom(ruleset.awardsFrom ?? null); setDirty(false); setLoadedFrom(null); setRefusal(null); }} disabled={!dirty}>Revert</Button>
         <Button variant="subtle" onClick={() => setShowHistory((v) => !v)}>{showHistory ? 'Hide history' : 'History'}</Button>
       </Group>
       {showHistory && <SectionCard title="History"><History onLoad={loadRevision} /></SectionCard>}

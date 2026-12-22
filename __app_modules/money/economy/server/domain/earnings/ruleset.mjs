@@ -1,11 +1,11 @@
 /**
- * Earn rules: what the household pays in silver (and gems) for which evidence.
+ * Earn rules: what the household pays in silver (and gems and pearls) for which evidence.
  * Pure — validation, defaults and per-learner resolution; no I/O, no clock.
  *
  * Vocabulary: ops:docs/superpowers/plans/2026-09-14-household-economy-taxonomy.md §5.
  * Design: ops:docs/_wip/audits/2026-09-26-school-economy-earnings-preview.md.
  *
- * Thirteen kinds, one per earning trigger (scope × period):
+ * Fourteen kinds, one per earning trigger (scope × period):
  *   unit            each served unit matching the selector        School × Unit
  *   section-day     each day the matched section was served        School × Day, one subject
  *   section-week    every obligated day that week served           School × Week, one subject
@@ -17,17 +17,31 @@
  *   activity-days   the named activity done on at least `days` study days of the school week   Any × Week (absolute)
  *   activity-contest the best score in the roster for the named activity that week   Any × Week (relative)
  *   milestone       one per new achievement of the named activity that week, up to `cap`   Any × Milestone
+ *   activity-variety at least `count` (2 to 10, default 4) different things done in the school week   Any × Week (absolute)
  *
- * The three `activity-*` / `milestone` kinds read `match.activity` from the
+ * The `activity-*` / `milestone` kinds read `match.activity` from the
  * achievement evidence (ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md):
  *   activity-days    piano-practice | card-goal | story-read
- *   activity-contest race | ring-improved | reflex-streak
+ *   activity-contest race | ring-improved | reflex-streak | glider-score | invaders-score | chess-level | checkers-level
+ *                    | connect-four-level | tiles-2048-score | coins-bronze | coins-silver | coins-gold | tetris-score
+ *                    | space-invaders-score | hero-score | side-scroller-score | flashcards-score
  *   milestone        race-pb | glider-act | glider-bells | board-game-level | piano-rung | piano-piece
- *                    | piano-polish-gem | piano-polish-diamond | perfect-sheet | cards-mastered | book-finished | rings-lifetime
+ *                    | piano-polish-gem | piano-polish-diamond | piano-whole-piece | perfect-sheet | cards-mastered | book-finished | rings-lifetime
+ *   activity-variety game-variety
  *   debrief-day     each day's after-school debrief, by criterion  School × Day (completed | substantive | quiz-passed | teachable)
  *   debrief-week    every owed debrief done (late counts) or excused  School × Week
  *
  * A rule that pays twice is two rules: there is no `bonus`.
+ *
+ * GEMS AND PEARLS. The document may carry `awardsFrom: 'YYYY-MM-DD'`, the
+ * Monday from which a gem is a weekly contest prize and a pearl an individual
+ * weekly standard. Every rule still in force on or after it is held to
+ * `validateAwards`; rules that ended before it stay in the file unchanged, so
+ * old weeks price as they did. Without `awardsFrom` none of that applies.
+ *
+ * A contest's `tie` is `all | split | none` for every currency, or a map per
+ * currency (`{silver: all, gems: split}`; one left out is `all`). Read it with
+ * `tieOf`, never directly.
  *
  * Any rule may carry `gem: {category?, label?, group?}` — how its gems read on
  * the Gem Board (ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md).
@@ -42,15 +56,23 @@ import { ValidationError } from '#domains/core/errors/index.mjs';
 import { CURRENCIES } from '../entities/Transaction.mjs';
 
 export { CURRENCIES };
-export const RULE_KINDS = Object.freeze(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone']);
+export const RULE_KINDS = Object.freeze(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone', 'activity-variety']);
 /** What each achievement kind may name in `match.activity`. */
 export const ACTIVITIES = Object.freeze({
   'activity-days': Object.freeze(['piano-practice', 'card-goal', 'story-read']),
-  'activity-contest': Object.freeze(['race', 'ring-improved', 'reflex-streak']),
-  milestone: Object.freeze(['race-pb', 'glider-act', 'glider-bells', 'board-game-level', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'perfect-sheet', 'cards-mastered', 'book-finished', 'rings-lifetime']),
+  'activity-contest': Object.freeze([
+    'race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level',
+    'tiles-2048-score', 'coins-bronze', 'coins-silver', 'coins-gold', 'tetris-score', 'space-invaders-score', 'hero-score',
+    'side-scroller-score', 'flashcards-score',
+  ]),
+  milestone: Object.freeze(['race-pb', 'glider-act', 'glider-bells', 'board-game-level', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'perfect-sheet', 'cards-mastered', 'book-finished', 'rings-lifetime']),
+  'activity-variety': Object.freeze(['game-variety']),
 });
 const DEBRIEF_CRITERIA = ['completed', 'substantive', 'quiz-passed', 'teachable'];
 const SECTION_KINDS = new Set(['section-day', 'section-week']);
+const CONTEST_KINDS = new Set(['ring-contest', 'activity-contest']);
+/** The non-contest kinds that pay at most once a week, so may pay a pearl (a milestone only with `cap.count: 1`). */
+const WEEKLY_KINDS = new Set(['section-week', 'week-met', 'debrief-week', 'ring-days', 'activity-days', 'activity-variety', 'milestone']);
 const TIES = new Set(['all', 'split', 'none']);
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -88,17 +110,41 @@ function nonNegativeInt(value, field) {
   return value;
 }
 
-/** `2` or `{silver: 2, gems: 1}` → `{silver, gems}`. */
+/** `2` or `{silver: 2, gems: 1}` → `{silver, gems, pearls}`, all whole. */
 export function normalizeReward(reward, field = 'reward') {
-  if (typeof reward === 'number') return { silver: nonNegativeInt(reward, field), gems: 0 };
-  if (!reward || typeof reward !== 'object' || Array.isArray(reward)) fail(`${field} must be a number or {silver, gems}`, field);
+  if (typeof reward === 'number') return { silver: nonNegativeInt(reward, field), gems: 0, pearls: 0 };
+  if (!reward || typeof reward !== 'object' || Array.isArray(reward)) fail(`${field} must be a number or {silver, gems, pearls}`, field);
   for (const key of Object.keys(reward)) {
     if (!CURRENCIES.includes(key)) fail(`${field} has an unknown currency "${key}"`, field);
     // Gold is minted only by the week close, never by a rule.
-    if (key === 'gold') fail(`${field} cannot pay gold: rules pay silver and gems`, field);
+    if (key === 'gold') fail(`${field} cannot pay gold: rules pay silver, gems and pearls`, field);
   }
-  return { silver: nonNegativeInt(reward.silver ?? 0, `${field}.silver`), gems: nonNegativeInt(reward.gems ?? 0, `${field}.gems`) };
+  return {
+    silver: nonNegativeInt(reward.silver ?? 0, `${field}.silver`),
+    gems: nonNegativeInt(reward.gems ?? 0, `${field}.gems`),
+    pearls: nonNegativeInt(reward.pearls ?? 0, `${field}.pearls`),
+  };
 }
+
+/** `'split'` for every currency, or `{silver: 'all', gems: 'split'}` per currency. */
+function normalizeTie(tie, field) {
+  if (tie == null) return 'all';
+  if (typeof tie !== 'object' || Array.isArray(tie)) {
+    if (!TIES.has(tie)) fail(`${field} must be all, split or none`, field);
+    return tie;
+  }
+  for (const [currency, mode] of Object.entries(tie)) {
+    if (!CURRENCIES.includes(currency)) fail(`${field} has an unknown currency "${currency}"`, field);
+    if (!TIES.has(mode)) fail(`${field}.${currency} must be all, split or none`, `${field}.${currency}`);
+  }
+  return { ...tie };
+}
+
+/** How a contest rule settles a tie in one currency: `all`, `split` or `none`. */
+export const tieOf = (rule, currency) => (typeof rule.tie === 'string' ? rule.tie : rule.tie?.[currency]) ?? 'all';
+
+/** Whether a rule is in force on or after `awardsFrom`, so its gems and pearls follow the new model. */
+export const isAwardRule = (rule, awardsFrom) => Boolean(awardsFrom) && !(rule.effective?.to && rule.effective.to < awardsFrom);
 
 /**
  * The silver penalty for school work made up later in the week (School
@@ -211,7 +257,7 @@ function normalizeRule(rule, i) {
     label: typeof rule.label === 'string' && rule.label.trim() ? rule.label.trim() : rule.id,
     kind: rule.kind,
     match,
-    reward: rule.kind === 'ring-threshold' && rule.reward == null ? { silver: 0, gems: 0 } : normalizeReward(rule.reward, `${field}.reward`),
+    reward: rule.kind === 'ring-threshold' && rule.reward == null ? normalizeReward(0) : normalizeReward(rule.reward, `${field}.reward`),
   };
   const effective = normalizeEffective(rule.effective, `${field}.effective`);
   if (effective) out.effective = effective;
@@ -224,11 +270,7 @@ function normalizeRule(rule, i) {
     out.rate = normalizeRate(rule.rate, `${field}.rate`);
     out.thresholds = normalizeThresholds(rule.thresholds, `${field}.thresholds`);
   }
-  if (rule.kind === 'ring-contest') {
-    const tie = rule.tie ?? 'all';
-    if (!TIES.has(tie)) fail(`${field}.tie must be all, split or none`, `${field}.tie`);
-    out.tie = tie;
-  }
+  if (CONTEST_KINDS.has(rule.kind)) out.tie = normalizeTie(rule.tie, `${field}.tie`);
   if (ACTIVITIES[rule.kind]) {
     if (!ACTIVITIES[rule.kind].includes(match.activity)) {
       fail(`${field}.match.activity must be one of ${ACTIVITIES[rule.kind].join(', ')}`, `${field}.match.activity`);
@@ -239,10 +281,10 @@ function normalizeRule(rule, i) {
     if (!Number.isInteger(days) || days < 1 || days > 7) fail(`${field}.days must be a whole number from 1 to 7`, `${field}.days`);
     out.days = days;
   }
-  if (rule.kind === 'activity-contest') {
-    const tie = rule.tie ?? 'all';
-    if (!TIES.has(tie)) fail(`${field}.tie must be all, split or none`, `${field}.tie`);
-    out.tie = tie;
+  if (rule.kind === 'activity-variety') {
+    const count = rule.count ?? 4;
+    if (!Number.isInteger(count) || count < 2 || count > 10) fail(`${field}.count must be a whole number from 2 to 10`, `${field}.count`);
+    out.count = count;
   }
   if (rule.kind === 'milestone' && rule.cap != null) {
     const count = rule.cap?.count;
@@ -292,9 +334,69 @@ function normalizeUsers(users, ruleIds) {
   return out;
 }
 
+/** `awardsFrom`: a real `YYYY-MM-DD` that is a Monday, or null. */
+function normalizeAwardsFrom(day) {
+  if (day == null) return null;
+  const date = typeof day === 'string' && DAY.test(day) ? new Date(`${day}T00:00:00.000Z`) : null;
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) fail('awardsFrom must be a real date, YYYY-MM-DD', 'awardsFrom');
+  if (date.getUTCDay() !== 1) fail('awardsFrom must be a Monday', 'awardsFrom');
+  return day;
+}
+
+/** What one reward (the rule's own, or a learner's) may pay in gems and pearls. */
+function checkAwardReward(rule, reward, field) {
+  const name = `rule "${rule.id}": ${field}`;
+  const contest = CONTEST_KINDS.has(rule.kind);
+  if (reward.gems > 0) {
+    if (!contest) fail(`${name} cannot pay a gem: gems are for contests, a ${rule.kind} rule pays pearls`, `${field}.gems`);
+    if (reward.gems > 1) fail(`${name}.gems must be at most 1: a contest has one gem`, `${field}.gems`);
+    if (tieOf(rule, 'gems') !== 'split') fail(`${name} pays a gem, so the rule's tie must be split for gems`, `${field}.gems`);
+  }
+  if (reward.pearls > 0) {
+    if (contest) fail(`${name} cannot pay a pearl: a contest pays gems`, `${field}.pearls`);
+    if (!WEEKLY_KINDS.has(rule.kind)) fail(`${name} cannot pay a pearl: a ${rule.kind} rule can pay more than once a week`, `${field}.pearls`);
+    if (reward.pearls > 1) fail(`${name}.pearls must be at most 1`, `${field}.pearls`);
+    if (rule.kind === 'milestone' && rule.cap?.count !== 1) fail(`${name} pays a pearl, so the rule's cap.count must be 1`, `${field}.pearls`);
+  }
+}
+
+/**
+ * The gem and pearl rules, for every rule in force on or after `awardsFrom`:
+ * a gem is a contest's one prize, split on a tie; a pearl is a non-contest
+ * rule's, at most one a week; a ring threshold pays neither; and each rule
+ * that pays one has a `gem.category` of its own. A learner's own reward or
+ * thresholds are held to the same.
+ */
+function validateAwards(rules, users, awardsFrom) {
+  if (!awardsFrom) return;
+  const byCategory = new Map(); // category → the rule id that has it
+  rules.forEach((rule, i) => {
+    if (!isAwardRule(rule, awardsFrom)) return;
+    const variants = [
+      { ...rule, field: `rules[${i}]` },
+      ...Object.entries(users).filter(([, u]) => u.rules?.[rule.id])
+        .map(([learnerId, u]) => ({ ...u.rules[rule.id], field: `users.${learnerId}.rules.${rule.id}` })),
+    ];
+    let awards = false;
+    for (const { reward, thresholds = [], field } of variants) {
+      if (thresholds.some((t) => t.reward.gems > 0 || t.reward.pearls > 0)) {
+        fail(`rule "${rule.id}": ${field}.thresholds pay silver only, never a gem or a pearl`, `${field}.thresholds`);
+      }
+      if (!reward) continue;
+      checkAwardReward(rule, reward, `${field}.reward`);
+      if (reward.gems > 0 || reward.pearls > 0) awards = true;
+    }
+    if (!awards) return;
+    const category = rule.gem?.category;
+    if (!category) fail(`rule "${rule.id}" pays a gem or a pearl, so it needs gem.category`, `rules[${i}].gem.category`);
+    if (byCategory.has(category)) fail(`rules "${byCategory.get(category)}" and "${rule.id}" share the gem.category "${category}"`, `rules[${i}].gem.category`);
+    byCategory.set(category, rule.id);
+  });
+}
+
 /**
  * Validate and normalize a ruleset document. Throws ValidationError naming the field.
- * @returns {{revision:number, revisedAt:string|null, revisedBy:string|null, currency:'silver', rules:object[], users:object}}
+ * @returns {{revision:number, revisedAt:string|null, revisedBy:string|null, currency:'silver', makeup?:object|null, awardsFrom?:string, rules:object[], users:object}}
  */
 export function validateRuleset(doc) {
   if (!doc || typeof doc !== 'object') fail('earn rules must be an object', null);
@@ -305,6 +407,9 @@ export function validateRuleset(doc) {
     if (ids.has(rule.id)) fail(`duplicate rule id "${rule.id}"`, 'rules');
     ids.add(rule.id);
   }
+  const users = normalizeUsers(doc.users, ids);
+  const awardsFrom = normalizeAwardsFrom(doc.awardsFrom);
+  validateAwards(rules, users, awardsFrom);
   return {
     revision: Number.isInteger(doc.revision) && doc.revision >= 0 ? doc.revision : 0,
     revisedAt: doc.revisedAt ?? null,
@@ -312,8 +417,10 @@ export function validateRuleset(doc) {
     currency: 'silver',
     // Household-wide makeup penalty; see `normalizeMakeupPenalty`.
     ...(doc.makeup != null ? { makeup: normalizeMakeupPenalty(doc.makeup, 'makeup') } : {}),
+    // The Monday gems and pearls start; see the header.
+    ...(awardsFrom ? { awardsFrom } : {}),
     rules,
-    users: normalizeUsers(doc.users, ids),
+    users,
   };
 }
 

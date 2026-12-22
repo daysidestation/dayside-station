@@ -15,7 +15,7 @@
  * idempotency key a future payout uses. The rules revision is recorded on the
  * line (`priced`), never in the ref, so a rate edit cannot pay a week twice.
  */
-import { resolveRules } from "./ruleset.mjs";
+import { resolveRules, tieOf } from "./ruleset.mjs";
 
 const ZERO = Object.freeze({ silver: 0, gems: 0 });
 const SCHOOL_KINDS = new Set(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'debrief-day', 'debrief-week']);
@@ -277,6 +277,16 @@ function ringThreshold(rule, facts) {
   return { status: paid(amount) ? 'earned' : 'none', count: rings, amount, evidence, note, sessions: facts.ringSessions ?? [] };
 }
 
+/** One leader's part of a contest's reward in one currency, `leaders` sharing the lead. */
+function contestShare(rule, currency, leaders) {
+  const whole = rule.reward[currency];
+  const mode = leaders > 1 ? tieOf(rule, currency) : 'all';
+  if (mode === 'none') return 0;
+  return mode === 'split' ? Math.floor(whole / leaders) : whole;
+}
+
+const paysNoTie = (rule) => tieOf(rule, 'silver') === 'none' && tieOf(rule, 'gems') === 'none';
+
 function ringContest(rule, facts, ctx) {
   const standings = ctx.standings;
   if (!Array.isArray(standings)) return { status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Rings unavailable', leader: false };
@@ -285,11 +295,10 @@ function ringContest(rule, facts, ctx) {
   const leader = leaders.includes(ctx.learnerId);
   const mine = standings.find((s) => s.learnerId === ctx.learnerId)?.rings ?? facts.rings ?? 0;
   if (!leader) return { status: ctx.contestClosed ? 'none' : 'pending', count: mine, amount: ZERO, evidence: [], note: null, leader: false };
-  if (leaders.length > 1 && rule.tie === 'none') return { status: ctx.contestClosed ? 'none' : 'pending', count: mine, amount: ZERO, evidence: [], note: 'Tied — this contest pays no tie', leader: true };
-  const share = leaders.length > 1 && rule.tie === 'split' ? leaders.length : 1;
+  if (leaders.length > 1 && paysNoTie(rule)) return { status: ctx.contestClosed ? 'none' : 'pending', count: mine, amount: ZERO, evidence: [], note: 'Tied — this contest pays no tie', leader: true };
   const amount = {
-    silver: Math.round(Math.floor(rule.reward.silver / share) * rule.multiplier),
-    gems: Math.floor(rule.reward.gems / share),
+    silver: Math.round(contestShare(rule, 'silver', leaders.length) * rule.multiplier),
+    gems: contestShare(rule, 'gems', leaders.length),
   };
   if (!ctx.contestClosed) return { status: 'pending', count: mine, amount, evidence: [], note: 'Leading — decided Saturday noon', leader: true };
   return { status: paid(amount) ? 'earned' : 'none', count: mine, amount, evidence: [], note: leaders.length > 1 ? 'Tied for the most rings' : null, leader: true };
@@ -383,9 +392,8 @@ function activityContest(rule, facts, ctx) {
   const shown = Number.isFinite(row?.value) && row?.unit ? { value: row.value, unit: row.unit, course: contest.course ?? null } : {};
   const evidence = mine == null ? [] : [{ score: mine, best, ...shown }];
   if (!leader) return { status: contest.closed ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note: null, leader: false };
-  if (leaders.length > 1 && rule.tie === 'none') return { status: contest.closed ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note: 'Tied — this contest pays no tie', leader: true };
-  const share = leaders.length > 1 && rule.tie === 'split' ? leaders.length : 1;
-  const amount = { silver: Math.round(Math.floor(rule.reward.silver / share) * rule.multiplier), gems: Math.floor(rule.reward.gems / share) };
+  if (leaders.length > 1 && paysNoTie(rule)) return { status: contest.closed ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note: 'Tied — this contest pays no tie', leader: true };
+  const amount = { silver: Math.round(contestShare(rule, 'silver', leaders.length) * rule.multiplier), gems: contestShare(rule, 'gems', leaders.length) };
   if (!contest.closed) return { status: 'pending', count: 1, amount, evidence, note: 'Leading', leader: true };
   return { status: paid(amount) ? 'earned' : 'none', count: 1, amount, evidence, note: leaders.length > 1 ? 'Tied for the best' : null, leader: true };
 }
@@ -430,6 +438,9 @@ function debriefWeek(rule, facts, ctx) {
   if (owed.some((f) => f.state === 'open') || !graceClosed) return { status: 'pending', count: 0, amount: ZERO, evidence, progress, note: 'The week is still going' };
   return { status: 'earned', count: 1, amount: price(rule, 1), evidence, progress, note: null };
 }
+
+// A kind with no evaluator here cannot be judged: its line says so, and the week's other lines still price.
+const unhandled = () => UNREADABLE('This kind of rule cannot be checked yet');
 
 const EVALUATORS = {
   'debrief-day': debriefDay,
@@ -519,7 +530,7 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),
     };
     const penalty = rule.makeup !== undefined ? rule.makeup : (ruleset.makeup ?? null);
-    lines.push(withMakeupPenalty({ ...base, ...EVALUATORS[rule.kind](rule, f, ctx) }, rule, penalty, f));
+    lines.push(withMakeupPenalty({ ...base, ...(EVALUATORS[rule.kind] ?? unhandled)(rule, f, ctx) }, rule, penalty, f));
   }
   const sum = (status) => lines.filter((l) => l.status === status)
     .reduce((t, l) => ({ silver: t.silver + l.amount.silver, gems: t.gems + l.amount.gems }), { silver: 0, gems: 0 });

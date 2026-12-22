@@ -60,12 +60,15 @@ describe('earningsModel — lines', () => {
   it('the editable rate is the silver reward, or the ring ratio\'s silver for ring-threshold', () => {
     expect(editableRate({ kind: 'section-day', priced: { reward: { silver: 2, gems: 0 } } })).toEqual({ field: 'reward', silver: 2, unit: 'each' });
     expect(editableRate({ kind: 'week-met', priced: { reward: { silver: 5, gems: 1 } } })).toEqual({ field: 'reward', silver: 5, unit: 'once' });
+    expect(editableRate({ kind: 'activity-variety', priced: { reward: { silver: 2 } } }).unit).toBe('once');
     expect(editableRate({ kind: 'ring-threshold', priced: { rate: { rings: 100, silver: 1 } } })).toEqual({ field: 'rate', silver: 1, unit: 'per 100 rings' });
   });
 
   it('a rate patch keeps the gems and the ring ratio it does not edit', () => {
     expect(ratePatch({ ruleId: 'green-week', kind: 'week-met', priced: { reward: { silver: 5, gems: 1 } } }, 7))
       .toEqual({ rules: { 'green-week': { reward: { silver: 7, gems: 1 } } } });
+    expect(ratePatch({ ruleId: 'variety', kind: 'activity-variety', priced: { reward: { silver: 0, gems: 0, pearls: 1 } } }, 2))
+      .toEqual({ rules: { variety: { reward: { silver: 2, gems: 0, pearls: 1 } } } });
     expect(ratePatch({ ruleId: 'rings', kind: 'ring-threshold', priced: { rate: { rings: 100, silver: 1 } } }, 2))
       .toEqual({ rules: { rings: { rate: { rings: 100, silver: 2 } } } });
   });
