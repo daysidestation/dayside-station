@@ -4875,7 +4875,8 @@ public final class BrowseActivity extends Activity {
     /** Play from the start: the first part at 0, whatever place the book has. */
     private void playFromStart() {
         // A film or an episode: itself, from 0 (the explicit position makes home start it over).
-        if (videoLeafPage()) { play(self(), false, title, subtitle, art, null, 0); return; }
+        // The screen chosen on the Play button gets it (playTo falls back to this phone for the phone or no choice).
+        if (videoLeafPage()) { playTo(shownSplit == null ? null : shownSplit.targetNow(), self(), title, subtitle, art, 0, false); return; }
         String first = null;
         for (JSONObject r : rows) if (r.optString("id").startsWith("p:")) { first = r.optString("id"); break; }
         if (first == null) { QueueSnackbar.show(this, "Open the book's parts first", null); return; }
@@ -6310,11 +6311,18 @@ public final class BrowseActivity extends Activity {
         }
         if (!playGuard.admit((shuffle ? "shuffle|" : "play|") + mediaId, SystemClock.elapsedRealtime())) return;
         action(shuffle ? "shuffle_on_screen" : "play_on_screen");
-        playOnScreen(to.id, to.name, mediaId, shuffle, name, by, cover, MediaKind.spoken(kind));
+        playOnScreen(to.id, to.name, mediaId, shuffle, name, by, cover, MediaKind.spoken(kind), atMs);
     }
 
     private void playOnScreen(String device, String deviceName, String mediaId, boolean shuffle, String name, String by, String cover, boolean longItem) {
-        startActivity(Starting.put(new Intent(this, NowPlayingActivity.class)
+        playOnScreen(device, deviceName, mediaId, shuffle, name, by, cover, longItem, -1);
+    }
+
+    /** {@code atMs} >= 0: the screen starts there (0 = Play from the start); -1: where home says it was left. */
+    private void playOnScreen(String device, String deviceName, String mediaId, boolean shuffle, String name, String by, String cover, boolean longItem, long atMs) {
+        Intent screenStart = new Intent(this, NowPlayingActivity.class);
+        if (atMs >= 0) screenStart.putExtra(Starting.EXTRA_AT, atMs);
+        startActivity(Starting.put(screenStart
                 .putExtra(NowPlayingActivity.EXTRA_TARGET, device)
                 .putExtra(Starting.EXTRA_TARGET_NAME, deviceName)
                 .putExtra(Starting.EXTRA_PLAY, true)

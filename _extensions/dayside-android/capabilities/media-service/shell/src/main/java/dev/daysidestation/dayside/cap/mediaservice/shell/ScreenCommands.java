@@ -97,6 +97,14 @@ final class ScreenCommands {
     }
 
     /**
+     * A plain load that starts at {@code positionMs} (0 = Play from the start): only {@code startSeconds}, none of a
+     * hand-off's replace, speed or pause. Without it a screen resumes where home says the item was left.
+     */
+    static JSONObject startingAt(JSONObject load, long positionMs) {
+        return positionMs < 0 ? load : with(load, "startSeconds", Math.round(positionMs / 100.0) / 10.0);
+    }
+
+    /**
      * A hand-off's load with what the phone was doing: {@code startSeconds}, where it was in the
      * item (tenths; none at the start or when unknown, so the item starts as it would),
      * {@code playbackRate}, its live speed ({@link #screenSpeed}), so a speed set on the phone

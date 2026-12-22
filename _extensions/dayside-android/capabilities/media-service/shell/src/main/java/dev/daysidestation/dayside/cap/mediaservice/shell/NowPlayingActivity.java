@@ -3352,6 +3352,8 @@ public class NowPlayingActivity extends Activity {
             }
             if (load != null) {
                 note("player.starting", "how", "screen");
+                // Play from the start (EXTRA_AT 0) or a chosen place rides the load; absent, home's place stands.
+                screenStartAtMs = Starting.playAt(intent.hasExtra(Starting.EXTRA_AT), intent.getLongExtra(Starting.EXTRA_AT, -1));
                 startOnScreen(load, shuffle, s.title, s.art, s.longForm);
                 return;
             }
@@ -6105,6 +6107,9 @@ public class NowPlayingActivity extends Activity {
      * {@code load} is {how, content id, start item} (Starting.screenLoad). One Plex item is first asked of home
      * for its show (EpisodeContext): an episode goes as its show's queue started at itself, never alone.
      */
+    /** The place a start on a screen asked for, in ms (-1: none); consumed by the next startOnScreen. */
+    private long screenStartAtMs = -1;
+
     private void startOnScreen(String[] load, boolean shuffle, String title, String art, boolean longForm) {
         startOnScreen(load, shuffle, title, art, longForm, -1, 0f, false);
     }
@@ -6125,6 +6130,9 @@ public class NowPlayingActivity extends Activity {
     private void startOnScreen(String[] load, boolean shuffle, String title, String art, boolean longForm,
                                long atMs, float rate, boolean paused, String moveId, String moveFrom, String moveFromName) {
         final String device = target, name = targetName;
+        // A Play from the start / chosen place from Browse (Starting.EXTRA_AT), read once; a Move or resume sets none.
+        final long startAt = screenStartAtMs;
+        screenStartAtMs = -1;
         final Starting mine = new Starting(device, "", title, "", art, SystemClock.elapsedRealtime());
         mine.longForm = longForm;
         // One budget: the command's wait and the Starting give-up are the same number, so
@@ -6151,6 +6159,7 @@ public class NowPlayingActivity extends Activity {
                 }
                 JSONObject request = ScreenCommands.load(device, sent[0], sent[1], shuffle, sent[2]);
                 if (atMs >= 0) request = ScreenCommands.handedOff(request, atMs, rate, paused);
+                else if (startAt >= 0) request = ScreenCommands.startingAt(request, startAt);
                 request = ScreenCommands.moveLoad(request, moveId, moveFrom, moveFromName, title, art);
                 // A Move from another screen takes its volume and picture fit along (not from this phone: its
                 // volume is its own, and it has no fit).

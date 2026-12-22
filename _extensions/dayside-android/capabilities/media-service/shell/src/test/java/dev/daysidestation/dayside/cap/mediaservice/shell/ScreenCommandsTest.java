@@ -186,6 +186,17 @@ public class ScreenCommandsTest {
     }
 
     /** A hand-off says where the phone was in the item and how fast it played: the screen starts there, at that speed. */
+    @Test public void aStartAtZeroSendsOnlyTheStartSecondsNotAHandOff() throws Exception {
+        // `with` writes into the load it is given, so each case builds its own.
+        JSONObject plain = ScreenCommands.load("d", "play", "plex:7", false);
+        JSONObject fromStart = ScreenCommands.startingAt(ScreenCommands.load("d", "play", "plex:7", false), 0L);
+        assertEquals(0.0, fromStart.optDouble("startSeconds", -1), 1e-9);
+        // Nothing but the place is added to the plain load (a hand-off would add replace, speed and pause).
+        for (String key : new String[] {"replace", "paused", "playbackRate"}) assertEquals(key, plain.has(key), fromStart.has(key));
+        assertEquals(61.5, ScreenCommands.startingAt(ScreenCommands.load("d", "play", "plex:7", false), 61_500L).optDouble("startSeconds"), 1e-9);
+        assertFalse(ScreenCommands.startingAt(ScreenCommands.load("d", "play", "plex:7", false), -1L).has("startSeconds"));
+    }
+
     @Test public void aHandOffCarriesThePhonePositionAndSpeed() {
         JSONObject load = ScreenCommands.handedOff(ScreenCommands.load("d", "queue", "plex:226458", false, "plex:643870"), 978_437L, 2.0f, false);
         assertEquals(978.4, load.optDouble("startSeconds"), 1e-9);
