@@ -173,8 +173,15 @@ that video ends or is replaced, and a cast asks "Replace it?" before interruptin
 - **Log**: home logs the request (`session-control.governance-override-requested`: who asked from which device, of
   which screen, when); the garage logs `fitness.cast.override`, `fitness.cast.override_result`
   {granted, reason, userId} and `governance.bypass_granted` / `governance.bypass_denied` {userId, contentId}.
-- **Not built**: a garage-side indicator that an override is on (the lock overlay simply lifts), and limiting who may
-  *ask* from the phone to a parent's profile (the fingerprint is the check, so a child's phone can ask but cannot lift).
+- **Indicators on the garage screen.** While the finger is awaited, the unlock prompt's label reads "Play anyway ·
+  <title>" (`UnlockPrompt`, `overrideAsked` in `FitnessPlayer`). Once a finger matches, `GovernanceOverrideBadge`
+  (`player/overlays/`) shows "Workout lock lifted · this video only" in the player's top-left corner while `bypassActive`
+  holds (the in-player Unlock raises it too), and it goes when the item changes. A solid chip: no translucency, no
+  animation, absolutely placed (no layout shift), no taps.
+- **Not built: limiting who may *ask* to a parent.** Home has no verified person for a phone's request: the phone sends
+  only `X-Dayside-Device: fleet:<id>`, a header any local client can set, and the device owner is `devices.yml`
+  configuration, not whoever holds the phone. A child's phone can ask, but cannot lift the lock: the fingerprint is
+  the check. It needs a person-level sign-in on the phone (or a per-request credential home can verify) first.
   The person must be at the garage reader: the phone shows "Touch the fingerprint reader at <screen> to play anyway".
 
 ## Enrollment & management

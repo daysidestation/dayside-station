@@ -1,0 +1,30 @@
+// "Workout lock lifted" chip. Solid colours only (no translucency, no blur, no
+// animation), absolutely placed so it never moves the video or the HUD, and
+// pointer-events off so it can never take a tap meant for the player.
+.governance-override-badge {
+  position: absolute;
+  top: 1.5rem;
+  left: 1.5rem;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 2px solid #f59e0b;
+  color: #f8fafc;
+  font-family: 'Roboto Condensed', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+
+  &__dot {
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 50%;
+    background: #f59e0b;
+  }
+}

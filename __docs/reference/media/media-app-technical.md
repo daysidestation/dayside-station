@@ -3107,7 +3107,8 @@ shape consumed by `useScreenCommands`):
 It asks the screen to lift a lock it put on the video (the garage's workout lock); it lifts nothing by itself. Home logs
 `session-control.governance-override-requested` {deviceId, commandId, origin, at}. The garage acks `ok` with
 `appliedAs: "fingerprint-requested"` once it has asked for a governance_bypass fingerprint at its own reader (see
-`fitness/fingerprint-unlock.md`), or `OVERRIDE_UNAVAILABLE` when its player cannot ask. A video that is not locked just plays.
+`fitness/fingerprint-unlock.md`), or `OVERRIDE_UNAVAILABLE` when its player cannot ask. A video that is not locked just plays. The request carries no verified person (`X-Dayside-Device` only), so home cannot limit
+it to a parent; the garage's fingerprint is the check.
 
 `keepMusic` is additive: the Media app's stop guard sends it on every Stop it
 issues (true after Keep; false after "Stop music too", with nothing to ask,

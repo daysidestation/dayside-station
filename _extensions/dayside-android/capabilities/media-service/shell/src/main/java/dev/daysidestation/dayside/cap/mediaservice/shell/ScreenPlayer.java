@@ -372,6 +372,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The picture report last published with the line. */
     private String shownDisplay = "";
+    /** Whether Play anyway was on offer when the line was last published. */
+    private boolean shownOffer;
 
     /** The context last published with the line. */
     private String shownContext = "";
@@ -387,14 +389,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 : !intentLine().isEmpty() ? intentLine()
                 : !commandLine.isEmpty() && SystemClock.elapsedRealtime() - commandLineAt < COMMAND_LINE_MS
                 ? commandLine : snap.statusLine(name, startedHere(), place);
+        boolean offer = playAnywayOffered();
         String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords(), display = displayWords();
         // The reach rides with the line (Now playing's header reads it): a ready screen's line is the same
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate) && display.equals(shownDisplay)) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay) && offer == shownOffer) return;
         shownRate = rate;
         shownDisplay = display;
+        shownOffer = offer;
         shownLine = line;
         shownLocked = locked;
         shownReach = reach;
@@ -816,6 +820,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
     /** The screen refused a play because the workout has the video locked (its ack code GOVERNED, home's 502). */
     static boolean isGoverned(JSONObject reply) {
         return reply != null && "GOVERNED".equals(reply.optString("code", ""));
+    }
+
+    /** "1" while a button for Play anyway should be offered (the same window as the second press), else "". */
+    static String playAnywayOffer(long governedAt, long now) {
+        return playAnywayArmed(governedAt, now) ? "1" : "";
+    }
+
+    /** What the service publishes beside the status line: whether Play anyway is on offer right now. */
+    boolean playAnywayOffered() {
+        return playAnywayArmed(governedAt, SystemClock.elapsedRealtime());
     }
 
     /** A play now is a Play anyway: the lock refused one {@code governedAt} ago (0: never) and not too long ago. */

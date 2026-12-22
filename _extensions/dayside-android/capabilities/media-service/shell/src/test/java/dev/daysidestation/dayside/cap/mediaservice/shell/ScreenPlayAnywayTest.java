@@ -57,4 +57,21 @@ public class ScreenPlayAnywayTest {
         assertFalse(NowPlayingActivity.isBusy(new JSONObject("{\"accepted\":true}")));
         assertFalse(NowPlayingActivity.isBusy(new JSONObject("{\"accepted\":false,\"code\":\"DEVICE_OFFLINE\"}")));
     }
+
+    // A visible button on the refusal line: the same second press, offered while it is still armed.
+    @Test public void theOfferIsPublishedOnlyWhileTheSecondPressIsArmed() {
+        long t = 100_000;
+        assertEquals("", ScreenPlayer.playAnywayOffer(0, t));
+        assertEquals("1", ScreenPlayer.playAnywayOffer(t - 1_000, t));
+        assertEquals("", ScreenPlayer.playAnywayOffer(t - ScreenPlayer.PLAY_ANYWAY_MS - 1, t));
+    }
+
+    @Test public void nowPlayingOffersPlayAnywayOnlyForTheServicesWord() {
+        assertTrue(NowPlayingActivity.offersPlayAnyway("1"));
+        assertFalse(NowPlayingActivity.offersPlayAnyway(""));
+        assertFalse(NowPlayingActivity.offersPlayAnyway(null));
+        assertEquals("Play anyway", NowPlayingActivity.PLAY_ANYWAY_ACTION);
+        assertEquals("1", RemoteControlService.playAnywayExtraValue(true));
+        assertEquals("", RemoteControlService.playAnywayExtraValue(false));
+    }
 }

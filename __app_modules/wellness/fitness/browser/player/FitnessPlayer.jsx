@@ -28,6 +28,7 @@ import { FitnessPlayerFrame } from "./frames/index.js";
 import { useGovernanceAudioDuck } from "./hooks/useGovernanceAudioDuck.js";
 import { installCueAudioUnlock } from "./hooks/audioCuePlayer.js";
 import UnlockPrompt from "./overlays/UnlockPrompt.jsx";
+import GovernanceOverrideBadge from "./overlays/GovernanceOverrideBadge.jsx";
 import { registerPlaybackTarget } from "../lib/remoteButtons/remotePlaybackTarget.js";
 import { decideFooterPlayPause } from "./footer/footerPlayPause.js";
 import { useAudioChannel } from "../../../../../__capabilities/audio-mix/browser/public.js";
@@ -354,6 +355,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const [bypassActive, setBypassActive] = useState(false);
   const { registerUnlock, registerAdmin, unlockState, unlockedUser, clearUnlock, phase: emergencyPhase } = useIdentity();
   const [unlockPromptOpen, setUnlockPromptOpen] = useState(false);
+  // The open governance scan was asked for by a remote (Play anyway), not tapped here: the prompt says so.
+  const [overrideAsked, setOverrideAsked] = useState(false);
 
   // GovernanceEngine is the sole authority for lock decisions (SSoT). Governance
   // is bypassed when the sticky `nogovern` prop is set, a runtime fingerprint
@@ -402,12 +405,14 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // One governance_bypass scan, for the in-player button and for a remote's Play anyway. Resolves
   // { granted, userId?, reason? }; a match lifts the lock for the CURRENT item only (the bypass
   // clears on the next item), anything else leaves it locked.
-  const askGovernanceBypass = useCallback(() => {
+  const askGovernanceBypass = useCallback(({ remote = false } = {}) => {
     if (unlockPromptOpen) return Promise.resolve({ granted: false, reason: 'busy' });
     const reqItemId = currentItemIdRef.current; // guard against a post-item-change resolve
     logger.info('governance.unlock_tap', { lock: 'governance_bypass', contentId: currentItem?.id || null });
     setUnlockPromptOpen(true);
+    setOverrideAsked(remote);
     return Promise.resolve(registerUnlock('governance_bypass')).then((result) => {
+      setOverrideAsked(false);
       // The item changed while scanning — don't grant a bypass to the new item.
       if (currentItemIdRef.current !== reqItemId) {
         setUnlockPromptOpen(false);
@@ -2030,7 +2035,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     requestGovernanceOverride: () => {
       if (!effectiveGovernanceState?.videoLocked) return Promise.resolve({ granted: false, reason: 'not-governed' });
       if (!isLockActive('governance_bypass')) return Promise.resolve({ granted: false, reason: 'no-lock' });
-      return askGovernanceBypass();
+      return askGovernanceBypass({ remote: true });
     },
   };
   useEffect(() => registerPlaybackTarget({
@@ -2335,6 +2340,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
           <FitnessChart mode="sidebar" onClose={() => {}} />
         </div>
       )}
+      <GovernanceOverrideBadge active={bypassActive} />
       {/* Fullscreen hides the sidebar, taking the red ● record button in the
           camera panel with it — so fullscreen needs its own memo affordance.
           In every other mode that sidebar button is the only one. */}
@@ -2493,7 +2499,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       <UnlockPrompt
         open={unlockPromptOpen}
         state={unlockState}
-        lockLabel={currentItem?.title || currentItem?.label || 'Governed content'}
+        lockLabel={`${overrideAsked ? 'Play anyway · ' : ''}${currentItem?.title || currentItem?.label || 'Governed content'}`}
         unlockedUser={unlockedUser}
         onCancel={closeGovernanceUnlock}
       />

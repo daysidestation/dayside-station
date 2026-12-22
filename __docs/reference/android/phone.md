@@ -1329,8 +1329,11 @@ decide (`fitness/fingerprint-unlock.md`, "Play anyway").
   again within 20 s (`playAnywayArmed`, `PLAY_ANYWAY_MS`) is sent as `ScreenCommands.playAnyway` (transport play,
   `override: "governance"`) and the line reads "Touch the fingerprint reader at <screen> to play anyway". The phone
   lifts nothing; the screen asks for a fingerprint at its own reader.
-- Not built: a visible "Play anyway" button (it is the second press of play), and gating the offer on a parent's
-  profile on the phone: the fingerprint is the check, so a child's phone can ask but cannot lift the lock.
+- *The button.* While the second press is armed, the service publishes `EXTRA_PLAY_ANYWAY` ("1", `ScreenPlayer.playAnywayOffer`)
+  beside the status line; Now playing (`offerPlayAnyway`) raises a Snack "The workout has the video locked" with a
+  "Play anyway" action for `PLAY_ANYWAY_MS`. A tap is `controller.play()`, i.e. the same second press as above.
+- Not built: gating the offer on a parent's profile. The phone knows no signed-in person and home cannot verify one
+  (a device header and a configured owner only), so a child's phone can ask but cannot lift the lock: the fingerprint is the check.
 
 **An episode on a screen plays in its show.** Every start of one item on a screen goes
 through `startOnScreen` with `Starting.screenLoad`'s {how, content id, start item}: `c:<list>`

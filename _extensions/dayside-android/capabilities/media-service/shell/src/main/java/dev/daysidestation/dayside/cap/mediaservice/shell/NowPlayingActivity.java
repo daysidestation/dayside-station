@@ -195,6 +195,9 @@ public class NowPlayingActivity extends Activity {
         remoteContext = ShowContext.decode(extras.getString(RemoteControlService.EXTRA_CONTEXT, ""));
         remoteRate = SpeedChip.decode(extras.getString(RemoteControlService.EXTRA_RATE, ""));
         remoteDisplay = DisplayReport.decode(extras.getString(RemoteControlService.EXTRA_DISPLAY, ""));
+        boolean offer = offersPlayAnyway(extras.getString(RemoteControlService.EXTRA_PLAY_ANYWAY, ""));
+        if (offer && !playAnywayShown) offerPlayAnyway();
+        playAnywayShown = offer;
         render();
     }
     /** The screen's rate report (RemoteControlService.EXTRA_RATE, SpeedChip.decode): actual, asked on this item, pending. */
@@ -6234,6 +6237,31 @@ public class NowPlayingActivity extends Activity {
 
     /** The next start on a screen is the answer yes to "Replace it?" (consumed by startOnScreen). */
     private boolean replaceConfirmedNext;
+
+    static final String PLAY_ANYWAY_ACTION = "Play anyway";
+
+    /** The remote service says the lock's refusal can be answered with Play anyway. */
+    static boolean offersPlayAnyway(String extra) { return "1".equals(extra); }
+
+    /** The offer is already up (an extras update that repeats it does not raise it again). */
+    private boolean playAnywayShown;
+
+    /**
+     * The workout's lock refused a play: say so on a button. A tap is the second press of play the line
+     * already asks for (ScreenPlayer sends the override); the screen then asks for a fingerprint at its own reader.
+     */
+    private void offerPlayAnyway() {
+        View host = findViewById(android.R.id.content);
+        if (!(host instanceof FrameLayout) || isFinishing() || isDestroyed() || !remote()) return;
+        final String device = target;
+        note("player.play-anyway-offered");
+        dev.daysidestation.dayside.shellkit.Snack.show((FrameLayout) host, theme, "The workout has the video locked", PLAY_ANYWAY_ACTION, () -> {
+            MediaController c = controller;
+            if (isFinishing() || isDestroyed() || c == null || !device.equals(target)) return;
+            note("player.play-anyway-taken");
+            c.play();
+        }, ScreenPlayer.PLAY_ANYWAY_MS);
+    }
 
     /** "Garage is showing X" with a "Replace it?" action; a tap sends the same start again with the yes. */
     private void offerReplace(String line, String device, Starting mine, Runnable replace) {

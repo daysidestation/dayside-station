@@ -209,6 +209,35 @@ describe('FitnessPlayer as a remote playback target', () => {
       expect(fixture.identity.registerUnlock).not.toHaveBeenCalled();
     });
 
+    it('while the finger is awaited the prompt says it is a Play anyway, and nothing says the lock is lifted', async () => {
+      withLock();
+      fixture.identity.registerUnlock = vi.fn(() => new Promise(() => {}));
+      render(node());
+      act(() => { void getPlaybackTarget().requestGovernanceOverride(); });
+      expect(await screen.findByText(/Play anyway/)).toBeTruthy();
+      expect(screen.queryByTestId('governance-override-badge')).toBeNull();
+    });
+
+    it('a matched finger puts the "lock lifted" badge up, for that video only', async () => {
+      withLock();
+      fixture.identity.registerUnlock = vi.fn(() => Promise.resolve({ matched: true, userId: 'parent' }));
+      const next = { ...ITEM, id: 'episode-2', plex: '1002', contentId: 'plex:1002' };
+      render(<MemoryRouter><FitnessPlayer playQueue={[ITEM, next]} setPlayQueue={vi.fn()} /></MemoryRouter>);
+      expect(screen.queryByTestId('governance-override-badge')).toBeNull();
+      await act(async () => { await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(screen.getByTestId('governance-override-badge').textContent).toMatch(/lock lifted/i);
+      fireEvent.click(screen.getByText('Advance playback'));
+      expect(screen.queryByTestId('governance-override-badge')).toBeNull();
+    });
+
+    it('a finger that does not match puts no badge up', async () => {
+      withLock();
+      fixture.identity.registerUnlock = vi.fn(() => Promise.resolve({ matched: false, reason: 'denied' }));
+      render(node());
+      await act(async () => { await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(screen.queryByTestId('governance-override-badge')).toBeNull();
+    });
+
     it('the override covers that one video: a different item is locked again', async () => {
       withLock();
       fixture.identity.registerUnlock = vi.fn(() => Promise.resolve({ matched: true, userId: 'parent' }));
