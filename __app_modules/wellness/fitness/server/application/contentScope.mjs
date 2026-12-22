@@ -49,3 +49,11 @@ export function filterMenuItems(items, allowed) {
   }
   return { kept, dropped };
 }
+
+/** Apply show policy after menu scope, preserving navigation targets. */
+export function filterLaunchableShows(items, deny) {
+  return items.filter(item => {
+    const type = item.metadata?.type ?? item.type;
+    return type !== 'show' || (typeof deny === 'function' && !deny(item));
+  });
+}

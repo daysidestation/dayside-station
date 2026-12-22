@@ -9,7 +9,7 @@ import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js
 import FitnessMenu from "./nav/FitnessMenu.jsx";
 import FitnessAppLoading from "./nav/FitnessAppLoading.jsx";
 import FitnessNavbar from "./nav/FitnessNavbar.jsx";
-import FitnessShow from "./player/FitnessShow.jsx";
+import FitnessShow, { useDeniedShows } from "./player/FitnessShow.jsx";
 import FitnessPlayer from "./player/FitnessPlayer.jsx";
 import HRSimTrigger from "./nav/HRSimTrigger.jsx";
 import FitnessModuleContainer from "./player/FitnessModuleContainer.jsx";
@@ -107,6 +107,7 @@ const FitnessApp = () => {
   // Sticky governance bypass — persists across route changes within the session
   const [nogovern] = useState(() => new URLSearchParams(window.location.search).has('nogovern'));
   const [fitnessConfiguration, setFitnessConfiguration] = useState({});
+  const deniedShows = useDeniedShows(fitnessConfiguration);
   const [fetchError, setFetchError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [currentView, setCurrentView] = useState('menu'); // 'screen', 'menu', 'users', 'show', 'module'
@@ -1840,6 +1841,7 @@ const FitnessApp = () => {
                 )}
                 {currentView === 'show' && selectedShow && (
                   <FitnessShow
+                    deniedShows={deniedShows}
                     showId={selectedShow}
                     episodeId={selectedEpisodeId}
                     onBack={handleBackToMenu}
@@ -1856,6 +1858,7 @@ const FitnessApp = () => {
                 {currentView === 'menu' && (
                   <>
                     <FitnessMenu
+                      deniedShows={deniedShows}
                       activeCollection={activeCollection}
                       onContentSelect={handleNavigate}
                     />
