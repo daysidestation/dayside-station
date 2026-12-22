@@ -4,33 +4,63 @@ import openApiSchema from './openapi-3.2-schema-2025-09-17.json' with { type: 'j
 
 // The dated OpenAPI Initiative schema is vendored so checks never depend on
 // retrieving a remote schema. OpenAPI 3.2's Schema Objects use JSON Schema 2020-12.
-const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
+const createAjv = () => new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
 // Ajv resolves the document's nested dynamic anchor as the root schema.
 // This published schema has exactly one dynamic anchor. Resolve its static
 // target explicitly, preserving the document schema's intended semantics.
 const documentSchema = JSON.parse(JSON.stringify(openApiSchema).replaceAll('"$dynamicRef":"#meta"', '"$ref":"#/$defs/schema"'));
-const validateDocument = ajv.compile(documentSchema);
+const validateDocument = createAjv().compile(documentSchema);
 const details = errors => (errors ?? []).map(error => `${error.instancePath} ${error.message}`);
 
-function withPayloadValidator(schema, document, check) {
-  // JSON pointers in Schema Objects are relative to the OpenAPI document.
-  const root = { ...document, allOf: [schema] };
-  try {
-    return check(ajv.compile(root));
-  } catch (error) {
-    return [error.message];
-  } finally {
-    ajv.removeSchema(root);
-  }
+function validatePayload(validate, payload) {
+  if (validate.$async) throw new Error('async schema in sync schema');
+  return validate(payload) ? [] : details(validate.errors);
 }
 
 export function validateApiPayload(schema, payload, document) {
-  return withPayloadValidator(schema, document, validate => validate(payload) ? [] : details(validate.errors));
+  // A caller may supply a detached schema. Its local pointers still use the
+  // OpenAPI document as the root. Keep this validation's Ajv state local.
+  try {
+    return validatePayload(createAjv().compile({ ...document, allOf: [schema] }), payload);
+  } catch (error) {
+    return [error.message];
+  }
+}
+
+function documentPayloadValidators(document) {
+  const ajv = createAjv();
+  let registrationError;
+  try {
+    ajv.addSchema(document, '');
+  } catch (error) {
+    registrationError = error;
+  }
+  const validators = new Map();
+  return (schema, location, check) => {
+    try {
+      if (registrationError) throw registrationError;
+      if (!validators.has(location)) {
+        // getSchema compiles a subschema without checking its meta-schema.
+        // Retain the allOf wrapper's JSON Schema 2020-12 shape validation.
+        ajv.validateSchema({ allOf: [schema] }, true);
+        const pointer = '#' + location.split('/').map(encodeURIComponent).join('/');
+        const validate = ajv.getSchema(pointer);
+        if (!validate) throw new Error(`Cannot resolve payload schema at ${location}`);
+        // Contract checks are synchronous, including schemas without examples.
+        if (schema?.$async || validate.$async) throw new Error('async schema in sync schema');
+        validators.set(location, validate);
+      }
+      return check(validators.get(location));
+    } catch (error) {
+      return [error.message];
+    }
+  };
 }
 
 export function validateApiDocument(document) {
   const issues = [];
   if (!validateDocument(document)) issues.push({ code: 'invalid-openapi', detail: details(validateDocument.errors) });
+  const withPayloadValidator = documentPayloadValidators(document);
   walkApiDocument(document, {
     reference(ref, location) {
       const target = resolveApiReference(ref, document);
@@ -39,11 +69,11 @@ export function validateApiDocument(document) {
       }
     },
     schema(value, location) {
-      const errors = withPayloadValidator(value, document, () => []);
+      const errors = withPayloadValidator(value, location, () => []);
       if (errors.length) issues.push({ code: 'invalid-payload-schema', location, detail: errors });
     },
-    payload(schema, value, location) {
-      const errors = validateApiPayload(schema, value, document);
+    payload(schema, value, location, schemaLocation) {
+      const errors = withPayloadValidator(schema, schemaLocation, validate => validatePayload(validate, value));
       if (errors.length) issues.push({ code: 'invalid-example', location, detail: errors });
     },
   });

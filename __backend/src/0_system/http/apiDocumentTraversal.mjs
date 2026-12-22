@@ -44,13 +44,14 @@ export function walkApiDocument(document, { reference = () => {}, schema = () =>
   }
   function objectExamples(value, location) {
     const dataSchema = value.schema;
-    if (Object.hasOwn(value, 'example') && dataSchema !== undefined) payload(dataSchema, value.example, locationFor(location, 'example'));
+    const schemaLocation = locationFor(location, 'schema');
+    if (Object.hasOwn(value, 'example') && dataSchema !== undefined) payload(dataSchema, value.example, locationFor(location, 'example'), schemaLocation);
     map(value.examples, locationFor(location, 'examples'), (example, exampleLocation) => {
       visit('example', example, exampleLocation);
       const item = resolveExample(example);
       if (!isObject(item) || dataSchema === undefined) return;
       for (const key of ['value', 'dataValue']) {
-        if (Object.hasOwn(item, key)) payload(dataSchema, item[key], locationFor(exampleLocation, key));
+        if (Object.hasOwn(item, key)) payload(dataSchema, item[key], locationFor(exampleLocation, key), schemaLocation);
       }
     });
   }

@@ -179,6 +179,85 @@ it('does not interpret example payload, enum, const or default properties as doc
   expect(validateApiDocument(document)).toContainEqual(expect.objectContaining({ code: 'invalid-reference', location: '/components/schemas/Unused/properties/nested' }));
 });
 
+it('validates every example with its document-local schema, including escaped locations and boolean schemas', () => {
+  const document = {
+    openapi: '3.2.0', info: { title: 'Fixture', version: '1' },
+    paths: { '/space~/{id}': { post: {
+      requestBody: { content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Request', unevaluatedProperties: false },
+          example: { count: 'wrong', credential: '[redacted]' },
+          examples: {
+            valid: { value: { count: 1, credential: '[redacted]' } },
+            invalid: { $ref: '#/components/examples/Bad' },
+            invalidSibling: { value: { count: 2, credential: '[redacted]', extra: true } },
+          },
+        },
+        'application/x-forbidden': { schema: false, example: 1 },
+        'application/x-any': { schema: true, example: { $ref: 'literal' } },
+        'application/x-invalid': { schema: { type: 'string', pattern: '[' }, example: 'x' },
+        'application/x-missing': { schema: { $ref: '#/components/schemas/Absent' }, example: 1 },
+        'application/x-async': { schema: { $async: true, type: 'integer' }, example: 'wrong' },
+      } },
+      responses: { 200: { description: 'OK' } },
+    } } },
+    components: {
+      schemas: {
+        Request: { type: 'object', required: ['count', 'credential'], properties: { count: { $ref: '#/components/schemas/Count' }, credential: { const: '[redacted]' } } },
+        Count: { type: 'integer' },
+        Invalid: { type: 'invalid-type' },
+      },
+      examples: { Bad: { dataValue: { count: 2, credential: 'unredacted' } } },
+    },
+  };
+  // A whole-document validator and independent payload calls must agree on
+  // each example. Multiple examples intentionally share a single schema.
+  const original = structuredClone(document);
+  const content = document.paths['/space~/{id}'].post.requestBody.content;
+  const mediaLocation = '/paths/~1space~0~1{id}/post/requestBody/content/';
+  const expected = Object.entries(content).flatMap(([name, media]) => {
+    const location = mediaLocation + name.replaceAll('/', '~1');
+    return [[media.example, location + '/example'], ...Object.entries(media.examples ?? {}).map(([key, example]) =>
+      example.$ref ? [document.components.examples.Bad.dataValue, location + '/examples/' + key + '/dataValue']
+        : [example.value, location + '/examples/' + key + '/value'])]
+      .flatMap(([value, location]) => {
+        const detail = validateApiPayload(media.schema, value, document);
+        return detail.length ? [{ code: 'invalid-example', location, detail }] : [];
+      });
+  });
+  const issues = validateApiDocument(document);
+  expect(issues.filter(issue => issue.code === 'invalid-example')).toEqual(expected);
+  expect(expected).toHaveLength(7);
+  expect(issues.filter(issue => issue.code === 'invalid-payload-schema').map(issue => issue.location)).toEqual([
+    mediaLocation + 'application~1x-invalid/schema',
+    mediaLocation + 'application~1x-missing/schema',
+    mediaLocation + 'application~1x-async/schema',
+    '/components/schemas/Invalid',
+  ]);
+  expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid-reference', detail: '#/components/schemas/Absent' }));
+  expect(document).toEqual(original);
+});
+
+it('uses fresh schema references on later validations, including after a document is edited', () => {
+  const document = {
+    openapi: '3.2.0', info: { title: 'Fixture', version: '1' },
+    paths: { '/fixture': { get: { responses: { 200: { description: 'OK', content: {
+      'application/json': { schema: { $ref: '#/components/schemas/Result' }, example: { value: 1 } },
+    } } } } } },
+    components: { schemas: { Result: { type: 'object', properties: { value: { type: 'integer' } } } } },
+  };
+  const other = structuredClone(document);
+  other.components.schemas.Result.properties.value.type = 'string';
+  expect(validateApiDocument(document)).toEqual([]);
+  expect(validateApiDocument(other)).toEqual([expect.objectContaining({ code: 'invalid-example', detail: ['/value must be string'] })]);
+  expect(validateApiDocument(document)).toEqual([]);
+  document.components.schemas.Result.properties.value.type = 'boolean';
+  expect(validateApiDocument(document)).toEqual([expect.objectContaining({ code: 'invalid-example', detail: ['/value must be boolean'] })]);
+  expect(validateApiPayload(undefined, 1, document)).not.toEqual([]);
+  expect(validateApiPayload(null, 1, document)).not.toEqual([]);
+  expect(validateApiPayload({ $ref: '#/components/schemas/Result' }, { value: true }, document)).toEqual([]);
+});
+
 it('preserves fixed refusal registrations across compilation and serialized coverage', () => {
   const catalog = new ActionCatalog();
   const refusal = { surfaceId: 'fixed-refusal', channel: 'http', operation: '* /unavailable', owner: 'platform', kind: 'unavailable' };
