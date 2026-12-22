@@ -1,6 +1,7 @@
 import * as queueOps from "../session/queueOps.js";
 import { createUndoLedger } from "../session/undoLedger.js";
 import { expandContainerInput, isContainerInput } from "../session/containerExpansion.js";
+import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 /** Shared owner algorithm, used by the local controller and screen owner. */
 export function createItemActionOwner({ targetId, capture, revision, apply, getPendingCommit, fetchImpl, now = Date.now }) {
@@ -48,14 +49,17 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
       let next;
       if (kind === 'playNow' || kind === 'shuffle') {
         const ordered = [...inputs];
-        if (kind === 'shuffle') {
+        // A work the server is sure plays in its own order (a course, a book) keeps it,
+        // whoever asked: only a list with some other item in it is shuffled.
+        const shuffle = kind === 'shuffle' && ordered.some(offersShuffle);
+        if (shuffle) {
           for (let i = ordered.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
           }
         }
         next = queueOps.playNowMany(before, ordered, { clearRest });
-        if (collection || kind === 'shuffle') next.config = { ...next.config, shuffle: kind === 'shuffle' };
+        if (collection || kind === 'shuffle') next.config = { ...next.config, shuffle };
       } else if (kind === 'playNext') next = queueOps.addUpNextMany(before, inputs);
       else if (kind === 'playFirst') next = queueOps.playNextMany(before, inputs);
       else if (kind === 'add') next = queueOps.addMany(before, inputs);

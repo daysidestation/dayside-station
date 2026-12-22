@@ -82,7 +82,7 @@ export function headerFacts(item, { itemCount = null, durationSeconds = null, un
  */
 export function headerShape(item) {
   const type = typeOf(item);
-  if (type === 'artist') return 'round';
+  if (type === 'artist' || type === 'author') return 'round';
   if (['album', 'book', 'collection', 'playlist'].includes(type)) return 'square';
   return wordsOf(item) && item.art?.shape === 'square' ? 'square' : null;
 }
@@ -118,12 +118,33 @@ const contentIdOf = (value) => (typeof value === 'string' && CONTENT_ID.test(val
 const listOf = (value) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : []);
 const parentNode = (item) => listOf(item?.relations?.tree).find((node) => node.role === 'parent') ?? null;
 
-/** A number the season's own name only repeats ("Season 1" beside "S1 E3"). */
-const NUMBERED_SEASON = /^(?:season|series)\s+\d+$/i;
+/** A season with no name but its number, which places nothing without its show. */
+const NUMBERED_SEASON = /^(?:season|series)\s+(\d+)$/i;
+
+/** The title of the show an item is in, or ''. */
+export function showTitleOf(item) {
+  const title = listOf(item?.relations?.tree).find((node) => node.kind === 'show')?.title;
+  return typeof title === 'string' ? title.trim() : '';
+}
 
 /**
- * Where a playable item stands: "How to Listen · Lesson 2 of 31", "S1 E3", "Lake Day ·
- * Jul 4, 2024", a film's year. Its container's title is left out where it only repeats
+ * What the item is in, by name: its container's title. A numbered season gives way to its
+ * show ("Harbor Lane"), and is named after it only past the first and where the ordinal
+ * does not say its number ("Morning Stretch · Season 2"). '' with nothing to name.
+ */
+export function containerTitleOf(item) {
+  const parent = parentNode(item)?.title;
+  const title = typeof parent === 'string' ? parent.trim() : '';
+  const season = NUMBERED_SEASON.exec(title);
+  if (!season) return title;
+  const show = showTitleOf(item);
+  if (/^S\d+ E\d+$/.test(wordsOf(item)?.ordinal ?? '')) return show;
+  return show && Number(season[1]) !== 1 ? `${show} · ${title}` : show || title;
+}
+
+/**
+ * Where a playable item stands: "How to Listen · Lesson 2 of 31", "Harbor Lane · S1 E3",
+ * "Lake Day · Jul 4, 2024", a film's year. Its container's title is left out where it only repeats
  * the item's own title, its place or its unit, and a length is never said (the facts
  * line says it). Null for a container, and without the server's words.
  */
@@ -132,14 +153,12 @@ export function placeLine(item) {
   if (!terms) return null;
   const ordinal = typeof terms.ordinal === 'string' ? terms.ordinal.trim() : '';
   if (terms.kind === 'film') return ordinal.split(' · ').find((part) => /^\d{4}$/.test(part)) ?? null;
-  const parent = parentNode(item);
-  let title = typeof parent?.title === 'string' ? parent.title.trim() : '';
+  let title = containerTitleOf(item);
   // The only part of a work is the work: "Chapter 1 of 1" places nothing.
   const place = / 1 of 1$/.test(` ${ordinal}`) ? '' : ordinal;
   // With no place of its own, a container that has a page is named by its link.
-  if (!place) return title && !contentIdOf(parent.id) && !sameWords(title, item.title) ? title : null;
+  if (!place) return title && !contentIdOf(parentNode(item).id) && !sameWords(title, item.title) ? title : null;
   if (sameWords(title, item.title) || sameWords(title, terms.units)) title = '';
-  if (NUMBERED_SEASON.test(title) && /^S\d+ E\d+$/.test(place)) title = '';
   return [title, place].filter(Boolean).join(' · ');
 }
 

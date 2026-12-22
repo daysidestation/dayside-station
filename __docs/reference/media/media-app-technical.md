@@ -4000,8 +4000,10 @@ do. The web app's pages say those words:
   rows are counted in its `parent` word ("3 courses"). A source's collection, and a text
   page above its kind's collections (all poem collections, a volume), count items.
 - **Place** (`placeLine`): the container's title and `ordinal`, "How to Listen · Lesson
-  2 of 31". An ordinary season's number is said once ("S1 E3"), a film gives its year,
-  a clip its date.
+  2 of 31". A season with only a number gives way to its show ("Harbor Lane · S1 E3",
+  "Morning Stretch · Session 3 of 12"); past the first it is named after the show where
+  the ordinal does not say it ("Morning Stretch · Season 2 · Session 3 of 12"). A film
+  gives its year, a clip its date.
 - **Person** (`personOf`): the credits with role `maker`, never the container's owner.
 - **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
   A maker with no id is plain text: no route opens a search with words in it. The info
@@ -4013,10 +4015,16 @@ do. The web app's pages say those words:
   `text:poem/<collection>`. A talk maps to `text:talk/<series>/<conference>` by the same
   rule, but its `tree` is empty, so it has no link.
 - **Shuffle** (`offersShuffle`): not offered where `terms.inOrder` is true, unless the
-  words are `unsure`. This app shuffles a play on this device itself, so the server's
-  own rule does not cover it.
-- **Now Playing and a screen's Remote** (`nowPlayingModel.heroSubtitle`): the makers (or
-  an episode's show) and the place, for an item that carries its `relations`.
+  words are `unsure`. A Browse page opened from a row ignores its remembered switch until
+  the page's info arrives or fails. This device and every screen shuffle for themselves, so
+  the owner they share (`actions/itemActionOwner.js`) has the rule too: a `shuffle` whose
+  expanded items are all `inOrder`, none `unsure`, keeps their order and sets
+  `config.shuffle` false. One item in any other order, or without `terms`, and the list is
+  shuffled. The queue's own Shuffle button is not covered: it is asked for what is playing.
+- **Now Playing and a screen's Remote** (`nowPlayingModel.heroSubtitle`): the makers and
+  the place, for an item that carries its `relations`. With no maker, an episode or a
+  session (Fitness) is named by its show; a lesson by its course, and by its show only where
+  the place names no course. With no place, what the item is in ("Ada Quill · Lantern EP").
 
 Without `terms` (search rows, older answers), and for a kind of `unknown` or a library's
 own page, an item is labelled by its type and its library's name.

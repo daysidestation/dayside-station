@@ -90,6 +90,8 @@ describe('the words of a container, by its level', () => {
     ['show', 'season', 'season', 'episodes'],
     ['course', 'season', 'course', 'lessons'],
     ['course', 'show', 'collection', 'lessons'],
+    ['sessions', 'season', 'season', 'sessions'],
+    ['sessions', 'show', 'show', 'sessions'],
     ['music', 'playlist', 'playlist', 'tracks'],
     ['music', 'artist', 'artist', 'albums'],
     ['book', 'artist', 'author', 'books'],
@@ -98,6 +100,11 @@ describe('the words of a container, by its level', () => {
     ['music', 'album', 'album', 'tracks'],
   ])('%s %s is a %s of %s', (kind, level, collection, units) => {
     expect(termsFor(kind, { level })).toMatchObject({ collection, units });
+  });
+  it('a session names its season and show; its own collection stays a collection', () => {
+    expect(termsFor('sessions', { position: { index: 4, count: 12 } }))
+      .toMatchObject({ collection: 'collection', parent: 'season', grandparent: 'show', ordinal: 'Session 4 of 12' });
+    expect(termsFor('sessions', { level: 'show' })).toMatchObject({ collections: 'shows', parent: 'season' });
   });
   it('a word that is its own plural stays so', () => {
     expect(termsFor('talks', { level: 'season' })).toMatchObject({ collection: 'series', collections: 'series' });

@@ -23,7 +23,7 @@ const BROWSE_TEST_IDS = Object.freeze({
 
 export function BrowseHeader({
   item, contentId, itemCount = null, durationSeconds = null, unwatched = null, onOpenParent, onPrefetchParent = null, playRef = null, summary: summaryOverride,
-  shownLinks = [],
+  shownLinks = [], infoPending = false,
 }) {
   const phone = useMediaQuery('(max-width: 480px)') ?? false;
   const facts = headerFacts(item, { itemCount, durationSeconds, unwatched });
@@ -43,7 +43,7 @@ export function BrowseHeader({
   const summaryBlock = summary
     ? <ClampedSummary key={phone ? 'phone' : 'mac'} text={summary} lines={phone ? 2 : 3} testId="browse-header-summary" contentId={contentId} />
     : null;
-  const row = <ItemActionRow item={item} contentId={contentId} collection testIds={BROWSE_TEST_IDS} surface="browse" playRef={playRef} />;
+  const row = <ItemActionRow item={item} contentId={contentId} collection testIds={BROWSE_TEST_IDS} surface="browse" playRef={playRef} infoPending={infoPending} />;
   return (
     <header className="browse-header" data-testid="browse-dispatch-header" data-kind={kind ?? undefined}>
       {art && <Image src={art} alt="" className={`browse-header__art${shape}`} data-testid="browse-header-art" fit="cover" />}

@@ -1,5 +1,5 @@
 import { playbackStateLabel } from './stateCopy.js';
-import { personLine, personOf, placeLine } from '../browse/browseHeaderModel.js';
+import { containerTitleOf, personLine, personOf, placeLine, showTitleOf } from '../browse/browseHeaderModel.js';
 // shell/nowPlayingModel.js
 // Pure rules for the Now Playing view (spec addendum "Now Playing",
 // 2026-11-27): one hero, one status, the queue around what plays now.
@@ -46,15 +46,22 @@ export function miniBarVisible({ view, hasItem = false, queueCount = 0 }) {
 const isRawId = (value, item) => typeof value === 'string' && (value === item?.contentId || /^[a-z-]+:[\w/.-]+$/i.test(value) && !/\s/.test(value));
 
 /**
- * The server's own line for what plays: its makers (an episode's show, which has none)
- * and its place, "Ada Quill · Night Songs · Track 3 of 12". Null until it has said what
- * the item is in or who made it.
+ * The server's own line for what plays: its makers and its place, "Ada Quill · Night Songs ·
+ * Track 3 of 12"; with no place, what it is in. An item with no maker is named by its show
+ * where it is in a season of one, or where its place names no container. Null until the
+ * server has said what the item is in or who made it.
  */
 function saidLine(item, entry) {
   const said = [item, entry].find((one) => one?.terms && (one.relations?.tree?.length || one.relations?.credits?.length));
   if (!said) return null;
-  const show = said.terms.kind === 'show' ? said.relations.tree?.find((node) => node?.kind === 'show')?.title : null;
-  return [personLine(personOf(said)) || show, placeLine(said)];
+  const container = containerTitleOf(said);
+  const place = placeLine(said) ?? (container && container !== said.title ? container : null);
+  const makers = personLine(personOf(said));
+  if (makers) return [makers, place];
+  const show = showTitleOf(said);
+  const named = place === show || place?.startsWith(`${show} · `);
+  const wanted = said.terms.parent === 'season' || !place || place === said.terms.ordinal;
+  return [wanted && !named ? show : null, place];
 }
 
 /**

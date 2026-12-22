@@ -6,12 +6,13 @@ import { plexMediaFacts } from '../../../../../__capabilities/content-catalog/se
 import { credit, treeNode } from '../../../../../__capabilities/content-catalog/server/domain/media/mediaRelations.mjs';
 import { kindLabel, offersShuffle } from '../../../../../__capabilities/content-catalog/browser/kind-labels.mjs';
 import { resultSubtitle } from '../search/resultPresentation.js';
+import { heroSubtitle } from '../shell/nowPlayingModel.js';
 import {
   episodeSubtitle, goToOf, headerFacts, headerShape, personLine, personOf, placeLine, sectionsFor,
 } from './browseHeaderModel.js';
 
 const describer = new MediaDescriber({
-  readConfig: () => ({ library_kinds: { Audiobooks: 'book', Courses: 'course', Talks: 'talks' } }),
+  readConfig: () => ({ library_kinds: { Audiobooks: 'book', Courses: 'course', Talks: 'talks', Fitness: 'sessions' } }),
 });
 
 /** An info answer: `item` with its words, relations and picture. */
@@ -39,6 +40,8 @@ const album = (title, section, more = {}) => ({ type: 'track', ratingKey: 3, par
 const episode = { type: 'episode', ratingKey: 13, title: 'The Kite', parentRatingKey: 12, grandparentRatingKey: 11, parentTitle: 'Season 1', grandparentTitle: 'Harbor Lane', seconds: 720 };
 const lesson = { ...episode, title: 'Rhythm', parentTitle: 'How to Listen', grandparentTitle: 'Great Lessons' };
 const COURSE = ['kind:course'];
+const workout = { ...episode, title: 'Day 3', grandparentTitle: 'Morning Stretch' };
+const FITNESS = { section: 'Fitness', itemIndex: 3, itemCount: 12 };
 
 const ITEMS = {
   film: plex({ type: 'movie', ratingKey: 1, title: 'The Long Tide', year: 1999, seconds: 8160 }, { section: 'Movies' }),
@@ -48,6 +51,12 @@ const ITEMS = {
   show: plex({ type: 'show', ratingKey: 11, title: 'Harbor Lane', year: 2018 }, { seasonCount: 4, leafCount: 155 }),
   lesson: plex(lesson, { section: 'Lessons', labels: COURSE, itemIndex: 2, itemCount: 31 }),
   courseSeason: plex({ type: 'season', ratingKey: 12, title: 'How to Listen', parentRatingKey: 11, parentTitle: 'Great Lessons' }, { labels: COURSE, leafCount: 31 }),
+  sessionInSeason1: plex(workout, FITNESS),
+  sessionInSeason2: plex({ ...workout, parentTitle: 'Season 2' }, FITNESS),
+  sessionInNamedSeason: plex({ ...workout, parentTitle: 'Evenings' }, FITNESS),
+  sessionSeason: plex({ type: 'season', ratingKey: 12, title: 'Season 1', parentRatingKey: 11, parentTitle: 'Morning Stretch' }, { section: 'Fitness', leafCount: 12 }),
+  sessionShow: plex({ type: 'show', ratingKey: 11, title: 'Morning Stretch' }, { section: 'Fitness', seasonCount: 3, leafCount: 12 }),
+  lessonInSeason1: plex({ ...lesson, parentTitle: 'Season 1', grandparentTitle: 'How to Listen' }, { labels: COURSE, itemIndex: 3, itemCount: 12 }),
   showOfCourses: plex({ type: 'show', ratingKey: 11, title: 'Great Lessons' }, { labels: COURSE, seasonCount: 3, leafCount: 96 }),
   track: plex({ ...album('Night Songs'), title: 'Lantern', grandparentTitle: 'Ada Quill' }, { section: 'Music', artist: 'Ada Quill', album: 'Night Songs' }),
   compilationTrack: plex({ ...album('Winter Mix'), title: 'Snow', grandparentTitle: 'Various Artists', originalTitle: 'Ada Quill & Mara Fenwick' }, { section: 'Music', artist: 'Ada Quill & Mara Fenwick', album: 'Winter Mix' }),
@@ -95,11 +104,17 @@ const without = (item) => { const { terms: _t, relations: _r, art: _a, ...rest }
 describe('one row per kind: label, place, person, links', () => {
   it.each([
     ['film', 'Film', '1999', '', []],
-    ['episode', 'Episode', 'S1 E3', '', ['Season: Season 1', 'Show: Harbor Lane']],
+    ['episode', 'Episode', 'Harbor Lane · S1 E3', '', ['Season: Season 1', 'Show: Harbor Lane']],
     ['namedSeasonEpisode', 'Episode', 'The Lost Reels · S1 E3', '', ['Season: The Lost Reels', 'Show: Harbor Lane']],
     ['season', 'Season', null, '', ['Show: Harbor Lane']],
     ['show', 'Show', null, '', []],
     ['lesson', 'Lesson', 'How to Listen · Lesson 2 of 31', '', ['Course: How to Listen', 'Show: Great Lessons']],
+    ['sessionInSeason1', 'Session', 'Morning Stretch · Session 3 of 12', '', ['Season: Season 1', 'Show: Morning Stretch']],
+    ['sessionInSeason2', 'Session', 'Morning Stretch · Season 2 · Session 3 of 12', '', ['Season: Season 2', 'Show: Morning Stretch']],
+    ['sessionInNamedSeason', 'Session', 'Evenings · Session 3 of 12', '', ['Season: Evenings', 'Show: Morning Stretch']],
+    ['sessionSeason', 'Season', null, '', ['Show: Morning Stretch']],
+    ['sessionShow', 'Show', null, '', []],
+    ['lessonInSeason1', 'Lesson', 'How to Listen · Lesson 3 of 12', '', ['Course: Season 1', 'Show: How to Listen']],
     ['courseSeason', 'Course', null, '', ['Show: Great Lessons']],
     ['showOfCourses', 'Collection', null, '', []],
     // The album artist is the one maker: a link under the maker's label, no second line.
@@ -145,6 +160,8 @@ describe('headerFacts in the server\'s words', () => {
     ['show', {}, ['Show', '2018', '4 seasons', '155 episodes']],
     ['season', {}, ['Season', '52 episodes']],
     ['courseSeason', {}, ['Course', '31 lessons']],
+    ['sessionSeason', {}, ['Season', '12 sessions']],
+    ['sessionShow', {}, ['Show', '3 seasons', '12 sessions']],
     ['showOfCourses', {}, ['Collection', '3 courses', '96 lessons']],
     ['album', {}, ['Album', '2009', '12 tracks']],
     ['artist', { itemCount: 13 }, ['Artist', '13 albums']],
@@ -227,7 +244,65 @@ describe('the person line and the links', () => {
   it('unsure words are still shown', () => {
     const item = plex(episode, { itemIndex: 3, parentIndex: 1, kindUnread: true });
     expect(item.terms.unsure).toBe(true);
-    expect(placeLine(item)).toBe('S1 E3');
+    expect(placeLine(item)).toBe('Harbor Lane · S1 E3');
+  });
+  it('a numbered season with no show to name keeps its own name, unless the number is said', () => {
+    const alone = (terms) => ({ type: 'episode', title: 'Day 3', terms: { units: 'x', ...terms }, relations: { tree: [treeNode('parent', 'season', { id: 'plex:12', title: 'Season 1' })], credits: [] } });
+    expect(placeLine(alone({ kind: 'sessions', ordinal: 'Session 3 of 12' }))).toBe('Season 1 · Session 3 of 12');
+    expect(placeLine(alone({ kind: 'show', ordinal: 'S1 E3' }))).toBe('S1 E3');
+  });
+});
+
+describe('the line under what plays', () => {
+  const instructed = { ...ITEMS.sessionInSeason1, relations: { ...ITEMS.sessionInSeason1.relations, credits: [credit('maker', 'Instructor', 'Mara Fenwick')] } };
+  const single = plex({ ...album('Lantern EP', '', { index: 1, parentLeafCount: 1 }), title: 'Lantern', grandparentTitle: 'Ada Quill' });
+  const unplaced = plex({ ...workout, parentTitle: 'Evenings' }, { section: 'Fitness' });
+  it.each([
+    ['an episode', ITEMS.episode, 'Harbor Lane · S1 E3'],
+    ['an episode of a named season', ITEMS.namedSeasonEpisode, 'Harbor Lane · The Lost Reels · S1 E3'],
+    ['a session', ITEMS.sessionInSeason1, 'Morning Stretch · Session 3 of 12'],
+    ['a session of a later season', ITEMS.sessionInSeason2, 'Morning Stretch · Season 2 · Session 3 of 12'],
+    ['a session of a named season', ITEMS.sessionInNamedSeason, 'Morning Stretch · Evenings · Session 3 of 12'],
+    ['a session with an instructor', instructed, 'Mara Fenwick · Morning Stretch · Session 3 of 12'],
+    ['a session with no number', unplaced, 'Morning Stretch · Evenings'],
+    ['a lesson', ITEMS.lesson, 'How to Listen · Lesson 2 of 31'],
+    ['a lesson in "Season 1"', ITEMS.lessonInSeason1, 'How to Listen · Lesson 3 of 12'],
+    ['a lesson whose course has its own title', { ...ITEMS.lesson, title: 'How to Listen' }, 'Great Lessons · Lesson 2 of 31'],
+    ['a track', ITEMS.track, 'Ada Quill · Night Songs · Track 3 of 12'],
+    ['a single', single, 'Ada Quill · Lantern EP'],
+    ['a single of its own name', { ...single, title: 'Lantern EP' }, 'Ada Quill'],
+    ['a whole book in one part', ITEMS.wholeBook, 'Tomas Reed'],
+  ])('%s', (_name, item, line) => {
+    expect(heroSubtitle(item, null)).toBe(line);
+  });
+});
+
+describe('an item without words', () => {
+  // [type, library, label, facts after the label, shape]
+  it.each([
+    ['movie', 'Movies', 'Film', ['2000', '3 items'], null],
+    ['show', 'TV Shows', 'TV Show', ['2000', '2 seasons', '7 episodes'], null],
+    ['season', 'TV Shows', 'Season', ['2000', '7 episodes'], null],
+    ['episode', 'TV Shows', 'Episode', ['2000', '3 items'], null],
+    ['artist', 'Music', 'Artist', ['2000', '3 albums'], 'round'],
+    ['album', 'Music', 'Album', ['2000', '7 tracks'], 'square'],
+    ['track', 'Music', 'Song', ['2000', '3 items'], null],
+    ['artist', 'Audiobooks', 'Author', ['2000', '3 books'], 'round'],
+    ['album', 'Audiobooks', 'Book', ['2000'], 'square'],
+    ['track', 'Audiobooks', 'Audiobook', ['2000', '3 items'], null],
+    ['author', 'Audiobookshelf', 'Author', ['2000', '3 items'], 'round'],
+    ['book', 'Audiobookshelf', 'Book', ['2000', '3 items'], 'square'],
+    ['audiobook', 'Audiobooks', 'Audiobook', ['2000', '3 items'], null],
+    ['playlist', null, 'Playlist', ['2000', '3 items'], 'square'],
+    ['collection', 'Movies', 'Collection', ['2000', '3 items'], 'square'],
+    ['image', 'Photos', 'Image', ['2000', '3 items'], null],
+    ['video', 'Photos', 'Video', ['2000', '3 items'], null],
+  ])('%s in %s', (type, librarySectionTitle, label, facts, shape) => {
+    const item = { id: 'x:1', type, title: 'T', metadata: { type, year: 2000, seasonCount: 2, leafCount: 7, childCount: 3, ...(librarySectionTitle ? { librarySectionTitle } : {}) } };
+    expect(kindLabel(item)).toBe(label);
+    expect(headerFacts(item, { itemCount: 4 })).toEqual([label, ...facts]);
+    expect(headerShape(item)).toBe(shape);
+    expect(offersShuffle(item)).toBe(true);
   });
 });
 

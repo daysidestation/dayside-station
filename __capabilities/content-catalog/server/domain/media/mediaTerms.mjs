@@ -31,7 +31,7 @@ const ROWS = Object.freeze({
   film:       { collection: 'film', collections: 'films', unit: 'film', units: 'films', parent: 'collection', grandparent: null, next: null, style: 'yearRuntime', roles: { maker: 'Director' } },
   clip:       { collection: 'album', collections: 'albums', unit: 'clip', units: 'clips', parent: 'event', grandparent: 'year', next: 'Next clip', style: 'date', roles: {} },
   collection: { collection: 'collection', collections: 'collections', unit: 'video', units: 'videos', parent: 'collection', grandparent: 'library', next: 'Next', style: 'bareOf', roles: {} },
-  sessions:   { collection: 'collection', collections: 'collections', unit: 'session', units: 'sessions', parent: 'collection', grandparent: 'library', next: 'Next session', style: 'unitOf', roles: { maker: 'Instructor' } },
+  sessions:   { collection: 'collection', collections: 'collections', unit: 'session', units: 'sessions', parent: 'season', grandparent: 'show', next: 'Next session', style: 'unitOf', roles: { maker: 'Instructor' } },
   music:      { collection: 'album', collections: 'albums', unit: 'track', units: 'tracks', parent: 'album', grandparent: 'album artist', next: 'Next track', style: 'unitOf', group: 'Disc', roles: { maker: 'Artist', owner: 'Album artist' } },
   book:       { collection: 'book', collections: 'books', unit: 'chapter', units: 'chapters', parent: 'book', grandparent: 'series', next: 'Next chapter', style: 'unitOf', group: 'Part', roles: { maker: 'Author', narrator: 'Narrator' } },
   talks:      { collection: 'series', collections: 'series', unit: 'talk', units: 'talks', parent: 'series', grandparent: 'speaker', next: 'Next talk', style: 'unitOf', roles: { maker: 'Speaker', owner: 'Publisher' } },
@@ -154,10 +154,13 @@ export function renderOrdinal(row, position = {}) {
   }
 }
 
+/** The kinds whose show has a word of its own: the row's grandparent. */
+const SHOW_IS_GRANDPARENT = new Set(['course', 'sessions']);
+
 /**
  * A row's words for a container at a level its source states: a season is its
- * kind's parent ("course"), a course's show its grandparent ("collection"), a
- * playlist a playlist, an artist its kind's maker, holding that kind's
+ * kind's parent ("season", "course"), a show of courses or of sessions its
+ * grandparent ("collection", "show"), a playlist a playlist, an artist its kind's maker, holding that kind's
  * collections, a source's collection a collection of the kind's units. Any other
  * level keeps the row.
  */
@@ -167,7 +170,7 @@ function atLevel(row, kind, level) {
   });
   switch (level) {
     case 'season': return row.parent ? named(row.parent) : row;
-    case 'show': return kind === 'course' && row.grandparent ? named(row.grandparent) : row;
+    case 'show': return SHOW_IS_GRANDPARENT.has(kind) && row.grandparent ? named(row.grandparent) : row;
     case 'playlist': return named('playlist');
     case 'collection': return named('collection');
     case 'artist': return named((row.roles.maker ?? 'artist').toLowerCase(), { unit: row.collection, units: row.collections });

@@ -265,7 +265,7 @@ A container has no ordinal. `inOrder` is the ordered-work rule above. An ordinal
 a position: a film's is its year and length, a clip's its date.
 
 A container says the word for its own level: a season its kind's `parent` ("season", or
-"course"), a show of courses "collection", a playlist "playlist", an artist its kind's maker
+"course"), a show of courses "collection", a show of sessions (Fitness) "show", a playlist "playlist", an artist its kind's maker
 ("artist", "author", "speaker") holding that kind's collections. `units` names what a
 container plays, which is not always what its page lists: a show lists seasons.
 

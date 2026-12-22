@@ -24,12 +24,13 @@ const listPaths = [];
 let browseState = { items: [], total: 0, loading: false, error: null };
 const loadMore = vi.fn();
 let pageInfo = null;
+let pageInfoLoading = false;
 let unwatchedById = {};
 vi.mock("./unwatchedCounts.js", async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, useUnwatchedCount: (item) => unwatchedById[item?.id] ?? null };
 });
-vi.mock("./useContentInfo.js", () => ({ useContentInfo: () => ({ info: pageInfo, loading: false, error: null, reload: () => {} }) }));
+vi.mock("./useContentInfo.js", () => ({ useContentInfo: () => ({ info: pageInfo, loading: pageInfoLoading, error: null, reload: () => {} }) }));
 vi.mock("./useListBrowse.js", () => ({
   useListBrowse: (path) => { listPaths.push(path); return { ...browseState, loadMore }; },
 }));
@@ -115,6 +116,7 @@ beforeEach(() => {
   dispatchLeafVerbMock.mockClear();
   navBack = 'Devices';
   pageInfo = null;
+  pageInfoLoading = false;
   unwatchedById = {};
   fleetDevices = [];
   localStorage.clear(); seedHabits().recordScreen('video', []);
@@ -193,6 +195,26 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
       renderBrowse({ path: 'plex/12' });
       expect(screen.getByTestId('browse-crumb-parent-0')).toBeInTheDocument();
       expect(screen.getByTestId('browse-header-parent')).toHaveTextContent('Great Lessons');
+    });
+    it('a remembered Shuffle waits for the page\'s info: the tapped row cannot say that the page is a course', () => {
+      localStorage.setItem('media-app.container-shuffle', JSON.stringify({ 'plex:12': true }));
+      const row = { id: 'plex:12', title: 'How to Listen', type: 'season', itemType: 'container' };
+      const page = () => (
+        <MantineProvider><CastTargetProvider><BrowseView path="plex/12" label="How to Listen" containerItem={row} /></CastTargetProvider></MantineProvider>
+      );
+      pageInfoLoading = true;
+      const { rerender } = render(page());
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).not.toBeChecked();
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeDisabled();
+      expect(screen.getByTestId('browse-dispatch-play')).toHaveTextContent(/^Play here/);
+      fireEvent.click(screen.getByTestId('browse-dispatch-play'));
+      expect(playContainerAsQueueMock.mock.calls[0][2]).not.toHaveProperty('shuffle');
+      // The info failed: the remembered choice stands.
+      pageInfoLoading = false;
+      rerender(page());
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeChecked();
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeEnabled();
+      expect(screen.getByTestId('browse-dispatch-play')).toHaveTextContent(/^Shuffle/);
     });
     it('a course offers no Shuffle, whatever was remembered; unsure words still do', () => {
       localStorage.setItem('media-app.container-shuffle', JSON.stringify({ 'plex:12': true }));

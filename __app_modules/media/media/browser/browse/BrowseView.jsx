@@ -138,7 +138,7 @@ export function BrowseView({
   const pageId = contentIdFromPath(path);
   // The page's own info: the header's words, and the breadcrumb of a page
   // opened by its address. Read ahead by prefetchBrowse on hover.
-  const { info: pageInfo } = useContentInfo(pageId);
+  const { info: pageInfo, loading: pageInfoLoading } = useContentInfo(pageId);
   // A show with exactly one season lists that season (one tap fewer).
   const [soleSeason, setSoleSeason] = useState(null);
   const soleSeasonPath = soleSeason?.forPath === path ? soleSeason.path : null;
@@ -443,6 +443,7 @@ export function BrowseView({
           onOpenParent={openParent}
           onPrefetchParent={(parent) => prefetchBrowse(parent.contentId, { modifiers })}
           playRef={headerPlayRef}
+          infoPending={!pageInfo && pageInfoLoading}
           summary={summaryText}
         />
       )}

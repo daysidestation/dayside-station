@@ -228,6 +228,12 @@ $np-amber-ink: $on-accent;
     .np-where { font-size: 13px; white-space: nowrap; }
     .np-where:first-child, .now-playing-title + .np-where { grid-column: 1 / -1; }
     .np-subtitle + .np-where::before { content: '\00a0·\00a0'; color: var(--mantine-color-dark-2); }
+    // Beside a cover there is height for a third line: the subtitle, whose place in the
+    // course or album comes last, has the whole width and where it plays goes under it.
+    .np-art + .np-titles {
+      .np-subtitle, .np-where { grid-column: 1 / -1; }
+      .np-subtitle + .np-where::before { content: none; }
+    }
     .np-icon-btn--primary { width: 52px; height: 52px; }
   }
 }
