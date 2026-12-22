@@ -1707,7 +1707,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Feed domain (FreshRSS reader + headline harvesting)
   const freshrssHost = configService.resolveServiceUrl('freshrss');
   if (!freshrssHost) {
-    rootLogger.warn('feed.freshrss.disabled', { reason: 'FreshRSS service URL not configured' });
+    rootLogger.info('feed.freshrss.disabled', { reason: 'FreshRSS service URL not configured' });
   }
   const feedServices = createFeedServices({
     dataService,
@@ -2653,7 +2653,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       await contentProxyService.proxy('plex', req, res);
     };
   } else {
-    rootLogger.warn('mediaLibProxy.disabled', { reason: 'Missing host or token' });
+    // Half a connection is a mistake; none is a choice.
+    rootLogger[mediaLibConfig?.host || mediaLibConfig?.token ? 'warn' : 'info']('mediaLibProxy.disabled', { reason: 'Missing host or token' });
   }
 
   // Calendar domain router
@@ -2732,7 +2733,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       .join(', ');
     hardwareLogger.info('thermalPrinter.registered', { count: registeredPrinters.length, summary });
   } else {
-    hardwareLogger.warn('thermalPrinter.noneConfigured');
+    hardwareLogger.info('thermalPrinter.noneConfigured');
   }
 
   // Party Games buzzers ride the same MQTT selector adapter as fitness selectors.
@@ -3150,6 +3151,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // manifest degrades to an empty corpus rather than failing boot.
   const exerciseLibrary = new YamlExerciseLibraryRepository({
     indexPath: configService.getHouseholdPath('fitness/exercise-index.yml'),
+    expected: ['fitness', 'school'].some(app => configService.getHouseholdAppConfig(householdId, app)),
     logger: rootLogger.child({ module: 'exercise-library' })
   }).load();
   // The authored Catalog is a School capability shared by web, print, and
@@ -4267,7 +4269,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     notifier: { publishState: (payload) => eventBus.broadcast('shutdown.state', payload) },
     getPolicy: getShutdownPolicy,
     cue: shutdownCue,
-    portal,
+    // A household without this device has no input to lock.
+    portal: configService.getDeviceConfig?.('portal', householdId) ? portal : null,
     cooldowns: kioskCooldownService,
     timezone: householdTimezone,
     scheduleEvery: (intervalMs, task) => {
@@ -5362,7 +5365,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       }
     });
   } else if (agentsScheduler && journalistServices?.journalistContainer) {
-    rootLogger.warn?.('journalist.scheduled_debrief.disabled', { reason: 'ai_gateway_unavailable' });
+    rootLogger.info?.('journalist.scheduled_debrief.disabled', { reason: 'ai_gateway_unavailable' });
   }
 
   // AI API router - provides direct AI endpoints (/api/ai/*)

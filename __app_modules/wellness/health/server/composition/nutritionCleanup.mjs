@@ -31,7 +31,7 @@ export function createNutritionCleanup({ dataService, configService, createDesti
   // only loses its LLM icon pick then; the rest of the cleanup must still run.
   const optionalAiGateway = () => {
     try { return container.getAIGateway?.() || null; } catch (error) {
-      logger.warn?.('nutrition.cleanup.no_ai_gateway', { error: error.message });
+      logger.info?.('nutrition.cleanup.no_ai_gateway', { error: error.message });
       return null;
     }
   };

@@ -122,6 +122,16 @@ describe('mailbox wiring', () => {
 });
 
 describe('triage schedule with nobody enrolled', () => {
+  it('does not warn a household that never set triage up', () => {
+    const logger = { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() };
+    createTriageRuntime({
+      configuration: () => ({}), defaultUsername: 'x', isKnownUser: () => true,
+      dataService: { user: { readStrict: async () => null, writeAtomic: async () => true } }, mailbox: null, work: null,
+      clock: () => 0, logger,
+    }).registerSchedule({ registerTask: vi.fn() });
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('warns schedules:0 and registers nothing', () => {
     const warn = vi.fn();
     const tasks = [];

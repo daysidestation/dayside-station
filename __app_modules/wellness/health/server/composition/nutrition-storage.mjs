@@ -35,7 +35,7 @@ export function createNutritionCaptureVocabulary({ configService, dataService, l
     foodIconsString = manifestSlugs.join(' ');
     logger.info?.('nutribot.icons.loaded', { count: manifestSlugs.length, source: 'manifest' });
   } else {
-    logger.warn?.('nutribot.icons.manifestEmpty', { source: 'none', vocabulary: foodIconsString });
+    logger.info?.('nutribot.icons.manifestEmpty', { source: 'none', vocabulary: foodIconsString });
   }
 
   return { foodIconsString, readFoodIconNames: () => iconManifest?.foodNames() || {} };

@@ -53,7 +53,7 @@ export function createFinanceServices(config) {
       logger.warn?.('finance.categorization.skipped', { reason: 'no_config', householdId: defaultHouseholdId });
     }
   } else {
-    logger.warn?.('finance.categorization.skipped', { reason: aiGateway ? 'no_buxfer_adapter' : 'no_ai_gateway' });
+    logger.info?.('finance.categorization.skipped', { reason: aiGateway ? 'no_buxfer_adapter' : 'no_ai_gateway' });
   }
 
   // Finance harvest service (optional - requires Buxfer adapter)

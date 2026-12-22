@@ -175,7 +175,7 @@ export class IconManifestStore {
       return;
     }
     if (!raw || typeof raw !== 'object') {
-      this.#logger.warn?.('health.icons.manifest.missing', { address: MANIFEST_ADDRESS });
+      this.#logger.info?.('health.icons.manifest.missing', { address: MANIFEST_ADDRESS });
       return;
     }
     // The hi-res set is the EXCLUSIVE icon set. An entry pointing at the

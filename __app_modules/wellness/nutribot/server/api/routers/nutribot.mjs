@@ -59,7 +59,7 @@ export function createNutribotRouter(nutribotApi, options = {}) {
       webhookHandler,
     );
   } else {
-    logger.warn?.('nutribot.webhook.disabled', { reason: 'No webhookHandler configured' });
+    logger.info?.('nutribot.webhook.disabled', { reason: 'No webhookHandler configured' });
   }
 
   // Quick-input intakes (the phone app): a recording at /voice, a typed meal
