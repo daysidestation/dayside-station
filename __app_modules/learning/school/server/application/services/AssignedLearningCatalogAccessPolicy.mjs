@@ -25,7 +25,7 @@ export class AssignedLearningCatalogAccessPolicy extends ILearningCatalogAccessP
       const override = this.#policy.learners[learnerId] ?? emptyRule();
       const lessonAddresses = lessons.filter((lesson) => {
         const assigned = courseIds.has(lesson.context.courseId)
-          || unitIds.has(lesson.context.unitId);
+          || unitIds.has(lesson.context.lifecycleUnitId ?? lesson.context.unitId);
         const baseline = assignment ? assigned : this.#policy.unassigned === 'visible';
         return applyRule(baseline, lesson.address, override);
       }).map(({ address }) => address);

@@ -38,6 +38,7 @@
  * result on paper without having to remember to. A printer that is absent or
  * refuses does NOT hold up the settlement — `printed: false` reports it.
  */
+import { clearedSetFrom } from '../../domain/mediaCheckpoints.mjs';
 import { reduceSession, createEvent } from "../../domain/sessions/sessionEvents.mjs";
 import {
   outcomeIdFor, evaluateOutcome, rewardDecision, companionVetoStatus,
@@ -247,7 +248,7 @@ export class CloseSessionOutcome {
   }
 
   async execute({
-    sessionId, honorClose = false, signedOff = false, signedOffBy = null, rewardOverride = null, announce = true,
+    sessionId, honorClose = false, checkpointClose = false, signedOff = false, signedOffBy = null, rewardOverride = null, announce = true,
   } = {}) {
     if (signedOff === true) {
       this.#grownUps.assert(signedOffBy, 'Only a grown-up can sign off a reward', {
@@ -265,12 +266,34 @@ export class CloseSessionOutcome {
     }
 
     const nowIso = this.#clock().toISOString();
-    const state = reduceSession(await this.#sessions.readEvents(sessionId));
+    const events = await this.#sessions.readEvents(sessionId);
+    const state = reduceSession(events);
     if (!state.sessionId) return this.#unavailable(sessionId, 'We could not find that work.');
 
     const unit = await this.#curriculum.getUnit(state.unitId);
+    const restricted = this.#curriculum.isRestrictedUnit?.(state.unitId) === true;
+    if (restricted && !unit) return this.#unavailable(sessionId, 'This lesson is unavailable.');
+    if (restricted && state.outcome?.reason === 'checkpoint_assessment') checkpointClose = true;
+    if (checkpointClose && (unit?.checkpointAssessment !== true || !unit.checkpoints?.length
+      || unit.checkpoints.some(cp => !clearedSetFrom(state.clearedCheckpoints).has(cp.id)))) {
+      return this.#unavailable(sessionId, 'The lesson questions are not complete.');
+    }
     if (state.practiceAssessment) await this.#practiceAssessments?.recordFeedback({ state });
     const assignments = this.#assignmentReads();
+
+    if (checkpointClose) {
+      const settle = () => {
+        if (state.outcome) return this.#settle({ sessionId, state, unit, outcome: state.outcome, signedOff, rewardOverride, nowIso, resettling: true, assignments, printReceipt: false });
+        if (state.state !== 'media_completed') return this.#unavailable(sessionId, 'The lesson questions are not complete.');
+        return this.#recordOutcomeAndSettle({ sessionId, state, unit, nowIso, signedOff, rewardOverride,
+          result: 'passed', reason: 'checkpoint_assessment', assignments, printReceipt: false, announce, expectedSeq: events.at(-1)?.seq ?? 0 });
+      };
+      if (restricted) {
+        if (typeof this.#curriculum.withCurrentCheckpointPolicy !== 'function') throw new Error('Starter lesson policy is unavailable');
+        return this.#curriculum.withCurrentCheckpointPolicy(state.unitId, settle);
+      }
+      return settle();
+    }
 
     if (state.outcome) {
       // ...UNLESS THE GATE HAS SINCE BEEN READ AGAIN (Task 11). A sheet the

@@ -721,6 +721,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/school/browser/teacher.mjs': null,
   '__app_modules/learning/school/server/adapters-catalog-yaml-learning-catalog-repository.mjs': 'adapters',
   '__app_modules/learning/school/server/adapters-catalog-yaml-learning-content-repository.mjs': 'adapters',
+  '__app_modules/learning/school/server/adapters-installed-school.mjs': 'adapters',
   '__app_modules/learning/school/server/adapters-content-content-tree-manifest.mjs': 'adapters',
   '__app_modules/learning/school/server/adapters-generated-content-generated-bank-source.mjs': 'adapters',
   '__app_modules/learning/school/server/adapters-logging-school-ledger-transport.mjs': 'adapters',

@@ -553,7 +553,7 @@ export const TRANSITIONS = Object.freeze({
   issued: ['submitted', 'reprinted', 'failed', 'abandoned'],
   reprinted: ['submitted', 'reprinted', 'abandoned'],
   media_dispatched: ['media_completed', 'media_stalled', 'abandoned'],
-  media_completed: ['issued', 'submitted'],
+  media_completed: ['issued', 'submitted', 'outcome_recorded'],
   media_stalled: ['media_dispatched', 'abandoned'],
   launch_dispatched: ['outcome_recorded', 'abandoned'],
   program_dispatched: ['outcome_recorded', 'abandoned'],

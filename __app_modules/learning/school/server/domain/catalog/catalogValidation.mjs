@@ -46,6 +46,7 @@ function validateUniqueList(list, { path, childName, idField, validate }, errors
 
 function validateLesson(raw, path, errors) {
   if (!validateHeader(raw, 'lesson', 'lessonId', path, errors)) return;
+  if (raw.lifecycleUnitId !== undefined && !/^[a-z0-9][a-z0-9._-]*$/.test(raw.lifecycleUnitId)) errors.push(`${path}.lifecycleUnitId: must be a valid School unit id`);
   if (raw.objectives !== undefined && (!Array.isArray(raw.objectives) || raw.objectives.length === 0 || !raw.objectives.every(isText))) {
     errors.push(`${path}.objectives: must be a non-empty array of non-empty strings`);
   }
@@ -142,6 +143,7 @@ export function listCatalogLessons(catalog) {
           const context = {
             catalogId: catalog.catalogId, subjectId: subject.subjectId,
             courseId: course.courseId, unitId: unit.unitId, lessonId: lesson.lessonId,
+            ...(lesson.lifecycleUnitId ? { lifecycleUnitId: lesson.lifecycleUnitId } : {}),
           };
           out.push({
             address: lessonAddress(context), context,

@@ -60,6 +60,7 @@ const STATUS_BY_OUTCOME = Object.freeze({
   // questions. Same family as `not_playing`: the request was well formed, the
   // session simply is not where it would have to be.
   checkpoints_outstanding: 409,
+  settlement_unavailable: 503,
   // The printer is a device this route talks through, so its silence is a
   // gateway failure. A document that could not be DRAWN is not — the request
   // named content this server cannot turn into a sheet, which is 422, and

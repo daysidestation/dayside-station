@@ -26,6 +26,7 @@ export function createSchoolRouter({
   cardLadderTuning = null,
   cardLadderStageScreen = null,
   schoolResourceService = null,
+  startCatalogMediaLesson = null,
   schoolPrintAccess = null,
   schoolRecordsQuery = null,
   schoolReportDocuments = null,
@@ -226,6 +227,14 @@ export function createSchoolRouter({
     });
     if (lesson === null) throw new EntityNotFoundError('School Catalog', 'not configured');
     return res.set('Cache-Control', 'no-store').json(lesson);
+  }));
+  router.post('/catalogs/:catalogId/subjects/:subjectId/courses/:courseId/units/:unitId/lessons/:lessonId/start', wrap(async (req, res) => {
+    if (!startCatalogMediaLesson) return res.status(503).json({ status: 'unavailable' });
+    const learnerId = typeof req.body?.learnerId === 'string' ? req.body.learnerId.trim() : '';
+    if (!learnerId) return res.status(400).json({ status: 'unavailable' });
+    const result = await startCatalogMediaLesson.execute({ ...req.params, learnerId });
+    const status = { unknown_session: 410, settlement_unavailable: 503, unavailable: 409 }[result.status] ?? 200;
+    return res.set('Cache-Control', 'no-store').status(status).json(result);
   }));
   // A continuation code is a public convenience route, not a credential. The
   // application owns stable learner-slot policy and the reversible encoding;

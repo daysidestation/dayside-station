@@ -159,12 +159,15 @@ export class RecordCheckpointAnswer {
     if (!state.sessionId) {
       return this.#refuse('unknown_session', { sessionId, checkpointId, itemId }, 'We could not find that lesson.');
     }
+    const restricted = this.#curriculum.isRestrictedUnit?.(state.unitId) === true;
+    if (!restricted && transitionViolation(state.state, 'checkpoint_cleared')) return this.#refuse('not_playing', { sessionId, checkpointId, itemId }, 'That lesson is not playing right now.');
+    const unit = await this.#curriculum.getUnit(state.unitId);
+    if (restricted && !unit) return this.#refuse('unknown_session', { sessionId, checkpointId, itemId }, 'This lesson is unavailable.');
     // The domain table decides, not a list copied into this file.
     if (transitionViolation(state.state, 'checkpoint_cleared')) {
       return this.#refuse('not_playing', { sessionId, checkpointId, itemId }, 'That lesson is not playing right now.');
     }
 
-    const unit = await this.#curriculum.getUnit(state.unitId);
     const checkpoints = Array.isArray(unit?.checkpoints) ? unit.checkpoints : null;
     if (!checkpoints) {
       this.#logger.warn?.('school.checkpoint.not-gated', { sessionId, unitId: state.unitId });
@@ -180,6 +183,7 @@ export class RecordCheckpointAnswer {
     // screen may resend an answer whose reply it never saw, and the gate is
     // already open. Re-grading would inflate `attempts` for one right answer.
     if (cleared.has(checkpoint.id)) {
+      if (restricted && !await this.#curriculum.getUnit(state.unitId)) return this.#refuse('unknown_session', { sessionId, checkpointId, itemId }, 'This lesson is unavailable.');
       return {
         status: 'already_cleared', sessionId, checkpointId: checkpoint.id, itemId,
         correct: null, attempts: null, checkpointCleared: true,
@@ -192,9 +196,9 @@ export class RecordCheckpointAnswer {
         'That question is not part of this stop.', seekCeilingFor(checkpoints, cleared));
     }
 
-    const item = this.#findItem(unit, itemId, sessionId);
+    const item = await this.#findItem(unit, itemId, sessionId);
     if (!item) {
-      return this.#refuse('ungradable', { sessionId, checkpointId: checkpoint.id, itemId },
+      return this.#refuse(restricted ? 'unknown_session' : 'ungradable', { sessionId, checkpointId: checkpoint.id, itemId },
         'We could not mark that one. Tell a grown-up.', seekCeilingFor(checkpoints, cleared));
     }
 
@@ -219,6 +223,7 @@ export class RecordCheckpointAnswer {
         'We could not mark that one. Tell a grown-up.', seekCeilingFor(checkpoints, cleared));
     }
 
+    if (restricted && !await this.#curriculum.getUnit(state.unitId)) return this.#refuse('unknown_session', { sessionId, checkpointId, itemId }, 'This lesson is unavailable.');
     const progress = this.#track(sessionId, checkpoint.id);
     const attempts = (progress.attempts.get(itemId) ?? 0) + 1;
     progress.attempts.set(itemId, attempts);
@@ -275,14 +280,14 @@ export class RecordCheckpointAnswer {
   }
 
   /** The bank item, or null when the bank (or the item in it) has gone. */
-  #findItem(unit, itemId, sessionId) {
+  async #findItem(unit, itemId, sessionId) {
     if (!unit?.bank) {
       this.#logger.error?.('school.checkpoint.no-bank', { sessionId, unitId: unit?.unitId ?? null });
       return null;
     }
     let bank;
     try {
-      bank = this.#bankReader.getBank(unit.bank);
+      bank = await this.#bankReader.getBank(unit.bank);
     } catch (err) {
       this.#logger.error?.('school.checkpoint.bank-unreadable', { sessionId, bankId: unit.bank, error: err.message });
       return null;

@@ -79,7 +79,8 @@ const CHECKPOINT_GRACE_SEC = 180;
 export class RecordMediaCompletion {
   static CHECKPOINT_GRACE_SEC = CHECKPOINT_GRACE_SEC;
 
-  #curriculum; #sessions; #clock; #graceSec; #logger; #realtime;
+  #curriculum; #sessions; #clock; #graceSec; #logger; #realtime; #settleCheckpoint;
+  #settlements = new Map();
 
   /**
    * @param {object} deps
@@ -91,7 +92,7 @@ export class RecordMediaCompletion {
    * @param {{mediaLessonCompleted?: Function}|null} [deps.realtime] - tells the
    *   School panel the video finished (board refresh, banner, day re-check)
    */
-  constructor({ curriculum, sessions, clock = () => new Date(), graceSec = DEFAULT_GRACE_SEC, logger = console, realtime = null } = {}) {
+  constructor({ curriculum, sessions, clock = () => new Date(), graceSec = DEFAULT_GRACE_SEC, logger = console, realtime = null, settleCheckpoint = null } = {}) {
     if (!curriculum || !sessions) throw new Error('RecordMediaCompletion requires curriculum and sessions');
     this.#curriculum = curriculum;
     this.#sessions = sessions;
@@ -99,6 +100,7 @@ export class RecordMediaCompletion {
     this.#graceSec = graceSec;
     this.#logger = logger;
     this.#realtime = realtime;
+    this.#settleCheckpoint = settleCheckpoint;
   }
 
   /**
@@ -151,10 +153,22 @@ export class RecordMediaCompletion {
     }
 
     const { id, state } = resolved;
+    if (this.#curriculum.isRestrictedUnit?.(state.unitId) && !await this.#curriculum.getUnit(state.unitId)) {
+      return { status: 'unknown_session', sessionId: id, released: false, message: 'This lesson is unavailable. Tell a grown-up.' };
+    }
     if (state.mediaDispatch?.status === 'completed') {
+      if (!this.#curriculum.isRestrictedUnit?.(state.unitId)) return { status: 'already_completed', sessionId: id, released: true, nextAction: state.nextAction, message: 'You already finished that one.' };
+      const unit = await this.#curriculum.getUnit(state.unitId);
+      if (!unit && this.#curriculum.isRestrictedUnit?.(state.unitId)) return { status: 'unknown_session', sessionId: id, released: false };
+      let nextAction = state.nextAction;
+      if (unit?.checkpointAssessment && !state.terminal) {
+        const settled = await this.#settle(id);
+        if (!settled || !['settled', 'already_settled'].includes(settled.status)) return this.#settlementRefusal(id, state.unitId);
+        nextAction = reduceSession(await this.#sessions.readEvents(id)).nextAction;
+      }
       return {
         status: 'already_completed', sessionId: id, released: true,
-        nextAction: state.nextAction, message: 'You already finished that one.',
+        nextAction, message: 'You already finished that one.',
       };
     }
     if (state.state !== 'media_dispatched' && state.state !== 'media_stalled') {
@@ -177,7 +191,8 @@ export class RecordMediaCompletion {
     // THE HARD GATE. Last check before anything is written, so a refusal
     // leaves the event stream exactly as it found it.
     const outstanding = await this.#outstandingCheckpoints(id, state);
-    if (outstanding) {
+    if (outstanding?.unavailable) return { status: 'unknown_session', sessionId: id, released: false };
+    if (outstanding.count) {
       const { count, seekCeiling } = outstanding;
       // `duration` on a gated unit says more than "refused": the only device
       // that reports duration-confidence is a headset, which cannot ask a
@@ -199,10 +214,17 @@ export class RecordMediaCompletion {
       };
     }
 
+    const completedUnit = outstanding.unit;
+    if (!completedUnit && this.#curriculum.isRestrictedUnit?.(state.unitId)) return { status: 'unknown_session', sessionId: id, released: false };
+    if (completedUnit?.checkpointAssessment && !this.#settleCheckpoint) return { status: 'settlement_unavailable', sessionId: id, released: false, message: 'The lesson result could not be saved. Try again.' };
     const { errors, event } = createEvent({ type: 'media_completed', at: nowIso, sessionId: id, verified });
     if (errors.length) throw new Error(`RecordMediaCompletion: could not record completion: ${errors.join('; ')}`);
     await this.#sessions.appendEvent(id, event);
 
+    if (completedUnit?.checkpointAssessment) {
+      const settled = await this.#settle(id);
+      if (!settled || !['settled', 'already_settled'].includes(settled.status)) return this.#settlementRefusal(id, state.unitId);
+    }
     const next = reduceSession(await this.#sessions.readEvents(id));
     this.#logger.info?.('school.media.completed', { sessionId: id, unitId: next.unitId, verified });
     await this.#announce({ state: next, sessionId: id });
@@ -211,8 +233,27 @@ export class RecordMediaCompletion {
       sessionId: id,
       released: true,
       nextAction: next.nextAction,
-      message: 'Nice. Scan your ticket for the questions.',
+      message: completedUnit?.checkpointAssessment ? 'Nice work. Your lesson is complete.' : 'Nice. Scan your ticket for the questions.',
     };
+  }
+
+  async #settlementRefusal(sessionId, unitId) {
+    if (this.#curriculum.isRestrictedUnit?.(unitId)) {
+      try {
+        if (!await this.#curriculum.getUnit(unitId)) return { status: 'unknown_session', sessionId, released: false, message: 'This lesson is unavailable.' };
+      } catch { /* A temporary read failure remains retryable. */ }
+    }
+    return { status: 'settlement_unavailable', sessionId, released: false, message: 'The lesson result could not be saved. Try again.' };
+  }
+
+  async #settle(sessionId) {
+    if (!this.#settleCheckpoint) return null;
+    if (this.#settlements.has(sessionId)) return this.#settlements.get(sessionId);
+    const pending = Promise.resolve().then(() => this.#settleCheckpoint(sessionId))
+      .catch(error => { this.#logger.warn?.('school.media.settlement-failed', { sessionId, error: error.message }); return null; })
+      .finally(() => this.#settlements.delete(sessionId));
+    this.#settlements.set(sessionId, pending);
+    return pending;
   }
 
   /**
@@ -235,6 +276,7 @@ export class RecordMediaCompletion {
 
     const dispatchedAt = [...events].reverse().find((e) => e.type === 'media_dispatched')?.at;
     const unit = await this.#curriculum.getUnit(state.unitId);
+    if (!unit && this.#curriculum.isRestrictedUnit?.(state.unitId)) return { stalled: false, sessionId, secondsRemaining: null, nextAction: state.nextAction, reason: 'unavailable' };
     const manifest = unit?.media ? await this.#curriculum.getManifest(unit.media) : null;
     const durationSec = manifest?.durationSec ?? 0;
     // A gated lesson gets its gates' worth of extra window — on top of whatever
@@ -281,29 +323,28 @@ export class RecordMediaCompletion {
   }
 
   /**
-   * The stops this session still owes, or null when it owes none — which is
-   * also the answer for an ungated unit and for one that cannot be read at all
-   * (judgement 1 in the header).
+   * Read the unit once and return any stops it still owes. An unreadable
+   * ordinary unit remains ungated; a restricted unit fails closed.
    *
    * @param {string} sessionId
    * @param {object} state - the reduced session
-   * @returns {Promise<{count: number, seekCeiling: number|null}|null>}
+   * @returns {Promise<{unit?: object|null, count?: number, seekCeiling?: number|null, unavailable?: boolean}>}
    */
   async #outstandingCheckpoints(sessionId, state) {
     const unit = await this.#curriculum.getUnit(state.unitId);
     if (!unit) {
       this.#logger.warn?.('school.media.completion-unit-unresolvable', { sessionId, unitId: state.unitId });
-      return null;
+      return this.#curriculum.isRestrictedUnit?.(state.unitId) ? { unavailable: true } : { unit: null };
     }
     const checkpoints = Array.isArray(unit.checkpoints) ? unit.checkpoints : null;
-    if (!checkpoints) return null;
+    if (!checkpoints) return { unit };
 
     // `clearedSetFrom` degrades a malformed row to "not cleared" — i.e. still
     // owed. Erring toward re-asking is the safe direction for a gate, and it is
     // the same direction the domain chose.
     const cleared = clearedSetFrom(state.clearedCheckpoints);
     const count = checkpoints.filter((cp) => !cleared.has(cp.id)).length;
-    return count ? { count, seekCeiling: seekCeilingFor(checkpoints, cleared) } : null;
+    return count ? { unit, count, seekCeiling: seekCeilingFor(checkpoints, cleared) } : { unit };
   }
 
   async #resolveSession({ sessionId, learnerId, dispatchId }) {
