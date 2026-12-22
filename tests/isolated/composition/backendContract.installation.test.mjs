@@ -12,6 +12,8 @@ import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { createAdminAppsRouter } from '#api/v1/routers/admin/apps.mjs';
 import { createAdminConfigRouter } from '#api/v1/routers/admin/config.mjs';
 import { createAdminImagesRouter } from '#api/v1/routers/admin/images.mjs';
+import { SetupProblem } from '../../../shared/contracts/setupProblems.mjs';
+import { ServiceConnections } from '../../../__backend/src/3_applications/setup/ServiceConnections.mjs';
 import { createAdminIntegrationsRouter } from '#api/v1/routers/admin/integrations.mjs';
 import { createAdminNotificationsRouter } from '#api/v1/routers/admin/notifications.mjs';
 import { createAdminSchedulerRouter } from '#api/v1/routers/admin/scheduler.mjs';
@@ -191,9 +193,16 @@ it('keeps integrations and notification settings with the installation owner', a
   const repository = { load: vi.fn(() => saved), save: vi.fn(next => Object.assign(saved, next)) };
   const ledger = new YamlNotificationLedgerStore({ basePath: root });
   ledger.recordSent({ username: 'sample', dedupeKey: 'sample:1', category: 'system', atMs: 1 });
+  const connection = { url: 'http://media.example:32400', credential: 'sample-credential' };
+  let stored = { ...connection, refusal: null };
+  const connectionStore = { read: vi.fn(() => stored), write: vi.fn((provider, before, next) => { stored = { url: null, credential: null, ...next, refusal: null }; }),
+    open: vi.fn(() => { if (stored.refusal) throw new SetupProblem(409, stored.refusal, 'These settings were edited by hand. Change them in Config.'); return stored; }) };
+  const verify = vi.fn(async ({ url }) => ({ url, libraries: { movies: 'available' } }));
+  const connections = new ServiceConnections({ store: connectionStore, readers: { plex: { verify } } });
   const base = '/api/v1/admin/integrations', settings = '/api/v1/admin/notifications', one = base + '/{provider}';
-  const { allowed, guard, complete } = await backendArea({ paths: [base, settings], count: 10, mount(app) {
-    app.use(base, createAdminIntegrationsRouter({ integrationsQueryService: new IntegrationsQueryService({ configStore: store, logger: { info } }), logger }));
+  const { allowed, guard, complete } = await backendArea({ paths: [base, settings], count: 15, mount(app) {
+    app.use(base, createAdminIntegrationsRouter({ integrationsQueryService: new IntegrationsQueryService({ configStore: store, logger: { info } }), logger,
+      connections, checkAuthority: async () => ({ allowed: true }) }));
     app.use(settings, createAdminNotificationsRouter({ logger, adminNotificationOperations: new AdminNotificationOperations({ ledger,
       configuration: new NotificationConfigService({ repository, logger }) }) }));
   } });
@@ -206,6 +215,26 @@ it('keeps integrations and notification settings with the installation owner', a
   await guard('installation.integrations.write', client => client.post(base + '/plex/test'), { account: 'owner', spies: [integrations, info], without: ['installation.integrations.read'] });
   await allowed('owner', 'post', one + '/test', { at: base + '/plex/test' });
   expect(info).toHaveBeenCalledWith('admin.integrations.test.requested', { provider: 'plex' });
+  const link = one + '/connection', at = base + '/plex/connection', elsewhere = base + '/telegram/connection';
+  const reached = [verify, connectionStore.read, connectionStore.open, connectionStore.write];
+  await guard('installation.integrations.read', client => client.get(at), { account: 'owner', spies: reached, without: ['installation.integrations.write'] });
+  expect(JSON.stringify((await allowed('owner', 'get', link, { at })).body)).not.toContain(connection.credential);
+  await allowed('owner', 'get', link, { at: elsewhere, status: 404 });
+  const changes = [['post', '/test', connection], ['put', '', connection], ['delete', '', { confirm: true }]];
+  for (const [method, suffix, body] of changes) {
+    await guard('installation.integrations.write', client => client[method](at + suffix).send(body), { account: 'owner', spies: reached, without: ['installation.integrations.read'] });
+    expect(JSON.stringify((await allowed('owner', method, link + suffix, { at: at + suffix, build: send(body) })).body)).not.toContain(connection.credential);
+    await allowed('owner', method, link + suffix, { at: at + suffix, build: send({}), status: 400 });
+    await allowed('owner', method, link + suffix, { at: elsewhere + suffix, build: send(body), status: 404 });
+  }
+  stored = { ...connection, refusal: 'edited_by_hand' };
+  for (const [method, , body] of changes.slice(1)) await allowed('owner', method, link, { at, build: send(body), status: 409 });
+  stored = { ...connection, refusal: null };
+  verify.mockRejectedValue(new SetupProblem(503, 'service_unavailable', 'The service did not answer.'));
+  for (const [method, suffix, body] of changes.slice(0, 2)) await allowed('owner', method, link + suffix, { at: at + suffix, build: send(body), status: 503 });
+  for (const port of [connectionStore.read, connectionStore.open]) port.mockImplementation(() => { throw new SetupProblem(503, 'store_unreadable', 'Setup data needs operator review.'); });
+  await allowed('owner', 'get', link, { at, status: 503 });
+  await allowed('owner', 'delete', link, { at, build: send({ confirm: true }), status: 503 });
   const next = { quiet_hours: { enabled: true, start: '21:00', end: '07:00' }, cooldowns: { system: 5 } };
   await guard('installation.notifications.read', client => client.get(settings), { account: 'owner', spies: [repository.load, repository.save], without: ['installation.notifications.write'] });
   await allowed('owner', 'get', settings);
