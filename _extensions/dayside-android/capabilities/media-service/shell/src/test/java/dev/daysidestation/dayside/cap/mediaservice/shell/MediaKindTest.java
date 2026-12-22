@@ -302,4 +302,22 @@ public class MediaKindTest {
         assertFalse(Chrome.showsQuality(course));
         assertFalse(Chrome.showsLyrics(course));
     }
+
+    /** Poems play in order, so their page has no Shuffle (it had one while the web's had none, 2026-12-21). */
+    @Test public void aWorkThatPlaysInOrderHasNoShuffle() throws Exception {
+        MediaKind.ActionSet list = MediaKind.actions("playlist", false);
+        String poems = "{\"kind\":\"poems\",\"collection\":\"poem collection\",\"inOrder\":true";
+        assertEquals(Arrays.asList(Action.PLAY_ON, Action.KEEP), MediaKind.inOrder(list, words(poems + "}"), false).secondary);
+        assertTrue("a list someone made", MediaKind.inOrder(list, words(poems + "}"), true).has(Action.SHUFFLE));
+        assertTrue("not a sure answer", MediaKind.inOrder(list, words(poems + ",\"unsure\":true}"), false).has(Action.SHUFFLE));
+        assertTrue("music", MediaKind.inOrder(list, words("{\"kind\":\"music\"}"), false).has(Action.SHUFFLE));
+        assertTrue("before home says", MediaKind.inOrder(list, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT, false).has(Action.SHUFFLE));
+        assertTrue(MediaKind.handMade("playlists", "plex:321212"));
+        assertFalse(MediaKind.handMade("playlist", "readalong:poetry"));
+        assertFalse(MediaKind.handMade("album", "plex:50"));
+    }
+
+    private static dev.daysidestation.dayside.shellkit.Lexicon.Words words(String terms) throws Exception {
+        return dev.daysidestation.dayside.shellkit.Lexicon.of(new org.json.JSONObject(terms));
+    }
 }

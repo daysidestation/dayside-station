@@ -75,12 +75,8 @@ final class QueueTag {
     /** A request (Play, Shuffle, a tap) with the source's name. */
     static MediaItem request(MediaItem base, String label) {
         if (label == null || label.isEmpty()) return base;
-        MediaItem.RequestMetadata m = base.requestMetadata;
-        Bundle extras = m == null || m.extras == null ? new Bundle() : new Bundle(m.extras);
+        Bundle extras = RequestExtras.of(base);
         extras.putString(EXTRA_LABEL, label);
-        return base.buildUpon().setRequestMetadata(new MediaItem.RequestMetadata.Builder()
-                .setMediaUri(m == null ? null : m.mediaUri)
-                .setSearchQuery(m == null ? null : m.searchQuery)
-                .setExtras(extras).build()).build();
+        return RequestExtras.put(base, extras);
     }
 }

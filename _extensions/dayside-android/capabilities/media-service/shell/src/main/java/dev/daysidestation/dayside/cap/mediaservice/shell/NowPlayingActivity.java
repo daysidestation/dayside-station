@@ -3445,14 +3445,12 @@ public class NowPlayingActivity extends Activity {
 
     /** {@code video}: a Movies or Shows page's play, resolved as video (LibraryCallback.EXTRA_VIDEO); a video is never shuffled. */
     static MediaItem playRequest(String mediaId, boolean shuffle, boolean video) {
-        MediaItem.Builder b = new MediaItem.Builder().setMediaId(mediaId);
-        if (shuffle || video) {
-            Bundle extras = new Bundle();
-            if (shuffle && !video) extras.putBoolean(LibraryCallback.EXTRA_SHUFFLE, true);
-            if (video) extras.putBoolean(LibraryCallback.EXTRA_VIDEO, true);
-            b.setRequestMetadata(new MediaItem.RequestMetadata.Builder().setExtras(extras).build());
-        }
-        return b.build();
+        MediaItem item = new MediaItem.Builder().setMediaId(mediaId).build();
+        if (!shuffle && !video) return item;
+        Bundle extras = new Bundle();
+        if (shuffle && !video) extras.putBoolean(LibraryCallback.EXTRA_SHUFFLE, true);
+        if (video) extras.putBoolean(LibraryCallback.EXTRA_VIDEO, true);
+        return RequestExtras.put(item, extras);
     }
 
     /** Connected after the change, playing, and long enough after the tap: playing is the only sign the start landed. */

@@ -3956,7 +3956,7 @@ buttons.
 
 | Kind | Primary | Icons | ⋮ | Row tap | Row long-press |
 |---|---|---|---|---|---|
-| Album, playlist | Play | Shuffle · Play on · Keep | Add to Your playlists | plays from that track | Play next · Add to queue · Go to album · Go to artist |
+| Album, playlist | Play | Shuffle (not on a work that plays in order, such as a poem collection; a playlist someone made keeps it) · Play on · Keep | Add to Your playlists | plays from that track | Play next · Add to queue · Go to album · Go to artist |
 | Station | Play | Play on · Keep | | (no rows) | |
 | Music artist | Shuffle this artist | | | opens the album | |
 | Author, speaker | "Continue <book>" when one is started, else none | | | opens the book | |
