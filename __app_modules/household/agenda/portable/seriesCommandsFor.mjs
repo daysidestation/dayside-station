@@ -33,6 +33,7 @@
  * refByEntry})` returns the item's default parameters for the row's settings,
  * or null when it cannot tell (the settings are then not sent).
  */
+import { OccurrenceId } from './OccurrenceId.mjs';
 import { ParticipantRef } from './ParticipantRef.mjs';
 
 const SERIES = 'series';
@@ -200,7 +201,7 @@ export function seriesCommandsFor({ before, after, seriesId, from = null, itemId
   const slugOf = (rowId) => itemIds?.[rowId] ?? rowId;
   const beforeRefs = refsByEntry(before);
   const afterRefs = refsByEntry(after);
-  const onDate = (date) => `${seriesId}/${date}`;
+  const onDate = (date) => OccurrenceId.of(seriesId, date).toString();
   const items = [];
   const dates = [];
   const removals = [];

@@ -4,6 +4,7 @@
 // a bonus meeting added, cancelled and brought back (Phase 9).
 // They are rare and small, so each is sent at once (no outbox): the table is
 // read again when the server answers, and the toast offers Undo.
+import { OccurrenceId } from '../../portable/OccurrenceId.mjs';
 import React, { useMemo, useRef } from 'react';
 import { Button, Group, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -25,7 +26,8 @@ export function newDateOpId() {
  * meeting date, or a bonus meeting's own id (`<series>/<date>[-<n>]`).
  */
 export function dateAggregate(seriesId, key) {
-  return String(key).includes('/') ? key : `${seriesId}/${key}`;
+  if (String(key).includes('/')) return key;
+  try { return OccurrenceId.of(seriesId, String(key)).toString(); } catch { return String(key); }
 }
 
 /** The meeting date a column key names (a bonus meeting's key is its id). */

@@ -25,6 +25,7 @@
  *
  * `(commands, {householdId, seriesId}) → Promise<commands>`.
  */
+import { OccurrenceId } from '../domain/ids.mjs';
 import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
 import { availabilityOf } from '../domain/services/programToSeries.mjs';
 import { moveProgramDates } from '../../portable/meetingDay.mjs';
@@ -145,7 +146,7 @@ export function meetingDayCarry({ series, occurrences, clock = () => new Date() 
     for (const date of [...sources].sort()) {
       if (date < moveFrom || weekdayOf(date) !== WEEKDAYS.indexOf(oldDay)) continue;
       const stored = recurring(date);
-      const plain = stored ? stored.toPlain() : { id: `${seriesId}/${date}`, origin: 'recurring', status: 'planned' };
+      const plain = stored ? stored.toPlain() : { id: OccurrenceId.of(seriesId, date).toString(), origin: 'recurring', status: 'planned' };
       // A date past `since` with nothing stored, or only the skip an earlier carry left on a day the series no
       // longer meets on, is no meeting after the change: nothing to do. (A skipped meeting of the day is carried.)
       if (date >= since && (!stored || (emptySkip(plain) && !recurrence.produces(LocalDate.parse(date))))) continue;
@@ -156,9 +157,9 @@ export function meetingDayCarry({ series, occurrences, clock = () => new Date() 
         if (there.origin === 'extra' || there.id.sequence || !(there.isDefault() || emptySkip(own))) throw conflict(target);
       }
       const targetSkipped = recurring(target)?.status === 'skipped';
-      cleared.push(...factsCleared(`${seriesId}/${date}`, plain, date));
-      const onto = factsOnto(`${seriesId}/${target}`, plain, target, shift);
-      if (targetSkipped && plain.status !== 'skipped') onto.unshift({ aggregate: `${seriesId}/${target}`, type: 'unskip' });
+      cleared.push(...factsCleared(OccurrenceId.of(seriesId, date).toString(), plain, date));
+      const onto = factsOnto(OccurrenceId.of(seriesId, target).toString(), plain, target, shift);
+      if (targetSkipped && plain.status !== 'skipped') onto.unshift({ aggregate: OccurrenceId.of(seriesId, target).toString(), type: 'unskip' });
       written.push(...onto);
     }
 
@@ -182,8 +183,8 @@ export function meetingDayCarry({ series, occurrences, clock = () => new Date() 
     for (const occurrence of open) {
       const date = occurrence.id.date;
       if (occurrence.origin === 'extra' || occurrence.id.sequence || date < since || weekdayOf(date) !== WEEKDAYS.indexOf(command.rule.day)) continue;
-      if (carriedOnto.has(`${seriesId}/${date}`) || !emptySkip(occurrence.toPlain())) continue;
-      written.push({ aggregate: `${seriesId}/${date}`, type: 'unskip' });
+      if (carriedOnto.has(OccurrenceId.of(seriesId, date).toString()) || !emptySkip(occurrence.toPlain())) continue;
+      written.push({ aggregate: OccurrenceId.of(seriesId, date).toString(), type: 'unskip' });
     }
     return [...commands.slice(0, index), ...cleared, command, ...written, ...itemDates, ...commands.slice(index + 1)];
   };

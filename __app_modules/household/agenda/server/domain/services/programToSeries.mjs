@@ -31,6 +31,7 @@
  *   row_never_listed, cell_fields_dropped, option_dropped, person_unnamed,
  *   date_not_a_meeting, parameters_unavailable.
  */
+import { OccurrenceId } from '../ids.mjs';
 import { ParticipantRef } from '../ids.mjs';
 import { ItemId } from '../value-objects/ItemId.mjs';
 import { Recurrence } from '../value-objects/Recurrence.mjs';
@@ -231,7 +232,7 @@ export function programToSeries({ series: legacy, program, from = null, paramete
       continue;
     }
     const fact = facts.get(date);
-    const plain = { id: `${seriesId}/${date}`, origin: 'recurring', status: fact.skipped ? 'skipped' : 'planned' };
+    const plain = { id: OccurrenceId.of(seriesId, date).toString(), origin: 'recurring', status: fact.skipped ? 'skipped' : 'planned' };
     if (fact.movedTo) plain.movedTo = fact.movedTo;
     if (fact.note) plain.note = fact.note;
     const away = [...new Set(fact.away)];

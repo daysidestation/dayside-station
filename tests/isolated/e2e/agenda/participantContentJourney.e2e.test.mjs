@@ -27,7 +27,7 @@ it('retains isolated participant context for the same content across lists and s
   // Two lists written for the same meeting date in two series: the same content, each list's own people.
   const DATE='2026-11-16';
   const makePlan=(seriesId,person)=>({schema:'agenda-plan/v2',household_id:'home',series_id:seriesId,plan_id:writtenPlanId(DATE,seriesId),meeting_on:DATE,revision:1,status:'open',title:'Week',participants:[{id:'e1',person,display:{name:'Saved',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'item',display:{contentId:'neutral:aware'}}]}]},activity_settings:{item:{action:'display',participants:{mode:'plan'},consumer:{id:'display-test',version:1},settings:{}}}});
-  const launchId=seriesId=>`${seriesId}.${writtenPlanId(DATE,seriesId)}`;
+  const launchId=seriesId=>OccurrenceId.of(seriesId,DATE).legacyScopeId();
   const plans={[launchId('series-a')]:makePlan('series-a',{kind:'user',id:'parent-1'}),[launchId('series-b')]:makePlan('series-b',{kind:'user',id:'child-1'})};
   // The lists, as the series' computed lists answer them by plan id.
   const repo={readPlan:async({planId})=>(plans[planId] ? {document:plans[planId]} : null),readSeries:async()=>({document:{status:'active'}})};

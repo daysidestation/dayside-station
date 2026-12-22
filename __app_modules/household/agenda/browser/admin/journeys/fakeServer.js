@@ -1,6 +1,7 @@
 // fakeServer.js — an in-memory stand-in for the agenda program API (table,
 // commands, undo, journal, rule check), built on the same portable functions
 // the server uses. For the journey tests and the development preview only.
+import { OccurrenceId } from '../../../portable/OccurrenceId.mjs';
 import { applyCommand } from '../../../portable/programCommands.mjs';
 import { resolveTable } from '../../../portable/resolveTable.mjs';
 import { addDays, currentOccurrence, meetingDatesFrom } from '../../../portable/occurrences.mjs';
@@ -157,7 +158,7 @@ export function createFakeServer({
     }
     const meetingDay = meetingDatesFrom({ calendar: series.calendar, from: date, count: 1 })[0] === date;
     const taken = state.bonuses.filter((bonus) => bonus.date === date).length + (meetingDay ? 1 : 0);
-    const occurrenceId = `${series.series_id}/${date}${taken ? `-${taken}` : ''}`;
+    const occurrenceId = OccurrenceId.of(series.series_id, date, taken).toString();
     state.bonuses.push({ occurrenceId, date, sequence: taken, basis, skipped: false });
     const results = [{ occurrenceId }];
     state.ops.set(opId, { inverses: [{ aggregate: occurrenceId, type: 'skip' }], results });

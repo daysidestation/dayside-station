@@ -44,7 +44,7 @@ export function meetingDatesFrom({ calendar, from, count }) {
   }
   const offset = (target - weekdayOf(from) + 7) % 7; // literal: days to the weekday, within a week
   const first = addDays(from, offset);
-  return Array.from({ length: count }, (_, index) => addDays(first, index * 7));
+  return Array.from({ length: count }, (_, index) => addDays(first, index * 7)); // literal: one week between weekly meetings
 }
 
 /**
