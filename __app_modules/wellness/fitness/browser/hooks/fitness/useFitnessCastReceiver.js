@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
-import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
 import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
@@ -293,8 +292,8 @@ export const FITNESS_CAST_CAPABILITIES = Object.freeze(Object.fromEntries(
 
 /**
  * What a kiosk surface hands DeviceCommandReceiver: its handler table, the topics it still hears besides
- * screen:<id> (a load from wake-and-load comes on homeline:<id> until protocol step 6), its own words for a
- * refusal and for a failure, and the move card's Home.
+ * screen:<id> (none now: a load from wake-and-load comes on screen:<id> too, and the receiver's shim still takes
+ * one on homeline:<id> for one release), its own words for a refusal and for a failure, and the move card's Home.
  */
 export function useFitnessCastReceiverOptions({ deviceId, onPlay, onHome } = {}) {
   const onPlayRef = useRef(onPlay);
@@ -325,7 +324,7 @@ export function useFitnessCastReceiverOptions({ deviceId, onPlay, onHome } = {})
   return useMemo(() => ({
     deviceId,
     handlers,
-    topics: deviceId ? [HOMELINE_TOPIC(deviceId)] : [],
+    topics: [],
     // A command outside the table is refused in the words interpretCastCommand has for it.
     refusal: (envelope) => interpretCastCommand(envelope, deviceId)?.reject
       ?? { code: 'UNSUPPORTED', error: 'This screen does not take that command' },
@@ -343,7 +342,7 @@ export function useFitnessCastReceiverOptions({ deviceId, onPlay, onHome } = {})
  * specs and for anything that publishes state itself.
  *
  *   - announces a live command handler (command-handler-presence) with the words of its table,
- *   - hears screen:<id> (transport, volume, fit, the D-pad) and homeline:<id> (a load), a command once,
+ *   - hears screen:<id> (a load, transport, volume, fit, the D-pad; plus the receiver's homeline:<id> shim), a command once,
  *   - hands a Plex id to `onPlay`, which runs the normal /fitness/play path (governance, presence gate and unlock
  *     still apply), with where the item was when another screen handed it over,
  *   - runs transport (play, pause, stop, seek, speed) on the foreground Player, the same registry a
