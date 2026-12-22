@@ -250,7 +250,15 @@ export const normalizeRequirements = (rawReqs, comparator = compareSeverity, opt
  */
 const INERT_REQUIREMENT_GRACE_MS = 60_000;
 
+export function zoneEvidenceStatus(id, zoneMap, activityIds, stalled) {
+  if (stalled) return 'stalled';
+  if (zoneMap?.[id]) return 'zone';
+  return activityIds.has(id) ? 'activity' : 'missing';
+}
+
 export class GovernanceEngine {
+  _zoneMisses = new Map();
+
   constructor(session = null, options = {}) {
     // Injectable clock and RNG for deterministic testing.
     // Defaults preserve existing behavior (Date.now / Math.random).
@@ -2037,6 +2045,10 @@ export class GovernanceEngine {
    * no-policy branch and would let the alarm fire again within one session.
    */
   resetSessionAlarms() {
+    for (const [key, gap] of this._zoneMisses) {
+      this._reportZoneMisses(key, gap, 'session_end');
+    }
+    this._zoneMisses.clear();
     this._requirementLiveness = null;
     this._supervisedVideo = null;
     // Session end: everyone in the next session is seen for the first time.
@@ -3945,6 +3957,35 @@ export class GovernanceEngine {
     };
   }
 
+  _reportZoneMisses(key, gap, reason) {
+    getLogger().info('participant.zone.misses', { key, count: gap.count, reason });
+  }
+
+  _trackZoneEvidence(key, status) {
+    // A transport hold proves neither another miss nor a recovery.
+    if (status === 'stalled') return;
+    const gap = this._zoneMisses.get(key);
+    if (status !== 'missing') {
+      if (gap) {
+        this._reportZoneMisses(key, gap, status);
+        this._zoneMisses.delete(key);
+      }
+      return;
+    }
+
+    const now = this._now();
+    if (!gap) {
+      getLogger().sampled('participant.zone.lookup_failed', { key },
+        { maxPerMinute: 6, aggregate: true, level: 'warn' });
+      this._zoneMisses.set(key, { since: now, count: 1 });
+    } else if (now - gap.since >= 60000) {
+      this._reportZoneMisses(key, gap, 'interval');
+      this._zoneMisses.set(key, { since: now, count: 1 });
+    } else {
+      gap.count++;
+    }
+  }
+
   _evaluateZoneRequirement(zoneKey, rule, activeParticipants, userZoneMap, zoneRankMap, zoneInfoMap, totalCount) {
     const zoneId = zoneKey ? String(zoneKey).toLowerCase() : null;
     if (!zoneId) return null;
@@ -3956,22 +3997,15 @@ export class GovernanceEngine {
     const metViaActivity = [];
     let subjectMetCount = 0;
     const activityMet = this._activityParticipants();
+    const stalled = this.session?.transportCollectionHeld;
     activeParticipants.forEach((participantId) => {
       const participantZoneId = userZoneMap[participantId];
-      if (!participantZoneId) {
-        // Runs every tick (~5-10Hz). A rider with no committed zone yet (just
-        // joined, untagged strap, a guest) used to log a warn on EVERY tick —
-        // ~50 per session for one guest. A non-subject can't satisfy or be
-        // blamed by steady-state, so its miss is debug; a subject's stays a
-        // warn, rate-limited.
-        // (Separate event names: sampling budgets are per event name, so a
-        // guest's misses must not spend a subject's warn budget.)
-        const subject = isSubject(participantId);
-        getLogger().sampled(subject ? 'participant.zone.lookup_failed' : 'participant.zone.lookup_failed_nonsubject', {
-          key: participantId,
-          availableKeys: Object.keys(userZoneMap),
-          caller: 'GovernanceEngine._evaluateZoneRequirement'
-        }, { maxPerMinute: subject ? 6 : 1, aggregate: true, level: subject ? 'warn' : 'debug' });
+      const status = zoneEvidenceStatus(participantId, userZoneMap, activityMet, stalled);
+      if (isSubject(participantId)) {
+        this._trackZoneEvidence(participantId, status);
+      } else if (status === 'missing') {
+        getLogger().sampled('participant.zone.lookup_failed_nonsubject', { key: participantId },
+          { maxPerMinute: 1, aggregate: true, level: 'debug' });
       }
       const participantRank = this._getZoneRank(participantZoneId);
       // STEPPING COUNTS. A zone is a heart-rate band, and a heart-rate band is

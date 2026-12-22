@@ -4,6 +4,7 @@ import { MantineProvider, Text } from '@mantine/core';
 import '@mantine/core/styles.css';
 import "./FitnessApp.scss";
 import { DaysideAPI, DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { createRingProfiler } from "./hooks/fitness/buildSessionSummary.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import FitnessMenu from "./nav/FitnessMenu.jsx";
 import FitnessAppLoading from "./nav/FitnessAppLoading.jsx";
@@ -237,6 +238,7 @@ const FitnessApp = () => {
   // Memory/timer/FPS profiling for crash debugging and performance correlation
   useEffect(() => {
     const startTime = Date.now();
+    const profileRings = createRingProfiler(logger);
     let sampleCount = 0;
     let baselineMemory = null;
     let baselineTimers = null;
@@ -479,12 +481,7 @@ const FitnessApp = () => {
           snapshotSeriesPoints: sessionStats.snapshotSeriesPoints
         });
       }
-      if (sessionStats.treasureBoxCumulativeLen > 800) {
-        logger.warn('fitness-profile-treasurebox-warning', {
-          cumulativeLen: sessionStats.treasureBoxCumulativeLen,
-          perColorPoints: sessionStats.treasureBoxPerColorPoints
-        });
-      }
+      profileRings(window.__fitnessSession?.sessionId, sessionStats);
       if (sessionStats.tickTimerRunning && !sessionStats.sessionActive) {
         logger.error('fitness-profile-orphan-timer', {
           tickTimerRunning: true,

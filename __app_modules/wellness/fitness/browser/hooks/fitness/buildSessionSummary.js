@@ -1,3 +1,4 @@
+import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { SessionSerializerV3 } from "./SessionSerializerV3.js";
 import { selectPrimaryMedia } from "./selectPrimaryMedia.js";
 
@@ -172,6 +173,11 @@ export function buildSessionSummary({ participants, series, events, treasureBox,
   // ---------- Rings from treasureBox ----------
   const ringsTotal = treasureBox?.totalRings ?? 0;
   const ringsBuckets = treasureBox?.buckets ?? {};
+  const participantTotal = Object.values(participantsSummary).reduce((sum, p) => sum + (p.rings ?? 0), 0);
+  const bucketTotal = Object.values(ringsBuckets).reduce((sum, rings) => sum + rings, 0);
+  if (participantTotal !== ringsTotal || bucketTotal !== ringsTotal) {
+    getLogger().warn('fitness.summary.rings_mismatch', { participantTotal, bucketTotal, total: ringsTotal });
+  }
 
   // ---------- Challenges ----------
   // Only resolved challenges count. 'abandoned' (open at session end), 'started'
@@ -198,5 +204,20 @@ export function buildSessionSummary({ participants, series, events, treasureBox,
     rings: { total: ringsTotal, buckets: ringsBuckets },
     challenges: { total: succeeded + failed, succeeded, failed },
     voiceMemos,
+  };
+}
+
+// Keep the profiler's state local to the app. A long session alone is healthy.
+export function createRingProfiler(logger) {
+  let lastCrossing;
+  return (sessionId, { treasureBoxCumulativeLen: cumulativeLen, timelineTicks }) => {
+    if (!sessionId) return;
+    if (cumulativeLen > 800 && lastCrossing !== sessionId) {
+      lastCrossing = sessionId;
+      logger.info('fitness-profile-treasurebox-threshold', { cumulativeLen, timelineTicks });
+    }
+    if (cumulativeLen > timelineTicks + 1) {
+      logger.warn('fitness-profile-treasurebox-warning', { cumulativeLen, timelineTicks });
+    }
   };
 }
