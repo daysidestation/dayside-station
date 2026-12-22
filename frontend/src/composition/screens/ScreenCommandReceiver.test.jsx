@@ -41,8 +41,8 @@ describe('ScreenCommandReceiver: hearing commands and being online are one mount
   it('acks a command it hears', () => {
     render(<ScreenCommandReceiver wsConfig={{ commands: true, guardrails: { device: 'dev-1' } }} screenId="s" />);
     const { callback } = subscriptions.at(-1);
-    callback({ type: 'command', command: 'transport', commandId: 'c-1', targetDevice: 'dev-1', params: { action: 'pause' } });
-    expect(fakeBus.emit).toHaveBeenCalledWith('media:playback', expect.objectContaining({ commandId: 'c-1' }));
+    callback({ type: 'command', command: 'queue', commandId: 'c-1', targetDevice: 'dev-1', params: { op: 'play-now', contentId: 'plex:1' } });
+    expect(fakeBus.emit).toHaveBeenCalledWith('media:queue-op', expect.objectContaining({ commandId: 'c-1' }));
     expect(topicsOf('device-ack')[0]).toMatchObject({ commandId: 'c-1', ok: true });
   });
 

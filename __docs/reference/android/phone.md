@@ -2252,7 +2252,11 @@ and the screen remote.
   were: unreachable ("Can't reach home"), `IDEMPOTENCY_CONFLICT` (nothing), 409
   `DEVICE_OFFLINE` ("… is off"), 404, `PLAYBACK_OWNER_UNAVAILABLE` ("… isn't playing
   anything") and `RATE_UNSUPPORTED`. A refused start on a screen shows the load's
-  sentence when it has one, else "… could not start it".
+  sentence when it has one, else "… could not start it". Since remote-control protocol steps 6 and 7 a screen answers
+  by outcome and can refuse with more codes (`PLAYBACK_OWNER_ERROR`, `ART_SCENE_ACTIVE`, `INPUT_NOT_HANDLED`,
+  `QUEUE_ITEM_NOT_FOUND`, a load's `UNSUPPORTED` as HTTP 422): none is special to the phone, which hands the status,
+  `code` and `error` back untouched (`ScreenRemote.command` / `load`), shows only `UNSUPPORTED`'s words, and
+  otherwise falls to its fixed lines (see media-app-technical.md, "Ack by outcome").
 - **Now playing** reconnects on its own (1 s, doubling to 15 s) when it loses the
   player, retries a failed screen list when opened or when the picker opens, and keeps
   the chosen target across a rotation.

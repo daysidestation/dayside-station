@@ -4,7 +4,7 @@
  * fullscreen; this one pins the rest: the load path, every refusal's words, the single answer per command, and
  * what happens with no identity.
  */
-import { renderHook } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../../../../../frontend/src/lib/logging/Logger.js', () => {
@@ -83,12 +83,13 @@ describe('useFitnessCastReceiver: behaviour the shared receiver must keep', () =
     unmount();
   });
 
-  it('a transport command is not heard twice for one commandId', () => {
+  it('a transport command is not heard twice for one commandId', async () => {
     const { unmount } = mount();
     const seek = { command: 'transport', commandId: 't-1', params: { action: 'seekRel', value: 5 } };
     wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), seek));
     wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), seek));
     expect(ops).toHaveLength(1);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(acks(send)).toHaveLength(1);
     unmount();
   });

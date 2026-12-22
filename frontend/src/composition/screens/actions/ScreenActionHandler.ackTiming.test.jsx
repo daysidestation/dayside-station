@@ -1,8 +1,8 @@
 /**
  * What a phone's command is told, and when, on a screen-framework screen: ScreenActionHandler (the screen's handlers) and
  * useCommandAckPublisher (the answers) over the real ActionBus and the real Player registry, with a fake playback
- * owner. Written before remote-control protocol step 7 as a characterization of the arrival-time acks, then moved to
- * the contract it ends on: the handler's result is the ack.
+ * owner. Written before remote-control protocol step 7 as a characterization of the arrival-time acks (the commit before
+ * this one), then moved to the contract it ends on: the handler's result is the ack.
  */
 import { render, renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -54,40 +54,78 @@ describe('screen command acks: when a phone is told', () => {
     });
   });
 
-  it('CHARACTERIZATION (arrival ack): pause is acked ok before its owner has answered, and even when the owner then fails', async () => {
+  it('a pause is answered by its owner: nothing on arrival, then the owner\'s failure as a refusal', async () => {
     const owner = vi.fn(() => Promise.reject(new Error('NotAllowedError')));
     getPlayerQueueOpRegistry().register(owner);
     emit('media:playback', { command: 'pause', commandId: 'c-fail' });
-    // acked synchronously, on arrival: before the owner's rejection was even observed
-    expect(answerOf('c-fail')).toMatchObject({ ok: true });
+    expect(answerOf('c-fail')).toBeUndefined();
     await flush();
-    expect(acks().filter((a) => a.commandId === 'c-fail')).toHaveLength(1);
+    expect(acks().filter((a) => a.commandId === 'c-fail')).toEqual([expect.objectContaining({ ok: false, code: 'PLAYBACK_OWNER_ERROR', error: 'NotAllowedError' })]);
   });
 
-  it('CHARACTERIZATION (arrival ack): a pause with no playback owner at all is acked ok (a synthetic key goes nowhere)', async () => {
+  it('an owner that returns an explicit refusal passes it on, code and words', async () => {
+    getPlayerQueueOpRegistry().register(vi.fn(() => ({ ok: false, code: 'GOVERNED', error: 'The video is locked' })));
+    emit('media:playback', { command: 'play', commandId: 'c-gov' });
+    await flush();
+    expect(answerOf('c-gov')).toMatchObject({ ok: false, code: 'GOVERNED', error: 'The video is locked' });
+  });
+
+  it('an owner that is slow is not reported as a refusal: it is answered ok once the wait is over, and its late result is dropped', async () => {
+    vi.useFakeTimers();
+    try {
+      getPlayerQueueOpRegistry().register(vi.fn(() => new Promise((resolve) => setTimeout(() => resolve({ ok: false, code: 'LATE' }), 10_000))));
+      emit('media:playback', { command: 'play', commandId: 'c-slow' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_900); });
+      expect(answerOf('c-slow')).toBeUndefined();
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(answerOf('c-slow')).toMatchObject({ ok: true });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(acks().filter((a) => a.commandId === 'c-slow')).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a pause with no playback owner and nothing playing is refused, not acked (a synthetic key goes nowhere)', async () => {
     emit('media:playback', { command: 'pause', commandId: 'c-none' });
     await flush();
-    expect(answerOf('c-none')).toMatchObject({ ok: true });
+    expect(answerOf('c-none')).toMatchObject({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE' });
   });
 
-  it('CHARACTERIZATION (arrival ack): a stop, a skipPrev and a seek with no playback owner are acked ok: the arrival ack lands before the handler\'s own refusal, which is then dropped as a second answer', async () => {
+  it('a transport this screen has no key for is refused UNSUPPORTED', async () => {
+    emit('media:playback', { command: 'levitate', commandId: 'c-lev' });
+    await flush();
+    expect(answerOf('c-lev')).toMatchObject({ ok: false, code: 'UNSUPPORTED' });
+  });
+
+  it('a stop, a skipPrev and a seek with no playback owner are refused PLAYBACK_OWNER_UNAVAILABLE: the refusal is the one answer', async () => {
     emit('media:playback', { command: 'stop', commandId: 'c-stop' });
     emit('media:playback', { command: 'skipPrev', commandId: 'c-prev' });
     emit('media:seek-abs', { value: 5, commandId: 'c-seek' });
     await flush();
-    for (const id of ['c-stop', 'c-prev', 'c-seek']) expect(acks().filter((a) => a.commandId === id)).toEqual([expect.objectContaining({ ok: true })]);
+    for (const id of ['c-stop', 'c-prev', 'c-seek']) expect(acks().filter((a) => a.commandId === id)).toEqual([expect.objectContaining({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE' })]);
   });
 
-  it('CHARACTERIZATION (arrival ack): a non-finite seek is acked ok, ahead of its INVALID_SEEK_VALUE refusal', async () => {
+  it('a non-finite seek is refused INVALID_SEEK_VALUE, once', async () => {
     getPlayerQueueOpRegistry().register(vi.fn());
     emit('media:seek-abs', { value: 'soon', commandId: 'c-bad' });
     await flush();
-    expect(acks().filter((a) => a.commandId === 'c-bad')).toEqual([expect.objectContaining({ ok: true })]);
+    expect(acks().filter((a) => a.commandId === 'c-bad')).toEqual([expect.objectContaining({ ok: false, code: 'INVALID_SEEK_VALUE' })]);
   });
 
-  it('CHARACTERIZATION (arrival ack): a D-pad press that reached nothing is acked ok', () => {
+  it('a go-live the player refuses (not live) is refused once, by the player\'s own word', async () => {
+    const bus = getActionBus();
+    getPlayerQueueOpRegistry().register(vi.fn((request) => { bus.emit('command-handler-error', { commandId: request.commandId, code: 'NOT_LIVE', error: 'This is not a live stream' }); }));
+    emit('media:go-live', { commandId: 'c-live' });
+    await flush();
+    expect(acks().filter((a) => a.commandId === 'c-live')).toEqual([expect.objectContaining({ ok: false, code: 'NOT_LIVE' })]);
+  });
+
+  it('a D-pad press that reached nothing is refused INPUT_NOT_HANDLED; one that went to a subscriber or as a key is ok', () => {
     emit('remote:input-delivered', { commandId: 'c-in', went: 'none' });
-    expect(answerOf('c-in')).toMatchObject({ ok: true });
+    emit('remote:input-delivered', { commandId: 'c-in2', went: 'keydown' });
+    emit('remote:input-delivered', { commandId: 'c-in3', went: 'bus' });
+    expect(answerOf('c-in')).toMatchObject({ ok: false, code: 'INPUT_NOT_HANDLED' });
+    expect(answerOf('c-in2')).toMatchObject({ ok: true });
+    expect(answerOf('c-in3')).toMatchObject({ ok: true });
   });
 
   it('a play-now / play-next is acked on receipt (the item resolves later; unchanged)', async () => {

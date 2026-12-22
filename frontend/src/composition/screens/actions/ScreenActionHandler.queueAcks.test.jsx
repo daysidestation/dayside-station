@@ -66,10 +66,10 @@ describe('queue Clear / Remove on a stopped owner: the ack says what happened', 
     expect(source.getBareSnapshot().queue.items.map((it) => it.queueItemId)).not.toContain('q2');
   });
 
-  it('CHARACTERIZATION: Remove of a row that is not there is acked ok although nothing changed', async () => {
+  it('Remove of a row that is not there is refused QUEUE_ITEM_NOT_FOUND, never acked ok, and the queue is untouched', async () => {
     act(() => getActionBus().emit('media:queue-op', { op: 'remove', queueItemId: 'nope', commandId: 'remove-2' }));
     await waitFor(() => expect(answerOf('remove-2')).toBeDefined());
-    expect(answerOf('remove-2')).toMatchObject({ ok: true });
+    expect(answerOf('remove-2')).toMatchObject({ ok: false, code: 'QUEUE_ITEM_NOT_FOUND' });
     expect(source.getBareSnapshot().queue.items).toHaveLength(5);
   });
 });

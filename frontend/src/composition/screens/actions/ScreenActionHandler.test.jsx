@@ -467,7 +467,7 @@ describe('ScreenActionHandler', () => {
       unmount();
     });
 
-    it('leaves other settings (session flags) alone, and rejects a bad value or a missing owner', () => {
+    it('refuses a setting this handler has no word for (session flags travel as session controls), a bad value and a missing owner', () => {
       const owner = vi.fn();
       const errors = [];
       getActionBus().subscribe('command-handler-error', (e) => errors.push(e));
@@ -476,7 +476,7 @@ describe('ScreenActionHandler', () => {
       act(() => getActionBus().emit('media:config-set', { setting: 'repeat', value: 'sometimes', commandId: 'c5' }));
       act(() => getActionBus().emit('media:config-set', { setting: 'shuffle', value: true, commandId: 'c6' }));
       expect(owner).not.toHaveBeenCalled();
-      expect(errors.map((e) => [e.commandId, e.code])).toEqual([['c5', 'INVALID_VALUE'], ['c6', 'QUEUE_OWNER_UNAVAILABLE']]);
+      expect(errors.map((e) => [e.commandId, e.code])).toEqual([['c4', 'UNSUPPORTED'], ['c5', 'INVALID_VALUE'], ['c6', 'QUEUE_OWNER_UNAVAILABLE']]);
       unmount();
     });
   });

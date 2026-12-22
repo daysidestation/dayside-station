@@ -4318,8 +4318,8 @@ commands the contract does not list: system, session, handoff, adopt-snapshot) a
 - derives the capabilities it announces from the handler table on every presence beat (`deriveCapabilities`), so
   the list a phone draws and the server enforces cannot drift from what is handled; a table with no words announces
   none (unknown), never an empty set;
-- gives handlers `ctx.ack(fields)` to answer when they like (on receipt or by outcome: ack timing is each surface's
-  own until step 7), and acks what a handler returns or resolves to if it has not answered;
+- gives handlers `ctx.ack(fields)` to answer when they like, and acks what a handler returns or resolves to if it has
+  not answered (step 7 moved the screen framework and the garage onto "the handler's result is the ack", below);
 - as `<DeviceCommandReceiver>`, mounts the state publisher with it, so `device-state` ("online") and the command
   handler ("controllable") are one mount and cannot diverge.
 
@@ -4330,8 +4330,7 @@ The screen framework is on it too: `useScreenCommands` is the table (`screenHand
 the ActionBus) run by `useDeviceCommandReceiver` with `accept` set to the screen's own addressing and guardrails
 (`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`) and no commandId dedupe (as before).
 `SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
-keep answering from ActionBus events at the times they always have (step 7 changes that, not this) but send through the
-receiver's own `createAckSender` and `announcePresence`, so there is one ack frame builder, one 60 s id window and one
+answer from ActionBus events (by outcome since step 7, below) and send through the receiver's own `createAckSender` and `announcePresence`, so there is one ack frame builder, one 60 s id window and one
 presence beat in the code base.
 
 **The screen framework has no wildcard.** `useScreenCommands` hears exactly `screen:<id>`, `homeline:<id>` (the step 6
@@ -4387,6 +4386,39 @@ topic is logged `legacy-command-topic` (sampled). Follow-up: once that event has
 Tested in `DeviceCommandReceiver.test.jsx` (compatibility shim), `screenReceiver.wire.test.jsx`,
 `useFitnessCastReceiver.wire.test.jsx`, `EventBusDeviceTransportGateway.test.mjs` and
 `WakeAndLoadService.screenTopic.test.mjs`.
+
+#### Ack by outcome (protocol step 7)
+
+The handler's RESULT is the ack. What a screen-framework screen (`useCommandAckPublisher`, answering for
+`ScreenActionHandler` and the Player) tells a phone, command by command:
+
+| Command | Answered | By |
+|---|---|---|
+| transport play / pause / toggle / stop / skipPrev, skipNext (photo or held movie), seekAbs / seekRel / goLive | when the playback owner has run it | `queueOpRegistry.dispatchForResult`: the owner's settled return value. A throw or rejection (e.g. `play()` refused) is `PLAYBACK_OWNER_ERROR`; an explicit `{ ok: false, code, error }` passes through with its words. Emitted as `media:playback-applied`. |
+| transport rate, retry | when the owner says | as before (`media:session-control-applied`, `media:playback-applied`) |
+| transport / skipNext through a synthetic key | on delivery, only if something is there to hear it | no owner and no media element: `PLAYBACK_OWNER_UNAVAILABLE`; a command with no key: `UNSUPPORTED`. A key has no result channel, so this is the one receipt left among the transports. |
+| transport while an art scene is showing | refused `ART_SCENE_ACTIVE` | was acked ok and ignored |
+| transport / seek / go-live with no owner | refused `PLAYBACK_OWNER_UNAVAILABLE` | before step 7 the arrival ack beat this refusal, which was then dropped as a second answer |
+| config (every setting), session controls, moves, queue edits (add, jump, clear, remove, reorder, item-action, undo) | by outcome | unchanged; an unknown config setting is now `UNSUPPORTED`, a Remove of a row that is not in the held queue `QUEUE_ITEM_NOT_FOUND` (was ok, nothing changed) |
+| input (D-pad, Back, Home) | by where the press went | `deliverPress`: delivered to a subscriber (`bus`) or as a key (`keydown`) is ok; `none` (nothing subscribed and no key to press) is refused `INPUT_NOT_HANDLED`. A key to a page nobody listens on still reads as delivered: a keydown has no result. |
+| play-now / play-next | on receipt (unchanged) | the item resolves for seconds and wake-and-load waits 4 s for this answer; see "Still receipt-acked" |
+
+An owner that has not answered within `OUTCOME_WAIT_MS` (3 s, under wake-and-load's 4 s and the server's 5 s) has
+accepted the command and is still applying it: the sender is answered ok and the late result is dropped, because a
+refusal there would be a lie and a phone would retry a toggle. Entries for `escape`, `display:sleep` and
+`display:wake` are gone from the arrival list: nothing ever emitted them with a commandId.
+
+The garage receiver (`useFitnessCastReceiver`) answers transport and the D-pad's seek from the same owner result.
+**Still receipt-acked, and why** (follow-ups): play-now / play-next on the screen framework and the garage load (the
+fitness app navigates and the item resolves later; making that an outcome needs wake-and-load to wait longer than its
+4 s fallback), the garage's Home / Back (acked before they run), `system` commands (sleep, wake, reset, reload, which
+carry no commandId and are not answered at all), and the piano kiosk (step 5b).
+
+**What the phone sees.** A refusal is the same shape the phone already reads for `PLAYBACK_OWNER_UNAVAILABLE`: HTTP
+502 `DEVICE_REFUSED` with the ack's `code` and `error` (`ScreenRemote.command` hands `accepted: false`, `code`,
+`error` back untouched). The new codes are `PLAYBACK_OWNER_ERROR`, `ART_SCENE_ACTIVE`, `INPUT_NOT_HANDLED`,
+`QUEUE_ITEM_NOT_FOUND` and `UNSUPPORTED` for an unknown setting or transport; a phone that does not know a code shows
+the backend's own `error` words. Nothing on the phone changed.
 
 ### 12.2 Known error codes
 

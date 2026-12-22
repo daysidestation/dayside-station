@@ -66,10 +66,10 @@ describe('useCommandAckPublisher', () => {
     expect(ackCalls()[0][0]).toMatchObject({commandId:'scene-1',ok:true});
   });
 
-  it('sends an ok=true ack when a commanded event is emitted on the bus', () => {
+  it('sends an ok=true ack when the playback owner reports a transport command applied', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
 
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c1' }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c1', ok: true }));
 
     expect(ackCalls().length).toBe(1);
     const ack = ackCalls()[0][0];
@@ -83,9 +83,9 @@ describe('useCommandAckPublisher', () => {
   it('dedupes a repeated commandId within the 60s window', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
 
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c1' }));
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c1' }));
-    act(() => bus.emit('media:seek-abs', { value: 10, commandId: 'c1' }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c1', ok: true }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c1', ok: true }));
+    act(() => bus.emit('media:playback-applied', { command: 'seek-abs', commandId: 'c1', ok: true }));
 
     expect(ackCalls().length).toBe(1);
   });
@@ -93,19 +93,19 @@ describe('useCommandAckPublisher', () => {
   it('re-acks the same commandId after >60s (TTL expiry)', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
 
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c1' }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c1', ok: true }));
     expect(ackCalls().length).toBe(1);
 
     act(() => { vi.advanceTimersByTime(61_000); });
 
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c1' }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c1', ok: true }));
     expect(ackCalls().length).toBe(2);
   });
 
   it('does not claim a queue op succeeded on receipt, then acks its applied result', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
 
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c1' }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c1', ok: true }));
     act(() => bus.emit('media:queue-op', { op: 'add', contentId: 'plex:1', commandId: 'c2' }));
 
     expect(ackCalls()).toHaveLength(1);
@@ -152,18 +152,48 @@ describe('useCommandAckPublisher', () => {
     expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['pn', true], ['px', true]]);
   });
 
-  it('acks shuffle/repeat/volume/shader config by outcome, not on receipt; other settings still ack on receipt', () => {
+  it('acks every config setting by its outcome, never on receipt', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
-    act(() => bus.emit('media:config-set', { setting: 'shuffle', value: true, commandId: 'k1' }));
-    act(() => bus.emit('media:config-set', { setting: 'shader', value: 'dark', commandId: 'k2' }));
-    act(() => bus.emit('media:config-set', { setting: 'addOnly', value: true, commandId: 'k4' }));
-    expect(ackCalls().map(([m]) => m.commandId)).toEqual(['k4']);
+    for (const [commandId, setting, value] of [['k1', 'shuffle', true], ['k2', 'shader', 'dark'], ['k3', 'volume', 5], ['k4', 'playbackRate', 1.5], ['k5', 'bogus', 1]]) {
+      act(() => bus.emit('media:config-set', { setting, value, commandId }));
+    }
+    expect(ackCalls()).toEqual([]);
     act(() => bus.emit('media:session-control-applied', { commandId: 'k1' }));
     act(() => bus.emit('command-handler-error', { commandId: 'k2', code: 'INVALID_VALUE', error: 'x' }));
-    expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['k4', true], ['k1', true], ['k2', false]]);
-    act(() => bus.emit('media:config-set', { setting: 'volume', value: 5, commandId: 'k3' }));
     act(() => bus.emit('command-handler-error', { commandId: 'k3', code: 'QUEUE_OWNER_UNAVAILABLE', error: 'x' }));
-    expect(ackCalls().at(-1)[0]).toMatchObject({ commandId: 'k3', ok: false });
+    act(() => bus.emit('media:session-control-applied', { commandId: 'k4' }));
+    act(() => bus.emit('command-handler-error', { commandId: 'k5', code: 'UNSUPPORTED', error: 'x' }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['k1', true], ['k2', false], ['k3', false], ['k4', true], ['k5', false]]);
+  });
+
+  describe('step 7: the handler\'s result is the ack', () => {
+    it.each([
+      ['media:playback', { command: 'pause' }],
+      ['media:seek-abs', { value: 30 }],
+      ['media:seek-rel', { value: 10 }],
+      ['media:go-live', {}],
+      ['escape', {}],
+      ['display:sleep', {}],
+      ['display:wake', {}],
+    ])('%s is not answered on arrival', (event, payload) => {
+      renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+      act(() => bus.emit(event, { ...payload, commandId: 'arr' }));
+      expect(ackCalls()).toEqual([]);
+    });
+
+    it('answers a transport command with the owner\'s refusal, code and words included', () => {
+      renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+      act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'r1', ok: false, code: 'PLAYBACK_OWNER_ERROR', error: 'NotAllowedError' }));
+      expect(ackCalls()[0][0]).toMatchObject({ commandId: 'r1', ok: false, code: 'PLAYBACK_OWNER_ERROR', error: 'NotAllowedError' });
+    });
+
+    it('answers a remote input press by where it went: refused when it reached nothing', () => {
+      renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+      act(() => bus.emit('remote:input-delivered', { commandId: 'i1', went: 'bus' }));
+      act(() => bus.emit('remote:input-delivered', { commandId: 'i2', went: 'keydown' }));
+      act(() => bus.emit('remote:input-delivered', { commandId: 'i3', went: 'none' }));
+      expect(ackCalls().map(([m]) => [m.commandId, m.ok, m.code ?? null])).toEqual([['i1', true, null], ['i2', true, null], ['i3', false, 'INPUT_NOT_HANDLED']]);
+    });
   });
 
   it('acks fit and fullscreen by outcome, never on receipt', () => {
@@ -243,12 +273,13 @@ describe('useCommandAckPublisher', () => {
     }));
 
     // Sanity: subscription is live pre-unmount.
-    expect(bus.size('media:playback')).toBeGreaterThan(0);
+    expect(bus.size('media:playback-applied')).toBeGreaterThan(0);
     unmount();
-    expect(bus.size('media:playback')).toBe(0);
+    expect(bus.size('media:playback-applied')).toBe(0);
+    expect(bus.size('remote:input-delivered')).toBe(0);
     expect(bus.size('command-handler-error')).toBe(0);
 
-    act(() => bus.emit('media:playback', { command: 'play', commandId: 'c-late' }));
+    act(() => bus.emit('media:playback-applied', { command: 'play', commandId: 'c-late', ok: true }));
     expect(ackCalls().length).toBe(0);
   });
 

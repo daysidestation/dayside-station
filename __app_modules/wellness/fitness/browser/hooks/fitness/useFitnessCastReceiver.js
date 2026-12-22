@@ -36,6 +36,9 @@ const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAIL
 const GOVERNED = Object.freeze({ ok: false, code: 'GOVERNED', error: 'The workout has the video locked' });
 const OVERRIDE_UNAVAILABLE = Object.freeze({ ok: false, code: 'OVERRIDE_UNAVAILABLE', error: 'This screen cannot unlock the video with a fingerprint' });
 
+// An owner's outcome ({ ok, code?, error? }) as the ack's fields.
+const answerOf = (ack) => (outcome) => ack(outcome.ok ? { ok: true } : { ok: false, code: outcome.code, error: outcome.error });
+
 const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
 
 /**
@@ -193,16 +196,16 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
         ack(GOVERNED);
         return;
       }
-      const dispatched = getPlayerQueueOpRegistry().dispatch({ op, ...(value !== undefined ? { value } : {}), commandId });
-      logger().info('fitness.cast.transport', { commandId, op, dispatched, ...(move?.moveId ? { moveId: move.moveId } : {}) });
-      if (!dispatched) {
+      // Answered by the owner's own result (the Player's, through the registry), not by the command having been handed over.
+      const pending = getPlayerQueueOpRegistry().dispatchForResult({ op, ...(value !== undefined ? { value } : {}), commandId });
+      logger().info('fitness.cast.transport', { commandId, op, dispatched: !!pending, ...(move?.moveId ? { moveId: move.moveId } : {}) });
+      if (!pending) {
         ack({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
         return;
       }
       // A move's pause: "Playing on <target>" over the paused frame, then Home once the target starts.
       if (op === 'pause' && move?.moveId) beginSending({ ...move, commandId }, { contentId: null });
-      ack({ ok: true });
-      return;
+      return pending.then(answerOf(ack));
     }
     if (decision.key) {
       const { op, value } = decision.key;
@@ -215,9 +218,9 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
       }
       if (!target) { ack(NOTHING_PLAYING); return; }
       if (op === 'seek-rel') {
-        const dispatched = getPlayerQueueOpRegistry().dispatch({ op, value, commandId });
-        ack(dispatched ? { ok: true } : NOTHING_PLAYING);
-        return;
+        const pending = getPlayerQueueOpRegistry().dispatchForResult({ op, value, commandId });
+        if (!pending) { ack(NOTHING_PLAYING); return; }
+        return pending.then(answerOf(ack));
       }
       if (op === 'play-pause') {
         const result = target.playPause?.();

@@ -64,9 +64,11 @@ describe('screen framework receiver on the wire', () => {
     const events = bus.emit.mock.calls.map(([event]) => event);
     expect(events).toEqual(expect.arrayContaining(['media:playback', 'media:config-set', 'remote:input-delivered', 'media:queue-op']));
     const acked = frames(send, 'device-ack').map((a) => a.commandId);
-    // pause, the input press and the play-now are acked on receipt; the volume by its outcome (nothing applies it here).
-    expect(acked).toEqual(expect.arrayContaining(['w-play', 'w-in', 'w-load']));
+    // The input press and the play-now are acked on receipt; the pause and the volume by their outcome (no screen
+    // handler or Player is mounted here to apply them, so they are not answered at all).
+    expect(acked).toEqual(expect.arrayContaining(['w-in', 'w-load']));
     expect(acked).not.toContain('w-vol');
+    expect(acked).not.toContain('w-play');
     unmount();
   });
 
