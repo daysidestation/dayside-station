@@ -207,6 +207,19 @@ public class NowPlayingFrameTest {
         assertEquals("home's place as it is", "Second Set \u00B7 Disc 2 \u00B7 Track 3", NowPlayingFrame.musicContext("Second Set", "Disc 2 \u00B7 Track 3"));
     }
 
+    /** Only music's place is a place in an album: a film played as audio has its year and length there. */
+    @Test public void onlyMusicHasAPlaceInItsAlbum() throws Exception {
+        assertEquals("Track 3 of 12", NowPlayingFrame.musicPlace(placed("music", "Track 3 of 12")));
+        assertEquals("", NowPlayingFrame.musicPlace(placed("film", "1999 \u00B7 2h 16m")));
+        assertEquals("", NowPlayingFrame.musicPlace(placed("clip", "Jul 4, 2024")));
+        assertEquals("", NowPlayingFrame.musicPlace(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        assertEquals("Sample Film", NowPlayingFrame.musicContext("Sample Film", NowPlayingFrame.musicPlace(placed("film", "1999 \u00B7 2h 16m"))));
+    }
+
+    private static dev.daysidestation.dayside.shellkit.Lexicon.Words placed(String kind, String ordinal) throws Exception {
+        return dev.daysidestation.dayside.shellkit.Lexicon.of(new org.json.JSONObject().put("kind", kind).put("ordinal", ordinal));
+    }
+
     /** The D-pad's keys: Back on the left, the wheel in the centre, Home on the right (no empty spacer). */
     @Test public void thePadHasBackWheelHome() throws Exception {
         String src = activity();

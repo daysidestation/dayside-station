@@ -4169,10 +4169,11 @@ travel in. What home sent no words for says `Lexicon.DEFAULT`: "collection" / "t
 
 - **The playing item** says its own (`NodeItems.media`): the settings scope ("Kept for this poem collection", "2× is
   saved for this show"), the Quality reasons, the queue's "Poem 70 of 74 · 1 min left in this poem collection".
-- **A page** says its own (`PageWords`): its about's words, else its level's, else those of the row or Continue card
-  that opened it. Its count line, the HOW sheet's in-order note ("Courses play in order"), a swipe's "Last series",
-  and whether a season may shuffle (`inOrder`) come from there. Words that arrive after the first frame are said
-  again (`BrowseActivity.sayWordsAgain`).
+- **A page** says its own (`PageWords`): its about's words, else its level's (an answer from this visit before one
+  kept from an earlier), else those of the row, the item or the Continue card that opened it. Its count line, the HOW sheet's in-order note ("Courses play in order"), a swipe's "Last series",
+  and whether a season may shuffle come from there: until home has said what a season is, its page offers no Shuffle
+  and claims no order (`ItemPage.seasonShuffles`). Words that arrive after the first frame are said again
+  (`BrowseActivity.sayWordsAgain`).
 - **An episode page's list** is headed by what the episode is directly in (`MediaFacts.parentWords`): "In this
   season", "In this course". A row's way up names the page's parent ("Up to course"), or "Up" until home names it.
 - **A show's page** counts its rows, which its units (episodes) do not name: "5 seasons", or "5 courses" for a show
@@ -4180,9 +4181,12 @@ travel in. What home sent no words for says `Lexicon.DEFAULT`: "collection" / "t
 - **Places.** `Words.ordinal(n, of)` makes "Lesson 2 of 31" from the unit. `Words.place` is home's own text for the
   item ("S1 E3", "1999 · 2h 16m"), used as it is only for music's "Album · Track 3 of 12".
 
-`LexiconGuardTest` fails on a string literal saying "course" in the shells' main code outside the Lexicon, on any
-classifier of kinds, and on a role word ("Author", "Speaker") that is not on its short list of labels that name no
-person. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without shell-kit;
+`LexiconGuardTest` fails on a string literal saying "course" in the shells' main code outside the Lexicon, on the
+old classifier's names, and on a role word ("Author", "Speaker") that is not on its short list of labels that name no
+person. In the shells' and the payload's main code it also fails on a new `startsWith`, `contains`, `equals`,
+`matches` or compiled pattern on a text or song id's prefix (`text:`, `singalong:`, `readalong:`, …), and on a new
+pattern over "season" or a title compared with "Season …" or "Specials"; the ones that exist are listed there with
+what each decides. It reads one line at a time: a test spelled another way is not caught. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without shell-kit;
 the phone's Play tab says the lexicon's words over it.
 
 ### The series line: where an episode sits

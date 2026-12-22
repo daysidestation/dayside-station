@@ -23,6 +23,15 @@ final class LevelFacts {
         return parent == null ? MediaFacts.NONE : MediaFacts.decode(prefs.getString(key(parent), ""));
     }
 
+    /**
+     * What is known of the page {@code parent} before its own answer: the block last saved for it, else what its row said
+     * ({@code row}, which is about the page {@code rowFor}), else NONE.
+     */
+    static MediaFacts before(SharedPreferences prefs, String parent, MediaFacts row, String rowFor) {
+        MediaFacts saved = saved(prefs, parent);
+        return saved.hasWords() || !rowFor.equals(parent) ? saved : row;
+    }
+
     /** Saves {@code answer}'s block as {@code parent}'s; an answer without words leaves the saved one. Returns {@code edit}. */
     static SharedPreferences.Editor keep(SharedPreferences.Editor edit, String parent, JSONObject answer) {
         MediaFacts media = of(answer);

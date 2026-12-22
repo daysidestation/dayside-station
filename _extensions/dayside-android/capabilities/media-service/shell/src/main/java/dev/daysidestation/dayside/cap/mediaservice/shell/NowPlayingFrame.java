@@ -403,6 +403,9 @@ final class NowPlayingFrame {
                 + Math.round((MUSIC_GAP_WORK_DP + MUSIC_GAP_TITLE_DP + MUSIC_GAP_ARTIST_DP) * density);
     }
 
+    /** Home's place for a track in its album, never another kind's: a film's is its year and length, a clip's a date. */
+    static String musicPlace(dev.daysidestation.dayside.shellkit.Lexicon.Words words) { return "music".equals(words.kind) ? words.place : ""; }
+
     /** Music's context line (phone 371): "Album · Track 3 of 12", home's own place for the track; the album alone when it gave none. */
     static String musicContext(String album, String place) {
         String a = album == null ? "" : album.trim();

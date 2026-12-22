@@ -56,7 +56,8 @@ public final class MediaFacts {
     /**
      * What the container the item is directly in is called, from the item's own terms: its collection and units
      * ("album" of tracks). A season is the exception: an item's collection names its show, and its {@code parent}
-     * word the season ("season", or "course"), whose plural home does not send; it is formed as home forms it.
+     * word the season ("season", or "course"), whose plural home does not send; it is formed as home forms it. With
+     * no parent in its tree (a row has no tree) the {@code parent} word is all that says what it is in.
      * No place: that is the item's.
      */
     public Lexicon.Words parentWords() { return parentFacts().words(); }
@@ -69,7 +70,7 @@ public final class MediaFacts {
             JSONObject of = new JSONObject(terms.toString());
             of.remove("ordinal");
             Object word = terms.opt("parent");
-            if (parent != null && "season".equals(parent.optString("kind")) && word instanceof String && !((String) word).isEmpty()
+            if ((parent == null || "season".equals(parent.optString("kind"))) && word instanceof String && !((String) word).isEmpty()
                     && !word.equals(terms.opt("collection"))) {
                 of.put("collection", word).put("collections", word + "s");
             }

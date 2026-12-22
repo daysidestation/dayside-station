@@ -6,31 +6,34 @@ import dev.daysidestation.dayside.shellkit.MediaFacts;
 import org.json.JSONObject;
 
 /**
- * What a page is called, by what home said of it: the page's about, else its level's own block, else what the item
+ * What a page is called, by what home said of it: the page's about or its level's own block, else what the item
  * a Continue card armed it with says of the container it is directly in, else {@link Lexicon#DEFAULT}. Pure.
  */
 final class PageWords {
     private PageWords() { }
 
     /**
-     * @param about       the page's about, or null until it comes
-     * @param level       the page's level block ({@link LevelFacts}), or null
+     * @param own         what home said of the page itself ({@link #own})
      * @param armed       whether the page shown is the one the card armed (a swipe leaves it)
      * @param item        what home said of the armed item: the item's own words, never the page's as they are
      * @param itemContent the card's content id
      * @param page        the page's content id
      */
-    static Lexicon.Words of(JSONObject about, MediaFacts level, boolean armed, MediaFacts item, String itemContent, String page) {
-        MediaFacts own = own(about, level);
+    static Lexicon.Words of(MediaFacts own, boolean armed, MediaFacts item, String itemContent, String page) {
         if (own.hasWords()) return own.words();
         if (armed && item != null && directlyIn(item, itemContent, page)) return item.parentWords();
         return Lexicon.DEFAULT;
     }
 
-    /** What home said of the page itself: its about, else its level's block; NONE before either. */
-    static MediaFacts own(JSONObject about, MediaFacts level) {
-        MediaFacts own = about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media"));
-        return own.hasWords() || level == null ? own : level;
+    /**
+     * What home said of the page itself, NONE before it said anything: its about, else its level's block. An answer
+     * from this visit ({@code aboutNow}, {@code levelNow}) goes before one kept from an earlier visit.
+     */
+    static MediaFacts own(JSONObject about, boolean aboutNow, MediaFacts level, boolean levelNow) {
+        MediaFacts ofAbout = about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media"));
+        MediaFacts ofLevel = level == null ? MediaFacts.NONE : level;
+        if (!ofAbout.hasWords()) return ofLevel;
+        return levelNow && !aboutNow && ofLevel.hasWords() ? ofLevel : ofAbout;
     }
 
     /** What {@code item}'s words say of the container it is directly in, for that container's page; NONE when it is in another. */

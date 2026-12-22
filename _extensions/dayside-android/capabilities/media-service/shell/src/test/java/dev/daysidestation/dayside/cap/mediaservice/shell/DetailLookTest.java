@@ -57,10 +57,11 @@ public class DetailLookTest {
         assertEquals("4:46", DetailLook.rowLength("album", 286));
         assertEquals("9 min", DetailLook.rowLength("book", 527));
         assertEquals("", DetailLook.rowLength("album", 0));
-        assertEquals("Track 3, Workin' Them Angels, 4 minutes 46 seconds", DetailLook.rowSpoken("album", 3, "Workin' Them Angels", 286));
-        assertEquals("Part 2, Act II, 1 hour 12 minutes", DetailLook.rowSpoken("book", 2, "Act II", 4310));
-        assertEquals("Track 1, Hope, 2 minutes", DetailLook.rowSpoken("album", 1, "Hope", 120));
-        assertEquals("Track 4, Intro", DetailLook.rowSpoken("playlist", 4, "Intro", 0));
+        assertEquals("Track 3, Workin' Them Angels, 4 minutes 46 seconds", DetailLook.rowSpoken(HomeWords.ALBUM.words(), "album", 3, "Workin' Them Angels", 286));
+        assertEquals("Chapter 2, Act II, 1 hour 12 minutes", DetailLook.rowSpoken(HomeWords.BOOK.words(), "book", 2, "Act II", 4310));
+        assertEquals("Track 1, Hope, 2 minutes", DetailLook.rowSpoken(HomeWords.ALBUM.words(), "album", 1, "Hope", 120));
+        assertEquals("Track 4, Intro", DetailLook.rowSpoken(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT, "playlist", 4, "Intro", 0));
+        assertEquals("Talk 4, Intro", DetailLook.rowSpoken(HomeWords.TALKS.words(), "series", 4, "Intro", 0));
     }
 
     /** As many whole summary lines as fit beside the portrait under the facts, with More's line kept. */

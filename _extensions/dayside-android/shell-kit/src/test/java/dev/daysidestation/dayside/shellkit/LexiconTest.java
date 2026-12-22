@@ -120,9 +120,6 @@ public class LexiconTest {
         assertEquals("74 poems", poems.count(74));
         assertEquals("poem", poems.unitFor(1));
         assertEquals("poems", poems.unitFor(0));
-        Lexicon.Words talks = words("talks", "series", "talk", "talks", true);
-        assertEquals("1 series", talks.collectionCount(1));
-        assertEquals("3 series", talks.collectionCount(3));
     }
 
     /** Courses and books play in order; shows and playlists may shuffle, and say nothing about order. */
@@ -140,14 +137,12 @@ public class LexiconTest {
         assertEquals("Saved for this show", words("show", "show", "episode", "episodes", false).scoped("Saved"));
         assertEquals("Remembered for this lesson", lesson.scopedItem("Remembered"));
         assertEquals("In this course", lesson.inThis());
-        assertEquals("Open this lesson", lesson.openThis());
-        assertEquals("Up to the course", lesson.upTo());
     }
 
     /** What home said nothing of is a "collection" of "tracks", never a "course". */
     @Test public void theDefaultIsNeverACourse() {
         Lexicon.Words o = Lexicon.DEFAULT;
-        for (String s : new String[] { o.collection, o.collections, o.unit, o.units, o.scoped("Kept"), o.inOrderNote(), o.upTo() })
+        for (String s : new String[] { o.collection, o.collections, o.unit, o.units, o.scoped("Kept"), o.inOrderNote() })
             assertFalse(s, s.toLowerCase(java.util.Locale.ROOT).contains("course"));
     }
 }

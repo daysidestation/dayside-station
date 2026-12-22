@@ -177,6 +177,7 @@ public class ItemPageTest {
         assertEquals("In this course", ItemPage.listHeading(HomeWords.COURSE.parentWords()));
         JSONObject episode = HomeWords.block(HomeWords.SHOW).put("relations", new JSONObject("{\"tree\":[{\"role\":\"parent\",\"kind\":\"season\",\"id\":\"plex:20\"}]}"));
         assertEquals("In this season", ItemPage.listHeading(dev.daysidestation.dayside.shellkit.MediaFacts.of(episode).parentWords()));
+        assertEquals("from its row, which has no tree", "In this season", ItemPage.listHeading(HomeWords.SHOW.parentWords()));
         assertEquals("In this collection", ItemPage.listHeading(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
     }
 
@@ -413,6 +414,12 @@ public class ItemPageTest {
         assertTrue("seasons too", ItemPage.listViewportDp(915) >= 3 * ItemPage.SEASON_ROW_DP);
     }
 
+    @Test public void aSeasonRowsOpenNamesWhatItOpens() {
+        assertEquals("Open season", ItemPage.openSeasonWords(HomeWords.SEASON.words()));
+        assertEquals("Open course", ItemPage.openSeasonWords(HomeWords.COURSE.words()));
+        assertEquals("Open season", ItemPage.openSeasonWords(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+    }
+
     /** A season may be shuffled only once home has said what it is, and that it does not play in order. */
     @Test public void aSeasonOffersShuffleOnlyByHomesWord() throws Exception {
         assertFalse("no words yet", ItemPage.seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
@@ -512,9 +519,10 @@ public class ItemPageTest {
     }
 
     @Test public void talkBackReadsTheNumberTitleStateAndDescription() {
-        assertEquals("Episode 12, The Goal, 5 minutes left. An intro.", ItemPage.rowSpokenFull(12, "The Goal", 1925, 1617, false, "An intro."));
-        assertEquals("Episode 3, Title, 4 minutes", ItemPage.rowSpokenFull(3, "Title", 240, 0, false, ""));
-        assertEquals("Title, watched, 4 minutes", ItemPage.rowSpokenFull(0, "Title", 240, 0, true, ""));
+        assertEquals("Episode 12, The Goal, 5 minutes left. An intro.", ItemPage.rowSpokenFull(HomeWords.SHOW.words(), 12, "The Goal", 1925, 1617, false, "An intro."));
+        assertEquals("Lesson 12, The Goal, 5 minutes left", ItemPage.rowSpokenFull(HomeWords.COURSE.words(), 12, "The Goal", 1925, 1617, false, ""));
+        assertEquals("Episode 3, Title, 4 minutes", ItemPage.rowSpokenFull(HomeWords.SHOW.words(), 3, "Title", 240, 0, false, ""));
+        assertEquals("Title, watched, 4 minutes", ItemPage.rowSpokenFull(HomeWords.SHOW.words(), 0, "Title", 240, 0, true, ""));
     }
 
     @Test public void aSeasonRowsBadgeIsItsEpisodes() {

@@ -25,18 +25,18 @@ public class PageWordsTest {
     private static final MediaFacts TRACK = leaf("album", "track", "album", "album", "plex:30", "plex:3");
 
     private static String armed(MediaFacts item, String content, String page) {
-        Lexicon.Words w = PageWords.of(null, MediaFacts.NONE, true, item, content, page);
+        Lexicon.Words w = PageWords.of(MediaFacts.NONE, true, item, content, page);
         return w == Lexicon.DEFAULT ? "default" : w.collection + "/" + w.unit;
     }
 
     @Test public void thePagesOwnBlockThenTheLevelsThenTheArmedItemsParentThenTheDefault() throws Exception {
         JSONObject about = new JSONObject().put("media", new JSONObject("{" + terms("course", "lesson", "course") + "}"));
         MediaFacts level = facts("season", "episode");
-        assertEquals("course", PageWords.of(about, level, true, EPISODE, "plex:21", "plex:20").collection);
-        assertEquals("season", PageWords.of(new JSONObject().put("year", "1999"), level, true, TRACK, "plex:31", "plex:30").collection);
-        assertEquals("album", PageWords.of(null, MediaFacts.NONE, true, TRACK, "plex:31", "plex:30").collection);
-        assertSame(Lexicon.DEFAULT, PageWords.of(null, MediaFacts.NONE, false, TRACK, "plex:31", "plex:30"));
-        assertSame(Lexicon.DEFAULT, PageWords.of(null, null, true, null, null, null));
+        assertEquals("course", PageWords.of(PageWords.own(about, true, level, true), true, EPISODE, "plex:21", "plex:20").collection);
+        assertEquals("season", PageWords.of(PageWords.own(new JSONObject().put("year", "1999"), true, level, true), true, TRACK, "plex:31", "plex:30").collection);
+        assertEquals("album", PageWords.of(MediaFacts.NONE, true, TRACK, "plex:31", "plex:30").collection);
+        assertSame(Lexicon.DEFAULT, PageWords.of(MediaFacts.NONE, false, TRACK, "plex:31", "plex:30"));
+        assertSame(Lexicon.DEFAULT, PageWords.of(MediaFacts.NONE, true, null, null, null));
     }
 
     @Test public void theArmedItemSpeaksForThePageItIsDirectlyIn() {
@@ -71,24 +71,31 @@ public class PageWordsTest {
         assertEquals("", PageWords.parentNoun(MediaFacts.NONE));
     }
 
-    /** The page's own facts: its about before its level, and a level's words while the about has none. */
-    @Test public void thePagesOwnFacts() throws Exception {
+    /** An answer from this visit over one kept from an earlier; of two alike, the about first. One with no words never counts. */
+    @Test public void thePagesOwnFactsAreTheFreshestThenTheAbouts() throws Exception {
         MediaFacts level = facts("season", "episode");
-        assertSame(level, PageWords.own(null, level));
-        assertSame(level, PageWords.own(new JSONObject().put("year", "1999"), level));
-        assertEquals("course", PageWords.own(new JSONObject().put("media", new JSONObject("{" + terms("course", "lesson", "course") + "}")), level).words().collection);
-        assertSame(MediaFacts.NONE, PageWords.own(null, null));
+        JSONObject about = new JSONObject().put("media", new JSONObject("{" + terms("course", "lesson", "course") + "}"));
+        assertEquals("both answered", "course", PageWords.own(about, true, level, true).words().collection);
+        assertEquals("both kept", "course", PageWords.own(about, false, level, false).words().collection);
+        assertEquals("the about answered", "course", PageWords.own(about, true, level, false).words().collection);
+        assertSame("the level answered, the about is from an earlier visit", level, PageWords.own(about, false, level, true));
+        assertEquals("the level answered with no words", "course", PageWords.own(about, false, MediaFacts.NONE, true).words().collection);
+        assertSame("an answered about with none", level, PageWords.own(new JSONObject().put("year", "1999"), true, level, false));
+        assertSame(level, PageWords.own(null, false, level, false));
+        assertSame(MediaFacts.NONE, PageWords.own(null, false, null, false));
     }
 
     /** Words that come after the page was drawn (an upgrade, a page never opened) are said: header, count and rows. */
     @Test public void aLateAnswersWordsAreSaidAgain() throws Exception {
         String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue(browse.contains("!(saidWords.sameAs(pageWords()) && saidParent.equals(parentNoun()))) sayWordsAgain();"));
+        assertTrue(browse.contains("if (!(words.sameAs(pageWords()) && parentNoun.equals(parentNoun()))) sayWordsAgain();"));
+        int search = browse.indexOf("home's fresh answer is what the level goes back to when it ends.");
+        assertTrue("an answer that lands during a search is said too", browse.substring(search, browse.indexOf("return;", search)).contains("sayIfChanged(saidWords, saidParent);"));
         int at = browse.indexOf("private void sayWordsAgain()");
         String again = browse.substring(at, browse.indexOf("\n    }\n", at));
         assertTrue(again, again.contains("sayCountAgain();") && again.contains("fillHeader();") && again.contains("redrawRows();"));
-        assertTrue("a row whose way up changed is drawn again", browse.contains("(video() && detail() ? parentNoun() : \"\")"));
+        assertTrue("a row whose way up changed is drawn again", browse.contains("(detail() ? pageWords().unit + \"|\" + parentNoun() : \"\")"));
     }
 
     /** An item's page opens its season's: the season's words go with it, only when the item says it is directly in it. */

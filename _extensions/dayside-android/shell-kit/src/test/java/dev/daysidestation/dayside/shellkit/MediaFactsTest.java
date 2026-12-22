@@ -74,6 +74,14 @@ public class MediaFactsTest {
         assertTrue(w.inOrder);
     }
 
+    /** A row carries no tree: its {@code parent} word names what it is directly in, never its show. */
+    @Test public void withNoTreeTheParentWordSpeaks() {
+        MediaFacts row = MediaFacts.decode("{\"terms\":{\"kind\":\"show\",\"collection\":\"show\",\"collections\":\"shows\",\"unit\":\"episode\",\"units\":\"episodes\",\"parent\":\"season\"}}");
+        assertEquals("In this season", row.parentWords().inThis());
+        assertEquals("In this album", MediaFacts.decode("{\"terms\":{\"collection\":\"album\",\"collections\":\"albums\",\"parent\":\"album\"}}").parentWords().inThis());
+        assertEquals("no parent word: the collection", "In this show", MediaFacts.decode("{\"terms\":{\"collection\":\"show\"}}").parentWords().inThis());
+    }
+
     /** The container's words travel to its own page as a block; none for an item home said nothing of. */
     @Test public void theParentsWordsAsABlock() {
         MediaFacts season = MediaFacts.decode(leaf("show", "show", "shows", "episode", "season", SEASON).parentFacts().encode());

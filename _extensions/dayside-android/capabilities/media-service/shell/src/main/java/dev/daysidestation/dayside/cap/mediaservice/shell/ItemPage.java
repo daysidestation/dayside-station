@@ -361,12 +361,12 @@ final class ItemPage {
         }
     }
 
-    /** TalkBack for an episode row: "Episode 12, Title, 5 minutes left. Description". */
-    static String rowSpokenFull(int number, String title, long durationSec, long resumeSec, boolean watched, String summary) {
+    /** TalkBack for an episode row: "Episode 12, Title, 5 minutes left. Description"; a course's is "Lesson 12". */
+    static String rowSpokenFull(dev.daysidestation.dayside.shellkit.Lexicon.Words words, int number, String title, long durationSec, long resumeSec, boolean watched, String summary) {
         String state = rowSpoken("", durationSec, resumeSec, watched);
         if (state.startsWith(", ")) state = state.substring(2);
         StringBuilder out = new StringBuilder();
-        if (number > 0) out.append("Episode ").append(number).append(", ");
+        if (number > 0) out.append(words.ordinal(number, 0)).append(", ");
         out.append(title == null ? "" : title.trim());
         if (!state.isEmpty()) out.append(", ").append(state);
         String d = summary == null ? "" : summary.trim();
@@ -574,6 +574,9 @@ final class ItemPage {
 
     /** The list header's left, in the season's own units: "31 episodes", "31 lessons"; "" until home has said what they are. */
     static String countWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season.said() ? season.count(count) : ""; }
+
+    /** TalkBack for a season row's ›, by home's word for the row: "Open season", "Open course". */
+    static String openSeasonWords(dev.daysidestation.dayside.shellkit.Lexicon.Words row) { return "Open " + (row.said() ? row.collection : "season"); }
 
     /** Whether a season's page offers Shuffle: home has said what it is, and that it does not play in order. */
     static boolean seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season.said() && !season.inOrder; }

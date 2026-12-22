@@ -66,11 +66,9 @@ final class DetailLook {
         return MediaKind.spoken(pageKind) ? RowLine.spokenLength(seconds) : RowLine.length(seconds);
     }
 
-    /** What TalkBack reads for a compact row: "Track 3, Workin' Them Angels, 4 minutes 46 seconds". */
-    static String rowSpoken(String pageKind, int number, String title, long seconds) {
-        String k = MediaKind.normal(pageKind);
-        String what = "book".equals(k) ? "Part" : "series".equals(k) ? "Lecture" : "Track";
-        StringBuilder b = new StringBuilder(what).append(' ').append(number).append(", ").append(title);
+    /** What TalkBack reads for a compact row: "Track 3, Workin' Them Angels, 4 minutes 46 seconds", by the page's own unit. */
+    static String rowSpoken(dev.daysidestation.dayside.shellkit.Lexicon.Words page, String pageKind, int number, String title, long seconds) {
+        StringBuilder b = new StringBuilder(page.ordinal(number, 0)).append(", ").append(title);
         if (seconds > 0) b.append(", ").append(spokenDuration(seconds, MediaKind.spoken(pageKind)));
         return b.toString();
     }

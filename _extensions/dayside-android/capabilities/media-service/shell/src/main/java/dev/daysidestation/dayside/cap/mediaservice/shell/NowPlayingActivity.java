@@ -4264,7 +4264,7 @@ public class NowPlayingActivity extends Activity {
             namesAlbum = album.trim();
             // Home's place for it, never the file's own track tag (an mp3's ID3 "Track 1", read by the player). A song
             // with its book's text (a hymn) says its place on its own line ("Hymn 140"), so not here.
-            String place = controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty() ? "" : namesMedia.words().place;
+            String place = controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty() ? "" : NowPlayingFrame.musicPlace(namesMedia.words());
             placeByLine(BY_MUSIC);
             setNameLine(tp.title.isEmpty() ? namesAlbum : tp.title, false);
             show(albumLine, NowPlayingFrame.musicContext(namesAlbum, place));

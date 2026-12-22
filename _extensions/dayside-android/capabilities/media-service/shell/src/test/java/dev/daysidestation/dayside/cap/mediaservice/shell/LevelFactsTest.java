@@ -46,6 +46,16 @@ public class LevelFactsTest {
         assertEquals("record", LevelFacts.saved(prefs, "c:plex:1").words().collection);
     }
 
+    /** Before the page's own answer: what was last saved for it, then the row it was opened from, if the row is this page's. */
+    @Test public void theSavedWordsBeforeTheRows() throws Exception {
+        dev.daysidestation.dayside.shellkit.MediaFacts row = LevelFacts.of(answer("playlist"));
+        assertSame(row, LevelFacts.before(prefs, "c:plex:1", row, "c:plex:1"));
+        assertFalse("another page's row", LevelFacts.before(prefs, "c:plex:2", row, "c:plex:1").hasWords());
+        LevelFacts.keep(editor, "c:plex:1", answer("album"));
+        assertEquals("album", LevelFacts.before(prefs, "c:plex:1", row, "c:plex:1").words().collection);
+        assertFalse(LevelFacts.before(prefs, null, row, "").hasWords());
+    }
+
     private static String browse() throws Exception {
         Path p = Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java");
         return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
@@ -64,7 +74,7 @@ public class LevelFactsTest {
         String src = browse();
         int from = src.indexOf("private void buildPage() {"), to = src.indexOf("private void startLevel() {");
         String build = src.substring(from, to);
-        int reset = build.indexOf("levelMedia = LevelFacts.saved(prefs(), parent);");
+        int reset = build.indexOf("levelMedia = LevelFacts.before(prefs(), parent, rowMedia, rowMediaFor);");
         assertTrue(reset > 0 && reset < build.indexOf("headerBox = new LinearLayout(this);"));
     }
 }

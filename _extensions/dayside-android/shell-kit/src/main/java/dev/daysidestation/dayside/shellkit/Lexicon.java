@@ -60,12 +60,6 @@ public final class Lexicon {
             return capital(unit) + " " + n + (of > 0 ? " of " + of : "");
         }
 
-        /** "Open this lesson": an item's own page, by its label. */
-        public String openThis() { return "Open this " + unit; }
-
-        /** "Up to the course": a row's way up to its collection. */
-        public String upTo() { return "Up to the " + collection; }
-
         /** "1 poem", "74 poems". */
         public String count(int n) { return n + " " + unitFor(n); }
 
@@ -80,9 +74,6 @@ public final class Lexicon {
             return said() == o.said() && kind.equals(o.kind) && collection.equals(o.collection) && collections.equals(o.collections)
                     && unit.equals(o.unit) && units.equals(o.units) && parent.equals(o.parent) && inOrder == o.inOrder;
         }
-
-        /** "1 series", "3 albums". */
-        public String collectionCount(int n) { return n + " " + (n == 1 ? collection : collections); }
 
         /** "Courses play in order" for a kind that does; "" for one that may shuffle. */
         public String inOrderNote() { return inOrder ? capital(collections) + " play in order" : ""; }
