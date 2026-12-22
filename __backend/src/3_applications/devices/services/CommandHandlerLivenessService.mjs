@@ -30,6 +30,7 @@ export class CommandHandlerLivenessService {
   #clock;
   #freshnessMs;
   #lastSeenAt = new Map();
+  #capabilities = new Map();
   #dispatch;
   #started = false;
   #startedAt = 0;
@@ -58,9 +59,13 @@ export class CommandHandlerLivenessService {
       if (!deviceId) return;
       if (activity.online === false) {
         this.#lastSeenAt.delete(deviceId);
+        this.#capabilities.delete(deviceId);
         this.#logger.debug?.('command-handler-liveness.offline', { deviceId });
       } else {
         this.#lastSeenAt.set(deviceId, this.#clock.now());
+        // The latest frame wins: one without capabilities (an older receiver) means unknown, not "as before".
+        if (activity.capabilities) this.#capabilities.set(deviceId, activity.capabilities);
+        else this.#capabilities.delete(deviceId);
         this.#logger.debug?.('command-handler-liveness.presence', { deviceId });
       }
       return;
@@ -87,6 +92,7 @@ export class CommandHandlerLivenessService {
     if (!this.#started) return;
     this.#started = false;
     this.#lastSeenAt.clear();
+    this.#capabilities.clear();
     this.#logger.info?.('command-handler-liveness.stop');
   }
 
@@ -95,6 +101,15 @@ export class CommandHandlerLivenessService {
     if (!ts) return false;
     const limit = typeof windowMs === 'number' && windowMs > 0 ? windowMs : this.#freshnessMs;
     return (this.#clock.now() - ts) <= limit;
+  }
+
+  /**
+   * What the device's command handler said it takes (presence frame `capabilities`), or null when it said none
+   * or is not fresh. Never an empty set.
+   * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[]}|null}
+   */
+  capabilitiesOf(deviceId) {
+    return this.isFresh(deviceId) ? (this.#capabilities.get(deviceId) ?? null) : null;
   }
 
   /**
