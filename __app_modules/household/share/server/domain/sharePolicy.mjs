@@ -12,8 +12,8 @@
  *     journal: { label: Journal }
  *   fallback: journal                      # the default for non-castable content
  *
- * A target id is a `devices.yml` screen id. With no file, the living-room TV
- * is the one target.
+ * A target id is a `devices.yml` screen id. With no file there is no screen to
+ * offer, and a share plays on the phone that sent it.
  *
  * Reference: __docs/reference/core/share.md
  */
@@ -22,7 +22,6 @@ export const TARGET_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const PHONE_TARGET = 'phone';
 /** The phone carries a target id inside `share-<id>` and allows 26 characters of it. */
 export const TARGET_ID_PHONE_MAX = 26;
-export const SHARE_DEFAULTS = Object.freeze({ defaultTarget: 'livingroom-tv', fallback: 'journal' });
 /** Receivers of what nothing can cast (see ShareGateway); `journal` unless config says otherwise. */
 const DEFAULT_DESTINATIONS = Object.freeze({ journal: { label: 'Journal' } });
 
@@ -41,8 +40,8 @@ export function sharePolicy(raw) {
   }
   let defaultTarget = typeof cfg.default_target === 'string' && TARGET_ID.test(cfg.default_target)
     ? cfg.default_target : null;
-  if (!targets.length) targets.push({ id: defaultTarget || SHARE_DEFAULTS.defaultTarget, label: 'Living room TV' });
-  if (!defaultTarget || !targets.some((t) => t.id === defaultTarget)) defaultTarget = targets[0].id;
+  if (!targets.length && defaultTarget && defaultTarget !== PHONE_TARGET) targets.push({ id: defaultTarget, label: defaultTarget });
+  if (!targets.some((t) => t.id === defaultTarget)) defaultTarget = targets[0]?.id ?? PHONE_TARGET;
   // Non-cast destinations: ids and labels here, the adapters behind them registered in composition.
   const taken = new Set([...targets.map((t) => t.id), PHONE_TARGET]);
   const rawDest = cfg.destinations && typeof cfg.destinations === 'object' ? cfg.destinations : DEFAULT_DESTINATIONS;

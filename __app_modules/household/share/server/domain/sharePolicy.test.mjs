@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { stripTrackingParams, redactUrls, longTargetIds, TARGET_ID_PHONE_MAX, sharePolicy, sharedUrlIn, shareIntakePaths } from './sharePolicy.mjs';
 
 describe('sharePolicy', () => {
-  it('defaults to the living-room TV with no file', () => {
-    expect(sharePolicy(null)).toEqual({ defaultTarget: 'livingroom-tv', targets: [{ id: 'livingroom-tv', label: 'Living room TV' }], phoneTarget: 'phone', destinations: [{ id: 'journal', label: 'Journal' }], fallback: 'journal' });
+  it('offers no screen with no file, and plays on the phone', () => {
+    expect(sharePolicy(null)).toEqual({ defaultTarget: 'phone', targets: [], phoneTarget: 'phone', destinations: [{ id: 'journal', label: 'Journal' }], fallback: 'journal' });
   });
   it('reads targets and a default among them', () => {
     const p = sharePolicy({ default_target: 'office-tv', targets: { 'livingroom-tv': { label: 'Living room' }, 'office-tv': {} } });
