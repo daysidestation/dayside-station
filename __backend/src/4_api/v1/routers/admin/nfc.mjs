@@ -34,7 +34,7 @@ export function createAdminNfcRouter({ manager, authorize = authorizeHouseholdNf
       Object.keys(req.query).length ||
       req.get('x-device-id') ||
       (req.get('x-dayside-device') && !/^(browser|ephemeral):[a-z0-9_-]+$/i.test(req.get('x-dayside-device'))) ||
-      ['deviceId', 'householdId', 'userId', 'hid', 'household', 'homeId'].some((k) => body?.[k] !== undefined)
+      ['deviceId', 'householdId', 'userId', 'hid', 'homeId', 'household'].some((k) => body?.[k] !== undefined)
     )
       return res.sendStatus(403);
     if (
