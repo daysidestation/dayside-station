@@ -53,63 +53,6 @@ describe('AuthService', () => {
     });
   });
 
-  describe('setup', () => {
-    it('creates user profile, login.yml, household config, and auth config', async () => {
-      const result = await service.setup({
-        username: 'admin',
-        password: 'test-password',
-        householdName: 'Test Family'
-      });
-
-      // User profile written
-      expect(mockDataService.user.write).toHaveBeenCalledWith(
-        'profile',
-        expect.objectContaining({
-          username: 'admin',
-          roles: ['sysadmin'],
-          type: 'owner',
-          household_id: 'default'
-        }),
-        'admin'
-      );
-
-      // Login written with bcrypt hash
-      expect(mockDataService.user.write).toHaveBeenCalledWith(
-        'account/login',
-        expect.objectContaining({
-          password_hash: expect.stringMatching(/^\$2[aby]\$/),
-          invite_token: null,
-          invited_by: null
-        }),
-        'admin'
-      );
-
-      // Household config written
-      expect(mockDataService.household.write).toHaveBeenCalledWith(
-        'household',
-        expect.objectContaining({
-          household_id: 'default',
-          name: 'Test Family',
-          head: 'admin',
-          users: ['admin']
-        })
-      );
-
-      // Auth config written
-      expect(mockDataService.system.write).toHaveBeenCalledWith(
-        'config/auth',
-        expect.objectContaining({
-          roles: expect.any(Object),
-          jwt: expect.objectContaining({ secret: expect.any(String) })
-        })
-      );
-
-      expect(result).toHaveProperty('username', 'admin');
-      expect(result).toHaveProperty('roles', ['sysadmin']);
-      expect(result).toHaveProperty('householdId', 'default');
-    });
-  });
-
   describe('ensureAuthenticationConfiguration (boot)', () => {
     it('writes the default role map with a non-empty signing secret when config/auth is missing', () => {
       mockDataService.system.read.mockReturnValue(null);
@@ -177,53 +120,6 @@ describe('AuthService', () => {
       const [, written] = mockDataService.system.write.mock.calls[0];
       expect(written.jwt.issuer).toBe('custom-issuer');
       expect(written.jwt.secret.length).toBeGreaterThanOrEqual(32);
-    });
-  });
-
-  describe('setup on a store that already has config/auth', () => {
-    it('keeps the signing secret, roles and routes the server booted with', async () => {
-      const existing = {
-        roles: { sysadmin: { apps: ['*'] }, custom: { apps: ['x'] } },
-        app_routes: { admin: ['admin/*'], x: ['x/*'] },
-        jwt: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256', secret: 'boot-secret' },
-      };
-      mockDataService.system.read.mockImplementation((path) => (path === 'config/auth' ? existing : null));
-      await service.setup({ username: 'admin', password: 'test-password', householdName: 'Test' });
-      const authWrites = mockDataService.system.write.mock.calls.filter(([path]) => path === 'config/auth');
-      for (const [, written] of authWrites) {
-        expect(written.jwt.secret).toBe('boot-secret');
-        expect(written.roles).toEqual(existing.roles);
-        expect(written.app_routes).toEqual(existing.app_routes);
-      }
-    });
-  });
-
-  describe('setup on a store with a partial config/auth', () => {
-    it('writes a complete configuration with a signing secret', async () => {
-      const partial = { roles: { sysadmin: { apps: ['*'] }, custom: { apps: ['x'] } } };
-      mockDataService.system.read.mockImplementation((path) => (path === 'config/auth' ? partial : null));
-      await service.setup({ username: 'admin', password: 'test-password', householdName: 'Test' });
-      const authWrites = mockDataService.system.write.mock.calls.filter(([path]) => path === 'config/auth');
-      expect(authWrites).toHaveLength(1);
-      const [, written] = authWrites[0];
-      expect(written.roles).toEqual(partial.roles);
-      expect(written.app_routes.admin).toContain('admin/*');
-      expect(written.jwt.secret.length).toBeGreaterThanOrEqual(32);
-    });
-  });
-
-  describe('claim on a store that already has config/auth', () => {
-    it('keeps the signing secret the server booted with', async () => {
-      const existing = { roles: {}, jwt: { secret: 'boot-secret' } };
-      mockDataService.system.read.mockImplementation((path) => (path === 'config/auth' ? existing : null));
-      mockConfigService.getAllUserProfiles.mockReturnValue(new Map([['user_1', { username: 'user_1', household_id: 'default', roles: ['sysadmin'] }]]));
-      mockDataService.user.read.mockImplementation((path, username) => (
-        path === 'profile' && username === 'user_1' ? { username: 'user_1', household_id: 'default', roles: ['sysadmin'] } : null
-      ));
-      const result = await service.claim('user_1', 'pw');
-      expect(result).toHaveProperty('username', 'user_1');
-      const authWrites = mockDataService.system.write.mock.calls.filter(([path]) => path === 'config/auth');
-      expect(authWrites).toHaveLength(0);
     });
   });
 

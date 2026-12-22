@@ -108,19 +108,6 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
 
   getAccount(username) { return this.#toAccount(username); }
 
-  createOwner({ username, householdId, householdName, passwordDigest, authenticatedAt, authenticationConfiguration }) {
-    this.#dataService.user.write('profile', {
-      username, household_id: householdId, roles: ['sysadmin'], type: 'owner', group: 'primary',
-    }, username);
-    this.#dataService.user.write('account/login', {
-      password_hash: passwordDigest, invite_token: null, invited_by: null, invited_at: null, last_login: authenticatedAt,
-    }, username);
-    this.#dataService.household.write('household', {
-      household_id: householdId, name: householdName, head: username, users: [username],
-    });
-    this.#dataService.system.write('config/auth', authenticationConfiguration);
-  }
-
   recordLogin(username, at) {
     const login = this.#login(username) || {};
     this.#dataService.user.write('account/login', { ...login, last_login: at }, username);

@@ -29,7 +29,7 @@ function fixture() {
     forAccount: (householdId, accountId) => members.find(row => row.householdId === householdId && row.accountId === accountId),
   };
   const accountPort = Object.fromEntries([
-    'listAccounts', 'getAccount', 'createOwner', 'recordLogin', 'setCredentials', 'createInvite',
+    'listAccounts', 'getAccount', 'recordLogin', 'setCredentials', 'createInvite',
     'findInvite', 'acceptInvite', 'ensureAuthenticationConfiguration', 'saveAuthenticationConfiguration', 'getAuthenticationConfiguration',
   ].map(key => [key, vi.fn()]));
   const accounts = {

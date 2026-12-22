@@ -1,6 +1,6 @@
 // frontend/src/modules/Auth/LoginScreen.jsx
 import { useContext, useState } from 'react';
-import { Stack, TextInput, Button, Text, Title, Paper, Alert } from '@mantine/core';
+import { Stack, TextInput, Button, Text, Title, Paper, Alert, Code } from '@mantine/core';
 import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
 import { ErrorState, LoadingState, useRetryRegion } from '../../lib/ui/index.js';
@@ -36,6 +36,7 @@ function LoginForm({ context, onLogin, preferFactors }) {
   const [setupAdmin, setSetupAdmin] = useState(nextSetupAdmin);
   const [username, setUsername] = useState(setupAdmin ?? '');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(() => stepFor(setupAdmin));
@@ -71,7 +72,7 @@ function LoginForm({ context, onLogin, preferFactors }) {
         onLogin?.();
         return;
       }
-      result = await DaysideAPI(claiming ? '/api/v1/auth/claim' : '/api/v1/auth/token', { username, password }, 'POST');
+      result = await DaysideAPI(claiming ? '/api/v1/auth/claim' : '/api/v1/auth/token', claiming ? { username, password, code: code.trim() } : { username, password }, 'POST');
     } catch (failure) {
       const ownerRecovery = failure.status === 401 ? failure.body?.ownerRecovery : undefined;
       if (failure.code === 'cookie_missing' || failure.code === 'session_unavailable') {
@@ -79,9 +80,14 @@ function LoginForm({ context, onLogin, preferFactors }) {
       } else if (typeof ownerRecovery === 'string' && ownerRecovery.trim()) {
         setError(`Invalid username or password. ${ownerRecovery}`);
       } else if (claiming) {
-        setError('Username not found. Check and try again.');
-        setStep('setup-username');
-        setPassword('');
+        const refusal = failure.body?.code;
+        setError(failure.body?.error ?? 'The password could not be set. Try again.');
+        if (refusal === 'setup_complete') {
+          setStep('login');
+          setPassword('');
+        } else if (!setupAdmin && ['invalid_code', 'administrator_required'].includes(refusal)) {
+          setStep('setup-username');
+        }
       } else {
         setError('Invalid username or password');
       }
@@ -133,6 +139,19 @@ function LoginForm({ context, onLogin, preferFactors }) {
           />
         )}
 
+        {step === 'setup-password' && (
+          <TextInput
+            label="Setup Code"
+            description={<>On the machine that runs the station, run <Code>node tools/cli/setup-code.cli.mjs</Code>. In Docker, run <Code>docker compose exec -u node dayside-station node tools/cli/setup-code.cli.mjs</Code>.</>}
+            value={code}
+            onChange={(e) => setCode(e.currentTarget.value)}
+            autoComplete="one-time-code"
+            autoCapitalize="none"
+            spellCheck={false}
+            w="100%"
+          />
+        )}
+
         {step !== 'setup-username' && (
           <div style={{ width: '100%' }}>
             <PasswordInput
@@ -151,7 +170,7 @@ function LoginForm({ context, onLogin, preferFactors }) {
           fullWidth
           disabled={
             step === 'setup-username' ? !username :
-            step === 'setup-password' ? !password :
+            step === 'setup-password' ? !password || !code.trim() :
             !username || !password
           }
         >

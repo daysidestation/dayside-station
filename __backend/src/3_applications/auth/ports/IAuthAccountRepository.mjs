@@ -5,7 +5,6 @@ export class IAuthAccountRepository {
   replaceCredential(_accountId, _expectedRevision, _credential) { throw new Error('IAuthAccountRepository.replaceCredential must be implemented'); }
   listAccounts() { throw new Error('IAuthAccountRepository.listAccounts must be implemented'); }
   getAccount(_username) { throw new Error('IAuthAccountRepository.getAccount must be implemented'); }
-  createOwner(_owner) { throw new Error('IAuthAccountRepository.createOwner must be implemented'); }
   recordLogin(_username, _at) { throw new Error('IAuthAccountRepository.recordLogin must be implemented'); }
   setCredentials(_username, _credentials) { throw new Error('IAuthAccountRepository.setCredentials must be implemented'); }
   createInvite(_username, _invite) { throw new Error('IAuthAccountRepository.createInvite must be implemented'); }
@@ -20,7 +19,6 @@ export function isAuthAccountRepository(value) {
   return value != null
     && typeof value.listAccounts === 'function'
     && typeof value.getAccount === 'function'
-    && typeof value.createOwner === 'function'
     && typeof value.recordLogin === 'function'
     && typeof value.setCredentials === 'function'
     && typeof value.createInvite === 'function'

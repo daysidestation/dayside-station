@@ -392,6 +392,8 @@ import { AuthService } from '#apps/auth/AuthService.mjs';
 import { AuthPublicContextService } from '#apps/auth/AuthPublicContextService.mjs';
 import { ContentAccessService } from "../../__capabilities/content-catalog/server/application/ContentAccessService.mjs";
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
+import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
+import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
@@ -733,6 +735,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const authService = new AuthService({
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     authentication: new NodeAuthenticationPrimitives(),
+    setupClaims: new SetupClaims({ store: new YamlSetupClaimStore({ dataService }), authentication: new NodeAuthenticationPrimitives() }),
     logger: rootLogger.child({ module: 'auth' }),
   });
   // A fresh install gets the default role map and a signing secret before the

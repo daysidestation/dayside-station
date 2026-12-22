@@ -4,6 +4,11 @@ import { signToken } from '#system/auth/jwt.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
+const CLAIM_ERRORS = Object.freeze({
+  invalid_password: 400, setup_complete: 403, no_live_code: 403, expired_code: 403, invalid_code: 403,
+  administrator_required: 403, store_unreadable: 503,
+});
+
 export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, scopedAuth = null, sessionStore = null, logger = console }) {
   if (scopedAuth) {
     const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, logger });
@@ -71,32 +76,6 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     res.json({ needsSetup: authService.needsSetup() });
   });
 
-  // POST /auth/setup — first-boot wizard
-  router.post('/setup', asyncHandler(async (req, res) => {
-    if (!authService.needsSetup()) {
-      return res.status(403).json({ error: 'System already configured' });
-    }
-
-    const { username, password, householdName } = req.body;
-    if (!username || !password || !householdName) {
-      return res.status(400).json({ error: 'Missing required fields: username, password, householdName' });
-    }
-
-    const user = await authService.setup({ username, password, householdName });
-
-    // Re-read auth config to get the generated JWT secret for signing
-    const authConfig = authService.getAuthConfig();
-    const token = signToken(
-      { sub: user.username, hid: user.householdId, roles: user.roles },
-      authConfig.jwt.secret,
-      { issuer: authConfig.jwt.issuer, expiresIn: authConfig.jwt.expiry, algorithm: authConfig.jwt.algorithm }
-    );
-
-    const sessionToken = issueSession(req, res, user, token);
-    logger.info('auth.setup.complete', { username });
-    res.json({ token: sessionToken });
-  }));
-
   // POST /auth/token — login
   router.post('/token', asyncHandler(async (req, res) => {
     const { username, password } = req.body;
@@ -153,22 +132,22 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     res.json({ revoked: true, id: req.params.id });
   });
 
-  // POST /auth/claim — first-boot: claim existing profile and set password
+  // POST /auth/claim — first boot: set the administrator's password with the
+  // one-time code issued by tools/cli/setup-code.cli.mjs on this machine.
   router.post('/claim', asyncHandler(async (req, res) => {
-    const { username, password } = req.body;
-    if (!username || !password) {
-      return res.status(400).json({ error: 'Missing required fields: username, password' });
+    const { username, password, code } = req.body ?? {};
+    if (![username, password, code].every(value => typeof value === 'string' && value)) {
+      return res.status(400).json({ code: 'missing_fields', error: 'Missing required fields: username, password, code' });
     }
 
     let user;
     try {
-      user = await authService.claim(username, password);
+      user = await authService.claim({ username, password, code });
     } catch (err) {
-      return res.status(403).json({ error: err.message });
-    }
-
-    if (!user) {
-      return res.status(404).json({ error: 'Username not found' });
+      const status = CLAIM_ERRORS[err.code];
+      if (!status) throw err;
+      logger.warn?.('auth.claim.refused', { code: err.code });
+      return res.status(status).json({ code: err.code, error: err.message });
     }
 
     // Re-read auth config for fresh JWT secret (may have just been created)

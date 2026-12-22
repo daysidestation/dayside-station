@@ -146,7 +146,7 @@ curl -s http://localhost:3111/api/v1/auth/setup-status
 # {"needsSetup":true}
 ```
 
-Set the admin's password with `POST /api/v1/auth/claim`, exactly as in [Starter configuration, step 3](../configuration/starter/README.md#3-set-the-administrators-password), which also lists the error answers. Claim works once; afterwards `setup-status` returns `{"needsSetup":false}`.
+Create a one-time setup code and set the admin's password with it, exactly as in [Starter configuration, step 3](../configuration/starter/README.md#3-set-the-administrators-password), which also lists the error answers. Claim works once; afterwards `setup-status` returns `{"needsSetup":false}`.
 
 Ask the human to sign in at `http://<host>:3111/admin` with that username and password, and confirm it works.
 
