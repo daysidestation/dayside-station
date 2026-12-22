@@ -167,7 +167,7 @@ export class PlaybackBudgetController {
   }
   request(allowGrant = true, { renew = false } = {}) {
     if (this.disposed && allowGrant) return;
-    if (this.busy) { this.dirty = true; if (!renew) this.hardDirty = true; return; }
+    if (this.busy || (!this.disposed && this.now() < this.retryAfter)) { this.dirty = true; if (!renew) this.hardDirty = true; return; }
     this.busy = true;
     this.account();
     const wasPlaying = this.playing || this.input.media?.paused === false;
@@ -247,12 +247,15 @@ export class PlaybackBudgetController {
       this.emit();
     }).finally(() => {
       this.busy = false;
-      if (this.dirty && !this.disposed && !this.retry) {
-        const renewNext = !this.hardDirty && (!this.eligible() || this.covered()) && this.input.media?.paused === false;
-        this.dirty = false; this.hardDirty = false; this.request(true, { renew: renewNext });
-      }
+      if (!this.disposed && !this.retry && this.now() >= this.retryAfter) this.flushDirty();
     });
     return this.pending;
+  }
+  flushDirty() {
+    if (!this.dirty) return;
+    const renew = !this.hardDirty && (!this.eligible() || this.covered()) && this.input.media?.paused === false;
+    this.dirty = false; this.hardDirty = false;
+    this.request(true, { renew });
   }
   tryResume() {
     if (!this.disposed && this.resume && !this.manualPause && this.input.canPlay && (!this.eligible() || this.covered())) {
@@ -268,7 +271,8 @@ export class PlaybackBudgetController {
       this.hold();
     }
     if (!this.busy && this.now() >= this.retryAfter) {
-      if (this.valid() && !this.retry && (this.remainingGrantMs() <= RENEW_LEAD_MS || this.now() >= this.nextPoll)) this.renew();
+      if (this.dirty && !this.retry) this.flushDirty();
+      else if (this.valid() && !this.retry && (this.remainingGrantMs() <= RENEW_LEAD_MS || this.now() >= this.nextPoll)) this.renew();
       else if (this.eligible() && !this.valid() && this.covered()) { if (this.now() >= this.nextPoll) this.renew(); }
       else if ((this.grants.length && !this.valid()) || this.now() >= this.nextPoll) this.request();
     }
@@ -277,6 +281,10 @@ export class PlaybackBudgetController {
   async dispose() {
     this.account(); this.disposed = true; this.unbind?.();
     await this.pending;
+    if (this.retry) {
+      await this.request(false);
+      if (this.retry) return;
+    }
     await this.request(false);
   }
 }

@@ -59,3 +59,48 @@ it('renew timeout honors only the remaining grant and ignores the late response'
   expect(controller.valid()).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('replays a timed-out grant request on disposal and settles the returned grant', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  const grant = { id: 'fixture-grant', localDate: '2026-01-01', ms: 5000, expiresAt: 20000 };
+  const observe = vi.fn().mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce({ serverNow: 8000, policies: [{ grant }] })
+    .mockResolvedValueOnce({ policies: [] });
+  const controller = new PlaybackBudgetController({ now: Date.now, observe, publish() {} });
+  controller.update({ matching: true, canPlay: true, contentId: 'fixture' });
+  await vi.advanceTimersByTimeAsync(8000);
+  await controller.dispose();
+  const bodies = observe.mock.calls.map(([body]) => body);
+  expect(bodies).toHaveLength(3);
+  expect(bodies[1]).toBe(bodies[0]);
+  expect(bodies[1].requestGrant).toBe(true);
+  expect(bodies[2]).toMatchObject({ sequence: 2, requestGrant: false,
+    settlements: [{ id: grant.id, localDate: grant.localDate, playedMs: 0 }] });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('waits the full retry interval for a queued update after renewal times out', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  const observe = vi.fn().mockResolvedValue({ policies: [] });
+  const controller = new PlaybackBudgetController({ now: Date.now, observe, publish() {} });
+  const input = { matching: true, canPlay: true, contentId: 'fixture' };
+  controller.update(input);
+  await controller.pending;
+  observe.mockImplementationOnce(() => new Promise(() => {}));
+  controller.renew();
+  controller.update({ ...input, contentId: 'second' });
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(observe).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1999);
+  controller.tick();
+  await Promise.resolve();
+  expect(observe).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1);
+  controller.tick();
+  await controller.pending;
+  expect(observe).toHaveBeenCalledTimes(3);
+  expect(observe.mock.lastCall[0].contentId).toBe('second');
+  expect(vi.getTimerCount()).toBe(0);
+});
