@@ -4479,6 +4479,23 @@ commands the contract does not list: system, session, handoff, adopt-snapshot) a
 
 The fitness kiosk (`FitnessCastReceiver`) is on it. The piano kiosk is not (ticket 14ymvzxfruv, step 5b).
 
+The screen framework is on it too: `useScreenCommands` is the table (`screenHandlerTable` in
+`commands/screenCapabilities.js`: every word of the contract, each through the one handler that puts the envelope on
+the ActionBus) run by `useDeviceCommandReceiver` with `accept` set to the screen's own addressing and guardrails
+(`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`), no commandId dedupe (as before) and the
+wildcard. `SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
+keep answering from ActionBus events at the times they always have (step 7 changes that, not this) but send through the
+receiver's own `createAckSender` and `announcePresence`, so there is one ack frame builder, one 60 s id window and one
+presence beat in the code base.
+
+**The screen framework keeps its wildcard, deliberately.** An exact-topic receiver on the screen table hears a load
+(`homeline:<id>`), transport, volume, input and queue edits (`screen:<id>`) (`screenReceiver.exactTopic.test.jsx`
+proves it), but it would not hear an envelope sent to a topic of the device's own: `WebSocketContentAdapter`
+broadcasts a content-control load to the device's configured `content_control.topic`, and screen clients only hear
+that through the wildcard. Which devices are configured that way lives in the household data, not the repo, so it was not checked. Dropping the wildcard is safe once no household device is configured with a topic of its
+own (or once `homeline:`/configured-topic delivery moves to `screen:<id>`, step 6); until then it would silently
+drop those loads.
+
 The phone (Dayside Android Now playing) draws only what the list says: the D-pad keys, and every Media3 control
 of its remote player (Next, Previous, ±10 s, seek bar, speed, queue tap, queue edits, shuffle, repeat, volume)
 through `ScreenPlayer.commandsFor(..., Capabilities)`; with no list it keeps its guess from the device type

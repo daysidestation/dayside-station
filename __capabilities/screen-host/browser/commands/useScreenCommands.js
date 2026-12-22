@@ -1,11 +1,12 @@
-import { useCallback, useRef } from 'react';
-import { useWebSocketSubscription } from '../../../../frontend/src/hooks/useWebSocket.js';
+import { useCallback, useMemo, useRef } from 'react';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import { resolveBriefMode } from '@shared-contracts/media/playerFeatures.mjs';
 import { deliverPress } from '../input/deliverPress.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { reportActivity } from '../../../../frontend/src/lib/kioskBridge.js';
+import { useDeviceCommandReceiver } from './DeviceCommandReceiver.jsx';
+import { screenHandlerTable } from './screenCapabilities.js';
 
 let _logger;
 function logger() {
@@ -45,13 +46,11 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
   const screenIdRef = useRef(screenId);
   screenIdRef.current = screenId;
 
-  const handleMessage = useCallback((data) => {
+  // This screen's own addressing: a command naming another device or screen is not for it, and the
+  // screen YAML's guardrails (blocked topics and sources) apply.
+  const accept = useCallback((data) => {
     const g = guardrailsRef.current;
-    const bus = busRef.current;
-    if (!bus) return;
-
-    // Ignore playback_state broadcasts — status updates, not commands.
-    if (data.topic === 'playback_state') return;
+    if (!busRef.current) return false;
 
     // Device targeting — if the envelope names a targetDevice, it must match
     // this screen's configured device.
@@ -61,7 +60,7 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
           targetDevice: data.targetDevice,
           myDevice: g.device || 'none',
         });
-        return;
+        return false;
       }
     }
 
@@ -72,27 +71,27 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
         targetScreen: data.targetScreen,
         myScreen: screenIdRef.current,
       });
-      return;
+      return false;
     }
 
     // Guardrails
     if (data.topic && g.blocked_topics?.includes(data.topic)) {
       logger().debug('commands.blocked-topic', { topic: data.topic });
-      return;
+      return false;
     }
     if (data.source && g.blocked_sources?.includes(data.source)) {
       logger().debug('commands.blocked-source', { source: data.source });
-      return;
+      return false;
     }
+    return true;
+  }, []);
 
-    // Validate the structured envelope — reject anything that isn't a
-    // well-formed CommandEnvelope (§6.2). This explicitly blocks all flat
-    // legacy shapes such as `{ playback: 'play' }` or `{ play: 'plex:1' }`.
-    const validation = validateCommandEnvelope(data);
-    if (!validation.valid) {
-      logger().debug('commands.envelope-invalid', { errors: validation.errors });
-      return;
-    }
+  // One handler for every word of the screen's table (screenCapabilities.js): the envelope, put on the ActionBus.
+  // Acks are not its business: CommandAckPublisher answers from the bus.
+  const handleMessage = useCallback((data) => {
+    const g = guardrailsRef.current;
+    const bus = busRef.current;
+    if (!bus) return;
 
     const { command, commandId, params = {} } = data;
     const origin = data.origin;
@@ -314,17 +313,16 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
     logger().warn('commands.unhandled-kind', { command });
   }, []);
 
-  // Subscribe with a predicate filter — only accept well-formed
-  // CommandEnvelopes. When disabled, reject everything (we can't pass `null`
-  // because that means wildcard = receive everything).
-  const REJECT_ALL = () => false;
-  const ACCEPT_ENVELOPES = (msg) => {
-    if (!msg || typeof msg !== 'object') return false;
-    if (msg.topic === 'playback_state') return true; // swallow in handler
-    if (msg.type !== 'command') return false;
-    return validateCommandEnvelope(msg).valid;
-  };
-  const filter = enabled ? ACCEPT_ENVELOPES : REJECT_ALL;
-
-  useWebSocketSubscription(filter, handleMessage, [handleMessage]);
+  // Heard by predicate (any topic: a screen also hears the topic its own device is configured to), only when the
+  // screen has commands on; the handler table is the shared receiver's. Acks and presence are CommandAckPublisher's.
+  const handlers = useMemo(() => screenHandlerTable(handleMessage), [handleMessage]);
+  useDeviceCommandReceiver({
+    deviceId: wsConfig?.guardrails?.device ?? null,
+    handlers,
+    enabled,
+    wildcard: true,
+    announce: false,
+    dedupe: false,
+    accept,
+  });
 }

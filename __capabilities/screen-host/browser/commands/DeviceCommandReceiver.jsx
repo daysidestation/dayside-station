@@ -4,8 +4,9 @@ import { useWebSocketSubscription } from '../../../../frontend/src/hooks/useWebS
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { buildCommandAck, validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import { COMMAND_HANDLER_PRESENCE_TOPIC, SCREEN_COMMAND_TOPIC } from '@shared-contracts/media/topics.mjs';
-import { CAPABILITY_GROUPS, capabilityOfCommand, normalizeCapabilities } from '@shared-contracts/media/capabilities.mjs';
+import { capabilityOfCommand, normalizeCapabilities } from '@shared-contracts/media/capabilities.mjs';
 import { DeviceStatePublisher } from '../publishers/DeviceStatePublisher.jsx';
+import { deriveCapabilities, handlerFor } from './handlerTable.js';
 
 /**
  * DeviceCommandReceiver: the one receiver every surface mounts to be controlled from a phone (remote-control
@@ -42,19 +43,7 @@ function logger() {
 
 const isFn = (v) => typeof v === 'function';
 
-/** The five capability lists of a handler table: the keys of each group, in table order. */
-export function deriveCapabilities(handlers) {
-  const out = {};
-  for (const group of CAPABILITY_GROUPS) {
-    out[group] = Object.entries(handlers?.[group] ?? {}).filter(([, handler]) => isFn(handler)).map(([word]) => word);
-  }
-  return out;
-}
-
-/** One handler for each of `words`: how a surface that treats a whole group alike fills its table. */
-export function handlerFor(words, handler) {
-  return Object.fromEntries(words.map((word) => [word, handler]));
-}
+export { deriveCapabilities, handlerFor };
 
 /**
  * Answers commands: builds the ack frame and sends it, at most once per commandId in the TTL window.
