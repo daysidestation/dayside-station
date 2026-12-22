@@ -1,3 +1,5 @@
+import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { mediaOwner, mediaActions, mountMediaFixture } from './mediaFixture.mjs';
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,7 +54,7 @@ export const agendaOwner = '__app_modules/household/agenda';
 export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   const catalog = new ActionCatalog();
   const member = { householdId: 'home', personId: 'p', storageKey: 'p', accountId: 'a', roles: ['admin'], ageClass: 'adult', active: true };
-  const grants = ['admin.content.read', 'admin.content.write', 'content.read', 'content.write', 'participant-launches.write', 'participant-launches.read', 'learning.read'].map(action => ({
+  const grants = ['admin.content.read', 'admin.content.write', 'content.read', 'content.write', 'participant-launches.write', 'participant-launches.read', 'learning.read', ...mediaActions].map(action => ({
     id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'account', id: 'a' },
   }));
   grants.push(...['learning.preparation.read', 'learning.preparation.write'].map(action => ({
@@ -66,7 +68,8 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agenda-contract-'));
   onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
-  let learning, rooms;
+  let learning, rooms, media;
+  const playbackDenied = new Set();
   const agendasDir = id => path.join(dir, id, 'agendas');
   const clock = () => new Date('2026-11-16T20:00:00Z');
   const series = new YamlSeriesRepository({ agendasDir });
@@ -140,7 +143,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   });
   const capture = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }), assemble() {
-      const app = express();
+      const app = express().set('trust proxy', 'loopback');
       app.use(express.json(), (req, _res, next) => {
         req.householdId = 'home';
         if (req.get('Authorization') === 'Bearer verified') {
@@ -179,17 +182,35 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
         text: createTextRouter({ textService: { item() {}, anchor() {} } }),
         'participant-launches': createParticipantLaunchesRouter({ householdId: 'home', service: launchService, logger: {} }),
       };
+      const stationAccess = roomAccess({
+        registry: { verifyStation: credential => credential === 'station-fixture' ? {
+          kind: 'device', id: 'den', householdId: 'home', credentialId: 'station', version: 1,
+          grants: [{ action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'media' } }],
+        } : null },
+        stationOrigin: 'https://station.example', scopedAuth: runtime, installationHousehold: 'home',
+      });
+      app.use('/api/v1', (req, res, next) => stationAccess(req, res, next));
+      // Model the playback policy port used by the real shared queue handler.
+      // The independent inherited dispatcher still checks the authenticated account grant.
+      app.use('/api/v1/media', (req, _res, next) => {
+        req.authorizePlayback = async (id, operation) => ({
+          ok: !!req.authIdentity && !playbackDenied.has(id) && !playbackDenied.has(operation), ownerId: 'home',
+        });
+        next();
+      });
+      media = mountMediaFixture(app, { dir, listManagementService });
       for (const [mount, router] of Object.entries(mounts)) app.use('/api/v1/' + mount, router);
       return app;
     } });
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
-  const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner, learningOwner].includes(row.sourceOwner));
+  const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner, learningOwner, mediaOwner].includes(row.sourceOwner));
   expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(118);
   expect(rows.filter(row => row.sourceOwner === agendaOwner)).toHaveLength(19);
   expect(rows.filter(row => row.sourceOwner === learningOwner)).toHaveLength(41);
+  expect(rows.filter(row => row.sourceOwner === mediaOwner)).toHaveLength(152);
   expect(rows.every(row => row.mountedBinding)).toBe(true);
-  const compiled = compileContracts({ catalog, manifests: loadContractManifests([contentOwner, agendaOwner, learningOwner]), rows });
+  const compiled = compileContracts({ catalog, manifests: loadContractManifests([contentOwner, agendaOwner, learningOwner, mediaOwner]), rows });
   expect(compiled.issues).toEqual([]);
   const selector = ({ surfaceId, channel, operation, variant }) => JSON.stringify([surfaceId, channel, operation, variant]);
   expect(compiled.operations.map(selector).sort()).toEqual(rows.map(selector).sort());
@@ -212,5 +233,5 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
     if (body) expect.soft(validateApiPayload(op.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
     expect.soft(validateApiPayload(op.responses[response.status].content['application/json'].schema, response.body, compiled.openApi)).toEqual([]);
   };
-  return { catalog, rows, learning, rooms, app: capture.result, lists, planning, progress, member, session, compiled, validate };
+  return { media, grants, playbackDenied, catalog, rows, learning, rooms, app: capture.result, lists, planning, progress, member, session, compiled, validate };
 }

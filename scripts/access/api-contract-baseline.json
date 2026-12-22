@@ -161,56 +161,6 @@
     {"key":["missing-declaration","config","http.config","http","HEAD /api/v1/config/player","","installation.config.read","__backend/src/4_api/v1/routers/config.mjs",null],"count":1},
     {"key":["missing-declaration","config","http.config","http","HEAD /api/v1/config/status","","installation.config.read","__backend/src/4_api/v1/routers/config.mjs",null],"count":1},
     {"key":["missing-declaration","config","http.config","http","PUT /api/v1/admin/config/files{/*splat}","","installation.config.write","__backend/src/4_api/v1/routers/admin/config.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","DELETE /api/v1/content-filter/:ratingKey/parts/:id","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","DELETE /api/v1/content-filter/:ratingKey/review/:rowId","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","DELETE /api/v1/content-filter/:ratingKey/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","DELETE /api/v1/content-filter/:ratingKey/signoff","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey/clips","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey/clips/:name","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey/clips/:name/peaks","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey/jobs","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey/review","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/:ratingKey/scenes","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/jobs","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/library","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","GET /api/v1/content-filter/library/plex-movies","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey/clips","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey/clips/:name","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey/clips/:name/peaks","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey/jobs","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey/review","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/:ratingKey/scenes","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/jobs","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/library","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","HEAD /api/v1/content-filter/library/plex-movies","","content-filter.read","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/clips/done","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/clips/want","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/cues/:cueId/card","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/jobs","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/jobs/:runId/cancel","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/jobs/:runId/complete","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/jobs/:runId/progress","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/jobs/:runId/usage","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/parts","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/scenes/:sceneId/card","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/scenes/cards","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/signoff","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/:ratingKey/start","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/clips/claim","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","POST /api/v1/content-filter/jobs/claim","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/clips/:name","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/clips/:name/peaks","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/cues/:cueId","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/cues/:id","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/parts/:id","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/review/:rowId","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/scenes/:id","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/scenes/:sceneId","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/words/:word","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/profiles/:name/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
     {"key":["missing-declaration","development","http.development","http","GET /api/v1/dev/proxy_status","","installation.development.read","__backend/src/4_api/v1/middleware/createDevProxy.mjs",null],"count":1},
     {"key":["missing-declaration","development","http.development","http","HEAD /api/v1/dev/proxy_status","","installation.development.read","__backend/src/4_api/v1/middleware/createDevProxy.mjs",null],"count":1},
     {"key":["missing-declaration","development","http.development","http","POST /api/v1/dev/proxy_toggle","","installation.development.write","__backend/src/4_api/v1/middleware/createDevProxy.mjs",null],"count":1},
@@ -849,17 +799,6 @@
     {"key":["missing-declaration","livestream","http.livestream","http","POST /api/v1/livestream/:channel/stop","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","POST /api/v1/livestream/channels","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","PUT /api/v1/livestream/:channel","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/browse{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/roots","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/search","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/stream{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/thumbnail{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","HEAD /api/v1/local/browse{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","HEAD /api/v1/local/roots","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","HEAD /api/v1/local/search","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","HEAD /api/v1/local/stream{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","HEAD /api/v1/local/thumbnail{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
-    {"key":["missing-declaration","local","http.local","http","POST /api/v1/local/reindex","","local.write","__app_modules/media/media/server/api/local.mjs",null],"count":1},
     {"key":["missing-declaration","location","http.location","http","DELETE /api/v1/location/places/:id","","location.places.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","location","http.location","http","GET /api/v1/location/:user/timeline","","location.history","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","location","http.location","http","GET /api/v1/location/places","","location.places.read","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
@@ -868,81 +807,6 @@
     {"key":["missing-declaration","location","http.location","http","POST /api/v1/location/places","","location.places.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","location","http.location","http","POST /api/v1/location/points","","location.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","location","http.location","http","PUT /api/v1/location/places/:id","","location.places.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
-    {"key":["missing-declaration","media-source","http.media-source","http","POST /api/v1/media-source/check","","media-source.write","__app_modules/media/media/server/api/mediaSource.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/continue/hide/:contentId","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/favourites","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/removed","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/queue","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/queue/items/:queueId","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/config","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/carry-on","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/continue","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/continue/review","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/favourites","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/history","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/plays","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/recent","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/household/removed","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/occasions","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/picks","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/queue","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/routines","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/routines/flags","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/routines/history","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens/:id","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens/:id/played-earlier","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens/:id/played-here","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens/:id/routines","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens/:id/started-by","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/screens/rooms/adjacency","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/started-by","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","GET /api/v1/media/suggestions","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/config","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/carry-on","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/continue","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/continue/review","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/favourites","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/history","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/plays","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/recent","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/household/removed","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/occasions","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/picks","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/queue","","media.read","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/routines","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/routines/flags","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/routines/history","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens/:id","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens/:id/played-earlier","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens/:id/played-here","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens/:id/routines","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens/:id/started-by","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/screens/rooms/adjacency","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/started-by","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","HEAD /api/v1/media/suggestions","","media.read","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PATCH /api/v1/media/queue/items/reorder","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PATCH /api/v1/media/queue/position","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PATCH /api/v1/media/queue/state","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PATCH /api/v1/media/screens/:id","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/household/continue/hide","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/household/continue/review","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/household/favourites","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/household/playlists","","media.write","__app_modules/media/media/server/api/householdPlaylists.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/household/removed","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/household/watched","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/queue/advance","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/queue/items","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/screens","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/screens/:id/merge","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/screens/:id/restore","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/screens/:id/retire","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/screens/:id/unmerge","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","POST /api/v1/media/screens/announce","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PUT /api/v1/media/queue","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PUT /api/v1/media/routines/catalog","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","media","http.media","http","PUT /api/v1/media/screens/rooms/adjacency","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
     {"key":["missing-declaration","newsreporter","http.newsreporter","http","GET /api/v1/newsreporter","","newsreporter.read","__app_modules/media/newsreporter/server/api/newsreporter.mjs",null],"count":1},
     {"key":["missing-declaration","newsreporter","http.newsreporter","http","GET /api/v1/newsreporter/:id/editions","","newsreporter.read","__app_modules/media/newsreporter/server/api/newsreporter.mjs",null],"count":1},
     {"key":["missing-declaration","newsreporter","http.newsreporter","http","GET /api/v1/newsreporter/:id/editions/:date","","newsreporter.read","__app_modules/media/newsreporter/server/api/newsreporter.mjs",null],"count":1},
@@ -1220,10 +1084,6 @@
     {"key":["missing-declaration","printer","http.printer","http","POST /api/v1/printer/receipt{/:location}","","printer.write","__backend/src/4_api/v1/routers/printer.mjs",null],"count":1},
     {"key":["missing-declaration","printer","http.printer","http","POST /api/v1/printer/table{/:location}","","printer.write","__backend/src/4_api/v1/routers/printer.mjs",null],"count":1},
     {"key":["missing-declaration","printer","http.printer","http","POST /api/v1/printer/text{/:location}","","printer.write","__backend/src/4_api/v1/routers/printer.mjs",null],"count":1},
-    {"key":["missing-declaration","provenance","http.provenance","http","GET /api/v1/provenance/:ratingKey","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
-    {"key":["missing-declaration","provenance","http.provenance","http","GET /api/v1/provenance/logo/:provider","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
-    {"key":["missing-declaration","provenance","http.provenance","http","HEAD /api/v1/provenance/:ratingKey","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
-    {"key":["missing-declaration","provenance","http.provenance","http","HEAD /api/v1/provenance/logo/:provider","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
     {"key":["missing-declaration","qrcode","http.qrcode","http","GET /api/v1/qrcode","","qrcode.read","__backend/src/4_api/v1/routers/qrcode.mjs",null],"count":1},
     {"key":["missing-declaration","qrcode","http.qrcode","http","HEAD /api/v1/qrcode","","qrcode.read","__backend/src/4_api/v1/routers/qrcode.mjs",null],"count":1},
     {"key":["missing-declaration","queue","http.queue","http","GET /api/v1/queue/:source","","queue.read","__capabilities/playback/server/api/queue.mjs",null],"count":1},
@@ -1350,12 +1210,6 @@
     {"key":["missing-declaration","static","http.static","http","HEAD /api/v1/static/users/:id","","static.read","__backend/src/4_api/v1/routers/static.mjs",null],"count":1},
     {"key":["missing-declaration","status","http.status","http","GET /api/v1/status","","status.read","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
     {"key":["missing-declaration","status","http.status","http","HEAD /api/v1/status","","status.read","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/ambient/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/readalong/:collection{/*splat}","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/singalong/:collection/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/ambient/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/readalong/:collection{/*splat}","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/singalong/:collection/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","supervision","http.supervision","http","GET /api/v1/supervision/bootstrap","","supervision.read","__app_modules/household/supervision/server/api/supervision.mjs",null],"count":1},
     {"key":["missing-declaration","supervision","http.supervision","http","HEAD /api/v1/supervision/bootstrap","","supervision.read","__app_modules/household/supervision/server/api/supervision.mjs",null],"count":1},
     {"key":["missing-declaration","sync","http.sync","http","GET /api/v1/sync/:source/status","","installation.sync.read","__backend/src/4_api/v1/routers/sync.mjs",null],"count":1},
@@ -1363,12 +1217,6 @@
     {"key":["missing-declaration","sync","http.sync","http","POST /api/v1/sync/:source","","installation.sync.write","__backend/src/4_api/v1/routers/sync.mjs",null],"count":1},
     {"key":["missing-declaration","system","http.system","http","POST /api/v1/system/boot-error","","installation.system.write","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
     {"key":["missing-declaration","system","http.system","http","POST /api/v1/system/reload","","installation.system.write","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
-    {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/chapters/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
-    {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/levels/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
-    {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/lyrics/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
-    {"key":["missing-declaration","track","http.track","http","HEAD /api/v1/track/chapters/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
-    {"key":["missing-declaration","track","http.track","http","HEAD /api/v1/track/levels/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
-    {"key":["missing-declaration","track","http.track","http","HEAD /api/v1/track/lyrics/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
     {"key":["missing-declaration","triage","http.triage","http","GET /api/v1/triage/log","","triage.history","__app_modules/personal/triage/server/api/triageRouter.mjs",null],"count":1},
     {"key":["missing-declaration","triage","http.triage","http","GET /api/v1/triage/session","","triage.history","__app_modules/personal/triage/server/api/triageRouter.mjs",null],"count":1},
     {"key":["missing-declaration","triage","http.triage","http","GET /api/v1/triage/status","","triage.history","__app_modules/personal/triage/server/api/triageRouter.mjs",null],"count":1},
@@ -8169,6 +8017,7 @@
       "defaultRoles": [],
       "operations": [
         {
+          "owner": "__capabilities/content-catalog",
           "surfaceId": "http.stream",
           "channel": "http",
           "operation": "GET /api/v1/stream/:contentId{/*splat}",
@@ -8176,11 +8025,60 @@
           "operationId": "content-catalog.stream.contentId.splat.get"
         },
         {
+          "owner": "__app_modules/media/media",
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "GET /api/v1/stream/ambient/:id",
+          "variant": "",
+          "operationId": "media.stream.ambient.id.get"
+        },
+        {
+          "owner": "__app_modules/media/media",
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "GET /api/v1/stream/readalong/:collection{/*splat}",
+          "variant": "",
+          "operationId": "media.stream.readalong.collection.splat.get"
+        },
+        {
+          "owner": "__app_modules/media/media",
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "GET /api/v1/stream/singalong/:collection/:id",
+          "variant": "",
+          "operationId": "media.stream.singalong.collection.id.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
           "surfaceId": "http.stream",
           "channel": "http",
           "operation": "HEAD /api/v1/stream/:contentId{/*splat}",
           "variant": "",
           "operationId": "content-catalog.stream.contentId.splat.head"
+        },
+        {
+          "owner": "__app_modules/media/media",
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "HEAD /api/v1/stream/ambient/:id",
+          "variant": "",
+          "operationId": "media.stream.ambient.id.head"
+        },
+        {
+          "owner": "__app_modules/media/media",
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "HEAD /api/v1/stream/readalong/:collection{/*splat}",
+          "variant": "",
+          "operationId": "media.stream.readalong.collection.splat.head"
+        },
+        {
+          "owner": "__app_modules/media/media",
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "HEAD /api/v1/stream/singalong/:collection/:id",
+          "variant": "",
+          "operationId": "media.stream.singalong.collection.id.head"
         }
       ],
       "sensitive": false,
@@ -8190,7 +8088,11 @@
         "write"
       ],
       "serviceId": "stream",
-      "authority": null
+      "authority": null,
+      "owner": "__capabilities/content-catalog",
+      "sharedWith": [
+        "__app_modules/media/media"
+      ]
     },
     {
       "id": "stream.write",
@@ -12921,6 +12823,1171 @@
         "execute"
       ],
       "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "content-filter.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey/clips",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey/clips",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey/clips/:name",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.name.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey/clips/:name",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.name.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey/clips/:name/peaks",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.name.peaks.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey/clips/:name/peaks",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.name.peaks.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey/jobs",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey/jobs",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey/review",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.review.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey/review",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.review.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/:ratingKey/scenes",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.scenes.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/:ratingKey/scenes",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.scenes.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/jobs",
+          "variant": "",
+          "operationId": "media.content.filter.jobs.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/jobs",
+          "variant": "",
+          "operationId": "media.content.filter.jobs.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/library",
+          "variant": "",
+          "operationId": "media.content.filter.library.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/library",
+          "variant": "",
+          "operationId": "media.content.filter.library.head"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "GET /api/v1/content-filter/library/plex-movies",
+          "variant": "",
+          "operationId": "media.content.filter.library.plex.movies.get"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content-filter/library/plex-movies",
+          "variant": "",
+          "operationId": "media.content.filter.library.plex.movies.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "content-filter",
+      "authority": null
+    },
+    {
+      "id": "content-filter.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "DELETE /api/v1/content-filter/:ratingKey/parts/:id",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.parts.id.delete"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "DELETE /api/v1/content-filter/:ratingKey/review/:rowId",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.review.rowId.delete"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "DELETE /api/v1/content-filter/:ratingKey/settings",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.settings.delete"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "DELETE /api/v1/content-filter/:ratingKey/signoff",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.signoff.delete"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/clips/done",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.done.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/clips/want",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.want.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/cues/:cueId/card",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.cues.cueId.card.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/jobs",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/jobs/:runId/cancel",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.runId.cancel.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/jobs/:runId/complete",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.runId.complete.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/jobs/:runId/progress",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.runId.progress.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/jobs/:runId/usage",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.jobs.runId.usage.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/parts",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.parts.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/scenes/:sceneId/card",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.scenes.sceneId.card.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/scenes/cards",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.scenes.cards.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/signoff",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.signoff.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/:ratingKey/start",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.start.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/clips/claim",
+          "variant": "",
+          "operationId": "media.content.filter.clips.claim.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "POST /api/v1/content-filter/jobs/claim",
+          "variant": "",
+          "operationId": "media.content.filter.jobs.claim.post"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/clips/:name",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.name.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/clips/:name/peaks",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.clips.name.peaks.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/cues/:cueId",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.cues.cueId.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/cues/:id",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.cues.id.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/parts/:id",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.parts.id.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/review/:rowId",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.review.rowId.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/scenes/:id",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.scenes.id.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/scenes/:sceneId",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.scenes.sceneId.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/settings",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.settings.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/:ratingKey/words/:word",
+          "variant": "",
+          "operationId": "media.content.filter.ratingKey.words.word.put"
+        },
+        {
+          "surfaceId": "http.content-filter",
+          "channel": "http",
+          "operation": "PUT /api/v1/content-filter/profiles/:name/settings",
+          "variant": "",
+          "operationId": "media.content.filter.profiles.name.settings.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "content-filter",
+      "authority": null
+    },
+    {
+      "id": "local.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "GET /api/v1/local/browse{/*splat}",
+          "variant": "",
+          "operationId": "media.local.browse.splat.get"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local/browse{/*splat}",
+          "variant": "",
+          "operationId": "media.local.browse.splat.head"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "GET /api/v1/local/roots",
+          "variant": "",
+          "operationId": "media.local.roots.get"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local/roots",
+          "variant": "",
+          "operationId": "media.local.roots.head"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "GET /api/v1/local/search",
+          "variant": "",
+          "operationId": "media.local.search.get"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local/search",
+          "variant": "",
+          "operationId": "media.local.search.head"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "GET /api/v1/local/stream{/*splat}",
+          "variant": "",
+          "operationId": "media.local.stream.splat.get"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local/stream{/*splat}",
+          "variant": "",
+          "operationId": "media.local.stream.splat.head"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "GET /api/v1/local/thumbnail{/*splat}",
+          "variant": "",
+          "operationId": "media.local.thumbnail.splat.get"
+        },
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local/thumbnail{/*splat}",
+          "variant": "",
+          "operationId": "media.local.thumbnail.splat.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "local",
+      "authority": null
+    },
+    {
+      "id": "local.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.local",
+          "channel": "http",
+          "operation": "POST /api/v1/local/reindex",
+          "variant": "",
+          "operationId": "media.local.reindex.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "local",
+      "authority": null
+    },
+    {
+      "id": "media-source.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.media-source",
+          "channel": "http",
+          "operation": "POST /api/v1/media-source/check",
+          "variant": "",
+          "operationId": "media.media.source.check.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "media-source",
+      "authority": null
+    },
+    {
+      "id": "media.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/config",
+          "variant": "",
+          "operationId": "media.media.config.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/config",
+          "variant": "",
+          "operationId": "media.media.config.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/carry-on",
+          "variant": "",
+          "operationId": "media.media.household.carry.on.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/carry-on",
+          "variant": "",
+          "operationId": "media.media.household.carry.on.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/continue",
+          "variant": "",
+          "operationId": "media.media.household.continue.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/continue",
+          "variant": "",
+          "operationId": "media.media.household.continue.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/continue/review",
+          "variant": "",
+          "operationId": "media.media.household.continue.review.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/continue/review",
+          "variant": "",
+          "operationId": "media.media.household.continue.review.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/favourites",
+          "variant": "",
+          "operationId": "media.media.household.favourites.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/favourites",
+          "variant": "",
+          "operationId": "media.media.household.favourites.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/history",
+          "variant": "",
+          "operationId": "media.media.household.history.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/history",
+          "variant": "",
+          "operationId": "media.media.household.history.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/plays",
+          "variant": "",
+          "operationId": "media.media.household.plays.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/plays",
+          "variant": "",
+          "operationId": "media.media.household.plays.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/recent",
+          "variant": "",
+          "operationId": "media.media.household.recent.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/recent",
+          "variant": "",
+          "operationId": "media.media.household.recent.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/household/removed",
+          "variant": "",
+          "operationId": "media.media.household.removed.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/household/removed",
+          "variant": "",
+          "operationId": "media.media.household.removed.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/occasions",
+          "variant": "",
+          "operationId": "media.media.occasions.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/occasions",
+          "variant": "",
+          "operationId": "media.media.occasions.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/picks",
+          "variant": "",
+          "operationId": "media.media.picks.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/picks",
+          "variant": "",
+          "operationId": "media.media.picks.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/queue",
+          "variant": "",
+          "operationId": "media.media.queue.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/queue",
+          "variant": "",
+          "operationId": "media.media.queue.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/routines",
+          "variant": "",
+          "operationId": "media.media.routines.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/routines",
+          "variant": "",
+          "operationId": "media.media.routines.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/routines/flags",
+          "variant": "",
+          "operationId": "media.media.routines.flags.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/routines/flags",
+          "variant": "",
+          "operationId": "media.media.routines.flags.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/routines/history",
+          "variant": "",
+          "operationId": "media.media.routines.history.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/routines/history",
+          "variant": "",
+          "operationId": "media.media.routines.history.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens",
+          "variant": "",
+          "operationId": "media.media.screens.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens",
+          "variant": "",
+          "operationId": "media.media.screens.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens/:id",
+          "variant": "",
+          "operationId": "media.media.screens.id.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens/:id",
+          "variant": "",
+          "operationId": "media.media.screens.id.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens/:id/played-earlier",
+          "variant": "",
+          "operationId": "media.media.screens.id.played.earlier.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens/:id/played-earlier",
+          "variant": "",
+          "operationId": "media.media.screens.id.played.earlier.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens/:id/played-here",
+          "variant": "",
+          "operationId": "media.media.screens.id.played.here.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens/:id/played-here",
+          "variant": "",
+          "operationId": "media.media.screens.id.played.here.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens/:id/routines",
+          "variant": "",
+          "operationId": "media.media.screens.id.routines.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens/:id/routines",
+          "variant": "",
+          "operationId": "media.media.screens.id.routines.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens/:id/started-by",
+          "variant": "",
+          "operationId": "media.media.screens.id.started.by.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens/:id/started-by",
+          "variant": "",
+          "operationId": "media.media.screens.id.started.by.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/screens/rooms/adjacency",
+          "variant": "",
+          "operationId": "media.media.screens.rooms.adjacency.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/screens/rooms/adjacency",
+          "variant": "",
+          "operationId": "media.media.screens.rooms.adjacency.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/started-by",
+          "variant": "",
+          "operationId": "media.media.started.by.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/started-by",
+          "variant": "",
+          "operationId": "media.media.started.by.head"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "GET /api/v1/media/suggestions",
+          "variant": "",
+          "operationId": "media.media.suggestions.get"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "HEAD /api/v1/media/suggestions",
+          "variant": "",
+          "operationId": "media.media.suggestions.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "media",
+      "authority": null
+    },
+    {
+      "id": "media.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "DELETE /api/v1/media/household/continue/hide/:contentId",
+          "variant": "",
+          "operationId": "media.media.household.continue.hide.contentId.delete"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "DELETE /api/v1/media/household/favourites",
+          "variant": "",
+          "operationId": "media.media.household.favourites.delete"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "DELETE /api/v1/media/household/removed",
+          "variant": "",
+          "operationId": "media.media.household.removed.delete"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "DELETE /api/v1/media/queue",
+          "variant": "",
+          "operationId": "media.media.queue.delete"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "DELETE /api/v1/media/queue/items/:queueId",
+          "variant": "",
+          "operationId": "media.media.queue.items.queueId.delete"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PATCH /api/v1/media/queue/items/reorder",
+          "variant": "",
+          "operationId": "media.media.queue.items.reorder.patch"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PATCH /api/v1/media/queue/position",
+          "variant": "",
+          "operationId": "media.media.queue.position.patch"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PATCH /api/v1/media/queue/state",
+          "variant": "",
+          "operationId": "media.media.queue.state.patch"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PATCH /api/v1/media/screens/:id",
+          "variant": "",
+          "operationId": "media.media.screens.id.patch"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/household/continue/hide",
+          "variant": "",
+          "operationId": "media.media.household.continue.hide.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/household/continue/review",
+          "variant": "",
+          "operationId": "media.media.household.continue.review.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/household/favourites",
+          "variant": "",
+          "operationId": "media.media.household.favourites.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/household/playlists",
+          "variant": "",
+          "operationId": "media.media.household.playlists.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/household/removed",
+          "variant": "",
+          "operationId": "media.media.household.removed.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/household/watched",
+          "variant": "",
+          "operationId": "media.media.household.watched.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/queue/advance",
+          "variant": "",
+          "operationId": "media.media.queue.advance.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/queue/items",
+          "variant": "",
+          "operationId": "media.media.queue.items.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/screens",
+          "variant": "",
+          "operationId": "media.media.screens.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/screens/:id/merge",
+          "variant": "",
+          "operationId": "media.media.screens.id.merge.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/screens/:id/restore",
+          "variant": "",
+          "operationId": "media.media.screens.id.restore.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/screens/:id/retire",
+          "variant": "",
+          "operationId": "media.media.screens.id.retire.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/screens/:id/unmerge",
+          "variant": "",
+          "operationId": "media.media.screens.id.unmerge.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "POST /api/v1/media/screens/announce",
+          "variant": "",
+          "operationId": "media.media.screens.announce.post"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PUT /api/v1/media/queue",
+          "variant": "",
+          "operationId": "media.media.queue.put"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PUT /api/v1/media/routines/catalog",
+          "variant": "",
+          "operationId": "media.media.routines.catalog.put"
+        },
+        {
+          "surfaceId": "http.media",
+          "channel": "http",
+          "operation": "PUT /api/v1/media/screens/rooms/adjacency",
+          "variant": "",
+          "operationId": "media.media.screens.rooms.adjacency.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "media",
+      "authority": null
+    },
+    {
+      "id": "provenance.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.provenance",
+          "channel": "http",
+          "operation": "GET /api/v1/provenance/:ratingKey",
+          "variant": "",
+          "operationId": "media.provenance.ratingKey.get"
+        },
+        {
+          "surfaceId": "http.provenance",
+          "channel": "http",
+          "operation": "HEAD /api/v1/provenance/:ratingKey",
+          "variant": "",
+          "operationId": "media.provenance.ratingKey.head"
+        },
+        {
+          "surfaceId": "http.provenance",
+          "channel": "http",
+          "operation": "GET /api/v1/provenance/logo/:provider",
+          "variant": "",
+          "operationId": "media.provenance.logo.provider.get"
+        },
+        {
+          "surfaceId": "http.provenance",
+          "channel": "http",
+          "operation": "HEAD /api/v1/provenance/logo/:provider",
+          "variant": "",
+          "operationId": "media.provenance.logo.provider.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "provenance",
+      "authority": null
+    },
+    {
+      "id": "track.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.track",
+          "channel": "http",
+          "operation": "GET /api/v1/track/chapters/:source{/*splat}",
+          "variant": "",
+          "operationId": "media.track.chapters.source.splat.get"
+        },
+        {
+          "surfaceId": "http.track",
+          "channel": "http",
+          "operation": "HEAD /api/v1/track/chapters/:source{/*splat}",
+          "variant": "",
+          "operationId": "media.track.chapters.source.splat.head"
+        },
+        {
+          "surfaceId": "http.track",
+          "channel": "http",
+          "operation": "GET /api/v1/track/levels/:source{/*splat}",
+          "variant": "",
+          "operationId": "media.track.levels.source.splat.get"
+        },
+        {
+          "surfaceId": "http.track",
+          "channel": "http",
+          "operation": "HEAD /api/v1/track/levels/:source{/*splat}",
+          "variant": "",
+          "operationId": "media.track.levels.source.splat.head"
+        },
+        {
+          "surfaceId": "http.track",
+          "channel": "http",
+          "operation": "GET /api/v1/track/lyrics/:source{/*splat}",
+          "variant": "",
+          "operationId": "media.track.lyrics.source.splat.get"
+        },
+        {
+          "surfaceId": "http.track",
+          "channel": "http",
+          "operation": "HEAD /api/v1/track/lyrics/:source{/*splat}",
+          "variant": "",
+          "operationId": "media.track.lyrics.source.splat.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "track",
       "authority": null
     }
   ]
