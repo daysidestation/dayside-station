@@ -3785,7 +3785,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
      again. The mini player already says where it plays ("On Office Screen",
      `MiniPlayerState.line`). The settings glyph in the pill (never ⋮) opens
      how it plays. Once the item is begun, **Start over** is a button under the pill: from 0, on
-     the device the chip names. ⋮ in the bar holds **Mark watched** / **Mark unwatched**
+     the device the chip names. ⋮ in the bar holds **Play next**, **Add to queue** and **Mark watched** / **Mark unwatched**
      (`POST /api/v1/media/household/watched`).
   7. **The description**: 15 sp in the secondary colour (not ink), two lines; when cut, the
      second line ends in an inline "… More" (13 sp, ink), and **Less** follows the open text.

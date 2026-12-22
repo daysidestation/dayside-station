@@ -246,6 +246,19 @@ describe('a hub search that stalls', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('a hub that is only slow still answers, tracks and all', async () => {
+    vi.useFakeTimers();
+    try {
+      const late = new Promise((resolve) => { setTimeout(() => resolve(hub({ ratingKey: '9', title: 'Bible Song', type: 'track' })), 2000); });
+      const { adapter, httpClient } = plexWith(routes);
+      const get = httpClient.get.getMockImplementation();
+      httpClient.get.mockImplementation((url, options) => (url.includes('/hubs/search') ? late.then((data) => ({ status: 200, data })) : get(url, options)));
+      const search = adapter.search({ text: 'bible' });
+      await vi.advanceTimersByTimeAsync(2100);
+      expect((await search).items.map(i => i.id)).toEqual(['plex:9']);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a hub that answers in time costs no title reads', async () => {
     const { adapter, calls } = plexWith([...routes, ['/hubs/search', hub({ ratingKey: '1', title: 'Bible', type: 'album' })]]);
     await adapter.search({ text: 'bible' });

@@ -88,8 +88,10 @@ const SEARCH_PLAYLISTS_FETCH_DEADLINE_MS = 15_000;
 const SEARCH_SECTION_TYPES_TTL_MS = 10 * 60_000;
 const SEARCH_SECTION_TYPES_RETRY_MS = 60_000;
 const SEARCH_SECTION_TYPES_FETCH_DEADLINE_MS = 15_000;
-// A hub search this slow is stuck on a word in thousands of track titles; the libraries are then asked by title.
-const SEARCH_HUB_PATIENCE_MS = 2500;
+// A hub search can stick on a word in thousands of track titles. The libraries are asked by title once it has run
+// this long, and stand in for it from SEARCH_HUB_PATIENCE_MS: before the leading rows are fixed at 3 s.
+const SEARCH_TITLES_START_MS = 1200;
+const SEARCH_HUB_PATIENCE_MS = 2400;
 const SEARCH_TITLE_READS_AT_ONCE = 6;
 // The Plex types worth opening in each kind of library (1 movie, 2 show, 8 artist, 9 album, 18 collection).
 const SEARCH_TITLE_TYPES = Object.freeze({ movie: [1, 18], show: [2, 18], artist: [8, 9, 18] });
@@ -3585,9 +3587,9 @@ export class PlexAdapter {
   }
 
   /**
-   * The hub search, or, when it has not answered in SEARCH_HUB_PATIENCE_MS, whichever answers first: it, or a
-   * title search of each library (films, shows, artists, albums, collections; no tracks or episodes). The loser
-   * is cancelled. `libraryIds` null: the hub search alone.
+   * The hub search, or, when it has not answered in SEARCH_HUB_PATIENCE_MS, a title search of each library
+   * (films, shows, artists, albums, collections; no tracks or episodes) if that is first. The loser is cancelled.
+   * `libraryIds` null: the hub search alone.
    */
   async #hubOrTitles(text, options, libraryIds) {
     if (!libraryIds) return this.client.hubSearch(text, options);
@@ -3595,24 +3597,28 @@ export class PlexAdapter {
     const hubStop = new AbortController();
     const titleStop = new AbortController();
     const joined = (own) => (signal ? AbortSignal.any([signal, own.signal]) : own.signal);
+    const timers = [];
+    const after = (ms) => new Promise((resolve) => { timers.push(setTimeout(resolve, ms)); });
     const hub = this.client.hubSearch(text, { ...options, signal: joined(hubStop) });
-    let timer;
-    const slow = new Promise((resolve) => { timer = setTimeout(() => resolve('slow'), SEARCH_HUB_PATIENCE_MS); });
+    const patience = after(SEARCH_HUB_PATIENCE_MS);
+    const titles = after(SEARCH_TITLES_START_MS)
+      .then(() => this.#searchTitles(text, libraryIds, { limit, signal: joined(titleStop) }))
+      .then(async (results) => {
+        await patience;
+        // No titles is no answer: the hub may still find a track or an episode.
+        return results.length ? { results, collectionTags: [], byTitle: true } : hub;
+      }, () => hub);
     try {
-      const first = await Promise.race([hub, slow]);
-      if (first !== 'slow') return first;
-      const titles = this.#searchTitles(text, libraryIds, { limit, signal: joined(titleStop) });
-      // No titles is no answer: the hub may still find a track or an episode.
-      const found = titles.then((results) => (results.length ? { results, collectionTags: [], byTitle: true } : hub), () => hub);
-      const answer = await Promise.race([hub, found]);
-      if (answer.byTitle) {
+      const answer = await Promise.race([hub, titles]);
+      if (answer?.byTitle) {
         hub.catch(() => {});
         hubStop.abort();
         this.logger.info?.('plex.search.by-title', { count: answer.results.length });
-      } else titleStop.abort();
+      }
       return answer;
     } finally {
-      clearTimeout(timer);
+      titleStop.abort();
+      timers.forEach(clearTimeout);
     }
   }
 
