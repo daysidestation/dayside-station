@@ -7,6 +7,8 @@ import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.Relations;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -18,9 +20,32 @@ import java.util.function.Consumer;
 final class GoTo {
     private GoTo() { }
 
-    /** One row for each place in {@code r}'s list. */
-    static void rows(ItemSheet sheet, Relations r, Consumer<Relations.Target> open) {
-        for (Relations.Target to : r.goTo()) sheet.row(icon(to), to.label, () -> open.accept(to));
+    /**
+     * What an item's "Go to" offers. {@code onlySeason}: its season is its show's only one, and the show's page gives
+     * way to it (OneSeason), so the season's row is the one for both.
+     */
+    static List<Relations.Target> list(Relations r, boolean onlySeason) {
+        boolean season = false;
+        for (Relations.Target to : r.goTo()) if ("season".equals(to.kind)) season = true;
+        List<Relations.Target> out = new ArrayList<>();
+        for (Relations.Target to : r.goTo()) if (!(onlySeason && season && "show".equals(to.kind))) out.add(to);
+        return out;
+    }
+
+    /** {@link #list} for a queue row, which has no person line: the makers too, but for one whose page is offered already. */
+    static List<Relations.Target> queueList(Relations r, boolean onlySeason) {
+        List<Relations.Target> out = list(r, onlySeason);
+        for (Relations.Target p : r.people()) {
+            boolean there = false;
+            for (Relations.Target to : r.goTo()) if (!p.id.isEmpty() && p.id.equals(to.id)) there = true;
+            if (!there) out.add(p);
+        }
+        return out;
+    }
+
+    /** One row for each place in {@code list}. */
+    static void rows(ItemSheet sheet, List<Relations.Target> list, Consumer<Relations.Target> open) {
+        for (Relations.Target to : list) sheet.row(icon(to), to.label, () -> open.accept(to));
     }
 
     private static int icon(Relations.Target to) {
@@ -30,19 +55,32 @@ final class GoTo {
 
     /**
      * @param media      what home said of the item {@code to} is of
+     * @param contentId  that item's content id
      * @param onlySeason the item's season is its show's only one (OneSeason)
      * @param device     the screen being controlled, "" for this phone
      */
-    static void open(Activity a, Relations.Target to, MediaFacts media, boolean onlySeason, String device, String deviceName) {
+    static void open(Activity a, Relations.Target to, MediaFacts media, String contentId, boolean onlySeason, String device, String deviceName) {
         if (to.id.isEmpty()) {
             BrowseActivity.search(a, to.title, searchGroup(media.words().kind), device, deviceName);
             return;
         }
-        String page = ShowContext.page(to.id);
+        String page = page(to, contentId);
         MediaFacts words = words(to, media);
         if ("season".equals(to.page)) BrowseActivity.openSeason(a, page, media.relations().showTitle(), to.title, onlySeason, device, deviceName, words);
         else BrowseActivity.openPage(a, page, to.page, to.title, device, deviceName, words);
     }
+
+    /** The page {@code to} opens: a poem's collection and a talk's conference as the Library has them, else home's id for it. */
+    static String page(Relations.Target to, String contentId) {
+        String text = to.parent && "collection".equals(to.kind) ? TextRows.container(contentId) : "";
+        return ShowContext.page(text.isEmpty() ? to.id : text);
+    }
+
+    /** The person line for TalkBack when a tap opens a sheet of its names; null for one name (the line is read as it is). */
+    static String sayPeople(String line, int people) { return people > 1 ? line + ". Opens a choice of names" : null; }
+
+    /** The source line for TalkBack; null for none. */
+    static String saySource(Relations.Target source) { return source == null ? null : source.label + ". Open " + source.title; }
 
     /** What is known of the page: the item's words name only what it is directly in. */
     static MediaFacts words(Relations.Target to, MediaFacts media) {

@@ -736,15 +736,15 @@ final class QueueStage {
         }
         SeriesLine series = NodeItems.series(item);
         String cid = BrowseActivity.contentIdOf(item.mediaId);
-        Relations relations = NodeItems.media(item).relations();
+        List<Relations.Target> goTo = GoTo.queueList(NodeItems.media(item).relations(), OneSeason.onlySeason(series));
         boolean details = series != null && !cid.isEmpty();
         if (details) {
             // Details: the episode's own page (its description, its course and season).
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, "Details",
                     () -> BrowseActivity.open(activity, "level", cid, "episode", name, by, cover));
         }
-        if (relations.known()) {
-            GoTo.rows(sheet, relations, to -> goToOpener.accept(to, item));
+        if (!goTo.isEmpty()) {
+            GoTo.rows(sheet, goTo, to -> goToOpener.accept(to, item));
         } else if (!details && !remote && !spoken) {
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_album, "Go to album", () -> goTo(item, "albums"));
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, "Go to artist", () -> goTo(item, "artists"));

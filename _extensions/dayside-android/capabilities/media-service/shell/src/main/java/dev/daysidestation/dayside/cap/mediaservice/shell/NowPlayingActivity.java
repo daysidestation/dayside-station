@@ -3869,6 +3869,8 @@ public class NowPlayingActivity extends Activity {
         final Starting begun = starting;
         startShown = started && begun != null;
         if (begun != null) {
+            namesPeople = java.util.Collections.emptyList();
+            namesSource = null;
             // The tapped item, from the first frame: its name, who by, its cover, and how starting is going.
             // Laid out exactly as the playing frame is (every line keeps its place), so nothing moves when it lands.
             // A book's frame is a book's from the first draw (StartFrame): title, the book line kept,
@@ -4406,8 +4408,9 @@ public class NowPlayingActivity extends Activity {
         boolean season = b == null && (!remote() || namesSource != null) && !TextUtils.isEmpty(albumLine.getText());
         lineTarget(artistLine, course);
         lineTarget(albumLine, season);
-        artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". Open " + b.opensName() : null);
-        albumLine.setContentDescription(null);
+        artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". Open " + b.opensName()
+                : b == null ? GoTo.sayPeople(artistLine.getText().toString(), namesPeople.size()) : null);
+        albumLine.setContentDescription(b == null ? GoTo.saySource(namesSource) : null);
     }
 
     private void lineTarget(TextView line, boolean tappable) {
@@ -5509,10 +5512,12 @@ public class NowPlayingActivity extends Activity {
         String words = line == albumLine && !namesAlbum.isEmpty() ? namesAlbum
                 : String.valueOf(line.getText()).replaceAll("\\s*\\(\\d{4}\\)\\s*$", "").trim();
         MediaItem item = controller == null ? null : controller.getCurrentMediaItem();
-        String cid = item == null ? "" : BrowseActivity.contentIdOf(item.mediaId);
+        // While a tapped item starts, the lines are its own and the player still holds the one before it.
+        Starting begun = starting;
+        String cid = begun != null ? BrowseActivity.contentIdOf(begun.mediaId) : item == null ? "" : BrowseActivity.contentIdOf(item.mediaId);
         // A song with its book's text (a hymn): both lines name its book ("Hymns", "Hymn 140"), so both open the
         // book, and a name is never searched (a search on "Hymns" found some other album).
-        final boolean book = !NodeItems.textKind(item).isEmpty();
+        final boolean book = !(begun != null ? begun.textKind : NodeItems.textKind(item)).isEmpty();
         final String kind = book ? "albums" : kindAsked;
         note("player.lookup", "kind", kind, "book", book);
         if (cid.isEmpty() || io == null) { if (!words.isEmpty() && !book) BrowseActivity.search(this, words, kind); return; }
@@ -7132,7 +7137,9 @@ public class NowPlayingActivity extends Activity {
         m.lyrics = !lyrics.isEmpty();
         MediaFacts facts = any ? mediaNow() : MediaFacts.NONE;
         boolean onlySeason = OneSeason.onlySeason(NodeItems.series(current));
-        m.goTo = !facts.relations().goTo().isEmpty();
+        List<Relations.Target> goTo = GoTo.list(facts.relations(), onlySeason);
+        String contentId = current == null ? "" : BrowseActivity.contentIdOf(current.mediaId);
+        m.goTo = !goTo.isEmpty();
         m.clearable = can(Player.COMMAND_CHANGE_MEDIA_ITEMS);
         String shortName = TargetPicker.shortNameOf(knownTargets(), target);
         note("player.more-open", "device", remote() ? target : "local");
@@ -7191,7 +7198,7 @@ public class NowPlayingActivity extends Activity {
                             () -> setStage(stage == Stage.LYRICS ? Stage.ART : Stage.LYRICS));
                     break;
                 case "go-to":
-                    GoTo.rows(sheet, facts.relations(), to -> openTarget(to, facts, onlySeason));
+                    GoTo.rows(sheet, goTo, to -> openTarget(to, facts, contentId, onlySeason));
                     break;
                 case "phone":
                     phoneRows(sheet, any, current, kept);
@@ -8569,7 +8576,7 @@ public class NowPlayingActivity extends Activity {
         queueBox.addView(queueScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         queueStage = new QueueStage(this, () -> theme);
         queueStage.onClose(() -> setStage(Stage.ART));
-        queueStage.onGoTo((to, item) -> openTarget(to, NodeItems.media(item), OneSeason.onlySeason(NodeItems.series(item))));
+        queueStage.onGoTo((to, item) -> openTarget(to, NodeItems.media(item), BrowseActivity.contentIdOf(item.mediaId), OneSeason.onlySeason(NodeItems.series(item))));
         queueBox.addView(queueStage.view(), new LinearLayout.LayoutParams(-1, 0, 1));
         queueBox.setVisibility(View.GONE);
         clipToOwnBounds(queueBox);
@@ -9622,7 +9629,7 @@ public class NowPlayingActivity extends Activity {
         ContextBlock b = links;
         if (b == null) {
             if (line == ContextBlock.Line.COURSE && !namesPeople.isEmpty()) openPeople();
-            else if (line == ContextBlock.Line.EPISODE && namesSource != null) openTarget(namesSource, namesMedia, false);
+            else if (line == ContextBlock.Line.EPISODE && namesSource != null) openTarget(namesSource, namesMedia, "", false);
             else lookupLine(view, lookupKind);
             return;
         }
@@ -9638,17 +9645,17 @@ public class NowPlayingActivity extends Activity {
     private void openPeople() {
         List<Relations.Target> people = namesPeople;
         MediaFacts media = namesMedia;
-        if (people.size() == 1) { openTarget(people.get(0), media, false); return; }
+        if (people.size() == 1) { openTarget(people.get(0), media, "", false); return; }
         CharSequence name = title.getText();
         dev.daysidestation.dayside.shellkit.ItemSheet sheet = dev.daysidestation.dayside.shellkit.ItemSheet.of(this, "NowPlaying").heading(name == null ? "" : name.toString(), "");
-        for (Relations.Target p : people) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, p.title, () -> openTarget(p, media, false));
+        for (Relations.Target p : people) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, p.title, () -> openTarget(p, media, "", false));
         sheet.show();
     }
 
     /** Opens a place an item leads to (GoTo): on a screen it is scoped to the screen, as openContext's pages are. Playback goes on. */
-    private void openTarget(Relations.Target to, MediaFacts media, boolean onlySeason) {
+    private void openTarget(Relations.Target to, MediaFacts media, String contentId, boolean onlySeason) {
         note("player.go-to", "kind", to.kind, "opens", to.id.isEmpty() ? "search" : "page", "target", remote() ? "screen" : "local");
-        GoTo.open(this, to, media, onlySeason, remote() ? target : "", remote() ? targetName : "");
+        GoTo.open(this, to, media, contentId, onlySeason, remote() ? target : "", remote() ? targetName : "");
     }
 
     /**

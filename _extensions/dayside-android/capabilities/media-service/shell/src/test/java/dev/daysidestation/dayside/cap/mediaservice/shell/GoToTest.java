@@ -51,23 +51,75 @@ public class GoToTest {
         }
     }
 
+    private static MediaFacts track(String tree, String credits) {
+        return MediaFacts.decode("{\"terms\":{\"kind\":\"music\",\"collection\":\"album\",\"parent\":\"album\"},\"relations\":{\"tree\":[" + tree + "],\"credits\":[" + credits + "]}}");
+    }
+
+    private static String labels(List<Relations.Target> list) {
+        StringBuilder b = new StringBuilder();
+        for (Relations.Target t : list) b.append(b.length() == 0 ? "" : ", ").append(t.label);
+        return b.toString();
+    }
+
+    private static final String ALBUM = "{\"role\":\"parent\",\"kind\":\"album\",\"id\":\"plex:100\",\"title\":\"An Album\"}",
+            ARTIST = "{\"role\":\"grandparent\",\"kind\":\"artist\",\"id\":\"plex:99\",\"title\":\"Ada Quill\"}",
+            ADA = "{\"role\":\"maker\",\"label\":\"Artist\",\"name\":\"Ada Quill\",\"id\":\"plex:99\"}",
+            MARA = "{\"role\":\"maker\",\"label\":\"Artist\",\"name\":\"Mara Fenwick\"}";
+
+    /** A queue row has no person line, so its sheet offers the makers; one whose page is there already is not offered again. */
+    @Test public void aQueueRowsSheetOffersTheMakersToo() {
+        Relations r = track(ALBUM + "," + ARTIST, ADA + "," + MARA).relations();
+        assertEquals("View album, View artist", labels(GoTo.list(r, false)));
+        assertEquals("View album, View artist, Artist: Mara Fenwick", labels(GoTo.queueList(r, false)));
+        assertEquals("Artist: Mara Fenwick", labels(GoTo.queueList(track("", MARA).relations(), false)));
+    }
+
+    /** With nothing to offer, the sheet has the rows it had: an item home sent no relations for, or none that lead anywhere. */
+    @Test public void withNothingToOfferTheListIsEmpty() {
+        assertTrue(GoTo.queueList(Relations.NONE, false).isEmpty());
+        assertTrue(GoTo.queueList(track("{\"role\":\"parent\",\"kind\":\"album\",\"title\":\"An Album\"}", "").relations(), false).isEmpty());
+    }
+
+    /** A show's only season stands for the show: both rows would open the one page. */
+    @Test public void aShowWithOneSeasonIsOfferedOnce() {
+        assertEquals("View course, View show, Composer: Orin Vale", labels(GoTo.list(LESSON.relations(), false)));
+        assertEquals("View course, Composer: Orin Vale", labels(GoTo.list(LESSON.relations(), true)));
+        Relations noSeason = track("{\"role\":\"grandparent\",\"kind\":\"show\",\"id\":\"plex:2\",\"title\":\"A Show\"}", "").relations();
+        assertEquals("the show is the only way there", "View show", labels(GoTo.list(noSeason, true)));
+    }
+
+    private static String page(String parentId, String contentId) {
+        MediaFacts f = facts("\"kind\":\"poems\",\"collection\":\"poem collection\"", "{\"role\":\"parent\",\"kind\":\"collection\",\"id\":\"" + parentId + "\",\"title\":\"Lamps\"}");
+        return GoTo.page(f.relations().goTo().get(0), contentId);
+    }
+
+    /** A poem collection and a conference open as the Library opens them; anything else by home's own id. */
+    @Test public void aTextCollectionOpensItsLibraryPage() {
+        assertEquals("c:text:poem/lamps", page("readalong:poetry/lamps", "readalong:poetry/lamps/04"));
+        assertEquals("c:text:talk/ser/ser202510", page("readalong:talks/ser/ser202510", "talk:ser/ser202510/13"));
+        assertEquals("c:singalong:old", page("singalong:old", "singalong:old/12"));
+        assertEquals("c:plex:20", GoTo.page(LESSON.relations().goTo().get(0), "plex:21"));
+        MediaFacts poem = facts("\"kind\":\"poems\",\"collection\":\"poem collection\"", "{\"role\":\"parent\",\"kind\":\"collection\",\"id\":\"readalong:poetry/lamps\",\"title\":\"Lamps\"}");
+        assertEquals("the page is still told its words", "poem collection", GoTo.words(poem.relations().goTo().get(0), poem).words().collection);
+    }
+
+    @Test public void talkBackSaysWhatATapDoes() {
+        assertEquals("Ada Quill & Mara Fenwick. Opens a choice of names", GoTo.sayPeople("Ada Quill & Mara Fenwick", 2));
+        assertNull("one name is read as it is", GoTo.sayPeople("Ada Quill", 1));
+        Relations.Target source = MediaFacts.decode("{\"relations\":{\"source\":{\"kind\":\"playlist\",\"id\":\"plex:9\",\"title\":\"Sunday\",\"ordinal\":3,\"count\":40}}}").relations().source();
+        assertEquals("From Sunday \u00B7 3 of 40. Open Sunday", GoTo.saySource(source));
+        assertNull(GoTo.saySource(null));
+    }
+
     private static String source(String file) throws Exception {
         return new String(Files.readAllBytes(Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/" + file)), StandardCharsets.UTF_8);
     }
 
-    /** The sheets draw the same rows, and what they open keeps the screen being controlled. */
-    @Test public void bothSheetsUseTheOneList() throws Exception {
-        String np = source("NowPlayingActivity.java"), queue = source("QueueStage.java"), goTo = source("GoTo.java");
-        assertTrue(np.contains("GoTo.rows(sheet, ") && queue.contains("GoTo.rows(sheet, "));
-        assertTrue(np.contains("GoTo.open(this, to, media, onlySeason, remote() ? target : \"\", remote() ? targetName : \"\")"));
-        assertFalse("an item that plays is never armed: the armed button would start it again from home's older place", goTo.contains("EXTRA_ARM"));
+    /** What the sheets open keeps the screen being controlled, is never armed, and leaves Now playing under it. */
+    @Test public void openingKeepsTheScreenAndArmsNothing() throws Exception {
+        String goTo = source("GoTo.java");
+        assertTrue(source("NowPlayingActivity.java").contains("onlySeason, remote() ? target : \"\", remote() ? targetName : \"\")"));
+        assertFalse("the armed button would start a playing item again from home's older place", goTo.contains("EXTRA_ARM"));
         assertFalse("Back returns to Now playing", goTo.contains("FLAG_ACTIVITY"));
-    }
-
-    /** An item home sent no relations for keeps the rows and the lookups it had. */
-    @Test public void withNoRelationsTheOldRowsStay() throws Exception {
-        String queue = source("QueueStage.java");
-        assertTrue(queue.contains("\"Go to album\", () -> goTo(item, \"albums\")") && queue.contains("\"Go to artist\", () -> goTo(item, \"artists\")"));
-        assertTrue(source("NowPlayingActivity.java").contains("else lookupLine(view, lookupKind);"));
     }
 }

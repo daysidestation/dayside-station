@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 public final class Relations {
     /** Somewhere an item leads: a page, or with no {@link #id} a search on {@link #title}. */
     public static final class Target {
-        /** The row's words: "View album", "Composer: Ada Quill". */
+        /** The row's words: "View album", "Composer: Ada Quill"; a source's are its line. */
         public final String label;
         /** The content id of its page; "" for none. */
         public final String id;
@@ -43,6 +43,10 @@ public final class Relations {
 
     /** A content id: a source, a colon, its own id. A bar parts the halves of a media id, so none holds one. */
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_-]{0,31}:[^|]+");
+    /** The sources of texts: home's text library lists what the others hold, under ids of its own. */
+    private static final Pattern TEXT_ID = Pattern.compile("(?:text|readalong|singalong|talk):.+");
+    /** What parts the names of a maker line. */
+    private static final Pattern BETWEEN_NAMES = Pattern.compile("\\s+&\\s+|\\s*;\\s*");
 
     private final List<Target> people, goTo;
     private final Target source;
@@ -64,6 +68,7 @@ public final class Relations {
         String itemKind = facts.words().kind;
         List<Target> nodes = new ArrayList<>(), goTo = new ArrayList<>(), people = new ArrayList<>();
         String parentId = "", parentTitle = "", showTitle = "";
+        Target artist = null;
         boolean known = false;
         for (JSONObject n : objects(r.optJSONArray("tree"))) {
             known = true;
@@ -71,12 +76,14 @@ public final class Relations {
             boolean parent = "parent".equals(text(n, "role"));
             if (parent && parentId.isEmpty() && parentTitle.isEmpty()) { parentId = id; parentTitle = title; }
             if ("show".equals(kind)) showTitle = title;
+            if ("artist".equals(kind) && artist == null) artist = new Target(title, id, kind, title, parent, page(kind, itemKind));
             String noun = noun(kind, parent, facts);
             if (noun.isEmpty()) noun = title;
             if (id.isEmpty() || noun.isEmpty() || holds(nodes, id)) continue;
             nodes.add(new Target("View " + noun, id, kind, title, parent, page(kind, itemKind)));
         }
         goTo.addAll(nodes);
+        String makerLabel = "";
         for (JSONObject c : objects(r.optJSONArray("credits"))) {
             String name = text(c, "name"), id = id(c), label = text(c, "label");
             if (name.isEmpty()) continue;
@@ -84,17 +91,24 @@ public final class Relations {
             Target node = find(nodes, id);
             String kind = node == null ? "" : node.kind;
             boolean maker = "maker".equals(text(c, "role"));
-            Target t = new Target(maker || label.isEmpty() ? name : label + ": " + name, id, kind, name, node != null && node.parent, page(kind, itemKind));
+            if (maker && makerLabel.isEmpty()) makerLabel = label;
+            Target t = new Target(labelled(label, name), id, kind, name, node != null && node.parent, page(kind, itemKind));
             if (maker) { if (!named(people, name)) people.add(t); }
-            else if (node == null && !labelled(goTo, t.label)) goTo.add(t);
+            else if (node == null && !offered(goTo, t.label)) goTo.add(t);
+        }
+        if (oneArtist(people, artist)) {
+            Target one = new Target(labelled(makerLabel, artist.title), artist.id, artist.kind, artist.title, artist.parent, artist.page);
+            people = new ArrayList<>(Collections.singletonList(one));
         }
         Target source = null;
         String line = "";
         JSONObject s = r.optJSONObject("source");
         if (s != null) {
             String id = id(s), title = text(s, "title"), kind = text(s, "kind");
-            // A text collection has two ids (home's text library's and its own source's) and one title.
-            boolean isParent = id.equals(parentId) || title.equalsIgnoreCase(parentTitle);
+            // A text collection has two ids (home's text library's and its own source's) and one title. Elsewhere a
+            // shared title says nothing: an album is often named like its artist.
+            boolean isParent = id.equals(parentId)
+                    || (TEXT_ID.matcher(id).matches() && TEXT_ID.matcher(parentId).matches() && title.equalsIgnoreCase(parentTitle));
             if (!id.isEmpty() && !title.isEmpty() && !isParent) {
                 line = "From " + title;
                 int n = s.optInt("ordinal", 0), of = s.optInt("count", 0);
@@ -187,7 +201,20 @@ public final class Relations {
         return false;
     }
 
-    private static boolean labelled(List<Target> in, String label) {
+    private static String labelled(String label, String name) { return label.isEmpty() ? name : label + ": " + name; }
+
+    /** The makers, none with a page, are the pieces of the one artist's own name ("Quill & Vale" sent as Quill and Vale). */
+    private static boolean oneArtist(List<Target> people, Target artist) {
+        if (artist == null || people.size() < 2) return false;
+        String[] pieces = BETWEEN_NAMES.split(artist.title);
+        if (pieces.length != people.size()) return false;
+        for (int i = 0; i < pieces.length; i++) {
+            if (!people.get(i).id.isEmpty() || !people.get(i).title.equalsIgnoreCase(pieces[i].trim())) return false;
+        }
+        return true;
+    }
+
+    private static boolean offered(List<Target> in, String label) {
         for (Target t : in) if (t.label.equals(label)) return true;
         return false;
     }

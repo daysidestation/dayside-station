@@ -106,10 +106,54 @@ public class RelationsTest {
         assertEquals("playlist", r.source().page);
         assertEquals("From Sunday Piano", track(tree, "[]", "{'kind':'playlist','id':'plex:9','title':'Sunday Piano','ordinal':3}").sourceLine());
         for (String none : new String[] { "{'kind':'album','id':'plex:100','title':'Relaxing Piano','ordinal':3,'count':12}",
-                "{'id':'text:verse/piano','title':'Relaxing Piano'}", "{'id':'plex:9'}", "{'title':'Sunday Piano'}" }) {
+                "{'id':'plex:9'}", "{'title':'Sunday Piano'}" }) {
             assertEquals(none, "", track(tree, "[]", none).sourceLine());
             assertNull(none, track(tree, "[]", none).source());
         }
+    }
+
+    /** A name shared by two places does not make them one: only their ids do. */
+    @Test public void aSourceNamedLikeTheAlbumIsStillSaid() throws Exception {
+        String tree = "[{'role':'parent','kind':'album','id':'plex:100','title':'Ada Quill'},{'role':'grandparent','kind':'artist','id':'plex:99','title':'Ada Quill'}]";
+        assertEquals("a self-titled album played from its artist", "From Ada Quill \u00B7 13 of 40",
+                track(tree, "[]", "{'kind':'artist','id':'plex:99','title':'Ada Quill','ordinal':13,'count':40}").sourceLine());
+        assertEquals("a playlist named like the album", "From Ada Quill", track(tree, "[]", "{'kind':'playlist','id':'plex:9','title':'Ada Quill'}").sourceLine());
+        assertNull(track(tree, "[]", "{'kind':'album','id':'plex:100','title':'Ada Quill'}").source());
+    }
+
+    /** A text collection has an id in home's text library and one of its own source, and one title. */
+    @Test public void aTextCollectionIsOneByItsTitle() throws Exception {
+        String tree = "[{'role':'parent','kind':'collection','id':'readalong:poetry/lamps','title':'Lamps'}]";
+        assertNull(item("poems", "poem collection", "poem collection", tree, "[]", "{'id':'text:poem/lamps','title':'Lamps','ordinal':3,'count':9}").source());
+        assertNotNull(item("poems", "poem collection", "poem collection", tree, "[]", "{'id':'text:poem/other','title':'Other'}").source());
+        assertNotNull(item("poems", "poem collection", "poem collection", tree, "[]", "{'id':'plex:9','title':'Lamps'}").source());
+    }
+
+    private static String makers(String... names) {
+        StringBuilder b = new StringBuilder();
+        for (String n : names) b.append(b.length() == 0 ? "" : ",").append("{'role':'maker','label':'Artist','name':'").append(n).append("'}");
+        return "[" + b + "]";
+    }
+
+    /** One artist whose name has a separator in it, sent as two makers with no ids. */
+    @Test public void anArtistNamedWithAnAmpersandIsOne() throws Exception {
+        Relations r = track("[" + ALBUM + ",{'role':'grandparent','kind':'artist','id':'plex:99','title':'Quill & Vale'}]", makers("Quill", "Vale"), null);
+        assertEquals(1, r.people().size());
+        assertEquals("Quill & Vale", r.personLine());
+        assertEquals("plex:99", r.people().get(0).id);
+        assertEquals("artist", r.people().get(0).page);
+        r = track("[{'role':'grandparent','kind':'artist','id':'plex:99','title':'Quill; Vale & Fenwick'}]", makers("Quill", "Vale", "Fenwick"), null);
+        assertEquals("Quill; Vale & Fenwick", r.personLine());
+    }
+
+    @Test public void aDuetIsTwoPeople() throws Exception {
+        String tree = "[" + ALBUM + ",{'role':'grandparent','kind':'artist','id':'plex:99','title':'Ada Quill'}]";
+        assertEquals(2, track(tree, makers("Ada Quill", "Mara Fenwick"), null).people().size());
+        assertEquals("a duet on a duo's album", 2, track("[{'role':'grandparent','kind':'artist','id':'plex:99','title':'Quill & Vale'}]", makers("Quill", "Fenwick"), null).people().size());
+    }
+
+    @Test public void aMakersRowSaysTheirPart() throws Exception {
+        assertEquals("Artist: Ada Quill", track("[]", makers("Ada Quill"), null).people().get(0).label);
     }
 
     @Test public void aSourceAloneSaysNeitherWhatItIsInNorWhoMadeIt() throws Exception {
