@@ -1,0 +1,12 @@
+# Olive Oyl: Runs the household; the administrator. Teaches, plans, pays the bills.
+# Demo persona from Thimble Theatre (E. C. Segar, 1919), in the public domain in the United States.
+version: '1.0'
+username: olive
+household_id: default
+display_name: Olive Oyl
+type: owner
+group: primary
+group_label: Mother
+birthyear: 1988
+roles:
+  - sysadmin

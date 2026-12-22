@@ -1,9 +1,0 @@
-# Demi: Nephew, 4: preschool apps.
-# Demo persona from Little Women (Louisa May Alcott, 1868), a public-domain work.
-version: '1.0'
-username: demi
-household_id: default
-display_name: Demi
-type: child
-group: family
-birthyear: 2022

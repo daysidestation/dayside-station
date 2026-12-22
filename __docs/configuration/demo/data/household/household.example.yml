@@ -1,16 +1,14 @@
-# The demo household: the March family from Little Women (1868, public domain).
+# The demo household: storybook and comic-strip characters in the US public domain.
 # Rendered by the demo seeder: values in double braces come from its values file.
 version: '1.0'
 household_id: default
 name: {{HOUSEHOLD_NAME}}
-head: marmee
+head: olive
 users:
-  - marmee
-  - father
-  - meg
-  - jo
-  - beth
-  - amy
-  - demi
-  - daisy
-  - aunt-march
+  - olive
+  - popeye
+  - robin-hood
+  - mickey
+  - winnie
+  - sherlock
+  - dorothy

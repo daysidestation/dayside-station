@@ -1,0 +1,9 @@
+# Dorothy Gale: A guest, 12: visits for films, games and singalongs.
+# Demo persona from The Wonderful Wizard of Oz (L. Frank Baum, 1900), in the public domain in the United States.
+version: '1.0'
+username: dorothy
+household_id: default
+display_name: Dorothy Gale
+type: child
+group: family
+birthyear: 2014

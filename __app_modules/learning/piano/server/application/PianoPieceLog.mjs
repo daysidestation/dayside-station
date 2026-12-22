@@ -25,6 +25,8 @@ const ENTRY_KEYS = new Set(['at', 'scoreId', 'level', 'passages', 'fingerprint']
 
 export class PianoPieceLog {
   #store; #logger; #clock; #onEvidenceChanged;
+  #held = new Set(); // players with a level that could not be written yet
+  #lookForOwed = null;
 
   /** `onEvidenceChanged(source)` is told after an entry lands (Bronze, Silver, Gold, Polish: the economy's Gem Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
@@ -63,7 +65,7 @@ export class PianoPieceLog {
 
   /**
    * Levels a player held before their coins were dated, undated. A piece already here at any higher level gets an
-   * undated Bronze too: its passages may have been cut again since. Throws when it cannot write.
+   * undated Bronze too: its passages may have been cut again since. Marks it done, also with nothing to add. Throws when it cannot write.
    */
   seed(userId, levels) {
     const have = this.list(userId);
@@ -77,7 +79,32 @@ export class PianoPieceLog {
       known.add(key);
       added.push({ at: null, scoreId, level, passages, fingerprint });
     }
-    if (added.length && this.#store.append(String(userId), ...added) === false) throw new Error('write returned false');
+    if (this.#store.seed(String(userId), added, this.#clock().toISOString()) === false) throw new Error('write returned false');
+  }
+
+  /** Whether the levels from before coins were dated are written down. Throws as `list` does. */
+  isSeeded(userId) {
+    return this.#store.isSeeded(String(userId));
+  }
+
+  /** A level this player earned is not in the log yet: `checkComplete` throws until `release`. */
+  hold(userId) {
+    this.#held.add(String(userId));
+  }
+
+  release(userId) {
+    this.#held.delete(String(userId));
+  }
+
+  /** `look(userId)` runs before each `checkComplete`: it finds what a save from before a restart still owes. */
+  beforeRead(look) {
+    this.#lookForOwed = look;
+  }
+
+  /** Throws while a level this player earned is missing, so an award that waits for it never reads as not earned. */
+  checkComplete(userId) {
+    this.#lookForOwed?.(String(userId));
+    if (this.#held.has(String(userId))) throw new Error('Piece log is incomplete: an earned level could not be written');
   }
 
   /** Has this player a `level` entry for the piece? Throws if the file cannot be read. */
