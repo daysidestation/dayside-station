@@ -140,6 +140,50 @@ describe('WorkoutRunner', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
+  it('times each installed ride interval and presents its offline cue and credits', () => {
+    const steps = expandWorkout({
+      groups: ['fixture-warm', 'fixture-steady', 'fixture-cool'].map((slug, index) => ({
+        exercises: [{ slug, seconds: [120, 300, 120][index] }],
+      })),
+    });
+    const q = renderRunner({
+      steps,
+      starter: true,
+      credits: [{ assetId: 'fixture-text', attribution: 'Synthetic Workshop', license: 'CC BY 4.0' }],
+      exercises: {
+        'fixture-warm': { name: 'Warm-up', instruction: 'Synthetic warm-up cue' },
+        'fixture-steady': { name: 'Steady effort', instruction: 'Synthetic steady cue' },
+        'fixture-cool': { name: 'Cooldown', instruction: 'Synthetic cooldown cue' },
+      },
+    });
+    expect(q.getByText('Synthetic warm-up cue')).toBeTruthy();
+    expect(q.getByText(/Synthetic Workshop/)).toBeTruthy();
+    expect(q.getByRole('timer').getAttribute('data-remaining')).toBe('120');
+    act(() => { vi.advanceTimersByTime(120000); });
+    expect(q.getByText('Synthetic steady cue')).toBeTruthy();
+    expect(q.getByRole('timer').getAttribute('data-remaining')).toBe('300');
+    act(() => { vi.advanceTimersByTime(300000); });
+    expect(q.getByText('Synthetic cooldown cue')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(120000); });
+    expect(q.getByText('Workout complete')).toBeTruthy();
+    expect(cues).toEqual([]);
+    expect(q.queryByTestId('workout-runner-log')).toBeNull();
+  });
+
+  it('shows signed credits and links to a source URI with its human-readable label', () => {
+    const steps = expandWorkout({ groups: [{ exercises: [{ slug: 'fixture-start', seconds: 120 }] }] });
+    const q = renderRunner({ steps, starter: true, credits: [{
+      assetId: 'fixture-credit',
+      attribution: 'Synthetic Workshop', source: 'Reviewed fixture plan', sourceUri: 'https://example.invalid/ride',
+      attributionParties: ['Synthetic author'], notices: ['Signed fixture notice'],
+      previousChanges: ['Prior fixture revision'], changes: 'Current fixture revision',
+    }] });
+    expect(q.getByRole('link', { name: 'Reviewed fixture plan' })).toHaveAttribute('href', 'https://example.invalid/ride');
+    for (const text of ['Synthetic author', 'Signed fixture notice', 'Prior fixture revision', 'Current fixture revision']) {
+      expect(q.getByText(text)).toBeTruthy();
+    }
+  });
+
   describe('step sequence matches expandWorkout', () => {
     it('straight sets — A rest A rest A, with the trailing rest already dropped', () => {
       const steps = expandWorkout(STRAIGHT);

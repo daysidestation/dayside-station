@@ -94,7 +94,13 @@ export class PrepareWorkoutRun {
     const source = workout != null
       ? makeWorkout(workout)
       : this.#load(workoutId, householdId);
+    const input = { workoutId, draft: workout != null };
+    return typeof source?.then === 'function'
+      ? source.then(record => this.#prepare(record, input))
+      : this.#prepare(source, input);
+  }
 
+  #prepare(source, { workoutId, draft }) {
     if (!source) {
       if (!workoutId) {
         return { ok: false, reason: 'missing_workout', error: 'workoutId or workout is required' };
@@ -104,11 +110,13 @@ export class PrepareWorkoutRun {
     }
 
     const steps = expandWorkout(source);
-    const { exercises, missingSlugs } = this.#lookupFor(steps);
+    const { exercises, missingSlugs } = source.starter
+      ? { exercises: source.cues, missingSlugs: [] }
+      : this.#lookupFor(steps);
 
     this.#logger.info?.('fitness.workouts.run.prepared', {
       id: source.id ?? null,
-      draft: workout != null,
+      draft,
       steps: steps.length,
       workSteps: steps.filter((step) => step.kind === 'work').length,
       exercises: Object.keys(exercises).length,
@@ -117,7 +125,10 @@ export class PrepareWorkoutRun {
 
     return {
       ok: true,
-      workout: { id: source.id ?? null, title: source.title ?? null },
+      workout: {
+        id: source.id ?? null, title: source.title ?? null,
+        ...(source.starter && { starter: true, credits: source.credits }),
+      },
       steps,
       exercises,
       missingSlugs,

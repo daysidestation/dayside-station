@@ -274,6 +274,7 @@ let providerWebhookAdapters = {};
     observeSpeaker: dependencies.observeSpeaker,
     eventBus,
     workoutRepository,
+    installedLibrary: dependencies.installedLibrary ?? null,
     saveWorkout,
     exerciseLibrary,
     fitnessPlayableModule,

@@ -50,6 +50,7 @@ import { ResumeStrategy } from "../application/suggestions/ResumeStrategy.mjs";
 import { BrowseExerciseLibrary } from "../application/usecases/BrowseExerciseLibrary.mjs";
 import { GenerateSessionTimelapse, frameRestMs } from "../application/usecases/GenerateSessionTimelapse.mjs";
 import { LogStrengthRun } from "../application/usecases/LogStrengthRun.mjs";
+import { StarterWorkoutOverlay } from "../adapters/StarterWorkoutOverlay.mjs";
 import { PrepareWorkoutRun } from "../application/usecases/PrepareWorkoutRun.mjs";
 import { QuerySessions } from "../application/usecases/QuerySessions.mjs";
 import { QueryEpisodeHistory } from "../application/usecases/QueryEpisodeHistory.mjs";
@@ -139,6 +140,7 @@ export function createFitnessApiRouter(config) {
     // straight through — this module composes fitness services, and these are already
     // composed by the time they arrive.
     workoutRepository = null,
+    installedLibrary = null,
     saveWorkout = null,
     // The one loaded exercise-library instance (app.mjs). Shared by the write path's
     // slug guard and the browse read path — never constructed twice.
@@ -336,11 +338,17 @@ export function createFitnessApiRouter(config) {
   // the domain at all. Needs BOTH the shelf and the SAME library instance the browse and
   // save paths use — absent either, the run routes report 503 rather than serving a plan
   // with no exercise names on it.
-  const prepareWorkoutRun = workoutRepository && exerciseLibrary
-    ? new PrepareWorkoutRun({ workoutRepository, exerciseLibrary, logger })
+  // An installed Starter Library ride joins the shelf for reading and running only.
+  // It carries its own cues, so it also works on a station without the exercise library.
+  const workoutReader = installedLibrary
+    ? new StarterWorkoutOverlay({ installedLibrary, workoutRepository })
+    : workoutRepository;
+  const exerciseReader = exerciseLibrary ?? (installedLibrary ? { getExercise: () => null } : null);
+  const prepareWorkoutRun = workoutReader && exerciseReader
+    ? new PrepareWorkoutRun({ workoutRepository: workoutReader, exerciseLibrary: exerciseReader, logger })
     : null;
-  const workoutCatalog = workoutRepository
-    ? new WorkoutCatalogService({ workoutRepository })
+  const workoutCatalog = workoutReader
+    ? new WorkoutCatalogService({ workoutRepository, workoutReader })
     : null;
 
   // Filesystem access the router used to do inline now lives behind these

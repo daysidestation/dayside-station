@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import { StarterCredits } from "../../../../../../__capabilities/starter-library/browser/public.mjs";
 import getLogger from '@/lib/logging/Logger.js';
 import { installCueAudioUnlock } from "../../player/hooks/audioCuePlayer.js";
 import { useFitnessSelector } from "../../context/FitnessContext.jsx";
@@ -39,13 +40,10 @@ import "./WorkoutRunner.scss";
  * image. A workout referencing an exercise the corpus dropped must not blank the
  * screen of someone standing under a loaded bar.
  *
- * MANUAL ADVANCE, EVEN FOR TIMED WORK
- * -----------------------------------
- * Only rest auto-advances. A work step with `seconds` shows its duration as the
- * target and still waits for Done. Auto-advancing work would move the screen on
- * while someone is mid-plank and looking away; rest is safe to automate because
- * overshooting rest costs nothing but a tap. (This is a deliberate call — the
- * timed-work countdown is a separate feature, not a silent default.)
+ * TIMED INTERVALS
+ * ---------------
+ * Rest and installed ride intervals auto-advance. Authored strength workouts
+ * display the timed target and wait for Done while the user performs it.
  *
  * INTERACTION
  * -----------
@@ -95,6 +93,8 @@ export default function WorkoutRunner({
   steps = [],
   exercises = {},
   title = null,
+  starter = false,
+  credits = [],
   onExit = null,
   onComplete = null,
   logStatus = 'idle',
@@ -146,7 +146,7 @@ export default function WorkoutRunner({
   // (installCueAudioUnlock is then a no-op) — this covers a run entered any
   // other way. Nothing is played here: an unprompted sound at run start is both
   // the thing autoplay blocks and the thing that would burn the unlock.
-  useEffect(() => installCueAudioUnlock(), []);
+  useEffect(() => starter ? undefined : installCueAudioUnlock(), [starter]);
 
   const startedRef = useRef(false);
   useEffect(() => {
@@ -202,7 +202,7 @@ export default function WorkoutRunner({
     // Moving off a work step means that set was performed. Rest carries no work,
     // and a skipped rest is still rest.
     const done = plan[fromIndex];
-    if (done && done.kind !== 'rest') completedRef.current.push(done);
+    if (done && done.kind !== 'rest' && reason !== 'skip-interval') completedRef.current.push(done);
 
     const next = fromIndex + 1;
     if (next >= plan.length) {
@@ -274,14 +274,16 @@ export default function WorkoutRunner({
           <div className="workout-runner__eyebrow">Workout complete</div>
           <div className="workout-runner__headline">{title || 'Nice work'}</div>
           <div className="workout-runner__note">
-            {doneSets} {doneSets === 1 ? 'set' : 'sets'} done.
+            {starter
+              ? `${doneSets} of ${plan.length} intervals done.`
+              : `${doneSets} ${doneSets === 1 ? 'set' : 'sets'} done.`}
           </div>
 
           {/* Whether the work was RECORDED is a separate fact from whether it was
               done, and the screen has to say which. Someone who finished four sets
               and reads only "Nice work" will assume it counted; if it did not, the
               only place they can find out is here. */}
-          <div
+          {!starter && <div
             className={`workout-runner__log workout-runner__log--${logStatus}`}
             data-testid="workout-runner-log"
             data-log-status={logStatus}
@@ -298,7 +300,8 @@ export default function WorkoutRunner({
               </>
             )}
             {logStatus === 'idle' && 'Not recorded yet.'}
-          </div>
+          </div>}
+          {starter && <StarterCredits className="workout-runner__credits" label="Workout credits" records={credits} />}
         </div>
 
         {failed && onRetryLog && (
@@ -325,6 +328,7 @@ export default function WorkoutRunner({
   }
 
   const isRest = step?.kind === 'rest';
+  const timedRide = starter && !isRest;
   const phase = isRest ? 'rest' : 'work';
   const exercise = isRest ? null : resolveExercise(exercises, step?.slug);
 
@@ -351,9 +355,12 @@ export default function WorkoutRunner({
             onDone={() => advanceFrom(cursor, 'rest-elapsed')}
           />
         ) : (
-          <div className="workout-runner__work">
+          <div className={`workout-runner__work${timedRide ? ' workout-runner__work--ride' : ''}`}>
             <div className="workout-runner__demo">
-              {exercise.image ? (
+              {timedRide ? (
+                <RestTimer key={cursor} seconds={step.seconds} kind="work"
+                  onDone={() => advanceFrom(cursor, 'interval-elapsed')} />
+              ) : exercise.image ? (
                 <img
                   className="workout-runner__demo-img"
                   data-testid="workout-runner-demo"
@@ -372,22 +379,23 @@ export default function WorkoutRunner({
             </div>
 
             <div className="workout-runner__facts">
-              <div className="workout-runner__eyebrow" data-testid="workout-runner-group">
+              {!timedRide && <div className="workout-runner__eyebrow" data-testid="workout-runner-group">
                 {GROUP_LABELS[step.groupKind] || GROUP_LABELS.sets}
                 {step.totalRounds > 1 ? ` · Round ${step.round} of ${step.totalRounds}` : ''}
-              </div>
+              </div>}
 
               <h2 className="workout-runner__name" data-testid="workout-runner-name">
                 {exercise.name}
               </h2>
 
-              <div className="workout-runner__set" data-testid="workout-runner-set">
-                Set {step.setNumber} of {step.totalSets}
-              </div>
-
-              <div className="workout-runner__target" data-testid="workout-runner-target">
-                {targetLabel(step)}
-              </div>
+              {timedRide ? <p className="workout-runner__instruction">{exercises[step.slug]?.instruction}</p> : <>
+                <div className="workout-runner__set" data-testid="workout-runner-set">
+                  Set {step.setNumber} of {step.totalSets}
+                </div>
+                <div className="workout-runner__target" data-testid="workout-runner-target">
+                  {targetLabel(step)}
+                </div>
+              </>}
 
               {step.load && (
                 <div className="workout-runner__load" data-testid="workout-runner-load">
@@ -399,20 +407,21 @@ export default function WorkoutRunner({
         )}
       </div>
 
-      <div className="workout-runner__next" data-testid="workout-runner-next">
+      {(!starter || nextStep) && <div className="workout-runner__next" data-testid="workout-runner-next">
         <span className="workout-runner__next-label">Next</span>
         <span className="workout-runner__next-value">
           {nextStep ? labelFor(nextStep) : 'Last one — finish strong'}
         </span>
-      </div>
+      </div>}
 
+      {starter && <StarterCredits className="workout-runner__credits" label="Workout credits" records={credits} />}
       <footer className="workout-runner__controls">
         <TapTarget
           testId="workout-runner-done"
-          label={isRest ? 'Skip rest' : 'Done'}
-          sub={isRest ? null : targetLabel(step)}
+          label={isRest ? 'Skip rest' : timedRide ? (nextStep ? 'Skip interval' : 'Finish ride') : 'Done'}
+          sub={isRest || timedRide ? null : targetLabel(step)}
           variant="primary"
-          onActivate={() => advanceFrom(cursor, isRest ? 'skip-rest' : 'done')}
+          onActivate={() => advanceFrom(cursor, isRest ? 'skip-rest' : timedRide ? 'skip-interval' : 'done')}
         />
         <TapTarget
           testId="fitness-instruction-run-exit"
@@ -431,6 +440,8 @@ WorkoutRunner.propTypes = {
   /** slug -> { name, image }. Missing slugs render, they do not crash. */
   exercises: PropTypes.object,
   title: PropTypes.string,
+  starter: PropTypes.bool,
+  credits: PropTypes.arrayOf(PropTypes.object),
   onExit: PropTypes.func,
   /** Called once with the finished WORK steps when the last step is cleared. */
   onComplete: PropTypes.func,
