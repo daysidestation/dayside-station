@@ -11,6 +11,7 @@ import { GoalProgressBar } from "../../widgets/GoalProgressBar.jsx";
 import { BeliefConfidenceChip } from "../../widgets/BeliefConfidenceChip.jsx";
 import { ValueAllocationChart } from "../../widgets/ValueAllocationChart.jsx";
 import { TriageSummaryCard } from "./TriageSummaryCard.jsx";
+import { ReviewDueCard } from "./ReviewDueCard.jsx";
 import { useTriage } from "../../hooks/useTriage.js";
 import { PriorityList } from "./PriorityList.jsx";
 import { LoadingState, ErrorState, SectionCard } from "../../components/index.js";
@@ -75,6 +76,7 @@ export function Dashboard() {
     <Stack gap="md">
       {planStatus}
       <TriageSummaryCard summary={triageSummary} loading={triageLoading} error={triageError} onRetry={refetchTriage} />
+      <ReviewDueCard />
 
       {planIsEmpty && (
         <SectionCard>
