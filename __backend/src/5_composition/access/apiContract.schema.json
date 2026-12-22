@@ -5,7 +5,7 @@
   "required": ["version", "owner", "permissions", "operations"],
   "properties": {
     "version": {"const": 1},
-    "owner": {"type": "string", "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"},
+    "owner": {"$ref": "#/definitions/ownerPath"},
     "permissions": {"type": "array", "items": {"$ref": "#/definitions/permission"}},
     "operations": {"type": "array", "items": {"$ref": "#/definitions/operation"}},
     "operationGroups": {"type": "array", "items": {"$ref": "#/definitions/operationGroup"}},
@@ -24,6 +24,7 @@
     }
   },
   "definitions": {
+    "ownerPath": {"type": "string", "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"},
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$"},
     "permission": {
       "type": "object",
@@ -32,6 +33,7 @@
       "properties": {
         "id": {"$ref": "#/definitions/id"},
         "serviceId": {"$ref": "#/definitions/id"},
+        "sharedWith": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},
         "resourceType": {"$ref": "#/definitions/id"},
         "scope": {"enum": ["system", "person", "household"]},
         "defaultRoles": {"type": "array", "uniqueItems": true, "items": {"enum": ["member", "admin", "owner"]}},
@@ -118,6 +120,15 @@
         "operationId": {"$ref": "#/definitions/id"},
         "access": {"enum": ["protected", "public", "refused", "unresolved"]},
         "reason": {"type": "string", "minLength": 1},
+        "permissionRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["owner", "action"],
+          "properties": {
+            "owner": {"$ref": "#/definitions/ownerPath"},
+            "action": {"$ref": "#/definitions/id"}
+          }
+        },
         "registeredDispatch": {
           "type": "object",
           "additionalProperties": false,
@@ -185,6 +196,10 @@
         }
       },
       "allOf": [
+        {
+          "if": {"required": ["permissionRef"]},
+          "then": {"required": ["registeredDispatch"], "properties": {"access": {"const": "protected"}}}
+        },
         {
           "if": {"properties": {"channel": {"const": "http"}}},
           "then": {"required": ["http"]},

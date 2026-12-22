@@ -7,9 +7,9 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { isContractOwnerPath, loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
-import { matchesRegisteredDispatch } from '#composition/access/registeredDispatch.mjs';
+import { matchesPermissionReference, matchesRegisteredDispatch, registeredResolver } from '#composition/access/registeredDispatch.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { resolveApiReference } from '#system/http/apiDocumentTraversal.mjs';
@@ -26,7 +26,8 @@ const authorities = [null, 'admin', 'owner'];
 // was previously ordinary. Keep them restricted for historical role diffs.
 const authorityOf = permission => authorities.includes(permission.authority) ? permission.authority : 'unknown';
 const identity = permission => ({ id: permission.id, serviceId: permission.serviceId, resourceType: permission.resourceType,
-  scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, authority: authorityOf(permission), operations: sort(permission.operations ?? []) });
+  scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, authority: authorityOf(permission), operations: sort(permission.operations ?? []),
+  ...(permission.sharedWith ? { owner: permission.owner, sharedWith: sort(permission.sharedWith) } : {}) });
 const pureReads = permissions => sort(permissions.filter(p => p.effects?.length === 1 && p.effects[0] === 'read')
   .flatMap(p => p.operations.map(operation => ({ serviceId: p.serviceId, id: p.id, ...operation }))));
 
@@ -57,7 +58,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   const observed = new Map(rows.map(row => [operationKey(row), row]));
   const declarations = new Map((compiled.operations ?? compiled.declarations ?? []).map(row => [operationKey(row), row]));
   const bindings = new Map();
-  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector', 'registeredDispatch'];
+  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector', 'registeredDispatch', 'permissionRef'];
   const registered = new Map();
   for (const surface of inventory.registeredSurfaces ?? []) {
     const id = operationKey(surface);
@@ -103,6 +104,9 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     if (row.unavailable === true && declaration.access !== 'refused') report('invalid_refusal', { ...declaration, source: row.source });
     if (!['protected', 'public', 'refused'].includes(declaration.access)) report('unresolved', { ...declaration, source: row.source });
     if (declaration.access === 'protected' && !compiled.issues?.length) {
+      if (declaration.permissionRef && !permissions.get(declaration.action)?.sharedWith) {
+        report('invalid_permission_reference', { ...declaration, source: row.source });
+      }
       for (const action of [declaration.action, ...declaration.additionalActions ?? []]) {
         const permission = permissions.get(action);
         if (!permission || !permission.operations.some(operation => operationKey(operation) === id)) {
@@ -117,15 +121,43 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   for (const [id, binding] of bindings) {
     if (!declarations.has(id)) report('orphan-binding', { ...binding, source: observed.get(id)?.source });
   }
+  if (permissions.size !== (compiled.permissions ?? []).length) report('duplicate', { source: 'compiled permissions' });
   for (const permission of permissions.values()) {
-    const row = { action: permission.id, owner: declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner };
+    const row = { action: permission.id, owner: permission.owner ?? declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner };
+    const shared = permission.sharedWith;
+    if (shared && (!isContractOwnerPath(permission.owner) || !Array.isArray(shared) || !shared.length
+        || new Set(shared).size !== shared.length || shared.some(owner => !isContractOwnerPath(owner) || owner === permission.owner)
+        || permission.defaultRoles?.length)) report('invalid_permission_reference', row);
     if (!['person', 'household', 'system'].includes(permission.scope)) report('invalid-scope', row);
     if (!authorities.includes(permission.authority)) report('invalid-authority', row);
     if (!Array.isArray(permission.defaultRoles) || permission.defaultRoles.some(role => !roles.includes(role))) report('invalid-role', row);
     if (!permission.effects?.length || permission.effects.some(effect => !effects.includes(effect))) report('invalid-effects', row);
+    const used = new Set();
+    const listed = new Set();
     for (const operation of permission.operations ?? []) {
-      const declaration = declarations.get(operationKey(operation));
-      if (!declaration || ![declaration.action, ...declaration.additionalActions ?? []].includes(permission.id)) report('orphan-permission', { ...operation, ...row });
+      const id = operationKey(operation);
+      const declaration = declarations.get(id);
+      if (listed.has(id)) report('duplicate', { ...operation, ...row });
+      listed.add(id);
+      if (!declaration || ![declaration.action, ...declaration.additionalActions ?? []].includes(permission.id)) {
+        report('orphan-permission', { ...operation, ...row });
+        continue;
+      }
+      used.add(declaration.owner);
+      if (shared) {
+        const observation = observed.get(id);
+        if (operation.owner !== declaration.owner || declaration.resolver !== registeredResolver
+            || !matchesPermissionReference(declaration, { ...permission, resolver: declaration.resolver })
+            || !matchesRegisteredDispatch(declaration, registered.get(id))
+            || observation?.sourceOwner !== declaration.owner || !observation?.source?.startsWith(declaration.owner + '/')) {
+          report('invalid_permission_reference', { ...declaration, source: observation?.source });
+        }
+      } else if (declaration.owner !== row.owner) report('invalid_permission_reference', declaration);
+    }
+    if (Array.isArray(shared)) {
+      for (const owner of [permission.owner, ...shared]) {
+        if (!used.has(owner)) report('unused_permission_reference', { owner, action: permission.id });
+      }
     }
   }
   for (const issue of compiled.issues ?? []) {
@@ -169,7 +201,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const old = previousPermissions.get(id), current = permissions.get(id);
     const before = old ? identity(old) : null, after = current ? identity(current) : null;
     if (JSON.stringify(before) === JSON.stringify(after)) return [];
-    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive', 'authority']
+    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive', 'authority', 'owner', 'sharedWith']
       .some(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]))));
     return [{ id, before, after, reviewRequired }];
   });
@@ -179,9 +211,9 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   const services = {};
   const ownerSummary = owner => services[owner ?? '(unattributed)'] ??= { mounted: 0, contracts: 0, unknowns: 0, authentication: {}, securitySchemes: [], serviceIds: [], scopes: {}, examples: 0, tests: tests[owner] ?? null };
   for (const row of rows) {
-    const summary = ownerSummary(row.owner);
-    summary.mounted++;
     const declared = declarations.get(operationKey(row));
+    const summary = ownerSummary(permissions.get(declared?.action)?.sharedWith ? declared.owner : row.owner);
+    summary.mounted++;
     if (!declared) { summary.unknowns++; continue; }
     if (!compiled.issues?.length) summary.contracts++;
     summary.authentication[declared.access] = (summary.authentication[declared.access] ?? 0) + 1;

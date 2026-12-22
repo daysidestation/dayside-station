@@ -412,3 +412,155 @@ it('attests an installed inherited dispatcher and retains its request-local chec
   await send('home').set('Authorization', 'Bearer verified').expect(403);
   expect(effect).toHaveBeenCalledTimes(1);
 });
+
+it('shares existing content permissions across independently mounted agenda and content contracts', async () => {
+  const { createAdminAgendasRouter } = await import('../../../../__app_modules/household/agenda/server/api/adminAgendas.mjs');
+  const { createAdminContentRouter } = await import('../../../../__capabilities/content-catalog/server/api/admin/content.mjs');
+  const { checkApiContracts } = await import('../../../../scripts/access/check-api-contracts.mjs');
+  const content = '__capabilities/content-catalog';
+  const agenda = '__app_modules/household/agenda';
+  const catalog = new ActionCatalog();
+  const member = { householdId: 'home', personId: 'p', accountId: 'a', roles: ['admin'], ageClass: 'adult', active: true };
+  const grants = ['read', 'write'].map(effect => ({ id: effect, action: 'admin.content.' + effect,
+    scope: 'household', effect: 'allow', grantee: { kind: 'account', id: 'a' } }));
+  let live = true;
+  const runtime = { catalog, routes: { enabledFor: () => true, isCurrent: () => true },
+    sessionStore: { resolve: () => live },
+    accessService: new AccessService({ audit: () => true, catalog, memberships: { forAccount: () => member }, clock: () => 1,
+      policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
+  const stored = { lists: [], series: [] };
+  const listManagementService = {
+    getOverview: () => ({ lists: stored.lists }),
+    createList: (_type, name) => { stored.lists.push(name); return { name }; },
+  };
+  const planning = {
+    listSeries: () => stored.series,
+    createSeries: ({ title }) => { stored.series.push(title); return { etag: '"1"', document: { title } }; },
+  };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }), assemble: () => express()
+      .use(express.json()).use((req, _res, next) => {
+        req.householdId = 'home';
+        if (req.get('Authorization') === 'Bearer verified') {
+          req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'a' },
+            session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
+          req.user = { sub: 'a', hid: 'home', roles: ['sysadmin'] };
+        }
+        next();
+      }).use('/api/v1/admin/content', createAdminContentRouter({ householdContext: { resolve: () => 'home' }, listManagementService }))
+      .use('/api/v1/admin/content/agendas', createAdminAgendasRouter({ householdId: 'home', planning })) });
+  const { rows } = inventory(capture);
+  const selected = rows.filter(row => ['GET /api/v1/admin/content/lists', 'POST /api/v1/admin/content/lists/:type',
+    'GET /api/v1/admin/content/agendas', 'POST /api/v1/admin/content/agendas'].includes(row.operation));
+  expect(selected).toHaveLength(4);
+  const operations = owner => selected.filter(row => row.sourceOwner === owner).map(row => {
+    const { surfaceId, channel, operation, variant, action, mountedBinding } = row;
+    expect(mountedBinding).toEqual(row.registeredBinding);
+    const { owner: registeredOwner, kind, projectionId, effectTarget } = mountedBinding;
+    return { surfaceId, channel, operation, variant, action, operationId: owner.split('/').at(-1) + '.' + action,
+      access: 'protected', registeredDispatch: { owner: registeredOwner, kind,
+        ...(projectionId ? { projectionId } : { effectTarget }) },
+      ...(owner === agenda ? { permissionRef: { owner: content, action } } : {}),
+      http: { security: [{ session: [] }], responses: { 200: { description: 'Read' }, 201: { description: 'Created' } } } };
+  });
+  const permissions = ['read', 'write'].map(effect => {
+    const { id, scope, callerKinds, surfaces, proof, authority } = catalog.action('admin.content.' + effect);
+    return { id, scope, callerKinds, surfaces, proof, authority, resourceType: 'router', serviceId: 'content',
+      resolver: 'registered.dispatch', effects: [effect], defaultRoles: [], sensitive: false, sharedWith: [agenda] };
+  });
+  const manifests = [
+    { version: 1, owner: agenda, permissions: [], operations: operations(agenda) },
+    { version: 1, owner: content, permissions, operations: operations(content) },
+  ];
+  const compile = (input = manifests, options = {}) => compileContracts({ catalog, manifests: input, rows, ...options });
+  const result = compile();
+  expect(result.issues).toEqual([]);
+  expect(result.permissions).toHaveLength(2);
+  for (const permission of result.permissions) {
+    expect(permission.owner).toBe(content);
+    expect(permission.operations.map(operation => operation.owner).sort()).toEqual([agenda, content].sort());
+  }
+  expect(compile([...manifests].reverse()).permissions).toEqual(result.permissions);
+  const grouped = structuredClone(manifests);
+  const { operation, operationId: _operationId, ...defaults } = grouped[0].operations.shift();
+  const [method, path] = operation.split(' ');
+  grouped[0].operationGroups = [{ defaults, methods: [method], paths: [{ path, id: 'agenda.grouped' }] }];
+  expect(compile(grouped).issues).toEqual([]);
+  expect(catalog.contractOperation({ ...defaults, operation }).permissionRef).toEqual(defaults.permissionRef);
+  expect(compile().issues).toEqual([]);
+  const committed = catalog.permissions();
+  const cases = [
+    m => { delete m[0].operations[0].permissionRef; },
+    m => { m[0].operations[0].permissionRef.owner = agenda; },
+    m => { m[0].operations[0].permissionRef.action = 'admin.content.write'; },
+    m => { delete m[1].permissions[0].sharedWith; },
+    m => { m[1].permissions[0].sharedWith.push(agenda); },
+    m => { m[1].permissions[0].sharedWith.push('__capabilities/learning'); },
+    m => { m[0].permissions.push(structuredClone(m[1].permissions[0])); },
+    m => { delete m[0].operations[0].registeredDispatch; },
+    m => { m[1].permissions[0].resolver = 'native'; },
+    m => { m[1].operations[0].permissionRef = { owner: content, action: m[1].operations[0].action }; },
+    m => { m[0].operations[0].registeredDispatch.projectionId = 'wrong.response'; },
+    m => { m[0].operations[0].additionalActions = ['admin.content.write']; },
+    m => { m[0].operations[0].permissionRef.scope = 'household'; },
+    m => { m[1].permissions[0].defaultRoles = ['admin']; },
+    m => { m[1].permissions[0].authority = null; },
+    m => { m[1].permissions[0].effects = ['write']; },
+    m => { m[0].operations.shift(); },
+    m => { m[1].operations.shift(); },
+    m => { m[0].operations.push(structuredClone(m[0].operations[0])); },
+  ];
+  for (const modify of cases) {
+    const invalid = structuredClone(manifests);
+    modify(invalid);
+    expect(compile(invalid).issues.length).toBeGreaterThan(0);
+    expect(catalog.permissions()).toBe(committed);
+  }
+  const imported = manifests[0].operations[0];
+  for (const change of [
+    row => { delete row.mountedBinding; },
+    row => { row.sourceOwner = content; },
+    row => { row.source = content + '/router.mjs'; },
+    row => { row.ambiguous = true; },
+  ]) {
+    const tampered = structuredClone(rows);
+    change(tampered.find(row => row.operation === imported.operation));
+    expect(compile(manifests, { rows: tampered }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
+    expect(catalog.permissions()).toBe(committed);
+  }
+  expect(compile(manifests, { httpAdapters: { [contractParentKey(imported)]: vi.fn() } }).issues)
+    .toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
+  expect(catalog.permissions()).toBe(committed);
+  const snapshot = JSON.parse(JSON.stringify({ ...capture, result: undefined, registrations: catalog.inventory() }));
+  const serialized = inventory(snapshot);
+  const check = (compiled, bindings = snapshot.registrations.contracts) => checkApiContracts({
+    inventory: { ...serialized, bindings, registeredSurfaces: snapshot.registrations.surfaces },
+    compiled, mode: 'ci', baseline: { permissions: compiled.permissions } });
+  const reviewed = check(result);
+  expect(reviewed.issues.filter(issue => issue.code !== 'missing-declaration')).toEqual([]);
+  for (const owner of [agenda, content]) {
+    expect(reviewed.services[owner]).toMatchObject({ mounted: 2, contracts: 2, serviceIds: ['content'] });
+  }
+  const forged = structuredClone(result);
+  delete forged.operations.find(row => row.owner === agenda).permissionRef;
+  expect(check(forged).issues.some(issue => issue.code === 'invalid_permission_reference')).toBe(true);
+  const wrongBinding = structuredClone(snapshot.registrations.contracts);
+  delete wrongBinding.find(row => row.owner === agenda).permissionRef;
+  expect(check(result, wrongBinding).issues.some(issue => issue.code === 'missing-binding')).toBe(true);
+  const wrongOwner = structuredClone(result);
+  wrongOwner.permissions[0].operations.find(row => row.owner === agenda).owner = content;
+  expect(check(wrongOwner).issues.some(issue => issue.code === 'invalid_permission_reference')).toBe(true);
+  const send = (method, path) => request(capture.result)[method]('/api/v1/admin/content/' + path);
+  await send('get', 'lists').set('Authorization', 'Bearer verified').expect(200, { lists: [] });
+  await send('get', 'agendas').set('Authorization', 'Bearer verified').expect(200, { series: [] });
+  await send('post', 'lists/menus').set('Authorization', 'Bearer verified').send({ name: 'fixture' }).expect(201);
+  await send('post', 'agendas').set('Authorization', 'Bearer verified').send({ title: 'fixture', meeting_day: 'monday' }).expect(201);
+  expect(stored).toEqual({ lists: ['fixture'], series: ['fixture'] });
+  await send('post', 'agendas').send({ title: 'refused' }).expect(401);
+  member.roles = ['member'];
+  await send('post', 'agendas').set('Authorization', 'Bearer verified').send({ title: 'refused' }).expect(403);
+  member.roles = ['admin'];
+  live = false;
+  await send('post', 'lists/menus').set('Authorization', 'Bearer verified').send({ name: 'refused' }).expect(403);
+  expect(stored).toEqual({ lists: ['fixture'], series: ['fixture'] });
+});

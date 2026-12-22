@@ -38,3 +38,15 @@ export function reviewedRegistration(operation, permission, observation, binding
   return binding.kind === 'data' ? permission.effects.includes('read')
     : permission.effects.some(effect => effect !== 'read');
 }
+
+
+// The permission's canonical owner explicitly reviews each importing owner,
+// and each importing operation names that canonical owner and action.
+export function matchesPermissionReference(operation, permission) {
+  if (!permission) return false;
+  if (operation.owner === permission.owner) return !operation.permissionRef;
+  return Boolean(operation.registeredDispatch && permission.resolver === registeredResolver
+    && permission.sharedWith?.includes(operation.owner)
+    && operation.permissionRef?.owner === permission.owner
+    && operation.permissionRef.action === permission.id && operation.action === permission.id);
+}

@@ -142,3 +142,20 @@ it('leaves unregistered module roots unresolved even when the directory exists',
   expect(() => scaffoldApiContract({ owner: unknown, inventory: { rows }, root, mode: 'write' })).toThrow(/registered root/);
   expect(existsSync(join(root, unknown, 'api.contract.yml'))).toBe(false);
 });
+
+it('flags shared registered actions for explicit review without proposing permission imports or definitions', () => {
+  const other = '__app_modules/household/agenda';
+  const action = 'admin.content.read';
+  const mounted = [owner, other].map((sourceOwner, index) => {
+    const binding = { surfaceId: 'http.content', channel: 'http', operation: 'GET /fixture/' + index,
+      owner: 'content', action, kind: 'data', projectionId: 'admin.content.read.response' };
+    return { ...binding, sourceOwner, source: sourceOwner + '/router.mjs', mountedBinding: binding };
+  });
+  const captured = inventory({ mounted, registrations: { surfaces: mounted.map(row => row.mountedBinding) } });
+  const result = scaffoldApiContract({ owner, inventory: captured, root });
+  const proposal = parse(result.proposals.find(row => row.path.endsWith('api.contract.yml')).bytes);
+  expect(proposal.permissions).toEqual([]);
+  expect(proposal.operations[0]).toMatchObject({ action: null, access: 'unresolved' });
+  expect(proposal.operations[0].reason).toContain('sharedWith and permissionRef');
+  expect(proposal.operations[0]).not.toHaveProperty('permissionRef');
+});

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
-import { registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
+import { matchesPermissionReference, registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 const key = ({ surfaceId, channel, operation, variant = '' }) => JSON.stringify([surfaceId, channel, operation, variant]);
 const parentKey = row => key({ ...row, variant: '' });
@@ -211,6 +211,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
   const operationIds = new Map();
   const groups = new Map();
   const joined = [];
+  const declarations = [];
 
   for (const row of rows) {
     if (row.observed !== true) continue;
@@ -232,6 +233,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     if (!isContractOwnerPath(owner)) report('invalid_owner', declaration);
     if (owners.has(owner)) report('duplicate', declaration, 'owner');
     owners.add(owner);
+    declarations.push(declaration);
     for (const [section, entries] of Object.entries(declaration.components ?? {})) {
       const component = openApi.components[section] ??= Object.create(null);
       for (const [name, entry] of Object.entries(entries)) {
@@ -244,6 +246,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     for (const permission of declaration.permissions) {
       const entry = { ...permission, owner };
       if (permissions.has(permission.id)) report('duplicate', entry, permission.id);
+      if (permission.sharedWith && (permission.resolver !== registeredResolver
+          || permission.sharedWith.some(importer => importer === owner || !isContractOwnerPath(importer)))) {
+        report('invalid_permission_reference', entry, permission.id);
+      }
       const resolver = Object.hasOwn(resolvers, permission.resolver) ? resolvers[permission.resolver] : null;
       if (permission.resolver !== registeredResolver) {
         if (typeof resolver !== 'function') report('missing_resolver', entry, permission.resolver);
@@ -263,7 +269,11 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       }
       permissions.set(permission.id, { ...entry, operations: [] });
     }
+  }
 
+  // Collect canonical definitions before resolving any operation references.
+  for (const declaration of declarations) {
+    const { owner } = declaration;
     for (const operation of declaration.operations) {
       const entry = { ...operation, owner };
       if (declared.has(key(entry))) report('duplicate', entry);
@@ -283,8 +293,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         } else joined.push(binding);
       } else if (permission?.resolver === registeredResolver) report('invalid_registered_dispatch', entry);
       if (entry.access === 'protected') {
-        if (!permission || permission.owner !== owner) report('unknown_action', entry, entry.action);
-        else permission.operations.push({
+        if (!matchesPermissionReference(entry, permission)) {
+          report(entry.permissionRef || permission?.sharedWith ? 'invalid_permission_reference' : 'unknown_action', entry, entry.action);
+        } else permission.operations.push({
+          ...(permission.sharedWith ? { owner } : {}),
           surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant, operationId: entry.operationId,
         });
         for (const id of entry.additionalActions ?? []) {
@@ -367,6 +379,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         action: row.action, access: row.access, ...(row.reason ? { reason: row.reason } : {}),
         ...(row.selector ? { selector: row.selector } : {}),
         ...(row.additionalActions ? { additionalActions: row.additionalActions } : {}),
+        ...(row.permissionRef ? { permissionRef: row.permissionRef } : {}),
         ...(p ? { serviceId: p.serviceId, effects: p.effects, resourceType: p.resourceType, scope: p.scope } : {}),
       }];
     }));
@@ -397,6 +410,13 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
 
   for (const permission of permissions.values()) {
     if (!permission.operations.length) report('missing_operation', permission, permission.id);
+    if (permission.sharedWith) {
+      const used = new Set(permission.operations.map(operation => operation.owner));
+      for (const owner of [permission.owner, ...permission.sharedWith]) {
+        if (!used.has(owner)) report('unused_permission_reference', { owner }, permission.id);
+      }
+      permission.operations.sort((left, right) => key(left).localeCompare(key(right)));
+    }
   }
   const documentation = sanitizedDocument(openApi);
   walkApiDocument(documentation, { reference(ref) {
@@ -417,8 +437,9 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         scope: permission.scope, resolver: permission.resolver } : {}),
     };
   });
-  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }) =>
-    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority }));
+  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith }) =>
+    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority,
+      ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) }));
   const legacy = [...observed.values()].flatMap(row => {
     if (declared.has(key(row))) return [];
     const registered = catalog.legacySurface(row);

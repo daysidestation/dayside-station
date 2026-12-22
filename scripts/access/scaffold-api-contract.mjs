@@ -23,13 +23,14 @@ function proposedId(owner, row) {
   return `${label}.${row.channel}.${digest}`;
 }
 
-function proposalOperation(owner, row) {
+function proposalOperation(owner, row, sharedActions) {
   const { surfaceId, channel, operation, variant = '', action, legacyAction } = row;
   const binding = action ?? legacyAction;
   return {
     surfaceId, channel, operation, variant, action: null,
     operationId: proposedId(owner, row), access: 'unresolved',
-    reason: `Review permission (${binding ?? 'unresolved'}), resolver, scope, defaultRoles, effects and access: unresolved.${variant ? ' Selector location and field: unresolved.' : ''}`,
+    reason: `Review permission (${binding ?? 'unresolved'}), resolver, scope, defaultRoles, effects and access: unresolved.${variant ? ' Selector location and field: unresolved.' : ''}`
+      + (sharedActions.has(binding) ? ' Observed across owner roots. Review one canonical permission, sharedWith and permissionRef with both owners.' : ''),
     ...(variant ? { selector: { in: channel === 'http' ? 'body' : 'payload', name: 'unresolved', value: variant } } : {}),
     ...(channel === 'http' ? { http: { responses: { default: { description: 'unresolved' } } } } : {}),
   };
@@ -54,6 +55,14 @@ export function scaffoldApiContract({ owner, mode = 'dry-run', inventory, root =
   if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
   const checkout = realpathSync(root);
   const index = inventoryOwnerIndex(inventory.rows);
+  const actionOwners = new Map();
+  for (const row of inventory.rows) {
+    if (row.observed !== true || !row.action || !row.mountedBinding || !row.sourceOwner) continue;
+    const owners = actionOwners.get(row.action) ?? new Set();
+    owners.add(row.sourceOwner);
+    actionOwners.set(row.action, owners);
+  }
+  const sharedActions = new Set([...actionOwners].filter(([, owners]) => owners.size > 1).map(([action]) => action));
   const selectedRoots = new Set(index.filter(entry => entry.root && (entry.owner === owner || entry.root === owner)).map(entry => entry.root));
   const batches = new Map();
   const skipped = [];
@@ -82,7 +91,7 @@ export function scaffoldApiContract({ owner, mode = 'dry-run', inventory, root =
   const directories = [...batches.keys()].sort().map(ownerDir => [ownerDir, containedDirectory(checkout, ownerDir)]);
   for (const [ownerDir, directory] of directories) {
     const rows = batches.get(ownerDir);
-    const operations = rows.map(row => proposalOperation(ownerDir, row))
+    const operations = rows.map(row => proposalOperation(ownerDir, row, sharedActions))
       .sort((a, b) => JSON.stringify([a.channel, a.operation, a.variant, a.surfaceId]).localeCompare(JSON.stringify([b.channel, b.operation, b.variant, b.surfaceId]), 'en'));
     const proposal = { version: 1, owner: ownerDir, permissions: [], operations };
     const { errors } = expandContractManifest(proposal);
