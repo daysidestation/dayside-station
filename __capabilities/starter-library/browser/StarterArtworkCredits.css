@@ -1,0 +1,46 @@
+.starter-art-credits {
+  position: absolute;
+  z-index: 6;
+  inset-block-end: 1rem;
+  inset-inline-start: 1rem;
+  display: grid;
+  max-inline-size: min(34rem, calc(100% - 2rem));
+  color: #fff8e7;
+  cursor: default;
+  font: 1rem/1.45 system-ui, sans-serif;
+  text-align: start;
+}
+
+.starter-art-credits > summary {
+  width: max-content;
+  cursor: pointer;
+  padding: 0.4rem 0.75rem;
+  background: #201a15;
+  border: 1px solid #a6957c;
+  border-radius: 0.3rem;
+}
+
+.starter-art-credits > summary:focus-visible,
+.starter-art-credits a:focus-visible {
+  outline: 2px solid #fff8e7;
+  outline-offset: 3px;
+}
+
+.starter-art-credits__body {
+  margin-block-start: 0.25rem;
+  max-block-size: min(16rem, 40vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0.8rem;
+  background: #201a15;
+  border: 1px solid #a6957c;
+  border-radius: 0.3rem;
+}
+
+.starter-art-credits__body p {
+  margin: 0.2rem 0 0.45rem;
+}
+
+.starter-art-credits__body a {
+  color: #f9d396;
+}

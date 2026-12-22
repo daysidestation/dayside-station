@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "piano-foundations",
+  "title": "Piano foundations",
+  "steps": [
+    {
+      "id": "warmup",
+      "title": "Five-finger ascent",
+      "notes": [
+        60,
+        62,
+        64,
+        65,
+        67
+      ]
+    },
+    {
+      "id": "warmup-two",
+      "title": "Five-finger descent",
+      "notes": [
+        67,
+        65,
+        64,
+        62,
+        60
+      ]
+    },
+    {
+      "id": "passage",
+      "title": "Stepping passage",
+      "notes": [
+        60,
+        62,
+        64,
+        62,
+        60,
+        62,
+        64,
+        65
+      ]
+    },
+    {
+      "id": "successor",
+      "title": "Returning passage",
+      "notes": [
+        67,
+        65,
+        64,
+        62,
+        64,
+        65,
+        67,
+        60
+      ]
+    }
+  ]
+}

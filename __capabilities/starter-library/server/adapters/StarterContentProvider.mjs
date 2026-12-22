@@ -133,7 +133,9 @@ export class StarterContentProvider {
       return item.mediaUrl || item.manifestUrl ? [item] : [];
     }
     const playables = visit(root);
-    return root.kind === 'album' ? Object.assign(playables, { preserveOrder: true }) : playables;
+    if (root.kind === 'album') return Object.assign(playables, { preserveOrder: true });
+    // A series plays in order from the first unfinished episode, like any other ordered work.
+    return containers.has(root.kind) ? Object.assign(playables, { orderedWork: true }) : playables;
   }
 
   getSearchCapabilities() {

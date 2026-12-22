@@ -1,3 +1,4 @@
+import PausedCredits from './PausedCredits.jsx';
 import { ChapterRail } from '../../chapters.mjs';
 import React, { useMemo, useCallback, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
@@ -366,6 +367,8 @@ function AudioPlayerSurface({
         </div>
       </div>
       {!remoteTimeline && <ChapterRail key={media.contentId} chapters={chapters} seconds={seconds ?? 0} seek={controller.seekAbsolute} />}
+      {shader !== 'blackout' && [media?.id, media?.contentId, media?.assetId].some(id => typeof id === 'string' && id.startsWith('starter:'))
+        && <PausedCredits className="audio-player-credits" records={media?.metadata?.credits} />}
       <audio
         ref={containerRef}
         src={mediaUrl}

@@ -44,3 +44,15 @@ Files install under `.daylight-starter/` in the media folder, and the index unde
 Admin routes follow the ordinary Admin rule. A signed-in person's session and role are read again before an install is published, because a download can outlast them.
 
 There is no Admin page for packs yet, and no public release exists.
+
+## Films, television, music and books
+
+Installed items play through the normal player and queue as `starter:` content.
+
+- **Films and episodes** use the pack's own poster and captions. Only digest-addressed library URLs are attached.
+- **Television** is an ordered work: a series or season starts at the episode heard last, moves on when it is finished, and starts again from the top when all are finished. Progress is the household's, as for any other show.
+- **Albums** keep their track order and appear after the Plex libraries in the audio library list.
+- **Books** open in the paged reader. It checks the book again every five seconds and closes the page if the book is disabled or withdrawn.
+- **Credits** show while a film or track is paused, and always under a book page. They are never shown in blackout mode.
+
+`__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released.

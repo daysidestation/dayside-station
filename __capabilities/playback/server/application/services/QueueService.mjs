@@ -38,8 +38,9 @@ export class QueueService extends QueuePolicy {
     this.timeZone = timeZone;
   }
 
-  /** True when these playables are a book, talk series or course heard as audio (see orderedWork.mjs). */
+  /** True when the source marked these playables `orderedWork`, or they are a book, talk series or course (see orderedWork.mjs). */
   isOrderedWork(playables) {
+    if (playables?.orderedWork === true) return true;
     let config = null;
     try { config = this.libraryKinds(); } catch { config = null; }
     return isOrderedWork(playables, libraryKindMap(config));

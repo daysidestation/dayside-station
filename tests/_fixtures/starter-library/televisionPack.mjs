@@ -14,7 +14,7 @@ for (const index of [1, 2]) {
   const video = asset(id + '-video', 'video', 'video/mp4', index === 1 ? clip : Buffer.concat([clip, Buffer.from('two')]), [id + '-art', id + '-caption']);
   const art = asset(id + '-art', 'poster', 'image/png', posterBytes);
   const caption = asset(id + '-caption', 'captions', 'text/vtt', index === 1 ? captionBytes : Buffer.concat([captionBytes, Buffer.from('\n')]));
-  items.push({ id, alias: `starter:tv/s01/e0${index}`, kind: 'episode', metadata: { title: `Synthetic Episode ${index}`, duration: 120, showId: 'starter:tv/series', seasonId: 'starter:tv/s01', showTitle: 'Synthetic Series', seasonTitle: 'Season 1', parentIndex: 1, index }, assets: [video, art, caption] });
+  items.push({ id, alias: `starter:tv/s01/e0${index}`, kind: 'episode', metadata: { title: `Synthetic Episode ${index}`, duration: 1200, showId: 'starter:tv/series', seasonId: 'starter:tv/s01', showTitle: 'Synthetic Series', seasonTitle: 'Season 1', parentIndex: 1, index }, assets: [video, art, caption] });
 }
 for (const item of items) Object.assign(item, { reader: 'media', readerVersion: '1' });
 const allAssets = items.flatMap(item => item.assets);

@@ -1,3 +1,4 @@
+import PausedCredits from './PausedCredits.jsx';
 import { createDeliveryObserver } from '../lib/recovery/deliveryObservation.js';
 import { sameRecoveryTarget } from '../lib/recovery/recoveryIdentity.js';
 import { getRecoveryLedger } from '../lib/recoveryLedger.js';
@@ -87,6 +88,13 @@ export function VideoPlayer({
   // native <video> branch but WITHOUT a static src — the attach effect below
   // assigns the source.
   const isHls = media?.mediaType === 'hls_video';
+  // Only use the digest-addressed local resources projected by the installed library.
+  const starterAsset = asset => /^\/api\/v1\/starter-library\/assets\/[a-z0-9._-]+\/[a-f0-9]{64}$/.test(asset?.url ?? '');
+  const starterMetadata = idSource === 'starter' ? media.metadata : null;
+  const starterAssets = Array.isArray(starterMetadata?.assets) ? starterMetadata.assets.filter(starterAsset) : [];
+  const starterPoster = starterAssets.find(asset => asset.role === 'poster' && asset.mime?.startsWith('image/'));
+  const starterCaptions = starterAssets.filter(asset => asset.role === 'captions' && asset.mime === 'text/vtt' && asset.language);
+
   const dashRecoveryActionRef = useRef(null);
   const isOwnerOperationMount = resilienceBridge?.remountDiagnostics?.remountClass === 'owner-operation';
   const hlsLogger = useMemo(() => getLogger().child({ component: 'video-player-hls' }), []);
@@ -1112,11 +1120,16 @@ export function VideoPlayer({
           ref={bindVideo}
           className={`video-element ${displayReady ? 'show' : ''} ${crtShaderActive ? 'crt-source' : ''}`}
           src={isHls ? undefined : mediaUrl}
+          poster={starterPoster?.url}
           style={crtShaderActive ? undefined : effectStyles}
           onCanPlay={() => setDisplayReady(true)}
           onPlaying={() => setDisplayReady(true)}
-        />
+        >
+          {starterCaptions.map((asset, index) => <track key={asset.id} kind="captions" src={asset.url}
+            srcLang={asset.language} label={asset.label ?? asset.language} default={index === 0} />)}
+        </video>
       )}
+      <PausedCredits className="video-player-credits" records={starterMetadata?.credits} />
       {overlayProps.showCRT && (
         <canvas
           ref={crtCanvasRef}
