@@ -7,8 +7,9 @@ import { browserAccess } from '../__backend/src/5_composition/access/browserSurf
 import { dispatchContract } from '../__backend/src/5_composition/access/contractDispatch.mjs';
 import { foundationGrants } from '../__backend/src/3_applications/auth/ActionCatalog.mjs';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { loadContractManifests } from '../__backend/src/0_system/config/apiContractLoader.mjs';
-import { browserRouteInventoryPlugin } from './scripts/browser-route-inventory.mjs';
+import { browserRouteInventoryPlugin, browserRoutesFromSource } from './scripts/browser-route-inventory.mjs';
 import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
 import { inventory } from '../__backend/src/5_composition/access/operationInventory.mjs';
 import { compileContracts } from '../__backend/src/5_composition/access/contractCatalog.mjs';
@@ -139,4 +140,48 @@ it('detects removed, duplicate and new built entry selectors independently of de
     delete declaration.operations.find(row => row.operation === '/budget').browserEntry;
   });
   expect(bad.result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation: '/budget' }));
+});
+
+it('rejects actual source changes to scoped-only, legacy fallback and enclosing setup policy', () => {
+  const sourceFile = resolve('frontend/src/main.jsx');
+  const source = readFileSync(sourceFile, 'utf8');
+  function changed(edit, operation) {
+    const edited = edit(source);
+    expect(edited).not.toEqual(source);
+    const manifest = { ...builtManifest(), ...browserRoutesFromSource(edited, sourceFile) };
+    const { result, mounts } = compileBrowser(manifest);
+    expect(mounts.classifications[operation] ?? 'unknown').toBe('unknown');
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation }));
+  }
+  const equivalent = { ...builtManifest(), ...browserRoutesFromSource(
+    source.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={true}'), sourceFile) };
+  expect(compileBrowser(equivalent).result.issues).toEqual([]);
+  for (const edit of [
+    text => text.replace('app="settings" scopedOnly', 'app="settings"'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={false}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={unknown}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly {...unknown}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly scopedOnly={false}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly children={<PersonalSessions />}'),
+    text => text.replace('<Route path="/settings/sessions"', '<Route path="/settings/sessions" Component={PersonalSessions}'),
+    text => text.replace('<Route path="/settings/sessions"', '<Route path="/settings/sessions" {...unknown}'),
+    text => text.replace("import AuthGate from './modules/Auth/AuthGate.jsx';", "import AuthGate from './other.jsx';"),
+  ]) changed(edit, '/settings/sessions');
+  for (const edit of [
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance"'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={unknown}'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={React["Fragment"]}'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={React.Fragment} {...unknown}'),
+  ]) changed(edit, '/budget');
+  for (const edit of [
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<React.Fragment>').replace('</SetupCheck>', '</React.Fragment>'),
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={<RouteBootSurface />} {...unknown}>'),
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={<RouteBootSurface />} children={unknown}>'),
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={unknown}>'),
+    text => text.replace("import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';", "import { SetupCheck } from './other.jsx';"),
+    text => {
+      const route = text.split('\n').find(line => line.includes('<Route path="/setup"'));
+      return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
+    },
+  ]) changed(edit, '/setup');
 });

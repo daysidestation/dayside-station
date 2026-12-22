@@ -1,5 +1,5 @@
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { browserRenderPolicy } from './browserEntryContract.mjs';
+import { adminBrowserRender, browserRenderPolicy } from './browserEntryContract.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -93,7 +93,7 @@ export function inspectBuiltBrowserSurfaces(manifest, catalog) {
     const parent = mounted.find(row => row.operation === group?.parent);
     if (!parent || !group.parent.endsWith('/*')) missing('unknown_parent');
     else collect(group, group.parent.slice(0, -1),
-      parent.browserRender === 'AuthGate:admin:AdminApp' && parent.surfaceId === 'admin' ? group.parent : null);
+      parent.browserRender === adminBrowserRender && parent.surfaceId === 'admin' ? group.parent : null);
   }
   const apps = manifest.applications;
   if (!Array.isArray(apps?.ids) || !apps.ids.length || !Array.isArray(apps.opaque) || apps.opaque.length) {

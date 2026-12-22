@@ -18,15 +18,19 @@ const policies = Object.freeze({
 // The built renderer is independent of its declaration. Only these reviewed
 // entry boundaries can classify a top-level route; nested admin entries also
 // require the actual parent AuthGate.
+export const adminBrowserRender = 'SetupCheck>AuthGate:admin:scopedOnly=false:legacy=default:AdminApp';
+
 export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = false, developmentOnly = false } = {}) {
-  if (nestedAdmin) return 'admin';
+  if (nestedAdmin) return typeof render === 'string' && render.length ? 'admin' : null;
   if (screenApp) return render === 'ScreenAppRegistry' ? 'shared' : null;
+  if (render === adminBrowserRender) return 'admin';
+  if (typeof render !== 'string' || !render.startsWith('SetupCheck>')) return null;
+  render = render.slice('SetupCheck>'.length);
   if (developmentOnly) return ['developmentRoute:React.Suspense', 'developmentRoute:FilterPoc'].includes(render) ? 'development-only' : null;
   switch (render) {
-    case 'AuthGate:admin:AdminApp':
-    case 'AuthGate:auto:AutoApp': return 'admin';
-    case 'AuthGate:finance:FinanceApp': return 'finance-household';
-    case 'AuthGate:settings:PersonalSessions': return 'personal-settings';
+    case 'AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp': return 'admin';
+    case 'AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp': return 'finance-household';
+    case 'AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions': return 'personal-settings';
     case 'PhoneServiceAuth':
     case 'FeedApp': return 'personal';
     case 'OfficeRedirect':
