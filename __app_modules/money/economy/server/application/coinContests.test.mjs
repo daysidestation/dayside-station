@@ -318,7 +318,7 @@ describe('a coin log that cannot be seen never decides a gem', () => {
     const file = coinFile('kid-b');
     const text = fs.readFileSync(file, 'utf8');
     const ways = {
-      unreadable: () => { const spy = failToRead(file); return () => spy.mockRestore(); },
+      unreadable: () => { fs.writeFileSync(file, `${text}# changed\n`); const spy = failToRead(file); return () => spy.mockRestore(); },
       empty: () => { fs.writeFileSync(file, ''); return () => fs.writeFileSync(file, text); },
       gone: () => { fs.renameSync(file, `${file}-x`); return () => fs.renameSync(`${file}-x`, file); },
     };
@@ -612,5 +612,58 @@ describe('coins from before the log', () => {
     await s.play('kid-a', TWO, 'join:a:b', 'silver');
     expect(s.undated().filter((item) => /^(a|b) /.test(item)).length).toBeGreaterThanOrEqual(2);
     expect(s.entries()).toEqual(['join:a:b silver']);
+  });
+});
+
+describe('a stop in the middle of a save', () => {
+  const stopped = async (s, target, method) => {
+    vi.spyOn(s[target], method).mockImplementationOnce(() => { throw new Error('stopped'); });
+    await expect(s.play('kid-a', TWO, 'b', 'silver')).rejects.toThrow('stopped');
+  };
+  const both = [[TUESDAY, 'a bronze'], [TUESDAY, 'b bronze']];
+  const dated = (s) => s.coins.list('kid-a').map((entry) => [entry.at, `${entry.unitId} ${entry.metal}`]);
+
+  it.each([
+    ['before the practice record is saved', 'datastore', 'savePracticeAtomic', 1],
+    ['before the receipt is saved', 'receiptStore', 'saveReceipt', 1],
+    ['after the coins are noted', 'receiptStore', 'clearPending', 2],
+  ])('%s: the coins and the piece level are noted once, at the time of the take', async (_when, target, method, noted) => {
+    const s = server();
+    await s.play('kid-a', TWO, 'a', 'silver');
+    await stopped(s, target, method);
+    expect(dated(s)).toHaveLength(noted); // never a coin for a take that is not saved
+    const next = server({ ms: END + 5 * H });
+    await next.service.get('kid-a', KEY);
+    await next.service.get('kid-a', KEY);
+    expect(dated(next)).toEqual(both);
+    expect(next.pieceLog.list('kid-a').map((entry) => [entry.at, entry.level])).toEqual([[TUESDAY, 'bronze']]);
+  });
+
+  it('a stopped take whose older coins could not be read stays undated', async () => {
+    const s = server();
+    vi.spyOn(s.datastore, 'listPractice').mockImplementationOnce(() => { throw new Error('EIO'); });
+    await stopped(s, 'datastore', 'savePracticeAtomic');
+    const next = server();
+    await next.service.get('kid-a', KEY);
+    await next.play('kid-a', TWO, 'a', 'silver');
+    expect(next.entries()).toEqual(['a bronze']);
+    expect(next.undated()).toEqual(['b bronze']);
+  });
+});
+
+describe('the coin log in memory', () => {
+  it('is parsed once per change, and a reader cannot change it', async () => {
+    const s = server();
+    await s.play('kid-a', TWO, 'a', 'silver');
+    const reads = vi.spyOn(fs, 'readFileSync');
+    const read = () => s.coins.readForWeek('kid-a', WEEK).entries;
+    read()[0].metal = 'gold';
+    read().push('x');
+    s.coins.list('kid-a').length = 0;
+    expect(read()).toMatchObject([{ metal: 'bronze' }]);
+    expect(reads.mock.calls.filter(([file]) => String(file).includes('coin-log'))).toEqual([]);
+    // Changed by somebody else: read again.
+    fs.writeFileSync(coinFile('kid-a'), fs.readFileSync(coinFile('kid-a'), 'utf8').replace('metal: bronze', 'metal: silver'));
+    expect(read()).toMatchObject([{ metal: 'silver' }]);
   });
 });

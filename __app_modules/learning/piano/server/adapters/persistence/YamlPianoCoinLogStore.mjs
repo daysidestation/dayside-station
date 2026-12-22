@@ -1,17 +1,20 @@
 import path from 'node:path';
 import YAML from 'yaml';
-import { fileExists, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { fileExists, fileSignature, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { createRecentFiles } from '#system/utils/recentFiles.mjs';
 
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 export const COIN_LOG_SCHEMA = 'piano.coin-log/v1';
+
+/** Entries are flat, so this is a whole copy: the kept log is never handed out. */
+const copyOf = (entries) => entries.map((entry) => (entry && typeof entry === 'object' ? { ...entry } : entry));
 
 /**
  * The dated coin log: `users/{id}/apps/piano/coin-log.yml`.
  *
  *   schema: piano.coin-log/v1
  *   created: ISO   # when this file was first made
- *   seeded: ISO    # when the coins from before the log were written (absent until then)
+ *   seeded: ISO    # when the coins from before the log were written (null until then)
  *   entries:
  *     - { at: ISO|null, scoreId: 'files:…', unitId: 'a', metal: bronze|silver|gold, start: 0, end: 7, fingerprint: '…' }
  *
@@ -26,6 +29,7 @@ export const COIN_LOG_SCHEMA = 'piano.coin-log/v1';
  */
 export class YamlPianoCoinLogStore {
   #counts = new Map(); // file -> the most entries it has held in this process
+  #parsed = new Map(); // file -> { signature, log }: parsing 2,000 entries blocks the server for over 100 ms
   #now;
   #recent;
 
@@ -41,13 +45,17 @@ export class YamlPianoCoinLogStore {
     return path.join(this.usersDir, String(userId), 'apps', 'piano', 'coin-log.yml');
   }
 
-  /** The stored log, or null when this player has never had a log. */
+  /** The kept log itself (never hand it out), or null when this player has never had a log. */
   #read(userId) {
     const file = this.#file(userId);
     if (!fileExists(file)) {
       if (this.#counts.has(file)) throw new Error('Coin log was here before and is missing');
       return null;
     }
+    const signature = fileSignature(file);
+    const hit = this.#parsed.get(file);
+    if (signature && hit?.signature === signature) return hit.log;
+    this.#parsed.delete(file);
     // Seen from now on, also when the read below fails.
     const most = this.#counts.get(file) ?? 0;
     this.#counts.set(file, most);
@@ -56,11 +64,13 @@ export class YamlPianoCoinLogStore {
     if (!Array.isArray(stored?.entries)) throw new Error('Coin log has no entries list');
     if (stored.entries.length < most) throw new Error(`Coin log lost entries: ${stored.entries.length} of ${most}`);
     this.#counts.set(file, stored.entries.length);
-    return { created: stored.created ?? null, seeded: stored.seeded ?? null, entries: stored.entries };
+    const log = { created: stored.created ?? null, seeded: stored.seeded ?? null, entries: stored.entries };
+    if (signature) this.#parsed.set(file, { signature, log });
+    return log;
   }
 
   list(userId) {
-    return this.#read(userId)?.entries ?? [];
+    return copyOf(this.#read(userId)?.entries ?? []);
   }
 
   isSeeded(userId) {
@@ -71,17 +81,18 @@ export class YamlPianoCoinLogStore {
     // Noted on every read, so the first hour counts from the first look at the week whether or not the file is there.
     const { fresh } = this.#recent.gone(this.#file(userId), { from, to }, []);
     const log = this.#read(userId);
-    return { entries: log?.entries ?? [], fresh: log === null && fresh, exists: log !== null, created: log?.created ?? null };
+    return { entries: copyOf(log?.entries ?? []), fresh: log === null && fresh, exists: log !== null, created: log?.created ?? null };
   }
 
   append(userId, added, { seeded = false } = {}) {
     const file = this.#file(userId);
     const log = this.#read(userId);
     const at = new Date(this.#now()).toISOString();
-    const entries = [...(log?.entries ?? []), ...added];
-    const mark = log?.seeded ?? (seeded ? at : null);
-    saveYamlToPathAtomic(file, { schema: COIN_LOG_SCHEMA, created: log ? log.created : at, ...(mark ? { seeded: mark } : {}), entries }, { durable: true });
+    const entries = [...(log?.entries ?? []), ...copyOf(added)];
+    const next = { created: log ? log.created : at, seeded: log?.seeded ?? (seeded ? at : null), entries };
+    saveYamlToPathAtomic(file, { schema: COIN_LOG_SCHEMA, ...next }, { durable: true });
     this.#counts.set(file, entries.length);
+    this.#parsed.set(file, { signature: fileSignature(file), log: next });
     return true;
   }
 }

@@ -1399,7 +1399,10 @@ certificate earns both coins. `at` is when the server recorded the take.
   a unit the plan no longer has: covered together by several such units for a
   passage, inside a single one for a join. A unit still in the plan never blocks another.
   An id dealt again to other bars is a new unit and pays.
-- **Best effort.** A failed append never fails the take; it loses those coins.
+- **Best effort.** A failed append never fails the take; it loses those coins. A stop of
+  the server does not: the pending take carries what it earned and its time, and both logs
+  are written when it is finished (`PianoLearnCoachService`), at the latest when the piece is next opened.
+- The parsed log is kept in memory until the file changes.
 - **A log that has gone is an error, not an empty log.** The store remembers each log
   this server has read and how many entries it had. While one is missing, has no
   entries list or has fewer entries than before (cut short, or an older copy), nothing is
