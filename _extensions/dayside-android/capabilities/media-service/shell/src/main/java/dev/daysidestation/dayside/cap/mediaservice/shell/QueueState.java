@@ -149,8 +149,7 @@ final class QueueState {
             String context = NodeItems.context(m).encode();
             if (!context.isEmpty()) t.put(ShowContext.EXTRA, context);
             // Home's words, so a restored queue still has them.
-            String media = x == null ? null : x.getString(MediaFacts.EXTRA);
-            if (media != null && !media.isEmpty()) t.put(MediaFacts.EXTRA, media);
+            writeMedia(t, x == null ? null : x.getString(MediaFacts.EXTRA));
             return t;
         }
 
@@ -170,7 +169,7 @@ final class QueueState {
             SeriesLine series = SeriesLine.parse(t.optString(SeriesLine.EXTRA, ""));
             track.series = series == null ? "" : series.json();
             track.context = ShowContext.decode(t.optString(ShowContext.EXTRA, "")).encode();
-            track.media = t.optString(MediaFacts.EXTRA, "");
+            track.media = readMedia(t);
             List<TrackAnswer.Track> one = new ArrayList<>();
             one.add(track);
             MediaItem item = NodeItems.tracks(one).get(0);
@@ -184,11 +183,24 @@ final class QueueState {
         }
     };
 
+    /**
+     * An item's media block ({@link MediaFacts#EXTRA}) into its saved form; nothing for none.
+     * Copied as text: it is not parsed on the main thread.
+     */
+    static void writeMedia(JSONObject saved, String media) throws org.json.JSONException {
+        if (media != null && !media.isEmpty()) saved.put(MediaFacts.EXTRA, media);
+    }
+
+    /** The saved block as it was written, "" for none; broken text reads as {@link MediaFacts#NONE} later. */
+    static String readMedia(JSONObject saved) { return saved.optString(MediaFacts.EXTRA, ""); }
+
     private static String str(CharSequence s) { return s == null ? "" : s.toString(); }
 
     /** One file's saves in the order they were taken. The lock is held while a save is written. */
     private static final class Order {
+        /** Counted without the lock: the main thread takes a save and never waits for a write. */
         final AtomicLong taken = new AtomicLong();
+        /** The newest save written. Guarded by the lock. */
         long written;
     }
 
@@ -196,11 +208,12 @@ final class QueueState {
     private static final Map<String, Order> ORDERS = new ConcurrentHashMap<>();
 
     /**
-     * A save of {@code o}, taken now and written when it runs, on any thread: the text is made there. A save that
-     * runs after a newer one of the same file is dropped, so it never replaces it (nor brings back a cleared
-     * queue), and one writer at a time uses the temp file. {@code o} is the save's own: nobody changes it after this.
+     * Returns the write; nothing is saved until it runs. The save's place in the order is taken now; the text of
+     * {@code o} is made where the write runs, on any thread. A save that runs after a newer one of the same file is
+     * dropped, so it never replaces it (nor brings back a cleared queue), and one writer at a time uses the temp
+     * file. {@code o} is the save's own: nobody changes it after this.
      */
-    static Runnable save(File file, JSONObject o) {
+    static Runnable saveTask(File file, JSONObject o) {
         Order order = ORDERS.computeIfAbsent(file.getPath(), path -> new Order());
         long mine = order.taken.incrementAndGet();
         return () -> {

@@ -25,4 +25,22 @@ public class MediaFactsTest {
         assertNull(MediaFacts.NONE.terms());
         assertNull(MediaFacts.NONE.relationsJson());
     }
+
+    /** What the payload writes for one track. MediaBlockTest.BLOCK asserts this same text: change both together. */
+    static final String BLOCK = "{\"terms\":{\"kind\":\"music\",\"collection\":\"album\",\"collections\":\"albums\",\"unit\":\"track\",\"units\":\"tracks\",\"parent\":\"album\","
+            + "\"ordinal\":\"Track 3 of 12\",\"next\":\"Next track\"},"
+            + "\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"album\",\"id\":\"plex:100\",\"title\":\"An Album\"},"
+            + "{\"role\":\"grandparent\",\"kind\":\"artist\",\"id\":\"plex:99\",\"title\":\"A Label\"}],"
+            + "\"credits\":[{\"role\":\"maker\",\"label\":\"Artist\",\"name\":\"Ada Quill\"}],"
+            + "\"source\":{\"kind\":\"playlist\",\"id\":\"plex:9\",\"title\":\"Sunday\",\"ordinal\":3,\"count\":40}},\"shape\":\"square\"}";
+
+    @Test public void readsWhatThePayloadWrites() throws Exception {
+        MediaFacts f = MediaFacts.decode(BLOCK);
+        assertEquals("music", f.kind());
+        assertEquals("square", f.shape());
+        assertEquals("Track 3 of 12", f.terms().getString("ordinal"));
+        assertEquals("An Album", f.relationsJson().getJSONArray("tree").getJSONObject(0).getString("title"));
+        assertEquals("Ada Quill", f.relationsJson().getJSONArray("credits").getJSONObject(0).getString("name"));
+        assertEquals(40, f.relationsJson().getJSONObject("source").getInt("count"));
+    }
 }

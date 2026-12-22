@@ -2,6 +2,7 @@ package dev.daysidestation.dayside.cap.mediaservice;
 
 import static org.junit.Assert.*;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -34,5 +35,56 @@ public class MediaBlockTest {
     @Test public void anAnswerWithoutTermsHasNoBlock() throws Exception {
         assertNull(MediaBlock.of(new JSONObject("{\"title\":\"x\"}")));
         assertNull(MediaBlock.of(null));
+    }
+
+    /** What {@link #TRACK} becomes. The shell reads this same text in MediaFactsTest.BLOCK: change both together. */
+    static final String BLOCK = "{\"terms\":{\"kind\":\"music\",\"collection\":\"album\",\"collections\":\"albums\",\"unit\":\"track\",\"units\":\"tracks\",\"parent\":\"album\","
+            + "\"ordinal\":\"Track 3 of 12\",\"next\":\"Next track\"},"
+            + "\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"album\",\"id\":\"plex:100\",\"title\":\"An Album\"},"
+            + "{\"role\":\"grandparent\",\"kind\":\"artist\",\"id\":\"plex:99\",\"title\":\"A Label\"}],"
+            + "\"credits\":[{\"role\":\"maker\",\"label\":\"Artist\",\"name\":\"Ada Quill\"}],"
+            + "\"source\":{\"kind\":\"playlist\",\"id\":\"plex:9\",\"title\":\"Sunday\",\"ordinal\":3,\"count\":40}},\"shape\":\"square\"}";
+
+    @Test public void theBlockIsTheTextTheShellReads() throws Exception {
+        JSONObject b = MediaBlock.of(new JSONObject(TRACK));
+        assertEquals(sorted(new JSONObject(BLOCK)), sorted(b));
+    }
+
+    @Test public void anEntryWithNothingKnownIsLeftOutAndTakesNoPlace() throws Exception {
+        StringBuilder empties = new StringBuilder();
+        for (int i = 0; i < 6; i++) empties.append("{},{\"other\":1},");
+        JSONObject b = MediaBlock.of(new JSONObject("{\"terms\":{\"kind\":\"music\"},\"relations\":{"
+                + "\"tree\":[" + empties + "{\"role\":\"parent\",\"title\":\"An Album\"}],"
+                + "\"credits\":[" + empties + "{\"name\":\"Ada Quill\"}],\"source\":{\"other\":true,\"count\":0}}}"));
+        assertEquals(sorted(new JSONObject("{\"terms\":{\"kind\":\"music\"},\"relations\":{"
+                + "\"tree\":[{\"role\":\"parent\",\"title\":\"An Album\"}],\"credits\":[{\"name\":\"Ada Quill\"}]}}")), sorted(b));
+        JSONObject none = MediaBlock.of(new JSONObject("{\"terms\":{\"kind\":\"music\"},\"relations\":{\"tree\":[{}],\"credits\":[{}],\"source\":{}}}"));
+        assertFalse(none.toString(), none.has("relations"));
+        assertNull("terms with no known word are no terms", MediaBlock.of(new JSONObject("{\"terms\":{\"other\":\"x\"}}")));
+    }
+
+    @Test public void theFirstSixCreditsAreKeptInOrder() throws Exception {
+        StringBuilder eight = new StringBuilder();
+        for (int i = 1; i <= 8; i++) eight.append(i == 1 ? "" : ",").append("{\"name\":\"Player ").append(i).append("\"}");
+        JSONArray kept = MediaBlock.of(new JSONObject("{\"terms\":{\"kind\":\"music\"},\"relations\":{\"credits\":[" + eight + "]}}"))
+                .getJSONObject("relations").getJSONArray("credits");
+        assertEquals(6, kept.length());
+        for (int i = 0; i < 6; i++) assertEquals("Player " + (i + 1), kept.getJSONObject(i).getString("name"));
+    }
+
+    /** JSON as text with every object's keys in order: two blocks that say the same are equal. */
+    private static String sorted(Object v) throws Exception {
+        StringBuilder out = new StringBuilder();
+        if (v instanceof JSONObject) {
+            java.util.TreeSet<String> keys = new java.util.TreeSet<>();
+            for (java.util.Iterator<String> k = ((JSONObject) v).keys(); k.hasNext(); ) keys.add(k.next());
+            for (String k : keys) out.append(k).append('=').append(sorted(((JSONObject) v).get(k))).append(';');
+            return "{" + out + "}";
+        }
+        if (v instanceof JSONArray) {
+            for (int i = 0; i < ((JSONArray) v).length(); i++) out.append(sorted(((JSONArray) v).get(i))).append(',');
+            return "[" + out + "]";
+        }
+        return v instanceof String ? JSONObject.quote((String) v) : String.valueOf(v);
     }
 }

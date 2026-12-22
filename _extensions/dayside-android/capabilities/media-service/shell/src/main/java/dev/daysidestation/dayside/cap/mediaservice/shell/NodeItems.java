@@ -150,7 +150,10 @@ final class NodeItems {
         return ShowContext.decode(item.mediaMetadata.extras.getString(ShowContext.EXTRA));
     }
 
-    /** What home said the item is, as its item carries it (MediaFacts.EXTRA); NONE when it said nothing. */
+    /**
+     * What home said the item is, as its item carries it (MediaFacts.EXTRA); NONE when it said nothing.
+     * Reads the text each time: ask once per bind and keep the answer.
+     */
     static MediaFacts media(MediaItem item) {
         if (item == null || item.mediaMetadata.extras == null) return MediaFacts.NONE;
         return MediaFacts.decode(item.mediaMetadata.extras.getString(MediaFacts.EXTRA));

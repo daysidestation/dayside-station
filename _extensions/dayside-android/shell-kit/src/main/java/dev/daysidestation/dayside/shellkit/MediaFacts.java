@@ -3,7 +3,10 @@ package dev.daysidestation.dayside.shellkit;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** What home said an item is (the payload's "media" block): its words, relations and picture shape. Pure. */
+/**
+ * What home said an item is: its words, relations and picture shape. The reader of the block the payload's
+ * {@code MediaBlock} writes (a track's "media"). Pure.
+ */
 public final class MediaFacts {
     /** The media item extra that carries it, as {@link ShowContext#EXTRA} carries the show. */
     public static final String EXTRA = "mediaFacts";

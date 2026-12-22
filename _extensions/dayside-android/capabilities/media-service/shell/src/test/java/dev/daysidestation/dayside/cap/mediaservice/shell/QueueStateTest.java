@@ -95,11 +95,11 @@ public class QueueStateTest {
         QueueModel<String> q = model(new QueueModelTest.Player());
         q.replace(new ArrayList<>(Arrays.asList("a1", "a2")), 0, -1, 0, "Album", "c:album", null, false);
         File file = file();
-        Runnable first = QueueState.save(file, saved(q, 1_000)), second = QueueState.save(file, saved(q, 2_000));
+        Runnable first = QueueState.saveTask(file, saved(q, 1_000)), second = QueueState.saveTask(file, saved(q, 2_000));
         second.run();
         first.run();
         assertEquals(2_000, QueueState.read(file).getLong("pos"));
-        QueueState.save(file, saved(q, 3_000)).run();
+        QueueState.saveTask(file, saved(q, 3_000)).run();
         assertEquals("a later save is still written", 3_000, QueueState.read(file).getLong("pos"));
     }
 
@@ -108,8 +108,8 @@ public class QueueStateTest {
         QueueModel<String> q = model(new QueueModelTest.Player());
         q.replace(new ArrayList<>(Arrays.asList("a1", "a2")), 0, -1, 0, "Album", "c:album", null, false);
         File file = file();
-        Runnable before = QueueState.save(file, saved(q, 1_000));
-        Runnable cleared = QueueState.save(file, saved(model(new QueueModelTest.Player()), 0));
+        Runnable before = QueueState.saveTask(file, saved(q, 1_000));
+        Runnable cleared = QueueState.saveTask(file, saved(model(new QueueModelTest.Player()), 0));
         cleared.run();
         before.run();
         assertEquals(0, QueueState.apply(model(new QueueModelTest.Player()), QueueState.read(file), CODEC));
@@ -118,8 +118,8 @@ public class QueueStateTest {
     /** The order is each file's own: another household's queue is another file. */
     @Test public void aNewerSaveOfAnotherFileDropsNothing() throws Exception {
         File one = file(), other = new File(tmp.getRoot(), "other/state.json");
-        Runnable first = QueueState.save(one, new JSONObject().put("pos", 1));
-        QueueState.save(other, new JSONObject().put("pos", 2)).run();
+        Runnable first = QueueState.saveTask(one, new JSONObject().put("pos", 1));
+        QueueState.saveTask(other, new JSONObject().put("pos", 2)).run();
         first.run();
         assertEquals(1, QueueState.read(one).getInt("pos"));
         assertEquals(2, QueueState.read(other).getInt("pos"));
@@ -129,7 +129,7 @@ public class QueueStateTest {
     @Test public void overlappingSavesEndAtTheLastOneTaken() throws Exception {
         File file = file();
         ExecutorService io = Executors.newFixedThreadPool(2);
-        for (int i = 1; i <= 200; i++) io.execute(QueueState.save(file, new JSONObject().put("pos", i).put("label", new String(new char[20_000 - i * 50]).replace('\0', 'x'))));
+        for (int i = 1; i <= 200; i++) io.execute(QueueState.saveTask(file, new JSONObject().put("pos", i).put("label", new String(new char[20_000 - i * 50]).replace('\0', 'x'))));
         io.shutdown();
         assertTrue(io.awaitTermination(30, TimeUnit.SECONDS));
         assertEquals(200, QueueState.read(file).getInt("pos"));

@@ -86,10 +86,29 @@ public class TextKindExtraTest {
         assertSame(MediaFacts.NONE, NodeItems.media(null));
     }
 
-    /** A restored queue hands its saved block over as it is: broken text is an extra that reads as nothing. */
-    @Test public void aBrokenSavedBlockStopsNothing() {
+    @Test public void theSavedQueueKeepsHomesWords() throws Exception {
+        String block = "{\"terms\":{\"kind\":\"music\"},\"shape\":\"square\"}";
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, block);
+        assertEquals(block, QueueState.readMedia(new JSONObject(saved.toString())));
+    }
+
+    @Test public void aSavedItemWithoutABlockHasNoExtra() throws Exception {
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, null);
+        QueueState.writeMedia(saved, "");
+        assertEquals(0, saved.length());
         TrackAnswer.Track back = track("plex:1");
-        back.media = "{";
+        back.media = QueueState.readMedia(saved);
+        assertFalse(NodeItems.extrasOf(back).containsKey(MediaFacts.EXTRA));
+    }
+
+    /** The saved text is handed over as it is: broken text is an extra that reads as nothing. */
+    @Test public void aBrokenSavedBlockStopsNothing() throws Exception {
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, "{");
+        TrackAnswer.Track back = track("plex:1");
+        back.media = QueueState.readMedia(saved);
         assertSame(MediaFacts.NONE, MediaFacts.decode((String) NodeItems.extrasOf(back, "s1").get(MediaFacts.EXTRA)));
     }
 }

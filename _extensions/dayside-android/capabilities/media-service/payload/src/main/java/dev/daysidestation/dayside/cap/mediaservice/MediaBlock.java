@@ -15,13 +15,14 @@ final class MediaBlock {
 
     private MediaBlock() { }
 
-    /** The block of a /queue item or a /play answer; null when home sent no terms. */
+    /** The block of a /queue item or a /play answer; null when home sent no terms, or none known here. */
     static JSONObject of(JSONObject item) {
         JSONObject terms = item == null ? null : item.optJSONObject("terms");
         if (terms == null) return null;
         try {
             JSONObject t = pick(terms, TERMS);
             if (terms.optBoolean("inOrder", false)) t.put("inOrder", true);
+            if (t.length() == 0) return null;
             JSONObject out = new JSONObject().put("terms", t);
             JSONObject rel = item.optJSONObject("relations"), r = new JSONObject();
             if (rel != null) {
@@ -31,7 +32,7 @@ final class MediaBlock {
                 if (source != null) {
                     JSONObject s = pick(source, "kind", "id", "title");
                     for (String n : new String[] { "ordinal", "count" }) if (source.optInt(n, 0) > 0) s.put(n, source.optInt(n));
-                    r.put("source", s);
+                    if (s.length() > 0) r.put("source", s);
                 }
             }
             if (r.length() > 0) out.put("relations", r);
@@ -54,7 +55,9 @@ final class MediaBlock {
         JSONArray a = new JSONArray();
         for (int i = 0; from != null && i < from.length() && a.length() < MOST; i++) {
             JSONObject o = from.optJSONObject(i);
-            if (o != null) a.put(pick(o, keys));
+            JSONObject known = o == null ? new JSONObject() : pick(o, keys);
+            // An entry with nothing known is not carried, and takes none of the places.
+            if (known.length() > 0) a.put(known);
         }
         if (a.length() > 0) to.put(key, a);
     }

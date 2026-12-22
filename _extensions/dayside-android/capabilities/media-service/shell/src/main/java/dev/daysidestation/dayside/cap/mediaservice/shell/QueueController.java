@@ -587,7 +587,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         final JSONObject snapshot;
         try { snapshot = QueueState.encode(model, player.getCurrentPosition()); }
         catch (Exception broken) { Log.w(TAG, "save: " + broken.getClass().getSimpleName()); return; }
-        Runnable write = QueueState.save(stateFile, snapshot);
+        Runnable write = QueueState.saveTask(stateFile, snapshot);
         try { io.execute(write); } catch (RuntimeException stopping) { write.run(); }
     }
 
