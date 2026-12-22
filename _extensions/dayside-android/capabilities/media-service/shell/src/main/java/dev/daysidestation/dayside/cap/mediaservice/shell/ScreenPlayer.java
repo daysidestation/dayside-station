@@ -447,42 +447,17 @@ final class ScreenPlayer extends SimpleBasePlayer {
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .setTitle(e.title).setArtist(by).setDisplayTitle(e.title);
         if (!e.album.isEmpty()) meta.setAlbumTitle(e.album);
-        // A video says so (Now playing then shows its poster, not music's controls); a share this phone started keeps its own art.
-        if (e.video) {
+        java.util.Map<String, Object> said = itemExtras(e);
+        if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
-            extras.putBoolean(NodeItems.EXTRA_VIDEO, true);
-            if (!e.backdrop.isEmpty()) extras.putString(NodeItems.EXTRA_BACKDROP, e.backdrop);
-            // The share the screen says the item carries (currentItem.share): Now playing follows a share by it, never by the id alone.
-            if (e.share != null) {
-                if (!e.share.jobId.isEmpty()) extras.putString(ShareRef.EXTRA_JOB, e.share.jobId);
-                if (e.share.playlist()) {
-                    extras.putString(ShareRef.EXTRA_PLAYLIST, e.share.playlistId);
-                    extras.putInt(ShareRef.EXTRA_INDEX, e.share.index);
-                }
-                // The screen's own provisional frame (currentItem.share.upgrade): the phone's HD mark mirrors it exactly.
-                if (e.share.upgrade) {
-                    extras.putBoolean(ShareRef.EXTRA_UPGRADE, true);
-                    extras.putFloat(ShareRef.EXTRA_UPGRADE_PROGRESS, e.share.upgradeProgress);
-                }
+            for (java.util.Map.Entry<String, Object> x : said.entrySet()) {
+                Object v = x.getValue();
+                if (v instanceof Boolean) extras.putBoolean(x.getKey(), (Boolean) v);
+                else if (v instanceof Integer) extras.putInt(x.getKey(), (Integer) v);
+                else if (v instanceof Float) extras.putFloat(x.getKey(), (Float) v);
+                else extras.putString(x.getKey(), String.valueOf(v));
             }
-            // Its place in its series (currentItem.series): the remote's context block says it as the phone does.
-            if (!e.series.isEmpty()) extras.putString(SeriesLine.EXTRA, e.series);
-            if (factsExtra(e) != null) extras.putString(MediaFacts.EXTRA, factsExtra(e));
             meta.setExtras(extras);
-        } else {
-            // A text item carries its kind (and a talk its picture) as the phone's own queue does: Now playing shows
-            // its text following the screen, and the preloader warms that text (spec 7.7).
-            java.util.Map<String, Object> text = textExtras(e);
-            if (!e.series.isEmpty()) text.put(SeriesLine.EXTRA, e.series);
-            if (factsExtra(e) != null) text.put(MediaFacts.EXTRA, factsExtra(e));
-            if (!text.isEmpty()) {
-                android.os.Bundle extras = new android.os.Bundle();
-                for (java.util.Map.Entry<String, Object> x : text.entrySet()) {
-                    if (x.getValue() instanceof Boolean) extras.putBoolean(x.getKey(), (Boolean) x.getValue());
-                    else extras.putString(x.getKey(), String.valueOf(x.getValue()));
-                }
-                meta.setExtras(extras);
-            }
         }
         meta.setStation(stamp(e));
         String art = ScreenShareHint.art(e);
@@ -495,6 +470,36 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .build();
     }
 
+    /** A row's extras: what the screen says of its item beyond its title and art. Empty for none. Pure. */
+    static java.util.Map<String, Object> itemExtras(ScreenSnapshot.Entry e) {
+        // A text item carries its kind (and a talk its picture) as the phone's own queue does: Now playing shows
+        // its text following the screen, and the preloader warms that text (spec 7.7).
+        java.util.Map<String, Object> x = e.video ? new java.util.LinkedHashMap<>() : textExtras(e);
+        // A video says so (Now playing then shows its poster, not music's controls); a share this phone started keeps its own art.
+        if (e.video) {
+            x.put(NodeItems.EXTRA_VIDEO, true);
+            if (!e.backdrop.isEmpty()) x.put(NodeItems.EXTRA_BACKDROP, e.backdrop);
+            // The share the screen says the item carries (currentItem.share): Now playing follows a share by it, never by the id alone.
+            if (e.share != null) {
+                if (!e.share.jobId.isEmpty()) x.put(ShareRef.EXTRA_JOB, e.share.jobId);
+                if (e.share.playlist()) {
+                    x.put(ShareRef.EXTRA_PLAYLIST, e.share.playlistId);
+                    x.put(ShareRef.EXTRA_INDEX, e.share.index);
+                }
+                // The screen's own provisional frame (currentItem.share.upgrade): the phone's HD mark mirrors it exactly.
+                if (e.share.upgrade) {
+                    x.put(ShareRef.EXTRA_UPGRADE, true);
+                    x.put(ShareRef.EXTRA_UPGRADE_PROGRESS, e.share.upgradeProgress);
+                }
+            }
+        }
+        // Its place in its series (currentItem.series): the remote's context block says it as the phone does.
+        if (!e.series.isEmpty()) x.put(SeriesLine.EXTRA, e.series);
+        String facts = factsExtra(e);
+        if (facts != null) x.put(MediaFacts.EXTRA, facts);
+        return x;
+    }
+
     /** A screen item's text extras ({@link TextFields}): its kind, and the picture for a talk; empty for anything else. Pure. */
     static java.util.Map<String, Object> textExtras(ScreenSnapshot.Entry e) {
         java.util.Map<String, Object> x = new java.util.LinkedHashMap<>();
@@ -504,7 +509,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return x;
     }
 
-    /** What home says the item is, as its extra: read as the phone's own item's is (NodeItems.media). Null for nothing said. Pure. */
+    /** What home says the item is, as its extra: read as the phone's own item's is (NodeItems.media). Null for nothing said; written out once per entry (MediaFacts.encode). Pure. */
     static String factsExtra(ScreenSnapshot.Entry e) { return e.media == MediaFacts.NONE ? null : e.media.encode(); }
 
     /**

@@ -27,6 +27,15 @@ final class SpeedSteps {
         return "";
     }
 
+    /**
+     * The scope line on a screen, whose speed is kept for the item's collection: "Remembered for this course"; "this
+     * video" for a video home gave no word of its own.
+     */
+    static String screenLine(boolean video, dev.daysidestation.dayside.shellkit.Lexicon.Words words) {
+        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT : words;
+        return scopeLine(video && unnamed(w) ? Scope.VIDEO : Scope.BOOK, w);
+    }
+
     /** "Just this poem": the one item playing, by its unit; {@code video}: it is one, and says so when home gave it no word. */
     static String justThis(boolean video, dev.daysidestation.dayside.shellkit.Lexicon.Words w) {
         return "Just this " + (video && unnamed(w) ? "video" : w.unit);

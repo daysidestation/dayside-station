@@ -15,6 +15,7 @@ public final class MediaFacts {
 
     private final JSONObject block;
     private Relations relations;
+    private String encoded;
     private MediaFacts(JSONObject block) { this.block = block; }
 
     /** NONE for a missing or empty block. */
@@ -31,7 +32,12 @@ public final class MediaFacts {
     }
 
     /** As the extra: "" for NONE. */
-    public String encode() { return this == NONE ? "" : block.toString(); }
+    public String encode() {
+        if (this == NONE) return "";
+        String text = encoded;
+        if (text == null) encoded = text = block.toString();
+        return text;
+    }
 
     /** "square", "landscape", "tall", "vertical", or "" when home did not say. */
     public String shape() { return block.optString("shape", ""); }

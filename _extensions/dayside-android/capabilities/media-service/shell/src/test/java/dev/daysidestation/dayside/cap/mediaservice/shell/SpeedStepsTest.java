@@ -32,4 +32,21 @@ public class SpeedStepsTest {
         assertEquals("Just this episode", SpeedSteps.justThis(true, HomeWords.SHOW.words()));
         assertEquals("a music video is a track", "Just this track", SpeedSteps.justThis(true, HomeWords.ALBUM.words()));
     }
+
+    /** A screen's speed is kept for the item's collection; a video home gave no word of its own is "this video". */
+    @Test public void aScreensLineIsTheCollectionsOrThisVideo() {
+        dev.daysidestation.dayside.shellkit.Lexicon.Words none = dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT;
+        assertEquals("Remembered for this video", SpeedSteps.screenLine(true, none));
+        assertEquals("Remembered for this video", SpeedSteps.screenLine(true, null));
+        assertEquals("Remembered for this course", SpeedSteps.screenLine(true, HomeWords.COURSE.words()));
+        assertEquals("Remembered for this show", SpeedSteps.screenLine(true, HomeWords.SHOW.words()));
+        assertEquals("Remembered for this poem collection", SpeedSteps.screenLine(false, HomeWords.POEMS.words()));
+        assertEquals("Remembered for this collection", SpeedSteps.screenLine(false, none));
+    }
+
+    @Test public void nowPlayingAsksForAScreensLine() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(np.contains("SpeedSteps.screenLine(isVideo(), lexiconNow())"));
+    }
 }

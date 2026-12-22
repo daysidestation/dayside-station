@@ -364,7 +364,7 @@ public class NowPlayingActivity extends Activity {
     private static volatile boolean startShown;
 
     static boolean showingStart() { return startShown; }
-    /** When the player's current item last changed (elapsed ms), to tell a new item from the one before the tap. */
+    /** When the player's current item or playlist last changed (elapsed ms; {@link Starting#itemChanged}), to tell a new item from the one before the tap. */
     private long itemChangedAt = -1;
     /** When the controller connected (elapsed ms): what it saw from then on, it saw at that time or later. */
     private long connectedAt = -1;
@@ -1749,11 +1749,19 @@ public class NowPlayingActivity extends Activity {
                     frame = null;
                     connectionLine = "";
                     reconnectMs = 1000;
+                    final String connectedTo = idOf(c.getCurrentMediaItem());
                     c.addListener(new Player.Listener() {
+                        /** The item held at the last events, and why the timeline changed in these (-1: it did not). */
+                        private String heldId = connectedTo;
+                        private int timelineReason = -1;
+                        @Override public void onTimelineChanged(androidx.media3.common.Timeline timeline, int reason) {
+                            if (timelineReason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) timelineReason = reason;
+                        }
                         @Override public void onEvents(Player player, Player.Events events) {
-                            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_TIMELINE_CHANGED)) {
-                                itemChangedAt = SystemClock.elapsedRealtime();
-                            }
+                            String now = idOf(player.getCurrentMediaItem());
+                            if (Starting.itemChanged(timelineReason, heldId, now)) itemChangedAt = SystemClock.elapsedRealtime();
+                            heldId = now;
+                            timelineReason = -1;
                             render();
                         }
                         @Override public void onRenderedFirstFrame() { videoStage.onFirstFrame(); pictureFirstFrame(); trimFromFrame(); render(); }
@@ -1792,6 +1800,8 @@ public class NowPlayingActivity extends Activity {
             lostPlayer("Could not reach the player; trying again");
         }
     }
+
+    private static String idOf(MediaItem item) { return item == null ? "" : item.mediaId; }
 
     private void watch(MediaController c, boolean on) {
         Bundle args = new Bundle();
@@ -7361,7 +7371,7 @@ public class NowPlayingActivity extends Activity {
         float opened = remote() ? remoteRate[0] : controller.getPlaybackParameters().speed;
         final float[] picked = { -1f };
         // The one speed control (SpeedControl, as the playback options sheet's), with one scope line from the lexicon.
-        String scope = remote() ? (contentId.isEmpty() ? "" : lexiconNow().scoped(SpeedSteps.VERB)) : SpeedSteps.scopeLine(speedScope(), lexiconNow());
+        String scope = remote() ? (contentId.isEmpty() ? "" : SpeedSteps.screenLine(isVideo(), lexiconNow())) : SpeedSteps.scopeLine(speedScope(), lexiconNow());
         SpeedControl.Sheet sheet = SpeedControl.sheet(this, speedButton, opened > 0 ? opened : 1f, scope, s -> {
             if (controller == null) return;
             controller.setPlaybackSpeed(s);

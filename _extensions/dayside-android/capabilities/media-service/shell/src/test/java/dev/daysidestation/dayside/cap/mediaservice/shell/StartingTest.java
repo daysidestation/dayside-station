@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import androidx.media3.common.Player;
+
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -360,5 +362,43 @@ public class StartingTest {
         assertTrue(Starting.lineSearches("track"));
         assertTrue(Starting.lineSearches("album"));
         for (String other : new String[] { "playlist", "artist", "show", "collection", "", null }) assertFalse(other, Starting.lineSearches(other));
+    }
+
+    // ── what counts as the player's item changing ──────────────────────────────
+
+    private static final int NO_TIMELINE = -1;
+
+    /** The same item with new words, art or length is the same item, whatever event the controller raises for it. */
+    @Test public void lateWordsOrALengthAreNoChangeOfItem() {
+        assertFalse(Starting.itemChanged(Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE, "plex:1", "plex:1"));
+        assertFalse("a transition the controller raises for new metadata", Starting.itemChanged(NO_TIMELINE, "plex:1", "plex:1"));
+    }
+
+    @Test public void anotherItemOrAnotherPlaylistIsAChange() {
+        assertTrue(Starting.itemChanged(NO_TIMELINE, "plex:1", "plex:2"));
+        assertTrue("even when the events say only the source", Starting.itemChanged(Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE, "plex:1", "plex:2"));
+        assertTrue("the same track loaded again", Starting.itemChanged(Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED, "plex:1", "plex:1"));
+        assertTrue(Starting.itemChanged(NO_TIMELINE, "", "plex:1"));
+        assertTrue(Starting.itemChanged(NO_TIMELINE, "plex:1", ""));
+        assertFalse(Starting.itemChanged(NO_TIMELINE, "", ""));
+    }
+
+    /** Two quick starts on a screen: the item before is not known, and the old one's words come after the tap. */
+    @Test public void lateWordsNeverEndAStartWhoseItemBeforeIsUnknown() {
+        Starting s = new Starting("office", "c:plex:50", "Mix", "", "", 1_000);
+        assertNull(s.previous);
+        boolean words = Starting.itemChanged(Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE, "plex:9", "plex:9");
+        assertFalse(s.landed("plex:9", "", false, words, false, false));
+        boolean next = Starting.itemChanged(NO_TIMELINE, "plex:9", "plex:77");
+        assertTrue(s.landed("plex:77", "", false, next, false, false));
+    }
+
+    /** Now playing stamps a change by that rule only, never by the events alone. */
+    @Test public void nowPlayingAsksTheRule() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(np.contains("if (Starting.itemChanged(timelineReason, heldId, now)) itemChangedAt = SystemClock.elapsedRealtime();"));
+        assertEquals("one place stamps it", 2, np.split("itemChangedAt = SystemClock", -1).length);
+        assertFalse(np.contains("Player.EVENT_TIMELINE_CHANGED"));
     }
 }

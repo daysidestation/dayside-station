@@ -1879,7 +1879,9 @@ from the phone, under 2 s from home).
   once, and that is the start landing, never the previous item (2026-11-27: it was, and
   the album showed "Starting…" with a blank cover over its own playing track until the
   track changed or the start "failed"). With the previous item unknown, a change after
-  the tap, a matching name or playing for 1.5 s counts as landed. Once the media service
+  the tap, a matching name or playing for 1.5 s counts as landed. A change is another item
+  id or another playlist (`Starting.itemChanged`): words, art or a length that come late for
+  the same item are none, though the controller raises an item transition for them. Once the media service
   has answered the tap (`Starting.answered`, in process, stamped once the player has taken
   the items; only for a start on this phone with a known id) and the player has changed since,
   what it holds is the answer, even the item that played before: a re-tapped album
@@ -3555,7 +3557,8 @@ One screen, `BrowseActivity` (not exported), in three modes:
 - **Speed on a screen.** `ScreenCommands.rate` sends `transport` action `rate` (0.5 to 2.0); the snapshot's
   `playbackRate` is the screen's real rate. The speed control is offered only when the snapshot carries it
   (`COMMAND_SET_SPEED_AND_PITCH`), runs through the speed intent ("Changing speed…", "<screen> didn't change speed"),
-  and is otherwise greyed with TalkBack "Speed, not available on this screen".
+  and is otherwise greyed with TalkBack "Speed, not available on this screen". The sheet's line names the item's
+  collection ("Remembered for this course"), or "this video" for a video home sent no words for (`SpeedSteps.screenLine`).
 - **Art frame (`ArtFrame`).** A video's art is never cropped: a landscape `backdrop` (the snapshot's optional
   `backdrop` field, carried as the item extra `backdrop`) is preferred for the 16:9 frame; otherwise the art is
   shown in the shape home gave it ("Home's shape" above), else whole in a frame of its own measured shape, limited to

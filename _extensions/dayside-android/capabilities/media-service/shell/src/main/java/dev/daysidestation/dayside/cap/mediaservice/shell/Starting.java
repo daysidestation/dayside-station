@@ -245,6 +245,17 @@ final class Starting {
     }
 
     /**
+     * Whether a controller's events mean another item or playlist, rather than the same one with new words, art or
+     * length. {@code timelineReason}: why the timeline changed in them, -1 when it did not. A player that keeps its
+     * items' uids gives SOURCE_UPDATE for new metadata, but a controller raises an item transition for it too (it
+     * compares whole items, metadata included), so a transition counts only by the item's id. The id, since a
+     * controller's timeline carries no uids. Pure.
+     */
+    static boolean itemChanged(int timelineReason, String heldId, String nowId) {
+        return timelineReason == androidx.media3.common.Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || !heldId.equals(nowId);
+    }
+
+    /**
      * Whether the player now holds the tapped item: never while it shows our own request or
      * still holds the previous item; at once when its item or list is the tapped id; else on
      * a change after the tap, a matching name, or (connected after the change) playing a while.

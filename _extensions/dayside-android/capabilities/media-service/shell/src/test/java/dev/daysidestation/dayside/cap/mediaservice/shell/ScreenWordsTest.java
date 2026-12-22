@@ -116,4 +116,54 @@ public class ScreenWordsTest {
         bare.share(share().withUpgrade(true, 0.5f));
         assertEquals("hd:50", ScreenPlayer.stamp(bare));
     }
+
+    // ── what a row carries ─────────────────────────────────────────────────────
+
+    /** The facts go with a row on both branches, a video's and any other's, beside the row's other extras. */
+    @Test public void aRowCarriesItsFactsWhetherItIsAVideoOrNot() throws Exception {
+        for (String[] i : ITEMS) {
+            ScreenSnapshot.Entry e = onScreen(i[1], i[2], i[3]);
+            java.util.Map<String, Object> x = ScreenPlayer.itemExtras(e);
+            assertEquals(i[0], new JSONObject(i[3]).toString(), x.get(MediaFacts.EXTRA));
+            assertEquals(i[0], e.video ? Boolean.TRUE : null, x.get(NodeItems.EXTRA_VIDEO));
+            assertEquals(i[0], e.textKind.isEmpty() ? null : e.textKind, x.get(TextFields.EXTRA_TEXT));
+        }
+        assertTrue("both branches are here", onScreen("plex:1", "video", "").video && !onScreen("plex:4", "audio", "").video);
+    }
+
+    /** With no facts a video row still says it is one, and an audio row has no extras at all. */
+    @Test public void aRowWithNoFactsCarriesNone() throws Exception {
+        assertEquals(java.util.Collections.singletonMap(NodeItems.EXTRA_VIDEO, (Object) true), ScreenPlayer.itemExtras(onScreen("plex:1", "video", "")));
+        assertTrue(ScreenPlayer.itemExtras(onScreen("plex:4", "audio", "")).isEmpty());
+    }
+
+    @Test public void aSharedVideoRowKeepsItsShare() throws Exception {
+        ScreenSnapshot.Entry e = onScreen("plex:9", "video", ITEMS[8][3]);
+        e.backdrop = "https://home.example/b.jpg";
+        e.series = "{}";
+        e.share(share().withUpgrade(true, 0.5f));
+        java.util.Map<String, Object> x = ScreenPlayer.itemExtras(e);
+        java.util.Map<String, Object> want = new java.util.HashMap<>();
+        want.put(NodeItems.EXTRA_VIDEO, true);
+        want.put(NodeItems.EXTRA_BACKDROP, "https://home.example/b.jpg");
+        want.put(ShareRef.EXTRA_JOB, "s7d4ae3b445c0");
+        want.put(ShareRef.EXTRA_UPGRADE, true);
+        want.put(ShareRef.EXTRA_UPGRADE_PROGRESS, 0.5f);
+        want.put(dev.daysidestation.dayside.shellkit.SeriesLine.EXTRA, "{}");
+        want.put(MediaFacts.EXTRA, new JSONObject(ITEMS[8][3]).toString());
+        assertEquals(want, x);
+    }
+
+    /** The player asks for every row on every state: a row's facts are written out once, and read the same each time. */
+    @Test public void aRowsFactsAreWrittenOutOnce() throws Exception {
+        for (String[] i : ITEMS) {
+            ScreenSnapshot.Entry e = onScreen(i[1], i[2], i[3]);
+            String first = ScreenPlayer.factsExtra(e), stamp = ScreenPlayer.stamp(e);
+            assertEquals(i[0], new JSONObject(i[3]).toString(), first);
+            assertEquals(i[0], "facts:" + Integer.toHexString(first.hashCode()), stamp);
+            assertSame(i[0], first, ScreenPlayer.factsExtra(e));
+            assertSame(i[0], first, ScreenPlayer.itemExtras(e).get(MediaFacts.EXTRA));
+            assertEquals(i[0], stamp, ScreenPlayer.stamp(e));
+        }
+    }
 }
