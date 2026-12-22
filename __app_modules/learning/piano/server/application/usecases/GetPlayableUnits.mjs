@@ -1,4 +1,5 @@
 import { isSameStudyDay } from "../../../../school/server/domain-study-day.mjs";
+import { courseKey } from '../courseSources.mjs';
 import { playableUnitSettings } from '../PianoVideoPolicy.mjs';
 
 /** School's program id for a sequential piano VIDEO course. */
@@ -10,8 +11,7 @@ const STUDY_DAY_BOUNDARY_HOUR = 4;
 /** Assignments store `plex:12345`; a bare course id means the same course. */
 const normalizeCourseId = (value) => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const id = String(value);
-  return id.startsWith('plex:') ? id : `plex:${id}`;
+  return courseKey(value);
 };
 
 const numericOrder = (value) => (Number.isFinite(Number(value)) ? Number(value) : Number.MAX_SAFE_INTEGER);
@@ -177,7 +177,7 @@ export class GetPlayableUnits {
     }
 
     const settings = playableUnitSettings(this.#configProjection.raw());
-    const compoundId = playable.compoundId || `plex:${courseId}`;
+    const compoundId = playable.compoundId || courseKey(courseId);
     const sequentialLabels = new Set(
       settings.sequentialLabels.map((l) => l.toLowerCase())
     );

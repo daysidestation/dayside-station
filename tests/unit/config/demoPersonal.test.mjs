@@ -8,7 +8,6 @@ import express from 'express';
 import request from 'supertest';
 import { PEOPLE, seedPersonal } from '../../../tools/config/demo/personal.mjs';
 import { PAPER } from '../../../tools/config/demo/personal-reading.mjs';
-import { ARTICLES } from '../../../tools/config/demo/personal-articles.mjs';
 import { openData } from '../../../tools/config/demo/personal-files.mjs';
 import { createHarvestedLifelogAggregator } from '../../../__capabilities/lifelog/server/composition.mjs';
 import { YamlLifePlanStore } from '../../../__app_modules/personal/life/server/adapters/persistence/YamlLifePlanStore.mjs';
@@ -107,7 +106,8 @@ describe('Life', () => {
 
   it('measures where time went from the lifelog', () => {
     const history = new YamlLifeplanMetricsStore(base()).getHistory(OWNER);
-    expect(history).toHaveLength(12);
+    expect(history.length).toBeGreaterThanOrEqual(12);
+    expect(history[0].date < '2026-10-05').toBe(true);
     expect(history.filter((row) => Number.isFinite(row.correlation)).length).toBeGreaterThan(5);
     for (const row of history) for (const share of Object.values(row.allocation)) expect(share).toBeGreaterThan(0);
   });
@@ -121,16 +121,16 @@ describe('Life', () => {
 
 it('the lifelog aggregator reads each kind of entry', async () => {
   const aggregator = createHarvestedLifelogAggregator({ dataService: data, logger, userTimezone: () => ZONE });
-  const { days } = await aggregator.aggregateRange(OWNER, '2026-09-24', TODAY);
+  const { days } = await aggregator.aggregateRange(OWNER, '2026-11-25', TODAY);
   const kinds = new Set(Object.values(days).flatMap((day) => Object.keys(day.sources)));
   for (const kind of ['calendar', 'todoist', 'lastfm', 'checkins', 'gmail', 'shopping']) expect(kinds, kind).toContain(kind);
 });
 
-it('gratitude spans the season, with the youngest thankful most often', async () => {
+it('gratitude covers four weeks, with the youngest thankful most often', async () => {
   const store = new YamlGratitudeDatastore({ dataService: data, logger });
   const picks = await store.getSelections(null, 'gratitude');
   expect(picks.length).toBeGreaterThan(100);
-  expect(picks.at(-1).datetime < '2026-10-05').toBe(true);
+  expect(picks.at(-1).datetime < '2026-11-27').toBe(true);
   const tally = (id) => picks.filter((row) => row.userId === id).length;
   expect(tally(LITTLE)).toBeGreaterThan(tally(OWNER));
   expect((await store.getOptions(null, 'gratitude')).length).toBeGreaterThan(5);
@@ -170,6 +170,7 @@ describe('Notes', () => {
     expect((await request(appFor(DETECTIVE)).get('/').query({ q: 'honey tin' })).body.notes.length).toBeGreaterThan(0);
     const other = (await request(appFor(OWNER)).get('/')).body.notes.map((note) => note.id);
     expect(other).not.toContain(body.notes[0].id);
+    expect(body.notes[0].title).toBe('Tuesday, December 22');
     // The demo's words name nobody, so renaming a person never leaves a stale name behind.
     const text = JSON.stringify(body.notes).toLowerCase();
     for (const { id } of users) expect(text).not.toContain(id);
@@ -189,11 +190,12 @@ it('triage serves a queue and a log to the signed-in owner', async () => {
   const app = express();
   app.use((req, _res, next) => { if (req.headers.signedin) req.user = { sub: OWNER, sid: 'session' }; next(); }, runtime.router);
   const summary = await request(app).get('/summary');
-  expect(summary.body).toMatchObject({ enrolled: true, open: { unsure: 1, reply: 2, todo: 2 }, draftsReady: 2 });
+  expect(summary.body.open.unsure + summary.body.open.reply).toBe(3);
+  expect(summary.body).toMatchObject({ enrolled: true, open: { todo: 3 } });
   expect((await request(app).get('/session')).status).toBe(401);
   const session = await request(app).get('/session').set('signedin', '1');
   expect(session.body.cards.length).toBeGreaterThanOrEqual(5);
-  expect((await request(app).get('/log').set('signedin', '1')).body.entries).toHaveLength(6);
+  expect((await request(app).get('/log').set('signedin', '1')).body.entries).toHaveLength(7);
 });
 
 describe('Feed', () => {
@@ -202,7 +204,7 @@ describe('Feed', () => {
     const page = await headlineService.getAllHeadlines(OWNER, 'mainstream');
     expect(page.configWarnings).toEqual([]);
     for (const source of Object.values(page.sources)) expect(source.items.length).toBeGreaterThan(3);
-    expect(page.briefing.filter((story) => story.sourceCount > 1).length).toBe(ARTICLES.filter((article) => article.also).length);
+    expect(page.briefing.filter((story) => story.sourceCount > 1).length).toBeGreaterThan(1);
   });
 
   it('opens every article from the saved text without the network', async () => {
@@ -261,7 +263,7 @@ describe('running it', () => {
     expect(fs.existsSync(fresh.mediaDir)).toBe(false);
   });
 
-  it('gives identical files twice, then moves forward and keeps what people wrote', async () => {
+  it('gives identical files twice', async () => {
     const other = render();
     await seedAt(other);
     const first = snapshot(other.dataDir);
@@ -269,25 +271,106 @@ describe('running it', () => {
     const second = snapshot(other.dataDir);
     expect(Object.keys(second).filter((name) => second[name] !== first[name])).toEqual([]);
 
+  }, 60000);
+
+  // Files whose times are plans, not things that happened.
+  const PLANNED = /calendar/;
+  const later = (dir, now) => Object.entries(snapshot(dir)).flatMap(([name, base64]) => {
+    if (PLANNED.test(name)) return [];
+    const text = Buffer.from(base64, 'base64').toString();
+    const times = [...(text.match(/\d{4}-\d\d-\d\dT[\d:.]+Z/g) ?? []).map(Date.parse), ...(text.match(/\b1[789]\d{11}\b/g) ?? []).map(Number)];
+    return times.some((time) => time > now.getTime()) ? [name] : [];
+  });
+
+  it('follows the clock through a day and fills the days in between', async () => {
+    const dir = render();
+    const template = new Set(later(dir.dataDir, new Date('2026-12-22T00:00:00Z')));
+    const own = openData(dir.dataDir, OWNER);
+    const today = async (day, time) => {
+      const now = new Date(`${day}T${time}:00-05:00`);
+      await seedAt(dir, day, { now });
+      expect(later(dir.dataDir, now).filter((name) => !template.has(name)), `${day} ${time}`).toEqual([]);
+      const since = Date.parse(`${day}T00:00:00-05:00`);
+      const notes = Object.values(PEOPLE).flatMap((id) => own.user.read('notes/notebooks', id)?.notes ?? []);
+      const thanks = own.household.read('gratitude/selections.gratitude.yml');
+      return {
+        notes: notes.filter((row) => row.created_time >= since).map((row) => row.id),
+        thanks: thanks.filter((row) => Date.parse(row.datetime) >= since).map((row) => row.id),
+        checkIns: own.user.read('ceremony-records', OWNER).filter((row) => Date.parse(row.completedAt) >= since).length,
+        stories: ['lantern', 'almanac', 'table', 'discoveries'].flatMap((source) => own.user.read(`current/feed/${source}`, OWNER)?.items ?? []).filter((row) => Date.parse(row.timestamp) >= since).length,
+        papers: fs.readdirSync(path.join(dir.dataDir, 'household/newsreporter/editions', PAPER)).filter((name) => name.startsWith(day)).length,
+      };
+    };
+    const early = await today(TODAY, '03:00');
+    expect(early).toEqual({ notes: [], thanks: [], checkIns: 0, stories: 0, papers: 0 });
+    const morning = await today(TODAY, '07:00');
+    expect(morning).toMatchObject({ notes: [], checkIns: 0, papers: 1 });
+    expect(morning.stories).toBeGreaterThan(0);
+    const noon = await today(TODAY, '13:00');
+    expect(noon.checkIns).toBe(1);
+    expect(noon.notes.length).toBeGreaterThan(0);
+    expect(noon.thanks.length).toBeGreaterThan(0);
+    const before = snapshot(dir.dataDir);
+    const night = await today(TODAY, '21:00');
+    expect(night.stories).toBeGreaterThan(morning.stories);
+    expect(night.notes).toEqual(expect.arrayContaining(noon.notes));
+    expect(night.thanks).toEqual(expect.arrayContaining(noon.thanks));
+    expect(snapshot(dir.dataDir)).not.toEqual(before);
+
+    await today('2026-12-24', '21:00');
+    const journal = own.user.read('notes/notebooks', DETECTIVE).notes.map((row) => row.title);
+    expect(journal).toEqual(expect.arrayContaining(['Tuesday, December 22', 'Wednesday, December 23', 'Thursday, December 24']));
+    expect(fs.existsSync(path.join(dir.dataDir, 'household/newsreporter/editions', PAPER, '2026-12-23.yml'))).toBe(true);
+  }, 60000);
+
+  it('rewrites nothing when nothing has happened', async () => {
+    const dir = render();
+    await seedAt(dir);
+    const stamps = () => Object.fromEntries([dir.dataDir, dir.mediaDir].flatMap((root) => fs.readdirSync(root, { recursive: true }).map((name) => path.join(root, String(name)))).map((file) => [file, fs.statSync(file).ino]));
+    const before = stamps();
+    await seedAt(dir);
+    expect(stamps()).toEqual(before);
+  }, 60000);
+
+  it('keeps what visitors added, changed and deleted, even when the story starts over', async () => {
+    const other = render();
+    await seedAt(other);
     const own = openData(other.dataDir, OWNER);
     const calendar = own.user.read('lifelog/calendar', OWNER);
-    calendar['2026-12-01'] = [...(calendar['2026-12-01'] ?? []), { id: 'mine', summary: 'Mine', time: '9:00 AM' }];
+    calendar['2026-12-18'] = [...(calendar['2026-12-18'] ?? []), { id: 'mine', summary: 'Mine', time: '9:00 AM' }];
     own.user.write('lifelog/calendar', calendar, OWNER);
-    const plans = new YamlLifePlanStore({ basePath: path.join(other.dataDir, 'users') });
-    const plan = plans.load(OWNER);
-    plans.save(OWNER, { ...plan, goals: [...plan.goals, { id: 'mine', name: 'Mine', state: 'dream' }] });
 
-    await seedAt(other, '2027-01-05');
-    const later = own.user.read('lifelog/calendar', OWNER);
-    expect(later['2026-12-01'].filter((row) => row.id === 'mine')).toHaveLength(1);
-    const ids = Object.values(later).flat().map((row) => row.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(Object.keys(later).at(-1) > TODAY).toBe(true);
-    expect(plans.load(OWNER).goals.filter((goal) => goal.id === 'mine')).toHaveLength(1);
-    const past = '2026-12-10';
-    const generated = (days) => (days[past] ?? []).filter((row) => row.id !== 'mine');
-    expect(generated(later)).toEqual(generated(calendar));
-    const gratitude = own.household.read('gratitude/selections.gratitude.yml').map((row) => row.id);
-    expect(new Set(gratitude).size).toBe(gratitude.length);
+    const book = own.user.read('notes/notebooks', DETECTIVE);
+    const [changed, removed] = book.notes.slice(-2).map((note) => note.id);
+    own.user.write('notes/notebooks', { ...book, notes: book.notes.filter((note) => note.id !== removed).map((note) => (note.id === changed ? { ...note, body: 'Mine' } : note)) }, DETECTIVE);
+
+    const thanks = own.household.read('gratitude/selections.gratitude.yml');
+    const [printed, gone] = thanks.map((row) => row.id);
+    own.household.write('gratitude/selections.gratitude.yml', thanks.filter((row) => row.id !== gone).map((row) => (row.id === printed ? { ...row, printed: ['2026-12-22'] } : row)));
+
+    const plans = new YamlLifePlanStore({ basePath: path.join(other.dataDir, 'users') });
+    const plan = JSON.parse(JSON.stringify(plans.load(OWNER)));
+    const deadline = plan.goals.find((goal) => goal.id === 'supper-together').deadline;
+    plans.save(OWNER, { ...plan, goals: [...plan.goals.filter((goal) => goal.id !== 'pantry').map((goal) => (goal.id === 'school-year' ? { ...goal, name: 'Mine' } : goal)), { id: 'mine', name: 'Mine', state: 'dream' }] });
+
+    await seedAt(other, '2026-12-24');
+    expect(own.user.read('lifelog/calendar', OWNER)['2026-12-18'].filter((row) => row.id === 'mine')).toHaveLength(1);
+    const notes = own.user.read('notes/notebooks', DETECTIVE).notes;
+    expect(notes.find((note) => note.id === changed).body).toBe('Mine');
+    expect(notes.some((note) => note.id === removed)).toBe(false);
+    const after = own.household.read('gratitude/selections.gratitude.yml');
+    expect(after.find((row) => row.id === printed).printed).toEqual(['2026-12-22']);
+    expect(after.some((row) => row.id === gone)).toBe(false);
+    expect(new Set(after.map((row) => row.id)).size).toBe(after.length);
+    const goals = () => Object.fromEntries(plans.load(OWNER).goals.map((goal) => [goal.id, goal]));
+    expect(goals()['supper-together'].deadline).toBe(deadline);
+
+    await seedAt(other, '2027-01-25');
+    expect(goals()['supper-together'].deadline > deadline).toBe(true);
+    expect(goals()['school-year'].name).toBe('Mine');
+    expect(goals()).toHaveProperty('mine');
+    expect(goals()).not.toHaveProperty('pantry');
+    const reviews = new YamlReviewStore({ basePath: path.join(other.dataDir, 'users'), ownerKey: OWNER }).list();
+    expect(reviews.map((doc) => followUpStatus(doc, '2027-01-25').state).sort()).toEqual(['complete', 'due', 'none']);
   }, 60000);
 });

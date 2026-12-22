@@ -90,7 +90,7 @@ function CameraGrid({ contentRef }) {
 }
 
 function HomeView({ view, house }) {
-  const { entities, rooms, types, mosaic, haUrl, summary, hasData, loading, error, reload, toggle, turnOff, roomCommands } = house;
+  const { entities, rooms, types, mosaic, haUrl, summary, hasData, connected, loading, error, reload, toggle, turnOff, roomCommands } = house;
   const waitingForHouse = !hasData && loading;
   // Background house reads leave the accepted view and its independent reads available.
   const { regionProps, retry } = useRetryRegion(reload, waitingForHouse);
@@ -100,12 +100,17 @@ function HomeView({ view, house }) {
   let body;
   if (waitingForHouse) body = <LoadingState label="the house" rows={6} />;
   else if (!hasData && error) body = <ErrorState error={error} onRetry={retry} label="Home Assistant" />;
+  else if (!connected && !entities.length) body = <EmptyState title="Home Assistant is not connected"
+    hint="Once it is connected, the lights, rooms, power and doors it knows about appear here." />;
   else if (view === 'rooms') body = <RoomsView {...shared} types={types} summary={summary} turnOff={turnOff} roomCommands={roomCommands}
     getFallbackFocusTarget={getFallbackFocusTarget} />;
   else if (view === 'mosaic') body = <MosaicView {...shared} mosaic={mosaic} summary={summary} getFallbackFocusTarget={getFallbackFocusTarget} />;
   else body = <TodayView {...shared} summary={summary} />;
   return <section aria-label="Home Assistant" {...regionProps}>
     {hasData && error ? <ErrorState error={error} onRetry={retry} label="Home Assistant" title="Home Assistant could not refresh" /> : null}
+    {hasData && !connected && entities.length ? <p role="note" className="home-note">
+      Home Assistant is not connected. These readings were saved earlier, so nothing here can be switched on or off.
+    </p> : null}
     {body}
   </section>;
 }

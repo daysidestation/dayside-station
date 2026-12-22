@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Routes, Route, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import usePianoList from '../../usePianoList.js';
@@ -7,9 +7,8 @@ import AlbumGrid from './AlbumGrid.jsx';
 import AlbumDetail from './AlbumDetail.jsx';
 import MusicPlayer from './MusicPlayer.jsx';
 import { toMusicTracks } from './musicTracks.js';
+import { childPath, idSegment, parentPath, queuePath } from '../../contentPaths.js';
 import { SkeletonList } from '../../Skeleton.jsx';
-
-const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
 
 /**
  * Music mode — a Plexamp-style jukebox over a configured Plex album collection
@@ -45,7 +44,7 @@ function AlbumGridRoute({ music }) {
   return (
     <AlbumGrid
       music={music}
-      onSelect={(item) => { logger.info('piano.album-open', { id: item.id }); navigate(idOf(item.id)); }}
+      onSelect={(item) => { logger.info('piano.album-open', { id: item.id }); navigate(idSegment(item.id)); }}
     />
   );
 }
@@ -54,6 +53,7 @@ function AlbumGridRoute({ music }) {
 function AlbumDetailRoute() {
   const logger = useMemo(() => getLogger().child({ component: 'piano-music' }), []);
   const { albumId } = useParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const album = useMemo(() => ({ id: albumId }), [albumId]);
   return (
@@ -61,7 +61,7 @@ function AlbumDetailRoute() {
       album={album}
       onPlay={(tracks, startIndex, shuffle = false) => {
         logger.info('piano.music-play', { album: albumId, startIndex, shuffle });
-        navigate(`play?track=${startIndex}${shuffle ? '&shuffle=1' : ''}`);
+        navigate(childPath(pathname, `play?track=${startIndex}${shuffle ? '&shuffle=1' : ''}`));
       }}
     />
   );
@@ -77,9 +77,10 @@ function AlbumDetailRoute() {
 function MusicPlayerRoute() {
   const { albumId } = useParams();
   const [sp] = useSearchParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const { data: tracks } = usePianoList(
-    `api/v1/queue/plex:${idOf(albumId)}`,
+    queuePath(albumId),
     (r) => toMusicTracks(r),
   );
   const startIndex = Math.max(0, parseInt(sp.get('track') || '0', 10) || 0);
@@ -90,11 +91,11 @@ function MusicPlayerRoute() {
     return (
       <div className="piano-mode__placeholder">
         No tracks found.{' '}
-        <button type="button" onClick={() => navigate('..', { relative: 'path' })}>Back</button>
+        <button type="button" onClick={() => navigate(parentPath(pathname))}>Back</button>
       </div>
     );
   }
-  return <MusicPlayer album={{ id: albumId }} tracks={tracks} startIndex={startIndex} shuffle={shuffle} onBack={() => navigate('..', { relative: 'path' })} />;
+  return <MusicPlayer album={{ id: albumId }} tracks={tracks} startIndex={startIndex} shuffle={shuffle} onBack={() => navigate(parentPath(pathname))} />;
 }
 
 export default Music;

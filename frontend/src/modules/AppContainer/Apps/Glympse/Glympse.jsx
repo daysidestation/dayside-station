@@ -10,7 +10,7 @@ export default function GlympseApp({ id }) {
     }
   }, [id]);
 
-  if (!id) return <div className="glympse-app">Invalid Glympse ID</div>;
+  if (!id) return <div className="glympse-app">No trip was shared</div>;
 
   return (
     <div className="glympse-app">

@@ -36,10 +36,10 @@ describe('piano router — GET /activity/recent', () => {
     expect(res.body).toEqual({ players: [{ userId: 'kc' }] });
   });
 
-  it('503s when not configured', async () => {
+  it('answers an empty list when no video library is set up', async () => {
     const { app } = appWith({ isActivityConfigured: () => false });
     const res = await request(app).get('/api/v1/piano/activity/recent');
-    expect(res.status).toBe(503);
-    expect(res.body.error).toBe('Piano activity service not configured');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ players: [] });
   });
 });

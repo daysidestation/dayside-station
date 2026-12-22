@@ -7,7 +7,7 @@ import {
 import ServiceConnection, { CONNECTABLE } from './ServiceConnection.jsx';
 import { useAdminIntegrations } from '../../../hooks/admin/useAdminIntegrations.js';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
-import { LoadingState } from '../../../lib/ui/index.js';
+import { EmptyState, LoadingState } from '../../../lib/ui/index.js';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { notifySuccess, notifyFailure } from '../shared/feedback.js';
 
@@ -118,6 +118,15 @@ function ProviderDetail({ provider }) {
   let body;
   if (loading && !integration) {
     body = <LoadingState label="integration details" />;
+  } else if (loadError?.status === 404 && !integration) {
+    body = (
+      <>
+        <EmptyState title={`${provider} is not connected`} hint="Connect it from the Integrations page." />
+        {/* Harvester-only providers (e.g. Withings) may not be listed in
+            integrations.yml; keep the reconnect reachable anyway. */}
+        <Group><ReconnectButton provider={provider} /></Group>
+      </>
+    );
   } else if (loadError && !integration) {
     body = (
       <>
@@ -125,8 +134,6 @@ function ProviderDetail({ provider }) {
           {loadError.message || 'Failed to load integration details'}
         </Alert>
         <Button onClick={retry}>Retry</Button>
-        {/* Harvester-only providers (e.g. Withings) may not be listed in
-            integrations.yml; keep the reconnect reachable anyway. */}
         <Group><ReconnectButton provider={provider} /></Group>
       </>
     );

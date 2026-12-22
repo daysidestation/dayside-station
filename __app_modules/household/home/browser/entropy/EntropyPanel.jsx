@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { StateMessage } from "../../../../../frontend/src/lib/ui/states.jsx";
 import "./EntropyPanel.scss";
 
 const EntropyPanel = () => {
@@ -44,7 +45,7 @@ const EntropyPanel = () => {
   if (!report) {
     return (
       <div className="entropy-panel">
-        <div style={{ textAlign: 'center', color: 'var(--ds-live)', fontSize: '0.8rem' }}>Failed to load</div>
+        <StateMessage role="status" title="Reminders are not available right now" />
       </div>
     );
   }
@@ -52,10 +53,7 @@ const EntropyPanel = () => {
   if (!report.items || report.items.length === 0) {
     return (
       <div className="entropy-panel">
-        <div style={{ textAlign: 'center', opacity: 0.5, fontSize: '0.8rem' }}>
-          No trackers configured.<br/>
-          <span style={{ fontSize: '0.7rem' }}>Check config/apps/entropy.yml</span>
-        </div>
+        <StateMessage role="status" title="No reminders are set up" detail="This panel shows how long it has been since each habit." />
       </div>
     );
   }

@@ -1,7 +1,14 @@
-# Media app config (household/media/config.yml). Only the Library is set here;
-# every other media setting keeps its default.
-# Reference: __docs/reference/media/library.md
+# Media app config (household/media/config.yml). The Library and the search areas
+# are set here; every other media setting keeps its default.
+# Reference: __docs/reference/media/library.md, __docs/reference/media/search-scopes.md
 
 # The Library page: shelves grouped by use, their art and words, and the
 # household lists band. See library.yml.
 library: { $ref: library.yml }
+
+# The areas on the start page's Find line, and the choices beside the search box.
+searchScopes:
+  - { label: All, key: all }
+  - { label: Songs, key: songs, params: "source=singalong" }
+  - { label: Poems, key: poems, params: "source=readalong" }
+  - { label: Tunes and films, key: files, params: "source=files" }

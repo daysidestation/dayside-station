@@ -5,6 +5,13 @@
   background: #000;
   overflow: hidden;
 
+  // Shown alone, on a browser that is not a household screen; inherits the page's own colors.
+  &__no-screen {
+    margin: 0;
+    padding: 2rem;
+    font-size: 1.25rem;
+  }
+
   // ── Solo mode (default): local fullscreen, remote + info hidden ──
 
   &__remote-panel {

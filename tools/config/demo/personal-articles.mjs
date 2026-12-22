@@ -57,8 +57,9 @@ export const BOOKS = {
   archer: [['Treasure Island', 'Robert Louis Stevenson', 5, 'Finished under the covers.'], ['Kidnapped', 'Robert Louis Stevenson', 4, 'A lot of running over hills.']],
   detective: [['The Moonstone', 'Wilkie Collins', 4, 'I suspected the right person by page sixty, and was enjoying myself too much to stop.'], ['Meditations', 'Marcus Aurelius', 5, 'Sound advice for early mornings.']],
 };
+/** To-dos: [what, detail, priority]. `daily` take turns, one due each day; `late` has been waiting a while. */
 export const TASKS = {
-  organizer: [['Mail the recital program change', 'The studio prints it tomorrow.', 0, 4], ['Finish portfolio pages', 'Two left.', 2, 3], ['Return library books', 'All eleven.', 1, 3], ['Ask about the spare kettle', null, -3, 1]],
-  rider: [['Fourth ride', 'Before the pancakes.', 0, 4], ['Oil the garage gate', 'It has been noticed.', -6, 2], ['Pick spinach', 'Two bunches for the pie.', 0, 3]],
-  archer: [['Essay: second draft', 'Check the ending.', 1, 3], ['Take the jar to the food shelf', null, 0, 3]],
+  organizer: { daily: [['Mail the recital program change', 'The studio prints it tomorrow.', 4], ['Return library books', 'All eleven.', 3], ['Finish portfolio pages', 'Two left.', 3], ['Pay the water bill', 'With tea.', 3]], late: ['Ask about the spare kettle', null, 1] },
+  rider: { daily: [['One more ride', 'Before the pancakes.', 4], ['Pick spinach', 'Two bunches for the pie.', 3], ['Pump up the small bicycle', 'Both tires.', 2], ['Order brake pads', 'The front pair.', 3]], late: ['Oil the garage gate', 'It has been noticed.', 2] },
+  archer: { daily: [['Essay: next draft', 'Check the ending.', 3], ['Count the giving jar', null, 3], ['Look for arrows in the hedge', 'Bring gloves.', 2], ['Wax the bowstring', null, 2]], late: ['Return the borrowed whetstone', null, 2] },
 };

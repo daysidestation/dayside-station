@@ -17,3 +17,9 @@ const two = (value) => String(value).padStart(2, '0');
 
 /** `YYYY-MM-DD HH:mm:ss` for a day and minutes after midnight. */
 export const localStamp = (day, minutes) => `${day} ${two(Math.floor(minutes / 60))}:${two(Math.floor(minutes) % 60)}:00`;
+
+/** The moment demo data runs up to: `now` when given, else nine in the evening on `today`. */
+export const demoNow = ({ now, today, timeZone }) => (now ? new Date(now) : new Date(localToIso(`${today} 21:00:00`, timeZone)));
+
+/** The whole hour (0-23) a wall clock shows in a time zone. */
+export const localHour = (instant, timeZone) => Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(instant));

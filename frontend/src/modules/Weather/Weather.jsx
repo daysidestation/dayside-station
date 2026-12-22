@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import moment from "moment-timezone";
 import { aqiColor } from "./aqiColor.js";
+import { StateMessage } from "../../lib/ui/states.jsx";
+import { useWeatherNotice } from "./useWeatherNotice.js";
 import { useScreenData } from "../../../../__capabilities/screen-host/browser/data.mjs";
 
 const codes = {
@@ -357,6 +359,7 @@ export default function Weather({ weatherData: weatherDataProp }) {
     );
 
   const [currentWeather, setCurrentWeather] = useState({});
+  const notice = useWeatherNotice(weatherData, !!weatherData?.current);
 
   const processWeatherData = useCallback((data) => {
     if (!data?.current) return;
@@ -379,7 +382,9 @@ export default function Weather({ weatherData: weatherDataProp }) {
     }
   }, [weatherData, processWeatherData]);
   
-  if (!currentWeather.temp) {
+  if (notice) return <StateMessage role="status" title={notice} />;
+
+  if (currentWeather.temp == null || Number.isNaN(currentWeather.temp)) {
     return (
       <table style={{ width: "100%", marginTop: "-1.5rem", marginBottom: "-1rem" }}>
         <tbody>

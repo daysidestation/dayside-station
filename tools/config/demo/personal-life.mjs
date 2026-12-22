@@ -1,4 +1,5 @@
 /** Life: plans, daily and weekly check-ins, where time went, and life reviews. */
+import fs from 'node:fs';
 import path from 'node:path';
 import { saveYamlToPathAtomic } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { createHarvestedLifelogAggregator } from '../../../__capabilities/lifelog/server/composition.mjs';
@@ -14,7 +15,7 @@ import { Belief } from '../../../__app_modules/personal/life/server/domain/entit
 import { applySave, completeFollowUp, newReview, recordLoad, sealReview } from '../../../__app_modules/personal/life/server/domain/review/reviewRules.mjs';
 import { candidatesFromDays, coverageOf } from '../../../__app_modules/personal/life/server/domain/review/reviewCandidates.mjs';
 import { bySlice, pickMoments } from '../../../__app_modules/personal/life/server/domain/review/reviewSelection.mjs';
-import { SEED_MARK, hexId, isoAt, mergeRows, noLogger } from './personal-files.mjs';
+import { SEED_MARK, hexId, isoAt, noLogger, sameContent, writeChanged } from './personal-files.mjs';
 import { makeRandom, pick, shiftDate } from './random.mjs';
 
 const CHAIN = ['dream', 'considered', 'ready', 'committed', 'achieved'];
@@ -131,7 +132,7 @@ const PLANS = {
 
 const CHECK_INS = {
   organizer: {
-    chance: 0.85, evening: 0.7,
+    chance: 1, evening: 0.7,
     intentions: ['Fractions before noon, library after.', 'Pay the bills while the kettle boils.', 'Ask one good question at supper.', 'Fold the laundry the same day it is washed.', 'Walk first. Mail second.', 'Leave the afternoon empty on purpose.'],
     observations: ['Supper ran late and nobody minded.', 'Found three mittens, none related.', 'The lesson went sideways into tide pools. Kept it.', 'Too many errands. Moved two to Thursday.', 'Someone hummed through the whole spelling test.', 'A good, ordinary day.'],
   },
@@ -152,19 +153,19 @@ const RETROS = [
   ['Rain, and still good company.', 'Pack bags the night before.', 'More outside, less list.'],
 ];
 
-function checkIns(role, { today, seed, timeZone }, plan) {
+function checkIns(role, { today, seed, timeZone, happened }, plan) {
   const bank = CHECK_INS[role];
   const cadence = new CadenceService({ timezone: timeZone });
   const records = [];
-  const push = (type, date, time, level, responses) => records.push({
-    type, periodId: cadence.resolve(plan.cadence, date)[level].periodId, completedAt: isoAt(date, time, timeZone), responses, seed: SEED_MARK,
-  });
+  const push = (type, date, time, level, responses) => {
+    const completedAt = isoAt(date, time, timeZone);
+    if (happened(completedAt)) records.push({ type, periodId: cadence.resolve(plan.cadence, date)[level].periodId, completedAt, responses, seed: SEED_MARK });
+  };
   for (let offset = -89; offset <= 0; offset += 1) {
     const date = shiftDate(today, offset);
     const random = makeRandom(`${seed}:check-in:${role}:${date}`);
-    if (random() < bank.chance || offset === 0) push('unit_intention', date, '07:20', 'unit', { intentions: pick(random, bank.intentions), energy: pick(random, ['low', 'medium', 'high']) });
-    if (offset < 0 && random() < bank.evening) push('unit_capture', date, '20:40', 'unit', { observations: pick(random, bank.observations), mood: pick(random, ['neutral', 'satisfied', 'energized']) });
-    if (offset === 0) continue;
+    if (random() < bank.chance) push('unit_intention', date, '07:20', 'unit', { intentions: pick(random, bank.intentions), energy: pick(random, ['low', 'medium', 'high']) });
+    if (random() < bank.evening) push('unit_capture', date, '20:40', 'unit', { observations: pick(random, bank.observations), mood: pick(random, ['neutral', 'satisfied', 'energized']) });
     const here = cadence.resolve(plan.cadence, date);
     const next = cadence.resolve(plan.cadence, shiftDate(date, 1));
     if (here.cycle.periodId !== next.cycle.periodId) {
@@ -178,19 +179,25 @@ function checkIns(role, { today, seed, timeZone }, plan) {
   return records;
 }
 
-/** One measurement per week, taken by the app's own drift service on the last day of that week. */
-async function timeSpent({ data, timeZone, today, username, planStore, plan }) {
+/**
+ * One measurement per week, taken by the app's own drift service at the end of that week,
+ * or up to yesterday for the week in progress. Weeks already measured are reused.
+ */
+async function timeSpent({ today, timeZone, username, planStore, plan, aggregator, history }) {
   const cadenceService = new CadenceService({ timezone: timeZone });
-  const aggregator = createHarvestedLifelogAggregator({ dataService: data, logger: noLogger, userTimezone: () => timeZone });
   const start = cadenceService.resolve(plan.cadence, today).cycle.startDate.toISOString().slice(0, 10);
+  const yesterday = shiftDate(today, -1);
   const snapshots = [];
-  for (let week = 11; week >= 0; week -= 1) {
+  for (let week = 12; week >= 0; week -= 1) {
     const last = shiftDate(start, 6 - week * 7);
-    const date = last < today ? last : today;
+    const date = last < today ? last : yesterday;
+    if (date < shiftDate(last, -6)) continue;
+    const measured = history.find((row) => row.date === date && row.seed === SEED_MARK);
+    if (measured) { snapshots.push(measured); continue; }
     const clock = { today: () => date, now: () => new Date(isoAt(date, '21:30', timeZone)) };
     await new DriftService({ lifePlanStore: planStore, metricsStore: { saveSnapshot: (_, row) => snapshots.push({ ...row, seed: SEED_MARK }) }, aggregator, cadenceService, clock }).computeAndSave(username);
   }
-  return { snapshots, aggregator };
+  return snapshots;
 }
 
 const REVIEWS = {
@@ -212,10 +219,10 @@ const REVIEWS = {
     followUp: { saw: 'Saturday still gets away from me.', affectedDay: 'Weekday rides stuck.', worthIt: 'yes', worthItNote: '' } }],
 };
 
-async function buildReview(spec, { username, today, seed, timeZone, aggregator }) {
-  const at = (days, time = '20:15') => isoAt(shiftDate(today, days), time, timeZone);
-  const written = spec.sealed ?? 0;
-  const period = { start: shiftDate(today, spec.from), end: shiftDate(today, spec.to), zone: timeZone };
+async function buildReview(spec, { username, storyDay, seed, timeZone, aggregator }) {
+  const at = (days, time = '20:15') => isoAt(shiftDate(storyDay, days), time, timeZone);
+  const written = spec.sealed ?? -1;
+  const period = { start: shiftDate(storyDay, spec.from), end: shiftDate(storyDay, spec.to), zone: timeZone };
   const doc = newReview({ id: hexId(`review:${username}:${spec.slot}`), ownerKey: username, question: spec.question, period, now: at(written, '19:30') });
   applySave(doc, { memory: spec.memory }, { now: at(written, '19:40') });
   const range = await aggregator.aggregateRange(username, period.start, shiftDate(period.end, -1));
@@ -237,36 +244,50 @@ async function buildReview(spec, { username, today, seed, timeZone, aggregator }
   return doc;
 }
 
-/** Write a review, or bring our earlier copy of it up to date. */
-function saveReview(store, doc) {
-  const existing = store.list().find((row) => row.id === doc.id);
-  if (!existing) return store.create(doc);
-  const { revision, ...before } = existing;
-  const { revision: _new, ...after } = doc;
-  if (JSON.stringify(before) === JSON.stringify(after)) return existing;
-  return store.update(doc.id, revision, (stored) => {
-    for (const key of Object.keys(stored)) delete stored[key];
-    Object.assign(stored, doc);
-  });
+/** Write each review once per story. One a visitor has since changed or deleted stays that way. */
+async function saveReviews(specs, context) {
+  const { username, storyDay, ledger, dataDir } = context;
+  const written = (ledger.facts.reviews ??= {});
+  const store = new YamlReviewStore({ basePath: path.join(dataDir, 'users'), ownerKey: username });
+  for (const spec of specs) {
+    const key = `${username}/${spec.slot}`;
+    const last = written[key];
+    if (last?.storyDay === storyDay) continue;
+    const doc = await buildReview(spec, context);
+    const stored = () => store.list().find((row) => row.id === doc.id);
+    const existing = stored();
+    const untouched = existing ? existing.revision === last?.revision : !last;
+    if (untouched && !existing) store.create(doc);
+    else if (untouched) {
+      store.update(doc.id, existing.revision, (row) => {
+        for (const field of Object.keys(row)) delete row[field];
+        Object.assign(row, doc);
+      });
+    }
+    written[key] = { storyDay, revision: untouched ? stored().revision : last?.revision ?? null };
+  }
 }
 
-/** Our plan, plus anything a person added to it. */
-function mergePlan(existing, plan) {
-  if (!existing) return plan;
-  const merged = { ...plan };
-  for (const list of ['goals', 'beliefs', 'values', 'qualities', 'life_events', 'anti_goals']) {
-    const ours = new Set(plan[list].map((row) => row.id));
-    merged[list] = [...plan[list], ...existing[list].filter((row) => !ours.has(row.id))];
-  }
-  const ours = new Set(plan.feedback.map((row) => row.content));
-  merged.feedback = [...plan.feedback, ...existing.feedback.filter((row) => !ours.has(row.content))];
+const PLAN_LISTS = ['goals', 'beliefs', 'values', 'qualities', 'life_events', 'anti_goals'];
+const PLAN_FIELDS = ['purpose', 'cadence', 'ceremonies', 'value_mapping'];
+
+/** Our plan, plus whatever a person added, changed or removed. */
+function mergePlan(ledger, username, before, plan) {
+  const old = before && JSON.parse(JSON.stringify(before));
+  const fresh = JSON.parse(JSON.stringify(plan));
+  const key = (part) => `${username}/lifeplan/${part}`;
+  const merged = { ...fresh, ...old };
+  for (const list of PLAN_LISTS) merged[list] = ledger.merge(key(list), old?.[list], fresh[list]);
+  merged.feedback = ledger.merge(key('feedback'), old?.feedback, fresh.feedback, (row) => row.content);
+  const fields = (source) => source && PLAN_FIELDS.filter((id) => source[id] != null).map((id) => ({ id, value: source[id] }));
+  for (const { id, value } of ledger.merge(key('fields'), fields(old), fields(fresh))) merged[id] = value;
   return new LifePlan(merged);
 }
 
 export async function seedLife(context) {
-  const { data, dataDir, today, timeZone, people, dryRun } = context;
+  const { data, dataDir, storyDay, timeZone, people, ledger, dryRun } = context;
   const basePath = path.join(dataDir, 'users');
-  const at = (days) => shiftDate(today, days);
+  const at = (days) => shiftDate(storyDay, days);
   const counts = { lifePlans: 0, checkIns: 0, lifeReviews: 0 };
   const planStore = new YamlLifePlanStore({ basePath });
   const recordStore = new YamlCeremonyRecordStore({ basePath });
@@ -283,13 +304,22 @@ export async function seedLife(context) {
     counts.lifeReviews += reviews.length;
     if (dryRun) continue;
 
-    planStore.save(username, mergePlan(planStore.load(username), plan));
-    const write = (file, rows) => saveYamlToPathAtomic(path.join(basePath, username, file), rows, { preserveMode: true });
-    write('ceremony-records.yml', mergeRows(recordStore.getRecords(username), records));
-    const { snapshots, aggregator } = await timeSpent({ data, timeZone, today, username, planStore, plan });
-    write('lifeplan-metrics.yml', mergeRows(metricsStore.getHistory(username), snapshots).sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp))));
-    const reviewStore = new YamlReviewStore({ basePath, ownerKey: username });
-    for (const spec of reviews) saveReview(reviewStore, await buildReview(spec, { ...context, username, aggregator }));
+    const before = planStore.load(username);
+    const merged = mergePlan(ledger, username, before, plan);
+    if (!before || !sameContent(before, merged)) planStore.save(username, merged);
+
+    const update = (file, rows, generated, idOf, when) => {
+      const target = path.join(basePath, username, file);
+      const existing = fs.existsSync(target) ? rows : null;
+      const next = ledger.merge(`${username}/${file}`, existing, generated, idOf).sort((a, b) => String(a[when]).localeCompare(String(b[when])));
+      writeChanged(existing, next, (value) => saveYamlToPathAtomic(target, value, { preserveMode: true }));
+    };
+    update('ceremony-records.yml', recordStore.getRecords(username), records, (row) => `${row.type}:${row.periodId}`, 'completedAt');
+    const aggregator = createHarvestedLifelogAggregator({ dataService: data, logger: noLogger, userTimezone: () => timeZone });
+    const history = metricsStore.getHistory(username);
+    const snapshots = await timeSpent({ ...context, username, planStore, plan, aggregator, history });
+    update('lifeplan-metrics.yml', history, snapshots, (row) => row.timestamp, 'timestamp');
+    await saveReviews(reviews, { ...context, username, aggregator });
   }
   return counts;
 }

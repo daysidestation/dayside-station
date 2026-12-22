@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
-import { COURSES, HISTORY_DAYS, PEOPLE, WEEKLY_RIDE_GOAL, ZONES, seedFitness } from '../../../tools/config/demo/fitness.mjs';
+import { COURSES, PEOPLE, WEEKLY_RIDE_GOAL, ZONES, seedFitness } from '../../../tools/config/demo/fitness.mjs';
 import { CLIP_LIBRARY, SHOWS, makeClips } from '../../../tools/config/demo/fitnessClips.mjs';
 import { shiftDate } from '../../../tools/config/demo/random.mjs';
 import { computeMomentum } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/momentum.js';
@@ -110,11 +110,11 @@ describe('the workout history', () => {
     const { sessions, total } = await query.execute({ since: '100d', limit: 500 });
     vi.useRealTimers();
     expect(total).toBe(counts.sessions);
-    expect(total).toBeGreaterThan(80);
+    expect(total).toBeGreaterThan(35);
     for (const session of sessions) {
       expect(session.totalRings).toBeGreaterThan(0);
       expect(resolveSessionTitle(session)).not.toBe('Workout');
-      expect(session.date >= shiftDate(TODAY, -HISTORY_DAYS) && session.date < TODAY).toBe(true);
+      expect(session.date >= '2026-11-23' && session.date <= TODAY).toBe(true);
     }
     const riders = Map.groupBy(sessions.flatMap((session) => Object.keys(session.participants)), (id) => id);
     expect([...riders.keys()].sort()).toEqual(Object.values(PEOPLE).sort());
@@ -140,7 +140,7 @@ describe('the workout history', () => {
 
   it('leaves the main rider one ride short this week and on goal before that', async () => {
     expect(await rides(dataDir, '2026-12-21')).toBe(WEEKLY_RIDE_GOAL - 1);
-    for (const monday of ['2026-12-14', '2026-12-07', '2026-11-30']) expect(await rides(dataDir, monday)).toBe(WEEKLY_RIDE_GOAL);
+    for (const monday of ['2026-12-14', '2026-12-07', '2026-11-30', '2026-11-23']) expect(await rides(dataDir, monday)).toBe(WEEKLY_RIDE_GOAL);
   });
 
   it('is repeatable, moves forward, and keeps a workout somebody else saved', async () => {
@@ -151,7 +151,7 @@ describe('the workout history', () => {
     await seed(other);
     expect(snapshot(path.join(other, 'household/fitness'))).toEqual(first);
 
-    // The same kind of workout, on a day that is about to leave the window, without the seeder's mark.
+    // Somebody saves a workout of their own, renames one of the seeder's and deletes another.
     const [source] = await sessionStore.findByDate(shiftDate(TODAY, -1));
     const log = path.join(other, 'household/fitness/log');
     const saved = parse(fs.readFileSync(path.join(log, source.date, source.sessionId + '.yml'), 'utf8'));
@@ -161,12 +161,52 @@ describe('the workout history', () => {
       ...saved, sessionId: '20260925120000', metadata: {},
       session: { ...saved.session, id: '20260925120000', date: '2026-09-25', start: '2026-09-25 12:00:00', end: '2026-09-25 12:45:00' },
     }));
+    const store = new YamlSessionDatastore({ configService: configServiceFor(other), mediaRoot: path.join(work, 'media'), logger: noLog });
+    const [renamed] = await store.findByDate('2026-12-17');
+    const renamedFile = path.join(log, '2026-12-17', renamed.sessionId + '.yml');
+    const changed = parse(fs.readFileSync(renamedFile, 'utf8'));
+    fs.writeFileSync(renamedFile, stringify({ ...changed, strava: { ...changed.strava, name: 'Renamed' } }));
+    const [gone] = await store.findByDate('2026-12-16');
+    await store.delete(gone.sessionId);
+    const workoutFiles = () => Object.fromEntries(Object.entries(snapshot(log)).filter(([file]) => /^\d{4}-/.test(file)));
+    const before = workoutFiles();
+
     await seed(other, '2026-12-29');
-    expect(fs.existsSync(mine)).toBe(true);
+    expect(workoutFiles()).toMatchObject(before);
+    expect(await store.findByDate('2026-12-16')).toEqual([]);
     expect(await rides(other, '2026-12-21')).toBe(WEEKLY_RIDE_GOAL);
     expect(await rides(other, '2026-12-28')).toBe(WEEKLY_RIDE_GOAL - 1);
-    const store = new YamlSessionDatastore({ configService: configServiceFor(other), mediaRoot: path.join(work, 'media'), logger: noLog });
-    expect((await store.findInRange('2026-09-20', '2026-09-29')).map((session) => session.sessionId)).toEqual(['20260925120000']);
+  }, 60000);
+
+  it('follows the clock through the day and the week, one ride short all the way', async () => {
+    const live = render('live');
+    const at = (time) => seed(live, time.slice(0, 10), { now: new Date(time + ':00-05:00') });
+    const store = new YamlSessionDatastore({ configService: configServiceFor(live), mediaRoot: path.join(work, 'media'), logger: noLog });
+    const titles = async (date) => (await store.findByDate(date)).map(resolveSessionTitle);
+
+    await at('2026-12-21T07:00');
+    expect(await rides(live, '2026-12-21')).toBe(0);
+    expect(await rides(live, '2026-12-14')).toBe(WEEKLY_RIDE_GOAL);
+    await at('2026-12-21T07:49');
+    expect(await rides(live, '2026-12-21')).toBe(1);
+
+    await at('2026-12-22T07:00');
+    expect(await titles('2026-12-22')).toEqual([]);
+    const morning = snapshot(path.join(live, 'household/fitness'));
+    expect(await at('2026-12-22T13:00')).toMatchObject({ sessions: 0 });
+    expect(snapshot(path.join(live, 'household/fitness'))).toEqual(morning);
+    await at('2026-12-22T21:00');
+    expect(await titles('2026-12-22')).toEqual(['Archery Arms']);
+    expect(snapshot(path.join(live, 'household/fitness/log'))).toEqual(snapshot(path.join(dataDir, 'household/fitness/log')));
+
+    for (const day of ['22', '24', '25', '26', '27']) {
+      await at(`2026-12-${day}T23:50`);
+      expect(await rides(live, '2026-12-21'), day).toBe(WEEKLY_RIDE_GOAL - 1);
+    }
+    expect(await titles('2026-12-24')).toEqual(['Glider Ride']);
+    await at('2026-12-28T08:30');
+    expect(await rides(live, '2026-12-21')).toBe(WEEKLY_RIDE_GOAL);
+    expect(await rides(live, '2026-12-28')).toBe(WEEKLY_RIDE_GOAL - 1);
   }, 60000);
 
   it('writes nothing on a dry run', async () => {

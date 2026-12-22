@@ -69,6 +69,12 @@ const still = (ffmpeg, clip, file, filter) => make(ffmpeg, file, ['-ss', '20.25'
  * made, and `clipsSkipped` says how many the demo is going without.
  */
 export function makeClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
+  const wanted = Object.entries(SHOWS).flatMap(([folder, show]) => {
+    const home = path.join(mediaDir ?? '', CLIP_LIBRARY, folder);
+    return ['show.jpg', 'metadata.yml', ...Object.keys(show[4]).flatMap(name => [`${name}.mp4`, `${name}.jpg`])].map(file => path.join(home, file));
+  });
+  // The usual case once the demo is running: everything is there already.
+  if (mediaDir && wanted.every(file => fs.existsSync(file))) return { clips: clipCount, clipsSkipped: 0 };
   if (!mediaDir || spawnSync(ffmpeg, ['-version']).status !== 0) return { clips: 0, clipsSkipped: clipCount };
   if (dryRun) return { clips: clipCount, clipsSkipped: 0 };
   let clips = 0;

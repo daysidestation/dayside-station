@@ -144,7 +144,7 @@ export function buildLearningPrograms(exerciseBank) {
       id: HANON_PROGRAM_ID,
       title: category?.title ?? 'Hanon — The Virtuoso Pianist',
       subtitle: category?.subtitle ?? 'Exercises 1–30',
-      description: 'Thirty progressive studies for evenness, finger independence, and control.',
+      description: 'Progressive studies for evenness, finger independence, and control.',
       featured: true,
       ordered: true,
       steps,

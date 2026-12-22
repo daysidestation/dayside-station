@@ -68,6 +68,7 @@ const PhoneScanPage = React.lazy(loadScanPage);
 const loadAppContainer = () => import('./modules/AppContainer/AppContainer.jsx');
 const AppContainer = React.lazy(loadAppContainer);
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
+const NotFound = React.lazy(() => import('./modules/NotFound/NotFound.jsx'));
 const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
 const SetupPage = React.lazy(() => import('./modules/Auth/SetupPage.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));
@@ -280,7 +281,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             network or over the VPN, and that is the access boundary. Whoever
             picks it up can talk into it. */}
         <Route path="/call" element={<RouteActivity appId="call"><CallApp /></RouteActivity>} />
-        <Route path="*" element={<Blank />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       </SupervisedRoutes>
       </React.Suspense>

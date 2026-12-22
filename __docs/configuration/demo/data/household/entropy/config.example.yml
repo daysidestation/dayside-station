@@ -1,0 +1,9 @@
+# How long since each habit, for the head of the household. The office screen shows
+# it. Green up to the first number of days, yellow up to the second, red after that.
+sources:
+  weight: { name: Weigh-in, icon: "⚖️", weight: 5, thresholds: { green: 2, yellow: 5 } }
+  calendar: { name: Something planned, icon: "📅", weight: 4, thresholds: { green: 2, yellow: 7 } }
+  todoist: { name: A task finished, icon: "✅", weight: 3, thresholds: { green: 2, yellow: 7 } }
+  gmail: { name: A letter, icon: "✉️", weight: 2, thresholds: { green: 3, yellow: 10 } }
+  fitness: { name: Steps counted, icon: "👣", weight: 1, thresholds: { green: 2, yellow: 7 } }
+  checkins: { name: Trip out, icon: "🧭", weight: 0, dateField: date, thresholds: { green: 4, yellow: 14 } }

@@ -3,6 +3,8 @@ import React from 'react';
 import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import moment from 'moment';
+import { StateMessage } from '../../lib/ui/states.jsx';
+import { useWeatherNotice } from './useWeatherNotice.js';
 import { useScreenData } from "../../../../__capabilities/screen-host/browser/data.mjs";
 
 export default function WeatherForecast({ weatherData: weatherDataProp }) {
@@ -13,6 +15,7 @@ export default function WeatherForecast({ weatherData: weatherDataProp }) {
   const [chartHeight, setChartHeight] = useState(0);
   const containerRef = useRef(null);
   const chartRef = useRef(null);
+  const notice = useWeatherNotice(weatherData, !!weatherData?.hourly?.length);
 
   const celciusToFahrenheit = (temp) => Math.round(temp * 9/5 + 32);
 
@@ -49,6 +52,12 @@ export default function WeatherForecast({ weatherData: weatherDataProp }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  if (notice) return <StateMessage role="status" title={notice} />;
+  const lastHour = weatherData?.hourly?.at(-1)?.time;
+  if (lastHour && !moment(lastHour).isAfter(moment())) {
+    return <StateMessage role="status" title="No forecast for today" detail="The last one saved has run out." />;
+  }
 
   if (!weatherData || temps.length === 0) {
     return (

@@ -1,0 +1,6 @@
+# Art collections for the demo household. The pictures are drawn by the demo
+# seeder and saved under the media folder, in img/art/classic.
+collections:
+  all: {}
+  by-the-sea: { works: [demo-harbor-before-breakfast, demo-moon-over-the-boat-shed, demo-portrait-of-a-lighthouse] }
+  out-of-doors: { works: [demo-twelve-hills-and-a-kite, demo-the-long-green-field, demo-a-very-tall-tree] }

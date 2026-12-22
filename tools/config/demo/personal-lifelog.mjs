@@ -1,8 +1,11 @@
-/** Ninety days of calendar, todos, music, check-ins, mail and shopping for the Life log. */
+/** Four weeks of calendar, todos, music, check-ins, mail and shopping for the Life log. */
 import { makeRandom, pick, shiftDate } from './random.mjs';
-import { PREFIX, isoAt, mergeDays, mergeRows, weekdayOf } from './personal-files.mjs';
+import { PREFIX, isoAt, weekdayOf, writeChanged } from './personal-files.mjs';
+import { HISTORY_DAYS, scriptDay } from './script.mjs';
 
-const PAST_DAYS = 90;
+/** Life measures where time went from these people's calendars, so theirs go back further. */
+const LIFE_DAYS = 98;
+const HAS_LIFE_PLAN = new Set(['organizer', 'rider', 'archer']);
 const WEEKDAYS_ONLY = new Set(['Teaching', 'Boatyard', 'School']);
 
 // role: [calendar, chance per day, [[summary, time, hours, place]]]
@@ -59,57 +62,63 @@ const SHOPS = [
   ['Green Valley Market', ['Spinach, three bunches', 'Oats', 'Milk', 'Honey, large jar'], 38.4], ['Paper Lane', ['Sketch pad', 'Soft pencils'], 14.25],
   ['Hardware & Home', ['Bike tube', 'Gate hinge', 'Chain oil'], 27.8], ['Corner Bakery', ['Honey rolls', 'Rye loaf'], 11.5],
 ];
-const UPCOMING = [
-  [1, '4:00 PM', 'Library books due', 'Family'], [2, '6:00 PM', 'Recital rehearsal', 'Family'], [4, '9:30 AM', 'Dentist for two', 'Health'],
-  [6, '10:00 AM', 'Portfolio day', 'Teaching'], [9, '2:00 PM', 'Village boat race', 'Neighbors'],
+// A two-week round of plans: day of the round (0 and 7 are Mondays), time, what, calendar.
+const PLANS = [
+  [1, '4:00 PM', 'Library books due', 'Family'], [3, '6:00 PM', 'Recital rehearsal', 'Family'], [4, '9:30 AM', 'Dentist for two', 'Health'],
+  [7, '10:00 AM', 'Portfolio day', 'Teaching'], [11, '5:30 PM', 'Village potluck', 'Neighbors'], [12, '2:00 PM', 'Rowing practice', 'Neighbors'],
 ];
+const parentOf = (role) => role === 'organizer' || role === 'rider';
 
 const add = (days, date, row) => { (days[date] ??= []).push(row); };
 
-function buildFor(role, { today, seed, timeZone }) {
+function buildFor(role, { today, seed, timeZone, happened }) {
   const out = { calendar: {}, todoist: {}, gmail: {}, lastfm: [], checkins: [], receipts: [] };
-  const parent = role === 'organizer' || role === 'rider';
-  for (let offset = -PAST_DAYS; offset <= 0; offset += 1) {
+  const parent = parentOf(role);
+  const past = HAS_LIFE_PLAN.has(role) ? LIFE_DAYS : HISTORY_DAYS;
+  for (let offset = 1 - past; offset <= 0; offset += 1) {
     const date = shiftDate(today, offset);
     // Each day has its own draw, so a past day never changes when the window moves.
     const random = makeRandom(`${seed}:lifelog:${role}:${date}`);
     const id = (kind, slot) => `${PREFIX}${kind}__${role}__${date}__${slot}`;
+    const by = (time) => happened(isoAt(date, time, timeZone));
     const weekend = [0, 6].includes(weekdayOf(date));
     CALENDAR[role].forEach(([calendarName, chance, events], slot) => {
       if (random() >= chance || (weekend && WEEKDAYS_ONLY.has(calendarName))) return;
       const [summary, time, duration, location] = pick(random, events);
       add(out.calendar, date, { id: id('event', slot), date, time, summary, duration, location, calendarName, allday: false });
     });
-    if (random() < 0.4) {
+    if (offset <= -HISTORY_DAYS) continue;
+    if (random() < 0.5) {
       const action = random() < 0.7 ? 'completed' : 'created';
-      add(out.todoist, date, { id: id('todo', 0), content: pick(random, TODOS[role]), action, time: isoAt(date, '16:20', timeZone) });
+      const row = { id: id('todo', 0), content: pick(random, TODOS[role]), action, time: isoAt(date, pick(random, ['09:10', '13:40', '16:20']), timeZone) };
+      if (happened(row.time)) add(out.todoist, date, row);
     }
     if (random() < 0.35) {
       const count = 1 + Math.floor(random() * 3);
       for (let slot = 0; slot < count; slot += 1) {
         const [title, artist, album] = pick(random, MUSIC);
-        out.lastfm.push({ id: id('track', slot), timestamp: Date.parse(isoAt(date, `19:${10 + slot * 6}`, timeZone)) / 1000, title, artist, album });
+        if (by(`19:${10 + slot * 6}`)) out.lastfm.push({ id: id('track', slot), timestamp: Date.parse(isoAt(date, `19:${10 + slot * 6}`, timeZone)) / 1000, title, artist, album });
       }
     }
-    if (random() < 0.12) {
+    if (random() < 0.2) {
       const [name, category, shout] = pick(random, PLACES);
-      out.checkins.push({ id: id('place', 0), date, createdAt: isoAt(date, '15:40', timeZone), venue: { name, category }, location: { address: null, city: 'The village', state: null }, shout, photos: [] });
+      if (by('15:40')) out.checkins.push({ id: id('place', 0), date, createdAt: isoAt(date, '15:40', timeZone), venue: { name, category }, location: { address: null, city: 'The village', state: null }, shout, photos: [] });
     }
     if (!parent) continue;
-    if (random() < 0.16) {
+    if (random() < 0.3) {
       const [category, name, address, subject, snippet] = pick(random, MAIL);
-      add(out.gmail, date, { id: id('mail', 0), category, [category === 'sent' ? 'to' : 'from']: `${name} <${address}>`, subject, snippet });
+      if (by('10:00')) add(out.gmail, date, { id: id('mail', 0), category, [category === 'sent' ? 'to' : 'from']: `${name} <${address}>`, subject, snippet });
     }
-    if (random() < 0.13) {
+    if (random() < 0.2) {
       const [merchant, items, total] = pick(random, SHOPS);
-      out.receipts.push({ order_id: id('shop', 0), date, merchant, total, items: items.map((name) => ({ name })) });
+      if (by('15:00')) out.receipts.push({ order_id: id('shop', 0), date, merchant, total, items: items.map((name) => ({ name })) });
     }
   }
   return out;
 }
 
 export async function seedLifelog(context) {
-  const { data, today, timeZone, people, dryRun } = context;
+  const { data, today, timeZone, people, ledger, dryRun } = context;
   let entries = 0;
   for (const role of Object.keys(CALENDAR)) {
     const username = people[role];
@@ -117,23 +126,21 @@ export async function seedLifelog(context) {
     const built = buildFor(role, context);
     for (const rows of Object.values(built)) entries += Array.isArray(rows) ? rows.length : Object.values(rows).flat().length;
     if (dryRun) continue;
-    const read = (file) => data.user.read(`lifelog/${file}`, username);
-    const write = (file, value) => data.user.write(`lifelog/${file}`, value, username);
+    const update = (file, merge) => {
+      const before = data.user.read(file, username);
+      writeChanged(before, merge(before, `${username}/${file}`), (value) => data.user.write(file, value, username));
+    };
     for (const file of ['calendar', 'todoist', 'gmail']) {
-      if (Object.keys(built[file]).length) write(file, mergeDays(read(file), built[file]));
+      if (file !== 'gmail' || parentOf(role)) update(`lifelog/${file}`, (before, key) => ledger.mergeDays(key, before, built[file]));
     }
-    write('lastfm', mergeRows(read('lastfm'), built.lastfm).sort((a, b) => b.timestamp - a.timestamp));
-    write('checkins', mergeRows(read('checkins'), built.checkins));
-    if (built.receipts.length) {
-      const shopping = read('shopping') ?? {};
-      write('shopping', { ...shopping, receipts: mergeRows(shopping.receipts, built.receipts) });
-    }
+    update('lifelog/lastfm', (before, key) => ledger.merge(key, before, built.lastfm).sort((a, b) => b.timestamp - a.timestamp));
+    update('lifelog/checkins', (before, key) => ledger.merge(key, before, built.checkins));
+    if (parentOf(role)) update('lifelog/shopping', (before, key) => ({ ...before, receipts: ledger.merge(key, before?.receipts, built.receipts) }));
     if (role === 'organizer') {
-      const upcoming = UPCOMING.map(([days, time, summary, calendarName]) => {
-        const date = shiftDate(today, days);
-        return { id: `${PREFIX}upcoming__${date}`, date, time, summary, calendarName, allday: false, startDateTime: isoAt(date, time, timeZone) };
-      });
-      data.user.write('current/calendar', mergeRows(data.user.read('current/calendar', username), upcoming), username);
+      const upcoming = Array.from({ length: 14 }, (_, days) => shiftDate(today, days + 1)).flatMap((date) => PLANS
+        .filter(([day]) => day === scriptDay(date) % 14)
+        .map(([, time, summary, calendarName]) => ({ id: `${PREFIX}upcoming__${date}`, date, time, summary, calendarName, allday: false, startDateTime: isoAt(date, time, timeZone) })));
+      update('current/calendar', (before, key) => ledger.merge(key, before, upcoming));
     }
   }
   return { lifelogEntries: entries };

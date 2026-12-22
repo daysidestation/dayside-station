@@ -154,6 +154,7 @@ function ActivityLedger({ ledger }) {
           ))}
         </Table.Tbody>
       </Table>
+      {ledger.data && events.length === 0 && <Text c="dimmed" size="sm" mt="sm">No notifications have been sent yet.</Text>}
     </Paper>
   );
 }

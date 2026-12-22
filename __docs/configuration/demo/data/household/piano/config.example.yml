@@ -1,0 +1,22 @@
+# The demo piano: local sheet music, video courses, backing tracks, an album,
+# exercises and board games. The demo seeder (tools/config/demo/piano.mjs) makes
+# the scores, and makes the clips and the album when ffmpeg is installed.
+# A `files:` id is a folder in the household's media. A course is a folder of
+# lessons in file-name order; its metadata.yml holds the title and the lesson
+# names. Karaoke needs songs with words on screen, so it is left out and says so.
+label: Living room piano
+sheetmusic:
+  collections:
+    - label: First pieces
+      ref: files:docs/sheet-music/first-pieces
+    - label: Recital pieces
+      ref: files:docs/sheet-music/recital-pieces
+videos:
+  sequential_labels: [sequential]
+  collections:
+    - label: Piano lessons
+      collections: [files:video/piano-courses]
+playalong:
+  show: files:video/piano-backing-tracks/play-along
+music:
+  collection: files:audio/piano-albums

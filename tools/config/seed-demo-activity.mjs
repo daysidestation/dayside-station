@@ -9,8 +9,26 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { makeRandom, pick } from './demo/random.mjs';
+import { localStamp, localToIso } from './demo/localTime.mjs';
+import { scriptDay } from './demo/script.mjs';
+import { openLedger, writeChanged } from './demo/personal-files.mjs';
 import { seedFinance } from './demo/finance.mjs';
+import { seedFitness } from './demo/fitness.mjs';
+import { seedHealth } from './demo/health.mjs';
+import { seedAdmin } from './demo/admin.mjs';
+import { seedGames } from './demo/games.mjs';
+import { seedMedia } from './demo/media.mjs';
+import { seedPortraits } from './demo/portraits.mjs';
+import { seedScreens } from './demo/screens.mjs';
+import { seedHousehold } from './demo/household.mjs';
+import { seedPersonal } from './demo/personal.mjs';
+import { seedPiano } from './demo/piano.mjs';
+import { seedSchool } from './demo/school.mjs';
 
+/** One writer per area. Each returns the counts it wrote. */
+const AREAS = { finance: seedFinance, fitness: seedFitness, health: seedHealth, piano: seedPiano, school: seedSchool, personal: seedPersonal, household: seedHousehold, media: seedMedia, screens: seedScreens, games: seedGames, admin: seedAdmin, portraits: seedPortraits };
+
+const TOO_YOUNG_TO_WRITE = 'winnie';
 const MARKER_NAME = 'demo-seed.marker';
 const MARKER_VALUE = 'dayside-demo-seed-v1';
 const SEED_ID_PREFIX = 'dayside-demo-seed__';
@@ -83,10 +101,13 @@ function usage() {
     'Usage: node tools/config/seed-demo-activity.mjs --data-dir <rendered-demo-data> [options]',
     '',
     'Options:',
+    '  --media-dir=<folder>   Also write generated pictures, sounds and clips here',
     '  --seed=<text>          Authored-bank selection seed (default: dayside-demo-v1)',
-    '  --today=YYYY-MM-DD     Use a fixed local date for repeatable review',
+    '  --now=<date and time>  Generate as if it were this moment (default: now)',
+    '  --today=YYYY-MM-DD     Generate as if it were 9 pm on this date',
     '  --past-days=<number>   Calendar days before today (default: 14)',
     '  --future-days=<number> Calendar days after today (default: 14)',
+    '  --areas=<names>        Only these areas, comma separated: ' + Object.keys(AREAS).join(', '),
     '  --dry-run              Print counts without writing files',
   ].join('\n');
 }
@@ -94,8 +115,11 @@ function usage() {
 function parseArgs(argv) {
   const options = {
     dataDir: null,
+    mediaDir: null,
+    areas: Object.keys(AREAS),
     seed: 'dayside-demo-v1',
     today: null,
+    now: null,
     pastDays: DEFAULT_PAST_DAYS,
     futureDays: DEFAULT_FUTURE_DAYS,
     dryRun: false,
@@ -105,7 +129,7 @@ function parseArgs(argv) {
   while (args.length > 0) {
     let arg = args.shift();
     // Accept "--name value" as well as "--name=value".
-    if (/^--(data-dir|seed|today|past-days|future-days)$/.test(arg)) {
+    if (/^--(data-dir|media-dir|areas|seed|today|now|past-days|future-days)$/.test(arg)) {
       if (args.length === 0 || args[0].startsWith('--')) throw new Error(arg + ' needs a value');
       arg += '=' + args.shift();
     }
@@ -117,17 +141,22 @@ function parseArgs(argv) {
       options.dryRun = true;
       continue;
     }
-    const match = arg.match(/^--(data-dir|seed|today|past-days|future-days)=(.*)$/);
+    const match = arg.match(/^--(data-dir|media-dir|areas|seed|today|now|past-days|future-days)=(.*)$/);
     if (!match) throw new Error('Unknown option: ' + arg);
     const [, key, value] = match;
     if (key === 'data-dir') options.dataDir = value;
+    else if (key === 'media-dir') options.mediaDir = value;
+    else if (key === 'areas') options.areas = value.split(',').map((name) => name.trim()).filter(Boolean);
     else if (key === 'seed') options.seed = value;
     else if (key === 'today') options.today = value;
+    else if (key === 'now') options.now = value;
     else if (key === 'past-days') options.pastDays = Number(value);
     else if (key === 'future-days') options.futureDays = Number(value);
   }
 
   if (!options.dataDir) throw new Error('--data-dir is required');
+  const unknown = options.areas.filter((name) => !Object.hasOwn(AREAS, name));
+  if (unknown.length) throw new Error('Unknown area: ' + unknown.join(', ') + '. Choose from ' + Object.keys(AREAS).join(', '));
   for (const [name, value] of [['past-days', options.pastDays], ['future-days', options.futureDays]]) {
     if (!Number.isInteger(value) || value < 0 || value > 365) {
       throw new Error('--' + name + ' must be an integer from 0 to 365');
@@ -155,8 +184,8 @@ function datePartsInZone(date, timeZone) {
   return value;
 }
 
-function todayInZone(timeZone) {
-  const parts = datePartsInZone(new Date(), timeZone);
+function todayInZone(now, timeZone) {
+  const parts = datePartsInZone(now, timeZone);
   return parts.year + '-' + parts.month + '-' + parts.day;
 }
 
@@ -251,13 +280,17 @@ function generateCalendarEvents(today, options, users, timeZone) {
   return events.sort((a, b) => a.start.dateTime.localeCompare(b.start.dateTime));
 }
 
-function generateJournalMessages(today, options, users, timeZone) {
+function generateJournalMessages(today, now, options, users, timeZone) {
   const messages = [];
+  const writers = users.filter((user) => user.id !== TOO_YOUNG_TO_WRITE);
   const days = Math.min(options.pastDays, 13);
   for (let offset = -days; offset <= 0; offset += 1) {
     const date = addDays(today, offset);
     const random = makeRandom(options.seed + ':journal:' + date);
-    const user = users[Math.floor(Math.abs(offset) % users.length)];
+    const writtenAt = zonedTimestamp(date, '19:00', timeZone);
+    if (writtenAt > now) continue;
+    // By date, so a past entry keeps its writer when the calendar moves on.
+    const user = writers[scriptDay(date) % writers.length];
     const messageId = SEED_ID_PREFIX + 'journal__' + user.id + '__' + date + '__0';
     messages.push({
       id: messageId,
@@ -265,7 +298,7 @@ function generateJournalMessages(today, options, users, timeZone) {
       content: pick(random, JOURNAL_BANK),
       senderId: user.id,
       senderName: user.name,
-      timestamp: zonedTimestamp(date, offset === 0 ? '12:00' : '19:00', timeZone).toISOString(),
+      timestamp: writtenAt.toISOString(),
     });
   }
   return messages.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -284,6 +317,9 @@ function userProfiles(dataDir, household) {
   });
 }
 
+// Quoted, because the app's YAML reader turns a bare timestamp into a Date.
+const toYaml = (value) => stringify(value, { defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'PLAIN' });
+
 function writeAtomically(filePath, contents) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const temporaryPath = filePath + '.tmp-' + process.pid;
@@ -291,21 +327,20 @@ function writeAtomically(filePath, contents) {
   fs.renameSync(temporaryPath, filePath);
 }
 
-function writeCalendar(dataDir, events, dryRun) {
+function writeCalendar(dataDir, events, ledger, dryRun) {
   const filePath = path.join(dataDir, 'household', 'calendar', 'calendar.yml');
-  const existing = readYaml(filePath, []);
-  if (!Array.isArray(existing)) throw new Error('Expected calendar.yml to contain an event array');
-  const kept = existing.filter((event) => !String(event?.id || '').startsWith(SEED_ID_PREFIX));
-  const merged = [...kept, ...events].sort((a, b) => {
+  const existing = readYaml(filePath, null);
+  if (existing && !Array.isArray(existing)) throw new Error('Expected calendar.yml to contain an event array');
+  const merged = ledger.merge('calendar', existing, events).sort((a, b) => {
     const aTime = a.start?.dateTime || a.start?.date || '';
     const bTime = b.start?.dateTime || b.start?.date || '';
     return aTime.localeCompare(bTime);
   });
-  if (!dryRun) writeAtomically(filePath, stringify(merged));
-  return { filePath, kept: kept.length, generated: events.length };
+  if (!dryRun) writeChanged(existing, merged, (rows) => writeAtomically(filePath, toYaml(rows)));
+  return { filePath, kept: Math.max(0, merged.length - events.length), generated: events.length };
 }
 
-function writeJournals(dataDir, messages, users, dryRun) {
+function writeJournals(dataDir, messages, users, ledger, dryRun) {
   const generatedByUser = new Map();
   for (const message of messages) {
     if (!generatedByUser.has(message.senderId)) generatedByUser.set(message.senderId, []);
@@ -319,14 +354,21 @@ function writeJournals(dataDir, messages, users, dryRun) {
     if (!exists && generated.length === 0) continue;
     const document = readYaml(filePath, { messages: [] });
     if (!Array.isArray(document.messages)) throw new Error('Expected messages.yml to contain a messages array: ' + filePath);
-    const kept = document.messages.filter((message) => !String(message?.id || '').startsWith(SEED_ID_PREFIX));
-    const merged = [...kept, ...generated].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    const before = exists ? document : null;
+    const merged = ledger.merge('journal/' + user.id, before?.messages, generated).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     if (!dryRun && (exists || generated.length > 0)) {
-      writeAtomically(filePath, stringify({ ...document, messages: merged }));
+      writeChanged(before, { ...document, messages: merged }, (value) => writeAtomically(filePath, toYaml(value)));
     }
-    results.push({ filePath, kept: kept.length, generated: generated.length });
+    results.push({ filePath, kept: Math.max(0, merged.length - generated.length), generated: generated.length });
   }
   return results;
+}
+
+/** "3 songs, 2 films"; an area made of parts lists each part's own counts. */
+function describeCounts(counts) {
+  return Object.entries(counts ?? {}).map(([what, count]) => (
+    count && typeof count === 'object' ? what + ' (' + describeCounts(count) + ')' : count + ' ' + what
+  )).join(', ');
 }
 
 async function main() {
@@ -346,22 +388,37 @@ async function main() {
   } catch {
     throw new Error('Invalid household time zone: ' + timeZone);
   }
-  const today = options.today || todayInZone(timeZone);
+  // --now fixes the moment; --today alone means that day's evening; neither means this moment.
+  const now = options.now ? new Date(options.now) : options.today ? null : new Date();
+  if (now && Number.isNaN(now.getTime())) throw new Error('--now must be a date and time, such as 2026-12-22T13:00:00-05:00');
+  const today = options.today || todayInZone(now, timeZone);
   const todayDate = validateDate(today);
 
   const users = userProfiles(dataDir, household);
   const events = generateCalendarEvents(todayDate, options, users, timeZone);
-  const messages = generateJournalMessages(todayDate, options, users, timeZone);
-  const calendarResult = writeCalendar(dataDir, events, options.dryRun);
-  const journalResults = writeJournals(dataDir, messages, users, options.dryRun);
+  const moment = now ?? new Date(localToIso(localStamp(today, 21 * 60), timeZone));
+  const messages = generateJournalMessages(todayDate, moment, options, users, timeZone);
+  const ledger = openLedger(dataDir, 'activity');
+  const calendarResult = writeCalendar(dataDir, events, ledger, options.dryRun);
+  const journalResults = writeJournals(dataDir, messages, users, ledger, options.dryRun);
+  if (!options.dryRun) ledger.save();
 
-  const finance = await seedFinance({ dataDir, today, seed: options.seed, dryRun: options.dryRun });
+  const context = {
+    dataDir, mediaDir: options.mediaDir ? path.resolve(options.mediaDir) : undefined,
+    today, now: moment, seed: options.seed, timeZone, users, dryRun: options.dryRun,
+  };
+  const areas = {};
+  for (const [name, write] of Object.entries(AREAS)) {
+    if (options.areas.includes(name)) areas[name] = await write(context);
+  }
 
   console.log((options.dryRun ? 'Would write' : 'Wrote') + ' rolling demo activity');
   console.log('  local date: ' + today + ' (' + timeZone + ')');
   console.log('  calendar: ' + calendarResult.generated + ' generated, ' + calendarResult.kept + ' preserved');
   console.log('  journal: ' + messages.length + ' generated across ' + journalResults.length + ' users');
-  console.log('  finance: ' + finance.transactions + ' transactions');
+  for (const [name, counts] of Object.entries(areas)) {
+    console.log('  ' + name + ': ' + describeCounts(counts));
+  }
   console.log('  seed: ' + options.seed);
 }
 

@@ -151,16 +151,18 @@ export default function ControllerManager({ deviceId, onClose, client }) {
     <header className="ctl-manager__header" data-nav-row="header">
       <h1>Controllers</h1>
       <span className={`ctl-manager__chip ${fresh && enabled ? 'is-ok' : 'is-bad'}`}>
-        {!state ? 'Checking Bluetooth…' : !fresh ? 'Bluetooth status unavailable' : enabled ? (scanning ? 'Searching…' : 'Bluetooth on') : 'Bluetooth off'}
+        {!deviceId ? 'No screen here' : !state ? 'Checking Bluetooth…' : !fresh ? 'Bluetooth status unavailable' : enabled ? (scanning ? 'Searching…' : 'Bluetooth on') : 'Bluetooth off'}
       </span>
-      <button type="button" disabled={!ready || !caps.scan} onClick={findNew}>{scanning ? 'Stop search' : 'Find new controllers'}</button>
+      {deviceId && <button type="button" disabled={!ready || !caps.scan} onClick={findNew}>{scanning ? 'Stop search' : 'Find new controllers'}</button>}
       <button type="button" onClick={() => onClose?.()}>Back</button>
     </header>
 
     {/* The bridge's lastError is sticky (it outlives the action that set it), so the
         main view shows only this screen's own notices; flows quote the bridge
         when one of THEIR steps fails. */}
-    {(readError || notice) && <p className="ctl-manager__notice" role="status">{notice || readError}</p>}
+    {!deviceId
+      ? <p className="ctl-manager__notice" role="status">This browser is not one of the household’s screens, so there are no paired controllers to manage. A controller connected to this computer still shows under Live input.</p>
+      : (readError || notice) && <p className="ctl-manager__notice" role="status">{notice || readError}</p>}
 
     <div className="ctl-manager__body">
     <ul className="ctl-manager__list">

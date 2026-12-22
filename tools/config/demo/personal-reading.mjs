@@ -6,35 +6,39 @@ import { NewspaperRenderer } from '../../../__app_modules/media/newsreporter/ser
 import { buildLayout, fitLayout } from '../../../__app_modules/media/newsreporter/server/application/edition/editionLayout.mjs';
 import { parseEditionConfig } from '../../../__app_modules/media/newsreporter/server/application/edition/editionConfig.mjs';
 import { ARTICLES, BOOKS, SOURCES, TASKS } from './personal-articles.mjs';
-import { PREFIX, SEED_MARK, dayNumber, hexId, isoAt, mergeRows, noLogger } from './personal-files.mjs';
+import { PREFIX, SEED_MARK, dayNumber, hexId, isoAt, noLogger, sameContent, writeChanged } from './personal-files.mjs';
+import { historyDates, scriptDay } from './script.mjs';
 import { makeRandom, pick, shiftDate } from './random.mjs';
 
 const READERS = ['organizer', 'rider', 'archer', 'detective'];
-const FEED_DAYS = ARTICLES.length / 2;
+// When each of a day's stories comes out, and when a second paper repeats it. The first makes the morning paper.
+const PRESS_TIMES = [['05:20', '06:35'], ['12:15', '13:30'], ['17:40', '18:55']];
+/** Days of news in the feed before the articles come round again. */
+const FEED_DAYS = Math.floor(ARTICLES.length / PRESS_TIMES.length);
 const EDITIONS = 14;
+const PAPER_TIME = '05:30';
 export const PAPER = 'village-lantern';
 
-/** Two stories a day, in a fixed order, so a day's paper never changes. */
-function storiesOn(date) {
-  const first = (dayNumber(date) * 2) % ARTICLES.length;
-  return [ARTICLES[first], ARTICLES[first + 1]];
-}
+/** Three stories a day, in a fixed order, so a day's news never changes. */
+const storiesOn = (date) => PRESS_TIMES.map((_, index) => ARTICLES[(dayNumber(date) * PRESS_TIMES.length + index) % ARTICLES.length]);
 const linkFor = (source, date, slug) => `https://${SOURCES[source].host}/${date}/${slug}`;
 const htmlOf = (article) => article.body.map((text) => `<p>${text}</p>`).join('');
 
-function publish(today, timeZone) {
+/** Everything printed up to now. Article text is kept as long as a newspaper may link to it. */
+function publish({ today, timeZone, happened }) {
   const bySource = Object.fromEntries(Object.keys(SOURCES).map((id) => [id, []]));
-  const saved = {};
-  const add = (source, article, title, date, time) => {
+  const saved = [];
+  const add = (source, article, title, date, time, listed) => {
+    const timestamp = isoAt(date, time, timeZone);
+    if (!happened(timestamp)) return;
     const link = linkFor(source, date, article.slug);
-    bySource[source].push({ id: `${PREFIX}${hexId(link)}`, source, title, desc: article.desc, link, timestamp: isoAt(date, time, timeZone) });
-    saved[link] = { title, description: article.desc, html: htmlOf(article), seed: SEED_MARK };
+    if (listed) bySource[source].push({ id: `${PREFIX}${hexId(link)}`, source, title, desc: article.desc, link, timestamp });
+    saved.push({ id: link, title, description: article.desc, html: htmlOf(article), seed: SEED_MARK });
   };
-  for (let back = 0; back < FEED_DAYS; back += 1) {
-    const date = shiftDate(today, -back);
+  for (const [back, date] of historyDates(today, EDITIONS + 2).reverse().entries()) {
     storiesOn(date).forEach((article, index) => {
-      add(article.source, article, article.title, date, `0${5 + index}:40`);
-      if (article.also) add(article.also[0], article, article.also[1], date, '06:55');
+      add(article.source, article, article.title, date, PRESS_TIMES[index][0], back < FEED_DAYS);
+      if (article.also) add(article.also[0], article, article.also[1], date, PRESS_TIMES[index][1], back < FEED_DAYS);
     });
   }
   return { bySource, saved };
@@ -64,35 +68,48 @@ const QUERIES = {
   gratitude: { type: 'gratitude', tier: 'compass', limit: 3 },
 };
 
-async function seedFeed({ data, today, timeZone, people, dryRun }) {
-  const { bySource, saved } = publish(today, timeZone);
+function tasksFor(role, { today, storyDay, timeZone }) {
+  if (!TASKS[role]) return [];
+  const { daily, late } = TASKS[role];
+  const task = (slot, [content, description, priority], due) => ({
+    id: `${PREFIX}task__${slot}`, content, description, priority, due: { date: due }, projectId: null, labels: [], isCompleted: false, createdAt: isoAt(shiftDate(due, -5), '09:00', timeZone), url: null,
+  });
+  const days = [0, 1, 2].map((ahead) => shiftDate(today, ahead));
+  return [...days.map((date) => task(date, daily[scriptDay(date) % daily.length], date)), task('late', late, shiftDate(storyDay, -3))];
+}
+
+async function seedFeed(context) {
+  const { data, storyDay, people, ledger, dryRun } = context;
+  const { bySource, saved } = publish(context);
   const headlines = Object.values(bySource).flat().length;
   const readers = READERS.filter((role) => people[role]);
   if (dryRun) return { feedReaders: readers.length, headlines };
 
-  const articles = data.household.read(SAVED_ARTICLES_PATH) ?? {};
-  const kept = Object.fromEntries(Object.entries(articles).filter(([, article]) => article?.seed !== SEED_MARK));
-  data.household.write(SAVED_ARTICLES_PATH, { ...saved, ...kept });
+  const articles = data.household.read(SAVED_ARTICLES_PATH);
+  const rows = ledger.merge(SAVED_ARTICLES_PATH, articles && Object.entries(articles).map(([id, article]) => ({ id, ...article })), saved);
+  writeChanged(articles, Object.fromEntries(rows.map(({ id, ...article }) => [id, article])), (value) => data.household.write(SAVED_ARTICLES_PATH, value));
 
   const store = new YamlHeadlineCacheStore({ dataService: data, logger: noLogger });
   for (const role of readers) {
     const username = people[role];
     const writeOnce = (file, value) => { if (!data.user.read(file, username)) data.user.write(file, value, username); };
+    const update = (file, merge) => {
+      const before = data.user.read(file, username);
+      writeChanged(before, merge(before, `${username}/${file}`), (value) => data.user.write(file, value, username));
+    };
     writeOnce('config/feed', FEED_CONFIG);
     for (const [key, query] of Object.entries(QUERIES)) writeOnce(`config/queries/${key}`, query);
     for (const [source, items] of Object.entries(bySource)) {
       const existing = await store.loadSource(source, username);
-      await store.saveSource(source, { source, label: SOURCES[source].label, lastHarvest: isoAt(today, '07:00', timeZone), items: mergeRows(existing?.items, items) }, username);
+      const next = ledger.merge(`${username}/headlines/${source}`, existing ? JSON.parse(JSON.stringify(existing.items)) : null, items);
+      if (existing && sameContent(existing.items, next)) continue;
+      const lastHarvest = items.map((item) => item.timestamp).sort().at(-1) ?? existing?.lastHarvest;
+      await store.saveSource(source, { source, label: SOURCES[source].label, lastHarvest, items: next }, username);
     }
-    const books = (BOOKS[role] ?? []).map(([title, author, rating, review], index) => ({ id: `${PREFIX}book__${index}`, title, author, rating, review, readAt: shiftDate(today, -20 - index * 31) }));
-    if (books.length) data.user.write('lifelog/goodreads', mergeRows(data.user.read('lifelog/goodreads', username), books), username);
-    const tasks = (TASKS[role] ?? []).map(([content, description, due, priority], index) => ({
-      id: `${PREFIX}task__${index}`, content, description, priority, due: { date: shiftDate(today, due) }, projectId: null, labels: [], isCompleted: false, createdAt: isoAt(shiftDate(today, -8), '09:00', timeZone), url: null,
-    }));
-    if (tasks.length) {
-      const current = data.user.read('current/todoist', username) ?? {};
-      data.user.write('current/todoist', { ...current, tasks: mergeRows(current.tasks, tasks) }, username);
-    }
+    const books = (BOOKS[role] ?? []).map(([title, author, rating, review], index) => ({ id: `${PREFIX}book__${index}`, title, author, rating, review, readAt: shiftDate(storyDay, -8 - index * 15) }));
+    if (books.length) update('lifelog/goodreads', (before, key) => ledger.merge(key, before, books));
+    const tasks = tasksFor(role, context);
+    if (tasks.length) update('current/todoist', (before, key) => ({ ...before, tasks: ledger.merge(key, before?.tasks, tasks) }));
   }
   return { feedReaders: readers.length, headlines };
 }
@@ -111,22 +128,24 @@ const WEATHER_NOTES = ['Take the good umbrella.', 'Laundry may go out.', 'Bicycl
 const BRIEFS = ['The squeaky gate on Orchard Lane has been reported again.', 'Lost: one kite, last seen heading east.', 'Honey rolls sold out at 8:52, a new record.', 'The clock on the hall is right twice a day, and once more by accident.', 'Choir practice moves to the larger room.'];
 const KIND_WORDS = ['A reader is thankful for dry socks.', 'A reader is thankful for a borrowed ladder.', 'A reader is thankful for whoever leaves the coins.', 'A reader is thankful for a small jar, and then a bigger one.'];
 
-async function seedPaper({ data, mediaDir, today, seed, timeZone, people, dryRun }) {
+async function seedPaper({ data, mediaDir, today, seed, timeZone, people, happened, dryRun }) {
   if (!people.organizer) return { newspapers: 0 };
-  if (dryRun) return { newspapers: EDITIONS };
+  const dates = historyDates(today, EDITIONS).filter((date) => happened(isoAt(date, PAPER_TIME, timeZone)));
+  if (dryRun) return { newspapers: dates.length };
   const all = data.household.read('newsreporter/config') ?? {};
   if (!all[PAPER]) data.household.write('newsreporter/config', { ...all, [PAPER]: paperConfig(people.organizer) });
   const cfg = parseEditionConfig(all[PAPER] ?? paperConfig(people.organizer), PAPER);
   const store = new YamlEditionDatastore({ dataService: data, mediaDir, logger: noLogger });
   const renderer = new NewspaperRenderer();
-  for (let back = EDITIONS - 1; back >= 0; back -= 1) {
-    const date = shiftDate(today, -back);
+  for (const date of dates) {
     const existing = await store.get(PAPER, date);
     if (existing && existing.seed !== SEED_MARK) continue;
     if (existing && (!mediaDir || await store.pngPath(PAPER, date))) continue;
     const random = makeRandom(`${seed}:paper:${date}`);
-    // Today's two stories, then the two before them, so every section turns up over a few days.
-    const [lead, ...rest] = [date, shiftDate(date, -1), shiftDate(date, -2)].flatMap((day) => storiesOn(day).map((article) => ({ article, day })));
+    // This morning's story leads, followed by the two days before.
+    const printed = (day) => storiesOn(day).map((article) => ({ article, day }));
+    const [lead] = printed(date);
+    const rest = [-1, -2].flatMap((back) => printed(shiftDate(date, back)).reverse());
     const story = ({ article, day }, rank, length) => ({ headline: article.title, body: article.body.slice(0, length).join(' '), sources: [SOURCES[article.source].label], ids: [linkFor(article.source, day, article.slug)], rank });
     const sections = cfg.news.categories.map(({ id }) => ({ category: id, stories: rest.filter(({ article }) => SOURCES[article.source].section === id).slice(0, 2).map((entry, index) => story(entry, index + 1, 1)) })).filter((section) => section.stories.length);
     const [condition, highF, lowF, precipPct] = pick(random, SKIES);
@@ -137,21 +156,21 @@ async function seedPaper({ data, mediaDir, today, seed, timeZone, people, dryRun
     const layout = buildLayout({
       cfg, date, number: dayNumber(date) - 20000, modules: ['weather', 'reflective'],
       facts: { weather: { condition, highF, lowF, precipPct }, reflective: { label: 'Gratitude corner', text: pick(random, KIND_WORDS) } },
-      written, composedLabel: '5:30 AM', headlineCount: 6,
+      written, composedLabel: '5:30 AM', headlineCount: 7,
     });
     const fit = await fitLayout(layout, (page) => renderer.measure(page), cfg.length.max_cm);
     const page = await renderer.render(fit.layout);
     if (mediaDir) await store.savePng(PAPER, date, page.canvas.toBuffer('image/png'));
     const used = fit.layout.blocks.flatMap((block) => (block.type === 'lead' ? [['lead', block]] : (block.stories ?? []).map((item) => [block.category, item])));
     await store.save(PAPER, date, {
-      number: layout.masthead.number, status: 'composed', composedAt: isoAt(date, '05:30', timeZone), layout: fit.layout,
-      inputs: { headlines: 6, pages: ['mainstream'], modules: ['weather', 'reflective'], missing: [], thin: 0 },
+      number: layout.masthead.number, status: 'composed', composedAt: isoAt(date, PAPER_TIME, timeZone), layout: fit.layout,
+      inputs: { headlines: 7, pages: ['mainstream'], modules: ['weather', 'reflective'], missing: [], thin: 0 },
       stories: used.map(([category, item]) => ({ category, headline: item.headline, ids: item.ids, urls: item.ids, titles: [item.headline], sources: item.sources, interest: null })),
       deliveries: [], image: { width: page.width, height: page.height, heightCm: Math.round(page.heightCm * 10) / 10 },
       fit: { dropped: fit.dropped, overflow: fit.overflow }, costUsd: null, model: null, error: null, seed: SEED_MARK,
     });
   }
-  return { newspapers: EDITIONS };
+  return { newspapers: dates.length };
 }
 
 export async function seedReading(context) {

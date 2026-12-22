@@ -11,11 +11,15 @@ import {
 import { toConfigurationError } from './configErrors.mjs';
 import { loadRoomContext } from './roomContext.mjs';
 
+/** Nothing is listening for a switch when no platform is connected. */
+const withoutSwitches = (entities) => ({ ...entities, controllable_types: [], controllable: [] });
+
 export class GetHomeEntities {
   #configRepository;
   #entityGateway;
   #logger;
   #clock;
+  #connected;
 
   /**
    * @param {Object} deps
@@ -23,18 +27,20 @@ export class GetHomeEntities {
    * @param {Object} deps.entityGateway
    * @param {Object} [deps.logger]
    * @param {() => number} [deps.clock] - the motion window needs a now
+   * @param {boolean} [deps.connected] - false when the readings were saved to a file
    */
-  constructor({ configRepository, entityGateway, logger, clock = Date.now }) {
+  constructor({ configRepository, entityGateway, logger, clock = Date.now, connected = true }) {
     if (!configRepository) throw new Error('GetHomeEntities: configRepository required');
     if (!entityGateway)    throw new Error('GetHomeEntities: entityGateway required');
     this.#configRepository = configRepository;
     this.#entityGateway = entityGateway;
     this.#logger = logger || console;
     this.#clock = clock;
+    this.#connected = connected;
   }
 
   /**
-   * @returns {Promise<{entities: HomeEntity[], rooms: Array, types: Array, stateClasses: Array, haUrl: string|null,
+   * @returns {Promise<{connected: boolean, entities: HomeEntity[], rooms: Array, types: Array, stateClasses: Array, haUrl: string|null,
    *   summary: ReturnType<typeof summarizeHouse>, mosaic: ReturnType<typeof arrangeMosaic>}>}
    */
   async execute() {
@@ -76,6 +82,7 @@ export class GetHomeEntities {
     });
 
     return {
+      connected: this.#connected,
       entities,
       rooms,
       types,
@@ -90,7 +97,7 @@ export class GetHomeEntities {
     const config = await this.#configRepository.load();
     try {
       return {
-        policy: EntityCatalogPolicy.fromConfig(config.entities),
+        policy: EntityCatalogPolicy.fromConfig(this.#connected ? config.entities : withoutSwitches(config.entities)),
         summaryPolicy: HouseSummaryPolicy.fromConfig({ now: config.now, power: config.power }),
         mosaicPolicy: MosaicPolicy.fromConfig(config.mosaic),
       };

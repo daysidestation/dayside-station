@@ -92,11 +92,15 @@ const GamesIndex = () => {
 
   const handleScheduleSave = async newSchedule => {
     const url = `/api/v1/admin/config/files/${configPath('games')}`;
-    const { parsed, revision } = await DaysideAPI(url);
+    // No games file yet: a null revision tells the server to create it, and to refuse if one appears meanwhile.
+    const { parsed, revision } = await DaysideAPI(url).catch(error => {
+      if (error.status === 404) return { parsed: {}, revision: null };
+      throw error;
+    });
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('Could not read the current games configuration.');
     }
-    if (typeof revision !== 'string') throw new Error('Could not read the current games configuration revision.');
+    if (revision !== null && typeof revision !== 'string') throw new Error('Could not read the current games configuration revision.');
     if (JSON.stringify(parsed.schedule ?? {}) !== JSON.stringify(schedule ?? {})) {
       throw new Error('The game schedule changed elsewhere. Reload before saving.');
     }

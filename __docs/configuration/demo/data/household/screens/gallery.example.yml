@@ -1,0 +1,55 @@
+# A picture wall, and a place to see the panels the other screens do not use: open
+# /screen/gallery. The pictures are household/art/config.yml. The keyboard at the
+# bottom moves when a MIDI piano is connected; the weather is the demo's saved,
+# made-up forecast.
+screen: gallery
+route: /screen/gallery
+resolution:
+  width: 1280
+  height: 720
+input:
+  type: remote
+
+data:
+  weather:
+    source: /api/v1/home/weather
+    refresh: 900
+
+theme:
+  panel-bg: rgba(0, 0, 0, 0.6)
+  panel-radius: 8px
+  panel-padding: 1rem
+  font-family: Roboto Condensed, sans-serif
+  font-color: "#e0e0e0"
+  accent-color: "#ce93d8"
+
+layout:
+  direction: row
+  gap: 1rem
+  children:
+    - direction: column
+      basis: 30%
+      shrink: 0
+      gap: 1rem
+      children:
+        - widget: screen-identity
+          basis: 30%
+          shrink: 0
+        - widget: weather
+          shrink: 0
+        - widget: weather-forecast
+          grow: 1
+    - direction: column
+      grow: 1
+      gap: 1rem
+      children:
+        - widget: art
+          grow: 1
+          props:
+            collection: all
+            advance: timer
+            intervalSec: 45
+            transition: crossfade
+        - widget: piano
+          basis: 38%
+          shrink: 0

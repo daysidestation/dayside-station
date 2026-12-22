@@ -26,12 +26,25 @@ export function LoadingState({ label = 'content', rows = 3, children, className 
   );
 }
 
+/** What a person can do about a failed read; the technical message stays under Details. */
+function plainReason(error) {
+  if (error?.status === 401 || error?.status === 403) return 'You are not signed in to an account that can see this.';
+  if (error?.status === 404) return 'It is not set up yet, or it no longer exists.';
+  return 'Check the connection, then try again.';
+}
+
 export function ErrorState({ error, onRetry, label = 'This section', title = `${label} failed to load` }) {
   if (typeof onRetry !== 'function') {
     throw new Error('ErrorState requires onRetry — errors must offer a next step');
   }
   return (
-    <StateMessage state="error" role="alert" title={title} detail={error?.message || 'Unknown error'}>
+    <StateMessage state="error" role="alert" title={title} detail={plainReason(error)}>
+      {error?.message && (
+        <details className="ds-state__technical">
+          <summary>Details</summary>
+          <p className="ds-state__detail">{error.message}</p>
+        </details>
+      )}
       <Button density="compact" variant="secondary" onClick={onRetry}>Retry</Button>
     </StateMessage>
   );

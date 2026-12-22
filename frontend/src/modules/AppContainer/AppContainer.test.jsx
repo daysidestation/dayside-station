@@ -69,3 +69,19 @@ it('waits for a station app grant and unmounts on a denied sibling', async () =>
     expect(component).toHaveBeenCalledTimes(1);
   } finally { cleanup(); registry.mockRestore(); api.mockRestore(); }
 });
+
+it('says in words that an address names no app, and offers a way out', async () => {
+  const React = await import('react');
+  const { render, screen, cleanup, fireEvent } = await import('@testing-library/react');
+  const { default: AppContainer } = await import('./AppContainer.jsx');
+  const clear = vi.fn();
+  try {
+    const { container } = render(React.createElement(AppContainer, { open: { app: 'art' }, clear, standalone: true }));
+    expect(screen.getByRole('heading').textContent).toBe('There is no app here');
+    expect(container.textContent).toContain('No app is called “art”');
+    expect(container.textContent).not.toContain('{');
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/');
+    fireEvent.click(screen.getByRole('button'));
+    expect(clear).toHaveBeenCalledTimes(1);
+  } finally { cleanup(); }
+});

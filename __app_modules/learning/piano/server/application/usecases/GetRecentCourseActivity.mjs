@@ -9,6 +9,7 @@
  * Plex metadata drift) so menu loads never re-walk Plex when nothing changed.
  */
 import { excludeReferenceUnits } from '../courseProgress.mjs';
+import { courseKey } from '../courseSources.mjs';
 import { recentActivitySettings } from '../PianoVideoPolicy.mjs';
 
 const HARD_TTL_MS = 6 * 60 * 60 * 1000;
@@ -62,7 +63,6 @@ const nextLesson = (enriched) => {
     position: index + 1,
   };
 };
-const courseKey = (id) => `plex:${String(id ?? '').replace(/^plex:/, '')}`;
 
 export class GetRecentCourseActivity {
   #fitnessPlayableService; #userVideoProgressStore; #configProjection; #plexClient; #schoolAssignments; #logger;
@@ -285,7 +285,7 @@ export class GetRecentCourseActivity {
       if (!touched.length) continue;
       touched.sort((a, b) => String(b.lastPlayedAt).localeCompare(String(a.lastPlayedAt)));
       const allCourses = touched.map((e) => ({
-        courseId: `plex:${e.show.id}`,
+        courseId: courseKey(e.show.id),
         courseTitle: e.show.title,
         thumbnail: e.show.thumb,
         completed: e.completed,

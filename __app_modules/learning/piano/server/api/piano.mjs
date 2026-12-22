@@ -1296,7 +1296,7 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
   }));
 
   router.get('/courses/:courseId/playable', asyncHandler(async (req, res) => {
-    if (!pianoContainer.isCourseServiceConfigured()) {
+    if (!pianoContainer.isCourseServiceConfigured(req.params.courseId)) {
       return res.status(503).json({ error: 'Piano course service not configured' });
     }
     const outcome = await pianoContainer.getPlayableUnits().execute({
@@ -1311,9 +1311,9 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
 
   // ── Home desk courses: per-player most-recent lesson-course progress ──────
   router.get('/activity/recent', asyncHandler(async (req, res) => {
-    if (!pianoContainer.isActivityConfigured()) {
-      return res.status(503).json({ error: 'Piano activity service not configured' });
-    }
+    // A household with no video library has no course progress to show. That is
+    // an ordinary install, so it answers an empty list and the desk still paints.
+    if (!pianoContainer.isActivityConfigured()) return res.json({ players: [] });
     const result = await pianoContainer.getRecentCourseActivity().execute();
     res.json(result);
   }));

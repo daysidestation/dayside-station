@@ -175,6 +175,8 @@ export function useHomeEntities({ active = true, refreshMs = REFRESH_MS } = {}) 
     // Absent on an older server; the views degrade without it.
     summary: data?.summary || null,
     hasData: Boolean(data),
+    // False only when the server says no home platform is connected (absent on an older one).
+    connected: data?.connected !== false,
     loading, error, revalidating, reload, toggle, turnOff, roomCommands,
   };
 }

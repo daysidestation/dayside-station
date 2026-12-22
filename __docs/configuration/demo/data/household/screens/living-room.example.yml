@@ -1,0 +1,63 @@
+# The living-room TV: open /screen/living-room in the TV's browser. The menu is
+# the household's own list (content/lists/menus/tv.yml), all of it local media.
+# Move with the arrow keys, choose with Enter, go back with Escape. After ten
+# minutes alone it shows the family's pictures. The two school panels stay out of
+# sight until a reading session or a lesson is sent to this room.
+# Short addresses: /screen/living-room/films, /screen/living-room/quiz.
+screen: living-room
+route: /screen/living-room
+resolution:
+  width: 1280
+  height: 720
+input:
+  type: keyboard
+
+screensaver:
+  widget: art
+  idle: 600
+  interactive: true
+  preset: seaside
+
+routes:
+  films:
+    contentId: watchlist:film-night
+  quiz:
+    app: party-games
+
+theme:
+  panel-bg: rgba(0, 0, 0, 0.6)
+  panel-radius: 8px
+  panel-padding: 1rem
+  font-family: Roboto Condensed, sans-serif
+  font-color: "#e0e0e0"
+  accent-color: "#ffb74d"
+
+layout:
+  direction: row
+  gap: 1rem
+  children:
+    - direction: column
+      basis: 26%
+      shrink: 0
+      gap: 1rem
+      children:
+        - widget: clock
+        - widget: calendar
+          grow: 1
+    - widget: menu
+      grow: 1
+      props:
+        source: tv
+    - direction: column
+      basis: 0
+      grow: 0
+      shrink: 0
+      children:
+        - widget: school-reading
+          theme: { panel-bg: transparent, panel-padding: 0 }
+          props:
+            location: livingroom
+        - widget: school-lesson
+          theme: { panel-bg: transparent, panel-padding: 0 }
+          props:
+            location: livingroom

@@ -1,0 +1,5 @@
+# Named picture shows a screen can play as art:<name>.
+presets:
+  gallery: { collection: all }
+  seaside: { collection: by-the-sea }
+  fresh-air: { collection: out-of-doors }

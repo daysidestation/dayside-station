@@ -1,7 +1,8 @@
 /**
- * Ninety days of made-up workouts: heart rate sessions, bike races, and runs of
- * the Fitness games. The app's own services total and save everything, so the
- * rings, summaries, ladders and boards are real calculations.
+ * Four weeks of made-up workouts: heart rate sessions, bike races, and runs of
+ * the Fitness games. A workout is written once it has ended, so later runs only
+ * add. The app's own services total and save everything, so the rings,
+ * summaries, ladders and boards are real calculations.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +30,9 @@ import { SkylineInvadersProgressService } from '../../../__app_modules/wellness/
 import { SkylineInvadersRunService } from '../../../__app_modules/wellness/fitness/server/application/services/SkylineInvadersRunService.mjs';
 import { isoWeekOf, resolveFeaturedCourse } from '../../../__app_modules/wellness/fitness/server/domain/services/cycleLadder.mjs';
 import { applyPunch, buildRunRecord, idleState, resolveReflexBallConfig, stopRun } from '../../../__app_modules/wellness/fitness/shared/reflexBall.mjs';
+import { openWindow } from './household/progress.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
+import { HISTORY_DAYS, dDay } from './script.mjs';
 import { makeClips } from './fitnessClips.mjs';
 
 /** Who fills which part. To swap a person, change the username here (and in the settings template). */
@@ -40,9 +43,11 @@ export const PEOPLE = {
   gamer: 'mickey',
   guest: 'dorothy',
 };
-/** The main rider's weekly goal. This week's last ride is held back, so the goal is one ride away. */
+/**
+ * The main rider's weekly goal. Two rides are done by half past eight on Monday morning, and
+ * the last one is written only after its week is over, so the goal stays one ride away.
+ */
 export const WEEKLY_RIDE_GOAL = 3;
-export const HISTORY_DAYS = 90;
 
 const TICK_S = 5;
 // Same as the settings template: id, saved code, lowest heart rate, ring color, rings per tick.
@@ -75,18 +80,23 @@ const MEMOS = {
   guest: ['Clicked my heels at the end. Still here.', 'My dog would have liked this one.'],
 };
 
+const AFTER_THE_WEEK = 'after the week';
+
 // weekday (0 = Sunday): start, minutes, title, activity, [person, chance], what else happens in it
 const WEEK = {
-  0: [['15:00', 32, 'Sunday Stroll', 'Walk', [['walker', 0.85], ['guest', 0.3]]]],
+  0: [
+    ['15:00', 32, 'Sunday Stroll', 'Walk', [['walker', 0.85], ['guest', 0.3]]],
+    ['20:15', 34, 'One More Before Monday', 'Ride', [['mainRider', 1]], AFTER_THE_WEEK],
+  ],
   1: [
-    ['06:15', 34, 'Before-Breakfast Ride', 'Ride', [['mainRider', 1]]],
-    ['19:30', 28, 'After-Supper Race', 'Ride', [['mainRider', 1], ['secondRider', 0.9]], 'race'],
+    ['07:05', 34, 'Before-Breakfast Ride', 'Ride', [['mainRider', 1]]],
+    ['07:50', 28, 'Race to the Breakfast Table', 'Ride', [['mainRider', 1], ['secondRider', 0.9]], 'race'],
   ],
   2: [['17:30', 22, 'Archery Arms', 'Workout', [['secondRider', 0.95], ['gamer', 0.35]]]],
   3: [['10:30', 24, 'Stretch and Step', 'Workout', [['walker', 0.9]]]],
   4: [['17:30', 24, 'Glider Ride', 'Ride', [['secondRider', 1], ['gamer', 0.4]], 'glider']],
   5: [['18:00', 26, 'Family Circuit', 'Workout', [['secondRider', 1], ['walker', 0.6], ['gamer', 0.6], ['guest', 0.4]], 'ball']],
-  6: [['09:00', 42, 'Long Saturday Ride', 'Ride', [['mainRider', 1], ['secondRider', 0.8], ['guest', 0.3]], 'race']],
+  6: [['09:00', 42, 'Long Saturday Ride', 'Ride', [['secondRider', 1], ['guest', 0.3]], 'race']],
 };
 
 const weekday = date => new Date(date + 'T00:00:00.000Z').getUTCDay();
@@ -108,7 +118,7 @@ function heartRates(role, ticks, random) {
 }
 
 /** One planned workout, in memory only. */
-function planSession(date, slot, { seed, timeZone, names, holdBack }) {
+function planSession(date, slot, { seed, timeZone, names }) {
   const [time, minutes, title, type, cast, extra] = slot;
   const random = makeRandom(`${seed}:fitness:${date}:${time}`);
   const ticks = Math.round(minutes * between(random, 0.9, 1.12)) * 60 / TICK_S;
@@ -116,7 +126,7 @@ function planSession(date, slot, { seed, timeZone, names, holdBack }) {
   const riders = [];
   for (const [role, chance] of cast) {
     const own = makeRandom(`${seed}:fitness:${date}:${time}:${role}`);
-    if (own() >= chance || (holdBack && role === 'mainRider')) continue;
+    if (own() >= chance) continue;
     riders.push({ role, id: PEOPLE[role], random: own, hr: heartRates(role, ticks, own) });
   }
   if (!riders.length) return null;
@@ -161,7 +171,7 @@ function planSession(date, slot, { seed, timeZone, names, holdBack }) {
   const treasureBox = { ringTimeUnitMs: TICK_S * 1000, totalRings: everyone.at(-1), buckets };
   const mean = riders.reduce((sum, rider) => sum + rider.hr.reduce((a, b) => a + b, 0) / ticks, 0) / riders.length;
   return {
-    date, start, riders, extra, random,
+    date, start, end, riders, extra, random,
     payload: {
       version: 3,
       sessionId,
@@ -295,63 +305,57 @@ const WORKOUTS = [
   },
 ];
 
-/** Drop this seeder's own sessions that are no longer planned. Returns the ids somebody else saved. */
-async function clearOldSessions(store, planned) {
-  const foreign = new Set();
-  for (const date of await store.listDates()) {
-    for (const { sessionId } of await store.findByDate(date)) {
-      const saved = await store.findById(sessionId);
-      if (!saved?.metadata?.demo) foreign.add(sessionId);
-      else if (!planned.has(sessionId)) await store.delete(sessionId);
-    }
-  }
-  return foreign;
-}
-
 /** A run already saved under this id stays as it is. */
 async function saveOnce(service, record) {
   try { await service.save(record); } catch (error) { if (error.code !== 'RUN_CONFLICT') throw error; }
 }
 
-export async function seedFitness({ dataDir, mediaDir, today, seed, timeZone, users = [], dryRun = false, ffmpeg = 'ffmpeg' }) {
+export async function seedFitness({ dataDir, mediaDir, today, now, seed, timeZone, users = [], dryRun = false, ffmpeg = 'ffmpeg' }) {
   const names = new Map(users.map(({ id, name }) => [id, name]));
   const configService = { getHouseholdPath: relative => path.join(dataDir, 'household', relative || '') };
   const logger = { debug() {}, info() {}, warn: console.warn, error: console.error };
   const context = { seed, timeZone, names };
-  const thisWeek = mondayOf(today);
+  // Whole weeks, because the week charts start on Mondays.
+  const days = HISTORY_DAYS + (weekday(today) + 6) % 7;
+  const open = openWindow('fitness', { dataDir, today, now, timeZone, days });
 
-  const plans = [];
+  const sessions = [];
   const invaderDates = [];
-  // Today is left open: the seeder can run before the hour a workout would start.
-  for (let date = shiftDate(today, -HISTORY_DAYS); date < today; date = shiftDate(date, 1)) {
-    const holdBack = weekday(date) === 6 && mondayOf(date) === thisWeek;
-    for (const slot of WEEK[weekday(date)]) plans.push(planSession(date, slot, { ...context, holdBack }));
-    if (weekday(date) === 3) invaderDates.push(date);
+  // One day further back on a later run: Sunday's last ride is written on Monday.
+  for (let date = open.first ? open.startDay : dDay(open.startDay, 1); date <= open.today; date = shiftDate(date, 1)) {
+    for (const slot of WEEK[weekday(date)]) {
+      const session = planSession(date, slot, context);
+      if (!session) continue;
+      const due = session.extra === AFTER_THE_WEEK ? [shiftDate(date, 1), 1] : [date, session.end.hours() * 60 + session.end.minutes() + 1];
+      if (open.includes(...due)) sessions.push(session);
+    }
+    if (weekday(date) === 3 && open.includes(date, 16 * 60 + 30)) invaderDates.push(date);
   }
-  const sessions = plans.filter(Boolean);
   for (const { riders } of sessions) for (const rider of riders) rider.name = names.get(rider.id) || rider.id;
   const races = sessions.filter(({ extra }) => extra === 'race').map(planRace).filter(Boolean);
-  const acts = new SkylineGliderCourseCatalog({ configService, logger }).list();
-  const levels = new SkylineInvadersLevelCatalog({ configService, logger }).list();
-  const gliderRuns = acts.length ? sessions.filter(({ extra }) => extra === 'glider').map(session => planGliderRun(session, acts)) : [];
+  const gliderSessions = sessions.filter(({ extra }) => extra === 'glider');
+  const acts = gliderSessions.length ? new SkylineGliderCourseCatalog({ configService, logger }).list() : [];
+  const levels = invaderDates.length ? new SkylineInvadersLevelCatalog({ configService, logger }).list() : [];
+  const gliderRuns = acts.length ? gliderSessions.map(session => planGliderRun(session, acts)) : [];
   const invaderRuns = levels.length ? invaderDates.map(date => planInvadersRun(date, context, levels)) : [];
   const ballRuns = sessions.filter(({ extra }) => extra === 'ball').map(planBallRun);
   const counts = {
     sessions: sessions.length, races: races.length, gliderRuns: gliderRuns.length,
-    invaderRuns: invaderRuns.length, ballRuns: ballRuns.length, workouts: WORKOUTS.length,
+    invaderRuns: invaderRuns.length, ballRuns: ballRuns.length, workouts: open.first ? WORKOUTS.length : 0,
     ...makeClips({ mediaDir, ffmpeg, dryRun }),
   };
   if (dryRun) return counts;
 
-  // Saving a session also makes a folder for camera pictures. The demo has none, so that goes to a throwaway place.
-  const pictures = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-fitness-'));
-  try {
-    const store = new YamlSessionDatastore({ configService, mediaRoot: pictures, logger });
-    const service = new SessionService({ sessionStore: store, defaultHouseholdId: 'default', logger });
-    const foreign = await clearOldSessions(store, new Set(sessions.map(({ payload }) => payload.sessionId)));
-    for (const { payload } of sessions) if (!foreign.has(payload.sessionId)) await service.saveSession(payload, 'default');
-  } finally {
-    fs.rmSync(pictures, { recursive: true, force: true });
+  if (sessions.length) {
+    // Saving a session also makes a folder for camera pictures. The demo has none, so that goes to a throwaway place.
+    const pictures = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-fitness-'));
+    try {
+      const store = new YamlSessionDatastore({ configService, mediaRoot: pictures, logger });
+      const service = new SessionService({ sessionStore: store, defaultHouseholdId: 'default', logger });
+      for (const { payload } of sessions) if (!await store.findById(payload.sessionId)) await service.saveSession(payload, 'default');
+    } finally {
+      fs.rmSync(pictures, { recursive: true, force: true });
+    }
   }
 
   const raceService = new CycleRaceService({ datastore: new YamlCycleRaceDatastore({ configService, logger }), logger });
@@ -374,7 +378,10 @@ export async function seedFitness({ dataDir, mediaDir, today, seed, timeZone, us
   const ball = new ReflexBallRunService({ datastore: new YamlReflexBallRunDatastore({ configService }), logger });
   for (const record of ballRuns) await saveOnce(ball, record);
 
-  const workouts = new YamlWorkoutRepository({ configService, logger, clock: () => new Date(today + 'T12:00:00.000Z') });
-  for (const workout of WORKOUTS) if (!workouts.exists(workout.id)) workouts.save(workout);
+  if (open.first) {
+    const workouts = new YamlWorkoutRepository({ configService, logger, clock: () => new Date(`${open.startDay}T12:00:00.000Z`) });
+    for (const workout of WORKOUTS) if (!workouts.exists(workout.id)) workouts.save(workout);
+  }
+  open.close();
   return counts;
 }

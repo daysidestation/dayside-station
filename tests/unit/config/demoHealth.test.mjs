@@ -58,17 +58,17 @@ describe('the demo Health data', () => {
     expect(days.some((day) => day.exercise > 0)).toBe(true);
   });
 
-  it('has breakfast logged today, with the rest of the day still open', async () => {
+  it('has today logged up to the evening, with the day still open', async () => {
     const today = await app.budget.getBudget(PEOPLE.planner, TODAY);
     expect(today.loggedEntries).toBeGreaterThan(0);
-    expect(today.remaining).toBeGreaterThan(500);
+    expect(Number.isFinite(today.remaining)).toBe(true);
     expect(today.complete).toBe(false);
   });
 
   it('gives everyone their usual food', async () => {
     const eaten = async (userId, word) => (await app.nutriListStore.findByDateRange(userId, shiftDate(TODAY, -HISTORY_DAYS), TODAY)).filter((row) => row.name.toLowerCase().includes(word)).length;
-    expect(await eaten(PEOPLE.rider, 'spinach')).toBeGreaterThan(200);
-    expect(await eaten(PEOPLE.honeyLover, 'honey')).toBeGreaterThan(200);
+    expect(await eaten(PEOPLE.rider, 'spinach')).toBeGreaterThan(60);
+    expect(await eaten(PEOPLE.honeyLover, 'honey')).toBeGreaterThan(60);
   });
 
   it('shows weights, nutrition and steps in the daily summary', async () => {
@@ -82,7 +82,7 @@ describe('the demo Health data', () => {
     const { dataService } = app;
     const { metrics } = await new MedicalReadingsService({ store: new YamlMedicalReadingsDatastore({ dataService }), createId: () => 'x', logger: noLog }).listGrouped(PEOPLE.planner);
     expect(metrics.map((row) => row.metric)).toEqual(['bp', 'resting_hr']);
-    expect(metrics[0].readings.length).toBeGreaterThan(5);
+    expect(metrics[0].readings.length).toBeGreaterThan(3);
     expect(await new YamlMealTemplateDatastore({ dataService }).list(PEOPLE.rider)).toHaveLength(2);
     expect((await app.catalogService.getRecent(PEOPLE.planner, 50)).length).toBeGreaterThan(10);
     const scale = new YamlObservationStore({ dataService, logger: noLog }).listByDate(PEOPLE.planner, TODAY);
@@ -101,6 +101,12 @@ describe('the demo Health data', () => {
 
     const mine = appFor(a);
     await mine.nutriListStore.saveMany([{ userId: PEOPLE.planner, uuid: 'mine-1', name: 'Mystery soup', calories: 111, date: TODAY, mealTime: 'afternoon' }]);
+    const [eaten, gone] = await mine.nutriListStore.findByDateRange(PEOPLE.planner, shiftDate(TODAY, -1), shiftDate(TODAY, -1));
+    await mine.nutriListStore.update(PEOPLE.planner, eaten.uuid, { calories: 999 });
+    await mine.nutriListStore.deleteById(PEOPLE.planner, gone.uuid);
+    const steps = mine.dataService.user.read('lifelog/fitness', PEOPLE.planner);
+    steps[TODAY].steps.steps_count = 12345;
+    mine.dataService.user.write('lifelog/fitness', steps, PEOPLE.planner);
     await mine.budget.setGoals(PEOPLE.planner, { sex: 'female', heightIn: 68, birthYear: 1988, targetWeightLbs: 125 });
     const later = shiftDate(TODAY, 3);
     await seed(a, later);
@@ -110,12 +116,66 @@ describe('the demo Health data', () => {
     expect(new Set(rows.map((row) => row.uuid)).size).toBe(rows.length);
     expect(rows.filter((row) => row.date === TODAY && row.mealTime === 'evening').length).toBeGreaterThan(0);
     expect((await after.budget.getGoals(PEOPLE.planner)).targetWeightLbs).toBe(125);
+    expect((await after.nutriListStore.findByUuid(PEOPLE.planner, eaten.uuid)).calories).toBe(999);
+    expect(await after.nutriListStore.findByUuid(PEOPLE.planner, gone.uuid)).toBeFalsy();
+    const counts = after.dataService.user.read('lifelog/fitness', PEOPLE.planner);
+    expect(counts[TODAY].steps.steps_count).toBe(12345);
+    expect(counts[shiftDate(TODAY, 1)].steps.steps_count).toBeGreaterThan(6000);
     expect(after.dataService.user.read('lifelog/weight', PEOPLE.planner)[later].measurement).toBeGreaterThan(100);
+  }, 60000);
+
+  it('follows the clock through the day', async () => {
+    const live = path.join(work, 'live');
+    const at = (time) => seed(live, time.slice(0, 10), { now: new Date(time + ':00-05:00') });
+    const look = async (date) => {
+      const { nutriListStore, dataService, budget } = appFor(live);
+      const read = (file) => dataService.user.read(file, PEOPLE.planner);
+      const rows = await nutriListStore.findByDateRange(PEOPLE.planner, date, date);
+      const scale = read('lifelog/nutrition/observations').filter((row) => row.date === date);
+      return {
+        meals: [...new Set(rows.map((row) => row.mealTime))], times: [...rows.map((row) => row.createdAt), ...scale.map((row) => row.at)],
+        steps: read('lifelog/fitness')[date]?.steps.steps_count ?? 0, weighed: Boolean(read('lifelog/weight')[date]),
+        complete: (await budget.getBudget(PEOPLE.planner, date)).complete,
+      };
+    };
+    await at(`${TODAY}T05:30`);
+    expect(await look(TODAY)).toMatchObject({ meals: [], times: [], steps: 0, weighed: false });
+    await at(`${TODAY}T07:00`);
+    const early = await look(TODAY);
+    expect(early).toMatchObject({ meals: [], times: [], weighed: true });
+    await at(`${TODAY}T13:00`);
+    const noon = await look(TODAY);
+    expect(noon.meals).toEqual(['morning', 'afternoon']);
+    expect(noon.times.every((time) => time <= `${TODAY} 13:00:00`)).toBe(true);
+    expect(noon.steps).toBeGreaterThan(early.steps);
+    const files = snapshot(live);
+    await at(`${TODAY}T13:00`);
+    expect(snapshot(live)).toEqual(files);
+    await at(`${TODAY}T21:00`);
+    const evening = await look(TODAY);
+    expect(evening.meals).toContain('evening');
+    expect(evening.steps).toBeGreaterThan(noon.steps);
+    expect(evening.complete).toBe(false);
+
+    // The same day whether it was written in one go or as it went along.
+    for (const file of ['lifelog/weight', 'lifelog/fitness', 'lifelog/nutrition/nutriday']) {
+      expect(appFor(live).dataService.user.read(file, PEOPLE.rider), file).toEqual(app.dataService.user.read(file, PEOPLE.rider));
+    }
+    const ids = async (services) => (await services.nutriListStore.findByDateRange(PEOPLE.rider, TODAY, TODAY)).map((row) => [row.uuid, row.calories]).sort();
+    expect(await ids(appFor(live))).toEqual(await ids(app));
+
+    const later = shiftDate(TODAY, 2);
+    await at(`${later}T21:00`);
+    const between = await look(shiftDate(TODAY, 1));
+    expect(between).toMatchObject({ weighed: true, complete: true });
+    expect(between.meals).toContain('evening');
+    expect((await look(TODAY)).complete).toBe(true);
+    expect((await look(later)).complete).toBe(false);
   }, 60000);
 
   it('writes nothing on a dry run', async () => {
     const dry = path.join(work, 'dry');
-    expect((await seed(dry, TODAY, { dryRun: true })).foodEntries).toBeGreaterThan(1000);
+    expect((await seed(dry, TODAY, { dryRun: true })).foodEntries).toBeGreaterThan(600);
     expect(fs.existsSync(dry)).toBe(false);
   });
 });

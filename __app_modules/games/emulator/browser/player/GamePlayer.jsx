@@ -653,7 +653,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       : null
   ), [hostTimer, arcadeGameBudget.visible, arcadeGameBudget.ms, arcadeGameBudget.urgency, arcadeGameBudget.stale, arcadeGameBudget.label]);
 
-  if (error) return <div className="fitness-emulator__error">Video games unavailable: {error}</div>;
+  if (error) return <div className="fitness-emulator__error">Video games are not available right now. Check that this server has a games folder set up, then open the page again.</div>;
   if (!library) return <div className="fitness-emulator__loading">Loading…</div>;
 
   // The game menu's Player section — only for save games. Load/claim close the

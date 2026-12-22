@@ -108,3 +108,23 @@ it('shows the new sync count and retains the prior console list when its refresh
   expect(screen.getByText(/12 games · Last synced/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Game Boy/ })).toBeInTheDocument();
 });
+
+it('creates the games file when the household has none', async () => {
+  let written;
+  const { container } = renderGames(async (url, { method, body }) => {
+    if (url.includes('/admin/config/files/')) {
+      if (method === 'GET') return Response.json({ error: 'File not found' }, { status: 404 });
+      written = JSON.parse(body);
+      return Response.json({ ok: true, revision: 'new' });
+    }
+    if (url.includes('/content/schedule/')) return Response.json({ schedule: null });
+    return Response.json(url.includes('/list/') ? [] : {});
+  });
+  fireEvent.click(await screen.findByRole('button', { name: /Game Schedule/ }));
+  fireEvent.mouseDown(container.querySelector('.schedule-grid__cell'));
+  fireEvent.mouseUp(container.querySelector('.schedule-grid'));
+  fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+  await waitFor(() => expect(written?.expectedRevision).toBeNull());
+  expect(Object.keys(written.parsed)).toEqual(['schedule']);
+  expect(Object.keys(written.parsed.schedule).length).toBeGreaterThan(0);
+});

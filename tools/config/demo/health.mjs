@@ -1,10 +1,12 @@
 /**
- * Ninety days of made-up Health data: weigh-ins, meals, goals, steps, kitchen
- * scale readings and a few manual medical readings. Smoothed weights and daily
+ * Made-up Health data: a month of meals and steps, twelve weeks of weigh-ins,
+ * goals, kitchen scale readings and a few manual medical readings. Each entry is
+ * written once its hour has passed, so later runs only add. Smoothed weights and daily
  * food totals come from the app's own code. The numbers are fiction and nothing
  * here is advice.
  */
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { v5 as uuidv5 } from 'uuid';
 import { DataService } from '../../../__backend/src/1_adapters/persistence/files/DataService.mjs';
 import { YamlFoodCatalogDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.mjs';
@@ -18,11 +20,17 @@ import { MedicalReadingsService } from '../../../__app_modules/wellness/health/s
 import { TemplateService } from '../../../__app_modules/wellness/health/server/application/health/TemplateService.mjs';
 import { WeightProcessor } from '../../../__app_modules/wellness/health/server/application/health/analytics/WeightProcessor.mjs';
 import { FoodCatalogEntry } from '../../../__app_modules/wellness/health/server/domain/health/entities/FoodCatalogEntry.mjs';
+import { openWindow } from './household/progress.mjs';
+import { localStamp, localToIso } from './localTime.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
+import { dDay } from './script.mjs';
 
 /** Who fills which part. To swap a person, change the username here only. */
 export const PEOPLE = { planner: 'olive', rider: 'popeye', honeyLover: 'winnie' };
-export const HISTORY_DAYS = 90;
+/** The food and burn chart covers 30 days, and the weight chart twelve weeks. */
+export const HISTORY_DAYS = 30;
+const WEIGHT_DAYS = 84;
+const CLOSING_MINUTE = 21 * 60 + 15;
 const SCALE_ID = 'demo-kitchen-scale';
 
 // grams, calories, protein, carbs, fat, fiber, sugar, sodium, color (green = eat freely, orange = a little goes far)
@@ -63,7 +71,7 @@ const MEALS = {
     night: ['20:40', 0.4, [['Pear'], ['Handful of almonds'], ['Honey cake']]],
   },
   rider: {
-    morning: ['07:05', 1, [['Spinach omelet', 'Toast and butter', 'Can of spinach'], ['Porridge with apple', 'Two boiled eggs', 'Can of spinach']]],
+    morning: ['08:35', 1, [['Spinach omelet', 'Toast and butter', 'Can of spinach'], ['Porridge with apple', 'Two boiled eggs', 'Can of spinach']]],
     afternoon: ['12:40', 1, [['Hamburger, paid for today', 'Can of spinach'], ['Cheese sandwich', 'Can of spinach', 'Pear'], ['Lentil stew', 'Can of spinach']]],
     evening: ['18:25', 1, [['Roast chicken', 'Baked potato', 'Can of spinach'], ['Grilled fish', 'Baked potato', 'Can of spinach', 'Second can of spinach'], ['Spinach pie', 'Can of spinach']]],
     night: ['20:30', 0.5, [['Second can of spinach'], ['Handful of almonds'], ['Glass of milk']]],
@@ -76,9 +84,9 @@ const MEALS = {
 };
 
 const BODIES = {
-  // middle weight, slow swing, body fat, steps
-  planner: { lbs: 132, swing: 2.6, fat: 25.5, steps: [6200, 11800], bmr: 1290 },
-  rider: { lbs: 181, swing: 4.2, fat: 20.5, steps: [4200, 9000], bmr: 1740 },
+  // weigh-in time, middle weight, slow swing, body fat, steps
+  planner: { weighsAt: '06:50', lbs: 132, swing: 2.6, fat: 25.5, steps: [6200, 11800], bmr: 1290 },
+  rider: { weighsAt: '07:02', lbs: 181, swing: 4.2, fat: 20.5, steps: [4200, 9000], bmr: 1740 },
 };
 const GOALS = {
   planner: {
@@ -92,7 +100,7 @@ const GOALS = {
     watchMicros: [{ key: 'fiber', limit: 30, direction: 'floor' }, { key: 'sodium', limit: 2300, direction: 'ceiling' }],
   },
 };
-// metric, unit, value range, second value range, notes; one reading of each every two weeks
+// metric, unit, value range, second value range, notes; one reading of each a week
 const READINGS = {
   planner: [
     ['bp', 'mmHg', [108, 118], [68, 76], ['Taken after a sit-down, which took some arranging.', 'Taken before the grocery bill arrived.', '']],
@@ -110,6 +118,7 @@ const SAVED_MEALS = {
 };
 
 const dayNumber = date => Date.parse(date + 'T00:00:00.000Z') / 86400000;
+const minutesOf = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 const round1 = value => Math.round(value * 10) / 10;
 const idFor = (...parts) => uuidv5(['dayside-demo', ...parts].join(':'), uuidv5.URL);
 
@@ -122,13 +131,12 @@ function foodRow(name, factor = 1) {
   };
 }
 
-function planMeals(role, dates, today, seed) {
+function planMeals(role, dates, open, seed) {
   const userId = PEOPLE[role];
   const rows = [];
   for (const date of dates) {
     for (const [mealTime, [clock, chance, choices]] of Object.entries(MEALS[role])) {
-      // Today has breakfast only; the rest of the day is still to come.
-      if (date === today && mealTime !== 'morning') continue;
+      if (!open.includes(date, minutesOf(clock))) continue;
       const random = makeRandom(`${seed}:food:${role}:${date}:${mealTime}`);
       if (random() >= chance) continue;
       pick(random, choices).forEach((name, index) => rows.push({
@@ -143,16 +151,15 @@ function planMeals(role, dates, today, seed) {
   return rows;
 }
 
-/** Weigh-ins as a scale would send them, about five a week. */
-function planWeighIns(role, today, seed) {
-  const { lbs, swing, fat } = BODIES[role];
+/** One weigh-in a day, as a scale would send them, up to the last one that has happened. */
+function planWeighIns(role, last, seed) {
+  const { lbs, swing, fat, weighsAt } = BODIES[role];
   const rows = [];
   // A month of lead-in lets the running averages settle before the first day anyone sees.
-  for (let date = shiftDate(today, -HISTORY_DAYS - 30); date <= today; date = shiftDate(date, 1)) {
+  for (let date = dDay(last, WEIGHT_DAYS + 30); date <= last; date = shiftDate(date, 1)) {
     const random = makeRandom(`${seed}:weight:${role}:${date}`);
-    if (random() > 0.72 && date !== today) continue;
     const season = Math.cos((dayNumber(date) - 20674) / 360 * 2 * Math.PI);
-    rows.push({ date, time: '06:50:00', lbs: round1(lbs + swing * season + between(random, -0.9, 0.9)), fat_percent: round1(fat + season + between(random, -0.3, 0.3)) });
+    rows.push({ date, time: `${weighsAt}:00`, lbs: round1(lbs + swing * season + between(random, -0.9, 0.9)), fat_percent: round1(fat + season + between(random, -0.3, 0.3)) });
   }
   return rows;
 }
@@ -166,33 +173,53 @@ async function smoothWeights(weighIns, timeZone, logger) {
   return Object.fromEntries(Object.entries(smoothed).filter(([date]) => date <= last));
 }
 
-function planSteps(role, dates, today, seed) {
+/** The steps on one day by a minute of it, or null before anyone is up. They build up from six to half past nine. */
+function stepsBy(role, date, minute, seed) {
+  // Whole ten minutes, so runs close together agree.
+  const share = Math.min(1, (Math.floor(minute / 10) * 10 - 360) / 930);
+  if (share <= 0) return null;
   const { steps: [low, high], bmr } = BODIES[role];
-  return Object.fromEntries(dates.filter(date => date < today).map(date => {
-    const random = makeRandom(`${seed}:steps:${role}:${date}`);
-    const count = Math.round(between(random, low, high));
-    return [date, { steps: { steps_count: count, bmr, duration: Math.round(count / 105), calories: Math.round(count * 0.038), maxHeartRate: Math.round(between(random, 104, 122)), avgHeartRate: Math.round(between(random, 72, 82)) }, activities: [] }];
-  }));
+  const random = makeRandom(`${seed}:steps:${role}:${date}`);
+  const count = Math.round(between(random, low, high) * share);
+  return { steps: { steps_count: count, bmr, duration: Math.round(count / 105), calories: Math.round(count * 0.038), maxHeartRate: Math.round(between(random, 104, 122)), avgHeartRate: Math.round(between(random, 72, 82)) }, activities: [] };
+}
+
+/** Bring the step counts up to now. A day somebody changed or deleted since the last run stays as they left it. */
+function addSteps(role, saved, dates, open, seed) {
+  const result = { ...saved };
+  // The minute of its first day this run starts from, which is where the last run stopped.
+  const minutes = Array.from({ length: 1440 }, (_, minute) => minute);
+  const lastMinute = minutes.findLast(minute => !open.includes(open.startDay, minute) && localStamp(open.startDay, minute) <= open.until);
+  for (const date of dates) {
+    const before = date === open.startDay ? stepsBy(role, date, lastMinute, seed) : null;
+    if (!isDeepStrictEqual(saved[date] ?? null, before)) continue;
+    const value = stepsBy(role, date, date === open.today ? minutesOf(open.until.slice(11)) : 1440, seed);
+    if (value) result[date] = value;
+  }
+  return result;
 }
 
 /** The kitchen scale: a few weights already matched to breakfast, and one from this morning still to match. */
-function planScale(userId, meals, dates, today) {
+function planScale(role, meals, dates, open) {
+  const userId = PEOPLE[role];
+  const at = minutesOf(MEALS[role].morning[0]) - 2;
   const rows = [];
   for (const date of dates.slice(-7)) {
     const entry = meals.find(row => row.date === date && row.mealTime === 'morning');
     if (!entry) continue;
     rows.push({
       id: idFor('scale', userId, date), kind: 'weight', value: entry.grams, unit: 'g', scaleId: SCALE_ID,
-      at: `${date} 07:02:00`, date, status: 'consumed', pairedEntryUuid: entry.uuid,
+      at: localStamp(date, at), date, status: 'consumed', pairedEntryUuid: entry.uuid,
     });
   }
-  rows.push({
-    id: idFor('scale', userId, today, 'open'), kind: 'weight', value: 142, unit: 'g', scaleId: SCALE_ID,
-    at: `${today} 07:31:00`, date: today, status: 'open', pairedEntryUuid: null,
+  if (open.includes(open.today, 451)) rows.push({
+    id: idFor('scale', userId, open.today, 'open'), kind: 'weight', value: 142, unit: 'g', scaleId: SCALE_ID,
+    at: localStamp(open.today, 451), date: open.today, status: 'open', pairedEntryUuid: null,
   });
   return rows;
 }
 
+/** The saved foods as they stand on the first run. */
 function catalogEntries(userId, meals) {
   const byFood = Map.groupBy(meals, row => row.name);
   return [...byFood].map(([name, rows]) => {
@@ -208,14 +235,19 @@ function catalogEntries(userId, meals) {
   });
 }
 
-export async function seedHealth({ dataDir, today, seed, timeZone, dryRun = false }) {
-  const dates = Array.from({ length: HISTORY_DAYS + 1 }, (_, index) => shiftDate(today, index - HISTORY_DAYS));
-  const meals = Object.fromEntries(Object.keys(MEALS).map(role => [role, planMeals(role, dates, today, seed)]));
-  const weighIns = Object.fromEntries(Object.keys(BODIES).map(role => [role, planWeighIns(role, today, seed)]));
-  const readingDates = dates.filter(date => dayNumber(date) % 14 === 3);
+export async function seedHealth({ dataDir, today, now, seed, timeZone, dryRun = false }) {
+  const open = openWindow('health', { dataDir, today, now, timeZone, days: HISTORY_DAYS });
+  const dates = [];
+  for (let date = open.startDay; date <= open.today; date = shiftDate(date, 1)) dates.push(date);
+  const meals = Object.fromEntries(Object.keys(MEALS).map(role => [role, planMeals(role, dates, open, seed)]));
+  const readingDates = dates.filter(date => dayNumber(date) % 7 === 3 && open.includes(date, 450));
+  const weighed = Object.fromEntries(Object.entries(BODIES).map(([role, { weighsAt }]) => {
+    const days = open.first ? Array.from({ length: WEIGHT_DAYS + 1 }, (_, index) => dDay(open.today, WEIGHT_DAYS - index)) : dates;
+    return [role, days.filter(date => date < open.startDay || open.includes(date, minutesOf(weighsAt)))];
+  }));
   const counts = {
     foodEntries: Object.values(meals).reduce((total, rows) => total + rows.length, 0),
-    weighIns: Object.values(weighIns).reduce((total, rows) => total + rows.length, 0),
+    weighIns: Object.values(weighed).reduce((total, days) => total + days.length, 0),
     readings: readingDates.length * Object.values(READINGS).flat().length,
   };
   if (dryRun) return counts;
@@ -227,7 +259,11 @@ export async function seedHealth({ dataDir, today, seed, timeZone, dryRun = fals
       getHouseholdPath: relative => path.join(dataDir, 'household', relative || ''),
     },
   });
-  const clock = { now: () => Date.parse(today + 'T12:00:00.000Z') };
+  /** Write only what changed. */
+  const save = (file, before, after, userId) => {
+    if (!isDeepStrictEqual(before, after)) dataService.user.write(file, after, userId);
+  };
+  const clock = { now: () => Date.parse(localToIso(open.until, timeZone)) };
   const healthStore = new YamlHealthDatastore({ dataService, logger });
   const ledger = new YamlNutriListDatastore({ dataService, logger });
   const catalog = new YamlFoodCatalogDatastore({ dataService, logger });
@@ -237,8 +273,11 @@ export async function seedHealth({ dataDir, today, seed, timeZone, dryRun = fals
 
   for (const [role, rows] of Object.entries(meals)) {
     const userId = PEOPLE[role];
-    const saved = new Set((await ledger.findByDateRange(userId, dates[0], today)).map(row => row.uuid));
-    await ledger.saveMany(rows.filter(row => !saved.has(row.uuid)));
+    if (rows.length) {
+      const saved = new Set((await ledger.findByDateRange(userId, dates[0], open.today)).map(row => row.uuid));
+      await ledger.saveMany(rows.filter(row => !saved.has(row.uuid)));
+    }
+    if (!open.first) continue;
 
     const known = new Set((await catalog.getAll(userId)).map(entry => entry.id));
     for (const entry of catalogEntries(userId, rows)) if (!known.has(entry.id)) await catalog.save(entry, userId);
@@ -254,23 +293,33 @@ export async function seedHealth({ dataDir, today, seed, timeZone, dryRun = fals
 
   for (const role of Object.keys(BODIES)) {
     const userId = PEOPLE[role];
-    const weights = { ...await healthStore.loadWeightData(userId), ...await smoothWeights(weighIns[role], timeZone, logger) };
-    dataService.user.write('lifelog/weight', Object.fromEntries(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b))), userId);
-    dataService.user.write('lifelog/fitness', { ...planSteps(role, dates, today, seed), ...await healthStore.loadFitnessData(userId) }, userId);
-    if (!await budget.getGoals(userId)) await budget.setGoals(userId, GOALS[role]);
+    const saved = await healthStore.loadWeightData(userId);
+    const newDays = weighed[role].filter(date => !saved[date]);
+    if (newDays.length) {
+      const smoothed = await smoothWeights(planWeighIns(role, newDays.at(-1), seed), timeZone, logger);
+      // The averages of earlier days move with every weigh-in, as they do in the app. A weight somebody changed stays.
+      const refreshed = Object.keys(saved).filter(date => smoothed[date] && smoothed[date].measurement === saved[date].measurement);
+      const weights = { ...saved, ...Object.fromEntries([...refreshed, ...newDays].map(date => [date, smoothed[date]])) };
+      dataService.user.write('lifelog/weight', Object.fromEntries(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b))), userId);
+    }
+    const steps = await healthStore.loadFitnessData(userId);
+    save('lifelog/fitness', steps, addSteps(role, steps, dates, open, seed), userId);
+    if (open.first && !await budget.getGoals(userId)) await budget.setGoals(userId, GOALS[role]);
 
-    const closed = Object.fromEntries(dates.filter(date => date < today).map(date => [date, { status: 'done', at: `${date}T21:15:00.000Z` }]));
-    await healthStore.saveDayClosedData(userId, { ...closed, ...await healthStore.loadDayClosedData(userId) });
+    const closedBefore = await healthStore.loadDayClosedData(userId);
+    const closed = Object.fromEntries(dates.filter(date => open.includes(date, CLOSING_MINUTE))
+      .map(date => [date, { status: 'done', at: localToIso(localStamp(date, CLOSING_MINUTE), timeZone) }]));
+    if (Object.keys(closed).some(date => !closedBefore[date])) await healthStore.saveDayClosedData(userId, { ...closed, ...closedBefore });
 
     const scalePath = 'lifelog/nutrition/observations';
     const observations = dataService.user.read(scalePath, userId) || [];
-    const planned = planScale(userId, meals[role], dates, today);
-    // Yesterday's unmatched weight was only ever this seeder's prop, so it goes when the day turns over.
-    const props = new Set(dates.slice(0, -1).map(date => idFor('scale', userId, date, 'open')));
+    // An unmatched weight from an earlier day was only ever this seeder's prop, so it goes when the day turns over.
+    const props = new Set(dates.filter(date => date < open.today).map(date => idFor('scale', userId, date, 'open')));
     const kept = observations.filter(row => !(props.has(row.id) && row.status === 'open'));
     const present = new Set(kept.map(row => row.id));
-    dataService.user.write(scalePath, [...kept, ...planned.filter(row => !present.has(row.id))], userId);
+    save(scalePath, observations, [...kept, ...planScale(role, meals[role], dates, open).filter(row => !present.has(row.id))], userId);
 
+    if (!readingDates.length) continue;
     const medicalStore = new YamlMedicalReadingsDatastore({ dataService });
     const existing = new Set((await medicalStore.load(userId)).readings.map(reading => reading.id));
     for (const date of readingDates) {
@@ -285,5 +334,6 @@ export async function seedHealth({ dataDir, today, seed, timeZone, dryRun = fals
       }
     }
   }
+  open.close();
   return counts;
 }

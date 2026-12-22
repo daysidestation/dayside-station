@@ -5,8 +5,9 @@ import { FilesystemWeeklyReviewStore } from '../../../__app_modules/personal/wee
 import { createYamlTriageStore } from '../../../__app_modules/personal/triage/server/adapters/YamlTriageStore.mjs';
 import { cardIdFor, refId } from '../../../__app_modules/personal/triage/server/domain/triageItem.mjs';
 import { NOTES_PATH } from '../../../__app_modules/personal/notes/server/adapters/YamlNotesAdapter.mjs';
-import { NOTES } from './personal-notes-text.mjs';
-import { PREFIX, SEED_MARK, hexId, isoAt, mergeRows, noLogger, weekdayOf } from './personal-files.mjs';
+import { DAY_NOTES, NOTES } from './personal-notes-text.mjs';
+import { PREFIX, SEED_MARK, hexId, isoAt, noLogger, sameContent, weekdayOf, writeChanged } from './personal-files.mjs';
+import { HISTORY_DAYS, historyDates, scriptDay } from './script.mjs';
 import { makeRandom, pick, shiftDate } from './random.mjs';
 
 const THANKS = {
@@ -28,34 +29,39 @@ const OPTIONS = {
   hopes: ['A picnic by the harbor', 'A visit from friends', 'A new book in the series', 'A day with no errands', 'Good news in the mail', 'A long bike ride together'],
 };
 
-function chosen(category, bank, chance, { today, seed, timeZone, people }) {
+function chosen(category, bank, chance, { today, seed, timeZone, people, happened }) {
   const rows = [];
-  for (let offset = -89; offset <= 0; offset += 1) {
-    const date = shiftDate(today, offset);
+  for (const date of historyDates(today)) {
     for (const role of Object.keys(bank)) {
       if (!people[role]) continue;
       const random = makeRandom(`${seed}:${category}:${role}:${date}`);
-      // The youngest is thankful for small things, and often.
-      if (random() >= (role === 'little' ? chance * 2.5 : chance)) continue;
+      // The youngest is thankful for something every morning.
+      const daily = role === 'little' && category === 'gratitude';
+      if (!daily && random() >= chance) continue;
       const text = pick(random, bank[role]);
-      const minute = 10 + Math.floor(random() * 45);
-      rows.push({ id: `${PREFIX}${category}__${role}__${date}`, userId: people[role], item: { id: hexId(`${category}:${text}`), text }, datetime: isoAt(date, `${offset === 0 ? '07' : '18'}:${minute}`, timeZone), printed: [] });
+      const hour = daily ? '07' : pick(random, ['08', '12', '16', '18']);
+      const datetime = isoAt(date, `${hour}:${10 + Math.floor(random() * 45)}`, timeZone);
+      if (!happened(datetime)) continue;
+      rows.push({ id: `${PREFIX}${category}__${role}__${date}`, userId: people[role], item: { id: hexId(`${category}:${text}`), text }, datetime, printed: [] });
     }
   }
   return rows.reverse();
 }
 
 async function seedGratitude(context) {
-  const { data, dryRun } = context;
-  const picks = { gratitude: chosen('gratitude', THANKS, 0.28, context), hopes: chosen('hopes', HOPES, 0.07, context) };
+  const { data, ledger, dryRun } = context;
+  const picks = { gratitude: chosen('gratitude', THANKS, 0.5, context), hopes: chosen('hopes', HOPES, 0.15, context) };
   if (!dryRun) {
     const store = new YamlGratitudeDatastore({ dataService: data, logger: noLogger });
     for (const category of ['gratitude', 'hopes']) {
       const file = `gratitude/selections.${category}.yml`;
-      const merged = mergeRows(data.household.read(file), picks[category]).sort((a, b) => String(b.datetime).localeCompare(String(a.datetime)));
-      data.household.write(file, merged);
-      const options = OPTIONS[category].map((text) => ({ id: `${PREFIX}${hexId(`option:${text}`)}`, text }));
-      await store.setOptions(null, `options.${category}`, mergeRows(data.household.read(`gratitude/options.${category}.yml`), options));
+      const before = data.household.read(file);
+      const merged = ledger.merge(file, before, picks[category]).sort((a, b) => String(b.datetime).localeCompare(String(a.datetime)));
+      writeChanged(before, merged, (rows) => data.household.write(file, rows));
+
+      const offered = data.household.read(`gratitude/options.${category}.yml`);
+      const options = ledger.merge(`gratitude/options.${category}`, offered, OPTIONS[category].map((text) => ({ id: `${PREFIX}${hexId(`option:${text}`)}`, text })));
+      if (offered == null || !sameContent(offered, options)) await store.setOptions(null, `options.${category}`, options);
     }
   }
   return picks.gratitude.length + picks.hopes.length;
@@ -69,8 +75,8 @@ const TALKS = [
   'Rain most days, so we learned two new card games. One guest won both. The youngest hummed a tune that nobody knows and everybody now has. Next week: outside, whatever the sky says.',
 ];
 
-function seedWeeklyReviews({ data, mediaDir, dataDir, today, seed, timeZone, dryRun }) {
-  const sundays = Array.from({ length: 90 }, (_, index) => shiftDate(today, -1 - index)).filter((date) => weekdayOf(date) === 0);
+function seedWeeklyReviews({ data, mediaDir, dataDir, today, seed, timeZone, happened, dryRun }) {
+  const sundays = historyDates(today, HISTORY_DAYS + 1).filter((date) => weekdayOf(date) === 0 && happened(isoAt(date, '19:50', timeZone)));
   if (dryRun) return sundays.length;
   const store = new FilesystemWeeklyReviewStore({ householdDir: data.household.resolveDir(''), mediaPath: mediaDir || path.join(dataDir, 'media'), logger: noLogger });
   for (const sunday of sundays) {
@@ -86,22 +92,35 @@ function seedWeeklyReviews({ data, mediaDir, dataDir, today, seed, timeZone, dry
   return sundays.length;
 }
 
-function seedNotes({ data, today, timeZone, people, dryRun }) {
+const longDate = (date) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+
+/** The short notes people jot down on most days, up to now. */
+function dayNotes(role, { today, seed, timeZone, happened }) {
+  if (!DAY_NOTES[role]) return [];
+  const [book, time, chance, bodies] = DAY_NOTES[role];
+  return historyDates(today).flatMap((date) => {
+    const at = isoAt(date, time, timeZone);
+    if (!happened(at) || makeRandom(`${seed}:day-note:${role}:${date}`)() >= chance) return [];
+    return [[book, longDate(date), bodies[scriptDay(date) % bodies.length], at, date]];
+  });
+}
+
+function seedNotes(context) {
+  const { data, storyDay, timeZone, people, ledger, dryRun } = context;
   let count = 0;
   for (const [role, notebooks] of Object.entries(NOTES)) {
     const username = people[role];
     if (!username) continue;
-    const books = Object.keys(notebooks).map((title) => ({ id: hexId(`notebook:${role}:${title}`), parent_id: '', title, seed: SEED_MARK }));
-    const notes = Object.entries(notebooks).flatMap(([book, rows], index) => rows.map(([days, title, body]) => {
-      const time = Date.parse(isoAt(shiftDate(today, -days), '20:10', timeZone));
-      return { id: hexId(`note:${role}:${book}:${title}`), parent_id: books[index].id, title, body, created_time: time, updated_time: time, seed: SEED_MARK };
-    }));
+    const bookId = (title) => hexId(`notebook:${role}:${title}`);
+    const books = Object.keys(notebooks).map((title) => ({ id: bookId(title), parent_id: '', title, seed: SEED_MARK }));
+    const story = Object.entries(notebooks).flatMap(([book, rows]) => rows.map(([days, title, body]) => [book, title, body, isoAt(shiftDate(storyDay, -days), '20:10', timeZone), '']));
+    const notes = [...story, ...dayNotes(role, context)].map(([book, title, body, at, date]) => (
+      { id: hexId(`note:${role}:${book}:${date || title}`), parent_id: bookId(book), title, body, created_time: Date.parse(at), updated_time: Date.parse(at), seed: SEED_MARK }));
     count += notes.length;
     if (dryRun) continue;
-    const existing = data.user.readStrict(NOTES_PATH, username) ?? {};
-    const trashed = new Set((existing.trash ?? []).map((note) => note.id));
-    const current = notes.filter((note) => !trashed.has(note.id));
-    data.user.writeAtomic(NOTES_PATH, { ...existing, notebooks: mergeRows(existing.notebooks, books), notes: mergeRows(existing.notes, current) }, username);
+    const before = data.user.readStrict(NOTES_PATH, username);
+    const after = { ...before, notebooks: ledger.merge(`${username}/notebooks`, before?.notebooks, books), notes: ledger.merge(`${username}/notes`, before?.notes, notes) };
+    writeChanged(before, after, (value) => data.user.writeAtomic(NOTES_PATH, value, username));
   }
   return count;
 }
@@ -112,52 +131,70 @@ const CARDS = [
   { kind: 'email', step: 'reply', urgent: true, slug: 'recital', suggested: 'reply', why: 'Asks a question and names a day', title: 'Can your pianist go third instead?', from: ['Music Studio', 'office@music-studio.example'], snippet: 'The violin duet has one violin this week. Could your pianist play third? We print the program tomorrow.', draftBody: 'Third is fine. The whistling will be kept to the hallway.\n\nThank you for asking first.' },
   { kind: 'email', step: 'reply', slug: 'boat-race', suggested: 'reply', why: 'From someone you have written to', title: 'Socks and sandwiches for the boat race', from: ['A neighbor', 'neighbor@village.example'], snippet: 'I can bring dry socks if you bring sandwiches. Or the other way around.', draftBody: 'We will bring sandwiches, and a few extra socks to be safe.' },
   { kind: 'email', step: 'unsure', slug: 'library-sale', suggested: 'keep', why: 'Could be useful, no reply asked for', title: 'Library book sale: helpers wanted', from: ['Village Library', 'desk@library.example'], snippet: 'Two hours on Saturday. Cookies are provided. Lifting is involved.' },
+  { kind: 'email', step: 'reply', slug: 'ladder', suggested: 'reply', why: 'Asks a question', title: 'Is my ladder at your house?', from: ['A neighbor', 'neighbor@village.example'], snippet: 'It is blue, about ten feet, and was last seen heading toward your gutters.', draftBody: 'It is, and it has been very helpful. We will walk it back this evening.' },
+  { kind: 'email', step: 'unsure', slug: 'choir', suggested: 'keep', why: 'Could be useful, no reply asked for', title: 'Choir: low voices still needed', from: ['Village Hall', 'hall@village.example'], snippet: 'Humming accepted. Thursday evening. Cake after.' },
+  { kind: 'email', step: 'reply', slug: 'tide', suggested: 'reply', urgent: true, why: 'Names a time and needs an answer', title: 'Early start at the boatyard?', from: ['Boatyard Office', 'crew@boatyard.example'], snippet: 'Low water moved up. Can your rower be here at seven?', draftBody: 'Yes, at seven. Please have the coffee ready.' },
   { kind: 'todo', step: 'todo', slug: 'kettle', suggested: 'drop', why: 'Open for 70 days', title: 'Compare new kettles', snippet: 'The old one still whistles.', source: 'Household' },
   { kind: 'todo', step: 'todo', slug: 'coats', suggested: 'shrink', why: 'Moved three times', title: 'Sort all the outgrown coats', snippet: 'Hall closet, attic, and the box marked "maybe".', source: 'Household' },
+  { kind: 'todo', step: 'todo', slug: 'photos', suggested: 'push', why: 'No date, and the week is full', title: 'Print the picnic photos', snippet: 'Only the ones where everybody is looking somewhere near the camera.', source: 'Household' },
+  { kind: 'todo', step: 'todo', slug: 'seeds', suggested: 'do_week', why: 'Planting time is close', title: 'Order spinach seeds', snippet: 'Twice as many as last year.', source: 'Garden' },
 ];
 const DONE = [
-  [1, 'email', 'archive', 'Your tide table is ready'], [1, 'email', 'archive', 'Weekly seed catalog'], [2, 'email', 'keep', 'Dentist reminder for two'],
-  [3, 'todo', 'complete', 'Buy graph paper (duplicate)'], [4, 'email', 'archive', 'Receipt: honey rolls'], [6, 'email', 'archive', 'Lost mitten found, not ours'],
+  ['email', 'archive', 'Your tide table is ready'], ['email', 'archive', 'Weekly seed catalog'], ['email', 'keep', 'Dentist reminder for two'],
+  ['todo', 'complete', 'Buy graph paper (duplicate)'], ['email', 'archive', 'Receipt: honey rolls'], ['email', 'archive', 'Lost mitten found, not ours'], ['email', 'archive', 'Library hours this week'],
 ];
+const PASS_TIME = '05:00';
+const CARD_DAYS = 3;
+const turn = (rows, date) => rows[scriptDay(date) % rows.length];
 
-/** The queue and log a finished pass leaves behind. `mode: off` keeps the scheduled pass from asking for a mailbox. */
-async function seedTriage({ data, today, timeZone, people, dryRun }) {
+/**
+ * The queue and log that each morning's pass leaves behind: one mail and one todo a day.
+ * `mode: off` keeps the scheduled pass from asking for a mailbox.
+ */
+async function seedTriage({ data, today, timeZone, people, ledger, happened, dryRun }) {
   const username = people.organizer;
   if (!username) return 0;
-  if (dryRun) return CARDS.length;
-  if (!data.household.read('triage/config')) data.household.write('triage/config', { triage: { enabled: true, users: { [username]: { mode: 'off' } } } });
-  const at = (days, time) => Date.parse(isoAt(shiftDate(today, -days), time, timeZone));
-  const builtAt = at(0, '05:00');
-  const passId = `${PREFIX}pass`;
+  const passes = historyDates(today).filter((date) => happened(isoAt(date, PASS_TIME, timeZone))).reverse();
+  const at = (date, time) => Date.parse(isoAt(date, time, timeZone));
   const refFor = (kind, slug) => ({ provider: kind === 'email' ? 'gmail' : 'todoist', accountId: 'demo', kind: kind === 'email' ? 'message' : 'task', id: `${PREFIX}${slug}` });
-  const cards = CARDS.map((card, index) => {
-    const ref = refFor(card.kind, card.slug);
+  const cards = passes.slice(0, CARD_DAYS).flatMap((date) => ['email', 'todo'].map((kind, index) => {
+    const card = turn(CARDS.filter((row) => row.kind === kind), date);
+    const ref = refFor(kind, `${card.slug}__${date}`);
     const itemId = refId(ref);
-    const choices = (card.kind === 'email' ? EMAIL_CHOICES : TODO_CHOICES).map(([key, label]) => ({ key, label }));
+    const choices = (kind === 'email' ? EMAIL_CHOICES : TODO_CHOICES).map(([key, label]) => ({ key, label }));
     return {
-      cardId: cardIdFor(itemId, '1'), passId, createdAt: builtAt + index, itemId, kind: card.kind, ref, itemVersion: '1', step: card.step, urgent: card.urgent === true,
+      cardId: cardIdFor(itemId, '1'), passId: `${PREFIX}pass__${date}`, createdAt: at(date, PASS_TIME) + index, itemId, kind, ref, itemVersion: '1', step: card.step, urgent: card.urgent === true,
       choices, suggested: card.suggested, confidence: 0.7, why: card.why, preDo: null, status: 'open', ...(card.draftBody ? { draftBody: card.draftBody } : {}),
-      display: { title: card.title, ...(card.from ? { from: { name: card.from[0], address: card.from[1] } } : {}), snippet: card.snippet, at: at(1 + index, '14:15'), threadId: null, url: null, source: card.source ?? 'Mail' },
+      display: { title: card.title, ...(card.from ? { from: { name: card.from[0], address: card.from[1] } } : {}), snippet: card.snippet, at: at(shiftDate(date, -1), '14:15'), threadId: null, url: null, source: card.source ?? 'Mail' },
       seed: SEED_MARK,
     };
-  });
+  }));
+  if (dryRun) return cards.length;
+  if (!data.household.read('triage/config')) data.household.write('triage/config', { triage: { enabled: true, users: { [username]: { mode: 'off' } } } });
+
+  const builtAt = at(passes[0], PASS_TIME);
   const store = createYamlTriageStore({ dataService: data, clock: () => builtAt });
-  const queue = await store.readQueue(username);
-  const latest = DONE.filter(([days]) => days === 1);
-  await store.writeQueue(username, { ...queue, passId, builtAt, firstBuiltAt: queue.firstBuiltAt ?? builtAt, cards: mergeRows(queue.cards, cards), mailbox: null, preDone: { archived: latest.length, closed: 0, kept: 0 } });
+  const before = await store.readQueue(username);
+  const after = {
+    ...before, passId: cards[0].passId, builtAt, firstBuiltAt: before.firstBuiltAt ?? builtAt,
+    cards: ledger.merge(`${username}/triage-cards`, before.builtAt ? before.cards : null, cards, (card) => card.cardId), mailbox: null,
+    preDone: { archived: turn(DONE, passes[0])[1] === 'archive' ? 1 : 0, closed: 0, kept: 0 },
+  };
+  if (!sameContent(before, after)) await store.writeQueue(username, after);
 
   const months = {};
-  DONE.forEach(([days, kind, action, title], index) => {
-    const when = at(days, '05:00') + index;
-    const ref = refFor(kind, `done-${index}`);
-    (months[new Date(when).toISOString().slice(0, 7)] ??= []).push({ id: `${PREFIX}log__${index}`, at: when, actor: 'system', passId, itemId: refId(ref), kind, ref, itemVersion: '1', action, inverse: null, dryRun: false, undoneAt: null, title });
-  });
-  // An entry can cross a month boundary between runs, so both months are rewritten.
+  for (const date of passes) {
+    const [kind, action, title] = turn(DONE, date);
+    const ref = refFor(kind, `done__${date}`);
+    const when = at(date, PASS_TIME);
+    (months[new Date(when).toISOString().slice(0, 7)] ??= []).push({ id: `${PREFIX}log__${date}`, at: when, actor: 'system', passId: `${PREFIX}pass__${date}`, itemId: refId(ref), kind, ref, itemVersion: '1', action, inverse: null, dryRun: false, undoneAt: null, title });
+  }
+  // The window can leave a month between runs, so last month's file is checked too.
   for (const month of new Set([...Object.keys(months), today.slice(0, 7), shiftDate(today, -31).slice(0, 7)])) {
     const file = `apps/triage/log/${month}`;
     const existing = data.user.readStrict(file, username);
     if (!existing && !months[month]) continue;
-    data.user.writeAtomic(file, mergeRows(existing, months[month] ?? []).sort((a, b) => a.at - b.at), username);
+    writeChanged(existing, ledger.merge(`${username}/${file}`, existing, months[month] ?? []).sort((a, b) => a.at - b.at), (rows) => data.user.writeAtomic(file, rows, username));
   }
   return cards.length;
 }

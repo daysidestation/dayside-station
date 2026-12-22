@@ -107,6 +107,28 @@ const laneLabels = () => [...document.querySelectorAll('.home-lane__label')].map
 const tabLabels = () => [...document.querySelectorAll('.ds-chrome__tab-label')].map((el) => el.textContent);
 const lanesShown = () => waitFor(() => expect(laneLabels()).toEqual(['Power', 'Doorbell']));
 
+describe('HomeApp — no Home Assistant', () => {
+  beforeEach(() => {
+    apiMock.mockReset();
+    resetApiResourceCache();
+    window.localStorage.clear();
+  });
+
+  it('says plainly that nothing is connected', async () => {
+    routeApi({ entities: { ...entitiesPayload, connected: false, entities: [], rooms: [] } });
+    render(<HomeApp />);
+    expect(await screen.findByText('Home Assistant is not connected')).toBeInTheDocument();
+    expect(screen.queryByText(/failed to load/)).toBeNull();
+  });
+
+  it('shows saved readings with a note when there are some', async () => {
+    routeApi({ entities: { ...entitiesPayload, connected: false } });
+    render(<HomeApp />);
+    await lanesShown();
+    expect(screen.getByRole('note')).toHaveTextContent('Home Assistant is not connected');
+  });
+});
+
 describe('HomeApp — Today', () => {
   beforeEach(() => {
     apiMock.mockReset();
