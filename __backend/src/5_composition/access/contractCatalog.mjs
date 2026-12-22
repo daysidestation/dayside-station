@@ -21,7 +21,13 @@ function immutable(value) {
 }
 
 function redactExample(value, sensitive = false) {
-  if (sensitive) return '[redacted]';
+  if (sensitive) {
+    if (Array.isArray(value)) return [];
+    if (value && typeof value === 'object') return {};
+    if (typeof value === 'number') return 0;
+    if (typeof value === 'boolean') return false;
+    return value === null ? null : '[redacted]';
+  }
   if (Array.isArray(value)) return value.map(item => redactExample(item));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue')
@@ -54,7 +60,7 @@ function sanitizeExamples(value, sensitive, references) {
   ]));
 }
 
-function sanitizeDocumentation(value, references, sensitive = false) {
+function sanitizeDocumentation(value, references, sensitive = false, kind = null) {
   if (Array.isArray(value)) return value.map(item => sanitizeDocumentation(item, references, sensitive));
   if (!value || typeof value !== 'object') return value;
   const sensitiveContext = sensitive || value.in === 'cookie'
@@ -68,13 +74,17 @@ function sanitizeDocumentation(value, references, sensitive = false) {
     }
     if (name === 'example') return [name, redactExample(item, sensitiveContext)];
     if (name === 'examples') return [name, sanitizeExamples(item, sensitiveContext, references)];
-    return [name, sanitizeDocumentation(item, references, sensitiveContext || sensitiveExampleKey.test(name))];
+    // OpenAPI's top-level paths map contains routes, not example field names.
+    // A route named /sessions or /token must still publish its ordinary fields.
+    const childSensitive = sensitiveContext || (kind !== 'paths' && sensitiveExampleKey.test(name));
+    const childKind = kind === 'document' && name === 'paths' ? 'paths' : null;
+    return [name, sanitizeDocumentation(item, references, childSensitive, childKind)];
   }));
 }
 
 function sanitizedDocument(openApi) {
   const sensitiveReferences = new Map();
-  const document = sanitizeDocumentation(openApi, sensitiveReferences);
+  const document = sanitizeDocumentation(openApi, sensitiveReferences, false, 'document');
   // Component examples and schemas referenced by a sensitive parameter must
   // also be sanitized when they have a generic name and are shared elsewhere.
   for (const [ref, isExample] of sensitiveReferences) {

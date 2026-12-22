@@ -311,3 +311,25 @@ it('retains a mounted refusal after its legacy registration is retired', () => {
     manifests: [{ version: 1, owner, permissions: [], operations: [declaration] }] });
   expect(result.issues.map(issue => issue.code)).toContain('invalid_refusal');
 });
+
+it('redacts credential-shaped example values without redacting unrelated bodies on session routes', () => {
+  const declaration = manifest();
+  const original = declaration.operations.filter(row => row.channel === 'http');
+  const sessionParent = { ...parent, operation: 'POST /api/v1/device/:deviceId/token/sessions' };
+  const catalog = catalogWithParent();
+  catalog.registerSurface({ ...sessionParent, owner: 'device', action: 'device.manage.write', kind: 'command', effectTarget: 'device' });
+  for (const row of original) {
+    row.operation = sessionParent.operation;
+    row.http.requestBody.content['application/json'].schema.properties['/token'] = { type: 'string', example: 'canary-schema-slash' };
+    row.http.requestBody.content['application/json'].example = {
+      op: 'map', unrelated: 'visible', session: { token: 'canary-secret' }, sessionId: 'canary-session', '/token': 'canary-slash',
+    };
+  }
+  const observed = rows.map(row => ({ ...row, operation: sessionParent.operation }));
+  const compiled = compileContracts({ catalog, manifests: [declaration], rows: observed, resolvers });
+  expect(compiled.issues).toEqual([]);
+  const payload = compiled.openApi.paths['/api/v1/device/{deviceId}/token/sessions'].post.requestBody.content['application/json'].example;
+  expect(payload).toEqual({ op: 'map', unrelated: 'visible', session: {}, sessionId: '[redacted]', '/token': '[redacted]' });
+  expect(compiled.openApi.paths['/api/v1/device/{deviceId}/token/sessions'].post.requestBody.content['application/json'].schema.properties['/token'].example).toBe('[redacted]');
+  expect(JSON.stringify(compiled.openApi)).not.toContain('canary-');
+});

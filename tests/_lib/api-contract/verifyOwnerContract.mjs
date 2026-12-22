@@ -1,0 +1,25 @@
+// Owner fixtures supply actual mounted routers and their authorization catalog.
+// Validate the declared and observed selector sets independently before
+// exercising the resulting compiled authorization against real handlers.
+import { expect } from 'vitest';
+import { inventory } from '../../../scripts/access/api-inventory.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
+import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
+
+export function verifyRegisteredOwnerContract({ catalog, capture, owner, owned, count }) {
+  const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
+  expect(observations.issues).toEqual([]);
+  const rows = observations.rows.filter(owned);
+  expect(rows).toHaveLength(count);
+  expect(rows.every(row => row.observed && row.mountedBinding)).toBe(true);
+  const manifests = loadContractManifests([owner]);
+  const compiled = compileContracts({ catalog, manifests, rows: observations.rows });
+  expect(compiled.issues).toEqual([]);
+  const selector = ({ surfaceId, channel, operation, variant }) => JSON.stringify([surfaceId, channel, operation, variant]);
+  expect(compiled.operations.map(selector).sort()).toEqual(rows.map(selector).sort());
+  expect(validateApiDocument(compiled.openApi)).toEqual([]);
+  expect(checkSurfaceCoverage({ catalog, mounted: capture.mounted }).ok).toBe(true);
+  return compiled;
+}

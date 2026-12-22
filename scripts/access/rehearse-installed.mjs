@@ -61,6 +61,7 @@ async function captureInstalled(out) {
   const reviewed = await capture();
   const owners = report => [...new Set(report.registrations.contracts?.map(row => row.owner) ?? [])].sort();
   if (!owners(starter).includes('__backend') || !owners(reviewed).includes('__backend')
+      || !owners(starter).includes('__app_modules/learning/school') || !owners(reviewed).includes('__app_modules/learning/school')
       || !owners(starter).includes('__capabilities/iam') || owners(starter).includes('__capabilities/device-dispatch')
       || !owners(reviewed).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/device-dispatch')) {
     throw new Error('Unexpected contract owners during starter/reviewed capture');
