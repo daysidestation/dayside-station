@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { expect, it, onTestFinished } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
@@ -17,6 +17,7 @@ import { createEarningsRouter } from './server/api/earnings.mjs';
 import { EarningsPreviewService } from './server/application/EarningsPreviewService.mjs';
 import { WorkoutEarningsService } from './server/application/WorkoutEarningsService.mjs';
 import { GemBoardService } from './server/application/GemBoardService.mjs';
+import { houseId, walletId } from './server/domain/market/journal.mjs';
 import { BASE_CONFIG } from './server/testing/marketTestkit.mjs';
 
 const owner = '__app_modules/money/economy';
@@ -26,7 +27,7 @@ const admin = '/api/v1/admin/economy';
 const earnings = '/api/v1/earnings';
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function fixture({ journal = false } = {}) {
+async function fixture({ journal = false, cashOut = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'config.yml');
@@ -37,7 +38,17 @@ async function fixture({ journal = false } = {}) {
     passes: { 'early-pass': { privileges: ['piano.games'], price: { silver: 3, gold: 1 }, cap: { per: 'study-day', count: 2, across: 'all-passes' }, authorization: 'trust', refund_within_ms: 60000 } },
     market: { ...BASE_CONFIG, parents: ['parent'], admin: { confirm_over: { silver: 1 } }, transfers: { enabled: true, currencies: ['silver'] } },
   };
+  if (cashOut) {
+    config.market.price_sources = { ...config.market.price_sources, 'gold-usd': { kind: 'fixed', value: 0.5 } };
+    config.market.cash_out = { enabled: true, currency: 'gold', rate: { source: 'gold-usd' }, tranches: ['earned', 'returns'],
+      min_usd: 1, parent_preapproval_over_usd: 1, certificate: { expires: '60d', on_expire: 'refund' } };
+  }
   writeFileSync(file, stringify(config));
+  const printing = { fail: false, attempts: 0 };
+  const printerRegistry = { resolve: () => ({ print: async () => {
+    printing.attempts += 1;
+    return printing.fail ? { dispatched: true, verification: 'faulted', faults: ['fixture jam'] } : true;
+  } }) };
   const members = ['kid', 'other', 'parent'].map(id => ({ householdId: 'home', personId: id, storageKey: id,
     accountId: id, active: true, ageClass: id === 'parent' ? 'adult' : 'child', roles: [id === 'parent' ? 'admin' : 'member'] }));
   const configService = {
@@ -62,7 +73,7 @@ async function fixture({ journal = false } = {}) {
       api = createEconomyApi({ configService, clock: () => now, timezone: 'UTC', logger });
       rt = api.market;
       onTestFinished(() => rt.stop());
-      rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey) });
+      rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
       const preview = new EarningsPreviewService({
         rules: api.earnRulesService, schoolEvidence: { schoolWeek: async ({ week }) => ({
           sectionDays: [{ day: week.from, subject: 'language', state: 'served', reason: null, timeliness: 'on-time' }],
@@ -120,7 +131,7 @@ async function fixture({ journal = false } = {}) {
     }
     return res.body;
   };
-  return { api, rt, call, invoke, grants, compiled, gemBoard, actor: id => { actor = id; },
+  return { api, rt, call, invoke, grants, compiled, gemBoard, printing, file, dir, actor: id => { actor = id; },
     current: value => { current = value; }, signed: value => { signed = value; }, advance: ms => { now = new Date(now.getTime() + ms); } };
 }
 
@@ -272,4 +283,96 @@ it('keeps parent proofs, grant ownership and admin draft/correction effects inde
   await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
   await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
   await f.invoke('get', admin + '/earn-rules/history');
+});
+
+it('validates real numerical quotes, purchase intents and route-specific service refusals', async () => {
+  const f = await fixture({ journal: true, cashOut: true });
+  const ledger = () => structuredClone(f.rt.ledger.transactions());
+  const beforeQuote = ledger();
+  const quote = await f.invoke('post', market + '/quotes', market + '/quotes', { person: 'kid', offer: 'block', currency: 'silver' });
+  expect(quote).toMatchObject({ units: 10, amount: 10, outcome: 'allow' });
+  const schema = f.compiled.openApi.paths[market + '/quotes'].post.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(schema, { ...quote, units: { minutes: 10 } }, f.compiled.openApi)).not.toEqual([]);
+  const purchase = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'purchase', offer: 'block', currency: 'silver' });
+  expect(purchase).toMatchObject({ owner: 'kid', action: 'purchase', state: 'open', quote: { units: 10, amount: 10 } });
+  const intentSchema = f.compiled.openApi.paths[market + '/intents'].post.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(intentSchema, { ...purchase, quote: { ...purchase.quote, units: { minutes: 10 } } }, f.compiled.openApi)).not.toEqual([]);
+  expect(ledger()).toEqual(beforeQuote);
+  const intent = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'identify' });
+  f.rt.intents.onMatched({ userId: 'kid' });
+  await expect.poll(() => f.rt.intents.get(intent.id).state).toBe('done');
+  const beforeGrants = f.rt.store.readState('grants');
+  expect(await f.invoke('post', market + '/grants', market + '/grants',
+    { intentId: intent.id, product: 'game-time', device: 'fixture-tv', consumer: 'arcade' }, 402)).toMatchObject({ code: 'NO_TIME', person: 'kid' });
+  expect(f.rt.store.readState('grants')).toEqual(beforeGrants);
+  expect(ledger()).toEqual(beforeQuote);
+
+  f.actor('parent');
+  const invalid = await f.invoke('post', admin + '/settings/draft', admin + '/settings/draft',
+    { area: 'rates', patch: { price_sources: {} } });
+  expect(invalid.valid).toBe(false);
+  const savedConfig = readFileSync(f.file, 'utf8');
+  const draftBefore = f.rt.settings.get().draft;
+  const historyBefore = f.rt.settings.history();
+  expect(await f.invoke('post', admin + '/settings/save', admin + '/settings/save', undefined, 422)).toMatchObject({ code: 'CONFIG_INVALID', errors: expect.any(Array) });
+  expect(readFileSync(f.file, 'utf8')).toBe(savedConfig);
+  expect(f.rt.settings.get().draft).toEqual(draftBefore);
+  expect(f.rt.settings.history()).toEqual(historyBefore);
+  // An invalid historical revision is also refused before any configuration write.
+  mkdirSync(join(f.dir, 'config.history'), { recursive: true });
+  writeFileSync(join(f.dir, 'config.history', '0001.yml'), stringify({ market: { ...BASE_CONFIG, price_sources: {} } }));
+  const rollbackHistory = f.rt.settings.history();
+  expect(await f.invoke('post', admin + '/settings/rollback/1', admin + '/settings/rollback/{n}', undefined, 422)).toMatchObject({ code: 'CONFIG_INVALID' });
+  expect(readFileSync(f.file, 'utf8')).toBe(savedConfig);
+  expect(f.rt.settings.get().draft).toEqual(draftBefore);
+  expect(f.rt.settings.history()).toEqual(rollbackHistory);
+
+  for (const action of ['apply', 'undo']) {
+    expect(await f.invoke('post', admin + '/corrections/missing/' + action, admin + '/corrections/{id}/' + action, undefined, 404)).toMatchObject({ code: 'UNKNOWN_BATCH' });
+  }
+  const approvalsBefore = f.rt.store.readState('approvals');
+  expect(await f.invoke('post', admin + '/waiting/approvals/missing', admin + '/waiting/approvals/{id}', { approve: true }, 404)).toMatchObject({ code: 'NO_APPROVAL' });
+  expect(f.rt.store.readState('approvals')).toEqual(approvalsBefore);
+  expect(ledger()).toEqual(beforeQuote);
+  const parentProof = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'parent', action: 'identify' });
+  f.rt.intents.onMatched({ userId: 'parent' });
+  await expect.poll(() => f.rt.intents.get(parentProof.id).state).toBe('done');
+  expect(await f.invoke('post', market + '/parent/approvals/missing', market + '/parent/approvals/{id}',
+    { approve: true, parentIntentId: parentProof.id }, 404)).toMatchObject({ code: 'NO_APPROVAL' });
+  expect(f.rt.store.readState('approvals')).toEqual(approvalsBefore);
+  expect(ledger()).toEqual(beforeQuote);
+
+  // Fund the synthetic wallet to prepare real certificate approval requests.
+  await f.rt.ledger.post({ type: 'payout', ref: 'fixture-gold', authorizedBy: { kind: 'system', job: 'fixture' },
+    lines: [{ account: houseId('mint', 'gold'), delta: -30 }, { account: walletId('kid', 'gold'), delta: 30, tranche: 'earned' }] });
+  const cashOut = id => f.rt.money.cashOut({ person: 'kid', coins: 4, intentId: id, authorizedBy: { kind: 'fingerprint', person: 'kid' } });
+  const parentApproval = await cashOut('parent-approval');
+  const parentAction = market + '/parent/approvals/' + parentApproval.approval;
+  const pending = structuredClone(f.rt.money.instruments());
+  const held = ledger();
+  await f.call.post(parentAction).send({ approve: true }).expect(403);
+  expect(f.rt.money.instruments()).toEqual(pending);
+  expect(ledger()).toEqual(held);
+  expect(f.printing.attempts).toBe(0);
+  f.printing.fail = true;
+  expect(await f.invoke('post', parentAction, market + '/parent/approvals/{id}', { approve: true, parentIntentId: parentProof.id }, 502))
+    .toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
+  expect(f.rt.money.instruments()[parentApproval.certificate.id].state).toBe('voided');
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+
+  const adminApproval = await cashOut('admin-approval');
+  expect(await f.invoke('post', admin + '/waiting/approvals/' + adminApproval.approval, admin + '/waiting/approvals/{id}', { approve: true }, 502))
+    .toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
+  expect(f.rt.money.instruments()[adminApproval.certificate.id].state).toBe('voided');
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+
+  f.printing.fail = false;
+  const forReprint = await cashOut('reprint-approval');
+  const issued = await f.invoke('post', admin + '/waiting/approvals/' + forReprint.approval, admin + '/waiting/approvals/{id}', { approve: true });
+  expect(issued.state).toBe('issued');
+  f.printing.fail = true;
+  expect(await f.invoke('post', market + '/parent/reprint/' + issued.certificate.id, market + '/parent/reprint/{id}',
+    { parentIntentId: parentProof.id }, 502)).toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+  expect(f.printing.attempts).toBe(4);
 });
