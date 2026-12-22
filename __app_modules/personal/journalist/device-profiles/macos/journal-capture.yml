@@ -1,0 +1,6 @@
+schema: 1
+id: journal-capture
+module: JournalCapture
+depends: [capability/desktop/shell, capability/desktop/session, capability/desktop/companion]
+constraints: {feature: journal-capture}
+defaults: {}

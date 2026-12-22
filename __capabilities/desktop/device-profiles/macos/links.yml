@@ -1,0 +1,6 @@
+schema: 1
+id: links
+module: DesktopLinks
+depends: [capability/desktop/shell]
+constraints: {feature: links}
+defaults: {}

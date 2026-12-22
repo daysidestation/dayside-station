@@ -1,0 +1,6 @@
+schema: 1
+id: session
+module: DesktopCore
+depends: [capability/desktop/shell]
+constraints: {}
+defaults: {}
