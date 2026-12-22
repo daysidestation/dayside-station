@@ -93,9 +93,6 @@ largeText:
   - __app_modules/wellness/health/api.contract.yml
   - __backend/api.contract.yml
   - __capabilities/content-catalog/api.contract.yml
-  # Reviewed permission baseline: CI compares every declared operation with it,
-  # and each change to it is read in the diff. It holds no household data.
-  - scripts/access/api-contract-baseline.json
   - package-lock.json
   - frontend/package-lock.json
   - __backend/package-lock.json
