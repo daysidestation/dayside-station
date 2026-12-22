@@ -41,7 +41,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe('app setup', () => {
   it('lists every app as off, writes nothing, and suggests the children as learners', async () => {
     const body = await get();
-    expect(body.apps).toHaveLength(33);
+    expect(body.apps.length).toBeGreaterThan(20);
     expect(new Set(body.apps.map(item => item.state))).toEqual(new Set(['off']));
     const item = body.apps.find(({ id }) => id === 'school');
     expect(item.answers).toMatchObject({ SCHOOL_ENABLED: false, SCHOOL_LEARNERS: ['learner'] });

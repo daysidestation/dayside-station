@@ -1,4 +1,0 @@
-enabled: {{LIBBY_ENABLED}}
-{{#if LIBBY_ENABLED}}
-credential_owner: {{LIBBY_CREDENTIAL_OWNER}}
-{{/if}}

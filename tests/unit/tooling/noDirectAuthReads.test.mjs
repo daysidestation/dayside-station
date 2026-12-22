@@ -27,6 +27,8 @@ const EXCLUDED = [
   /^\.claude\/hooks\/secret-guard\.sh$/,
   // Validates the auth/ file tree by design (it walks the directories).
   /^tools\/cli\/auth-validator\.cli\.mjs$/,
+  // Decides whether the data folder is empty: it lists file names and opens none of them.
+  /^__backend\/src\/0_system\/boot\/emptyInstall\.mjs$/,
   /^__docs\//,
   /\.md$/,
   /^\.superpowers\//,
