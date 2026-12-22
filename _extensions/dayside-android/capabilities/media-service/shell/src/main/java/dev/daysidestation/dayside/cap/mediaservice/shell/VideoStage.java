@@ -25,6 +25,8 @@ final class VideoStage {
     static final long ASSUME_FRAME_MS = 2000;
 
     private boolean video, remote, firstFrame, buffering, error;
+    /** The player still gives the picture size of the video before this one. */
+    private boolean sizeStale;
     private String item = "";
     private long attachedAt = -1;
 
@@ -55,13 +57,25 @@ final class VideoStage {
         if (!wantsSurface()) { reset(); return; }
         // From a screen, a non-video or a different item: the poster again until the new surface draws.
         if (!was || changed) reset();
+        // The first item seen has no video before it: its size, when the player has one, is its own.
+        if (was && changed) sizeStale = true;
     }
 
     void onFirstFrame() {
         if (!wantsSurface()) return;
         firstFrame = true;
         error = false;
+        sizeStale = false;
     }
+
+    /** The player gave a picture size: it is this item's. */
+    void onSize() { sizeStale = false; }
+
+    /**
+     * Whether the player's picture size is still the last video's: it keeps it until the next one is decoded, and an
+     * upright clip's box was drawn round the wide video after it. Not to be used for this item's box until it is false.
+     */
+    boolean sizeStale() { return sizeStale; }
 
     void onBuffering(boolean on) { buffering = on; }
 
@@ -71,7 +85,11 @@ final class VideoStage {
     void onReady() { if (wantsSurface()) error = false; }
 
     /** The player moved to a media item (a new request even with the same id): the poster until it draws. */
-    void onTransition() { if (wantsSurface()) tryAgain(); }
+    void onTransition() {
+        if (!wantsSurface()) return;
+        tryAgain();
+        sizeStale = true;
+    }
 
     void onError() { if (wantsSurface()) error = true; }
 
@@ -101,6 +119,7 @@ final class VideoStage {
         firstFrame = false;
         buffering = false;
         error = false;
+        sizeStale = false;
         attachedAt = -1;
     }
 

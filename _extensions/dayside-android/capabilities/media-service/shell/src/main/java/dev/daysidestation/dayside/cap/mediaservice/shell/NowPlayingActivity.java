@@ -1776,7 +1776,7 @@ public class NowPlayingActivity extends Activity {
                             render();
                         }
                         @Override public void onPlayerError(androidx.media3.common.PlaybackException error) { videoStage.onError(); talkPictureError(error); render(); }
-                        @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize size) { render(); }
+                        @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize size) { if (size.width > 0 && size.height > 0) videoStage.onSize(); render(); }
                     });
                     // Every connect: a fresh controller has no surface (a rotation or onStart builds a new one).
                     syncVideoSurface();
@@ -2256,12 +2256,17 @@ public class NowPlayingActivity extends Activity {
         return Presentation.of(artShape(), kindShape(), remote() ? Presentation.Place.SCREEN : Presentation.Place.PHONE, idle);
     }
 
+    /** The size of the picture of the item shown; unknown while a start is shown or the player still gives the last video's. */
+    private androidx.media3.common.VideoSize pictureSize(MediaController c) {
+        return c == null || starting != null || videoStage.sizeStale() ? androidx.media3.common.VideoSize.UNKNOWN : c.getVideoSize();
+    }
+
     private MediaShape.Shape artShape() {
         if (!isVideo()) return glyphShown ? MediaShape.Shape.NONE : MediaShape.Shape.SQUARE;
         MediaController c = controller;
         if (!remote() && videoStage.state() != VideoStage.State.HIDDEN) {
             // A live picture keeps its own shape: portrait is vertical, anything else the landscape box (cropped to it).
-            androidx.media3.common.VideoSize size = c == null ? androidx.media3.common.VideoSize.UNKNOWN : c.getVideoSize();
+            androidx.media3.common.VideoSize size = pictureSize(c);
             float wh = size.width > 0 && size.height > 0 ? size.width * size.pixelWidthHeightRatio / size.height : 0f;
             return wh > 0 && wh < 1f ? MediaShape.Shape.VERTICAL : MediaShape.Shape.LANDSCAPE;
         }
@@ -2296,7 +2301,8 @@ public class NowPlayingActivity extends Activity {
         // A video at Audio only here: its art at its own shape (measured, 16:9 until then), not music's square.
         boolean artOnly = !video && audioOnlyHere();
         // The box's shape is the presentation's; a live picture keeps its own.
-        artFrame.setRatio(video && !remoteVideo ? VideoStage.frameRatio(size.width, size.height, size.pixelWidthHeightRatio)
+        androidx.media3.common.VideoSize own = pictureSize(c);
+        artFrame.setRatio(video && !remoteVideo ? VideoStage.frameRatio(own.width, own.height, own.pixelWidthHeightRatio)
                 : presentation().boxRatio(boxArtWh()));
         // A live picture keeps its shape; a drawn one (cover, still, poster) is cropped to the full-bleed box.
         artFrame.setLive(state != VideoStage.State.HIDDEN && !remoteVideo);
@@ -5507,6 +5513,9 @@ public class NowPlayingActivity extends Activity {
         if (artBox && wh > 0) {
             artFrame.setRatio(presentation().boxRatio(boxArtWh()));
             placeLeftover();
+        } else if (!artBox && (starting != null || videoStage.state() == VideoStage.State.HIDDEN)) {
+            // A picture in memory is drawn before anything else shapes the box: a video's start stood in a square one.
+            artFrame.setRatio(presentation().boxRatio(boxArtWh()));
         }
         // A course's still with a baked-in border: the poster drawn as its window, and the surface cropped to match.
         art.setImageBitmap(pictureArt && !remote() ? trimWith(bitmap, "thumb") : bitmap);
