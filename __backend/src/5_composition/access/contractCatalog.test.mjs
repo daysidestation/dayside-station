@@ -241,3 +241,65 @@ it('rejects contracts for observed middleware effects until their terminal dispa
   expect(result.openApi).toBeNull();
   expect(catalog.contractOperation({ ...parent, variant: 'map' })).toBeNull();
 });
+
+it('expands explicit HTTP method and path groups before validating declarations', () => {
+  const defaults = { surfaceId: 'http.fixture', channel: 'http', variant: '', action: null,
+    access: 'refused', reason: 'Fixture refusal', http: { responses: { 403: { description: 'Refused' } } } };
+  const paths = [{ path: '/fixture', id: 'fixture.base' }, { path: '/fixture/*splat', id: 'fixture.nested' }];
+  const methods = ['GET', 'POST'];
+  const group = { defaults, methods, paths };
+  const declaration = { version: 1, owner, permissions: [], operations: [], operationGroups: [group] };
+  const expanded = methods.flatMap(method => paths.map(({ path, id }) => ({ ...defaults,
+    operation: `${method} ${path}`, operationId: `${id}.${method.toLowerCase()}` })));
+  const inputs = { rows: mountedRows(expanded), resolvers };
+  const compile = manifest => compileContracts({ ...inputs, catalog: new ActionCatalog(), manifests: [manifest] });
+  const result = compile(declaration);
+  expect(result.issues).toEqual([]);
+  expect(result).toMatchObject(compile({ ...declaration, operationGroups: [], operations: expanded }));
+  for (const mutate of [
+    m => { m.operationGroups[0].methods.push('GET'); },
+    m => { m.operationGroups[0].paths.push(paths[0]); },
+    m => { m.operationGroups[0].methods = ['*']; },
+    m => { m.operationGroups[0].paths[0].path = '/fixture/**'; },
+    m => { m.operationGroups[0].defaults.operation = 'GET /other'; },
+    m => { m.operationGroups[0].defaults.action = 'some.action'; },
+    m => { m.operationGroups[0].extra = true; },
+    m => { m.operations.push(expanded[0]); },
+  ]) {
+    const bad = structuredClone(declaration);
+    mutate(bad);
+    expect(compile(bad).issues.length).toBeGreaterThan(0);
+  }
+});
+
+it('requires distinct documentation for both URL shapes of an optional trailing splat', () => {
+  const operation = { surfaceId: 'http.fixture', channel: 'http', operation: 'GET /fixture{/*splat}',
+    variant: '', action: null, access: 'refused', reason: 'Fixture refusal', operationId: 'fixture.nested',
+    http: { responses: { 403: { description: 'Refused' } }, optionalPath: {
+      operationId: 'fixture.empty', description: 'Empty URL', responses: { 403: { description: 'Refused' } },
+    } } };
+  const source = { version: 1, owner, permissions: [], operations: [operation] };
+  const compile = declaration => compileContracts({ catalog: new ActionCatalog(), manifests: [declaration], rows: mountedRows([operation]) });
+  const result = compile(source);
+  expect(result.issues).toEqual([]);
+  expect(result.operations).toHaveLength(1);
+  expect(result.openApi.paths['/fixture'].get.parameters).toEqual([]);
+  expect(result.openApi.paths['/fixture/{splat}'].get.parameters).toContainEqual(
+    { name: 'splat', in: 'path', required: true, schema: { type: 'string' } });
+  const missing = structuredClone(source);
+  delete missing.operations[0].http.optionalPath;
+  expect(compile(missing).issues.map(issue => issue.code)).toContain('invalid_optional_path');
+  const duplicate = structuredClone(source);
+  duplicate.operations[0].http.optionalPath.operationId = operation.operationId;
+  expect(compile(duplicate).issues.map(issue => issue.code)).toContain('duplicate');
+});
+
+it('retains a mounted refusal after its legacy registration is retired', () => {
+  const selector = { surfaceId: 'http.fixture', channel: 'http', operation: 'GET /refused' };
+  const rows = inventory({ mounted: [{ ...selector, unavailable: true }], registrations: { surfaces: [] } }).rows;
+  const declaration = { ...selector, operationId: 'fixture.refused', variant: '', action: null,
+    access: 'public', reason: 'Incorrect public claim', http: { responses: { 200: { description: 'OK' } } } };
+  const result = compileContracts({ catalog: new ActionCatalog(), rows,
+    manifests: [{ version: 1, owner, permissions: [], operations: [declaration] }] });
+  expect(result.issues.map(issue => issue.code)).toContain('invalid_refusal');
+});

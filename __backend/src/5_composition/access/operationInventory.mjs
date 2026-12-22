@@ -57,7 +57,7 @@ export function inventory(capture) {
       if (!owner) report('missing-owner', row);
       const registeredBinding = surfaces.get(identity);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.mountedBinding ? { mountedBinding: row.mountedBinding } : {}), ...(duplicates.has(identity) ? { ambiguous: true } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}) };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.mountedBinding ? { mountedBinding: row.mountedBinding } : {}), ...(duplicates.has(identity) ? { ambiguous: true } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}), ...(row.unavailable === true ? { unavailable: true } : {}) };
       rows.push(observation);
       observed.set(identity, observation);
     }

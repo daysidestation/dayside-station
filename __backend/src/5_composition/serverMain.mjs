@@ -12,7 +12,7 @@ import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
 import express from 'express';
-import { selectInstalledContracts } from './access/foundation.mjs';
+import { selectServerContracts } from './access/foundation.mjs';
 import { createRuntimeStartup } from './access/runtimeStartup.mjs';
 import { inventory } from './access/operationInventory.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
@@ -259,7 +259,7 @@ export async function main() {
       actionCatalog = catalog;
     },
     registerRuntimeStart: runtimeStartup.register,
-    contractRegistry: selectInstalledContracts,
+    contractRegistry: selectServerContracts,
     registerRuntimeSurfaceInventory: (channel, read) => runtimeSurfaceReaders.set(channel, read),
     server,
     logger,

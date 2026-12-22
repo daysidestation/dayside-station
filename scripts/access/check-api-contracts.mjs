@@ -12,6 +12,7 @@ import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { matchesRegisteredDispatch } from '#composition/access/registeredDispatch.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
+import { resolveApiReference } from '#system/http/apiDocumentTraversal.mjs';
 
 const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'));
 const operationKey = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
@@ -99,6 +100,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
         || !isDeepStrictEqual(row.mountedBinding, registered.get(id)))) {
       report('invalid_registered_dispatch', { ...declaration, source: row.source });
     }
+    if (row.unavailable === true && declaration.access !== 'refused') report('invalid_refusal', { ...declaration, source: row.source });
     if (!['protected', 'public', 'refused'].includes(declaration.access)) report('unresolved', { ...declaration, source: row.source });
     if (declaration.access === 'protected' && !compiled.issues?.length) {
       for (const action of [declaration.action, ...declaration.additionalActions ?? []]) {
@@ -188,13 +190,29 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const scope = permission?.scope;
     if (scope) summary.scopes[scope] = (summary.scopes[scope] ?? 0) + 1;
   }
-  for (const op of Object.values(compiled.openApi?.paths ?? {}).flatMap(path => Object.values(path))) {
-    const declaration = [...declarations.values()].find(row => row.operationId === op.operationId);
-    if (!declaration) continue;
-    const summary = ownerSummary(declaration.owner);
-    const content = [op.requestBody, ...Object.values(op.responses ?? {})].flatMap(item => Object.values(item?.content ?? {}));
-    summary.examples += [...content, ...op.parameters ?? []].reduce((n, media) => n + Object.keys(media.examples ?? {}).length + Number(Object.hasOwn(media, 'example')), 0);
-    summary.securitySchemes = sort(new Set([...summary.securitySchemes, ...op.security?.flatMap(requirement => Object.keys(requirement)) ?? []]));
+  function dereference(item) {
+    const seen = new Set();
+    while (item?.$ref) {
+      if (seen.has(item.$ref)) return null;
+      seen.add(item.$ref);
+      item = resolveApiReference(item.$ref, compiled.openApi);
+    }
+    return item;
+  }
+  for (const path of Object.values(compiled.openApi?.paths ?? {})) {
+    const operations = [...Object.entries(path).filter(([method]) => ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace', 'query'].includes(method))
+      .map(([, operation]) => operation), ...Object.values(path.additionalOperations ?? {})];
+    for (const op of operations) {
+      const operationId = op['x-dayside-iam']?.registeredOperationId ?? op.operationId;
+      const declaration = [...declarations.values()].find(row => row.operationId === operationId);
+      if (!declaration) continue;
+      const summary = ownerSummary(declaration.owner);
+      const items = [op.requestBody, ...Object.values(op.responses ?? {}), ...op.parameters ?? []].map(dereference);
+      const content = items.flatMap(item => Object.values(item?.content ?? {}).map(dereference));
+      summary.examples += [...content, ...items].reduce((n, item) => n + Object.keys(item?.examples ?? {}).length
+        + Number(Boolean(item && Object.hasOwn(item, 'example'))), 0);
+      summary.securitySchemes = sort(new Set([...summary.securitySchemes, ...op.security?.flatMap(requirement => Object.keys(requirement)) ?? []]));
+    }
   }
   const reviewRequired = roleDeltas.some(row => row.reviewRequired) || permissionDeltas.some(row => row.reviewRequired);
   const reviewed = new Map((baseline.permissions ?? []).map(permission => [permission.id, permission]));
@@ -218,12 +236,8 @@ export function compileInventory(inventory) {
   const catalog = new ActionCatalog(inventory.actions ?? []);
   for (const projection of inventory.projections ?? []) catalog.registerProjection(projection);
   for (const surface of inventory.registeredSurfaces ?? []) catalog.registerSurface(surface);
-  const result = compileContracts({ catalog, manifests, rows: inventory.rows, resolvers: installedContracts.resolvers,
+  return compileContracts({ catalog, manifests, rows: inventory.rows, resolvers: installedContracts.resolvers,
     httpAdapters: installedContracts.httpAdapters });
-  // A rejected compiler result deliberately publishes no permissions or
-  // executable bindings. Keep source declarations for drift diagnostics.
-  return { ...result, declarations: manifests.flatMap(manifest => Array.isArray(manifest.operations)
-    ? manifest.operations.map(operation => ({ ...operation, owner: manifest.owner })) : []) };
 }
 
 const registeredTests = {

@@ -1,0 +1,1040 @@
+# Explicit mounted proxy methods and paths. No operation is generated from installed inventory.
+version: 1
+owner: __backend
+permissions:
+- id: media.play
+  serviceId: media
+  resourceType: media
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+- id: proxy.read
+  serviceId: proxy
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [account, device]
+  surfaces: [browser, kiosk, room]
+  proof: [session, device]
+operations: []
+operationGroups:
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyProviderBody'}
+        '206': {$ref: '#/components/responses/ProxyProviderBody'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+        default: {$ref: '#/components/responses/ProxyProviderBody'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
+  - {path: /api/v1/proxy/komga, id: proxy.komga.base}
+  - {path: /api/v1/proxy/plex, id: proxy.plex.base}
+  - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
+  - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
+  - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
+  - {path: /api/v1/proxy/komga, id: proxy.komga.base}
+  - {path: /api/v1/proxy/plex, id: proxy.plex.base}
+  - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
+  - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
+  - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [ACL, BIND, CHECKOUT, COPY, DELETE, LINK, LOCK, M-SEARCH, MERGE, MKACTIVITY, MKCALENDAR, MKCOL, MOVE, NOTIFY,
+    OPTIONS, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE, UNBIND,
+    UNLINK, UNLOCK, UNSUBSCRIBE]
+  paths:
+  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
+  - {path: /api/v1/proxy/komga, id: proxy.komga.base}
+  - {path: /api/v1/proxy/plex, id: proxy.plex.base}
+  - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
+  - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
+  - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyProviderBody'}
+        '206': {$ref: '#/components/responses/ProxyProviderBody'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+        default: {$ref: '#/components/responses/ProxyProviderBody'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: /api/v1/proxy/abs/*splat, id: proxy.abs.nested}
+  - {path: /api/v1/proxy/immich/*splat, id: proxy.immich.nested}
+  - {path: /api/v1/proxy/komga/*splat, id: proxy.komga.nested}
+  - {path: /api/v1/proxy/plex/*splat, id: proxy.plex.nested}
+  - {path: /api/v1/proxy/plex-live/*splat, id: proxy.plex-live.nested}
+  - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
+  - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: /api/v1/proxy/abs/*splat, id: proxy.abs.nested}
+  - {path: /api/v1/proxy/immich/*splat, id: proxy.immich.nested}
+  - {path: /api/v1/proxy/komga/*splat, id: proxy.komga.nested}
+  - {path: /api/v1/proxy/plex/*splat, id: proxy.plex.nested}
+  - {path: /api/v1/proxy/plex-live/*splat, id: proxy.plex-live.nested}
+  - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
+  - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [ACL, BIND, CHECKOUT, COPY, DELETE, LINK, LOCK, M-SEARCH, MERGE, MKACTIVITY, MKCALENDAR, MKCOL, MOVE, NOTIFY,
+    OPTIONS, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE, UNBIND,
+    UNLINK, UNLOCK, UNSUBSCRIBE]
+  paths:
+  - {path: /api/v1/proxy/abs/*splat, id: proxy.abs.nested}
+  - {path: /api/v1/proxy/immich/*splat, id: proxy.immich.nested}
+  - {path: /api/v1/proxy/komga/*splat, id: proxy.komga.nested}
+  - {path: /api/v1/proxy/plex/*splat, id: proxy.plex.nested}
+  - {path: /api/v1/proxy/plex-live/*splat, id: proxy.plex-live.nested}
+  - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
+  - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch an audio rendition of provider media. Uses the existing proxy.read response projection and the
+        independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxySource'}
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRequiredAudioStream'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyAudio'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/audio/:source/*splat', id: proxy.audio}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch an audio rendition of provider media. Uses the existing proxy.read response projection and the
+        independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxySource'}
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRequiredAudioStream'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/audio/:source/*splat', id: proxy.audio}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch or generate a composite book image. Uses the existing proxy.read response projection and the
+        independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyBook'}
+      - {$ref: '#/components/parameters/ProxyPage'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyImage'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/komga/composite/:bookId/:page', id: proxy.komga.composite}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch or generate a composite book image. Uses the existing proxy.read response projection and the
+        independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyBook'}
+      - {$ref: '#/components/parameters/ProxyPage'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/komga/composite/:bookId/:page', id: proxy.komga.composite}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Relay a library title cover. Uses the existing proxy.read response projection and the independent
+        exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyCard'}
+      - {$ref: '#/components/parameters/ProxyTitle'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyImage'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/libby/cover/:cardId/:titleId', id: proxy.libby.cover}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Relay a library title cover. Uses the existing proxy.read response projection and the independent
+        exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyCard'}
+      - {$ref: '#/components/parameters/ProxyTitle'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/libby/cover/:cardId/:titleId', id: proxy.libby.cover}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Relay a current library stream lease with optional byte range. Uses the existing proxy.read response
+        projection and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyHandle'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyBytes'}
+        '206': {$ref: '#/components/responses/ProxyBytes'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/libby/stream/:handle', id: proxy.libby.stream}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Relay a current library stream lease with optional byte range. Uses the existing proxy.read response
+        projection and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyHandle'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/libby/stream/:handle', id: proxy.libby.stream}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch local content or produce a cached talk audio rendition. Uses the existing proxy.read response
+        projection and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyType'}
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyAudioStream'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyBytes'}
+        '206': {$ref: '#/components/responses/ProxyBytes'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/local-content/stream/:type/*splat', id: proxy.local-content}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch local content or produce a cached talk audio rendition. Uses the existing proxy.read response
+        projection and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyType'}
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyAudioStream'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/local-content/stream/:type/*splat', id: proxy.local-content}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch media tree file with optional range. The optional empty path matches the handler and is rejected
+        as missing media path. Uses the existing proxy.read response projection and the independent exact playback target
+        check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyBytes'}
+        '206': {$ref: '#/components/responses/ProxyBytes'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+      optionalPath:
+        operationId: proxy.media.empty.get
+        description: The handler matches an empty path; there is no media resource to deliver.
+        responses:
+          '400': {$ref: '#/components/responses/ProxyError'}
+          default: {$ref: '#/components/responses/ProxyError'}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/media{/*splat}', id: proxy.media}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch media tree file with optional range. The optional empty path matches the handler and is rejected
+        as missing media path. Uses the existing proxy.read response projection and the independent exact playback target
+        check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+      optionalPath:
+        operationId: proxy.media.empty.head
+        description: The handler matches an empty path; there is no media resource to deliver.
+        responses:
+          '400': {$ref: '#/components/responses/ProxyHead'}
+          default: {$ref: '#/components/responses/ProxyHead'}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/media{/*splat}', id: proxy.media}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch content media, MusicXML or generate audio rendition. Uses the existing proxy.read response projection
+        and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyAudioStream'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyMusicXml'}
+        '206': {$ref: '#/components/responses/ProxyMusicXml'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: /api/v1/proxy/media/stream/*splat, id: proxy.media.stream}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch content media, MusicXML or generate audio rendition. Uses the existing proxy.read response projection
+        and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyAudioStream'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: /api/v1/proxy/media/stream/*splat, id: proxy.media.stream}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch text subtitle sidecar (image subtitles return 415). Uses the existing proxy.read response projection
+        and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRatingKey'}
+      - {$ref: '#/components/parameters/ProxyStreamId'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxySubtitle'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/plex/subtitles/:ratingKey/:streamId', id: proxy.plex.subtitle}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch text subtitle sidecar (image subtitles return 415). Uses the existing proxy.read response projection
+        and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRatingKey'}
+      - {$ref: '#/components/parameters/ProxyStreamId'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/plex/subtitles/:ratingKey/:streamId', id: proxy.plex.subtitle}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch or cache a remote thumbnail. The optional empty path matches the handler and is rejected as
+        missing thumbnail path. Uses the existing proxy.read response projection and the independent exact playback target
+        check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyImage'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+      optionalPath:
+        operationId: proxy.retroarch.thumbnail.empty.get
+        description: The handler matches an empty path; there is no media resource to deliver.
+        responses:
+          '400': {$ref: '#/components/responses/ProxyError'}
+          default: {$ref: '#/components/responses/ProxyError'}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/retroarch/thumbnail{/*splat}', id: proxy.retroarch.thumbnail}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch or cache a remote thumbnail. The optional empty path matches the handler and is rejected as
+        missing thumbnail path. Uses the existing proxy.read response projection and the independent exact playback target
+        check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+      optionalPath:
+        operationId: proxy.retroarch.thumbnail.empty.head
+        description: The handler matches an empty path; there is no media resource to deliver.
+        responses:
+          '400': {$ref: '#/components/responses/ProxyHead'}
+          default: {$ref: '#/components/responses/ProxyHead'}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/retroarch/thumbnail{/*splat}', id: proxy.retroarch.thumbnail}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Open a checked dynamic stream or rewrite its HLS playlist. Uses the existing proxy.read response projection
+        and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyDynamicSource'}
+      - {$ref: '#/components/parameters/ProxyDynamicProfile'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyDynamic'}
+        '206': {$ref: '#/components/responses/ProxyDynamic'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: /api/v1/proxy/stream, id: proxy.stream}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Open a checked dynamic stream or rewrite its HLS playlist. Uses the existing proxy.read response projection
+        and the independent exact playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyDynamicSource'}
+      - {$ref: '#/components/parameters/ProxyDynamicProfile'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: /api/v1/proxy/stream, id: proxy.stream}
+components:
+  parameters:
+    ProxyRelativePath:
+      name: splat
+      in: path
+      required: true
+      description: Complete nested path relative to the selected media resource or provider mount, including slash separators.
+      schema:
+        type: string
+        minLength: 1
+      example: folder/media
+    ProxyRange:
+      name: Range
+      in: header
+      required: false
+      description: Optional byte range for streaming media.
+      schema:
+        type: string
+      example: bytes=0-1023
+    ProxyProviderQuery:
+      name: query
+      in: querystring
+      required: false
+      description: Complete provider-specific query string. The original query is part of the playback authorization
+        target.
+      content:
+        application/x-www-form-urlencoded:
+          schema:
+            type: string
+          example: variant=preview
+    ProxyAudioStream:
+      name: stream
+      in: query
+      required: false
+      description: Select audio rendition.
+      schema:
+        type: string
+        enum: [audio]
+      example: audio
+    ProxyRequiredAudioStream:
+      name: stream
+      in: query
+      required: true
+      description: Required audio rendition selector.
+      schema:
+        type: string
+        enum: [audio]
+      example: audio
+    ProxySource:
+      name: source
+      in: path
+      required: true
+      description: Configured media source.
+      schema:
+        type: string
+      example: plex
+    ProxyCard:
+      name: cardId
+      in: path
+      required: true
+      description: Library card identifier.
+      schema:
+        type: string
+      example: sample-card
+    ProxyTitle:
+      name: titleId
+      in: path
+      required: true
+      description: Library title identifier.
+      schema:
+        type: string
+      example: '12345'
+    ProxyHandle:
+      name: handle
+      in: path
+      required: true
+      description: Opaque stream lease handle issued by the library.
+      schema:
+        type: string
+      example: sample-handle
+    ProxyType:
+      name: type
+      in: path
+      required: true
+      description: Local content type.
+      schema:
+        type: string
+      example: talk
+    ProxyBook:
+      name: bookId
+      in: path
+      required: true
+      description: Komga book identifier.
+      schema:
+        type: string
+      example: sample-book
+    ProxyPage:
+      name: page
+      in: path
+      required: true
+      description: Page number.
+      schema:
+        type: string
+        pattern: ^[0-9]+$
+      example: '1'
+    ProxyRatingKey:
+      name: ratingKey
+      in: path
+      required: true
+      description: Plex numeric rating key.
+      schema:
+        type: string
+        pattern: ^[0-9]+$
+      example: '123'
+    ProxyStreamId:
+      name: streamId
+      in: path
+      required: true
+      description: Plex numeric stream ID.
+      schema:
+        type: string
+        pattern: ^[0-9]+$
+      example: '456'
+    ProxyDynamicSource:
+      name: src
+      in: query
+      required: true
+      description: Upstream URL checked against the configured stream policy.
+      schema:
+        type: string
+      example: https://example.invalid/video.m3u8
+    ProxyDynamicProfile:
+      name: profile
+      in: query
+      required: false
+      description: Optional configured stream profile.
+      schema:
+        type: string
+      example: sample-profile
+  responses:
+    ProxyForbidden:
+      description: Request refused before upstream delivery.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: Forbidden
+    ProxyHeadForbidden:
+      description: Request refused; HEAD has no response body.
+    ProxyHead:
+      description: Upstream or local response headers, without a body.
+    ProxyBytes:
+      description: Media bytes, with the content type selected by the resource.
+      content:
+        '*/*':
+          schema:
+            type: string
+            format: binary
+    ProxyProviderBody:
+      description: Provider response with its content type, or configured placeholder.
+      content:
+        '*/*':
+          schema:
+            type: string
+            format: binary
+        text/plain:
+          schema:
+            type: string
+          example: sample provider response
+    ProxyAudio:
+      description: Audio rendition.
+      content:
+        audio/mpeg:
+          schema:
+            type: string
+            format: binary
+    ProxyMusicXml:
+      description: Media bytes or decompressed MusicXML or an audio rendition.
+      content:
+        '*/*':
+          schema:
+            type: string
+            format: binary
+        application/vnd.recordare.musicxml+xml:
+          schema:
+            type: string
+          example: <score-partwise version="4.0"/>
+        audio/mpeg:
+          schema:
+            type: string
+            format: binary
+    ProxySubtitle:
+      description: WebVTT text subtitle sidecar.
+      content:
+        text/vtt:
+          schema:
+            type: string
+          example: 'WEBVTT
+
+
+            00:00:01.000 --> 00:00:02.000
+
+            Sample
+
+            '
+    ProxyImage:
+      description: Image bytes or SVG placeholder.
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        image/svg+xml:
+          schema:
+            type: string
+          example: <svg xmlns="http://www.w3.org/2000/svg"/>
+        image/*:
+          schema:
+            type: string
+            format: binary
+    ProxyDynamic:
+      description: Stream bytes or a rewritten HLS playlist.
+      content:
+        '*/*':
+          schema:
+            type: string
+            format: binary
+        application/vnd.apple.mpegurl:
+          schema:
+            type: string
+          example: '#EXTM3U
+
+            #EXT-X-ENDLIST
+
+            '
+    ProxyError:
+      description: Unavailable, invalid, refused or failed media request. Status and error details depend on the resource.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+          example:
+            error: Media file not found
+        text/plain:
+          schema:
+            type: string
+          example: Forbidden

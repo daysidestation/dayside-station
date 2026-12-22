@@ -1891,26 +1891,6 @@
     {"key":["missing-declaration","provenance","http.provenance","http","GET /api/v1/provenance/logo/:provider","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
     {"key":["missing-declaration","provenance","http.provenance","http","HEAD /api/v1/provenance/:ratingKey","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
     {"key":["missing-declaration","provenance","http.provenance","http","HEAD /api/v1/provenance/logo/:provider","","provenance.read","__app_modules/media/media/server/api/provenance.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/audio/:source/*splat","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/komga/composite/:bookId/:page","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/libby/cover/:cardId/:titleId","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/libby/stream/:handle","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/local-content/stream/:type/*splat","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/media{/*splat}","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/media/stream/*splat","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/plex/subtitles/:ratingKey/:streamId","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/retroarch/thumbnail{/*splat}","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","GET /api/v1/proxy/stream","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/audio/:source/*splat","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/komga/composite/:bookId/:page","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/libby/cover/:cardId/:titleId","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/libby/stream/:handle","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/local-content/stream/:type/*splat","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/media{/*splat}","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/media/stream/*splat","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/plex/subtitles/:ratingKey/:streamId","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/retroarch/thumbnail{/*splat}","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
-    {"key":["missing-declaration","proxy","http.proxy","http","HEAD /api/v1/proxy/stream","","proxy.read","__backend/src/4_api/v1/routers/proxy.mjs",null],"count":1},
     {"key":["missing-declaration","qrcode","http.qrcode","http","GET /api/v1/qrcode","","qrcode.read","__backend/src/4_api/v1/routers/qrcode.mjs",null],"count":1},
     {"key":["missing-declaration","qrcode","http.qrcode","http","HEAD /api/v1/qrcode","","qrcode.read","__backend/src/4_api/v1/routers/qrcode.mjs",null],"count":1},
     {"key":["missing-declaration","queue","http.queue","http","GET /api/v1/queue/:source","","queue.read","__capabilities/playback/server/api/queue.mjs",null],"count":1},
@@ -2898,6 +2878,374 @@
         "read"
       ],
       "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "media.play",
+      "resourceType": "media",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/abs",
+          "variant": "",
+          "operationId": "proxy.abs.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/immich",
+          "variant": "",
+          "operationId": "proxy.immich.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/komga",
+          "variant": "",
+          "operationId": "proxy.komga.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex",
+          "variant": "",
+          "operationId": "proxy.plex.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex-live",
+          "variant": "",
+          "operationId": "proxy.plex-live.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex-live-art",
+          "variant": "",
+          "operationId": "proxy.plex-live-art.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/reddit",
+          "variant": "",
+          "operationId": "proxy.reddit.base.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/abs",
+          "variant": "",
+          "operationId": "proxy.abs.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/immich",
+          "variant": "",
+          "operationId": "proxy.immich.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/komga",
+          "variant": "",
+          "operationId": "proxy.komga.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex",
+          "variant": "",
+          "operationId": "proxy.plex.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex-live",
+          "variant": "",
+          "operationId": "proxy.plex-live.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex-live-art",
+          "variant": "",
+          "operationId": "proxy.plex-live-art.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/reddit",
+          "variant": "",
+          "operationId": "proxy.reddit.base.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/abs/*splat",
+          "variant": "",
+          "operationId": "proxy.abs.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/immich/*splat",
+          "variant": "",
+          "operationId": "proxy.immich.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/komga/*splat",
+          "variant": "",
+          "operationId": "proxy.komga.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex/*splat",
+          "variant": "",
+          "operationId": "proxy.plex.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex-live/*splat",
+          "variant": "",
+          "operationId": "proxy.plex-live.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex-live-art/*splat",
+          "variant": "",
+          "operationId": "proxy.plex-live-art.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/reddit/*splat",
+          "variant": "",
+          "operationId": "proxy.reddit.nested.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/abs/*splat",
+          "variant": "",
+          "operationId": "proxy.abs.nested.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/immich/*splat",
+          "variant": "",
+          "operationId": "proxy.immich.nested.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/komga/*splat",
+          "variant": "",
+          "operationId": "proxy.komga.nested.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex/*splat",
+          "variant": "",
+          "operationId": "proxy.plex.nested.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex-live/*splat",
+          "variant": "",
+          "operationId": "proxy.plex-live.nested.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex-live-art/*splat",
+          "variant": "",
+          "operationId": "proxy.plex-live-art.nested.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/reddit/*splat",
+          "variant": "",
+          "operationId": "proxy.reddit.nested.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "media",
+      "authority": null
+    },
+    {
+      "id": "proxy.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/audio/:source/*splat",
+          "variant": "",
+          "operationId": "proxy.audio.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/audio/:source/*splat",
+          "variant": "",
+          "operationId": "proxy.audio.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/komga/composite/:bookId/:page",
+          "variant": "",
+          "operationId": "proxy.komga.composite.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/komga/composite/:bookId/:page",
+          "variant": "",
+          "operationId": "proxy.komga.composite.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/libby/cover/:cardId/:titleId",
+          "variant": "",
+          "operationId": "proxy.libby.cover.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/libby/cover/:cardId/:titleId",
+          "variant": "",
+          "operationId": "proxy.libby.cover.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/libby/stream/:handle",
+          "variant": "",
+          "operationId": "proxy.libby.stream.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/libby/stream/:handle",
+          "variant": "",
+          "operationId": "proxy.libby.stream.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/local-content/stream/:type/*splat",
+          "variant": "",
+          "operationId": "proxy.local-content.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/local-content/stream/:type/*splat",
+          "variant": "",
+          "operationId": "proxy.local-content.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/media{/*splat}",
+          "variant": "",
+          "operationId": "proxy.media.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/media{/*splat}",
+          "variant": "",
+          "operationId": "proxy.media.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/media/stream/*splat",
+          "variant": "",
+          "operationId": "proxy.media.stream.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/media/stream/*splat",
+          "variant": "",
+          "operationId": "proxy.media.stream.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/plex/subtitles/:ratingKey/:streamId",
+          "variant": "",
+          "operationId": "proxy.plex.subtitle.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/plex/subtitles/:ratingKey/:streamId",
+          "variant": "",
+          "operationId": "proxy.plex.subtitle.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/retroarch/thumbnail{/*splat}",
+          "variant": "",
+          "operationId": "proxy.retroarch.thumbnail.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/retroarch/thumbnail{/*splat}",
+          "variant": "",
+          "operationId": "proxy.retroarch.thumbnail.head"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "GET /api/v1/proxy/stream",
+          "variant": "",
+          "operationId": "proxy.stream.get"
+        },
+        {
+          "surfaceId": "http.proxy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/proxy/stream",
+          "variant": "",
+          "operationId": "proxy.stream.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "proxy",
       "authority": null
     }
   ]

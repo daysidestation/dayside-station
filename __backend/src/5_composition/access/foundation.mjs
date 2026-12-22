@@ -13,11 +13,24 @@ import { nfcContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs
 import { iamContracts } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
-export const installedContracts = Object.freeze({
+const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers }),
   httpAdapters: Object.freeze({ ...iamContracts.httpAdapters, ...nfcContracts.httpAdapters }),
 });
+export const installedContracts = Object.freeze({
+  ...pilotContracts,
+  owners: Object.freeze([...pilotContracts.owners, '__backend']),
+});
+
+// Only the full server assembly has the mounted proxy dispatch evidence.
+// An activated NFC pilot can continue independently when contracts are off.
+export function selectServerContracts(options) {
+  const enabled = options.enabled ?? process.env.DAYSIDE_IAM_CONTRACTS === '1';
+  const selected = selectInstalledContracts({ ...options, enabled });
+  return enabled ? Object.freeze({ ...selected, owners: Object.freeze([...selected.owners, '__backend']) }) : selected;
+}
+
 const reviewPath = 'auth/nfc-contract-review';
 const activePath = 'auth/nfc-contract-active';
 const rolloutSchema = 'nfc-contract-rollout/v1';
@@ -37,7 +50,7 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
         || typeof active.value.reviewId !== 'string' || !active.value.reviewId || !scopedHouseholds.includes(primary)) {
       throw new Error('Active NFC contract rollout is invalid');
     }
-    return installedContracts;
+    return pilotContracts;
   }
   // Never downgrade a previously activated household to legacy NFC authorization.
   if (!enabled) return emptyContracts;
@@ -68,7 +81,7 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
         });
     });
   if (!valid(configuredPhones())) throw new Error('NFC contract activation requires reviewed eligibility parity');
-  return Object.freeze({ ...installedContracts, onInstall({ catalog, directory, policies }) {
+  return Object.freeze({ ...pilotContracts, onInstall({ catalog, directory, policies }) {
     // The compiled actions now exist. Verify the reviewed positive decisions
     // against the actual configured token, enrollment and current policy.
     // Review attests the independent hardware/signing checks.

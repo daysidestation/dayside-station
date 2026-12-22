@@ -1,4 +1,3 @@
-import Ajv from 'ajv';
 import { createHash } from 'node:crypto';
 import { registerCatalogTelemetry } from '#apps/auth/AccessTelemetry.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -6,9 +5,7 @@ import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
 import { registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
-import schema from './apiContract.schema.json' with { type: 'json' };
-
-const validate = new Ajv({ allErrors: true, strict: false, ownProperties: true }).compile(schema);
+import { expandContractManifest } from './contractManifest.mjs';
 const key = ({ surfaceId, channel, operation, variant = '' }) => JSON.stringify([surfaceId, channel, operation, variant]);
 const parentKey = row => key({ ...row, variant: '' });
 const constraints = ['scope', 'authority', 'relationship', 'policyDomain', 'checks', 'callerKinds', 'surfaces', 'proof'];
@@ -144,10 +141,11 @@ const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DEL
 function httpPath(operation, refused) {
   const match = /^([A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
   if (!match || !standardHttpMethods.has(match[1]) && !refused) return null;
-  const path = match[2].replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
+  const optional = /\{\/\*([A-Za-z_][\w]*)\}$/.exec(match[2]);
+  const path = match[2].replace(/\{\/\*([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
   // Unsupported Express path syntax has to be resolved by the owner.
   if (/[:*()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
-  return { method: match[1], path };
+  return { method: match[1], path, ...(optional ? { optionalParameter: optional[1] } : {}) };
 }
 
 function withPathParameters(http, path, document, report, row) {
@@ -214,9 +212,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       observedVariants.set(parentKey(row), variants);
     }
   }
-  for (const declaration of manifests) {
-    if (!validate(declaration)) {
-      report('invalid_manifest', declaration, validate.errors.map(error => error.instancePath + ' ' + error.message));
+  for (const raw of manifests) {
+    const { declaration, errors } = expandContractManifest(raw);
+    if (errors.length) {
+      report('invalid_manifest', raw, errors);
       continue;
     }
     const { owner } = declaration;
@@ -263,7 +262,8 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       if (observed.get(key(entry))?.unboundTerminal) report('unbound_terminal_dispatch', entry);
       if (observed.get(key(entry))?.ambiguous) report('duplicate', entry, 'observed operation');
       if (entry.access === 'unresolved') report('unresolved', entry);
-      if (catalog.legacySurface(entry)?.kind === 'unavailable' && entry.access !== 'refused') report('invalid_refusal', entry);
+      if ((catalog.legacySurface(entry)?.kind === 'unavailable' || observed.get(key(entry))?.unavailable === true)
+          && entry.access !== 'refused') report('invalid_refusal', entry);
       const permission = permissions.get(entry.action);
       if (entry.registeredDispatch) {
         const binding = catalog.legacySurface(entry);
@@ -326,11 +326,15 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     if (first.channel !== 'http') continue;
     const address = httpPath(first.operation, group.every(row => row.access === 'refused'));
     if (!address) { report('invalid_http_operation', first); continue; }
-    const { method, path } = address;
+    const { method, path, optionalParameter } = address;
     if (group.some(row => row.operationId !== first.operationId || !isDeepStrictEqual(row.http, first.http))) {
       report('conflicting_http_fields', first);
     }
-    const http = withPathParameters(first.http, path, openApi, report, first);
+    const { optionalPath, ...fields } = first.http;
+    if (Boolean(optionalPath) !== Boolean(optionalParameter) || optionalParameter && group.some(row => row.variant)) {
+      report('invalid_optional_path', first);
+    }
+    const http = withPathParameters(fields, path, openApi, report, first);
     for (const requirement of http.security ?? []) {
       for (const scheme of Object.keys(requirement)) {
         if (!Object.hasOwn(openApi.components.securitySchemes, scheme)) report('invalid_security', first, scheme);
@@ -359,6 +363,26 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     target[methodKey] = {
       ...http, operationId: first.operationId, 'x-dayside-iam': { variants: extension },
     };
+    if (optionalPath && optionalParameter) {
+      // A trailing optional Express splat represents two URL shapes but one
+      // mounted selector. The empty URL needs its own OpenAPI operation ID
+      // and response contract. It cannot create another permission binding.
+      const basePath = path.slice(0, -optionalParameter.length - 3) || '/';
+      const pathItem = openApi.paths[basePath] ??= {};
+      const baseTarget = standardHttpMethods.has(method) ? pathItem : (pathItem.additionalOperations ??= {});
+      if (baseTarget[methodKey] || operationIds.has(optionalPath.operationId)) {
+        report('duplicate', first, 'optional path operationId or HTTP operation');
+      }
+      operationIds.set(optionalPath.operationId, JSON.stringify(['http-optional', first.operation]));
+      const parameters = (http.parameters ?? []).filter(item => {
+        const parameter = dereference(item, openApi);
+        return parameter?.in !== 'path' || parameter.name !== optionalParameter;
+      });
+      baseTarget[methodKey] = {
+        ...http, ...optionalPath, parameters,
+        'x-dayside-iam': { variants: extension, registeredOperationId: first.operationId },
+      };
+    }
   }
 
   for (const permission of permissions.values()) {
@@ -369,7 +393,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     const target = resolveApiReference(ref, documentation);
     if (target === null || (typeof target !== 'object' && typeof target !== 'boolean')) report('invalid_reference', null, ref);
   } });
-  if (issues.length) return { permissions: [], openApi: null, issues };
+  if (issues.length) return { permissions: [], openApi: null, issues, declarations: [...declared.values()] };
 
   const operations = [...declared.values()].map(({ http: _http, ...entry }) => {
     const permission = permissions.get(entry.action);

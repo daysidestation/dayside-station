@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
 import { inventoryOwnerIndex } from './api-inventory.mjs';
+import { expandContractManifest } from '#composition/access/contractManifest.mjs';
 
 function containedDirectory(root, ownerDir) {
   const directory = realpathSync(resolve(root, ownerDir));
@@ -83,8 +84,11 @@ export function scaffoldApiContract({ owner, mode = 'dry-run', inventory, root =
     const rows = batches.get(ownerDir);
     const operations = rows.map(row => proposalOperation(ownerDir, row))
       .sort((a, b) => JSON.stringify([a.channel, a.operation, a.variant, a.surfaceId]).localeCompare(JSON.stringify([b.channel, b.operation, b.variant, b.surfaceId]), 'en'));
+    const proposal = { version: 1, owner: ownerDir, permissions: [], operations };
+    const { errors } = expandContractManifest(proposal);
+    if (errors.length) throw new Error(`Invalid scaffold proposal for ${ownerDir}: ${errors.join(', ')}`);
     const files = {
-      'api.contract.yml': '# Proposal only. Review unresolved decisions before registration.\n' + stringify({ version: 1, owner: ownerDir, permissions: [], operations }),
+      'api.contract.yml': '# Proposal only. Review unresolved decisions before registration.\n' + stringify(proposal),
       'api.contract.test.mjs': proposalTests(operations),
     };
     const sources = [...new Set(rows.map(row => row.source ?? null))].sort();
