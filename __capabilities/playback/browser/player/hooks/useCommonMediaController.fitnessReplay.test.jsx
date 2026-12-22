@@ -39,7 +39,7 @@ afterEach(() => {
   expect(pending).toBe(0);
 });
 
-function replay(t, audio = false, startup = false) {
+function replay(t, audio = false, startup = false, ladder = false) {
   const identity = createRecoveryIdentity({ ownerId: 'replay' });
   const key = recoverySessionKey(identity.getTarget());
   const el = makeFakeEl({
@@ -49,11 +49,20 @@ function replay(t, audio = false, startup = false) {
     play: vi.fn(async () => { el.paused = false; }), load: vi.fn(),
     getAttribute: () => null, setAttribute: vi.fn(), removeAttribute: vi.fn()
   });
-  const meta = { assetId: 'replay' };
+  const meta = { assetId: 'replay', mediaKey: 'replay', src: el.currentSrc };
+  const onReload = vi.fn();
+  const onProgress = vi.fn();
+  const onPlaybackMetrics = vi.fn();
+  const getMediaEl = () => el;
   const hook = renderHook(held => {
     const api = useCommonMediaController({ meta, isAudio: audio, isVideo: !audio,
-      recoverySessionKey: key, recoveryIdentity: identity, recoveryHeld: held });
+      onPlaybackMetrics, onProgress, recoverySessionKey: key, recoveryIdentity: identity, recoveryHeld: held });
     api.containerRef.current = el;
+    useMediaResilience({
+      meta, waitKey: 'replay', getMediaEl, playbackSessionKey: key, onReload,
+      disabled: !ladder, seconds: api.seconds, externalStalled: api.isStalled,
+      isPaused: api.isPaused, isSeeking: api.isSeeking, requestHeld: held,
+    });
     return api;
   }, { initialProps: false });
   const progress = pos => act(() => { el.currentTime = pos; el._fire('timeupdate'); });
@@ -62,7 +71,7 @@ function replay(t, audio = false, startup = false) {
     progress(t);
     act(() => el._fire('playing'));
   }
-  return { identity, key, el, hook, progress, snapshot: () => ledger.snapshot(key) };
+  return { identity, key, el, hook, progress, onReload, onProgress, onPlaybackMetrics, snapshot: () => ledger.snapshot(key) };
 }
 
 function advance(ms, tick) {
@@ -86,7 +95,7 @@ it.each([
   [23756, 17196.88, 'reject'],
   [59691, 17310.80, 'starved'],
 ])('four waits %i ms at %f (%s)', async (ms, t, condition) => {
-  const { el, hook, key, progress, snapshot } = replay(t);
+  const { el, hook, onReload, progress, snapshot } = replay(t, false, false, true);
   const starved = condition === 'starved';
   if (condition === 'hole') el.buffered = ranges([[0, t - 1], [t + 1, t + 10]]);
   if (condition === 'reject') el.play.mockRejectedValueOnce(Error('blocked'));
@@ -94,15 +103,10 @@ it.each([
     el.readyState = 2;
     el.buffered = ranges([[0, t + 0.05]]);
   }
-  const onReload = vi.fn();
-  const args = { meta: { mediaKey: 'replay', src: el.currentSrc }, waitKey: 'replay',
-    getMediaEl: () => el, playbackSessionKey: key, onReload, seconds: 0 };
-  const ladder = renderHook(useMediaResilience, { initialProps: args });
-  ladder.rerender({ ...args, seconds: t });
-  advance(2000);
+  const tick = starved ? () => el._fire('progress') : null;
+  advance(2000, tick);
   expect(hook.result.current.isStalled).toBe(true);
-  ladder.rerender({ ...args, seconds: t, externalStalled: true, waitKey: 'stuck' });
-  advance(6810);
+  advance(6810, tick);
   await act(async () => {});
   const attempts = ['freeze', 'reject'].includes(condition) ? 1 : 0;
   expect(snapshot()?.count ?? 0).toBe(attempts);
@@ -124,7 +128,7 @@ it.each([
     expect(hook.result.current.isStalled).toBe(true);
     expect(log).toHaveBeenCalledWith('playback.nudge-outcome', expect.objectContaining({ outcome: 'play-rejected' }));
   }
-  advance(ms - 8810, starved ? () => el._fire('progress') : null);
+  advance(ms - 8810, tick);
   expect(ledger.request.mock.calls.filter(([r]) => r.actor === 'controller-nudge')).toHaveLength(attempts);
   expect(el.play).toHaveBeenCalledTimes(attempts);
   if (starved || condition === 'freeze') expect(onReload).not.toHaveBeenCalled();
@@ -186,4 +190,21 @@ it('rechecks a range evicted between reservation and actuation', () => {
   expect(el.pause).not.toHaveBeenCalled();
   expect(el.play).not.toHaveBeenCalled();
   expect(hook.result.current.isStalled).toBe(true);
+});
+
+it('a new pause intent after rejection stops the ladder', async () => {
+  const { el, identity, hook, onReload, onProgress, onPlaybackMetrics } = replay(10, false, false, true);
+  el.play.mockRejectedValueOnce(Error('blocked'));
+  advance(8810);
+  await act(async () => {});
+  expect(el.paused).toBe(true);
+  expect(hook.result.current.isPaused).toBe(false);
+  expect(onPlaybackMetrics).toHaveBeenCalledWith({ isPaused: false, stalled: true });
+  act(() => { el._fire('pause'); el._fire('seeked'); });
+  expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true, recoveryPaused: false }));
+  act(() => identity.acceptUserIntent('pause'));
+  expect(onPlaybackMetrics).toHaveBeenLastCalledWith({ isPaused: true });
+  expect(hook.result.current.isPaused).toBe(true);
+  advance(20000);
+  expect(onReload).not.toHaveBeenCalled();
 });

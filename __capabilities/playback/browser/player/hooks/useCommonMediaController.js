@@ -100,6 +100,7 @@ export function useCommonMediaController({
   queuePosition,
   ignoreKeys,
   onProgress,
+  onPlaybackMetrics,
   onMediaRef,
   onController,
   keyboardOverrides,
@@ -148,16 +149,33 @@ export function useCommonMediaController({
   // accounting coherent for hosts without the resilience bridge.
   const recoveryScopeKey = recoverySessionKey || assetId || null;
   const recoveryActionRef = useRef(null);
+  // A nudge can leave its own pause behind when play rejects. Preserve native
+  // pause for watch accounting but keep that pause out of viewer intent.
+  const nudgePauseRef = useRef(null);
+  const metricsRef = useRef(onPlaybackMetrics);
+  metricsRef.current = onPlaybackMetrics;
+  const [nudgePausedElement, setNudgePausedElement] = useState(null);
+  const clearNudgePause = useCallback(() => {
+    const el = nudgePauseRef.current;
+    if (!el) return;
+    nudgePauseRef.current = null;
+    setNudgePausedElement(null);
+    if (el.paused) metricsRef.current?.({ isPaused: true });
+  }, []);
   useEffect(() => {
     if (!recoveryIdentity) return;
+    let revision = recoveryIdentity.getTarget().intentRevision;
     return recoveryIdentity.subscribe(target => {
+      // A ladder remount changes generation without changing viewer intent.
+      if (revision !== target.intentRevision) clearNudgePause();
+      revision = target.intentRevision;
       const active = recoveryActionRef.current;
       if (active && !sameRecoveryTarget(active.target, target)) {
         active.ledger.completeAction(active);
         recoveryActionRef.current = null;
       }
     });
-  }, [recoveryIdentity]);
+  }, [recoveryIdentity, clearNudgePause]);
   const recoveryMountIdRef = useRef(null);
   if (!recoveryMountIdRef.current) recoveryMountIdRef.current = `controller-mount-${++_controllerMountSeq}`;
 
@@ -663,6 +681,7 @@ export function useCommonMediaController({
   // Recovery strategies
   useEffect(() => () => {
     clearTimers();
+    nudgePauseRef.current = null;
     const active = recoveryActionRef.current;
     if (active?.strategy === 'nudge') {
       active.ledger.completeAction(active);
@@ -683,6 +702,9 @@ export function useCommonMediaController({
     try {
       const target = nudgeTarget(mediaEl.currentTime, mediaEl.buffered);
       if (target === null) return fail('buffer-changed');
+      nudgePauseRef.current = mediaEl;
+      setNudgePausedElement(mediaEl);
+      metricsRef.current?.({ isPaused: false, stalled: true });
       tagPauseSource(mediaEl, 'recovery-nudge');
       mediaEl.pause();
       mediaEl.currentTime = target;
@@ -1187,6 +1209,7 @@ export function useCommonMediaController({
     s.lastObservedVideoFrames = readVideoFrames(mediaEl);
 
     if (wasStalled) {
+      clearNudgePause();
       const action = recoveryActionRef.current;
       const completed = action?.ledger.completeAction(action);
       recoveryActionRef.current = null;
@@ -1210,7 +1233,7 @@ export function useCommonMediaController({
     }
     // Continuous polling in scheduleStallDetection handles rescheduling
     return true;
-  }, [getMediaEl, dismissStallSuspicion, assetId, recoveryScopeKey, publishStallSnapshot, clearTimers, scheduleStallDetection]);
+  }, [getMediaEl, clearNudgePause, dismissStallSuspicion, assetId, recoveryScopeKey, publishStallSnapshot, clearTimers, scheduleStallDetection]);
 
   useEffect(() => {
     const mediaEl = getMediaEl();
@@ -1259,6 +1282,7 @@ export function useCommonMediaController({
           nativeSeconds: rawTime,
           duration: progress.duration,
           paused: mediaEl.paused,
+          recoveryPaused: mediaEl.paused && nudgePauseRef.current !== mediaEl,
           media: meta,
           percent: progress.percent,
           stalled: isStalled,
@@ -1663,6 +1687,7 @@ export function useCommonMediaController({
           nativeSeconds: el.currentTime,
           duration,
           paused: el.paused,
+          recoveryPaused: el.paused && nudgePauseRef.current !== el,
           media: meta,
           percent: progress.percent,
           stalled: isStalled,
@@ -1725,6 +1750,7 @@ export function useCommonMediaController({
       const el = getMediaEl();
       if (el && !el.ended) {
         const source = readAndClearPauseSource(el);
+        if (source !== 'recovery-nudge') clearNudgePause();
         const logger = getLogger();
         logger.info('playback.paused', {
           title: meta?.title || meta?.name,
@@ -1744,6 +1770,7 @@ export function useCommonMediaController({
       }
     };
     const onResume = () => {
+      if (!mediaEl.paused) clearNudgePause();
       const el = getMediaEl();
       if (el && playbackStartedRef.current) {
         const source = readAndClearPlaySource(el);
@@ -1926,6 +1953,7 @@ export function useCommonMediaController({
         pause: () => {
           const mediaEl = getMediaEl();
           if (mediaEl) {
+            clearNudgePause();
             tagPauseSource(mediaEl, 'controller');
             mediaEl.pause?.();
           }
@@ -1954,14 +1982,15 @@ export function useCommonMediaController({
       // A renderer registration may provide identity-scoped cleanup.
       return typeof release === 'function' ? release : undefined;
     }
-  }, [onController, stallState, readStallState, getMediaEl, elementKey]);
+  }, [onController, clearNudgePause, stallState, readStallState, getMediaEl, elementKey]);
 
+  const currentMedia = seconds ? getMediaEl() : null;
   return {
     containerRef,
     seconds,
     percent: getProgressPercent(seconds, duration),
     duration,
-    isPaused: !seconds ? false : getMediaEl()?.paused || false,
+    isPaused: Boolean(currentMedia?.paused && currentMedia !== nudgePausedElement),
     isDash,
     shader,
     isStalled,

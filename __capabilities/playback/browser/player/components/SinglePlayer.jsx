@@ -216,7 +216,7 @@ export function SinglePlayer(props = {}) {
     if (typeof onPlaybackMetrics === 'function') {
       onPlaybackMetrics({
         seconds: Object.prototype.hasOwnProperty.call(payload, 'contentSeconds') ? payload.contentSeconds : payload?.currentTime,
-        isPaused: payload?.paused,
+        isPaused: payload?.recoveryPaused ?? payload?.paused,
         isSeeking: payload?.isSeeking ?? false,
         stalled: payload?.stalled,
         stallState: payload?.stallState
