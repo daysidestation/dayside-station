@@ -3097,6 +3097,8 @@ public final class BrowseActivity extends Activity {
         boolean chip = spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_ON);
         headerBox.addView(actionRow(glyph, spec, chip, false, (to, shuffle) -> primaryAction(spec.does, target, to)));
 
+        if (spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_FROM_START)) headerBox.addView(startOver());
+
         // Beside a poster the description is in the poster's column (hero); else under the button.
         summaryBelow = !beside;
         View summary = beside ? null : itemSummary();
@@ -3109,6 +3111,29 @@ public final class BrowseActivity extends Activity {
             if (list != null) headerBox.addView(list);
         }
         askRate(contentIdOf(parent));
+    }
+
+    /** Under Resume: the film or episode from its beginning, on the device the button names. */
+    private View startOver() {
+        TextView b = t.text(this, "Start over", Type.BODY, t.ink, true);
+        sp(b, ItemPage.SECONDARY_SP);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(48));
+        android.graphics.drawable.Drawable glyph = getDrawable(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay).mutate();
+        glyph.setTint(t.ink);
+        glyph.setBounds(0, 0, dp(20), dp(20));
+        b.setCompoundDrawablesRelative(glyph, null, null, null);
+        b.setCompoundDrawablePadding(dp(Space.S));
+        b.setPaddingRelative(dp(16), 0, dp(16), 0);
+        b.setBackground(t.pressable(null));
+        b.setContentDescription("Start " + title + " over from the beginning");
+        b.setOnClickListener(v -> playFromStart());
+        UiTelemetry.tag(b, "item.start_over");
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_HORIZONTAL);
+        row.setPadding(0, dp(Space.XS), 0, 0);
+        row.addView(b, new LinearLayout.LayoutParams(-2, -2));
+        return row;
     }
 
     /** Today as the household's history writes a date ("2026-12-11"): a watched date this year leaves its year out. */
@@ -5418,7 +5443,11 @@ public final class BrowseActivity extends Activity {
             dev.daysidestation.dayside.shellkit.CoverGlyph.behind(img, t, glyph, dp(LevelShape.ART_MIN_DP), corner);
             frame.addView(img, new android.widget.FrameLayout.LayoutParams(-1, -1));
             loadCover(img, cover, 360);
-            if (watched) {
+            // A film or a show: its length (or what is left) on the poster, its year in grey after the title, no line under.
+            String badge = !n.optBoolean("video") ? "" : ItemPage.posterBadge(n.optString("kind"), n.optLong("durationSec", 0),
+                    n.optLong("resumeSec", 0), n.optBoolean("watched"), n.optInt("trackCount", 0));
+            if (!badge.isEmpty()) frame.addView(EpisodeRow.badge(this, t, badge), EpisodeRow.badgeAt(this, Gravity.BOTTOM | Gravity.END));
+            if (watched && badge.isEmpty()) {
                 ImageView check = new ImageView(this);
                 check.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_check);
                 check.setImageTintList(ColorStateList.valueOf(t.onPrimary));
@@ -5430,11 +5459,18 @@ public final class BrowseActivity extends Activity {
             }
             cell.addView(frame, new LinearLayout.LayoutParams(-1, -2));
             TextView title = t.text(this, name, Type.LABEL, t.ink, playing);
+            String year = badge.isEmpty() ? "" : n.optString("year", "");
+            if (!year.isEmpty() && !"0".equals(year)) {
+                android.text.SpannableStringBuilder named = new android.text.SpannableStringBuilder(name).append("  ").append(year);
+                named.setSpan(new android.text.style.ForegroundColorSpan(t.inkMuted), name.length(), named.length(), 0);
+                named.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), name.length(), named.length(), 0);
+                title.setText(named);
+            }
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setPadding(0, dp(LibraryTiles.TEXT_GAP_DP), 0, 0);
             cell.addView(title);
-            if (!line.isEmpty()) {
+            if (!line.isEmpty() && badge.isEmpty()) {
                 TextView under = t.text(this, line, Type.CAPTION, t.inkMuted, false);
                 under.setSingleLine(true);
                 under.setEllipsize(TextUtils.TruncateAt.END);

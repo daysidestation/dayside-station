@@ -3767,8 +3767,10 @@ One screen, `BrowseActivity` (not exported), in three modes:
      "Playing on Office Screen. Change device". **Open player** (the mini player's item is
      this one) is the whole pill with no chip: it opens that player instead of starting it
      again. The mini player already says where it plays ("On Office Screen",
-     `MiniPlayerState.line`). ⋮ in the bar holds **Play from the start** and
-     **Mark watched** / **Mark unwatched** (`POST /api/v1/media/household/watched`).
+     `MiniPlayerState.line`). The settings glyph in the pill (never ⋮) opens
+     how it plays. Once the item is begun, **Start over** is a button under the pill: from 0, on
+     the device the chip names. ⋮ in the bar holds **Mark watched** / **Mark unwatched**
+     (`POST /api/v1/media/household/watched`).
   7. **The description**: 15 sp in the secondary colour (not ink), two lines; when cut, the
      second line ends in an inline "… More" (13 sp, ink), and **Less** follows the open text.
      The whole text block is the target: its 4 dp padding above and below makes it 48 dp; no
@@ -3885,6 +3887,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   is the screens list, and a speaker start needs SpeakerStart's busy check before its
   `screen-command load`, which Browse does not run. A screen's `load` carries no
   speed or quality: the screen plays what home resolves for the collection.
+- **A poster in a grid** (a film or a show): its length on the picture's bottom-right corner,
+  "1 h 7 min left" once begun, "✓ 1 h 42 min" once watched, "75 ep" for a show
+  (`ItemPage.posterBadge`); under it the title and the year in grey, two lines at most.
 - **A video row's sheet** (long-press, or TalkBack's "More options"): **Play**, **Play next**,
   **Add to queue** (a video queue is ordered, never shuffled), **Play on…** (the screen
   picker; a screen plays it through the existing remote path), and for a film or an episode

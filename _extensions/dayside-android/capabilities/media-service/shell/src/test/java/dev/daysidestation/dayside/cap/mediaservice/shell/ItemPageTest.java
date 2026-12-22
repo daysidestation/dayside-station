@@ -646,4 +646,12 @@ public class ItemPageTest {
         assertEquals(-1, ItemPage.resumeSeason(Arrays.asList(ItemPage.SeasonCounts.of(new JSONObject()))));
         assertEquals("Play Season 2", ItemPage.showSeason("Season 2", counts(10, 0, 0, 5000)).head);
     }
+
+    @Test public void aPosterSaysItsLengthOrWhatIsLeft() {
+        assertEquals("1 h 42 min", ItemPage.posterBadge("movie", 6120, 0, false, 0));
+        assertEquals("1 h 7 min left", ItemPage.posterBadge("movie", 6120, 2100, false, 0));
+        assertEquals("\u2713 1 h 42 min", ItemPage.posterBadge("movie", 6120, 0, true, 0));
+        assertEquals("75 ep", ItemPage.posterBadge("show", 0, 0, false, 75));
+        assertEquals("", ItemPage.posterBadge("movie", 0, 0, false, 0));
+    }
 }

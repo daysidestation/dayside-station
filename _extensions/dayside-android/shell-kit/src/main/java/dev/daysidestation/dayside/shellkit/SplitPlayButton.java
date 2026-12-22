@@ -173,12 +173,12 @@ public final class SplitPlayButton {
         detailLp.setMarginStart(dp(PlayButton.DETAIL_GAP_DP));
         left.addView(detail, detailLp);
         pill.addView(left, new LinearLayout.LayoutParams(0, -1, 1));
-        // ⋮: HOW, in the action's own fill, 48 dp, always there (the hold on the action is its shortcut).
+        // The settings glyph: HOW, in the action's own fill, 48 dp, always there (the hold on the action is its shortcut).
         View moreRule = new View(a);
         moreRule.setBackgroundColor(DaysideTheme.withAlpha(ink, 0x33));
         pill.addView(moreRule, new LinearLayout.LayoutParams(dp(PlayButton.DIVIDER_DP), -1));
         more = new ImageView(a);
-        more.setImageResource(R.drawable.dayside_ic_more);
+        more.setImageResource(R.drawable.dayside_ic_tune);
         more.setImageTintList(ColorStateList.valueOf(ink));
         more.setScaleType(ImageView.ScaleType.CENTER);
         more.setBackground(t.pressable(null));
