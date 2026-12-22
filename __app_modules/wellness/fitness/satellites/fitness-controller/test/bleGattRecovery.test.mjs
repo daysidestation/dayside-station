@@ -14,7 +14,7 @@ function run(steps) {
     .replace(/^BACKOFF_MAX_S = .*$/m, 'BACKOFF_MAX_S = 4');
   assert.match(script, /^CLEAR_BLUEZ_CACHE = False$/m);
   const harness = `
-import sys, os, time, asyncio, subprocess
+import sys, os, time, asyncio, subprocess, json
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import bleak
 assert bleak.__file__ == os.path.join(sys.path[0], "bleak", "__init__.py")
@@ -28,6 +28,7 @@ sys.addaudithook(audit)
 elapsed = 0
 async def sleep(seconds):
     global elapsed
+    print(json.dumps({"slept": seconds}))
     elapsed += seconds
     if elapsed > 25:
         raise SystemExit(0)
@@ -76,6 +77,7 @@ test('five notify errors despite discovery', async t => {
   assert.equal(exitCode, 3);
   const retries = errors.map(e => e.retry_s);
   assert.deepEqual(retries, [0.5, 1, 2, 4]);
+  assert.deepEqual(lines.filter(l => l.slept != null).map(l => l.slept), retries);
   assert.equal(lines.filter(l => l.status === 'fatal').length, 1);
   const { m, children, find } = await supervise(t);
   for (let i = 0; i < 28; i++) {

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { OBSERVE_TIMEOUT_MS, PlaybackBudgetController } from './PlaybackBudgetController.js';
 
+import { reserveBudget, settleBudget } from '../../server/domain/services/playbackBudget.mjs';
+
 afterEach(() => vi.useRealTimers());
 
 it('nine timeouts preserve retry pacing and produce one recovery summary', async () => {
@@ -100,7 +102,57 @@ it('waits the full retry interval for a queued update after renewal times out', 
   await vi.advanceTimersByTimeAsync(1);
   controller.tick();
   await controller.pending;
-  expect(observe).toHaveBeenCalledTimes(3);
+  await controller.pending; // replay the outstanding sequence before observing changed content
+  expect(observe).toHaveBeenCalledTimes(4);
+  expect(observe.mock.calls[2][0]).toBe(observe.mock.calls[1][0]);
   expect(observe.mock.lastCall[0].contentId).toBe('second');
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([false, true])('replays a charged renewal once and settles actual play (dispose immediately %s)', async direct => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  const media = Object.assign(new EventTarget(), {
+    paused: true, readyState: 4,
+    play() { this.paused = false; this.dispatchEvent(new Event('playing')); },
+    pause() { this.paused = true; },
+  });
+  let record = { generation: 1, localDate: '2026-12-21', spentMs: 0, reservations: {} };
+  const receipts = new Map();
+  const observe = vi.fn(body => {
+    if (receipts.has(body.sequence)) return receipts.get(body.sequence);
+    for (const s of body.settlements) record = settleBudget(record, s.id, s.playedMs);
+    let grant;
+    if (body.requestGrant) {
+      ({ record, grant } = reserveBudget(record, { limitMs: 60000 }, {
+        id: 'g' + body.sequence, streamId: 'fixture', nowMs: Date.now(), nextResetAtMs: 86400000,
+      }));
+    }
+    const view = { serverNow: Date.now(), policies: [{ grant }] };
+    receipts.set(body.sequence, view);
+    return body.sequence === 2 ? new Promise(() => {}) : view;
+  });
+  const controller = new PlaybackBudgetController({ now: Date.now, observe, publish() {} });
+  controller.update({ media, matching: true, canPlay: true, contentId: 'fixture' });
+  await controller.pending;
+  await vi.advanceTimersByTimeAsync(3000);
+  controller.tick();
+  await vi.advanceTimersByTimeAsync(2000);
+  controller.tick();
+  expect(media.paused).toBe(true);
+  expect(record.spentMs).toBe(8000);
+  await vi.advanceTimersByTimeAsync(6000);
+  if (!direct) {
+    await vi.advanceTimersByTimeAsync(2000);
+    controller.tick();
+    await controller.pending;
+    expect(controller.grants[0].deadline).toBe(18000);
+  }
+  await controller.dispose();
+  const bodies = observe.mock.calls.map(([body]) => body);
+  expect(bodies[2]).toBe(bodies[1]);
+  expect(bodies[3].settlements[0]).toMatchObject({ id: 'g2', playedMs: 2000 });
+  expect(record.spentMs).toBe(5000);
+  expect(record.reservations).toEqual({});
   expect(vi.getTimerCount()).toBe(0);
 });

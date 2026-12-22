@@ -15,7 +15,7 @@ async function fixture(t) {
   assert.equal(channel.listenerCount('data'), 1);
   let now = 100000;
   t.mock.method(Date, 'now', () => now);
-  return { manager, events, validSamples, send(id, hr) {
+  return { manager, events, validSamples, advance(ms) { now += ms; t.mock.timers.tick(ms); }, send(id, hr) {
     now += 100;
     channel.emit('data', 'HR', id, { ComputedHeartRate: hr });
   }};
@@ -60,4 +60,37 @@ test('zeros preserve the timestamp of the last accepted pulse', async t => {
   assert.equal(Date.now() - held.previousAgeMs, acceptedAt);
   assert.deepEqual(validSamples, [110]);
   await manager.cleanup();
+});
+
+test('presence sweep flushes a minute of continuous loss while the device remains present', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { manager, events, send, advance } = await fixture(t);
+  manager.startPresenceSweep();
+  send(1, 0);
+  for (let i = 0; i < 11; i++) {
+    advance(5000);
+    send(1, 0);
+  }
+  assert.equal(events.length, 0);
+  advance(5000);
+  assert.equal(manager._presence.size, 1);
+  assert.equal(events[0].durationMs, 61100);
+  assert.equal(events[0].count, 12);
+  await manager.cleanup();
+  assert.equal(events.length, 1);
+});
+
+test('presence loss flushes missing pulses before the minute and only once', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { manager, events, send, advance } = await fixture(t);
+  manager.startPresenceSweep();
+  send(1, 0);
+  advance(5000);
+  assert.equal(events.length, 0);
+  advance(5000);
+  assert.equal(manager._presence.size, 0);
+  assert.equal(events[0].durationMs, 10000);
+  assert.equal(events[0].count, 1);
+  await manager.cleanup();
+  assert.equal(events.length, 1);
 });

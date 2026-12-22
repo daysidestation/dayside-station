@@ -170,12 +170,15 @@ export class PlaybackBudgetController {
     if (this.busy || (!this.disposed && this.now() < this.retryAfter)) { this.dirty = true; if (!renew) this.hardDirty = true; return; }
     this.busy = true;
     this.account();
+    // The server caches a charged receipt by sequence. Even disposal must
+    // replay that exact observation before settling any in-flight spending.
+    renew = this.retry?.renew ?? renew;
     const wasPlaying = this.playing || this.input.media?.paused === false;
     if (!renew && (this.grants.length || this.eligible())) this.hold();
     if (!renew) this.resume = this.resume || wasPlaying;
-    const usedAtRequest = this.used;
+    const usedAtRequest = this.retry?.usedAtRequest ?? this.used;
     const settlements = this.grants.map(g => ({ id: g.id, localDate: g.localDate, playedMs: Math.min(g.ms, Math.round(this.used)) }));
-    const body = this.retry ?? {
+    const body = this.retry?.body ?? {
       deviceId: this.deviceId, streamId: this.streamId, sequence: ++this.sequence,
       expectedGeneration: this.view?.generation,
       participantIds: this.input.participantIds ?? [], guestIds: this.input.guestIds ?? [], contentId: this.input.contentId ?? null,
@@ -186,9 +189,9 @@ export class PlaybackBudgetController {
       previousGrantId: settlements[0]?.id, previousGrantDate: settlements[0]?.localDate, playedMs: settlements[0]?.playedMs,
     };
     if (!renew) { this.grants = []; this.used = 0; this.emit(); }
-    const revision = this.retry ? this.retryRevision : this.revision;
+    const revision = this.retry?.revision ?? this.revision;
     const timeout = new Error('observe timed out');
-    const started = this.now();
+    const started = this.retry?.started ?? this.now();
     let timer = null;
     const answer = Promise.race([
       Promise.resolve().then(() => this.observe(body)),
@@ -226,7 +229,8 @@ export class PlaybackBudgetController {
       this.emit();
       this.queueResume(() => { if (revision === this.revision) this.tryResume(); });
     }).catch(error => {
-      this.bridged = 0; this.bridgeUntil = null;
+      this.account();
+      this.bridgeUntil = null;
       if (error === timeout) {
         if (!this.timeouts) this.outageStarted = started;
         this.timeouts++;
@@ -235,15 +239,12 @@ export class PlaybackBudgetController {
         this.logger?.warn?.('fitness.playback_budget.unavailable', { message: error.message, renew, sequence: body.sequence });
       }
       this.retryAfter = this.now() + 2000;
-      if (renew) {
-        if (this.eligible() && !this.covered()) this.hold();
-        // The current grant is untouched and still spendable; try again soon.
-        this.nextPoll = this.now() + 2000;
-        this.emit();
-        return;
+      this.retry = { body, revision, started, usedAtRequest, renew };
+      this.nextPoll = this.retryAfter;
+      if (renew && this.eligible() && !this.covered()) {
+        if (this.input.media?.paused === false) this.resume = true;
+        this.hold();
       }
-      this.retry = body; this.nextPoll = this.now() + 2000;
-      this.retryRevision = revision;
       this.emit();
     }).finally(() => {
       this.busy = false;
