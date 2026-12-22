@@ -1,4 +1,5 @@
 import { playbackStateLabel } from './stateCopy.js';
+import { personLine, personOf, placeLine } from '../browse/browseHeaderModel.js';
 // shell/nowPlayingModel.js
 // Pure rules for the Now Playing view (spec addendum "Now Playing",
 // 2026-11-27): one hero, one status, the queue around what plays now.
@@ -45,6 +46,18 @@ export function miniBarVisible({ view, hasItem = false, queueCount = 0 }) {
 const isRawId = (value, item) => typeof value === 'string' && (value === item?.contentId || /^[a-z-]+:[\w/.-]+$/i.test(value) && !/\s/.test(value));
 
 /**
+ * The server's own line for what plays: its makers (an episode's show, which has none)
+ * and its place, "Ada Quill · Night Songs · Track 3 of 12". Null until it has said what
+ * the item is in or who made it.
+ */
+function saidLine(item, entry) {
+  const said = [item, entry].find((one) => one?.terms && (one.relations?.tree?.length || one.relations?.credits?.length));
+  if (!said) return null;
+  const show = said.terms.kind === 'show' ? said.relations.tree?.find((node) => node?.kind === 'show')?.title : null;
+  return [personLine(personOf(said)) || show, placeLine(said)];
+}
+
+/**
  * The line under the title: "<show> · S1 E3" for an episode, "<artist> ·
  * <album>" for a track. Never the title again, never a raw id.
  */
@@ -54,7 +67,10 @@ export function heroSubtitle(item, entry) {
   const artist = entry?.artist ?? item?.artist ?? null;
   const album = entry?.album ?? item?.album ?? null;
   let parts;
-  if (artist || album) {
+  const said = saidLine(item, entry);
+  if (said?.some(Boolean)) {
+    parts = said;
+  } else if (artist || album) {
     parts = [artist, album];
   } else {
     const show = entry?.containerTitle ?? item?.containerTitle ?? item?.grandparentTitle ?? null;

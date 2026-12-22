@@ -94,6 +94,7 @@ const SURFACES = Object.freeze({
  * @param {boolean} [p.removable] shown in a household list
  * @param {boolean} [p.quality] the item takes quality overrides
  * @param {boolean} [p.household] offer the household verbs at all (favourite, watched, hide)
+ * @param {boolean} [p.shuffle] false for a collection that plays in its own order (kind-labels offersShuffle)
  * @param {boolean} [p.resumable] PLAY resumes a saved spot: More offers From the start
  * @param {{ current?: boolean, first?: boolean, last?: boolean }|null} [p.queue] a queue row's place (surface 'queue')
  * @param {Array<{kind:string,label:string}>} [p.keep] Keep on Phone entries for this item
@@ -103,7 +104,7 @@ const SURFACES = Object.freeze({
 export function itemMenuEntries({
   surface, kind = 'leaf', where = {}, playingOn = null, continueLabel = null,
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
-  queue = null,
+  queue = null, shuffle = true,
 }) {
   const order = SURFACES[surface];
   if (!order) throw new Error(`itemMenuEntries: unknown surface ${surface}`);
@@ -116,9 +117,9 @@ export function itemMenuEntries({
     openScreen: playingOn?.name ? { kind: 'openScreen', label: MENU_LABELS.openScreen(playingOn.name) } : null,
     playNow: { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow },
     playHere: elsewhere ? { kind: 'playHere', label: MENU_LABELS.playHere } : null,
-    shuffle: collection ? { kind: 'shuffle', label: MENU_LABELS.shuffle } : null,
+    shuffle: collection && shuffle ? { kind: 'shuffle', label: MENU_LABELS.shuffle } : null,
     // The info view names its Shuffle's destination like its queue verbs.
-    shuffleOn: collection ? { kind: 'shuffle', label: `${MENU_LABELS.shuffle}${on}` } : null,
+    shuffleOn: collection && shuffle ? { kind: 'shuffle', label: `${MENU_LABELS.shuffle}${on}` } : null,
     playNext: { kind: 'playNext', label: MENU_LABELS.playNext(on), hold: 'playFirst' },
     playFirst: { kind: 'playFirst', label: MENU_LABELS.playFirst(on) },
     add: { kind: 'add', label: MENU_LABELS.add(on) },

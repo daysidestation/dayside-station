@@ -5,7 +5,7 @@
 // (`GET /api/v1/info/:source/:id`, PlexAdapter container metadata).
 import { formatDuration } from "../search/resultPresentation.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
-import { kindLabel, isBookLibrary as inBookLibrary } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+import { kindLabel, isBook, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 const PROXY_THUMB = (ratingKey) => `/api/v1/proxy/plex/library/metadata/${ratingKey}/thumb`;
 
@@ -26,13 +26,13 @@ function typeOf(item) {
   return String(item?.type ?? item?.metadata?.type ?? '').toLowerCase() || null;
 }
 
-/** Audiobook libraries call an artist an author and an album a book. */
-const isBookLibrary = inBookLibrary;
+const capitalize = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+const sameWords = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
-function count(n, noun) {
+function count(n, one, many = `${one}s`) {
   const value = Number(n);
   if (!Number.isFinite(value) || value <= 0) return null;
-  return `${value} ${noun}${value === 1 ? '' : 's'}`;
+  return `${value} ${value === 1 ? one : many}`;
 }
 
 /** The kind of page in one word: Author, Artist, Book, Album, TV Show, Season, … */
@@ -44,32 +44,46 @@ export function headerKind(item) {
  * Key facts, in reading order: kind, year, content rating, up to three
  * genres, countries (people), counts. `itemCount` is the listed total when
  * the item does not carry its own count (Plex artists); `durationSeconds` is
- * a book's length when it is one file.
+ * a book's length when it is one file. With the server's words a count of
+ * playable items is in their unit ("31 lessons") and a show's rows in its
+ * parent word ("3 courses"); a list of neither counts items.
  */
 export function headerFacts(item, { itemCount = null, durationSeconds = null, unwatched = null } = {}) {
   if (!item) return [];
   const m = item.metadata ?? {};
   const type = typeOf(item);
+  const unit = unitWords(item);
   const facts = [headerKind(item)];
   if (m.year) facts.push(String(m.year));
   if (m.contentRating) facts.push(String(m.contentRating));
   if (type === 'artist' && Array.isArray(m.countries) && m.countries.length) facts.push(m.countries.slice(0, 2).join(', '));
   if (Array.isArray(m.genres) && m.genres.length) facts.push(m.genres.slice(0, 3).join(', '));
   if (type === 'show') {
-    facts.push(count(m.seasonCount, 'season'));
-    facts.push(count(m.leafCount ?? m.childCount, 'episode'));
+    facts.push(count(m.seasonCount, wordsOf(item)?.parent || 'season'));
+    facts.push(count(m.leafCount ?? m.childCount, ...(unit ?? ['episode'])));
   } else if (type === 'season') {
-    facts.push(count(m.leafCount ?? m.childCount, 'episode'));
+    facts.push(count(m.leafCount ?? m.childCount, ...(unit ?? ['episode'])));
   } else if (type === 'artist') {
-    facts.push(count(m.childCount || itemCount, isBookLibrary(item) ? 'book' : 'album'));
+    facts.push(count(m.childCount || itemCount, ...(unit ?? [isBook(item) ? 'book' : 'album'])));
   } else if (type === 'album') {
     const length = formatDuration(durationSeconds);
-    facts.push(length ?? (isBookLibrary(item) ? null : count(m.leafCount ?? m.childCount, 'track')));
+    facts.push(length ?? (isBook(item) ? null : count(m.leafCount ?? m.childCount, ...(unit ?? ['track']))));
   } else {
-    facts.push(count(m.childCount || itemCount, 'item'));
+    facts.push(count(m.childCount || itemCount, ...(unit ?? ['item'])));
   }
   if ((type === 'show' || type === 'season') && Number.isFinite(unwatched)) facts.push(unwatched > 0 ? `${unwatched} unwatched` : 'All watched');
   return facts.filter(Boolean);
+}
+
+/**
+ * The header picture's shape: round for a person, square for a record, a book or a
+ * list, and for whatever the server says has a square picture; else null (a poster).
+ */
+export function headerShape(item) {
+  const type = typeOf(item);
+  if (type === 'artist') return 'round';
+  if (['album', 'book', 'collection', 'playlist'].includes(type)) return 'square';
+  return wordsOf(item) && item.art?.shape === 'square' ? 'square' : null;
 }
 
 /** The header picture: the poster/thumb, else the background art. */
@@ -85,7 +99,7 @@ export function parentOf(item) {
   if (!item) return null;
   const m = item.metadata ?? {};
   const type = typeOf(item);
-  const person = isBookLibrary(item) ? 'Author' : 'Artist';
+  const person = isBook(item) ? 'Author' : 'Artist';
   const source = sourceOf(item);
   const link = (ratingKey, title, role) => (ratingKey && title
     ? { contentId: qualifiedIn(source, ratingKey), title, role, thumbnail: source === 'plex' ? PROXY_THUMB(ratingKey) : null }
@@ -95,6 +109,111 @@ export function parentOf(item) {
   if (type === 'episode') return link(m.grandparentId ?? m.grandparentRatingKey, m.grandparentTitle, 'Show');
   if (type === 'season') return link(m.parentRatingKey ?? m.parentId, m.parentTitle, 'Show');
   return null;
+}
+
+/** An id a page opens by: a source, a colon, its own id (never a photo library's id for a person). */
+const CONTENT_ID = /^[a-z][a-z0-9_-]*:.+/i;
+const contentIdOf = (value) => (typeof value === 'string' && CONTENT_ID.test(value) ? value : null);
+const listOf = (value) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : []);
+const parentNode = (item) => listOf(item?.relations?.tree).find((node) => node.role === 'parent') ?? null;
+
+/** A number the season's own name only repeats ("Season 1" beside "S1 E3"). */
+const NUMBERED_SEASON = /^(?:season|series)\s+\d+$/i;
+
+/**
+ * Where a playable item stands: "How to Listen · Lesson 2 of 31", "S1 E3", "Lake Day ·
+ * Jul 4, 2024", a film's year. Its container's title is left out where it only repeats
+ * the item's own title, its place or its unit, and a length is never said (the facts
+ * line says it). Null for a container, and without the server's words.
+ */
+export function placeLine(item) {
+  const terms = wordsOf(item);
+  if (!terms) return null;
+  const ordinal = typeof terms.ordinal === 'string' ? terms.ordinal.trim() : '';
+  if (terms.kind === 'film') return ordinal.split(' · ').find((part) => /^\d{4}$/.test(part)) ?? null;
+  const parent = parentNode(item);
+  let title = typeof parent?.title === 'string' ? parent.title.trim() : '';
+  // The only part of a work is the work: "Chapter 1 of 1" places nothing.
+  const place = / 1 of 1$/.test(` ${ordinal}`) ? '' : ordinal;
+  // With no place of its own, a container that has a page is named by its link.
+  if (!place) return title && !contentIdOf(parent.id) && !sameWords(title, item.title) ? title : null;
+  if (sameWords(title, item.title) || sameWords(title, terms.units)) title = '';
+  if (NUMBERED_SEASON.test(title) && /^S\d+ E\d+$/.test(place)) title = '';
+  return [title, place].filter(Boolean).join(' · ');
+}
+
+/**
+ * Who made the item: its own makers, each once, with the page of any that has one.
+ * Whoever owns its container is a link (`goToOf`), never the person; "Various Artists"
+ * is nobody.
+ * @returns {{label: string|null, names: Array<{name: string, contentId: string|null}>}|null}
+ */
+export function personOf(item) {
+  if (!item?.terms) return null;
+  const makers = listOf(item.relations?.credits).filter((credit) => credit.role === 'maker'
+    && typeof credit.name === 'string' && credit.name.trim() && !sameWords(credit.name, 'Various Artists'));
+  if (!makers.length) return null;
+  const names = [];
+  for (const { name, id } of makers) {
+    if (!names.some((known) => sameWords(known.name, name))) names.push({ name: name.trim(), contentId: contentIdOf(id) });
+  }
+  // The kind's own word ("Author") before the source's, which knows only its default ("Artist").
+  return { label: wordsOf(item)?.roles?.maker || makers[0].label || null, names };
+}
+
+/** The makers as one line: "Ada Quill & Mara Fenwick". */
+export function personLine(person) {
+  return person ? person.names.map(({ name }) => name).join(' & ') : '';
+}
+
+/** What a container in the item's tree is called, or null where only a raw kind would be left to say. */
+function nodeRole(node, item) {
+  const { terms } = item;
+  const words = wordsOf(item);
+  const parent = node.role === 'parent';
+  switch (node.kind) {
+    case 'show': return 'Show';
+    case 'season': return capitalize((parent && words?.parent) || 'season');
+    case 'album': return capitalize((parent && words?.collection) || 'album');
+    case 'collection': return parent && words?.collection ? capitalize(words.collection) : null;
+    case 'artist': {
+      const roles = terms.roles ?? {};
+      if (words?.kind === 'music' && !node.compilation && typeOf(item) === 'album') return roles.maker ?? 'Artist';
+      return roles.owner ?? roles.maker ?? 'Artist';
+    }
+    default: return node.kind && node.kind === terms.parent ? capitalize(node.kind) : null;
+  }
+}
+
+/** The containers an item is in that have a page, nearest first, each once. */
+function linksOf(item) {
+  const tree = listOf(item?.relations?.tree);
+  if (!item?.terms || !tree.length) return [parentOf(item)].filter(Boolean);
+  const links = [];
+  for (const node of tree) {
+    const contentId = contentIdOf(node.id);
+    if (!contentId || !node.title || links.some((link) => link.contentId === contentId)) continue;
+    const plexKey = /^plex:(\d+)$/.exec(contentId)?.[1];
+    links.push({ contentId, title: node.title, role: nodeRole(node, item), thumbnail: plexKey ? PROXY_THUMB(plexKey) : null });
+  }
+  return links;
+}
+
+/**
+ * What a page links to and who it names, each once: `links` are the containers the item
+ * is in, `person` its makers. A container that is also the one maker is a link under the
+ * maker's own label; with several makers the person line has the link. `shown` are
+ * content ids the page links to already (its breadcrumb).
+ * Without the server's words: the one parent (`parentOf`), whatever is shown.
+ */
+export function goToOf(item, shown = []) {
+  const person = personOf(item);
+  let links = linksOf(item);
+  if (!item?.terms) return { links, person };
+  const made = person?.names.length === 1 ? links.find((link) => link.contentId === person.names[0].contentId) : null;
+  if (made) links = links.map((link) => (link === made ? { ...link, role: person.label ?? link.role } : link));
+  else if (person) links = links.filter((link) => !person.names.some(({ contentId }) => contentId === link.contentId));
+  return { links: links.filter((link) => !shown.includes(link.contentId)), person: made ? null : person };
 }
 
 /**
@@ -137,13 +256,20 @@ export function contentIdFromPath(path) {
   return `${parts[0]}:${parts.slice(1).join('/')}`;
 }
 
+/** The plural the rows of a section share, by the server's words; null without. */
+function sharedPlural(rows, word) {
+  const plurals = new Set(rows.map((row) => wordsOf(row)?.[word] ?? null));
+  const [plural] = plurals;
+  return plurals.size === 1 && plural ? capitalize(plural) : null;
+}
+
 const SECTION_ORDER = [
-  ['album', (book) => (book ? 'Books' : 'Albums')],
+  ['album', (book, rows) => sharedPlural(rows, 'collections') ?? (book ? 'Books' : 'Albums')],
   ['show', () => 'Shows'],
   ['movie', () => 'Movies'],
   ['season', () => 'Seasons'],
   ['episode', () => 'Episodes'],
-  ['track', (book) => (book ? 'Chapters' : 'Tracks')],
+  ['track', (book, rows) => sharedPlural(rows, 'units') ?? (book ? 'Chapters' : 'Tracks')],
 ];
 
 /**
@@ -154,7 +280,7 @@ const SECTION_ORDER = [
  */
 export function sectionsFor(container, items) {
   if (typeOf(container) !== 'artist' || !Array.isArray(items) || items.length === 0) return null;
-  const book = isBookLibrary(container);
+  const book = isBook(container);
   const groups = new Map();
   for (const row of items) {
     const type = typeOf(row) ?? 'other';
@@ -162,10 +288,10 @@ export function sectionsFor(container, items) {
     groups.get(type).push(row);
   }
   const known = SECTION_ORDER.filter(([type]) => groups.has(type))
-    .map(([type, label]) => ({ key: type, label: label(book), items: groups.get(type) }));
+    .map(([type, label]) => ({ key: type, label: label(book, groups.get(type)), items: groups.get(type) }));
   const rest = [...groups.entries()].filter(([type]) => !SECTION_ORDER.some(([t]) => t === type))
     .flatMap(([, rows]) => rows);
-  if (rest.length) known.push({ key: 'other', label: 'More from this ' + (book ? 'author' : 'artist'), items: rest });
+  if (rest.length) known.push({ key: 'other', label: `More from this ${wordsOf(container)?.collection ?? (book ? 'author' : 'artist')}`, items: rest });
   return known;
 }
 
@@ -202,11 +328,14 @@ export function unwatchedCount(items, total) {
 
 /**
  * An episode row on a show or season page (2026-11-27): the library name is
- * noise there, so "E3 · 12 min · 9 min left" / "E3 · 12 min · Watched".
+ * noise there, so "E3 · 12 min · 9 min left" / "E3 · 12 min · Watched". A row the
+ * server calls something else says that: "Lesson 3 · 12 min".
  */
 export function episodeSubtitle(row) {
   const index = Number(row?.itemIndex ?? row?.index ?? row?.metadata?.itemIndex);
-  const parts = [Number.isFinite(index) && index > 0 ? `E${index}` : null];
+  const terms = wordsOf(row);
+  const unit = terms && terms.kind !== 'show' && terms.unit ? `${capitalize(terms.unit)} ` : 'E';
+  const parts = [Number.isFinite(index) && index > 0 ? `${unit}${index}` : null];
   const duration = Number(row?.duration ?? row?.metadata?.duration);
   parts.push(formatDuration(duration));
   const state = watchState(row);

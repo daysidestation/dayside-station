@@ -439,6 +439,7 @@ export function BrowseView({
           itemCount={total || null}
           durationSeconds={durationSeconds}
           unwatched={unwatchedCount(items, total) ?? headerUnwatched?.unwatched ?? null}
+          shownLinks={trail.map((crumb) => contentIdFromPath(crumb.path))}
           onOpenParent={openParent}
           onPrefetchParent={(parent) => prefetchBrowse(parent.contentId, { modifiers })}
           playRef={headerPlayRef}

@@ -16,6 +16,7 @@ import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHo
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
+import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 
@@ -80,6 +81,7 @@ export function ItemMenu({
   const entries = splitItemMenu(itemMenuEntries({
     surface: 'tile',
     kind: menuItemKind({ collection, show: isShowItem(item) }),
+    shuffle: offersShuffle(item),
     where: { elsewhere, short: named.short, sentence: named.sentence },
     playingOn, continueLabel, favourite, watched, removable,
     quality: !!quality && supportsQualityOverrides(item),

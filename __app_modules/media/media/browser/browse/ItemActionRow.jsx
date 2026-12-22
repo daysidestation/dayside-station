@@ -29,6 +29,7 @@ import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { DestinationMenu, currentRowId } from "../search/DestinationList.jsx";
 import { useContainerShuffle } from "./containerShuffle.js";
+import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 // More ⋯ entries keep the test ids their buttons had before the owner's
 // 2026-11-26 ruling moved them here.
@@ -167,10 +168,12 @@ export function ItemActionRow({
   // A container page's Shuffle switch (remembered per container): when on,
   // the Play control's main part and its ▾ both play shuffled.
   const [shuffleOn, setShuffleOn] = useContainerShuffle(collection ? contentId : null);
-  const shuffled = collection && shuffleOn && !on;
+  // A work that plays in its own order offers none, whatever was remembered for it.
+  const shuffles = collection && offersShuffle(item);
+  const shuffled = shuffles && shuffleOn && !on;
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
     : resumable ? resumeLabel(sentence, resumeAt) : sentence;
-  const shuffleLabel = collection ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
+  const shuffleLabel = shuffles ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
   const playLabel = on ? `Start over on ${on.name}` : shuffled ? shuffleLabel : plainLabel;
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
@@ -258,7 +261,7 @@ export function ItemActionRow({
             )}
           />
         </Button.Group>
-        {collection && (
+        {shuffles && (
           <Switch
             className="detail-shuffle-switch"
             data-testid={ids.shuffleSwitch}
@@ -274,6 +277,7 @@ export function ItemActionRow({
           entries={itemMenuEntries({
             surface: 'detail',
             kind: menuItemKind({ collection }),
+            shuffle: shuffles,
             where: { elsewhere, short: whereName },
             favourite,
             quality: !!quality && supportsQualityOverrides(item),

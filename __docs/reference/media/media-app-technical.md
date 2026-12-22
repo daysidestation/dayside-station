@@ -3990,6 +3990,31 @@ Not a strict shape — adapter-specific. Minimum:
 }
 ```
 
+It also carries `terms`, `relations` and `art` (the media kinds spec), as list rows
+do. The web app's pages say those words:
+
+- **Kind** (`kindLabel`, `__capabilities/content-catalog/browser/lib/kindLabel.js`): a
+  playable item is its `unit` ("Lesson"), a container its `collection` ("Course", "Poem
+  collection"), a movie "Film". A still picture stays an Image.
+- **Counts** (`unitWords`, `browseHeaderModel.headerFacts`): "31 lessons"; a show's
+  rows are counted in its `parent` word ("3 courses"). A source's collection, and a text
+  page above its kind's collections (all poem collections, a volume), count items.
+- **Place** (`placeLine`): the container's title and `ordinal`, "How to Listen · Lesson
+  2 of 31". An ordinary season's number is said once ("S1 E3"), a film gives its year,
+  a clip its date.
+- **Person** (`personOf`): the credits with role `maker`, never the container's owner.
+- **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
+  A maker with no id is plain text: no route opens a search with words in it. In
+  Browse the breadcrumb keeps its links and the header shows only those it lacks.
+- **Shuffle** (`offersShuffle`): not offered where `terms.inOrder` is true, unless the
+  words are `unsure`. This app shuffles a play on this device itself, so the server's
+  own rule does not cover it.
+- **Now Playing and a screen's Remote** (`nowPlayingModel.heroSubtitle`): the makers (or
+  an episode's show) and the place, for an item that carries its `relations`.
+
+Without `terms` (search rows, older answers), and for a kind of `unknown` or a library's
+own page, an item is labelled by its type and its library's name.
+
 ### 9.14 `SessionSnapshot.controls`
 Validated by `validateSessionControls` (`shared/contracts/media/sessionControls.mjs`).
 Every field is present on a published block.

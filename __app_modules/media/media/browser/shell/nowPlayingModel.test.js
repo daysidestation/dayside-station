@@ -72,6 +72,21 @@ describe('heroSubtitle', () => {
     expect(heroSubtitle({ title: 'Song' }, { artist: 'A', album: 'B', containerTitle: 'B' })).toBe('A · B');
   });
 
+  it('says the server\'s words once it has said what the item is in or who made it', () => {
+    const track = {
+      title: 'Lantern', artist: 'A Label', album: 'Night Songs', terms: { kind: 'music', unit: 'track', ordinal: 'Track 3 of 12' },
+      relations: { tree: [{ role: 'parent', kind: 'album', id: 'plex:2', title: 'Night Songs' }], credits: [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }, { role: 'maker', label: 'Artist', name: 'Mara Fenwick' }] },
+    };
+    expect(heroSubtitle(track, null)).toBe('Ada Quill & Mara Fenwick · Night Songs · Track 3 of 12');
+    const part = (terms, season) => ({ title: 'Part', terms, relations: { tree: [{ role: 'parent', kind: 'season', title: season }, { role: 'grandparent', kind: 'show', title: 'Harbor Lane' }], credits: [] } });
+    expect(heroSubtitle(part({ kind: 'show', unit: 'episode', ordinal: 'S1 E3' }, 'Season 1'), null)).toBe('Harbor Lane · S1 E3');
+    expect(heroSubtitle(part({ kind: 'course', unit: 'lesson', ordinal: 'Lesson 2 of 31' }, 'How to Listen'), null)).toBe('How to Listen · Lesson 2 of 31');
+  });
+
+  it('a queue row, which has words and no relations, reads as before', () => {
+    expect(heroSubtitle(null, { title: 'Song', artist: 'A', album: 'B', terms: { kind: 'music', unit: 'track', ordinal: 'Track 1 of 9' }, relations: { source: { id: 'plex:9', title: 'Sunday' } } })).toBe('A · B');
+  });
+
   it('never repeats the title or shows a raw id', () => {
     expect(heroSubtitle({ title: 'Same', contentId: 'plex:1' }, { containerTitle: 'Same' })).toBeNull();
     expect(heroSubtitle({ title: 'X', contentId: 'plex:1' }, { containerTitle: 'plex:1' })).toBeNull();

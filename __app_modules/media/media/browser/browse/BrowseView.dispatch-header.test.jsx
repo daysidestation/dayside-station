@@ -136,6 +136,46 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     expect(navReplace).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/59493', label: 'Bluey (2018)', breadcrumbs: [] }));
     expect(screen.getByTestId('browse-crumb-current').tagName).toBe('BUTTON');
   });
+  describe('in the server\'s words', () => {
+    const course = {
+      title: 'How to Listen', type: 'season', metadata: { type: 'season', leafCount: 31, parentTitle: 'Great Lessons', parentRatingKey: '11' },
+      terms: { kind: 'course', unit: 'lesson', units: 'lessons', collection: 'course', collections: 'courses', parent: 'course', inOrder: true },
+      relations: { tree: [{ role: 'parent', kind: 'show', id: 'plex:11', title: 'Great Lessons' }], credits: [] },
+    };
+    it('the breadcrumb keeps the link to the parent and the header does not repeat it', () => {
+      pageInfo = course;
+      renderBrowse({ path: 'plex/12', label: undefined });
+      expect(screen.getByTestId('browse-crumb-parent-0')).toHaveTextContent('Great Lessons');
+      expect(screen.queryByTestId('browse-header-parent')).toBeNull();
+      expect(screen.getByTestId('browse-header-facts')).toHaveTextContent('Course · 31 lessons');
+    });
+    it('a parent the trail does not name is a link in the header', () => {
+      pageInfo = course;
+      renderBrowse({ path: 'plex/12', breadcrumbs: [{ path: 'plex/library/sections/5/all', label: 'Courses' }] });
+      fireEvent.click(screen.getByTestId('browse-header-parent'));
+      expect(navPush).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/11', label: 'Great Lessons' }), expect.anything());
+    });
+    it('a page without words shows both, as it did', () => {
+      const { terms: _t, relations: _r, ...bare } = course;
+      pageInfo = bare;
+      renderBrowse({ path: 'plex/12' });
+      expect(screen.getByTestId('browse-crumb-parent-0')).toBeInTheDocument();
+      expect(screen.getByTestId('browse-header-parent')).toHaveTextContent('Great Lessons');
+    });
+    it('a course offers no Shuffle, whatever was remembered; unsure words still do', () => {
+      localStorage.setItem('media-app.container-shuffle', JSON.stringify({ 'plex:12': true }));
+      pageInfo = course;
+      const { unmount } = renderBrowse({ path: 'plex/12' });
+      expect(screen.queryByTestId('browse-dispatch-shuffle-switch')).toBeNull();
+      expect(screen.getByTestId('browse-dispatch-play')).toHaveTextContent('Play here');
+      fireEvent.click(screen.getByTestId('browse-dispatch-more'));
+      expect(screen.queryByTestId('browse-dispatch-shuffle')).toBeNull();
+      unmount();
+      pageInfo = { ...course, terms: { ...course.terms, unsure: true } };
+      renderBrowse({ path: 'plex/12' });
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeChecked();
+    });
+  });
   it('a page opened by its address shows no raw id while its title loads', () => {
     render(<MantineProvider><CastTargetProvider><BrowseView path="plex/457029" /></CastTargetProvider></MantineProvider>);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).not.toHaveTextContent('457029');
