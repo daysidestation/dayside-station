@@ -47,7 +47,9 @@ export class GetMaterialCatalog {
 
   constructor({ sources, config, scheduler = null, logger = console, now = () => Date.now(), sourceTimeoutMs = SOURCE_TIMEOUT_MS }) {
     this.#sources = sources;
-    this.#config = config;
+    const listed = config?.sources;
+    if (listed != null && !Array.isArray(listed)) logger?.warn?.('school.materials.invalid-config', { field: 'materials.sources', reason: 'expected a list' });
+    this.#config = { ...config, sources: Array.isArray(listed) ? listed : [] };
     this.#logger = logger;
     this.#now = now;
     this.#scheduler = scheduler;

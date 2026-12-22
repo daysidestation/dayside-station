@@ -11,12 +11,11 @@
  * Returns { mode: 'single'|'diptych', matte, panels: [{ image, meta, color }] }.
  */
 import path from 'path';
-import yaml from 'js-yaml';
 import { createHash } from 'node:crypto';
 import { Jimp } from 'jimp';
 import { deriveMatte, rgbToHsv } from "../domain/deriveMatte.mjs";
 import { eligibleByRecency } from "../domain/recencyWindow.mjs";
-import { readTextFromPathAsync } from '#system/utils/FileIO.mjs';
+import { loadArtmodeConfig } from './artmodeConfig.mjs';
 import { createArtRecencyStore } from "./artRecencyStore.mjs";
 
 const randomPick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -212,13 +211,7 @@ export function createArtAdapter({ imgBasePath, householdDir = null, logger = co
   async function loadPresets() {
     if (_presets) return _presets;
     if (!householdDir) { _presets = {}; return _presets; }
-    try {
-      const raw = await readTextFromPathAsync(path.join(householdDir, 'config', 'artmode.yml'));
-      _presets = (yaml.load(raw) || {}).presets || {};
-    } catch (err) {
-      if (err.code !== 'ENOENT') logger.warn?.('art.presets.read_failed', { error: err.message });
-      _presets = {};
-    }
+    _presets = (await loadArtmodeConfig(householdDir, logger)).presets;
     return _presets;
   }
 

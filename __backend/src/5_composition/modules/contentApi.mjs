@@ -96,7 +96,7 @@ export function createApiRouters(config) {
 
   const contentAccessPolicy = new ContentAccessPolicyService({
     loadSourceConfig: (name) => configService?.reloadHouseholdAppConfig?.(null, name) || {},
-    checkSchedule,
+    checkSchedule: schedule => checkSchedule(schedule, { timezone: configService?.getHouseholdTimezone?.(null) }),
   });
   // One completion rule per library (household media config `watch_completion`);
   // re-read on every judgement so a config reload takes effect.

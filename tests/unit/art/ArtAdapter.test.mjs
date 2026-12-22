@@ -164,7 +164,7 @@ describe('ArtAdapter.getThumbnailUrl', () => {
     let dpath;
     beforeAll(async () => {
       dpath = await fs.mkdtemp(path.join(os.tmpdir(), 'artthumb-'));
-      const cfg = path.join(dpath, 'household', 'config');
+      const cfg = path.join(dpath, 'household', 'art');
       await fs.mkdir(cfg, { recursive: true });
       await fs.writeFile(path.join(cfg, 'artmode.yml'),
         'presets:\n  july-4th:\n    collection: americana\n');
