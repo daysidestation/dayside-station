@@ -5,7 +5,9 @@ import { payoutMeta } from '../../application/PayoutService.mjs';
 
 const WEEK = { from: '2026-11-02', to: '2026-11-08' };
 const RINGS_WEEK = { from: '2026-11-02T12:00:00.000Z', to: '2026-11-07T20:00:00.000Z' };
-const ruleset = (rules) => validateRuleset({ revision: 6, rules });
+const ruleset = (rules, extra = {}) => validateRuleset({ revision: 6, rules, ...extra });
+/** What a rule that pays a gem or a pearl also needs under `awardsFrom`. */
+const award = (category) => ({ effective: { from: WEEK.from }, gem: { category } });
 const line = (out, id) => out.lines.find((l) => l.ruleId === id);
 
 function evaluate(rs, achievements, extra = {}) {
@@ -143,7 +145,7 @@ describe('activity-contest evidence carries what the score measures', () => {
 });
 
 describe('activity-variety', () => {
-  const rs = ruleset([{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 3, reward: { silver: 2, pearls: 1 }, effective: { from: '2026-11-03' } }]);
+  const rs = ruleset([{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 3, reward: { silver: 2, pearls: 1 }, ...award('variety') }], { awardsFrom: WEEK.from });
   const play = (...list) => ({ days: {}, milestones: {}, played: list.map(([game, day]) => ({ game, day })) });
   const three = [['chess', '2026-11-05'], ['race', '2026-11-03'], ['chess', '2026-11-04'], ['tetris', '2026-11-04']];
 
@@ -160,10 +162,15 @@ describe('activity-variety', () => {
     expect(more.evidence).toHaveLength(4);
   });
 
-  it('pending in the week, none once it is over short; a day outside effective does not count', () => {
-    const facts = play(['chess', '2026-11-02'], ['race', '2026-11-03'], ['race', '2026-11-04']);
+  it('pending in the week, none once it is over short; a day outside the week does not count', () => {
+    const facts = play(['chess', '2026-11-01'], ['hero', '2026-11-09'], ['race', '2026-11-03'], ['race', '2026-11-04']);
     expect(line(evaluate(rs, facts), 'variety')).toMatchObject({ status: 'pending', count: 0, amount: { pearls: 0 }, progress: { have: 1, need: 3 }, note: '1 of 3 games' });
     expect(line(evaluate(rs, facts, { today: '2026-11-09' }), 'variety')).toMatchObject({ status: 'none', progress: { have: 1, need: 3 } });
+  });
+
+  it('a day outside effective does not count', () => {
+    const late = ruleset([{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 3, reward: 1, effective: { from: '2026-11-04' } }]);
+    expect(line(evaluate(late, play(...three)), 'variety').evidence.map((e) => e.game)).toEqual(['chess', 'tetris']);
   });
 
   it('a source that failed leaves it indeterminate with what is known, unless the known games already reach the count', () => {
@@ -178,7 +185,7 @@ describe('activity-variety', () => {
 
 describe('milestone pearls', () => {
   it('pays one pearl under a cap of one, and the evidence says the level when the source does', () => {
-    const rs = ruleset([{ id: 'polish', kind: 'milestone', match: { activity: 'piano-polish-gem' }, cap: { count: 1 }, reward: { pearls: 1 } }]);
+    const rs = ruleset([{ id: 'polish', kind: 'milestone', match: { activity: 'piano-polish-gem' }, cap: { count: 1 }, reward: { pearls: 1 }, ...award('polish') }], { awardsFrom: WEEK.from });
     const l = line(evaluate(rs, { days: {}, milestones: { 'piano-polish-gem': [{ key: 'a', day: '2026-11-02', level: 'gold' }, { key: 'b', day: '2026-11-03' }] } }), 'polish');
     expect(l).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 } });
     expect(l.evidence.map((e) => e.level)).toEqual(['gold', null]);
@@ -186,7 +193,7 @@ describe('milestone pearls', () => {
 });
 
 describe('an activity contest that is tied or decided', () => {
-  const race = { id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' } };
+  const race = { id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, ...award('racing') };
   const rs = validateRuleset({ rules: [race], awardsFrom: WEEK.from });
   const tied = (closed = true) => ({ race: { closed, standings: [{ learnerId: 'kid-c', score: 1 }, { learnerId: 'kid-b', score: 9 }, { learnerId: 'kid-a', score: 9 }] } });
   const raceLine = (learnerId, extra) => line(evaluate(rs, null, { learnerId, contests: tied(), ...extra }), 'race');
@@ -212,10 +219,15 @@ describe('an activity contest that is tied or decided', () => {
   });
 
   it('pays the record with no evidence once the contest must have closed', () => {
-    for (const over of [{ today: '2026-11-09' }, { contestClosed: true }]) {
-      expect(raceLine('kid-a', { contests: null, decided, ...over })).toMatchObject({ status: 'earned', amount: { gems: 1 }, evidence: [], decided: true });
-      expect(raceLine('kid-b', { contests: {}, decided, ...over })).toMatchObject({ status: 'none', decided: true });
-    }
-    expect(raceLine('kid-a', { contests: null, decided })).toMatchObject({ status: 'indeterminate', decided: false });
+    const over = { decided, contestClosed: true, today: '2026-11-09' };
+    expect(raceLine('kid-a', { ...over, contests: null })).toMatchObject({ status: 'earned', amount: { gems: 1 }, evidence: [], decided: true });
+    expect(raceLine('kid-b', { ...over, contests: {} })).toMatchObject({ status: 'none', decided: true });
+    // Saturday noon closes the ring contests only: a race runs to Sunday night.
+    const saturday = { decided, contests: null, contestClosed: true, today: '2026-11-07' };
+    expect(raceLine('kid-a', saturday)).toMatchObject({ status: 'indeterminate', decided: false });
+    const improved = validateRuleset({ rules: [{ ...race, match: { activity: 'ring-improved' } }], awardsFrom: WEEK.from });
+    const improvedLine = (extra) => line(evaluate(improved, null, { learnerId: 'kid-a', ...saturday, ...extra }), 'race');
+    expect(improvedLine()).toMatchObject({ status: 'earned', amount: { gems: 1 }, decided: true });
+    expect(improvedLine({ contestClosed: false })).toMatchObject({ status: 'indeterminate', decided: false });
   });
 });

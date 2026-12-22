@@ -38,6 +38,11 @@ export class IRingEvidence {
  * Glider, board games, piano, flashcards, reading, worksheets) for the
  * activity-days / activity-contest / milestone / activity-variety earn rules. Each producing
  * module implements a provider; `CompositeAchievementEvidence` merges them.
+ *
+ * `played.game` is ONE canonical id per game, the same from every provider:
+ * two names for one game would count as two. Every provider that sees games
+ * played lists `game-variety` in its `activities`, so when it fails the
+ * game-variety line reads indeterminate, never "too few games".
  */
 export class IAchievementEvidence {
   // eslint-disable-next-line no-unused-vars

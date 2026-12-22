@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { convertedAmount, quantize, sumCoins, displayCoins, displayCoinsText, isCoinDelta } from './coins.mjs';
+import { convertedAmount, shareOf, quantize, sumCoins, displayCoins, displayCoinsText, isCoinDelta } from './coins.mjs';
 import { coinFigure, coinMagnitude, coinMagnitudeText, coinsShort } from '../../../../../frontend/src/lib/coins/coinFigure.js';
 
 describe('coins', () => {
@@ -17,6 +17,16 @@ describe('coins', () => {
     expect(quantize('gold', 5.6 + 4.7)).toBe(10.3);
     expect(quantize('gold', -0.0000001)).toBe(0);
     expect(quantize('silver', 3)).toBe(3);
+  });
+  it('shareOf never hands out more than the whole, and a whole result stays whole', () => {
+    expect([2, 3, 6].map((n) => shareOf('gems', 1, n))).toEqual([0.5, 0.333333, 0.166666]);
+    for (let n = 2; n <= 15; n += 1) {
+      const total = sumCoins('gems', Array(n).fill(shareOf('gems', 1, n)));
+      expect(total, `${n} shares`).toBeLessThanOrEqual(1);
+      expect(total, `${n} shares`).toBeGreaterThan(1 - n * 1e-6);
+      for (const each of [1, 7, 0.29]) expect(shareOf('gems', quantize('gems', each * n), n)).toBe(each);
+      expect(shareOf('silver', 7 * n + 1, n)).toBe(7);
+    }
   });
   it('sumCoins adds gold in micro-units', () => {
     expect(sumCoins('gold', [5.6, 4.7])).toBe(10.3);

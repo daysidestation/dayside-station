@@ -16,11 +16,12 @@
  * line (`priced`), never in the ref, so a rate edit cannot pay a week twice.
  *
  * Every amount is `{silver, gems, pearls}`. A multiplier and a makeup penalty
- * change silver only. A tied contest shares its gem (1/2, 1/3) in weeks from
- * the ruleset's `awardsFrom` on; an older week floors it, as it was paid.
+ * change silver only. Weeks from the ruleset's `awardsFrom` on are AWARD WEEKS:
+ * only there does a tied contest share its gem (1/2, 1/3; an older week floors
+ * it, as it was paid), a pearl exist, and a recorded winner count.
  */
 import { resolveRules, tieOf } from "./ruleset.mjs";
-import { isFractional, quantize, sumCoins } from "../coins.mjs";
+import { shareOf, sumCoins } from "../coins.mjs";
 
 const ZERO = Object.freeze({ silver: 0, gems: 0, pearls: 0 });
 const SCHOOL_KINDS = new Set(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'debrief-day', 'debrief-week']);
@@ -287,7 +288,7 @@ function ringThreshold(rule, facts) {
 /**
  * One leader's part of a contest's reward in one currency, `leaders` sharing
  * the lead. A split gem is a fraction only in a week under the award rules
- * (`ctx.sharesGems`): an older week was paid the floor, and a settle would
+ * (`ctx.awardWeek`): an older week was paid the floor, and a settle would
  * mint the difference.
  */
 function contestShare(rule, currency, leaders, ctx) {
@@ -295,7 +296,7 @@ function contestShare(rule, currency, leaders, ctx) {
   const mode = leaders > 1 ? tieOf(rule, currency) : 'all';
   if (mode === 'none') return 0;
   if (mode !== 'split') return whole;
-  return ctx.sharesGems && isFractional(currency) ? quantize(currency, whole / leaders) : Math.floor(whole / leaders);
+  return ctx.awardWeek ? shareOf(currency, whole, leaders) : Math.floor(whole / leaders);
 }
 
 const contestAmount = (rule, leaders, ctx) => ({
@@ -307,9 +308,9 @@ const contestAmount = (rule, leaders, ctx) => ({
 const paysNoTie = (rule) => tieOf(rule, 'silver') === 'none' && tieOf(rule, 'gems') === 'none'
   && (!rule.reward.pearls || tieOf(rule, 'pearls') === 'none');
 
-/** The winners recorded for this rule's contest, or null when it is still open or none are recorded. */
+/** The winners recorded for this rule's contest; null when it is still open, none are recorded, or this is no award week. */
 function recordedWinners(rule, closed, ctx) {
-  const winners = closed ? ctx.decided?.[rule.id]?.winners : null;
+  const winners = closed && ctx.awardWeek ? ctx.decided?.[rule.id]?.winners : null;
   return Array.isArray(winners) ? [...new Set(winners)] : null;
 }
 
@@ -387,15 +388,16 @@ function activityDays(rule, facts, ctx) {
 }
 
 /**
- * At least `count` different games played in the school week, each dated by
- * the first day it was played. Earned the moment the count is reached; `none`
+ * At least `count` different games played inside the school week, each dated
+ * by the first day it was played. Earned the moment the count is reached; `none`
  * once the week is over short. When a source could not be read the games known
  * may be too few, so a short count is indeterminate, never "not done".
  */
 function activityVariety(rule, facts, ctx) {
   const a = facts.achievements;
   const first = new Map();
-  const played = (a?.played ?? []).filter((p) => typeof p?.game === 'string' && typeof p.day === 'string' && inEffect(rule.effective, p.day));
+  const played = (a?.played ?? []).filter((p) => typeof p?.game === 'string' && typeof p.day === 'string'
+    && inEffect(rule.effective, p.day) && inEffect(ctx.schoolDates, p.day));
   for (const p of played.sort(byDay)) if (!first.has(p.game)) first.set(p.game, p.day);
   const evidence = [...first].map(([game, day]) => ({ game, day, state: 'done' }));
   const progress = { have: Math.min(first.size, rule.count), need: rule.count };
@@ -430,13 +432,14 @@ function milestone(rule, facts) {
  * The best score in the roster for the activity that week (higher is better).
  * `ctx.contests[activity]`: `{standings: [{learnerId, score}], closed}` —
  * leading until `closed`, then won. A score of 0 or less never leads.
- * With no evidence nothing says the contest closed; recorded winners are then
- * paid once the award week has closed or the school week is over.
+ * With no evidence nothing says the contest closed, so its own closing time
+ * does: `ring-improved` counts award-week rings and closes with them (Saturday
+ * noon), every other activity once the school week is over.
  */
 function activityContest(rule, facts, ctx) {
   const contest = ctx.contests?.[rule.match.activity];
   const readable = Array.isArray(contest?.standings);
-  const closed = readable ? contest.closed : (contest?.closed ?? (ctx.contestClosed || ctx.weekOver));
+  const closed = readable ? contest.closed : (contest?.closed ?? (rule.match.activity === 'ring-improved' ? ctx.contestClosed : ctx.weekOver));
   const recorded = recordedWinners(rule, closed, ctx);
   const decided = recorded != null;
   if (!readable && !decided) return { ...UNREADABLE('Could not check this contest'), leader: false, winners: [], decided };
@@ -519,6 +522,15 @@ const EVALUATORS = {
   'activity-variety': activityVariety,
 };
 
+/** The rule with no pearl in its reward or thresholds, so neither a line nor what is priced from it later has one. */
+function withoutPearls(rule) {
+  const strip = ({ pearls, ...reward }) => reward;
+  return {
+    ...rule, reward: strip(rule.reward),
+    ...(rule.thresholds ? { thresholds: rule.thresholds.map((t) => ({ ...t, reward: strip(t.reward) })) } : {}),
+  };
+}
+
 function windowDates(window) {
   if (!window) return null;
   return { from: String(window.from).slice(0, 10), to: String(window.to).slice(0, 10) };
@@ -538,7 +550,7 @@ function windowDates(window) {
  *   `facts.achievements`: this learner's achievement evidence (activity-days, milestone, activity-variety), null when unreadable
  * @param {Record<string, {winners: string[]}>|null} [args.decided] - contests already
  *   decided, by rule id: once closed, these winners are paid, whatever the
- *   standings now say. An open contest ignores its record.
+ *   standings now say. An open contest, or a week before `awardsFrom`, ignores its record.
  * @param {{school: {from, to}, rings: {from, to}}} args.windows
  * @param {{school?: boolean|'outside-term'}} [args.unavailable] - a whole evidence source
  *   failed (or the week lies outside the school term): its lines are
@@ -560,8 +572,10 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
   const weekdaysCovered = f.week?.open === false || (today != null && friday != null && friday < today);
   const notStarted = today != null && schoolDates != null && schoolDates.from > today;
   const unknownDays = (rule) => f.days.filter((d) => d.state === 'unknown' && inEffect(rule.effective, d.day));
+  const awardWeek = Boolean(ruleset.awardsFrom && schoolDates && schoolDates.from >= ruleset.awardsFrom);
   const lines = [];
-  for (const rule of resolveRules(ruleset, learnerId)) {
+  for (const resolved of resolveRules(ruleset, learnerId)) {
+    const rule = awardWeek ? resolved : withoutPearls(resolved);
     const school = SCHOOL_KINDS.has(rule.kind);
     // Every line — school or rings — is keyed and scoped by the school week's
     // Monday. The ring award week's start is a UTC instant; east of UTC its
@@ -590,7 +604,7 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
     }
     const ctx = {
       learnerId, today, standings, contestClosed, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates,
-      sharesGems: Boolean(ruleset.awardsFrom && schoolDates && schoolDates.from >= ruleset.awardsFrom),
+      awardWeek,
       weekOver: today != null && schoolDates != null && schoolDates.to < today,
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),
     };

@@ -52,7 +52,8 @@ describe('sheetReward', () => {
   });
 
   it('carries the pearl a week-long subject pays', () => {
-    const rs = ruleset([{ id: 'language-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 } }]);
+    const rule = { id: 'language-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 }, effective: { from: WEEK.from }, gem: { category: 'language' } };
+    const rs = validateRuleset({ rules: [rule], awardsFrom: WEEK.from });
     const w = week(rs, { sectionDays: sections('language', [[WEDNESDAY, 'served'], [FRIDAY, 'obligated']]) }, { today: FRIDAY });
     expect(sheetReward({ week: w, unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 0, gems: 0, pearls: 1 });
   });

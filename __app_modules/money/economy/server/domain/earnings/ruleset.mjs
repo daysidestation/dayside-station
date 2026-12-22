@@ -37,7 +37,9 @@
  * Monday from which a gem is a weekly contest prize and a pearl an individual
  * weekly standard. Every rule still in force on or after it is held to
  * `validateAwards`; rules that ended before it stay in the file unchanged, so
- * old weeks price as they did. Without `awardsFrom` none of that applies.
+ * old weeks price as they did. One that pays a gem or a pearl must also start
+ * on or after it: an old rule edited in place would pay weeks already settled.
+ * Without `awardsFrom` none of that applies, and a pearl is worth nothing.
  *
  * A contest's `tie` is `all | split | none` for every currency, or a map per
  * currency (`{silver: all, gems: split}`; one left out is `all`). Read it with
@@ -379,17 +381,19 @@ function checkAwardReward(rule, reward, field) {
 /**
  * A rule still in force needs real dates in order (a rule that has ended, or
  * a file without `awardsFrom`, is read as it always was). One that pays a gem
- * or a pearl also starts on a Monday and ends on a Sunday: a week is priced
- * whole, so two rules meeting inside one would both pay it.
+ * or a pearl also names its start, a Monday on or after `awardsFrom` (it must
+ * never pay a week settled before), and ends on a Sunday if it ends: a week is
+ * priced whole, so two rules meeting inside one would both pay it.
  */
-function checkAwardDates(rule, pays, field) {
+function checkAwardDates(rule, pays, field, awardsFrom) {
   const { from, to } = rule.effective ?? {};
-  for (const [key, day, weekday, name] of [['from', from, 1, 'Monday'], ['to', to, 0, 'Sunday']]) {
-    if (!day) continue;
-    const actual = weekdayOf(day);
-    if (actual == null) fail(`rule "${rule.id}": ${field}.${key} must be a real date, not ${day}`, `${field}.${key}`);
-    if (pays && actual !== weekday) fail(`rule "${rule.id}" pays a gem or a pearl, so ${field}.${key} must be a ${name}`, `${field}.${key}`);
+  for (const [key, day] of [['from', from], ['to', to]]) {
+    if (day && weekdayOf(day) == null) fail(`rule "${rule.id}": ${field}.${key} must be a real date, not ${day}`, `${field}.${key}`);
   }
+  if (pays && !(from >= awardsFrom && weekdayOf(from) === 1)) {
+    fail(`rule "${rule.id}" pays a gem or a pearl, so ${field}.from must be a Monday on or after ${awardsFrom}: end the old rule the Sunday before and add a new one`, `${field}.from`);
+  }
+  if (pays && to && weekdayOf(to) !== 0) fail(`rule "${rule.id}" pays a gem or a pearl, so ${field}.to must be a Sunday`, `${field}.to`);
   if (from && to && from > to) fail(`rule "${rule.id}": ${field}.from must not be after ${field}.to`, field);
 }
 
@@ -417,7 +421,7 @@ function validateAwards(rules, users, awardsFrom) {
   rules.forEach((rule, i) => {
     if (!isAwardRule(rule, awardsFrom)) {
       // It ends before `awardsFrom` yet starts after it: dates the wrong way round, not an old rule.
-      if (rule.effective.from >= awardsFrom) checkAwardDates(rule, false, `rules[${i}].effective`);
+      if (rule.effective.from >= awardsFrom) checkAwardDates(rule, false, `rules[${i}].effective`, awardsFrom);
       return;
     }
     const variants = [
@@ -436,7 +440,7 @@ function validateAwards(rules, users, awardsFrom) {
       if (reward.gems > 0) paysGem = true;
       if (reward.gems > 0 || reward.pearls > 0) pays = true;
     }
-    checkAwardDates(rule, pays, `rules[${i}].effective`);
+    checkAwardDates(rule, pays, `rules[${i}].effective`, awardsFrom);
     if (!pays) return;
     const category = rule.gem?.category;
     if (!category) fail(`rule "${rule.id}" pays a gem or a pearl, so it needs a gem.category`, `rules[${i}].gem.category`);

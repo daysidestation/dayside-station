@@ -38,6 +38,11 @@ function withTie(tie, currency, mode) {
   return silver === gems && !Object.keys(others).length ? silver : { silver, gems, ...others };
 }
 const editable = (r) => structuredClone(r);
+/** The day a new rule starts when gems and pearls have a start date: that Monday, or the next one if it is later. */
+export function firstMonday(awardsFrom, today = new Date()) {
+  const next = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + (((8 - today.getDay()) % 7) || 7))).toISOString().slice(0, 10);
+  return next > awardsFrom ? next : awardsFrom;
+}
 
 /** "250:2, 500:3+1" ⇄ [{at: 250, reward: {silver: 2}}, {at: 500, reward: {silver: 3, gems: 1}}]; a third figure is pearls. */
 export function thresholdsText(list) {
@@ -102,11 +107,13 @@ function RuleRow({ rule, setRule, remove, kinds }) {
   const reward = rule.reward || {};
   const setReward = (c, v) => set('reward', { ...reward, [c]: Number(v) || 0 });
   // An emptied field removes its key, and an empty block the block.
-  const setGem = (k, v) => {
-    const gem = { ...(rule.gem || {}) };
-    if (v === '') delete gem[k]; else gem[k] = v;
-    set('gem', Object.keys(gem).length ? gem : undefined);
+  const setIn = (block, k, v) => {
+    const next = { ...(rule[block] || {}) };
+    if (v === '') delete next[k]; else next[k] = v;
+    set(block, Object.keys(next).length ? next : undefined);
   };
+  const setGem = (k, v) => setIn('gem', k, v);
+  const paysAward = reward.gems > 0 || reward.pearls > 0;
   return (
     <Table.Tr data-rule={rule.id}>
       <Table.Td>
@@ -137,7 +144,7 @@ function RuleRow({ rule, setRule, remove, kinds }) {
           <NumberInput size="xs" w={60} aria-label={`${rule.id} pearls`} min={0} allowDecimal={false} value={reward.pearls ?? 0} onChange={(v) => setReward('pearls', v)} />
           <Text size="xs">pearls</Text>
         </Group>
-        {(reward.gems > 0 || reward.pearls > 0) && (
+        {paysAward && (
           <Group gap={4} mt={4} wrap="nowrap">
             <TextInput size="xs" w={130} aria-label={`${rule.id} category`} placeholder="category" value={rule.gem?.category ?? ''} onChange={(e) => setGem('category', e.currentTarget.value)} />
             <TextInput size="xs" w={150} aria-label={`${rule.id} gem label`} placeholder="board label" value={rule.gem?.label ?? ''} onChange={(e) => setGem('label', e.currentTarget.value)} />
@@ -178,7 +185,11 @@ function RuleRow({ rule, setRule, remove, kinds }) {
             <Select key={c} size="xs" w={110} aria-label={`${rule.id} ${c} tie`} description={`${c} tie`} data={['all', 'split', 'none']} allowDeselect={false}
               value={tieFor(rule.tie, c)} onChange={(v) => set('tie', withTie(rule.tie, c, v))} />
           ))}
-          {rule.effective && <Text size="xs" c="dimmed">{rule.effective.from || '…'} → {rule.effective.to || '…'}</Text>}
+          {['from', 'to'].map((k) => (
+            <TextInput key={k} type="date" size="xs" w={140} aria-label={`${rule.id} ${k}`} description={k}
+              value={rule.effective?.[k] ?? ''} onChange={(e) => setIn('effective', k, e.currentTarget.value)} />
+          ))}
+          {paysAward && <Text size="xs" c="dimmed">Starts on a Monday, ends on a Sunday</Text>}
         </Stack>
       </Table.Td>
       <Table.Td><ActionIcon variant="subtle" color="red" aria-label={`Remove ${rule.id}`} onClick={remove}><IconTrash size={14} /></ActionIcon></Table.Td>
@@ -186,7 +197,7 @@ function RuleRow({ rule, setRule, remove, kinds }) {
   );
 }
 
-function AddRule({ kinds, taken, onAdd }) {
+function AddRule({ kinds, taken, awardsFrom, onAdd }) {
   const [id, setId] = useState('');
   const [kind, setKind] = useState('day-met');
   const ok = /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) && !taken.includes(id);
@@ -196,7 +207,7 @@ function AddRule({ kinds, taken, onAdd }) {
         error={id && !ok ? (taken.includes(id) ? 'That id is taken' : 'Lowercase letters, digits and dashes') : null} />
       <Select size="xs" label="Kind" data={kinds} value={kind} onChange={(k) => setKind(k || 'day-met')} allowDeselect={false} />
       <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={!ok}
-        onClick={() => { onAdd({ id, label: id, kind, reward: { silver: 1, gems: 0 } }); setId(''); }}>Add rule</Button>
+        onClick={() => { onAdd({ id, label: id, kind, reward: { silver: 1, gems: 0 }, ...(awardsFrom ? { effective: { from: firstMonday(awardsFrom) } } : {}) }); setId(''); }}>Add rule</Button>
     </Group>
   );
 }
@@ -378,7 +389,7 @@ export default function EarnRulesForm() {
       </Group>
       <Table aria-label="Earn rules" withTableBorder>
         <Table.Thead>
-          <Table.Tr><Table.Th>Rule</Table.Th><Table.Th>Kind · match</Table.Th><Table.Th>Pays</Table.Th><Table.Th>Makeup</Table.Th><Table.Th>Caps · days · ties</Table.Th><Table.Th /></Table.Tr>
+          <Table.Tr><Table.Th>Rule</Table.Th><Table.Th>Kind · match</Table.Th><Table.Th>Pays</Table.Th><Table.Th>Makeup</Table.Th><Table.Th>Caps · days · ties · dates</Table.Th><Table.Th /></Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {rules.map((rule, i) => (
@@ -388,7 +399,7 @@ export default function EarnRulesForm() {
           ))}
         </Table.Tbody>
       </Table>
-      <AddRule kinds={kinds} taken={rules.map((r) => r.id)} onAdd={(r) => edit([...rules, r])} />
+      <AddRule kinds={kinds} taken={rules.map((r) => r.id)} awardsFrom={awardsFrom} onAdd={(r) => edit([...rules, r])} />
       {refusal && <Alert color="red" title="Not saved">{refusal}</Alert>}
       <Group>
         <Button onClick={save} loading={busy} disabled={!dirty}>Save</Button>

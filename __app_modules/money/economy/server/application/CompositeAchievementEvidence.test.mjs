@@ -79,7 +79,7 @@ describe('EarningsPreviewService with achievements', () => {
   });
 
   it('reads the evidence for a game-variety rule alone, and hands each learner the games they played', async () => {
-    const rules = validateRuleset({ rules: [{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 2, reward: { pearls: 1 } }] });
+    const rules = validateRuleset({ rules: [{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 2, reward: { pearls: 1 }, effective: { from: '2026-11-02' }, gem: { category: 'variety' } }], awardsFrom: '2026-11-02' });
     const played = [{ game: 'chess', day: '2026-11-02' }, { game: 'race', day: '2026-11-03' }];
     const out = await build({ async week() { return { learners: { a: { days: {}, milestones: {}, played } }, contests: {}, unavailable: [] }; } }, rules).roster();
     expect(out.learners.map((l) => [l.lines[0].status, l.totals.pearls])).toEqual([['earned', 1], ['pending', 0]]);

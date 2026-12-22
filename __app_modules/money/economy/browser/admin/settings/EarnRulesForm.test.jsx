@@ -8,7 +8,7 @@ vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ in
 const notify = vi.hoisted(() => vi.fn());
 vi.mock('@mantine/notifications', () => ({ notifications: { show: notify } }));
 
-import EarnRulesForm, { parseThresholds, thresholdsComplete, thresholdsText } from './EarnRulesForm.jsx';
+import EarnRulesForm, { firstMonday, parseThresholds, thresholdsComplete, thresholdsText } from './EarnRulesForm.jsx';
 import { renderPage } from '../testHarness.jsx';
 
 const KINDS = ['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'milestone'];
@@ -137,6 +137,39 @@ describe('EarnRulesForm', () => {
     expect(maze.tie).toEqual({ silver: 'split', gems: 'split', pearls: 'none' });
     expect(hill.tie).toBe('all');
     expect(move).toMatchObject({ reward: { pearls: 1 }, gem: { category: 'moving', label: 'Moving' } });
+  });
+
+  it('sets and clears when a rule starts and ends, and says which days an award needs', async () => {
+    const rules = [
+      { id: 'move', label: 'Move', kind: 'ring-days', match: {}, reward: { silver: 1, gems: 0 }, effective: { to: '2027-01-03' } },
+      { id: 'green', label: 'Green', kind: 'day-met', match: {}, reward: { silver: 1, gems: 0 }, effective: { from: '2026-12-28' } },
+    ];
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28', rules }, kinds: KINDS } });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    await screen.findByDisplayValue('Move');
+    const hint = 'Starts on a Monday, ends on a Sunday';
+    const type = (id, name, value) => fireEvent.change(within(ruleRow(id)).getByLabelText(`${id} ${name}`), { target: { value } });
+    expect(screen.queryByText(hint)).toBeNull();
+    type('move', 'pearls', '1');
+    expect(within(ruleRow('move')).getByText(hint)).toBeInTheDocument();
+    type('move', 'from', '2026-12-28');
+    type('move', 'to', '');
+    type('green', 'from', '');
+    fireEvent.change(screen.getByLabelText('New rule id'), { target: { value: 'fresh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    const [move, green, fresh] = api.earnRules.replace.mock.calls[0][0].rules;
+    expect(move.effective).toEqual({ from: '2026-12-28' });
+    expect(green).not.toHaveProperty('effective');
+    expect(fresh.effective).toEqual({ from: firstMonday('2026-12-28') });
+  });
+
+  it('starts a new rule on the later of awardsFrom and next Monday', () => {
+    expect(firstMonday('2026-12-28', new Date(2026, 11, 22, 23))).toBe('2026-12-28');
+    expect(firstMonday('2026-12-28', new Date(2027, 0, 10, 23))).toBe('2027-01-11'); // a Sunday
+    expect(firstMonday('2026-12-28', new Date(2027, 0, 11, 1))).toBe('2027-01-18'); // a Monday: this week has begun
   });
 
   it('a loaded revision brings its own awardsFrom, like its makeup', async () => {

@@ -190,7 +190,7 @@ describe('EarningsPreviewService.ifDone / quote', () => {
 
   it('counts the pearl a sheet would finish', async () => {
     const service = new EarningsPreviewService({
-      rules: { get: async () => validateRuleset({ rules: [{ id: 'korean-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 } }] }) },
+      rules: { get: async () => validateRuleset({ rules: [{ id: 'korean-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 }, effective: { from: '2026-10-19' }, gem: { category: 'language' } }], awardsFrom: '2026-10-19' }) },
       schoolEvidence: { async schoolWeek() {
         return { sectionDays: [{ day: '2026-10-24', subject: 'language', state: 'obligated', makeupOpen: true }, { day: '2026-10-25', subject: 'language', state: 'excused' }], days: [], week: null, units: [], coverage: 'ok' };
       } },

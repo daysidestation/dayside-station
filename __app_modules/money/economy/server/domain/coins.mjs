@@ -64,6 +64,16 @@ export function convertedAmount(amount, rate, to = null) {
   return Math.floor(amount * rate + 1e-9);
 }
 
+/**
+ * One of `n` equal shares of `whole`, rounded down on the currency's grid (6
+ * places for gold and gems, whole coins otherwise), so the shares never add up
+ * to more than the whole: six ways, a gem is 0.166666 each. The division is
+ * done on whole micro-units, so no float error reaches the floor.
+ */
+export function shareOf(currency, whole, n) {
+  return isFractional(currency) ? fromUnits(Math.floor(toUnits(whole) / n)) : Math.floor(whole / n);
+}
+
 /** Sum `values` in `currency` exactly (integer micro-units for gold and gems). */
 export function sumCoins(currency, values) {
   if (!isFractional(currency)) return values.reduce((s, v) => s + (v || 0), 0);
