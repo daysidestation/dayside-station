@@ -9,7 +9,7 @@
  *
  * @module content-catalog/adapters/providers/plex/plexMediaFacts
  */
-import { credit, treeNode, buildRelations, splitMakerNames, isCompilationOwner } from '../../../domain/media/mediaRelations.mjs';
+import { credit, treeNode, buildRelations, makersWithOwner, isCompilationOwner } from '../../../domain/media/mediaRelations.mjs';
 
 /** Plex item and section types → the kind Plex is by default. */
 const TYPE_DEFAULT_KINDS = Object.freeze({
@@ -46,7 +46,7 @@ const plexId = (key) => (key != null && key !== '' ? `plex:${key}` : null);
 /**
  * A track's relations: parent = its album, grandparent = the album artist; maker =
  * the track's own performer (`originalTitle`) else the album artist, split into
- * separate names; composer from its tags. "Various Artists" is never a person and
+ * separate names with the album artist's kept whole; composer from its tags. "Various Artists" is never a person and
  * its tree entry says `compilation: true`.
  */
 export function plexTrackRelations(item) {
@@ -60,9 +60,9 @@ export function plexTrackRelations(item) {
     }),
   ];
   const makerLine = (typeof item?.originalTitle === 'string' && item.originalTitle.trim()) ? item.originalTitle : owner;
-  const makers = splitMakerNames(makerLine);
   // The album artist's id belongs to a maker only when the maker is the album artist.
-  const credits = makers.map((name) => credit('maker', 'Artist', name, name === owner ? plexId(item?.grandparentRatingKey) : null));
+  const credits = makersWithOwner(makerLine, owner)
+    .map(({ name, isOwner }) => credit('maker', 'Artist', name, isOwner ? plexId(item?.grandparentRatingKey) : null));
   for (const name of tags(item?.Composer)) credits.push(credit('composer', 'Composer', name));
   return buildRelations({ tree, credits });
 }

@@ -37,6 +37,17 @@ describe('Plex track relations', () => {
     const relations = plexTrackRelations({ ...CHOPIN_ON_COMPILATION, originalTitle: null, grandparentTitle: 'Ada Quill' });
     expect(relations.credits).toEqual([{ role: 'maker', label: 'Artist', name: 'Ada Quill', id: 'plex:8999' }]);
   });
+  it('a band is one maker with its page, and a guest beside it is another', () => {
+    const makers = (track) => adapter()._toPlayableItem({ ...CHOPIN_ON_COMPILATION, ...track })
+      .metadata.relations.credits.map((c) => [c.name, c.id]);
+    const band = { grandparentTitle: 'Simon & Garfunkel' };
+    expect(makers({ ...band, originalTitle: null })).toEqual([['Simon & Garfunkel', 'plex:8999']]);
+    expect(makers({ ...band, originalTitle: 'Simon & Garfunkel feat. Ada Quill' }))
+      .toEqual([['Simon & Garfunkel', 'plex:8999'], ['Ada Quill', undefined]]);
+    expect(makers({ grandparentTitle: 'Ada Quill', originalTitle: 'Ada Quill & Mara Fenwick' }))
+      .toEqual([['Ada Quill', 'plex:8999'], ['Mara Fenwick', undefined]]);
+    expect(makers({ grandparentTitle: 'Ada', originalTitle: 'Adam & Eve' })).toEqual([['Adam', undefined], ['Eve', undefined]]);
+  });
   it('splits a performer line, and reads a composer tag', () => {
     const relations = plexTrackRelations({ ...CHOPIN_ON_COMPILATION, originalTitle: 'Ada Quill feat. Bo Lantern', Composer: [{ tag: 'Cy Ember' }] });
     expect(relations.credits.map((c) => [c.role, c.name])).toEqual([['maker', 'Ada Quill'], ['maker', 'Bo Lantern'], ['composer', 'Cy Ember']]);

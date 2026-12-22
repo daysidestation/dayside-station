@@ -16,6 +16,10 @@
 
 const COMPILATION_OWNERS = new Set(['various artists', 'various', 'va', 'v.a.', 'v/a']);
 
+/** What stands between two names on a maker line. */
+const NAME_SEPARATOR = String.raw`\s+(?:feat\.|ft\.|featuring)\s+|\s+&\s+|\s*;\s*`;
+const SEPARATORS = new RegExp(NAME_SEPARATOR, 'i');
+
 /** Whether a name is a compilation owner, never a person ("Various Artists"). */
 export function isCompilationOwner(name) {
   return typeof name === 'string' && COMPILATION_OWNERS.has(name.trim().toLowerCase());
@@ -29,10 +33,38 @@ export function isCompilationOwner(name) {
  */
 export function splitMakerNames(text) {
   if (typeof text !== 'string' || !text.trim()) return [];
-  const names = text.split(/\s+(?:feat\.|ft\.|featuring)\s+|\s+&\s+|\s*;\s*/i)
+  const names = text.split(SEPARATORS)
     .map((name) => name.trim())
     .filter((name) => name && !isCompilationOwner(name));
   return [...new Set(names)];
+}
+
+/**
+ * A maker line as separate names, for a caller that knows the owner (a track's album
+ * artist). Where the owner's name stands whole on the line (between separators or the
+ * line's ends) it is one maker, even when it holds a separator itself ("Simon &
+ * Garfunkel"); splitMakerNames splits the rest. Case and repeated spaces do not
+ * matter, and the owner is always written in its own spelling: the name on the page it
+ * opens. Without an owner, or with a compilation owner, every name is split.
+ * @param {string|null|undefined} text
+ * @param {string|null|undefined} owner
+ * @returns {Array<{name: string, isOwner: boolean}>}
+ */
+export function makersWithOwner(text, owner) {
+  const others = (part) => splitMakerNames(part).map((name) => ({ name, isOwner: false }));
+  const words = typeof owner === 'string' ? owner.trim().split(/\s+/).filter(Boolean) : [];
+  if (typeof text !== 'string' || !words.length || isCompilationOwner(owner)) return others(text);
+  const line = text.trim();
+  const ownerPattern = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const wholeOwner = new RegExp(`(?:^|${NAME_SEPARATOR})${ownerPattern}(?=$|${NAME_SEPARATOR})`, 'giu');
+  const makers = [];
+  let end = 0;
+  for (const match of line.matchAll(wholeOwner)) {
+    makers.push(...others(line.slice(end, match.index)), { name: words.join(' '), isOwner: true });
+    end = match.index + match[0].length;
+  }
+  makers.push(...others(line.slice(end)));
+  return makers.filter((maker, i) => makers.findIndex((other) => other.name === maker.name) === i);
 }
 
 /** One tree entry, or null without a title. */
@@ -87,4 +119,4 @@ export function relationsOf(item, source = null) {
   });
 }
 
-export default { isCompilationOwner, splitMakerNames, treeNode, credit, buildRelations, launchSource, relationsOf };
+export default { isCompilationOwner, splitMakerNames, makersWithOwner, treeNode, credit, buildRelations, launchSource, relationsOf };

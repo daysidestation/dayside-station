@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { describeMedia, positionOf } from './describeMedia.mjs';
-import { splitMakerNames, credit, isCompilationOwner, launchSource } from './mediaRelations.mjs';
+import { splitMakerNames, makersWithOwner, credit, isCompilationOwner, launchSource } from './mediaRelations.mjs';
 import { shapeFromSize, artOf } from './mediaArt.mjs';
 
 describe('position', () => {
@@ -47,6 +47,25 @@ describe('describeMedia', () => {
 describe('relations rules', () => {
   it('splits a maker line into separate names', () => {
     expect(splitMakerNames('Ada Quill feat. Bo Lantern & Cy Ember; Dee Harrow')).toEqual(['Ada Quill', 'Bo Lantern', 'Cy Ember', 'Dee Harrow']);
+  });
+  it.each([
+    ['Simon & Garfunkel', 'Simon & Garfunkel', ['*Simon & Garfunkel']],
+    ['Simon & Garfunkel feat. Ada Quill', 'Simon & Garfunkel', ['*Simon & Garfunkel', 'Ada Quill']],
+    ['Mara Fenwick & Simon & Garfunkel; Ada Quill', 'Simon & Garfunkel', ['Mara Fenwick', '*Simon & Garfunkel', 'Ada Quill']],
+    ['Earth, Wind & Fire', 'Earth, Wind & Fire', ['*Earth, Wind & Fire']],
+    ['Earth, Wind & Fire', 'Wind & Fire', ['Earth, Wind', 'Fire']],
+    ['Ada Quill & Mara Fenwick', 'Ada Quill', ['*Ada Quill', 'Mara Fenwick']],
+    ['Adam & Eve', 'Ada', ['Adam', 'Eve']],
+    ['Ada Quill & Eve', 'Ada', ['Ada Quill', 'Eve']],
+    ['simon  &  GARFUNKEL ft. Ada Quill', 'Simon & Garfunkel', ['*Simon & Garfunkel', 'Ada Quill']],
+    ['Simon & Garfunkel & simon & garfunkel', 'Simon & Garfunkel', ['*Simon & Garfunkel']],
+    ['Ada (Live) + Co. & Eve', 'Ada (Live) + Co.', ['*Ada (Live) + Co.', 'Eve']],
+    ['Various Artists; Ada Quill', 'Various Artists', ['Ada Quill']],
+    ['Various Artists', 'Various Artists', []],
+    ['Ada Quill & Eve', null, ['Ada Quill', 'Eve']],
+    [null, 'Ada Quill', []],
+  ])('the makers of "%s", owner %s', (line, owner, expected) => {
+    expect(makersWithOwner(line, owner).map((m) => (m.isOwner ? `*${m.name}` : m.name))).toEqual(expected);
   });
   it('Various Artists is never a person', () => {
     expect(isCompilationOwner('Various Artists')).toBe(true);
