@@ -14,9 +14,6 @@ import dev.daysidestation.dayside.shellkit.ShareRef;
  *   <li>The same video from a menu carries no share and is never the share, however its id reads.</li>
  *   <li>A legacy id ({@code share:<job>}, {@code share:pl-<id>[:<i>]}) names its share itself: an older screen, and
  *       this phone's own player, which plays a share under its job's id (Ephemeral).</li>
- *   <li>A direct share (a Libby book) plays as the book's parts under their own ids, on a screen and on this phone (the
- *       payload marks each part with the job, NodeItems puts it in the item's metadata): a part of the share's own id
- *       with this share's job is the share.</li>
  * </ul>
  * Immutable. Pure.
  */
@@ -61,9 +58,7 @@ final class ShareMatch {
         if (playlist()) return held.playlistId.equals(playlistId);
         if (held.playlist() || !held.jobId.equals(jobId)) return false;
         String own = bare(mediaId.split("\\|")[0]);
-        // A direct share's own id is a container (a Libby book, "libby:loan/1/2"): it plays as its parts, each under its
-        // own id below the book's ("libby:loan/1/2/part/b") with this share's job as metadata.
-        return contentId.isEmpty() || contentId.equals(own) || own.startsWith(contentId + "/");
+        return contentId.isEmpty() || contentId.equals(own);
     }
 
     private static String bare(String id) {

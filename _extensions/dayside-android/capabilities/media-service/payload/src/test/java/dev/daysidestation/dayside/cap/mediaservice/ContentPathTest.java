@@ -7,7 +7,7 @@ import org.junit.Test;
 public class ContentPathTest {
     @Test public void aContentIdBecomesPathSegments() {
         assertEquals("/api/v1/list/plex/12345", ContentPath.of("list", "plex:12345"));
-        assertEquals("/api/v1/queue/libby/loan/c1/t2", ContentPath.of("queue", "libby:loan/c1/t2"));
+        assertEquals("/api/v1/queue/readalong/poetry/c1/t2", ContentPath.of("queue", "readalong:poetry/c1/t2"));
         assertEquals("/api/v1/play/files/clips/pull%20up%20%231", ContentPath.of("play", "files:clips/pull up #1"));
         assertEquals("a source with no local id is its top level", "/api/v1/list/plex", ContentPath.of("list", "plex:"));
     }

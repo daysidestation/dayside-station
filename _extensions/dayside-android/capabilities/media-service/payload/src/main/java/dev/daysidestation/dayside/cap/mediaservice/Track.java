@@ -36,12 +36,6 @@ final class Track {
      */
     boolean picture;
     /**
-     * The share job that brought this track ("s0123456789ab"), "" for none. Set on what a {@code share:<job>} request
-     * resolves to, so the phone's Starting frame knows its share has landed on a direct share's part (which plays under its
-     * own id, not the share's). Metadata only: the id alone decides what is ephemeral and what progress is reported.
-     */
-    String shareJob = "";
-    /**
      * When home last heard this track's resume position (its {@code lastPlayedAt}), epoch ms; 0 when it has no
      * resume position or home did not say. The shell steps back on a start from home's place by the time away
      * (readalong spec 5.9).
@@ -92,7 +86,6 @@ final class Track {
         if (video) t.video(format);
         if (picture) t.picture();
         t.mime = mime;
-        t.shareJob = shareJob;
         t.lastPlayedAtMs = lastPlayedAtMs;
         t.series = series;
         t.recording = recording;
@@ -113,7 +106,6 @@ final class Track {
         Track t = new Track(id, renditionUrl(url), title, artist, album, artUrl, listId, durationMs, fileVersion)
                 .longForm(longForm).text(textKind);
         t.mime = "audio/mp4";
-        t.shareJob = shareJob;
         t.lastPlayedAtMs = lastPlayedAtMs;
         t.series = series;
         t.recording = recording;
@@ -134,12 +126,6 @@ final class Track {
             return base + "&stream=audio" + frag;
         }
         return base + "?stream=audio" + frag;
-    }
-
-    /** Marks this track as brought by share job {@code job} ("" or null: none). */
-    Track sharedBy(String job) {
-        shareJob = job == null ? "" : job;
-        return this;
     }
 
     Track longForm(boolean longForm) {
@@ -229,7 +215,6 @@ final class Track {
         if (picture) o.put("picture", true);
         if (!format.isEmpty()) o.put("format", format);
         if (mime != null) o.put("mime", mime);
-        if (!shareJob.isEmpty()) o.put("shareJob", shareJob);
         if (lastPlayedAtMs > 0) o.put("lastPlayedAtMs", lastPlayedAtMs);
         if (series != null) o.put("series", series);
         if (context != null) o.put("context", context);
