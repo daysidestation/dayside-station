@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { seededHue } from "../_shared/sportIconUtils.js";
-import { TILE_SIZE, tileUrl, DARK_TILE_FILTER, MAP_ATTRIBUTION, MAP_ATTRIBUTION_URL } from "../_shared/mapTiles.js";
+import { TILE_SIZE, tileUrl, DARK_TILE_FILTER, MAP_ATTRIBUTION } from "../_shared/mapTiles.js";
 
 
 function decodePolyline(encoded) {
@@ -102,18 +102,16 @@ export default function MiniRouteMap({ polyline, sessionId }) {
       <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
         <polyline points={mapData.svgPoints} fill="none" stroke={routeColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
       </svg>
-      <a
-        href={MAP_ATTRIBUTION_URL}
-        target="_blank"
-        rel="noopener noreferrer"
+      {/* Credit only, never a link: a kiosk has no tab bar or Back, so a tapped link strands the display on the OSM site. */}
+      <span
         onPointerDown={e => e.stopPropagation()}
         style={{
           position: 'absolute', bottom: 0, left: 0, right: 0,
           padding: '2px 3px', textAlign: 'center',
           fontSize: '0.75rem', lineHeight: 1.2, color: '#fff', background: '#1a1a2e',
-          textDecoration: 'underline', overflowWrap: 'anywhere',
+          overflowWrap: 'anywhere',
         }}
-      >{MAP_ATTRIBUTION}</a>
+      >{MAP_ATTRIBUTION}</span>
     </div>
   );
 }

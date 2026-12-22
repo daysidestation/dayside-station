@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState, useCallback, useLayoutEffect } from 'react';
 import { seededHue } from "../_shared/sportIconUtils.js";
-import { TILE_SIZE, tileUrl, DARK_TILE_FILTER, MAP_ATTRIBUTION, MAP_ATTRIBUTION_URL } from "../_shared/mapTiles.js";
+import { TILE_SIZE, tileUrl, DARK_TILE_FILTER, MAP_ATTRIBUTION } from "../_shared/mapTiles.js";
 
 const MIN_ZOOM = 2;
 const MAX_ZOOM = 18;
@@ -304,19 +304,17 @@ export default function RouteMap({ polyline, sessionId, distance, elevation, cur
           </svg>
         </button>
       )}
-      <a
-        href={MAP_ATTRIBUTION_URL}
-        target="_blank"
-        rel="noopener noreferrer"
+      {/* Credit only, never a link: a kiosk has no tab bar or Back, so a tapped link strands the display on the OSM site. */}
+      <span
         onPointerDown={e => e.stopPropagation()}
         onDoubleClick={e => e.stopPropagation()}
         style={{
           position: 'absolute', bottom: 2, right: 4,
           padding: '2px 4px', borderRadius: 3,
           fontSize: '0.75rem', lineHeight: 1.2, color: '#fff', background: '#1a1a2e',
-          textDecoration: 'underline', cursor: 'pointer',
+          
         }}
-      >{MAP_ATTRIBUTION}</a>
+      >{MAP_ATTRIBUTION}</span>
     </div>
   );
 }

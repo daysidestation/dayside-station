@@ -153,7 +153,7 @@ const FitnessApp = () => {
   const playerScreenDataActions = useMemo(() => ({
     refetch: (key) => screenDataActionsRef.current?.refetch(key),
   }), []);
-  const logger = useMemo(() => getLogger().child({ app: 'fitness', sessionLog: true }), []);
+  const logger = useMemo(() => getLogger().child({ app: 'fitness', sessionLog: true, ...(FLEET_DEVICE_ID ? { deviceId: FLEET_DEVICE_ID } : {}) }), []);
 
   // The app's sound declaration: config `audio.mix` over the code default, key by key.
   // Keyed by the block's content so a config refresh that changes nothing does not redeclare.
@@ -1193,7 +1193,15 @@ const FitnessApp = () => {
   }, [navigate]);
 
   const handleNavigate = (type, target, _item) => {
-    logger.info('fitness-navigate', { type, target });
+    // Where the navigation came from and who was working out, so a launch is traceable.
+    const memory = window.__fitnessSession?.getMemoryStats?.() || null;
+    logger.info('fitness-navigate', {
+      type,
+      source: target?.source ?? (_item ? 'menu' : 'unknown'),
+      title: _item?.label ?? _item?.title ?? target?.title ?? null,
+      rosterSize: memory?.rosterSize ?? null,
+      target,
+    });
 
     switch (type) {
       case 'collection':

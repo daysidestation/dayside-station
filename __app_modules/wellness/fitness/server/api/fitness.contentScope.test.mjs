@@ -47,3 +47,42 @@ describe('fitness show content scope', () => {
     expect((await request(app).get('/show/1')).status).toBe(200);
   });
 });
+
+describe('fitness menu content scope', () => {
+  const item = (lib, id) => ({ id: `plex:${id}`, title: `T${id}`, thumbnail: '/t', librarySectionID: lib, metadata: {} });
+  const menuApp = ({ items, config = { plex: { library_id: 14 } } }) => {
+    const warn = vi.fn();
+    const fitnessContentService = { listMenu: vi.fn().mockResolvedValue({ kind: 'found', items }) };
+    const fitnessConfigService = Object.create(FitnessConfigService.prototype);
+    fitnessConfigService.configProjection = { raw: () => config };
+    const app = express();
+    app.use('/', createFitnessRouter({ fitnessContentService, fitnessConfigService, logger: { info() {}, warn, error() {} } }));
+    return { app, warn };
+  };
+
+  it('lists only items in the fitness library by default and logs the rest', async () => {
+    const { app, warn } = menuApp({ items: [item(14, 1), item(8, 2), item(14, 3)] });
+    const res = await request(app).get('/menu/55');
+    expect(res.status).toBe(200);
+    expect(res.body.items.map((i) => i.id)).toEqual(['plex:1', 'plex:3']);
+    expect(warn).toHaveBeenCalledWith('fitness.content_scope.menu_filtered', expect.objectContaining({ menuId: '55', dropped: 1, kept: 2 }));
+  });
+
+  it('refuses every menu when menus are off', async () => {
+    const { app, warn } = menuApp({ items: [item(14, 1)], config: { plex: { library_id: 14 }, content_scope: { menus: 'off' } } });
+    const res = await request(app).get('/menu/55');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('menus_disabled');
+    expect(warn).toHaveBeenCalledWith('fitness.content_scope.denied', expect.objectContaining({ kind: 'menu', reason: 'menus_disabled' }));
+  });
+
+  it('widens by config', async () => {
+    const { app } = menuApp({ items: [item(14, 1), item(8, 2)], config: { plex: { library_id: 14 }, content_scope: { menus: [14, 8] } } });
+    expect((await request(app).get('/menu/55')).body.items).toHaveLength(2);
+  });
+
+  it('drops an item whose library is unknown', async () => {
+    const { app } = menuApp({ items: [{ id: 'plex:9', title: 'X', metadata: {} }] });
+    expect((await request(app).get('/menu/55')).body.items).toEqual([]);
+  });
+});

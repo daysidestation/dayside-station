@@ -1,3 +1,8 @@
+---
+name: logging-consistency
+description: Audit codebase for logging quality and consistency
+---
+
 # Logging Consistency Audit
 
 You are auditing the DaysideStation codebase for logging quality and consistency.
@@ -98,7 +103,7 @@ Format for easy copy-paste into GitHub issues.
 
 ## Important Notes
 
-- Be thorough but don't overwhelm with false positives
+- Don't overwhelm with false positives
 - Consider context - test files and development utilities have different standards
 - Prioritize high-impact issues (error handlers, authentication, data processing)
 - When in doubt about sensitive data, flag it

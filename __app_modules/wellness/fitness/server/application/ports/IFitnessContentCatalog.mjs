@@ -13,6 +13,7 @@ export class IFitnessContentCatalog {
   async getItem(_contentId) { throw new Error('IFitnessContentCatalog.getItem not implemented'); }
   async listConfiguredShows() { throw new Error('IFitnessContentCatalog.listConfiguredShows not implemented'); }
   async collectionShowIds(_collectionId) { throw new Error('IFitnessContentCatalog.collectionShowIds not implemented'); }
+  async listCollectionItems(_collectionId) { throw new Error('IFitnessContentCatalog.listCollectionItems not implemented'); }
   async describeItem(_contentId) { throw new Error('IFitnessContentCatalog.describeItem not implemented'); }
   describeFrom(_item, _info) { throw new Error('IFitnessContentCatalog.describeFrom not implemented'); }
   async enrichConfiguredPlaylists(_config) { throw new Error('IFitnessContentCatalog.enrichConfiguredPlaylists not implemented'); }

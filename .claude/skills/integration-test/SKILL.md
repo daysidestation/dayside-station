@@ -1,3 +1,8 @@
+---
+name: integration-test
+description: Run dev server with concurrent log monitoring and API testing via curl
+---
+
 # Integration Testing Skill
 
 You are running integration tests for the DaysideStation backend server with concurrent log monitoring and API testing.
@@ -14,14 +19,13 @@ All processes must start and stop gracefully without orphaning background jobs.
 
 ## Process Management Strategy
 
-**CRITICAL:** Use the Bash tool's `run_in_background` parameter for all long-running processes. Track task IDs and use TaskOutput to monitor them.
+Use the Bash tool's `run_in_background` parameter for all long-running processes, and track the task IDs.
 
 ### Starting Processes
 
 ```bash
-# 1. Clean up any existing processes
-pkill -f "npm run dev" 2>/dev/null || true
-pkill -f "nodemon" 2>/dev/null || true
+# 1. Check the dev port is free. Other agents run dev servers on this host,
+#    so never pkill by name: if the port is taken, stop and report it.
 
 # 2. Clear or create dev.log
 > dev.log
@@ -45,7 +49,7 @@ Wait for server to start, then execute curl commands.
 ### Stopping Processes
 
 When done or on error:
-1. Kill background tasks using KillShell tool with task IDs
+1. Stop background tasks with TaskStop, using their task IDs
 2. Send SIGTERM to any remaining processes
 3. Verify cleanup with `ps aux | grep -E "(nodemon|npm run dev|tail)"`
 
@@ -56,11 +60,7 @@ When done or on error:
 **Steps:**
 
 1. **Clean up existing processes**
-   ```bash
-   pkill -f "npm run dev" 2>/dev/null || true
-   pkill -f "nodemon" 2>/dev/null || true
-   sleep 1
-   ```
+   Check that the dev port is free (`ss -ltn`). Another agent may own a dev server on this host, so never kill processes by name: if the port is taken, stop and report who holds it.
 
 2. **Clear dev.log**
    ```bash
@@ -206,23 +206,10 @@ When done or on error:
    ```
 
 2. **Kill background tasks**
-   If you have task IDs from START action, use KillShell tool for each.
+   If you have task IDs from START action, use TaskStop for each.
 
-3. **Send SIGTERM to remaining processes**
-   ```bash
-   pkill -f "npm run dev" 2>/dev/null || true
-   pkill -f "nodemon" 2>/dev/null || true
-   pkill -f "tail -f.*dev.log" 2>/dev/null || true
-   sleep 2
-   ```
-
-4. **Force kill if still running**
-   ```bash
-   pkill -9 -f "nodemon" 2>/dev/null || true
-   pkill -9 -f "npm run dev" 2>/dev/null || true
-   ```
-
-5. **Verify cleanup**
+3. **Verify cleanup**
+   If a process this skill started is still running, stop it by the PID you recorded at start. Never kill by process name: other agents' dev servers match.
    ```bash
    ps aux | grep -E "(nodemon|npm run dev|tail.*dev.log)" | grep -v grep || echo "All processes stopped"
    ```
@@ -443,7 +430,7 @@ Monitor dev.log for performance issues.
 1. **Always clean up** - Use action=stop when done to prevent orphaned processes
 2. **Port conflicts** - If port 3111 is in use, change the port parameter
 3. **Log rotation** - dev.log can grow large; archive or clear periodically
-4. **Background tasks** - All long-running commands MUST use `run_in_background=true`
+4. **Background tasks** - Run all long-running commands with `run_in_background=true`
 5. **Task IDs** - Save task IDs from background processes to enable proper cleanup
 6. **Graceful shutdown** - Always try SIGTERM before SIGKILL
 

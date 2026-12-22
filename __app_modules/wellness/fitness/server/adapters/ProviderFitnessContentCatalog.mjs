@@ -85,6 +85,12 @@ export class ProviderFitnessContentCatalog extends IFitnessContentCatalog {
     }).filter(Boolean);
   }
 
+  /** The items of a collection or library listing, as the provider returns them. */
+  async listCollectionItems(collectionId) {
+    if (!this.contentAdapter.getList) return [];
+    return (await this.contentAdapter.getList(this.canonicalize(collectionId).localId)) || [];
+  }
+
   async describeItem(contentId) {
     const item = await this.getItem(contentId);
     const info = await this.getContainerInfo(contentId);

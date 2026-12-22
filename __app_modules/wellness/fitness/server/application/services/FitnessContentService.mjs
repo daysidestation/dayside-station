@@ -44,6 +44,12 @@ export class FitnessContentService {
     const info = await this.contentCatalog.getContainerInfo(compoundId);
     return { kind: 'found', compoundId, item, info };
   }
+
+  async listMenu(id) {
+    if (!this.contentAccessAvailable) return { kind: 'registry_unconfigured' };
+    if (!this.contentCatalog) return { kind: 'adapter_unconfigured' };
+    return { kind: 'found', items: await this.contentCatalog.listCollectionItems(id) };
+  }
 }
 
 export default FitnessContentService;

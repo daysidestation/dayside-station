@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveShowLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
+import { resolveShowLibraries, resolveMenuLibraries, filterMenuItems, isShowInScope, itemLibraryId } from './contentScope.mjs';
 
 describe('contentScope', () => {
   it('defaults to the fitness library', () => {
@@ -20,5 +20,24 @@ describe('contentScope', () => {
     expect(isShowInScope({ metadata: { librarySectionID: 8 } }, allowed)).toBe(false);
     expect(isShowInScope({ metadata: {} }, allowed)).toBe(false);
     expect(isShowInScope(null, allowed)).toBe(false);
+  });
+});
+
+describe('menu scope', () => {
+  it('defaults to the fitness library, independent of show_libraries', () => {
+    expect([...resolveMenuLibraries({ plex: { library_id: 14 }, content_scope: { show_libraries: [14, 17] } })]).toEqual(['14']);
+    expect([...resolveMenuLibraries({})]).toEqual(['14']);
+  });
+  it('turns off with off, false or an empty list', () => {
+    for (const menus of ['off', false, []]) expect(resolveMenuLibraries({ content_scope: { menus } }).size).toBe(0);
+  });
+  it('takes a list of libraries', () => {
+    expect([...resolveMenuLibraries({ content_scope: { menus: [14, 8] } })]).toEqual(['14', '8']);
+  });
+  it('keeps allowed items and counts the dropped', () => {
+    const allowed = new Set(['14']);
+    const { kept, dropped } = filterMenuItems([{ librarySectionID: 14 }, { librarySectionID: 8 }, {}], allowed);
+    expect(kept).toHaveLength(1);
+    expect(dropped).toBe(2);
   });
 });
