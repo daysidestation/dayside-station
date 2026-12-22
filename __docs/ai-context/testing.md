@@ -8,7 +8,7 @@ were converted, and the Jest harnesses and configs deleted. Ownership is still
 decided by imports: `from 'vitest'`, or bare `describe`/`it`/`test` globals
 (`globals: true`). A file that imports `@jest/globals` or `node:test` is a file
 nothing runs, unless it lives in a self-contained package with its own
-`package.json` and `npm test` (`_extensions/*`, the fitness controller satellite),
+`package.json` and `npm test` (`__platforms/*`, the fitness controller satellite),
 which the nightly gate runs. The isolated harness fails a run that finds an
 `@jest/globals` import, by name.
 

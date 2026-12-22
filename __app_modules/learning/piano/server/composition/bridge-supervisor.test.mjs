@@ -304,3 +304,15 @@ test('no ladder, no lease client', () => {
   });
   assert.equal(made, false);
 });
+
+for (const interval of [undefined, 21000]) {
+  test('speaker observations carry the supervisor cadence '+(interval ?? 'default'),()=>{
+    const d=androidDeps({contentControl:androidControl,piano:{
+      bridge_supervisor:{enabled:true,device_id:'yellow-room-tablet',interval_ms:interval},
+    }});
+    const readings=[];
+    createPianoBridgeSupervisor({...d.args,observeSpeaker:(...args)=>readings.push(args)});
+    d.made.probe.observeSpeaker(false);
+    assert.deepEqual(readings,[['yellow-room-tablet',false,interval ?? 30000]]);
+  });
+}

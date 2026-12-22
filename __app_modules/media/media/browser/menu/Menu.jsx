@@ -1,3 +1,4 @@
+import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import React, {
   useState,
   useEffect,
@@ -132,7 +133,16 @@ function MenuEmpty({ title, image, message }) {
  * When depth is provided and MenuNavigationContext is available, uses context for state.
  * Otherwise falls back to controlled/uncontrolled pattern with props.
  */
+function useMenuActivity(list, depth = 1) {
+  const key = typeof list === 'string' ? list : list?.id ?? list?.menu ?? list?.list ?? list?.contentId;
+  const collectionId = typeof key === 'string' && /^[\w:-]{1,100}$/.test(key) ? key : 'menu';
+  useDeviceActivity(list && !key?.startsWith?.('agenda:') ? {
+    schema:'navigation.browse',focused:true,payload:{collectionId,depth},
+  } : null);
+}
+
 export function TVMenu({
+  stackReportsBrowse,
   list,
   depth,
   selectedIndex: selectedIndexProp = 0,
@@ -144,6 +154,7 @@ export function TVMenu({
   MENU_TIMEOUT = 0,
 }) {
   const { menuItems, menuMeta, loaded } = useFetchMenuData(list, refreshToken);
+  useMenuActivity(stackReportsBrowse ? null : list,Number.isInteger(depth) && depth >= 0 ? depth+1 : 1);
   const containerRef = useRef(null);
   const handleSelect = useSelectAndLog(onSelect);
 
@@ -204,6 +215,7 @@ export function KeypadMenu({
   MENU_TIMEOUT = 3000,
 }) {
   const { menuItems, menuMeta, loaded } = useFetchMenuData(list);
+  useMenuActivity(list);
   const containerRef = useRef(null);
   const handleSelect = useSelectAndLog(onSelection);
 

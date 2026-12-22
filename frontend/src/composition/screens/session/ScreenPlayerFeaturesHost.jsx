@@ -1,3 +1,4 @@
+import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 // frontend/src/screen-framework/session/ScreenPlayerFeaturesHost.jsx
 //
 // Binds the screen's player features (screenPlayerFeatures.js) to the mounted
@@ -233,6 +234,11 @@ function useTick(active) {
 export function ScreenBriefSurface({ features }) {
   const state = useFeatureState(features);
   const brief = state.brief;
+  const deadline = Date.parse(brief?.endsAt);
+  const returnCondition = !brief?.returnTo ? 'none' : brief.endsAt ? 'timeout-or-dismiss' :
+    brief.kind === 'clip' ? 'end-or-dismiss' : 'dismissed';
+  useDeviceActivity(brief?.kind === 'clip' ? {id:brief.id,schema:'scene.display',focused:true,returnContentId:brief.returnTo?.contentId,
+    payload:{sceneId:'brief',returnCondition,...(Number.isSafeInteger(deadline) && {deadline})}} : null);
   useTick(!!brief?.endsAt);
 
   const close = useCallback(() => { features.endBrief('closed'); }, [features]);
@@ -245,7 +251,7 @@ export function ScreenBriefSurface({ features }) {
     <div className="screen-brief" data-testid="screen-brief" data-brief-kind={brief.kind}>
       <div className="screen-brief__content">
         {brief.kind === 'camera'
-          ? <CameraOverlay cameraId={brief.cameraId ?? undefined} dismiss={close} />
+          ? <CameraOverlay activityId={brief.id} deadline={deadline} returnContentId={brief.returnTo?.contentId} returnCondition={returnCondition} cameraId={brief.cameraId ?? undefined} dismiss={close} />
           : (
             <Player
               key={brief.id}

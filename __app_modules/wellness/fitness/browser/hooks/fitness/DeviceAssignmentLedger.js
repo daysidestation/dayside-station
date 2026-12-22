@@ -16,6 +16,8 @@ const cloneAssignment = (assignment) => {
 export class DeviceAssignmentLedger {
   constructor({ eventJournal = null } = {}) {
     this.entries = new Map();
+    // Retain only the timestamp, never the previous wearer's identity.
+    this._returnedAt = new Map();
     this._signature = null;
     this.eventJournal = eventJournal || null;
   }
@@ -53,10 +55,16 @@ export class DeviceAssignmentLedger {
     if (!key) return null;
     const removed = this.entries.get(key) || null;
     if (this.entries.delete(key)) {
+      this._returnedAt.set(key, Date.now());
       this._signature = null;
       this.#emitEvent('LEDGER_REMOVE', removed);
     }
     return removed;
+  }
+
+  assignmentStart(deviceId) {
+    const key = normalizeDeviceId(deviceId);
+    return Math.max(this.entries.get(key)?.updatedAt ?? 0, this._returnedAt.get(key) ?? 0);
   }
 
   get(deviceId) {
@@ -74,6 +82,9 @@ export class DeviceAssignmentLedger {
     const signature = this.#computeSignature(incomingMap);
     if (signature === this._signature) {
       return false;
+    }
+    for (const key of this.entries.keys()) {
+      if (!incomingMap.has(key)) this._returnedAt.set(key, Date.now());
     }
     this.entries = incomingMap;
     this._signature = signature;

@@ -5,8 +5,8 @@ Run build.py D, wordmark.py, social.py and android.py first. This script then wr
 
 DaysideStation (this repo)
   frontend/public/icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png, favicon.ico
-  _extensions/dayside-android/shell/.../drawable/ic_dayside_mark.xml, ic_dayside_mark_monochrome.xml
-  _extensions/dayside-android/shell-kit/.../drawable/ic_dayside_small.xml
+  __platforms/android/shell/.../drawable/ic_dayside_mark.xml, ic_dayside_mark_monochrome.xml
+  __platforms/android/shell-kit/.../drawable/ic_dayside_small.xml
   __docs/assets/household-floorplan.svg   (the small embedded Dayside mark)
 
 dayside-site (sibling repo, the marketing site)
@@ -26,7 +26,7 @@ BRAND = b.OUT
 REPO = os.path.abspath(os.path.join(BRAND, "..", "..", ".."))
 SITE = os.path.abspath(os.path.join(REPO, "..", "dayside-site"))
 PUBLIC = os.path.join(REPO, "frontend", "public")
-ANDROID = os.path.join(REPO, "_extensions", "dayside-android")
+ANDROID = os.path.join(REPO, "__platforms", "android")
 FAVICON_GAP = 2.5          # u. The master gap (1.25u) is under a pixel at 16 px.
 
 

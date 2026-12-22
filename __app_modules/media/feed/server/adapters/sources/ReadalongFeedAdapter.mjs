@@ -122,7 +122,7 @@ export class ReadalongFeedAdapter extends IFeedSourceAdapter {
       }
 
       if (item.content?.data) {
-        sections.push({ type: 'scripture', data: { blocks: item.content.data, contentType: item.content.type } });
+        sections.push({ type: 'scripture', data: { contentId: item.id, blocks: item.content.data, contentType: item.content.type } });
       }
 
       return sections.length > 0 ? { sections } : null;

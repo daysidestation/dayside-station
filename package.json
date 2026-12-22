@@ -79,8 +79,7 @@
     "#backend/*": "./__backend/*",
     "#frontend/*": "./frontend/src/*",
     "#fixtures/*": "./tests/_fixtures/*",
-    "#testlib/*": "./tests/_lib/*",
-    "#extensions/*": "./_extensions/*"
+    "#testlib/*": "./tests/_lib/*"
   },
   "devDependencies": {
     "@babel/parser": "^7.29.15",
@@ -147,8 +146,8 @@
     "school:docs": "node tools/cli/school.mjs docs",
     "exercise:index": "node tools/cli/exercise-library.cli.mjs build",
     "exercise:validate": "node tools/cli/exercise-library.cli.mjs validate",
-    "schoolcalc:gui:lint": "node __app_modules/learning/school/satellites/ti86-app/tools/lint-gui.mjs",
-    "schoolcalc:gui:render": "node __app_modules/learning/school/satellites/ti86-app/tools/render-gui.mjs",
+    "schoolcalc:gui:lint": "node __app_modules/learning/school/services/ti86-app/tools/lint-gui.mjs",
+    "schoolcalc:gui:render": "node __app_modules/learning/school/services/ti86-app/tools/render-gui.mjs",
     "piano:producer:prefabs": "node tools/cli/piano-producer-prefabs.cli.mjs",
     "piano:producer:certify": "node tools/cli/piano-producer-catalog.cli.mjs",
     "chess:review": "node tools/cli/chess-review.cli.mjs",

@@ -892,6 +892,19 @@ export class FitnessSession {
           }
         }
 
+        if (this.isActive && (packetEligible || deviceData.type === 'cadence')) {
+          const ledger = this.userManager.assignmentLedger;
+          // DeviceManager merges partial packets. Only forward a reading actually
+          // present on this packet, with its controller time (not arrival time).
+          const timestamp = rawPayload?.timestamp ?? deviceData.timestamp;
+          this._metricsRecorder.recordActivitySample(resolvedSlug, device.id, {
+            timestamp: typeof timestamp === 'string' ? Date.parse(timestamp) : timestamp,
+            heartRate: packetEligible ? deviceData.heartRate : undefined,
+            cadence: deviceData.type === 'cadence'
+              ? (rawPayload?.data ? rawPayload.data.CalculatedCadence : deviceData.cadence) : undefined,
+          }, ledger?.assignmentStart?.(device.id) ?? ledger?.get(String(device.id))?.updatedAt);
+        }
+
         if (isHrPacket) {
           const selectedDeviceId = user.currentData?.heartRateDeviceId;
           this._zoneReadingEligible.set(resolvedSlug,

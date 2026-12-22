@@ -19,7 +19,7 @@ header-includes:
 > **Product decision:** This is a bench/prototype bring-up reference, not the
 > normal procurement path. The production relay uses a preassembled BSS138
 > level-shifter breakout and a soldered 2.5 mm jack; see
-> [`../HARDWARE.md`](../../../../__app_modules/learning/school/satellites/ticalc-relay/HARDWARE.md). Retain the circuit below only for
+> [`../HARDWARE.md`](../../../../__platforms/esp32/targets/ticalc-relay/HARDWARE.md). Retain the circuit below only for
 > debugging or validating a board revision.
 
 This guide connects a TI-86 calculator's 2.5 mm link cable to an M5Stack ATOM
@@ -237,7 +237,7 @@ Only proceed after every safety check passes.
 2. Regenerate configuration and flash the ATOM:
 
    ```sh
-   cd _extensions/ticalc-relay/firmware
+   cd __platforms/esp32/targets/ticalc-relay/firmware
    node tools/gen-config.mjs <path-to>/ticalc-relay.yml <relay-id>
    pio run -e m5-atom -t upload --upload-port /dev/cu.usbserial-XXXX
    ```

@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolCommandListener } from '../portal/useSchoolCommands.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -87,6 +88,13 @@ function TypingExercise({ learnerId = null, onExit = null }) {
     lines: lines.length, wpm: mean(lines.map((l) => l.wpm)), accuracy: mean(lines.map((l) => l.accuracy)),
   } : null), [finished, lines]);
   // Read once per finish: the board's picture of today, no server call.
+  const measured = result || stats;
+  useLearningActivity({
+    run: true, courseId: 'typing', learnerId, phase: finished ? 'complete' : 'typing',
+    current: finished ? lines.length : lessonIndex + Number(stats.done), total: LESSONS.length,
+    metrics: finished || typed.length ? { wordsPerMinute: measured.wpm, accuracyPercent: measured.accuracy } : {},
+  });
+
   const next = useMemo(() => (finished ? nextAgendaItem(learnerId) : null), [finished, learnerId]);
   const primaryAction = next?.state === 'next' ? 'next' : 'back';
   const leftRef = useRef(false);

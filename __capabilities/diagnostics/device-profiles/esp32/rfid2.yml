@@ -1,0 +1,9 @@
+schema: 1
+id: rfid2
+module: rfid2
+constraints:
+  target: rfid2-relay
+  pins:
+    - 26
+    - 32
+  bus: I2C0

@@ -1,3 +1,6 @@
+import { useContext } from 'react';
+import { PianoGameActivity } from '../../PianoGameActivity.jsx';
+import { PianoGameContext } from '../../PianoActivity.jsx';
 import { PianoKeyboard } from '../../components/PianoKeyboard.jsx';
 import { projectHostPhase } from './gameLifecycle.js';
 import { usePianoFullscreen } from '../../PianoKiosk/PianoFullscreenContext.jsx';
@@ -32,6 +35,8 @@ export function PianoGameHost({
   hostRef = undefined,
 }) {
   const { fullscreen } = usePianoFullscreen();
+  const launchId = useContext(PianoGameContext);
+  const role = projectHostPhase(phase, phaseMapping);
   const hostClassName = [
     'piano-game-host',
     fullscreen && 'piano-game-host--fullscreen',
@@ -60,9 +65,10 @@ export function PianoGameHost({
       ref={hostRef}
       className={hostClassName}
       data-piano-game={gameId}
-      data-game-phase={projectHostPhase(phase, phaseMapping)}
+      data-game-phase={role}
       style={style}
     >
+      <PianoGameActivity gameId={launchId ?? gameId} phase={phase === 'STARTING' ? 'countdown' : role} />
       {children}
       {keyboard}
       {overlay && <div className="piano-game-host__overlays">{overlay}</div>}

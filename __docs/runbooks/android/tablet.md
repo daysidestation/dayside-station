@@ -8,18 +8,18 @@ are in `CLAUDE.local.md`.
 
 Everything binary (ROMs, overlays, shaders, the final RetroArch config) lives on the media
 mount at `media/emulation/_retroarch-android/`. The repo holds the scripts, the package
-list and the two shader presets: `_extensions/game-tablet/`.
+list and the two shader presets: `__platforms/android/tools/game-tablet/`.
 
 ## Debloat
 
-`_extensions/game-tablet/debloat/sm-t590-remove.txt` is the reviewed remove list, in three
+`__platforms/android/tools/game-tablet/debloat/sm-t590-remove.txt` is the reviewed remove list, in three
 batches: user apps, Google, Samsung. `debloat.sh` applies or restores one batch:
 
 ```bash
-L=_extensions/game-tablet/debloat/sm-t590-remove.txt
-bash _extensions/game-tablet/debloat/debloat.sh -s <serial> -l $L -b 1 --dry-run
-bash _extensions/game-tablet/debloat/debloat.sh -s <serial> -l $L -b 1
-bash _extensions/game-tablet/debloat/debloat.sh -s <serial> -l $L -b 1 --restore
+L=__platforms/android/tools/game-tablet/debloat/sm-t590-remove.txt
+bash __platforms/android/tools/game-tablet/debloat/debloat.sh -s <serial> -l $L -b 1 --dry-run
+bash __platforms/android/tools/game-tablet/debloat/debloat.sh -s <serial> -l $L -b 1
+bash __platforms/android/tools/game-tablet/debloat/debloat.sh -s <serial> -l $L -b 1 --restore
 ```
 
 The script uses `pm uninstall -k --user 0`, which is reversible. One package comes back
@@ -94,7 +94,7 @@ the frame counter instead (`framecount_show = "true"`): read it twice, 10 s apar
 speed is about 600 frames. Sonic showed "FPS: 60.00" while its frame counter advanced 9
 frames a second.
 
-The presets are `_extensions/game-tablet/retroarch/presets/`:
+The presets are `__platforms/android/tools/game-tablet/retroarch/presets/`:
 - `crt.glslp`: NES, SNES, Genesis. crt-pi with curvature, standing in for the Shield's
   crt-geom-deluxe.
 - `gameboy.glslp`: Game Boy, Color, Advance. The Shield's preset (Harlequin dot matrix,
@@ -129,7 +129,7 @@ predates that: `retroarch/viewport.mjs` turns each console manifest's `presentat
 those numbers, and `overrides.mjs` writes each core's override and preset:
 
 ```bash
-DAYSIDE_BASE_PATH=... node _extensions/game-tablet/retroarch/overrides.mjs \
+DAYSIDE_BASE_PATH=... node __platforms/android/tools/game-tablet/retroarch/overrides.mjs \
   "$DAYSIDE_BASE_PATH/media/emulation/_retroarch-android" <outDir> 1920 1200
 # push <outDir>/<Core>/<Core>.cfg and .glslp to /sdcard/RetroArch/config/<Core>/
 ```

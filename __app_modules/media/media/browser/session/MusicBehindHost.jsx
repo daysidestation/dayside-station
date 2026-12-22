@@ -68,6 +68,7 @@ export function MusicBehindHost() {
   if (!music) return null;
   return (
     <MusicBehindLayer
+      owner="local"
       ref={layerRef}
       key={`${music.contentId}:${music.startedAt}`}
       contentId={music.contentId}

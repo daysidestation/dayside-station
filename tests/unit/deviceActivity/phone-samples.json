@@ -1,0 +1,33 @@
+[
+  {
+    "volume": 0,
+    "op": "native-observation",
+    "instanceId": "generation",
+    "repeat": "off",
+    "contentId": "song",
+    "format": "audio",
+    "sessionId": "music",
+    "state": "playing",
+    "position": 0,
+    "shuffle": false,
+    "sample": 100
+  },
+  {
+    "volume": 0,
+    "op": "native-observation",
+    "instanceId": "generation",
+    "repeat": "off",
+    "contentId": "song",
+    "format": "audio",
+    "sessionId": "music",
+    "state": "playing",
+    "position": 0,
+    "shuffle": false,
+    "sample": 120
+  },
+  {
+    "op": "native-observation",
+    "instanceId": "generation",
+    "sample": 160
+  }
+]

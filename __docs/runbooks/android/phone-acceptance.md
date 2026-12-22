@@ -8,7 +8,7 @@ is from Android's documentation and from the backend's code as read. Mark each l
 "verified on the phone, <date>" or write down what happened instead. A line that
 was not run is "not run".
 
-See the [phone capabilities](../../reference/android/phone.md) and [build instructions](../../../_extensions/dayside-android/README.md).
+See the [phone capabilities](../../reference/android/phone.md) and [build instructions](../../../__platforms/android/README.md).
 
 Needs the owner's go-ahead before step A2. What installing does: the package
 `dev.daysidestation.dayside.phone` is added to the owner's phone (no permanent
@@ -356,7 +356,7 @@ view. Until it exists, the calls can be made from Chrome's remote inspector
 ### Playlist picker and Driving Radio
 
 Run this section on build 77 or later. Use disposable fixtures and restore the phone's preferences after the sitting.
-The [phone experience guide](../../../_extensions/dayside-android/PHONE-EXPERIENCE.md)
+The [phone experience guide](../../../__platforms/android/PHONE-EXPERIENCE.md)
 describes the current setup and playback surfaces.
 
 - Stage a mix of audio playlists, system lists, and a mixed video list. Confirm

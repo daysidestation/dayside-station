@@ -272,8 +272,8 @@ is one downstream product projection, never the owner of those meanings.
 | HTTP translation only | `__backend/src/4_api/v1` |
 | Dependency wiring only | `__backend/src/5_composition` |
 | Full web/kiosk learner and adult experiences | `frontend/src/modules/School` |
-| TI-86 rendering, keys, memory bounds, native handoff, and QR presentation | `_extensions/ti86-app` |
-| Electrical/link/BLE/network transport and diagnostics | `_extensions/ticalc-relay` |
+| TI-86 rendering, keys, memory bounds, native handoff, and QR presentation | `__app_modules/learning/school/services/ti86-app` |
+| Electrical/link/BLE/network transport and diagnostics | `__platforms/esp32/targets/ticalc-relay` |
 | Subject/course facts and sequences | configured content/data mounts, never application code |
 
 The application may know Course, Unit, Lesson, Module, assessment, evidence,

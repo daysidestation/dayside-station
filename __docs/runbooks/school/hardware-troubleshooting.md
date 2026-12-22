@@ -142,7 +142,7 @@ the first two steps are cheap and their failure modes are silent:
 3. **Card geometry.** Width must be 3.250 in ± 0.010 — a Scantron-family card
    (even one advertised as "Chatsworth-compatible") is commonly ⅛ in too
    wide and transports cleanly while reading nothing. Test with
-   `_extensions/omr-relay/tools/gen-test-strip.py`'s output to remove the
+   `__platforms/esp32/targets/omr-relay/tools/gen-test-strip.py`'s output to remove the
    card as a variable entirely.
 4. Card orientation (printed face toward the lamp, strobe edge toward the
    timing sensor).

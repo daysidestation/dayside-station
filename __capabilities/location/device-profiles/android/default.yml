@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: location
+depends: [capability/notifications/default]

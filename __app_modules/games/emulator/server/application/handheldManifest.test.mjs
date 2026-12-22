@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { normalizeHandheldConfig, safePresentationPath } from './handheldManifest.mjs';
-import { viewport } from './handheldViewport.mjs';
 import { pictureViewport } from './handheldPicture.mjs';
 import { nativeSize } from './loadEmulatorConfig.mjs';
 import { EmulatorResourceService } from './EmulatorResourceService.mjs';
@@ -221,10 +220,5 @@ describe('handheld presentation', () => {
     await svc.getHandheldPresentation({ runner: 'retroarch', width: 2340, height: 1080 });
     expect(assetRepository.readHandheldImage).toHaveBeenCalledTimes(1);
     expect(assetRepository.readHandheldImage).toHaveBeenCalledWith({ runner: 'retroarch', file: 'presentation/overlays/gb/bezel.png', nested: true });
-  });
-
-  it('matches the game tablet: SNES at 1920x1200', () => {
-    expect(viewport({ x: 21.51, y: 12.963, width: 56.979, height: 71.111 }, 1920, 1200))
-      .toEqual({ custom_viewport_x: 0, custom_viewport_y: -18, custom_viewport_width: 1094, custom_viewport_height: 853 });
   });
 });

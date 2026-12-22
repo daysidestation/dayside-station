@@ -29,7 +29,7 @@ Walk in to a framed painting and a favorite song. Pick an episode from your medi
 
 At lunch, set your bowl on the scale. Scan the QR codes for the bowl and the food’s calorie density to log the portion. For a packaged snack, scan its barcode to look up the product. One ESP32 relay connects the scale and scanner over Bluetooth Low Energy (BLE).
 
-Later, record “That climb felt easier” as a journal voice memo in the Android app. Open that date in Life to see your morning ride, nutrition summary, and your own words together. [Kitchen relay](_extensions/kitchen-relay/README.md) · [How portions are weighed](__docs/reference/nutrition/README.md#the-flow) · [Phone capture](__docs/reference/android/phone.md)
+Later, record “That climb felt easier” as a journal voice memo in the Android app. Open that date in Life to see your morning ride, nutrition summary, and your own words together. [Kitchen relay](__platforms/esp32/targets/kitchen-relay/README.md) · [How portions are weighed](__docs/reference/nutrition/README.md#the-flow) · [Phone capture](__docs/reference/android/phone.md)
 
 ## For parents · When can kids play?
 
@@ -136,10 +136,10 @@ Local links do different jobs. A Bluetooth MIDI relay passes piano notes to the 
 | Where | How you use it |
 | --- | --- |
 | **Desk or phone** | Review your day in a desktop browser. Capture a note or play audio with the Android companion. A macOS companion is in development. [Android on a phone](__docs/reference/android/phone.md) |
-| **Wall or living room** | A wall kiosk holds the agenda. A doorbell trigger from a home automation hub (Home Assistant) can briefly put the porch camera on the TV. For dedicated playback, add a Playback Hub. [Kiosks](__docs/reference/android/kiosk.md) · [Doorbell setup](__docs/runbooks/media-show-briefly-doorbell.md) · [Playback Hub](_extensions/playback-hub/README.md) |
+| **Wall or living room** | A wall kiosk holds the agenda. A doorbell trigger from a home automation hub (Home Assistant) can briefly put the porch camera on the TV. For dedicated playback, add a Playback Hub. [Kiosks](__docs/reference/android/kiosk.md) · [Doorbell setup](__docs/runbooks/media-show-briefly-doorbell.md) · [Playback Hub](__capabilities/playback/services/playback-hub/README.md) |
 | **Piano or exercise bike** | Play notes into the piano kiosk over MIDI. A workout screen reads heart rate and cadence from ANT+ or Bluetooth Low Energy sensors. [Piano](__docs/reference/piano/midi-architecture.md) · [Fitness sensors](__docs/reference/fitness/fitness-system-architecture.md) |
 | **Study** | Print a worksheet, tap an NFC card to identify the learner, and feed a marked answer sheet into an optical mark reader (OMR). The result goes back to School. [Paper and reader setup](__docs/reference/omr/README.md) |
-| **Kitchen counter** | An ESP32 relay sends readings from a Bluetooth kitchen scale and scans from a barcode reader to the household server. [Kitchen relay](_extensions/kitchen-relay/README.md) |
+| **Kitchen counter** | An ESP32 relay sends readings from a Bluetooth kitchen scale and scans from a barcode reader to the household server. [Kitchen relay](__platforms/esp32/targets/kitchen-relay/README.md) |
 
 ## Integrations
 
@@ -249,11 +249,11 @@ Dayside Station is a build-it-yourself project for developers and IoT tinkerers.
 
 | Routine | Hardware to bring |
 | --- | --- |
-| Weigh lunch | A compatible Bluetooth Low Energy scale and barcode/QR scanner. Both connect to one ESP32 relay. [Kitchen parts and firmware](_extensions/kitchen-relay/README.md) |
-| Grade paper schoolwork | A page printer for worksheets, compatible bubble cards, an optical mark reader, and a serial-to-ESP32 relay. Add an NFC reader for learner tap-in or a thermal printer for receipts. [Reader build](_extensions/omr-relay/README.md) · [Paper formats](__docs/reference/school/print-documents.md) |
+| Weigh lunch | A compatible Bluetooth Low Energy scale and barcode/QR scanner. Both connect to one ESP32 relay. [Kitchen parts and firmware](__platforms/esp32/targets/kitchen-relay/README.md) |
+| Grade paper schoolwork | A page printer for worksheets, compatible bubble cards, an optical mark reader, and a serial-to-ESP32 relay. Add an NFC reader for learner tap-in or a thermal printer for receipts. [Reader build](__platforms/esp32/targets/omr-relay/README.md) · [Paper formats](__docs/reference/school/print-documents.md) |
 | Record piano practice | A digital piano or keyboard with MIDI and a compatible connection to the kiosk. The documented setup uses a USB-to-Bluetooth MIDI bridge. [Piano wiring](__docs/reference/piano/midi-architecture.md) |
 | Ride or unlock a game | An exercise bike with a cadence sensor for pedal-controlled games. Add a heart-rate strap and compatible ANT+ or BLE receiver to measure effort, or an enrolled fingerprint reader for approvals. [Bike controls](__docs/reference/fitness/cycle-game.md) · [Fingerprint setup](__docs/reference/fitness/fingerprint-unlock.md) |
-| Play audio around the house | A small Linux host with Bluetooth and paired speakers or headphones for a dedicated Playback Hub. [Playback Hub build](_extensions/playback-hub/README.md) |
+| Play audio around the house | A small Linux host with Bluetooth and paired speakers or headphones for a dedicated Playback Hub. [Playback Hub build](__capabilities/playback/services/playback-hub/README.md) |
 
 ### Bring your own software and content
 
@@ -288,7 +288,7 @@ On other architectures, build the image from a checkout under the same name firs
 
 **Configuration-driven installs.** YAML describes your household, its users, connected services, and what each screen does. Device profiles select the capabilities and settings for a particular build. [Configuration reference](__docs/reference/core/configuration.md)
 
-**Built by developers and IoT tinkerers.** Build and flash ESP32 firmware, build Android APKs and desktop companions from source for your chosen profiles, and build Docker images for extensions you run as containers. The core Dayside Station server image, published to GitHub's container registry nightly on the beta channel and with each release, is the only prebuilt artifact we distribute. [ESP32 relay build](_extensions/kitchen-relay/README.md) · [Android builds](_extensions/dayside-android/README.md) · [Server image](__docs/runbooks/releasing.md)
+**Built by developers and IoT tinkerers.** Build and flash ESP32 firmware, build Android APKs and desktop companions from source for your chosen profiles, and build Docker images for extensions you run as containers. The core Dayside Station server image, published to GitHub's container registry nightly on the beta channel and with each release, is the only prebuilt artifact we distribute. [ESP32 relay build](__platforms/esp32/targets/kitchen-relay/README.md) · [Android builds](__platforms/android/README.md) · [Server image](__docs/runbooks/releasing.md)
 
 ## Project links
 

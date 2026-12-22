@@ -234,6 +234,8 @@ export function createDeviceApiRouter(config) {
 
   const fleet = fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger });
   return createDeviceRouter({
+    logger,
+    activityService: config.activityService,
     meetings: createMeetings(config, screenCatalog, fleet),
     phoneInbox: getPhoneInboxService({ logger }),
     phoneNfcTaps,
@@ -254,6 +256,7 @@ export function createDeviceApiRouter(config) {
       readGate: config.readGate ?? null,
     }),
     sessionService: new DeviceSessionApiService({
+      activityService: config.activityService,
       sessionControl: sessionControlService && speakerSessionControl
         ? new RoutingSessionControl({ screens: sessionControlService, speakers: speakerSessionControl })
         : sessionControlService,

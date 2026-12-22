@@ -68,6 +68,8 @@ export function useGradedSession({ bank, mode, onExit }) {
   };
 
   return {
+    active: initialIdentity.current === identityKey && !abandonedRef.current && !sessionLost,
+    learnerId: isGuest ? null : currentUser?.id,
     sessionId, submit, status, openFailed, sessionLost, unsaved: (currentUser?.id ?? null) === null,
   };
 }

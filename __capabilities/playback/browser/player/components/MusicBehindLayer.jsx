@@ -6,6 +6,7 @@
 // (ScreenPlayerFeaturesHost) and by the Media app on this device
 // (Media/session/MusicBehindHost). The Player is parked off-screen, never
 // display:none (a hidden media element is throttled or refused playback).
+import { useSoundtrack } from '../../sessions/slideshowActivity.js';
 import React, { useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from 'react';
 import Player from '../Player.jsx';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
@@ -28,8 +29,9 @@ const PARKED = {
  * @param {() => void} onEnded       the music ran out
  * ref → { play, pause, next, prev }
  */
-export const MusicBehindLayer = forwardRef(function MusicBehindLayer({ contentId, title = null, onState, onEnded }, ref) {
+export const MusicBehindLayer = forwardRef(function MusicBehindLayer({ contentId, owner = 'screen', title = null, onState, onEnded }, ref) {
   const playerRef = useRef(null);
+  useSoundtrack(playerRef,owner,true);
   const onStateRef = useRef(onState);
   onStateRef.current = onState;
   // Stable per contentId: a fresh queue object each render would remount the Player.

@@ -1,0 +1,129 @@
+import { expect, it } from 'vitest'
+import { affected } from '../../../tools/device/impact.mjs'
+import AdmZip from 'adm-zip'
+import { runTool } from '../../../tools/device/publicOutput.mjs'
+import { registry } from '../../../tools/device/registry.mjs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parse } from 'yaml'
+import { resolve } from '../../../tools/device/resolve.mjs'
+import { discover } from '../../../tools/device/discover.mjs'
+import { readDevice } from '../../../tools/device/inventoryReader.mjs'
+import { profile } from '../../_fixtures/device/profiles/tree.mjs'
+
+const manifest = (id, platform, entry) => ({
+  target: { id, platform }, modules: [{ entry }],
+})
+const old = manifest('desk', 'android', '__capabilities/old/android/module/build.gradle')
+const desk = manifest('desk', 'android', '__capabilities/new/android/module/build.gradle')
+const phone = manifest('phone', 'android', '__capabilities/input/android/module/build.gradle')
+const web = manifest('web', 'chromium', '__app_modules/home/share/chromium/share/index.js')
+const before = [old, phone, web]
+const after = [desk, phone, web, manifest('future', 'ios'), manifest('watch', 'garmin')]
+
+it.each([
+  ['tools/device/resolve.mjs', ['desk', 'phone', 'web']],
+  ['unknown', ['desk', 'phone', 'web']],
+  ['__platforms/android/settings.gradle', ['desk', 'phone']],
+  ['__capabilities/old/device-profiles/android/deleted.yml', ['desk']],
+  ['__capabilities/new/android/module/service.kt', ['desk']],
+  ['__app_modules/home/share/browser/helper.js', ['web']],
+])('selects dependent builds for %s', (path, expected) => {
+  expect(affected([path], before, after)).toEqual(expected)
+})
+it('does not let known edits mask uncertainty', () => {
+  expect(affected(['__capabilities/new/main', 'other'], before, after)).toEqual(['desk', 'phone', 'web'])
+})
+
+const cli = 'tests/_fixtures/device/selections/ci.mjs'
+function run(args, input) {
+  return JSON.parse(execFileSync(process.execPath, [cli, ...args], { input, encoding: 'utf8' }))
+}
+it('runs the public matrix with both graphs and falls back when the base is unavailable', ctx => {
+  const root = mkdtempSync(join(tmpdir(), 'before-'))
+  ctx.onTestFinished(() => rmSync(root, { recursive:true, force:true }))
+  const file = join(root, 'graph.json')
+  const matrix = input => run(['matrix', file], input).include
+  const full = matrix('__platforms/android/build.gradle\0')
+  expect(full.filter(row => row.platform === 'esp32')).toHaveLength(25)
+  expect(full.filter(row => row.platform === 'chromium').map(row => row.id).sort())
+    .toEqual(['garage', 'office', 'share', 'youtube'])
+  expect(full.filter(row => row.platform === 'macos')).toHaveLength(4)
+  const graph = run(['graph'])
+  writeFileSync(file, JSON.stringify(graph))
+  expect(matrix('__capabilities/notifications/android/changed.kt\0').map(row => row.id))
+    .toEqual(['capture', 'combined', 'notifications'])
+  expect(matrix('__platforms/chromium/shell/package.mjs\0')).toHaveLength(4)
+  expect(matrix('tools/device/discover.mjs\0')).toEqual(full)
+  expect(run(['build', 'share']).digest).toMatch(/^[a-f0-9]{64}$/)
+}, 60000)
+
+it('limits public builds to read access without publishing outputs', () => {
+  const workflow = parse(readFileSync('.github/workflows/device-builds.yml', 'utf8'))
+  expect(workflow.permissions).toEqual({ contents: 'read' })
+  expect(workflow.jobs.build.strategy.matrix).toContain('needs.select.outputs.matrix')
+  expect(JSON.stringify(workflow)).not.toMatch(/secrets\.|upload-artifact|pull_request_target/)
+})
+
+it('picks up a newly discovered contribution without editing a shell or exposing private fields', ctx => {
+  const root = mkdtempSync(join(tmpdir(), 'synthetic-'))
+  ctx.onTestFinished(() => rmSync(root, { recursive:true, force:true }))
+  const canary = 'DAYSIDE_PROVISIONING_CANARY_12345678'
+  const owner = '__capabilities/sample'
+  profile(root, 'extra', 'Extra', owner)
+  writeFileSync(join(root, 'desk.yml'), JSON.stringify({
+    id: 'desk', profiles: ['sample/extra'], token: canary,
+  }))
+  const fixture = readDevice('desk', { macosDir: root })
+  const real = resolve(fixture, discover(root, 'macos'), new Map(), [])
+  expect(JSON.stringify(real)).not.toContain(canary)
+  expect(affected([owner + '/macos/Extra/Module.swift'], [phone], [phone, real])).toEqual(['desk'])
+})
+
+const secret = 'DAYSIDE_PROVISIONING_CANARY_12345678'
+function scratch(ctx) {
+  const dir = mkdtempSync(join(tmpdir(), 'device-scan-'))
+  ctx.onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+function archive(name, data) {
+  const zip = new AdmZip()
+  zip.addFile(name, data)
+  return zip.toBuffer()
+}
+
+it.for(['android', 'macos', 'chromium'])('rejects canaries before inspecting %s contents', async (platform, ctx) => {
+  const dir = scratch(ctx)
+  const path = join(dir, 'artifact')
+  const bytes = Buffer.from(secret.repeat(128))
+  if (platform === 'macos') {
+    writeFileSync(join(dir, 'menu'), bytes)
+    execFileSync('tar', ['-cf', path, 'menu'], { cwd: dir, stdio: 'pipe' })
+  } else {
+    const data = platform === 'android' ? archive('assets/payload-baked.jar', archive('classes.dex', bytes))
+      : archive('resources/app/control.js', bytes)
+    expect(data.includes(secret)).toBe(false)
+    writeFileSync(path, data)
+  }
+  const adapter = registry.get(platform).adapter
+  await expect(Promise.resolve().then(() => adapter.inspectArtifact(path))).rejects.toThrow(/^Unsafe artifact$/)
+})
+
+it.for(['stdout', 'stderr'])('rejects Android async tool %s', async stream => {
+  await expect(runTool(process.execPath, ['-e', 'process.' + stream + '.write("' + secret + '")']))
+    .rejects.toThrow(/^Unsafe tool output$/)
+})
+
+it.for([1, 2, 'artifact'])('rejects ZIP tool leaks in %s without echoing them from CI', (fd, ctx) => {
+  const dir = scratch(ctx)
+  const inject = fd === 'artifact' ? 'echo ' + secret.repeat(128) + ' >>worker.js' : 'echo ' + secret + ' >&' + fd
+  writeFileSync(join(dir, 'zip'), '#!/bin/sh\n' + inject + '\nexec /usr/bin/zip "$@"\n', { mode: 0o700 })
+  const result = spawnSync(process.execPath, [cli, 'build', 'share'], {
+    encoding: 'utf8', env: { ...process.env, PATH: dir + ':' + process.env.PATH },
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout + result.stderr).not.toContain(secret)
+  expect(result.stderr).toContain('share failed during ' + (fd === 'artifact' ? 'artifact' : 'tool output'))
+})

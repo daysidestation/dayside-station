@@ -9,6 +9,7 @@ services:
       - default
       - dayside-private
 
+  # Build from __capabilities/content-catalog/services/dayside-browser.
   dayside-browser:
     image: dayside-browser:1.63.0
     user: pwuser

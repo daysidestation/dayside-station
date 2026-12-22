@@ -39,6 +39,9 @@ export function SessionRevocationProvider({ children }) {
         if (pending.current === operation) invalidateApiResources(path => path === sessionsPath);
       })
       .catch(err => {
+        // A rejected session can no longer display the previous roster.
+        // Ignore late failures from a different authentication visit.
+        if (err.status === 401 && pending.current === operation) setAuthVisit(visit => visit + 1);
         logger.warn('session.revoke_failed', { id, error: err.message });
         throw err;
       })

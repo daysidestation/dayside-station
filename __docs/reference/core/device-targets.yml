@@ -1,0 +1,1068 @@
+# Migration snapshot at 9d6a1a3150. Run checks from each destination directory (parent for CLI files).
+# Recovery keys refer to private evidence, pending verification before cutover.
+# Android checks use JDK 17, UTF-8, Gradle 8.9 for Dayside and 7.5.1 for both independent APKs.
+# Private desktop stays outside Git. PlatformIO Core 6.1.19 expands firmware settings.
+# Fixed public migration inputs at cbbd6f5ee5. Dayside flavors are representative
+# selections only. Private records, merged manifests and packaged behavior require
+# separate evidence. Baseline SHA-256 values are produced by tools/device/parity.mjs.
+# Split fixed.moves are exceptions to the project destination. Keys are
+# source-relative and values are repository-relative. Remaining files keep their
+# relative paths under the target, including platform drivers and recovery tools.
+# Review changed inputs before refreshing individual fields. Never auto-accept drift.
+- source: _extensions/dayside-android
+  destination: __platforms/android
+  owner: __platforms/android
+  variants:
+    - phone
+    - piano
+    - portal
+    - shield
+  command: bash gradlew --offline -p buildSrc test
+  consumers:
+    - DeviceCatalog
+    - shell
+    - payload
+  recovery: private-ledger/_extensions/dayside-android
+  fixed:
+    platform: android
+    entries:
+      phone:
+        capability/dayside/shell: shell/build.gradle
+        capability/dayside/payload: payload/build.gradle
+        capability/notifications/default: capabilities/notifications/payload/build.gradle
+        capability/notifications/shell: capabilities/notifications/shell/build.gradle
+        capability/quick-input/capture: capabilities/quick-input/payload/build.gradle
+        capability/quick-input/shell: capabilities/quick-input/shell/build.gradle
+      piano:
+        capability/dayside/shell: shell/build.gradle
+        capability/dayside/payload: payload/build.gradle
+        capability/screen-host/terminal: capabilities/webview-host/payload/build.gradle
+        capability/screen-host/shell: capabilities/webview-host/shell/build.gradle
+        capability/synth/default: capabilities/synth/payload/build.gradle
+        capability/synth/shell: capabilities/synth/shell/build.gradle
+        capability/midi-bridge/default: capabilities/midi-bridge/payload/build.gradle
+        capability/midi-bridge/shell: capabilities/midi-bridge/shell/build.gradle
+      portal:
+        capability/dayside/shell: shell/build.gradle
+        capability/dayside/payload: payload/build.gradle
+        capability/screen-host/terminal: capabilities/webview-host/payload/build.gradle
+        capability/screen-host/shell: capabilities/webview-host/shell/build.gradle
+        capability/screen-power/default: capabilities/screen-power/payload/build.gradle
+        capability/screen-power/shell: capabilities/screen-power/shell/build.gradle
+      shield:
+        capability/dayside/shell: shell/build.gradle
+        capability/dayside/payload: payload/build.gradle
+        capability/screen-host/terminal: capabilities/webview-host/payload/build.gradle
+        capability/screen-host/shell: capabilities/webview-host/shell/build.gradle
+  baseline:
+    source: cc41a2f4dd9e3ad09d07e20e1c451c25461ba6ee60b54df5e889d742be2e835c
+    permissions:
+      phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
+      piano: d6bea52d96386f9baca1b5468b7b49e5b45bac7323c306fe62217775c575099f
+      portal: ec77e5a1d02da691f4f4b992ac2c100688ed2f60b46062909c2bff7fff6d77a9
+      shield: 663512d5e25b4288d5290e4571691f15165395894dc3abdf7e9c1d9bbab296c5
+    activities:
+      phone: 0baa7b477fa7353114976930990a6cb49e91ba2339631d5e6b4ce8c332df49c6
+      piano: 3e236f7fc5a69c407f10e32d02806bab7776607b7772b8e57641580277b029e4
+      portal: 3e236f7fc5a69c407f10e32d02806bab7776607b7772b8e57641580277b029e4
+      shield: 3e236f7fc5a69c407f10e32d02806bab7776607b7772b8e57641580277b029e4
+    services:
+      phone: 790fce45e8c679c47f6fe14ee68917b665ef9cb0ea0aa70e15212bb151b9554b
+      piano: 3aa54ea65a68d2b27ea88d45d7ea7b0cc7cad9e94d4c78245b5be096d7aa2b40
+      portal: 3aa54ea65a68d2b27ea88d45d7ea7b0cc7cad9e94d4c78245b5be096d7aa2b40
+      shield: 3aa54ea65a68d2b27ea88d45d7ea7b0cc7cad9e94d4c78245b5be096d7aa2b40
+    providers:
+      phone: 836314040fd8e492c840633e8d550f8f881fdd8b6561f950aa7d156a115bad35
+      piano: 2e565b95ec9a242c166d18c580e75ce0391fb3b41959291decc83916c6bb93c5
+      portal: 9f9458204cba4024d13df285bafb4859716c86846ab6db0c5d0e82df1afb4137
+      shield: 9f9458204cba4024d13df285bafb4859716c86846ab6db0c5d0e82df1afb4137
+    receivers:
+      phone: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
+      piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
+      portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
+      shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
+    commands: 5886c96e16cb12d7413bc5828e0a68728b9390584402158dafbbbacc09357321
+    recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
+    registration:
+      phone: 29f151bff010337a0e9542e1a54215e1ea0ece55f115dbfdae290b4699fe287d
+      piano: 5bab6552bead5ce8d48fc16515dbf6a422a686a246b7c7438ba0a6dadb918d1c
+      portal: 9c9ce6a37db1639ce695cc6a23bf104e47b3c1fd319fc6421ec51fc42aaf4172
+      shield: 5e24bf13a7ad92d4ed3f580719e8093dfb5c35cbdefd874508805a1714856599
+- source: _extensions/audio-bridge
+  destination: __platforms/android/audio-bridge
+  owner: __platforms/android
+  variants:
+    - net.kckern.audiobridge
+  command: cd app && bash gradlew --offline :app:testDebugUnitTest
+  consumers:
+    - playback
+  recovery: private-ledger/_extensions/audio-bridge
+  fixed:
+    platform: android
+    package: net.kckern.audiobridge
+    common:
+      capability/playback/audio-bridge: app/app/build.gradle
+  baseline:
+    source: 10459976c7d0d3aa8cc23f7489d5a10c2a2525e72093e86f99e20c696e339384
+    permissions:
+      net.kckern.audiobridge: beff9eb516b2f398a20795b35c718195282c291a64cf634faec93d8da755a840
+    activities:
+      net.kckern.audiobridge: 71357b96273a91bbb0a0055d99b4ea0f1c01f0fed220b45bb3db1e5d36389753
+    services:
+      net.kckern.audiobridge: 1d3dd199feb5ecba50f4d50e6176276f58bbc5f8da81afe672b43011455fe66e
+    receivers:
+      net.kckern.audiobridge: beded4d7928e1953bb3e097df24e24e36f81d46aba6643be803c63e670fb54f0
+    commands: b642febade472692fab3f764b4b0255dbb0a1293a836075be12944bb89541e1f
+    recipe: d8daa9282f8855c011c68b26c52caf1afdd34b6e1df69a8f084605eee189058f
+    registration:
+      net.kckern.audiobridge: f1c1eea73b65d2ee3240008d2fcc58dff8dc30a3b6552ff4d40ad8948adc2fc2
+- source: _extensions/supervision-guard
+  destination: __platforms/android/supervision-guard
+  owner: __platforms/android
+  variants:
+    - net.kckern.supervisionguard
+  command: bash ../audio-bridge/app/gradlew --offline :app:testDebugUnitTest
+  consumers:
+    - household/supervision
+  recovery: private-ledger/_extensions/supervision-guard
+  fixed:
+    platform: android
+    package: net.kckern.supervisionguard
+    common:
+      app/household/supervision/guard: app/build.gradle
+    moves:
+      policy/src/main/java/net/kckern/supervisionguard/LeaseDeadline.java: __app_modules/household/supervision/android/src/main/java/net/kckern/supervisionguard/LeaseDeadline.java
+      policy/src/main/java/net/kckern/supervisionguard/LeaseProtocol.java: __app_modules/household/supervision/android/src/main/java/net/kckern/supervisionguard/LeaseProtocol.java
+      policy/src/test/java/net/kckern/supervisionguard/LeaseDeadlineTest.java: __app_modules/household/supervision/android/src/test/java/net/kckern/supervisionguard/LeaseDeadlineTest.java
+  baseline:
+    source: 0cfb28e6684ca6dd4eb49fb6601f994fe94b60c0e753e2de6594696d6baa1984
+    permissions:
+      net.kckern.supervisionguard: 661b2d9a6b6236adee3dcfc4b88a6f58bc2a686ae4fdb79adb434ef060b2cfca
+    services:
+      net.kckern.supervisionguard: b9a1eaaa986aa7fb47debd720988df597ca77965611ecf3f981e5d5880727aa1
+    receivers:
+      net.kckern.supervisionguard: 85e07d5cf376f7123de7efd007de7dda18129b2c2321ff8686849142a257bca5
+    commands: ac5e832bb8ecd4be73b9cf9dad81ea3ac9d047f2e0389df623c254a0a9680829
+    recipe: 0f2c4237dc73ff50d2e68ac4f30236c051fdf49c987f88ac24cb4c54fda988d0
+    registration:
+      net.kckern.supervisionguard: 4ebe8ca70d7d34d2709ba3d467119fe80a8d8643f897833280e19ae5103c824c
+- source: _extensions/game-tablet
+  destination: __platforms/android/tools/game-tablet
+  owner: __platforms/android
+  variants:
+    - retroarch
+    - debloat
+  command: node --test retroarch/*.test.mjs
+  consumers:
+    - games/emulator
+  recovery: private-ledger/_extensions/game-tablet
+  fixed:
+    entries:
+      retroarch: retroarch/overrides.mjs
+      debloat: debloat/sm-t590-remove.txt
+  baseline:
+    source: 12d39f08a05413abfe27d89acda4098c7ed9072df694f4d810a391b4e516e8d3
+    commands: 837e26892cae1c0a6a72e36e3c6084b7eca9f8a5bd8c6a726181f1035e4eadcc
+    recipe: 1d2f42913681286abbb85d692aa1697f79fc5e6b1497a623d52b805bc6eb7c9e
+    registration:
+      retroarch: 8c85ac5eb3fe3d8e1b3225aec76c361912417ebeb24e273a3298f015bbf6cd1d
+      debloat: 4823b653b01bf5dea9cb45dad424866e12419c8ea25c5e5f9f83e9cdb069b5f9
+- source: _extensions/emulator-checkpoint
+  destination: __app_modules/games/emulator/tools/emulator-checkpoint
+  owner: __app_modules/games/emulator
+  variants:
+    - checkpoint
+  command: python3 -m py_compile build.py
+  consumers:
+    - games/emulator
+  recovery: private-ledger/_extensions/emulator-checkpoint
+  fixed:
+    common: build.py
+  baseline:
+    source: f590480e239cb696e25938ef898fe6c7afcaa383ba30a7e1844d3100945543e1
+    commands: e4014cbef43311ece5e0c4d288431308d23ae96125c62e977f6e0be44344922c
+    recipe: bfa604ccc1b6c6867294ee3882e5a5a5b4ac6e495aba0d1b379182cf93e9376b
+    registration:
+      checkpoint: 05dfbbd6243c085425911b3807c8d8d32772a85112f667931fa57c2f41ae2885
+- source: _extensions/dayside-share
+  destination: __platforms/chromium
+  owner: __platforms/chromium
+  variants:
+    - Manifest V3 with YouTube
+  command: node --check shell/package.mjs && node --check shell/worker.js
+  consumers:
+    - household/share
+  recovery: private-ledger/_extensions/dayside-share
+  fixed:
+    platform: chromium
+    common:
+      app/household/share/share: share.js
+      app/household/share/youtube: youtube.js
+    moves:
+      manifest.json: tests/_fixtures/device/chromium/manifest.json
+      worker.js: tests/_fixtures/device/chromium/worker.js.txt
+      destination.js: __app_modules/household/share/chromium/share/destination.js
+      share.js: __app_modules/household/share/chromium/share/index.js
+      share.json: __app_modules/household/share/chromium/share/index.json
+      options.html: __app_modules/household/share/chromium/share/options.html
+      options.js: __app_modules/household/share/chromium/share/options.js
+      youtube.js: __app_modules/household/share/chromium/youtube/index.js
+      youtube.json: __app_modules/household/share/chromium/youtube/index.json
+      youtube-worker.js: __app_modules/household/share/chromium/youtube/youtube-worker.js
+  baseline:
+    source: 2f24770528cf074b445fef808e5db32674fbb692b759792c7df139955163615d
+    permissions:
+      Manifest V3 with YouTube: 8f46062ac20998341d93fc6bdad359b098a6c4cc7b7d70a1cee2ff7fa346fb73
+    background:
+      Manifest V3 with YouTube: 874d27c2b1001c5c3716cbe7b588f0278ccec3e9e613ee908dc099290dd642b0
+    content_scripts:
+      Manifest V3 with YouTube: 944c0235731aad9b2b9d9c955c2619a09babf90518df3b68f68b8ad8426203a6
+    options_page:
+      Manifest V3 with YouTube: 80a30d446f8436534a10e605ada8a724062570b4787da68648710e7b33c2c33f
+    manifest_version:
+      Manifest V3 with YouTube: 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce
+    commands: 96ada9be2ad61183dbd2045cf3f94a8dcb69f86e7a1a3386fed309f7eb23a1f8
+    recipe: a62f64bc886a074bcf01a22d3185c37b876ebd6409688b01cba1d21c01a42466
+    registration:
+      Manifest V3 with YouTube: 05df356954005b381b227fd4307bcad006b0c6c5ceb164a619ae77042faa70e2
+- source: _extensions/dayside-browser
+  destination: __capabilities/content-catalog/services/dayside-browser
+  owner: __capabilities/content-catalog
+  variants:
+    - browser worker
+  command: node --check src/server.mjs
+  consumers:
+    - Libby
+  recovery: private-ledger/_extensions/dayside-browser
+  fixed:
+    common: src/server.mjs
+  baseline:
+    source: ee488b1c5ad6765a5425fbafa27f6fbdabab3db450424fccda679a6c5f76054b
+    commands: e6fed927478dba526142457cc0e811e940e30773a85bb7a0313a7e58b8050873
+    recipe: 773e81cab502e423f1edabc09fcf85debdad155991b40872ec442246de2875a9
+    registration:
+      browser worker: b5a8b352776956a693b3fd96976ba47049b24e88578120a1fbab1dd7a19bbb3a
+- source: _extensions/playback-hub
+  destination: __capabilities/playback/services/playback-hub
+  owner: __capabilities/playback
+  variants:
+    - hub
+    - headset
+    - intake
+    - network guard
+  command: bash -n playback-hub.sh && bash -n headset-hub.sh
+  consumers:
+    - playback
+  recovery: private-ledger/_extensions/playback-hub
+  fixed:
+    entries:
+      hub: playback-hub.sh
+      headset: headset-hub.sh
+      intake: contrib/systemd/playback-hub-intake.service
+      network guard: contrib/systemd/playback-hub-network-guard.service
+  baseline:
+    source: 3220284b6bc692791597b88c1f6ef763332dae2404e5ee73332411fbf311113e
+    services:
+      hub: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
+      headset: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
+      intake: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
+      network guard: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
+    commands: 9e6febb5989363c417dc796d0f4e362bba892a68d63f503502e9305a52651ccf
+    recipe: d78dc673269fe45acd5bfb5e604031137131adb81fc465c0ce3fe6a3b730e09e
+    registration:
+      hub: 359040d472d7d0a79cdec3091935adb8cf187588df2a4e415aa08af62fcf944a
+      headset: 0f308e6a084fd28e40cc87571f50a8ba792738a5529dc421744ff75841c992e7
+      intake: c61c73f3a7a7d458989a00e2bb843bb993622ee670df0fe738a19e1115386f58
+      network guard: fa438dfd6875d50893d4ec883dfab17d683df996346ba7ff2e0d70042511543d
+- source: _extensions/audio-router
+  destination: __capabilities/playback/services/audio-router
+  owner: __capabilities/playback
+  variants:
+    - systemd
+  command: grep -q "^ExecStart=" audio-router.service
+  consumers:
+    - playback
+  recovery: private-ledger/_extensions/audio-router
+  fixed:
+    common: audio-router.service
+  baseline:
+    source: b437d514f82c4c22cd5c71b1b07df5718b37384b463e45968a12a48d4730411d
+    services:
+      systemd: efc3a820f438346db1fe13c2251e5fd9e92ecd04ac39a985615335464eeb35c7
+    commands: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+    recipe: ed785d92a05570a3f71964dcd92bde6e580e18be277919aa90f0ca5ac78e7faf
+    registration:
+      systemd: 6bb195becd599301ce13e8ce436fd8e44afe67d6896c48788220f5035274fdb7
+- source: _extensions/document-processor
+  destination: __app_modules/household/documents/services/document-processor
+  owner: __app_modules/household/documents
+  variants:
+    - intake
+  command: node --check src/server.mjs
+  consumers:
+    - ScanSnap
+    - Paperless
+  recovery: private-ledger/_extensions/document-processor
+  fixed:
+    common: src/server.mjs
+  baseline:
+    source: c1166e9d2be46c2e8e7f03e6597a1b293f6345375b31ca1a592f64862caa5116
+    commands: df6f5374cbf600344ed3301c46f3e146873fbe27a7e44f32a4d4f424815f620b
+    recipe: 95a0bb2529702fae4ccc93e07b62d50c27ecdd17ce792e14947e120f71203e80
+    registration:
+      intake: a8121ab1aaa0a7afc7b5d2a0ab762841ca5dd0b917e9b8cc9f4b80631b37e1a0
+- source: _extensions/ytdlp-fetch
+  destination: __app_modules/media/media/services/ytdlp-fetch
+  owner: __app_modules/media/media
+  variants:
+    - fetch
+  command: node --check server.mjs
+  consumers:
+    - media/media
+  recovery: private-ledger/_extensions/ytdlp-fetch
+  fixed:
+    common: server.mjs
+  baseline:
+    source: 79270cf72e6c8b6d970043e124a422b9eeb7b57e8aa1aa7b07eee1fc775f28ff
+    commands: 04f9bf39576be44ff6a9e1b38bc97adbb8061f86d83ef4381eb7f41e52892100
+    recipe: eec0ea68ed0d13a0d97641da3e729e760bcd1c851af62791f3edac9637dde5a4
+    registration:
+      fetch: 0675bd9a77eecec6f3752d01803898e0abc7f8d2061df21a56b1039e2afd2b37
+- source: _extensions/fingerprint
+  destination: __app_modules/wellness/fitness/services/fingerprint
+  owner: __app_modules/wellness/fitness
+  variants:
+    - scanner
+  command: node --test test/*.test.mjs
+  consumers:
+    - wellness/fitness
+  recovery: private-ledger/_extensions/fingerprint
+  fixed:
+    common: src/signScan.mjs
+  baseline:
+    source: 996f5fe7db60d23cc34e9b8bf02cb5333842306118751bbddefe26e2ed650ccb
+    commands: b8f9c1fac72a13e6fc94837f4be1279e53855d4d85ccd9e8e02027fec897a7df
+    recipe: 20551b61980612762ed899969dc0f2c5c5f2aacbb32f27d4636ef0fd32e80da8
+    registration:
+      scanner: 18256e7a3c6fb79903f42d23f7ffeb9ed3d127ef418deff76e57f85d9769e41c
+- source: _extensions/garmin-remote
+  destination: __capabilities/screen-host/integrations/garmin-remote
+  owner: __capabilities/screen-host
+  variants:
+    - fr245m spike
+  command: python3 -c "import xml.etree.ElementTree as ET; ET.parse('manifest.xml')"
+  consumers:
+    - screen-host
+  recovery: private-ledger/_extensions/garmin-remote
+  fixed:
+    common: manifest.xml
+  baseline:
+    source: 64c07bfa1286ca6957dc794df153c86d77ce064bd68b117cae4adf98b10a49f5
+    commands: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+    recipe: b03085754d3b9a2950d832a1353d0dcb8a70deae94be9ee85d6d1f0375f69239
+    registration:
+      fr245m spike: 5cf1aca42d7c67ee860eee98611fd1976b69f55378d4048b2fd3df8040ff543e
+- source: _extensions/piano
+  destination: tools/cli/simulation.mjs
+  owner: __app_modules/learning/piano
+  variants:
+    - forwarder
+  command: node --check simulation.mjs
+  consumers:
+    - learning/piano
+  recovery: private-ledger/_extensions/piano
+  fixed:
+    common: simulation.mjs
+  baseline:
+    source: 899740dfd890895040cfd14aca288463bee6807688704612edc8518eefa17c37
+    commands: 494a3dfa1c8909631422fb2461f4550b69587d7eff7ee7464534d356b7198a52
+    recipe: 3398fabc9bcf82e11fa8b15dda9797c01fd5b2a68908188554b203e98b56da8f
+    registration:
+      forwarder: cd06938a5dbd1c126b75cc050260bb0011a07088dd73d870ecabdc3c710ed976
+- source: __app_modules/learning/piano/satellites/piano
+  destination: __app_modules/learning/piano/services/piano
+  owner: __app_modules/learning/piano
+  variants:
+    - recorder
+  command: node --check simulation.mjs
+  consumers:
+    - learning/piano
+  recovery: private-ledger/__app_modules/learning/piano/satellites/piano
+  fixed:
+    common: simulation.mjs
+  baseline:
+    source: 3987dc7b547611390198dfcae0de39aabd58ab2afb28af0b2494883fcc3b803e
+    commands: 59f7de221e60397fc1469373f7730957d6af5d0b2e33325ecdf0fd74b7ef2e21
+    recipe: ea6f75545368e64f9d8ecfc1f8eea7193bd0f8fce3801e02ca874257e35af0b4
+    registration:
+      recorder: 0eb165260410301e2b2ad529b2f4c1867abe07acfdb94b12caf39e401c1ea0e8
+- source: _extensions/ti86-app
+  destination: tools/cli/ti86.cli.mjs
+  owner: __app_modules/learning/school
+  variants:
+    - forwarder
+  command: node --check ti86.cli.mjs
+  consumers:
+    - learning/school
+  recovery: private-ledger/_extensions/ti86-app
+  fixed:
+    common: ti86.cli.mjs
+  baseline:
+    source: 97f7d1c1293904486a92af9867ab6ee12ffff589cfa37e41b1cc572477f5dcc5
+    commands: cf54be312cdcf2c587680f961eae7e57dd0ec61f7a4977cc221bf4fe772fe7d3
+    recipe: 68849bab2b084a87828fbef7a13729aa174b21521b42a5b109ad83518d2acbc2
+    registration:
+      forwarder: 1054e6580c765b6fc8055cbf2c5261f0229dc7b1e1c300fb885eb1c3e14ad889
+- source: __app_modules/learning/school/satellites/ti86-app
+  destination: __app_modules/learning/school/services/ti86-app
+  owner: __app_modules/learning/school
+  variants:
+    - calculator
+  command: node --check ti86.cli.mjs
+  consumers:
+    - learning/school
+  recovery: private-ledger/__app_modules/learning/school/satellites/ti86-app
+  fixed:
+    common: ti86.cli.mjs
+  baseline:
+    source: 5172f9f40e9be8db261c0142a467af6e482364444a12a27773dce3f36079f3ec
+    commands: 5711fc35d284454e9151ade772298f7e1a56f74baefa9fe35d6dc2fee5c7d224
+    recipe: 81a1692180c1a8760fe8c97193b40aac68feca4cc6a44f4d0acfc5fd04221ab1
+    registration:
+      calculator: 3036e2a735cfe232d87b475dd1e9a55b1a3f47d4a714288e5ecfd86c0dcec953
+- source: __app_modules/wellness/fitness/satellites/fitness-controller
+  destination: __app_modules/wellness/fitness/services/fitness-controller
+  owner: __app_modules/wellness/fitness
+  variants:
+    - controller
+  command: node --check src/server.mjs
+  consumers:
+    - wellness/fitness
+  recovery: private-ledger/__app_modules/wellness/fitness/satellites/fitness-controller
+  fixed:
+    common: src/server.mjs
+  baseline:
+    source: a993acf202a3c94d62d188026240c46895581193b083e42df0507a6006e06961
+    commands: 0fd2db92bb0ca12082613285bbd312b2a4f7c6761d7fc592dd89919e79093631
+    recipe: ce28a9854bed25ab943b80e77ad34c8a55bc1a8831b91c40ceefa1520c11ac7a
+    registration:
+      controller: 790760481593f87b2add245a3ad6f8dc9c4f8be595c77132167261c8dc969a5d
+- source: __app_modules/household/auto/satellites/obd-relay
+  destination: __platforms/esp32/targets/obd-relay
+  owner: __platforms/esp32
+  variants:
+    native:
+      platform: native
+      test_framework: unity
+      test_build_src: false
+      build_flags:
+        - -Isrc -Iinclude -std=c++11
+      extra_scripts:
+        - pre:tools/owner.py
+    freematics-oneplus-b:
+      platform: espressif32@6.5.0
+      board: esp32dev
+      board_build.flash_size: 16MB
+      board_build.partitions: partitions_16mb_trips.csv
+      board_upload.flash_size: 16MB
+      board_upload.maximum_size: "16777216"
+      framework: arduino
+      monitor_speed: 115200
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+        - -DUSE_FREEMATICS
+      extra_scripts:
+        - pre:tools/owner.py
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+    bisect-16mb-nofreematics:
+      platform: espressif32@6.5.0
+      board: esp32dev
+      board_build.flash_size: 16MB
+      board_build.partitions: partitions_16mb_trips.csv
+      board_upload.flash_size: 16MB
+      board_upload.maximum_size: "16777216"
+      framework: arduino
+      monitor_speed: 115200
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+        - -DBENCH_SIM
+      extra_scripts:
+        - pre:tools/owner.py
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+    bench-esp32:
+      platform: espressif32@6.5.0
+      board: esp32dev
+      framework: arduino
+      monitor_speed: 115200
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+        - -DBENCH_SIM
+      extra_scripts:
+        - pre:tools/owner.py
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+    freematics-oneplus-b-ble:
+      extends:
+        - env:freematics-oneplus-b
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+        - -DUSE_FREEMATICS
+        - -DENABLE_RELAY_BLE
+      extra_scripts:
+        - pre:tools/owner.py
+      platform: espressif32@6.5.0
+      board: esp32dev
+      board_build.flash_size: 16MB
+      board_build.partitions: partitions_16mb_trips.csv
+      board_upload.flash_size: 16MB
+      board_upload.maximum_size: "16777216"
+      framework: arduino
+      monitor_speed: 115200
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+  command: pio project config -d firmware --json-output
+  consumers:
+    - household/auto
+  recovery: private-ledger/__app_modules/household/auto/satellites/obd-relay
+  config: __platforms/esp32/targets/obd-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/household/auto/obd: firmware/src/VehicleTelemetry.h
+    moves:
+      firmware/src/VehicleTelemetry.h: __app_modules/household/auto/esp32/obd/VehicleTelemetry.h
+      firmware/src/ble_relay.cpp: __app_modules/household/auto/esp32/obd/ble_relay.cpp
+      firmware/include/ble_relay.h: __app_modules/household/auto/esp32/obd/ble_relay.h
+      firmware/include/ble_status.h: __app_modules/household/auto/esp32/obd/ble_status.h
+      firmware/include/telemetry_logic.h: __app_modules/household/auto/esp32/obd/telemetry_logic.h
+      firmware/test/test_ble_status/test_main.cpp: __app_modules/household/auto/esp32/obd/test/test_ble_status/test_main.cpp
+      firmware/test/test_telemetry_logic/test_main.cpp: __app_modules/household/auto/esp32/obd/test/test_telemetry_logic/test_main.cpp
+  baseline:
+    source: 66be845b07c3519a97301799a856a9a15daa16a711dfc95f79da9a5b2a0ce49c
+    protocols: 7a336ee04185189d0a28427319018aead05eaf105559e47a289deb4134b24ebc
+    commands: 9456c7d3133f4d73a0b53a02fae7b425b4b7b52485af4673fb09a4e9957d12f9
+    recipe: 050c36d89f5b14c943e7823207fb038fcf58c94e9e228b0618bb8be5c7852cad
+    registration:
+      native: 340fc02421aae20b7399a7826f24bb50c0f5cead0884419068da6236e625db28
+      freematics-oneplus-b: ae92ca93a1711e04594919c14469fc9802723283c6187e1465dd92dffadb61c0
+      bisect-16mb-nofreematics: 21d0ecf484f09bc067be4964643d2c8bcbeb7981f0b3d707c3ac31bf69ee8dac
+      bench-esp32: 4753152ee96330631810e2bfa503805b794fa80064957f8112e2c7156302aa0f
+      freematics-oneplus-b-ble: 1a9d81af97af1d45d0402054d51a9cda0b855bb3a0c9f29cdd084c7b94ee1d1a
+- source: __app_modules/learning/school/satellites/ticalc-relay
+  destination: __platforms/esp32/targets/ticalc-relay
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      upload_speed: 115200
+      board_build.partitions: huge_app.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      extra_scripts:
+        - pre:tools/owner.py
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+        - fastled/FastLED@^3.6.0
+        - h2zero/NimBLE-Arduino@2.5.0
+    bench-esp32:
+      platform: espressif32@6.5.0
+      board: esp32dev
+      framework: arduino
+      monitor_speed: 115200
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1 -DBENCH_SIM
+      extra_scripts:
+        - pre:tools/owner.py
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+        - fastled/FastLED@^3.6.0
+        - h2zero/NimBLE-Arduino@2.5.0
+      upload_speed: 115200
+      board_build.partitions: huge_app.csv
+  command: pio project config -d firmware --json-output
+  consumers:
+    - learning/school
+  recovery: private-ledger/__app_modules/learning/school/satellites/ticalc-relay
+  config: __platforms/esp32/targets/ticalc-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/learning/school/ticalc: firmware/src/CalculatorRelay.h
+    moves:
+      firmware/src/CalculatorRelay.h: __app_modules/learning/school/esp32/ticalc/CalculatorRelay.h
+      firmware/src/SchoolCalcDiagnostics.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcDiagnostics.cpp
+      firmware/src/SchoolCalcDiagnostics.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcDiagnostics.h
+      firmware/src/SchoolCalcEspAdapters.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcEspAdapters.cpp
+      firmware/src/SchoolCalcEspAdapters.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcEspAdapters.h
+      firmware/src/SchoolCalcForegroundSession.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcForegroundSession.cpp
+      firmware/src/SchoolCalcForegroundSession.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcForegroundSession.h
+      firmware/src/SchoolCalcForegroundWire.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcForegroundWire.cpp
+      firmware/src/SchoolCalcForegroundWire.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcForegroundWire.h
+      firmware/src/SchoolCalcInput.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcInput.cpp
+      firmware/src/SchoolCalcInput.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcInput.h
+      firmware/src/SchoolCalcRelaySession.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcRelaySession.cpp
+      firmware/src/SchoolCalcRelaySession.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcRelaySession.h
+      firmware/src/SchoolCalcTiLinkAdapters.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcTiLinkAdapters.cpp
+      firmware/src/SchoolCalcTiLinkAdapters.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcTiLinkAdapters.h
+      firmware/src/SchoolCalcTransportAwareness.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcTransportAwareness.cpp
+      firmware/src/SchoolCalcTransportAwareness.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcTransportAwareness.h
+      firmware/src/SchoolCalcWire.cpp: __app_modules/learning/school/esp32/ticalc/SchoolCalcWire.cpp
+      firmware/src/SchoolCalcWire.h: __app_modules/learning/school/esp32/ticalc/SchoolCalcWire.h
+      firmware/test/mame/HostArduinoShim.cpp: __app_modules/learning/school/esp32/ticalc/test/mame/HostArduinoShim.cpp
+      firmware/test/mame/HostArduinoShim.h: __app_modules/learning/school/esp32/ticalc/test/mame/HostArduinoShim.h
+      firmware/test/mame/MameBitSocketBridge.cpp: __app_modules/learning/school/esp32/ticalc/test/mame/MameBitSocketBridge.cpp
+      firmware/test/mame/MameBitSocketBridge.h: __app_modules/learning/school/esp32/ticalc/test/mame/MameBitSocketBridge.h
+      firmware/test/mame/host/Arduino.h: __app_modules/learning/school/esp32/ticalc/test/mame/host/Arduino.h
+      firmware/test/mame/host/esp_timer.h: __app_modules/learning/school/esp32/ticalc/test/mame/host/esp_timer.h
+      firmware/test/mame/virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/mame/virtual_relay_main.cpp
+      firmware/test/native/test_schoolcalc_diagnostics.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_diagnostics.cpp
+      firmware/test/native/test_schoolcalc_foreground_session.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_foreground_session.cpp
+      firmware/test/native/test_schoolcalc_foreground_wire.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_foreground_wire.cpp
+      firmware/test/native/test_schoolcalc_input.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_input.cpp
+      firmware/test/native/test_schoolcalc_relay_session.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_relay_session.cpp
+      firmware/test/native/test_schoolcalc_transport_awareness.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_transport_awareness.cpp
+      firmware/test/native/test_schoolcalc_wire.cpp: __app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_wire.cpp
+      firmware/test/tilem/TilemBlackLinkBridge.cpp: __app_modules/learning/school/esp32/ticalc/test/tilem/TilemBlackLinkBridge.cpp
+      firmware/test/tilem/TilemBlackLinkBridge.h: __app_modules/learning/school/esp32/ticalc/test/tilem/TilemBlackLinkBridge.h
+      firmware/test/tilem/TilemHostArduinoShim.cpp: __app_modules/learning/school/esp32/ticalc/test/tilem/TilemHostArduinoShim.cpp
+      firmware/test/tilem/TilemHostArduinoShim.h: __app_modules/learning/school/esp32/ticalc/test/tilem/TilemHostArduinoShim.h
+      firmware/test/tilem/TilemSupport.cpp: __app_modules/learning/school/esp32/ticalc/test/tilem/TilemSupport.cpp
+      firmware/test/tilem/tilem_virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/tilem/tilem_virtual_relay_main.cpp
+      firmware/test/virtual/virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/virtual/virtual_relay_main.cpp
+  baseline:
+    source: d5231d18a7f60eb2543de3d1b74417969ba3808dd13f76710a9c5d6f9fbe5ce1
+    protocols: d92472752594148dcfd5c6a5b1daef6e7f081924d47b5d269193a936a8aa7ded
+    commands: 73bab95cc62c663833e1bed978d0bfd1a012a0d8b8dbaa4d2e4814e0c14c9886
+    recipe: 5911531cc457fd6f78ffc057e67e95bd3cba8e88e3f70355451aae5a1fa06054
+    registration:
+      m5-atom: 2f82fb15c48d3ebc17b781cb67a36d678ff4dcd8be302facef5a3dcf67c76c76
+      bench-esp32: 41c1167df22b3c843f83d59bdae66d56dd3c904dcfa01ded70c24abec3376ea1
+- source: _extensions/content-barcode-relay
+  destination: __platforms/esp32/targets/content-barcode-relay
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      upload_speed: 115200
+      board_build.partitions: huge_app.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - h2zero/NimBLE-Arduino@^1.4.3
+        - fastled/FastLED@^3.6.0
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+  command: pio project config -d firmware --json-output
+  consumers:
+    - media/media
+  recovery: private-ledger/_extensions/content-barcode-relay
+  config: __platforms/esp32/targets/content-barcode-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/media/media/barcode: firmware/src/ContentBarcode.h
+    moves:
+      firmware/src/ContentBarcode.h: __app_modules/media/media/esp32/barcode/ContentBarcode.h
+  baseline:
+    source: c0d6c172122e3bcc956ff700124e4081a716f6ddbd412d1c1933debed047ae19
+    protocols: b0bfc537c5de75f100afb106699f4e9276248f3c62a9fab24a995142148b9699
+    commands: f509a12a4ae41792a6d5ad0cd8be40182fc35ba59aab98bddb8838d36b277a08
+    recipe: 8008e369a62e6fd72df2e8b75ef253fc0079ae4aba9d1e20eafaa1f2b1fb0b70
+    registration:
+      m5-atom: 7efe7738c8299c112d4b7436f66c3b97609cc07d6000ca7bc3ad0f2f24f6c359
+- source: _extensions/eink-panel
+  destination: __platforms/esp32/targets/eink-panel
+  owner: __platforms/esp32
+  variants:
+    e1003:
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DBOARD_HAS_PSRAM -DBOARD_SCREEN_COMBO=522 -DEINK_GRAY16
+      platform: espressif32
+      board: seeed_xiao_esp32s3
+      framework: arduino
+      monitor_speed: 115200
+      board_upload.flash_size: 16MB
+      board_build.flash_size: 16MB
+      board_build.partitions: default_16MB.csv
+      board_build.arduino.memory_type: qio_opi
+      lib_deps:
+        - https://github.com/Seeed-Studio/Seeed_GFX.git
+    e1004:
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DBOARD_HAS_PSRAM -DBOARD_SCREEN_COMBO=523 -DEINK_COLOR_E6
+      platform: espressif32
+      board: seeed_xiao_esp32s3
+      framework: arduino
+      monitor_speed: 115200
+      board_upload.flash_size: 16MB
+      board_build.flash_size: 16MB
+      board_build.partitions: default_16MB.csv
+      board_build.arduino.memory_type: qio_opi
+      lib_deps:
+        - https://github.com/Seeed-Studio/Seeed_GFX.git
+  command: pio project config -d firmware --json-output
+  consumers:
+    - household/screens
+  recovery: private-ledger/_extensions/eink-panel
+  config: __platforms/esp32/targets/eink-panel/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/household/screens/eink: firmware/src/PanelClient.h
+    moves:
+      firmware/src/PanelClient.h: __app_modules/household/screens/esp32/eink/PanelClient.h
+  baseline:
+    source: 6f8b065f83b0a155e877182ff5d801ae1b4f9e02b2e3f14b3b12a804ed5dec8e
+    protocols: 787f1c613aa213cd530fa076c133dc904f8b609c39f1b2dcf63a670fffb252e3
+    commands: 91267febe7dc0b24e62c798911808331c6160f2d05b28cbc88b83153bff05b8a
+    recipe: ec04458924dd47a8622fad45472d429ff9156e41e7719ff0566680972b00f03f
+    registration:
+      e1003: c0b935710c344780347508e4065ac81d31947a85fc19bb6b173df5f7d2851f7f
+      e1004: 66914f38f1c82ce8b9e0d403717246a1eaac9ee3a1e9321496b0ffbec4236bb5
+- source: _extensions/ir-blaster
+  destination: __platforms/esp32/targets/ir-blaster
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      board_build.partitions: min_spiffs.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - crankyoldgit/IRremoteESP8266@2.9.0
+        - bblanchon/ArduinoJson@7.4.3
+        - fastled/FastLED@3.10.10
+    m5-atom-ota:
+      extends:
+        - env:m5-atom
+      upload_protocol: espota
+      upload_flags:
+        - --timeout=30
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      board_build.partitions: min_spiffs.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - crankyoldgit/IRremoteESP8266@2.9.0
+        - bblanchon/ArduinoJson@7.4.3
+        - fastled/FastLED@3.10.10
+  command: pio project config -d firmware --json-output
+  consumers:
+    - home-control
+  recovery: private-ledger/_extensions/ir-blaster
+  config: __platforms/esp32/targets/ir-blaster/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      capability/home-control/ir: firmware/src/InfraredCommands.h
+    moves:
+      firmware/src/InfraredCommands.h: __capabilities/home-control/esp32/ir/InfraredCommands.h
+  baseline:
+    source: b56ca5ee35ff7be38b6efcae0fa2f24275b635efd20790d6abbd20a55a712177
+    protocols: 860c572a20f71a67d1050186baa8807a3125f937d1d5dbc35eeb4484153befb2
+    commands: 5ecf0cf6004f0096ceb0aefb86405abf3872256a46bc434b8c7dd162a76e0671
+    recipe: 6b6ec2ba10f9c7822144078a58e671cb441c79844f80fa2f8f28ba19db92a9d9
+    registration:
+      m5-atom: bd2a4f146f62ebc3d39d1d8f9ead6984d6bfab0723d7a4a6ae25d2575072f966
+      m5-atom-ota: b365860451e165daac3832ec6f4453af127352b184a72e37b36e0537856466d6
+- source: _extensions/kitchen-relay
+  destination: __platforms/esp32/targets/kitchen-relay
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      upload_speed: 115200
+      board_build.partitions: min_spiffs.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - h2zero/NimBLE-Arduino@1.4.3
+        - links2004/WebSockets@2.7.3
+        - bblanchon/ArduinoJson@7.4.3
+        - fastled/FastLED@3.10.3
+    m5-atom-ota:
+      extends:
+        - env:m5-atom
+      upload_protocol: espota
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      upload_speed: 115200
+      board_build.partitions: min_spiffs.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - h2zero/NimBLE-Arduino@1.4.3
+        - links2004/WebSockets@2.7.3
+        - bblanchon/ArduinoJson@7.4.3
+        - fastled/FastLED@3.10.3
+  command: pio project config -d firmware --json-output
+  consumers:
+    - wellness/health scale
+    - wellness/health nutrition scanner
+  recovery: private-ledger/_extensions/kitchen-relay
+  config: __platforms/esp32/targets/kitchen-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/wellness/health/kitchen: firmware/src/KitchenRelay.h
+    moves:
+      firmware/src/KitchenRelay.h: __app_modules/wellness/health/esp32/kitchen/KitchenRelay.h
+      firmware/include/ScanOutbox.h: __app_modules/wellness/health/esp32/kitchen/ScanOutbox.h
+      firmware/test/scan_outbox.cpp: __app_modules/wellness/health/esp32/kitchen/test/scan_outbox.cpp
+  baseline:
+    source: 874e0f0eb44610ef174306a763c4acf703df3d07c34132650286006e0acc5f05
+    protocols: b485562186559a6b743316130dd346cb013253186f1bf3a635adc5a3e794487e
+    commands: 0bb33b5153072eede366af178a6daa8c3f1f1a0aa293b9a1001ff7290bc0bca2
+    recipe: 1498513ae60aca38cf0ac8c60f6a2b92145b273c2c1e18018100333dbb2c8828
+    registration:
+      m5-atom: c75143790c3bd205be78a2410c7f3024d43a533d1b4a182a4029bb6a7fb63ddc
+      m5-atom-ota: 4adfe1650b9dac38681b4eb5b6e34580adb43410ff08463beffdee6e40d4dffb
+- source: _extensions/omr-relay
+  destination: __platforms/esp32/targets/omr-relay
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      board_build.partitions: min_spiffs.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+        - fastled/FastLED@^3.6.0
+        - m5stack/M5Unified@^0.2.0
+        - https://github.com/m5stack/M5Unit-NFC.git
+    m5-atom-ota:
+      extends:
+        - env:m5-atom
+      upload_protocol: espota
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      board_build.partitions: min_spiffs.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+        - fastled/FastLED@^3.6.0
+        - m5stack/M5Unified@^0.2.0
+        - https://github.com/m5stack/M5Unit-NFC.git
+  command: pio project config -d firmware --json-output
+  consumers:
+    - learning/school
+  recovery: private-ledger/_extensions/omr-relay
+  config: __platforms/esp32/targets/omr-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/learning/school/omr: firmware/src/SchoolReader.h
+    moves:
+      firmware/src/SchoolReader.h: __app_modules/learning/school/esp32/omr/SchoolReader.h
+  baseline:
+    source: 32a5635881f0ae48df1618c7282adf77a6269940fb4f4dc86b9ccd2526999c39
+    protocols: e4ed22d01aec6e7f041fb6b1df60bb4148f978fdfdb85e9ee17934c7b37f0b92
+    commands: f8db10d55314f4c6b8b23a3cfd620850eae0a2a46868daa3dc58e945cab2fba4
+    recipe: 7be833f0b50ad5dbb1285b272b9fd30b983810602539667e8c6caca1f45ecb8d
+    registration:
+      m5-atom: 30323fc4c5a526436c14622b38a5f65dcf988657853548a1d903cfd91daf9e37
+      m5-atom-ota: 7e5494b1180bd1ad06014278f2d36d121106eff2dc1700d870b54f2678dec223
+- source: _extensions/pressure-mat-relay
+  destination: __platforms/esp32/targets/pressure-mat-relay
+  owner: __platforms/esp32
+  variants:
+    trampletek-blue:
+      platform: espressif32@6.5.0
+      board: lolin_c3_mini
+      framework: arduino
+      monitor_speed: 115200
+      upload_speed: 115200
+      board_build.partitions: default.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+        - -DARDUINO_USB_CDC_ON_BOOT=1
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+    trampletek-blue-ota:
+      extends:
+        - env:trampletek-blue
+      upload_protocol: espota
+      platform: espressif32@6.5.0
+      board: lolin_c3_mini
+      framework: arduino
+      monitor_speed: 115200
+      upload_speed: 115200
+      board_build.partitions: default.csv
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+        - -DARDUINO_USB_CDC_ON_BOOT=1
+      lib_deps:
+        - links2004/WebSockets@^2.4.1
+        - bblanchon/ArduinoJson@^7.1.0
+  command: pio project config -d firmware --json-output
+  consumers:
+    - wellness/fitness
+  recovery: private-ledger/_extensions/pressure-mat-relay
+  config: __platforms/esp32/targets/pressure-mat-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      app/wellness/fitness/pressure-mat: firmware/src/MatEvents.h
+    moves:
+      firmware/src/MatEvents.h: __app_modules/wellness/fitness/esp32/pressure-mat/MatEvents.h
+      firmware/include/PressureMatDetector.h: __app_modules/wellness/fitness/esp32/pressure-mat/PressureMatDetector.h
+      firmware/test/detector.cpp: __app_modules/wellness/fitness/esp32/pressure-mat/test/detector.cpp
+  baseline:
+    source: d506c87f6f348aabd2ea91589fcaf2a907c4be9a41c18c740f85b7a545dcc5d2
+    protocols: e9abda4829e3da8ead5f9a9dd7ffc3da203d2df18f44b1802dd2fe228bd2997d
+    commands: 0117fb499f1f8464f906f7a4b324a903522239d5236ad5eac83fd58d5131e077
+    recipe: c2eefbff8232c244eee8976de42b799755de3bf5166bf5e89d55e31a6a42520a
+    registration:
+      trampletek-blue: 649f4226daad64728bf5520802861c39abb68d89f35b20159cb1041a8e743c93
+      trampletek-blue-ota: 944eac7d2ca923b2d66ada94e25c2700a7539061b0df6fabd6fe715032d20c8e
+- source: _extensions/rf-blaster
+  destination: __platforms/esp32/targets/rf-blaster
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      monitor_speed: 115200
+      build_flags:
+        - -Isrc
+        - -Iinclude
+        - -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - bblanchon/ArduinoJson@^7.1.0
+        - fastled/FastLED@^3.6.0
+  command: pio project config -d firmware --json-output
+  consumers:
+    - home-control
+  recovery: private-ledger/_extensions/rf-blaster
+  config: __platforms/esp32/targets/rf-blaster/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      capability/home-control/rf: firmware/src/RadioCommands.h
+    moves:
+      firmware/src/RadioCommands.h: __capabilities/home-control/esp32/rf/RadioCommands.h
+  baseline:
+    source: 1bfd2398fccc226bf4e89a6510c2b67bc4bf04ba5793633b9e7fee6113d72833
+    protocols: e2dbc33240fb3b904daa7fd68b702fb9cab21b451fc69170ee28d5c08f40d63c
+    commands: 8ca7c97245cf9eceb2889e3a12d0a4d40195a07e42eeee0749166f2360f4fe3e
+    recipe: 19bdf9bb58fed1b3ef27f293a7af0f7c9fd2b3369fe5cb2e0cb07442f12e9b8d
+    registration:
+      m5-atom: a7d2d0cba27747ac8c247a1e278e412a1f75d9a434298462681c369b7a12c388
+- source: _extensions/rfid2-relay
+  destination: __platforms/esp32/targets/rfid2-relay
+  owner: __platforms/esp32
+  variants:
+    m5-atom:
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      board_build.partitions: min_spiffs.csv
+      monitor_speed: 115200
+      upload_speed: 115200
+      build_flags:
+        - -Isrc -Iinclude -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - bblanchon/ArduinoJson@7.4.3
+    m5-atom-ota:
+      extends:
+        - env:m5-atom
+      upload_protocol: espota
+      platform: espressif32@6.5.0
+      board: m5stack-atom
+      framework: arduino
+      board_build.partitions: min_spiffs.csv
+      monitor_speed: 115200
+      upload_speed: 115200
+      build_flags:
+        - -Isrc -Iinclude -DCORE_DEBUG_LEVEL=1
+      lib_deps:
+        - bblanchon/ArduinoJson@7.4.3
+  command: pio project config -d firmware --json-output
+  consumers:
+    - platform diagnostics
+  recovery: private-ledger/_extensions/rfid2-relay
+  config: __platforms/esp32/targets/rfid2-relay/firmware/platformio.ini
+  fixed:
+    platform: esp32
+    common:
+      capability/diagnostics/rfid2: firmware/src/ReaderDiagnostics.h
+    moves:
+      firmware/src/ReaderDiagnostics.h: __capabilities/diagnostics/esp32/rfid2/ReaderDiagnostics.h
+  baseline:
+    source: 849f5d220b90f0b78afa4880295a2e1e17c2de8423752dd703cf42b2298e2a5d
+    protocols: 4c2c03d3d7bfcc43163e665166c2889f9c015746972a2a89e04ad6eeb88746e5
+    commands: 7069640dec131aa89013b34750166a63cc308bbea2e49d129ea64a18c740bd8e
+    recipe: d86951fa457e406fd65c787786b94e1c81167444a24dc2aad684d2471a3a34ed
+    registration:
+      m5-atom: 311e48670de18a8cad6e0688dfd3726fc9c54b8f382fca0124d3fab433673263
+      m5-atom-ota: be642a19bdf6701b5304f2b214291886d8d54090397f38054d13a7d4f561fc87

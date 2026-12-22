@@ -1,6 +1,7 @@
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
-import { useEffect, useRef } from 'react';
+import { mountId, useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
+import { useEffect, useMemo, useRef } from 'react';
 import { activityFor } from './activityManifest.js';
 import QuizRunner from "../quiz/QuizRunner.jsx";
 import FlashcardRunner from "../flashcards/FlashcardRunner.jsx";
@@ -72,9 +73,32 @@ export function UnavailableActivity({ title = 'Activity unavailable', returnLabe
   );
 }
 
+// These renderers own the run, its progress and its exit. The host only
+// supplies a lifetime for the other programs and browsing surfaces.
+const observed = new Set([TypingTutor, QuizRunner, FlashcardRunner, FlashcardProgram,
+  LearningContentReader, SchoolReadalong, GeoQuizRunner, LearningProbeRunner]);
+
+export function schoolHostActivity(activityId) {
+  const entry = activityFor(activityId);
+  const renderer = ACTIVITY_RENDERERS[activityId];
+  if (!entry || !renderer || observed.has(renderer)) return null;
+  // Use the public manifest key and label. Launch props can carry grants,
+  // answers and learner-specific content.
+  const key = 'school:' + activityId;
+  const common = { focused:true, label:entry.label };
+  if (entry.programId || activityId === 'remediation') {
+    return { ...common, schema:'learning.session', payload:{courseId:key,phase:'open'} };
+  }
+  return { ...common, schema:'navigation.browse', payload:{collectionId:key} };
+}
+
 /** Frames compose existing learning adapters; they do not mint authority or credit. */
 export default function SchoolActivityHost({activityId,renderProps={}}) {
   const entry=activityFor(activityId), Renderer=ACTIVITY_RENDERERS[activityId];
+  useDeviceActivity(useMemo(() => {
+    const activity = schoolHostActivity(activityId);
+    return activity && !renderProps.preview ? { ...activity, id:mountId() } : null;
+  }, [activityId, renderProps.preview]));
   if (!entry || !Renderer) return <UnavailableActivity title={entry?.label} onReturn={renderProps.onExit} />;
   if (entry.ownsFrame) return <Renderer {...renderProps}/>;
   return <SchoolActivityFrame layout={entry.layout} className="school-activity--adapter"><Renderer {...renderProps}/></SchoolActivityFrame>;

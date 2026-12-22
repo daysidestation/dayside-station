@@ -14,7 +14,7 @@ Browse by purpose, then work inside the application that owns the feature.
 
 Categories organize navigation. Each application retains its own public entries,
 implementation, and tests. Its `server/`, `browser/`, `cli/`, `portable/`,
-`satellites/`, and `seeds/` directories are present as needed.
+`services/`, and `seeds/` directories are present as needed.
 
 Cross-application imports use declared public entries. Architecture checks enforce
 private boundaries and reject dependency cycles, including between applications

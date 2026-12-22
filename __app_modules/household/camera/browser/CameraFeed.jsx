@@ -1,3 +1,4 @@
+import { useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 // frontend/src/modules/CameraFeed/CameraFeed.jsx
 import { useState, useCallback } from 'react';
 import { CameraView } from "./CameraRenderer.jsx";
@@ -10,6 +11,8 @@ import useDetections from "./useDetections.js";
  */
 export default function CameraFeed({ cameraId, onError, renderHeader }) {
   const [viewportOpen, setViewportOpen] = useState(false);
+  useDeviceActivity(cameraId ? {schema:'camera.live',focused:viewportOpen,
+    payload:{feedId:String(cameraId),...(viewportOpen && {returnCondition:'dismissed'})}} : null);
   const detections = useDetections(cameraId);
   const openViewport = useCallback((event) => {
     event?.currentTarget?.focus({ preventScroll: true });

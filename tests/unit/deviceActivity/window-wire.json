@@ -1,0 +1,136 @@
+[
+  {
+    "protocol": "device-activities.v1",
+    "instanceId": "window",
+    "action": "open",
+    "slot": "native-ui"
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200100,
+      "activities": [{
+        "schema": "scene.display",
+        "payload": {"sceneId": "clock"},
+        "id": "window-window-clock",
+        "foreground": true,
+        "label": "Clock",
+        "version": 1,
+        "primary": true
+      }]
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 1
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200200,
+      "activities": [{
+        "schema": "app.running",
+        "payload": {"appId": "dayside"},
+        "id": "window-window-dayside",
+        "foreground": true,
+        "label": "Dayside",
+        "version": 1,
+        "primary": true
+      }]
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 2
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200300,
+      "activities": [{
+        "schema": "app.running",
+        "payload": {"appId": "dayside"},
+        "id": "window-window-dayside",
+        "foreground": true,
+        "label": "Dayside",
+        "version": 1,
+        "primary": true
+      }]
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 3
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200400,
+      "activities": [{
+        "schema": "app.running",
+        "payload": {"appId": "dayside"},
+        "id": "window-window-dayside",
+        "foreground": true,
+        "label": "Dayside",
+        "version": 1,
+        "primary": true
+      }]
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 4
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200500,
+      "activities": []
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 5
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200600,
+      "activities": [{
+        "schema": "navigation.browse",
+        "payload": {"collectionId": "car-actions"},
+        "focused": true,
+        "id": "car-window",
+        "label": "Car actions",
+        "version": 1,
+        "primary": true
+      }]
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 6
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200700,
+      "activities": []
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 7
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200800,
+      "activities": []
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 8
+  }
+]

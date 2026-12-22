@@ -60,12 +60,12 @@ describe('planQuiet', () => {
   });
 });
 
-function harness({ controllers, localTransport, resumable = null }) {
+function harness({ controllers, localTransport, resumable = null, roster = devices, lookup = getEntry }) {
   let captured;
   const setResumable = vi.fn();
   const recordLocal = vi.fn();
   const fleet = {
-    devices, store: { getEntry }, quiet: { resumable, setResumable },
+    devices: roster, store: { getEntry: lookup }, quiet: { resumable, setResumable },
   };
   function Probe() { captured = useHouseQuiet(); return null; }
   render(
@@ -83,6 +83,28 @@ function harness({ controllers, localTransport, resumable = null }) {
 }
 
 describe('useHouseQuiet', () => {
+  it.each(['absent', 'idle', 'offline'])('controls the selected alias when the canonical browser is %s', async state => {
+    const sourceId = 'browser:new';
+    const roster = [{ id: 'browser:old', sourceId, name: 'Den', state: 'playing' }];
+    const source = { snapshot: { state: 'playing' } };
+    const canonical = state === 'absent' ? null : { offline: state === 'offline', snapshot: { state } };
+    const lookup = id => id === sourceId ? source : canonical;
+    const transport = { pause: vi.fn(), play: vi.fn(), stop: vi.fn() };
+    const options = { roster, lookup, controllers: { [sourceId]: { transport } }, localTransport: { pause: vi.fn(), stop: vi.fn() } };
+    const h = harness(options);
+    await act(async () => { await h.get().pauseAll(); });
+    expect(transport.pause).toHaveBeenCalledOnce();
+    expect(h.setResumable).toHaveBeenCalledWith([sourceId, 'local']);
+    const resumed = harness({ ...options, resumable: [sourceId] });
+    await act(async () => { await resumed.get().resumeAll(); });
+    expect(transport.play).toHaveBeenCalledOnce();
+    await act(async () => { await h.get().stopAll(); });
+    expect(transport.stop).toHaveBeenCalledOnce();
+    source.offline = true;
+    expect(planQuiet('pause', { devices: roster, getEntry: lookup }).missed)
+      .toEqual([{ id: sourceId, name: 'Den', reason: 'not reachable' }]);
+  });
+
   it('updates the mounted house controls when the local session reports playback', async () => {
     const controller = createLocalSessionController({ clientId: 'c1' });
     const pause = vi.fn();

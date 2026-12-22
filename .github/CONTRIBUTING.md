@@ -58,7 +58,7 @@ DaysideStation/
 ├── __docs/            # Maintained documentation
 ├── tools/             # CLI, Docker, and development tooling
 ├── tests/             # Shared tests, fixtures, and harnesses
-└── _extensions/       # Independent satellite components
+└── __platforms/       # Platform projects and recipes
 ```
 
 Start feature work in `__app_modules/<category>/<app>/`. Work on shared behavior in

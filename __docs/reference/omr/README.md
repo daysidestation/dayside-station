@@ -29,7 +29,7 @@ Chatsworth OMR-1100   (RS-232C, 9600 7E1, marks decoded on-board)
      │  host must FIRST download a conversion mode, or output is silent
      │  record: 2 bytes/column, CR-terminated
      ▼
-M5Stack ATOM Lite + ATOMIC RS232 base (MAX3232)     [_extensions/omr-relay]   NOT BUILT
+M5Stack ATOM Lite + ATOMIC RS232 base (MAX3232)     [__platforms/esp32/targets/omr-relay]   NOT BUILT
      │  re-arms the mode every 60s while idle (self-heals reader power cycles)
      │  WS message: { source:'omr-relay', type:'sheet', id, columns, marks[] }
      ▼
@@ -87,7 +87,7 @@ Two behaviors worth knowing before reading a day file:
   so two readers producing the same sheet at once both record.
 
 During bring-up a Linux host with a USB-serial adapter stands in for the ATOM,
-running the tools in `_extensions/omr-relay/tools/`. The adapter in use is
+running the tools in `__platforms/esp32/targets/omr-relay/tools/`. The adapter in use is
 a **Keyspan USA-19HS**, which works on Linux (in-tree `keyspan` driver, two-stage
 firmware upload) but **not on Apple silicon** — macOS enumerates the device and
 creates no `/dev/cu.*`, because the pre-CDC vendor driver was never ported to
@@ -342,8 +342,8 @@ work on this reader.
 Until a source is confirmed, `gen-test-strip.py` output is the only card known
 to work, and a custom print run is the likely end state.
 
-`_extensions/omr-relay/tools/gen-test-strip.py` generates a spec-exact
-printable strip (the PDF is not tracked: regenerate it on demand with `python3 _extensions/omr-relay/tools/gen-test-strip.py omr1100-test-strip.pdf`) carrying a
+`__platforms/esp32/targets/omr-relay/tools/gen-test-strip.py` generates a spec-exact
+printable strip (the PDF is not tracked: regenerate it on demand with `python3 __platforms/esp32/targets/omr-relay/tools/gen-test-strip.py omr1100-test-strip.pdf`) carrying a
 walking-diagonal pattern whose decode is self-evident. Print at **100% / actual
 size** — any "fit to page" scaling breaks the 0.250 in pitch — and cut on the
 outline with a straightedge. That strip is also the starting geometry for
@@ -433,13 +433,13 @@ reader serve several.
 Enabled per reader via the `nfc:` / `buzzer:` blocks in `omr-readers.yml`; when
 disabled the firmware compiles the path out entirely. Hardware detail, the
 core-pinning rationale, and the buzzer's duty-vs-duration gotcha are in
-[`_extensions/omr-relay/README.md`](../../../_extensions/omr-relay/README.md#nfc-tap-reader--tap-to-start).
+[`__platforms/esp32/targets/omr-relay/README.md`](../../../__platforms/esp32/targets/omr-relay/README.md#nfc-tap-reader--tap-to-start).
 
 ---
 
 ## Tools
 
-All in `_extensions/omr-relay/tools/`, runnable against any host with the
+All in `__platforms/esp32/targets/omr-relay/tools/`, runnable against any host with the
 reader on a serial port.
 
 | Tool | Purpose |
@@ -556,7 +556,7 @@ unrelated Chatsworth Products rack company, and the vendor's old domain now
 redirects to a print storefront.
 
 Everything was recovered from the **Wayback Machine CDX index of the vendor's
-dead domain** and is installed at `media/vendor/omr/` by `npm run install:assets` (provenance in `_extensions/omr-relay/docs/recovered/README.md`):
+dead domain** and is installed at `media/vendor/omr/` by `npm run install:assets` (provenance in `__platforms/esp32/targets/omr-relay/docs/recovered/README.md`):
 
 | File | Contents |
 |---|---|

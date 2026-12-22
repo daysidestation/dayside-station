@@ -1,3 +1,4 @@
+import { useReadingActivity } from '../useReadingActivity.js';
 // frontend/src/modules/Player/renderers/FlowReader.jsx
 
 /**
@@ -5,6 +6,7 @@
  * Will be implemented when Komga integration is active.
  */
 export default function FlowReader({ contentId }) {
+  useReadingActivity({ workId: contentId });
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#888' }}>
       <div style={{ textAlign: 'center' }}>

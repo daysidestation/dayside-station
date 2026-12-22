@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 /**
@@ -34,7 +35,7 @@ export default function GeoQuizRunner(props) {
 
 function GeoQuizContent({ bank, onExit }) {
   const {
-    sessionId, submit, openFailed, sessionLost, unsaved,
+    active, learnerId, sessionId, submit, openFailed, sessionLost, unsaved,
   } = useGradedSession({ bank, mode: 'drill', onExit });
   const [queue, setQueue] = useState(bank.items);
   const [verdict, setVerdict] = useState(null);
@@ -48,6 +49,11 @@ function GeoQuizContent({ bank, onExit }) {
 
   const total = bank.items.length;
   const card = queue[0];
+  useLearningActivity({
+    run: active && sessionId, courseId: bank.id, learnerId,
+    phase: done ? 'complete' : 'drill',
+    current: done ? total : total - queue.length + Number(Boolean(verdict?.correct)), total,
+  });
 
   const onItemSubmit = async (given) => {
     if (!sessionId || verdict || submittingRef.current) return;

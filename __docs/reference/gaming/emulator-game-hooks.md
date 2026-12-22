@@ -158,7 +158,7 @@ States are read from the emulator's WASM heap at a WRAM base found once per
 boot:
 
 - **Every game with states boots the patched core** (`emulation/_engine/cores/
-  <core>-<variant>.protected-v1.data`, built by `_extensions/emulator-checkpoint`).
+  <core>-<variant>.protected-v1.data`, built by `__app_modules/games/emulator/tools/emulator-checkpoint`).
   It exports the libretro system RAM pointer (`dayside_memory_data_v1`); no
   writes, no frames, all systems (`emulator.calibration.native`, `source`).
   - A saved game boots it with checkpoint provenance and save protection on.

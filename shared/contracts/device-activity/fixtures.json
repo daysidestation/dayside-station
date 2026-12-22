@@ -1,0 +1,990 @@
+{
+  "activities": {
+    "media.slideshow": {
+      "valid": {
+        "id": "media.slideshow",
+        "schema": "media.slideshow",
+        "version": 1,
+        "label": "Slideshow",
+        "primary": true,
+        "payload": {
+          "queryId": "photos",
+          "ordinal": 1,
+          "count": 4
+        }
+      },
+      "invalid": {
+        "id": "media.slideshow",
+        "schema": "media.slideshow",
+        "version": 1,
+        "label": "Slideshow",
+        "primary": true,
+        "payload": {
+          "queryId": null,
+          "ordinal": 1,
+          "count": 4
+        }
+      }
+    },
+    "art.display": {
+      "valid": {
+        "id": "art.display",
+        "schema": "art.display",
+        "version": 1,
+        "label": "Display",
+        "primary": true,
+        "payload": {
+          "title": "Landscape"
+        }
+      },
+      "invalid": {
+        "id": "art.display",
+        "schema": "art.display",
+        "version": 1,
+        "label": "Display",
+        "primary": true,
+        "payload": {
+          "title": null
+        }
+      }
+    },
+    "app.running": {
+      "valid": {
+        "id": "app.running",
+        "schema": "app.running",
+        "version": 1,
+        "label": "Running",
+        "primary": true,
+        "payload": {
+          "appId": "piano"
+        }
+      },
+      "invalid": {
+        "id": "app.running",
+        "schema": "app.running",
+        "version": 1,
+        "label": "Running",
+        "primary": true,
+        "payload": {
+          "appId": null
+        }
+      }
+    },
+    "media.playback": {
+      "valid": {
+        "id": "media.playback",
+        "schema": "media.playback",
+        "version": 1,
+        "label": "Playback",
+        "primary": true,
+        "payload": {
+          "sessionId": "music",
+          "state": "playing",
+          "currentItem": {
+            "contentId": "song",
+            "format": "audio"
+          },
+          "position": 0,
+          "queue": {
+            "items": [],
+            "currentIndex": -1,
+            "upNextCount": 0
+          },
+          "config": {
+            "shuffle": false,
+            "repeat": "off",
+            "shader": null,
+            "volume": 0
+          },
+          "meta": {
+            "ownerId": "player",
+            "updatedAt": "2026-01-01T00:00:00Z"
+          }
+        }
+      },
+      "invalid": {
+        "id": "media.playback",
+        "schema": "media.playback",
+        "version": 1,
+        "label": "Playback",
+        "primary": true,
+        "payload": {
+          "sessionId": null,
+          "state": "playing",
+          "currentItem": {
+            "contentId": "song",
+            "format": "audio"
+          },
+          "position": 0,
+          "queue": {
+            "items": [],
+            "currentIndex": -1,
+            "upNextCount": 0
+          },
+          "config": {
+            "shuffle": false,
+            "repeat": "off",
+            "shader": null,
+            "volume": 0
+          },
+          "meta": {
+            "ownerId": "player",
+            "updatedAt": "2026-01-01T00:00:00Z"
+          }
+        }
+      }
+    },
+    "piano.practice": {
+      "valid": {
+        "id": "practice", "schema": "piano.practice", "version": 1, "label": "Piano practice", "primary": true,
+        "payload": {"instrument": "Piano", "voice": "Grand", "exercise": "Scale", "performing": false}
+      },
+      "invalid": {
+        "id": "practice", "schema": "piano.practice", "version": 1, "label": "Piano practice", "primary": true,
+        "payload": {"instrument": "Piano", "performing": null}
+      }
+    },
+    "piano.studio": {
+      "valid": {
+        "id": "piano.studio",
+        "schema": "piano.studio",
+        "version": 1,
+        "label": "Studio",
+        "primary": true,
+        "payload": {
+          "recording": false
+        }
+      },
+      "invalid": {
+        "id": "piano.studio",
+        "schema": "piano.studio",
+        "version": 1,
+        "label": "Studio",
+        "primary": true,
+        "payload": {
+          "recording": null
+        }
+      }
+    },
+    "game.session": {
+      "valid": {
+        "id": "game.session",
+        "schema": "game.session",
+        "version": 1,
+        "label": "Session",
+        "primary": true,
+        "payload": {
+          "gameId": "chess",
+          "title": "Chess",
+          "phase": "playing"
+        }
+      },
+      "invalid": {
+        "id": "game.session",
+        "schema": "game.session",
+        "version": 1,
+        "label": "Session",
+        "primary": true,
+        "payload": {
+          "gameId": null,
+          "title": "Chess",
+          "phase": "playing"
+        }
+      }
+    },
+    "agenda.session": {
+      "valid": {
+        "id": "agenda.session",
+        "schema": "agenda.session",
+        "version": 1,
+        "label": "Session",
+        "primary": true,
+        "payload": {
+          "agendaId": "program"
+        }
+      },
+      "invalid": {
+        "id": "agenda.session",
+        "schema": "agenda.session",
+        "version": 1,
+        "label": "Session",
+        "primary": true,
+        "payload": {
+          "agendaId": null
+        }
+      }
+    },
+    "fitness.workout": {
+      "valid": {
+        "id": "fitness.workout",
+        "schema": "fitness.workout",
+        "version": 1,
+        "label": "Workout",
+        "primary": true,
+        "payload": {
+          "sessionId": "workout-1",
+          "ringsTotal": 12,
+          "participants": [
+            {
+              "personId": "rider-a",
+              "heartRateBpm": 136,
+              "cadenceRpm": 82,
+              "rings": 7
+            },
+            {
+              "personId": "rider-b",
+              "rings": 5
+            }
+          ]
+        },
+        "audience": {
+          "people": [
+            {
+              "id": "rider-a",
+              "role": "rider"
+            },
+            {
+              "id": "rider-b",
+              "role": "rider"
+            }
+          ]
+        },
+        "progress": [
+          {
+            "key": "elapsed",
+            "kind": "elapsed",
+            "unit": "seconds",
+            "direction": "up",
+            "rate": 1,
+            "advancing": true,
+            "current": 0,
+            "preferred": true
+          },
+          {
+            "key": "exercise",
+            "kind": "sequence",
+            "unit": "items",
+            "direction": "up",
+            "rate": 0,
+            "advancing": false,
+            "current": 1
+          },
+          {
+            "key": "goals",
+            "kind": "goals",
+            "unit": "rings",
+            "direction": "up",
+            "rate": 0,
+            "advancing": false,
+            "current": 12,
+            "total": 15
+          }
+        ]
+      },
+      "invalid": {
+        "id": "fitness.workout",
+        "schema": "fitness.workout",
+        "version": 1,
+        "label": "Workout",
+        "primary": true,
+        "payload": {
+          "sessionId": null,
+          "ringsTotal": 12,
+          "participants": [
+            {
+              "personId": "rider-a",
+              "heartRateBpm": 136,
+              "cadenceRpm": 82,
+              "rings": 7
+            },
+            {
+              "personId": "rider-b",
+              "rings": 5
+            }
+          ]
+        }
+      }
+    },
+    "learning.session": {
+      "valid": {
+        "id": "learning.session",
+        "schema": "learning.session",
+        "version": 1,
+        "label": "Learning",
+        "primary": true,
+        "payload": {
+          "courseId": "math",
+          "phase": "quiz"
+        }
+      },
+      "invalid": {
+        "id": "learning.session",
+        "schema": "learning.session",
+        "version": 1,
+        "label": "Learning",
+        "primary": true,
+        "payload": {
+          "courseId": "math",
+          "phase": "quiz",
+          "checkpoint": 0
+        }
+      }
+    },
+    "reading.session": {
+      "valid": {
+        "id": "reading.session",
+        "schema": "reading.session",
+        "version": 1,
+        "label": "Reading",
+        "primary": true,
+        "payload": {
+          "workId": "book",
+          "page": 1
+        }
+      },
+      "invalid": {
+        "id": "reading.session",
+        "schema": "reading.session",
+        "version": 1,
+        "label": "Reading",
+        "primary": true,
+        "payload": {
+          "workId": "book",
+          "page": 0
+        }
+      }
+    },
+    "supervision.session": {
+      "valid": {
+        "id": "supervision.session",
+        "schema": "supervision.session",
+        "version": 1,
+        "label": "Supervision",
+        "primary": true,
+        "payload": {
+          "state": "allowed",
+          "remainingSeconds": 0
+        }
+      },
+      "invalid": {
+        "id": "supervision.session",
+        "schema": "supervision.session",
+        "version": 1,
+        "label": "Supervision",
+        "primary": true,
+        "payload": {
+          "state": "allowed",
+          "remainingSeconds": -1
+        }
+      }
+    },
+    "call.session": {
+      "valid": {
+        "id": "call.session",
+        "schema": "call.session",
+        "version": 1,
+        "label": "Call",
+        "primary": true,
+        "payload": {
+          "phase": "connected"
+        }
+      },
+      "invalid": {
+        "id": "call.session",
+        "schema": "call.session",
+        "version": 1,
+        "label": "Call",
+        "primary": true,
+        "payload": {
+          "phase": null
+        }
+      }
+    },
+    "camera.live": {
+      "valid": {
+        "id": "camera.live",
+        "schema": "camera.live",
+        "version": 1,
+        "label": "Camera",
+        "primary": true,
+        "payload": {
+          "feedId": "door"
+        }
+      },
+      "invalid": {
+        "id": "camera.live",
+        "schema": "camera.live",
+        "version": 1,
+        "label": "Camera",
+        "primary": true,
+        "payload": {
+          "feedId": null
+        }
+      }
+    },
+    "navigation.browse": {
+      "valid": {
+        "id": "navigation.browse",
+        "schema": "navigation.browse",
+        "version": 1,
+        "label": "Browsing",
+        "primary": true,
+        "payload": {
+          "collectionId": "home"
+        }
+      },
+      "invalid": {
+        "id": "navigation.browse",
+        "schema": "navigation.browse",
+        "version": 1,
+        "label": "Browsing",
+        "primary": true,
+        "payload": {
+          "collectionId": null
+        }
+      }
+    },
+    "scene.display": {
+      "valid": {
+        "id": "scene.display",
+        "schema": "scene.display",
+        "version": 1,
+        "label": "Scene",
+        "primary": true,
+        "payload": {
+          "sceneId": "wall"
+        }
+      },
+      "invalid": {
+        "id": "scene.display",
+        "schema": "scene.display",
+        "version": 1,
+        "label": "Scene",
+        "primary": true,
+        "payload": {
+          "sceneId": null
+        }
+      }
+    }
+  },
+  "contexts": {
+    "lifecycle": {
+      "valid": {
+        "schema": "lifecycle",
+        "version": 1,
+        "payload": {
+          "state": "active",
+          "phase": "playing",
+          "transitionedAt": 0
+        }
+      },
+      "invalid": {
+        "schema": "lifecycle",
+        "version": 1,
+        "payload": {
+          "state": null,
+          "phase": "playing",
+          "transitionedAt": 0
+        }
+      }
+    },
+    "interruption": {
+      "valid": {
+        "schema": "interruption",
+        "version": 1,
+        "payload": {
+          "activityId": "movie",
+          "returnTarget": "movie",
+          "condition": "dismiss"
+        }
+      },
+      "invalid": {
+        "schema": "interruption",
+        "version": 1,
+        "payload": {
+          "activityId": null,
+          "returnTarget": "movie",
+          "condition": "dismiss"
+        }
+      }
+    },
+    "sharedSession": {
+      "valid": {
+        "schema": "sharedSession",
+        "version": 1,
+        "payload": {
+          "activityId": "board",
+          "sessionId": "match",
+          "role": "player"
+        }
+      },
+      "invalid": {
+        "schema": "sharedSession",
+        "version": 1,
+        "payload": {
+          "activityId": null,
+          "sessionId": "match",
+          "role": "player"
+        }
+      }
+    },
+    "producer": {
+      "valid": {
+        "schema": "producer",
+        "version": 1,
+        "payload": {
+          "instanceId": "browser",
+          "authority": [
+            "board"
+          ],
+          "method": "direct"
+        }
+      },
+      "invalid": {
+        "schema": "producer",
+        "version": 1,
+        "payload": {
+          "instanceId": null,
+          "authority": [
+            "board"
+          ],
+          "method": "direct"
+        }
+      }
+    },
+    "outputs": {
+      "valid": {
+        "schema": "outputs",
+        "version": 1,
+        "payload": {
+          "deviceId": "speaker",
+          "kind": "audio"
+        }
+      },
+      "invalid": {
+        "schema": "outputs",
+        "version": 1,
+        "payload": {
+          "deviceId": null,
+          "kind": "audio"
+        }
+      }
+    },
+    "controlTarget": {
+      "valid": {
+        "schema": "controlTarget",
+        "version": 1,
+        "payload": {
+          "activityId": "slides",
+          "actions": [
+            "next"
+          ]
+        }
+      },
+      "invalid": {
+        "schema": "controlTarget",
+        "version": 1,
+        "payload": {
+          "activityId": null,
+          "actions": [
+            "next"
+          ]
+        }
+      }
+    },
+    "origin": {
+      "valid": {
+        "schema": "origin",
+        "version": 1,
+        "payload": {
+          "kind": "scheduled"
+        }
+      },
+      "invalid": {
+        "schema": "origin",
+        "version": 1,
+        "payload": {
+          "kind": null
+        }
+      }
+    },
+    "observation": {
+      "valid": {
+        "schema": "observation",
+        "version": 1,
+        "payload": {
+          "method": "unknown"
+        }
+      },
+      "invalid": {
+        "schema": "observation",
+        "version": 1,
+        "payload": {
+          "method": null
+        }
+      }
+    },
+    "attention": {
+      "valid": {
+        "schema": "attention",
+        "version": 1,
+        "payload": {
+          "activityId": "quiz",
+          "reason": "waiting",
+          "deadline": 10000
+        }
+      },
+      "invalid": {
+        "schema": "attention",
+        "version": 1,
+        "payload": {
+          "activityId": null,
+          "reason": "waiting",
+          "deadline": 10000
+        }
+      }
+    },
+    "completion": {
+      "valid": {
+        "schema": "completion",
+        "version": 1,
+        "payload": {
+          "kind": "loop"
+        }
+      },
+      "invalid": {
+        "schema": "completion",
+        "version": 1,
+        "payload": {
+          "kind": null
+        }
+      }
+    },
+    "source": {
+      "valid": {
+        "schema": "source",
+        "version": 1,
+        "payload": {
+          "contentId": "concert",
+          "durationSeconds": 5138,
+          "positionSeconds": 2767
+        }
+      },
+      "invalid": {
+        "schema": "source",
+        "version": 1,
+        "payload": {
+          "contentId": null,
+          "durationSeconds": 5138,
+          "positionSeconds": 2767
+        }
+      }
+    },
+    "segment": {
+      "valid": {
+        "schema": "segment",
+        "version": 1,
+        "payload": {
+          "startSeconds": 2665,
+          "endSeconds": 2915
+        }
+      },
+      "invalid": {
+        "schema": "segment",
+        "version": 1,
+        "payload": {
+          "startSeconds": null,
+          "endSeconds": 2915
+        }
+      }
+    },
+    "episode": {
+      "valid": {
+        "schema": "episode",
+        "version": 1,
+        "payload": {
+          "showId": "series"
+        }
+      },
+      "invalid": {
+        "schema": "episode",
+        "version": 1,
+        "payload": {
+          "showId": null
+        }
+      }
+    },
+    "audience": {
+      "valid": {
+        "schema": "audience",
+        "version": 1,
+        "payload": {
+          "people": [
+            {
+              "id": "guest",
+              "role": "viewer",
+              "guest": true
+            }
+          ]
+        }
+      },
+      "invalid": {
+        "schema": "audience",
+        "version": 1,
+        "payload": {
+          "people": null
+        }
+      }
+    },
+    "piano.game": {
+      "valid": {
+        "schema": "piano.game",
+        "version": 1,
+        "payload": {
+          "gameId": "hero"
+        }
+      },
+      "invalid": {
+        "schema": "piano.game",
+        "version": 1,
+        "payload": {
+          "gameId": null
+        }
+      }
+    },
+    "emulation": {
+      "valid": {
+        "schema": "emulation",
+        "version": 1,
+        "payload": {
+          "runtime": "RetroArch",
+          "systemId": "demo"
+        }
+      },
+      "invalid": {
+        "schema": "emulation",
+        "version": 1,
+        "payload": {
+          "runtime": null,
+          "systemId": "demo"
+        }
+      }
+    },
+    "party": {
+      "valid": {
+        "schema": "party",
+        "version": 1,
+        "payload": {
+          "sessionId": "match"
+        }
+      },
+      "invalid": {
+        "schema": "party",
+        "version": 1,
+        "payload": {
+          "sessionId": null
+        }
+      }
+    }
+  },
+  "progress": {
+    "elapsed": {
+      "valid": {
+        "key": "elapsed",
+        "kind": "elapsed",
+        "unit": "seconds",
+        "direction": "up",
+        "rate": 1,
+        "advancing": true,
+        "current": 0
+      },
+      "invalid": {
+        "key": "elapsed",
+        "kind": "elapsed",
+        "unit": "seconds",
+        "direction": "up",
+        "rate": 1,
+        "advancing": true,
+        "current": -1
+      }
+    },
+    "sequence": {
+      "valid": {
+        "key": "sequence",
+        "kind": "sequence",
+        "unit": "items",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 1
+      },
+      "invalid": {
+        "key": "sequence",
+        "kind": "sequence",
+        "unit": "items",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 0
+      }
+    },
+    "pages": {
+      "valid": {
+        "key": "pages",
+        "kind": "pages",
+        "unit": "pages",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 1
+      },
+      "invalid": {
+        "key": "pages",
+        "kind": "pages",
+        "unit": "pages",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 0
+      }
+    },
+    "tasks": {
+      "valid": {
+        "key": "tasks",
+        "kind": "tasks",
+        "unit": "tasks",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 0
+      },
+      "invalid": {
+        "key": "tasks",
+        "kind": "tasks",
+        "unit": "tasks",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": -1
+      }
+    },
+    "rounds": {
+      "valid": {
+        "key": "rounds",
+        "kind": "rounds",
+        "unit": "rounds",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 1
+      },
+      "invalid": {
+        "key": "rounds",
+        "kind": "rounds",
+        "unit": "rounds",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 0
+      }
+    },
+    "goals": {
+      "valid": {
+        "key": "goals",
+        "kind": "goals",
+        "unit": "rings",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": 0
+      },
+      "invalid": {
+        "key": "goals",
+        "kind": "goals",
+        "unit": "rings",
+        "direction": "up",
+        "rate": 0,
+        "advancing": false,
+        "current": -1
+      }
+    },
+    "allowance": {
+      "valid": {
+        "key": "allowance",
+        "kind": "allowance",
+        "unit": "seconds",
+        "direction": "down",
+        "rate": 1,
+        "advancing": true,
+        "current": 0
+      },
+      "invalid": {
+        "key": "allowance",
+        "kind": "allowance",
+        "unit": "seconds",
+        "direction": "down",
+        "rate": 1,
+        "advancing": true,
+        "current": -1
+      }
+    },
+    "countdown": {
+      "valid": {
+        "key": "countdown",
+        "kind": "countdown",
+        "unit": "seconds",
+        "direction": "down",
+        "rate": 1,
+        "advancing": true,
+        "current": 0
+      },
+      "invalid": {
+        "key": "countdown",
+        "kind": "countdown",
+        "unit": "seconds",
+        "direction": "down",
+        "rate": 1,
+        "advancing": true,
+        "current": -1
+      }
+    },
+    "indeterminate": {
+      "valid": {
+        "key": "indeterminate",
+        "kind": "indeterminate",
+        "unit": "none",
+        "direction": "none",
+        "rate": 0,
+        "advancing": false
+      },
+      "invalid": {
+        "key": "indeterminate",
+        "kind": "indeterminate",
+        "unit": "none",
+        "direction": "none",
+        "rate": 0,
+        "advancing": false,
+        "current": -1
+      }
+    },
+    "continuous": {
+      "valid": {
+        "key": "continuous",
+        "kind": "continuous",
+        "unit": "none",
+        "direction": "none",
+        "rate": 0,
+        "advancing": false
+      },
+      "invalid": {
+        "key": "continuous",
+        "kind": "continuous",
+        "unit": "none",
+        "direction": "none",
+        "rate": 0,
+        "advancing": false,
+        "current": -1
+      }
+    }
+  }
+}

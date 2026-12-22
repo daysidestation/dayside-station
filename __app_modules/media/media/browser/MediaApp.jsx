@@ -21,7 +21,16 @@ import { PhoneKeepsProvider } from "./cast/usePhoneKeeps.jsx";
 import { PlaybackQualityProvider } from "./quality/PlaybackQualityProvider.jsx";
 import mediaLog from "./logging/mediaLog.js";
 import { wsService } from "../../../../frontend/src/services/WebSocketService.js";
+import { RouteActivity } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
+import { useClientIdentity } from "./identity/useClientIdentity.js";
+import { LocalSessionContext } from "./session/LocalSessionContext.js";
 import "./MediaApp.scss";
+
+function MediaActivity() {
+  const { clientId } = useClientIdentity();
+  const { controller } = React.useContext(LocalSessionContext);
+  return <RouteActivity appId="media" deviceId={`browser:${clientId}`} local={controller} />;
+}
 
 export default function MediaApp() {
   useDocumentTitle('Media');
@@ -70,6 +79,7 @@ export default function MediaApp() {
       <ClientIdentityProvider>
         <PlaybackQualityProvider>
         <LocalSessionProvider>
+          <MediaActivity />
           <FleetProvider>
             <PeekProvider>
               <CastTargetProvider>

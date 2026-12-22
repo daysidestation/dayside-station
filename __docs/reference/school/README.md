@@ -845,7 +845,7 @@ maps its resolved hierarchy back into the generic Catalog runtime.
 | Learner-slot application use case | `__backend/src/3_applications/school/IssueSchoolContinuationCode.mjs` |
 | HTTP route | `GET /api/v1/school/continuation-code?learnerId=&moduleCode=` |
 | TI-86 offline codebook adapter | `__backend/src/1_adapters/schoolcalc/ti86/Ti86ContinuationCodebook.mjs` |
-| TI-86 `CODE` interface | `_extensions/ti86-app/src/schoolcalc.asm` |
+| TI-86 `CODE` interface | `__app_modules/learning/school/services/ti86-app/src/schoolcalc.asm` |
 
 ### Sentence Ladder
 

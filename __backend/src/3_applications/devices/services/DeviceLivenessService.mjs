@@ -18,6 +18,8 @@
  * @module applications/devices/services
  */
 
+import { DeviceActivityService } from './DeviceActivityService.mjs';
+
 const DEFAULT_OFFLINE_TIMEOUT_MS = 15000;
 
 /**
@@ -56,6 +58,11 @@ export class DeviceLivenessService {
     this.#logger = deps.logger || console;
     this.#clock = deps.clock || Date;
     this.#scheduler = deps.scheduler;
+    this.activityService = deps.activityService ?? new DeviceActivityService({
+      clock:this.#clock, scheduler:this.#scheduler, canonicalize:deps.canonicalize,
+      acceptsPublisher:deps.acceptsPublisher,
+      capabilitiesFor:deps.capabilitiesFor, logger:this.#logger,
+    });
     this.#offlineTimeoutMs =
       typeof deps.offlineTimeoutMs === 'number' && deps.offlineTimeoutMs > 0
         ? deps.offlineTimeoutMs
@@ -159,6 +166,8 @@ export class DeviceLivenessService {
    */
   #handleDeviceState(state) {
     if (!state || typeof state !== 'object') return;
+    // Replay and offline events address the original transport. Activity
+    // ingestion and playing counts resolve aliases independently.
     const { deviceId, reason, snapshot, topic } = state;
     if (!deviceId || typeof deviceId !== 'string') {
       this.#logger.debug?.('device-liveness.skip_no_device_id', { topic });
@@ -172,6 +181,12 @@ export class DeviceLivenessService {
     if (!snapshot || typeof snapshot !== 'object') {
       this.#logger.debug?.('device-liveness.skip_no_snapshot', { deviceId, reason });
       return;
+    }
+
+    try {
+      this.activityService.observeLegacy(state);
+    } catch {
+      this.#logger.warn?.('device-liveness.invalid-legacy-observation', { deviceId });
     }
 
     const prevEntry = this.#entries.get(deviceId);

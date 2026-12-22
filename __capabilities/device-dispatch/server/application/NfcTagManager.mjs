@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Text } from '#system/utils/sha256.mjs';
 import { canonicalizeNfcUid } from '../domain/nfcUid.mjs';
 import { normalizeNfcAction } from '../domain/NfcAssignment.mjs';
 import { isContentKey } from '../domain/services/NfcResolver.mjs';
@@ -63,7 +63,7 @@ export function normalizeCommand(command) {
 }
 
 export function mutationSubject(requestId, { op, uid, revision, ...value }) {
-  const digest = createHash('sha256').update(canonical(value)).digest('hex');
+  const digest = sha256Text(canonical(value));
   return ['v2', op, uid, requestId, revision, digest].join(':');
 }
 

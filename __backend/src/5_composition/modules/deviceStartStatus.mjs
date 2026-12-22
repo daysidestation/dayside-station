@@ -13,13 +13,14 @@ let instanceBus = null;
  * @param {Object} [config.logger]
  * @returns {{ startStatusService: DeviceStartStatusService }}
  */
-export function createDeviceStartStatusService({ eventBus, logger = console } = {}) {
+export function createDeviceStartStatusService({ eventBus, activityService, logger = console } = {}) {
   if (!eventBus) throw new Error('createDeviceStartStatusService requires eventBus');
   // A singleton per event bus: a second composition (tests, a restarted bus)
   // must not get a service still listening to the first one.
   if (instance && instanceBus === eventBus) return { startStatusService: instance };
   if (instance) { try { instance.stop(); } catch { /* best effort */ } }
   const startStatusService = new DeviceStartStatusService({
+    activityService,
     progressGateway: new EventBusDeviceTransportGateway({ eventBus }), logger,
   });
   startStatusService.start();

@@ -1,4 +1,5 @@
 /** Explicit sessions surface; implementation remains owner-private. */
+export { observeSlideshow, observeSoundtracks } from './sessions/slideshowActivity.js';
 export { usePlayerSessionBinding } from "./sessions/usePlayerSessionBinding.js";
 export { SessionSourceProvider, default as SessionSourceContext } from "./sessions/SessionSourceContext.jsx";
 export { createRegistrySessionSource } from "./sessions/registrySessionSource.js";

@@ -1,3 +1,5 @@
+import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 // frontend/src/modules/Media/fleet/FleetProvider.jsx
 // Wires the fleet store to the world: device roster from the Device API
 // (refreshed when the tab regains focus), live state from device-state:*
@@ -14,7 +16,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { useClientIdentity } from "../identity/useClientIdentity.js";
 import { TIMING } from "../constants.js";
 import { UNNAMED_BROWSER } from "./deviceDisplay.js";
-import { browserDisplayState, mergeCanonicalFleetState, silenceMs, sortFleetDevices } from "./browserLiveness.js";
+import { canonicalFleetEntries, canonicalFleetId, sortFleetDevices } from "./browserLiveness.js";
 import { useScreenRegistry, mergeRegistryNames, registryLagsLiveNames } from "../house/useScreenRegistry.js";
 
 export const FleetContext = createContext(null);
@@ -52,7 +54,10 @@ function playbackSnapshot(message) {
 }
 
 export function FleetProvider({ children }) {
-  const { devices, loading, error, refresh } = useDevices();
+  const { devices: configuredDevices, loading, error: rosterError, refresh } = useDevices();
+  const directory = useActivityDirectory(!loading && !configuredDevices.length);
+  const devices = configuredDevices.length ? configuredDevices : directory;
+  const error = directory.length ? null : rosterError;
   // Screens that belong to another app (a piano or Fitness kiosk): marked
   // `appScreen` so destination lists keep them under More.
   const { appScreens, status: appScreensStatus } = useAppScreens();
@@ -151,15 +156,10 @@ export function FleetProvider({ children }) {
         if (boundary > now && boundary < earliestBoundary) earliestBoundary = boundary;
       }
       if (earliestBoundary === Infinity) return;
-      // A hair past the exact boundary — `setTimeout` never fires early, but
-      // scheduling exactly on it (rather than past it) risks a re-render
-      // whose own `Date.now()` reads a tick before the boundary on some
-      // platforms. mergeCanonicalFleetState's own comparison is `>=`, so
-      // this is a belt-and-suspenders margin, not the correctness boundary.
       timer = setTimeout(() => {
         forceUncertaintyTick();
         scheduleNext();
-      }, Math.max(0, earliestBoundary - now) + 1);
+      }, Math.max(0, earliestBoundary - now));
     };
     scheduleNext();
     return () => { if (timer) clearTimeout(timer); };
@@ -184,31 +184,40 @@ export function FleetProvider({ children }) {
 
   useVisibleRefresh({ reload: refresh });
 
+  const entries = useMemo(() => canonicalFleetEntries(browserEntries, registry.byId),
+    [browserEntries, registry.byId, uncertaintyTick]);
   const fleetDevices = useMemo(() => {
-    const configured = mergeCanonicalFleetState(devices, browserEntries);
-    const browsers = [...browserEntries.entries()]
-      .filter(([id]) => id.startsWith('browser:'))
-      .map(([id, entry]) => ({
+    const rows = new Map();
+    for (const device of devices) {
+      const id = canonicalFleetId(device.id, registry.byId);
+      if (!rows.has(id) || device.id === id) rows.set(id, { ...device, id });
+    }
+    for (const [id, entry] of entries) {
+      if (rows.has(id) || !entry.sourceId.startsWith('browser:')) continue;
+      const local = entry.sourceId === browserDeviceId(clientId);
+      rows.set(id, {
         id,
-        name: entry.identity?.name ?? entry.snapshot?.displayName ?? (id === browserDeviceId(clientId) ? displayName : UNNAMED_BROWSER),
-        liveName: entry.identity?.name ?? null,
+        name: entry.identity?.name ?? entry.snapshot?.displayName ?? (local ? displayName : UNNAMED_BROWSER),
+        liveName: entry.sourceId === id ? entry.identity?.name : null,
         room: entry.identity?.room,
         type: 'browser',
-        isLocal: id === browserDeviceId(clientId),
-        state: browserDisplayState({
-          connected: entry.connected,
-          lastHeardMs: silenceMs(entry),
-          state: entry.snapshot?.state,
-        }),
+        isLocal: local,
         isStale: entry.isStale,
         connected: entry.connected,
         lastHeardAt: entry.lastSeenAt,
-      }));
-    return markAppScreens(sortFleetDevices(mergeRegistryNames(
-      [...configured, ...browsers.filter(browser => !configured.some(device => device.id === browser.id))],
-      registry.byId,
-    )), appScreens);
-  }, [devices, browserEntries, clientId, displayName, uncertaintyTick, registry.byId, appScreens]);
+      });
+    }
+    const merged = [...rows.values()].map(device => {
+      const entry = entries.get(device.id);
+      const state = entry?.displayState ?? device.state ?? 'unknown';
+      return {
+        ...device, state, displayState: state,
+        ...(entry && entry.sourceId !== device.id ? { sourceId: entry.sourceId } : {}),
+        ...(entry?.sourceId === browserDeviceId(clientId) ? { isLocal: true } : {}),
+      };
+    });
+    return markAppScreens(sortFleetDevices(mergeRegistryNames(merged, registry.byId)), appScreens);
+  }, [devices, entries, clientId, displayName, registry.byId, appScreens]);
 
   // Another device was renamed since the list was read: re-read it (at most
   // every 10 s) so its room and "(was …)" catch up too.
@@ -221,12 +230,120 @@ export function FleetProvider({ children }) {
     refreshRegistry();
   }, [clientId, fleetDevices, registry.byId, refreshRegistry]);
 
+  // Playback can arrive before the registry. Don't start a poll under
+  // an alias while its canonical activity grant is still being resolved.
+  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connected);
   const value = useMemo(
-    () => ({ devices: fleetDevices, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [fleetDevices, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, fleetDevices, entries, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;
 }
 
 export default FleetProvider;
+
+// Fetch every page before validation so parent references and the primary
+// survive page boundaries. Never keep a partial or previously authorized set.
+async function readActivities(deviceId, since, signal) {
+  const path = '/api/v1/device/' + encodeURIComponent(deviceId) + '/activities?version=1';
+  const get = async query => {
+    const response = await daysideApiResponse(path + query, { signal, withContentType: false });
+    if (!response.ok) throw new Error('Activity read failed', { cause: response.status });
+    const data = await response.json();
+    if (data.deviceId !== deviceId || data.version !== 1) throw new Error('Unexpected device snapshot');
+    return data;
+  };
+  const summary = await get(since == null ? '' : '&since=' + since);
+  const { revision } = readSnapshot(summary);
+  const activities = [];
+  let page;
+  do {
+    const cursor = page ? '&cursor=' + encodeURIComponent(page.cursor) : '';
+    page = await get('&view=detail&revision=' + revision + cursor);
+    if (page.revision !== revision) throw new Error('Activity revision changed', { cause: 409 });
+    activities.push(...page.activities);
+    if (page.cursor != null && (!page.activities.length || Number(page.cursor) !== activities.length)) throw new Error('Invalid cursor');
+  } while (page.cursor != null);
+  const snapshot = readSnapshot({ ...page, activities });
+  if (Number.isSafeInteger(page.lastContactAt)) snapshot.lastContactAt = page.lastContactAt;
+  return snapshot;
+}
+
+// Enrolled stations can have a fleet activity grant without access to
+// device configuration. Only discover IDs the server projected for this viewer.
+export function useActivityDirectory(enabled) {
+  const [devices,setDevices] = useState([]);
+  useEffect(()=>{
+    if (!enabled) { setDevices([]); return; }
+    const controller = new AbortController();
+    let timer;
+    async function refresh() {
+      let rows = [];
+      try {
+        const response = await daysideApiResponse('/api/v1/device/activities?version=1',
+          {signal:controller.signal,withContentType:false});
+        if (response.ok) rows = (await response.json()).devices.map(page=>({id:readSnapshot(page).deviceId}));
+      } catch { /* A previous viewer's directory must not survive a failed refresh. */ }
+      if (controller.signal.aborted) return;
+      setDevices(rows);
+      timer=setTimeout(refresh,rows.length ? 15000 : 30000);
+    }
+    void refresh();
+    return ()=>{ controller.abort(); clearTimeout(timer); };
+  },[enabled]);
+  return enabled ? devices : [];
+}
+
+export function useFleetActivities(devices, connected) {
+  const key = JSON.stringify([...new Set(devices.map(d => d.id))].sort());
+  const [activities, setActivities] = useState(new Map());
+  useEffect(() => {
+    const ids = JSON.parse(key);
+    const controller = new AbortController();
+    const timers = new Map();
+    setActivities(new Map());
+    // Limit open long polls so media and transport can use the same HTTP origin.
+    const pending = [];
+    let running = 0;
+    function subscribe(id, revision) {
+      pending.push({ id, revision });
+      if (running >= 3) return;
+      resume();
+    }
+    function resume() {
+      if (controller.signal.aborted || !pending.length) return;
+      const { id, revision } = pending.shift();
+      running++;
+      poll(id, revision).finally(() => {
+        running--;
+        resume();
+      });
+    }
+    async function poll(id, since) {
+      let frame;
+      let delay = 100;
+      try {
+        frame = await readActivities(id, since, controller.signal);
+      } catch (error) {
+        // Retry a racing revision from summary. Back off on legacy servers.
+        delay = error.cause === 409 ? 100 : [403,404,401].includes(error.cause) ? 60000 : 5000;
+      }
+      if (controller.signal.aborted) return;
+      setActivities(previous => {
+        if (!frame && !previous.has(id)) return previous;
+        const next = new Map(previous);
+        if (frame) next.set(id, frame);
+        else next.delete(id);
+        return next;
+      });
+      timers.set(id, setTimeout(() => subscribe(id, frame?.revision), delay));
+    }
+    for (const id of ids) poll(id);
+    return () => {
+      controller.abort();
+      timers.forEach(timer => clearTimeout(timer));
+    };
+  }, [key, connected]);
+  return activities;
+}

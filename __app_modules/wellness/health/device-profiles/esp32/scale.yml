@@ -1,0 +1,7 @@
+schema: 1
+id: scale
+module: scale
+constraints:
+  target: kitchen-relay
+  ble: 1
+  driver: scale

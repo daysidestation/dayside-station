@@ -9,8 +9,9 @@ import { composeGarageSpeakerGaveUpPush } from '../../domain/notifications/garag
  * composition). `sendPush({ title, message, data })` is optional.
  */
 export class GarageSpeakerHealthService {
-  constructor({ logger, liveSessionAuthority = null, sendPush = null } = {}) {
+  constructor({ logger, observeSpeaker = null, liveSessionAuthority = null, sendPush = null } = {}) {
     this.logger = logger;
+    this.observeSpeaker = observeSpeaker;
     this.liveSessionAuthority = liveSessionAuthority;
     this.sendPush = sendPush;
   }
@@ -24,6 +25,10 @@ export class GarageSpeakerHealthService {
     const sessionId = this.liveSessionAuthority?.current?.(householdId) ?? null;
     const event = `fitness.garage_speaker.${report.event}`;
     this.logger?.[report.level]?.(event, { ...report.data, sessionId });
+    if (report.event !== 'power_cycle') {
+      try { this.observeSpeaker?.(report.event === 'recovered'); }
+      catch { this.logger?.warn?.('fitness.garage_speaker.observation_failed'); }
+    }
     if (report.event === 'gave_up') this.#pushGaveUp(report.data);
     return { ok: true, event, sessionId };
   }

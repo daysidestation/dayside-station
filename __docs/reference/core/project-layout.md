@@ -1,7 +1,7 @@
 # Contributor map
 
 Most feature work belongs in `__app_modules/<category>/<app>/`. Each application owns the
-surfaces it needs: `server/`, `browser/`, `tools/cli/`, `portable/`, and `satellites/`.
+surfaces it needs: `server/`, `browser/`, `tools/cli/`, `portable/`, and `services/`.
 Tests for that feature usually live beside its implementation.
 
 The [application index](../../../__app_modules/README.md) groups applications into
@@ -20,7 +20,7 @@ at the application level.
 | `tests/` | Shared test helpers, fixtures, harnesses, and cross-feature tests |
 | `tools/scripts/` | Development, build, and architecture checks |
 | `tools/docker/` | Production image, entry point, and test compose |
-| `_extensions/` | Remaining independent satellite source |
+| `__platforms/` | Platform build projects and device tools |
 | `__docs/` | Configuration, architecture, feature references, and runbooks |
 
 The double underscore identifies a developer-focused source or documentation

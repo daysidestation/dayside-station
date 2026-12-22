@@ -357,9 +357,9 @@ state machine, and the echo probe to confirm delivery. On the tablet `useWebMidi
 | Page bridge note consumer (IN) and status frames | `__app_modules/learning/piano/browser/PianoKiosk/usePianoBridgeNotes.js` |
 | Page bridge sends (OUT) | `__app_modules/learning/piano/browser/PianoKiosk/bridgeMidiOut.js` |
 | Page side of the app's sequencer and recorder | `__app_modules/learning/piano/browser/PianoKiosk/pianoTransport.js` · `modes/Studio/useStudioPlayback.js` · `modes/Studio/useStudioRecorder.js` |
-| App sequencer, recorder, echo drop, timing stats | `_extensions/dayside-android/capabilities/midi-bridge/payload/src/main/java/dev/daysidestation/dayside/cap/midibridge/{Sequencer,BridgeRecorder,EchoLedger,TimingStats}.java` |
+| App sequencer, recorder, echo drop, timing stats | `__platforms/android/capabilities/midi-bridge/payload/src/main/java/dev/daysidestation/dayside/cap/midibridge/{Sequencer,BridgeRecorder,EchoLedger,TimingStats}.java` |
 | MIDI context: adaptive IN, auto-connect, `midiHealth` | `__app_modules/learning/piano/browser/PianoKiosk/PianoMidiContext.jsx` |
 | MIDI monitor byte decoder | `__app_modules/learning/piano/browser/PianoKiosk/midiDecode.js` |
 | Note store / history | `__app_modules/learning/piano/browser/PianoKiosk/noteStore.js` · `__app_modules/learning/piano/browser/noteHistory.js` |
-| Native bridge (BLE reader and writer, synth) | `_extensions/dayside-android/capabilities/midi-bridge/`, `capabilities/synth/` |
+| Native bridge (BLE reader and writer, synth) | `__platforms/android/capabilities/midi-bridge/`, `capabilities/synth/` |
 | JamCorder relay | devices.yml entry (`host`, `bluetooth.name`, `bluetooth.address`); the tablet's `midi.targetMac` / `midi.targetName` settings |

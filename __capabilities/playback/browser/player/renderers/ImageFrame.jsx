@@ -286,6 +286,12 @@ export function ImageFrame({
       };
       resilienceBridge.onRegisterMediaAccess({
         getMediaEl: () => mockMediaEl,
+        getSlideClock: () => {
+          if (startTimeRef.current == null) return null;
+          const elapsed = pausedRef.current ? 0 : Date.now() - startTimeRef.current;
+          const position = Math.min(duration, duration - remainingRef.current + elapsed) / 1000;
+          return { contentId: expectedIdRef.current, position, state: pausedRef.current ? 'paused' : 'playing' };
+        },
         hardReset: () => {
           if (animationRefs.current.a) animationRefs.current.a.cancel();
           if (animationRefs.current.b) animationRefs.current.b.cancel();
@@ -297,7 +303,7 @@ export function ImageFrame({
         resilienceBridge.onRegisterMediaAccess({});
       }
     };
-  }, [resilienceBridge]);
+  }, [resilienceBridge, duration]);
 
   // Preload next image in queue — refs kept alive to prevent GC before load completes
   const preloadRef = useRef({ thumb: null, orig: null, thumbDone: false, origDone: false });
@@ -380,6 +386,7 @@ export function ImageFrame({
     perfFlush();
 
     expectedIdRef.current = currentId;
+    startTimeRef.current = null;
 
     // Start perf collection for this slide
     perfStart(currentId, media.title);

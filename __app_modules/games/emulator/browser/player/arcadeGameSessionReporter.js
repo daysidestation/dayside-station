@@ -129,7 +129,7 @@ export function createArcadeGameSessionReporter({
     },
 
     updateIdentity(userId) {
-      if (!current || !userId) return;
+      if (!current || current.userId === userId) return;
       current.userId = userId;
       send(current.state);
     },

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { getActionBus } from "../../../../__capabilities/screen-host/browser/input.mjs";
 import { CommandAckPublisher }   from "../../../../__capabilities/screen-host/browser/publishers.mjs";
-import { SessionStatePublisher } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
+import { SessionStatePublisher, useActivityPublisher, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 
 /**
  * ScreenSessionPublishers — Mounts the per-screen WS publishers based on the
@@ -11,9 +11,14 @@ import { SessionStatePublisher } from '../../../../__capabilities/screen-host/br
  *   - SessionStatePublisher mounts when `publishState: true`. Used for live
  *     session-state hand-off.
  */
-export function ScreenSessionPublishers({ wsConfig }) {
+export function ScreenSessionPublishers({ wsConfig, screenId, source }) {
   const bus = useMemo(() => getActionBus(), []);
   const deviceId = wsConfig?.guardrails?.device;
+  const publishing = wsConfig?.publishState === true && deviceId;
+  useDeviceActivity(publishing && screenId ? {
+    schema:'app.running',foreground:true,label:screenId,payload:{appId:'screen',mode:screenId},
+  } : null);
+  useActivityPublisher(publishing || null,source);
   if (!deviceId) return null;
 
   const wantsAck = wsConfig?.commands === true;

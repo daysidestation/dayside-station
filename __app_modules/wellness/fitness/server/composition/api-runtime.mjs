@@ -271,6 +271,7 @@ let providerWebhookAdapters = {};
     stateGatesModule: dependencies.stateGatesModule ?? null,
     parentalSupervision: parentalIntervention?.legacy,
     garageHumanActivityGateway: emergencyHaGateway,
+    observeSpeaker: dependencies.observeSpeaker,
     eventBus,
     workoutRepository,
     saveWorkout,

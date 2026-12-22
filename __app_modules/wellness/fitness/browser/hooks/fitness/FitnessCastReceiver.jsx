@@ -8,7 +8,7 @@ import { useFitnessCastReceiverOptions } from './useFitnessCastReceiver.js';
  * no `deviceId` it mounts nothing.
  */
 export function FitnessCastReceiver({ deviceId, onPlay, onHome }) {
-  return <DeviceCommandReceiver {...useFitnessCastReceiverOptions({ deviceId, onPlay, onHome })} />;
+  return <DeviceCommandReceiver appId="fitness" {...useFitnessCastReceiverOptions({ deviceId, onPlay, onHome })} />;
 }
 
 export default FitnessCastReceiver;

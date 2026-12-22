@@ -344,6 +344,7 @@ export function useMediaLessonSession({
     setLearner(who);
     setLesson({
       sessionId: data.sessionId ?? sessionId,
+      ...(data.courseId && { courseId: data.courseId }),
       contentId: data.contentId ?? null,
       title: data.title ?? null,
       resumePosition: finiteOrNull(data.resumePosition),

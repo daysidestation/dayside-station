@@ -499,7 +499,7 @@ diagonal never arrives as one value, so its entry sets
 
 Remote input follows ports and adapters
 ([DDD reference](../core/layers-of-abstraction/ddd-reference.md)), under
-`satellites/fitness-controller/src/remote-input/`:
+`services/fitness-controller/src/remote-input/`:
 
 | Path | Role |
 |------|------|

@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../usePartyActivity.js';
 import { buzzWindow } from './buzzWindow.js';
 import { commandContext, contextKey, matchesCommandContext } from '../../../../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
 // Jeopardy native presenter. Authoritative transitions and scores are owned by
@@ -38,6 +39,7 @@ export default function Jeopardy({ setId, seats = [], sessionId, config, gamingS
   const [set, setSet] = useState(null);
   const [error, setError] = useState(null);
   const [state, setState] = useState(null);
+  usePartyActivity('jeopardy',sessionId,state,seats);
   const errorRef = useRef(error);
   errorRef.current = error;
   const [selection, setSelection] = useState(null);

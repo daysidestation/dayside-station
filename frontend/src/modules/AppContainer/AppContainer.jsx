@@ -1,6 +1,7 @@
 import { useRoomApp } from '../../composition/screens/RoomContext.js';
 import {SupervisedActivity} from '../../../../__app_modules/household/supervision/browser/index.js';
 import { useEffect, useMemo, lazy, Suspense } from "react";
+import { RouteActivity } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import "./AppContainer.scss";
 import { getApp } from "../../lib/appRegistry.js";
 import { getChildLogger } from "../../lib/logging/singleton.js";
@@ -41,7 +42,7 @@ export function appPropsFromOpen(entry, open) {
 }
 
 // `preview`: the app is shown in an admin preview; recorders and uploads inside it stay off.
-export default function AppContainer({ open, clear, participantLaunch, preview = false }) {
+export default function AppContainer({ open, clear, participantLaunch, standalone = false, preview = false }) {
   // Parse app string - may contain param after slash (e.g., "art/nativity")
   const {app, param} = parseAppInput(open);
   const hasParams = isAppParams(open) && isAppParams(open.params);
@@ -85,6 +86,7 @@ export default function AppContainer({ open, clear, participantLaunch, preview =
     <PreviewContext.Provider value={Boolean(preview)}>
       <SupervisedActivity activityId={activityId}>
         <Suspense fallback={null}>
+          {!preview && <RouteActivity key={app} appId={app} embedded={!standalone} />}
           <Component {...appProps} />
         </Suspense>
       </SupervisedActivity>

@@ -288,6 +288,6 @@ the first wake after a power loss always redraws.
 - Household feeds the panels consume (held gallery photo, weather, calendar, todos):
   `__backend/src/4_api/v1/routers/homeAutomation.mjs`
 - Device firmware, build tooling, and the device-side contract:
-  `_extensions/eink-panel/`
+  `__platforms/esp32/targets/eink-panel/`
 - Per-panel blueprint: `data/household/screens/<id>.yml`; persisted telemetry:
   household state.

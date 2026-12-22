@@ -469,7 +469,7 @@ window.__stage = {
  * unresolvable sheet stops the run and names itself.
  */
 function resolvePackageSheet(createRequire, resolveDir, specifier) {
-  try { return createRequire(path.join(resolveDir, 'noop.js')).resolve(specifier); }
+  try { return createRequire(path.join(resolveDir, 'noop.js')).resolve(specifier, { paths: [resolveDir, MAIN_FRONTEND] }); }
   catch (error) {
     throw new Error(
       `the component graph imports the stylesheet "${specifier}", which cannot be resolved from `
@@ -527,6 +527,7 @@ async function buildBundle() {
   const built = await esbuild.build({
     stdin: { contents: ENTRY, resolveDir: HERE, loader: 'jsx', sourcefile: 'measure-entry.jsx' },
     bundle: true,
+    nodePaths: [path.join(MAIN_FRONTEND, 'node_modules')],
     format: 'iife',
     write: false,
     jsx: 'automatic',

@@ -65,8 +65,8 @@ Dependencies point inward, following the repository DDD reference:
 | `3_applications/school` | SchoolCalc use cases and ports; one-Catalog device assignment and device-neutral lesson bundles |
 | `1_adapters` | TI-86/TI-89 codecs, TI link transport, ESP API client, artifact/device persistence |
 | `4_api` | HTTP request/response mapping only |
-| `_extensions/ti86-app` | TI-86 shell, design-system/build tools, and hardware notes |
-| `_extensions/ticalc-relay` | ESP relay firmware, TI link transport, and SchoolCalc API client |
+| `__app_modules/learning/school/services/ti86-app` | TI-86 shell, design-system/build tools, and hardware notes |
+| `__platforms/esp32/targets/ticalc-relay` | ESP relay firmware, TI link transport, and SchoolCalc API client |
 
 No `ti86`, `ti89`, link packet, variable name, CRC, LCD, key code, or QR
 encoding belongs in `2_domains`.

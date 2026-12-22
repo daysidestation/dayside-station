@@ -18,6 +18,7 @@
  * @module 5_composition/modules/hubFleetBridge
  */
 
+import { ActivityPublisher } from '#backend/src/3_applications/devices/services/ActivityPublisher.mjs';
 import { HubFleetBridge } from "../application/playback-hub/runtime/HubFleetBridge.mjs";
 import { EventBusHubFleetRealtimeAdapter } from "../adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs";
 import { presentedMedia } from "../../../../../shared/contracts/media/itemMedia.mjs";
@@ -78,6 +79,8 @@ export function createHubFleetBridge(config) {
   }
 
   const hubFleetBridge = new HubFleetBridge({
+    publishLane: config.activityService && (deviceId => ActivityPublisher(config.activityService,
+      { deviceId, slot: 'hub', clock })),
     realtimeGateway: new EventBusHubFleetRealtimeAdapter({ eventBus }),
     logger,
     heartbeatMs,

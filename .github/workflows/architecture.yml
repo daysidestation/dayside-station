@@ -25,6 +25,10 @@ jobs:
       # in tools/docker/Dockerfile; optional application peers are not architecture inputs.
       - name: Install locked tooling dependencies
         run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - name: Verify physical device inputs and fixed registrations
+        run: >-
+          npm exec --offline -- vitest run --environment node
+          tests/unit/device/cutover.test.mjs tests/unit/device/parity.test.mjs
       - name: Enforce application ownership and server layers
         # The audits hold the whole tree in memory; Node's default 4 GB heap ran out on 2026-12-10.
         env:

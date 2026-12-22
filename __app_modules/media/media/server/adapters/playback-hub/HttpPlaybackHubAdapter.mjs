@@ -1,7 +1,7 @@
 /**
  * HttpPlaybackHubAdapter — IPlaybackHubGateway via HTTP to the playback hub.
  *
- * Wire-format conventions (matches `_extensions/playback-hub/web.py`):
+ * Wire-format conventions (matches `__capabilities/playback/services/playback-hub/web.py`):
  *
  *   GET /api/status
  *     200 → JSON array of slot status objects
@@ -79,6 +79,10 @@ export function mapHubStatus(json) {
     durationSec: json.duration,
     playbackRate: json.playback_rate,
     trackId: json.track_id,
+    muted: json.muted,
+    channels: json.channels,
+    browserId: json.browser_id,
+    moveId: json.move_id,
     dispatchId: json.dispatch_id,
     dispatchPhase: json.dispatch_phase,
   });

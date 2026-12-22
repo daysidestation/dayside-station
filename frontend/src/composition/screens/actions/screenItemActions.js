@@ -54,7 +54,11 @@ export function createScreenItemActions({ source, targetId }) {
       const result = stopped
         ? source.applyQueue(snapshot.queue)
         : playbackChanged || restore
-        ? source.adopt(snapshot, { operationId: operationId ?? globalThis.crypto.randomUUID(), autoplay: !restore || snapshot.state !== 'paused' })
+        ? source.adopt(snapshot, {
+          operationId: operationId ?? globalThis.crypto.randomUUID(),
+          autoplay: !restore || snapshot.state !== 'paused',
+          ...(!replacesPlayback && !restore && { preserveQueueSource: true }),
+        })
         : source.applyQueue(snapshot.queue);
       if (result?.ok === false) return result;
       // React setters issue an owner revision immediately; ACK must wait for

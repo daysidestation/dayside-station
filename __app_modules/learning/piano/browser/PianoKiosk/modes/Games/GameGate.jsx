@@ -1,3 +1,4 @@
+import { useDeviceActivity } from '../../../../../../../__capabilities/screen-host/browser/activity.mjs';
 /**
  * GameGate — gate 4 of the Games stack (D11): a short playing challenge that
  * stands at a match boundary, in place of the game rather than over it.
@@ -365,7 +366,9 @@ export default function GameGate({
    *    until then; nothing that reads them may assume otherwise.
    */
   const [attempt, setAttempt] = useState(null);
-  const [phase, setPhase] = useState('resolving'); // resolving | attempt | failed | no-access | opened
+  const [phase, setPhase] = useState('resolving');
+  useDeviceActivity(phase !== 'opened' ? {schema:'learning.session',focused:true,
+    payload:{courseId:'piano-game-gate',phase}} : null); // resolving | attempt | failed | no-access | opened
   const [eased, setEased] = useState(false);
   // What went wrong, in words, for the fail panel. Held rather than derived:
   // the result is gone by the time the panel renders, and a panel that can only

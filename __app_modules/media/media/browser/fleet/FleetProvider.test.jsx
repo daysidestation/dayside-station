@@ -1,7 +1,10 @@
+import { useFleetSummary } from './useFleetSummary.js';
 import React, { useContext } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const defaultRoster = [{ id: 'tv-1', name: 'Living Room TV' }];
+let roster = defaultRoster;
 const identity = { clientId: 'observer-browser', displayName: 'Observer browser', registered: null };
 const refreshDevices = vi.fn();
 const playbackSubscribers = [];
@@ -15,7 +18,7 @@ vi.mock("./useDevices.js", () => ({
   // A configured (physical) device row for the liveness/re-render tests
   // below — round-0's browser test only ever asserted absence/shape of
   // browser rows via `some`/`find`/`filter`, unaffected by this extra entry.
-  useDevices: () => ({ devices: [{ id: 'tv-1', name: 'Living Room TV' }], loading: false, error: null, refresh: refreshDevices }),
+  useDevices: () => ({ devices: roster, loading: false, error: null, refresh: refreshDevices }),
 }));
 vi.mock("../identity/useClientIdentity.js", () => ({
   useClientIdentity: () => identity,
@@ -327,4 +330,62 @@ it('refreshes a confirmed self room change while the initial list is still pendi
     identity.registered = null;
     list.mockRestore();
   }
+});
+
+describe('trusted browser aliases', () => {
+  afterEach(() => {
+    roster = defaultRoster;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each(['absent', 'idle', 'offline', 'configured', 'configured alias'].flatMap(target =>
+    [true, false].map(first => [target, first])))('groups %s target, alias first %s', async (target, first) => {
+    vi.useFakeTimers();
+    roster = target === 'configured alias' ? [{ id: 'fleet:browser:new' }]
+      : target === 'configured' ? [{ id: 'fleet:browser:old' }] : [];
+    vi.spyOn(houseApi, 'listScreens').mockResolvedValue({
+      screens: [{ id: 'browser:old', aliases: ['browser:new'], name: 'Screen' }],
+    });
+    const subscribedIds = [];
+    vi.stubGlobal('fetch', async url => {
+      const match = new URL(url).pathname.match(/device\/([^/]+)\/activities$/);
+      if (match) subscribedIds.push(decodeURIComponent(match[1]));
+      return { ok: false, status: 403 };
+    });
+    let devices, summary;
+    function Reader() {
+      devices = useContext(FleetContext).devices;
+      summary = useFleetSummary();
+      return null;
+    }
+    const view = render(<FleetProvider><Reader /></FleetProvider>);
+    const feed = playbackSubscribers.at(-1).callback;
+    const play = (state = 'playing', connected = true) => feed({
+      deviceId: 'browser:new', identity: { clientId: 'new' }, state, connected, sessionId: 'selected',
+    });
+    if (first) act(() => play());
+    await act(async () => {
+      if (target === 'idle') feed({ deviceId: 'browser:old', identity: { clientId: 'old' }, state: 'idle', connected: true });
+      if (target === 'offline') deviceStateSubscribers.at(-1).callback({ deviceId: 'browser:old', reason: 'offline' });
+      if (!first) play();
+    });
+    expect(devices.map(d=>d.id)).toEqual(['browser:old']);
+    expect(devices[0]).toMatchObject({ state: 'playing', name: 'Screen' });
+    expect(devices[0].sourceId).toBe('browser:new');
+    expect(new Set(subscribedIds)).toEqual(new Set(['browser:old']));
+    expect(subscribedIds).toHaveLength(1);
+    expect(summary).toMatchObject({total:1,active:1,playing:1});
+    await act(async () => vi.advanceTimersByTimeAsync(120000));
+    expect(summary.playing).toBe(0);
+    expect(new Set(subscribedIds)).toEqual(new Set(['browser:old']));
+    act(() => play());
+    expect(summary.playing).toBe(1);
+    act(() => play('playing', false));
+    expect(summary.active).toBe(0);
+    act(() => play());
+    act(() => play('stopped'));
+    expect(summary.active).toBe(0);
+    view.unmount();
+  });
 });

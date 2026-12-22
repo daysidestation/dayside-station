@@ -1,3 +1,5 @@
+import { mountId, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
+import { LIVE_CHESS_TOPIC } from '../../../../shared/contracts/games/liveChess.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChessBoard from "./ChessBoard.jsx";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
@@ -71,6 +73,14 @@ export default function ChessPartner({
   const dismiss = onDismiss ?? ((id) => setOwnDismissed((s) => new Set(s).add(id)));
   const games = live?.games ?? [];
   const game = shownGameFor(games, playerId, dismissed);
+  const matchId = game?.id;
+  const activityId = useMemo(mountId,[matchId]);
+  const turn = game?.state === 'playing' && COLOR_NAMES[game.turn];
+  useDeviceActivity(useMemo(() => matchId ? {
+    id:activityId,schema:'game.session',focused:true,label:'Chess with a friend',
+    payload:{gameId:LIVE_CHESS_TOPIC,title:'Chess with a friend',phase:game.state === 'ended' ? 'result' : 'playing',...(turn && {turn})},
+    contexts:[{schema:'sharedSession',version:1,payload:{activityId,sessionId:matchId,role:'partner'}}],
+  } : null,[activityId,matchId,turn,game?.state]));
   const offers = offersFor(games, playerId);
 
   // Touch or a key on this screen is the child being here. Waiting on the

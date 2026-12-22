@@ -6,6 +6,7 @@ import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
 import { useStudioRecorder } from './useStudioRecorder.js';
+import { usePianoActivity } from '../../../PianoActivity.jsx';
 import StudioPlay from './StudioPlay.jsx';
 import StudioRecordings from './StudioRecordings.jsx';
 import StudioPlayback from './StudioPlayback.jsx';
@@ -45,6 +46,10 @@ export function Studio() {
 
   // Count-up timer while recording (drives the Record button's MM:SS readout).
   const [elapsedMs, setElapsedMs] = useState(0);
+  const elapsedSeconds = Math.floor(elapsedMs / 1000);
+  usePianoActivity('piano.studio', useMemo(() => (
+    recording ? { recording, elapsedSeconds } : { recording }
+  ), [recording, elapsedSeconds]), 'Studio');
   const recStartRef = useRef(0);
   useEffect(() => {
     if (!recording) { setElapsedMs(0); return undefined; }

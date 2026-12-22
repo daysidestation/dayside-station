@@ -1,6 +1,7 @@
 // PLACE.4a/AC5 (RQ-PLACE-10): either of two screens playing the same thing
 // offers "Line up with <other>", seeking it to the other's reported spot.
 import React from 'react';
+import { effectiveSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -41,6 +42,31 @@ describe('lineUpPeers', () => {
 });
 
 describe('LineUpOffer', () => {
+  it.each([true,false])('lines up on recording time with a projected peer on either side (%s)', async projectedPeer => {
+    const raw = snap('plex:1',2767,'paused');
+    raw.currentItem.duration = 5138;
+    const clip = effectiveSession({...raw,currentItem:{...raw.currentItem,segment:{start:2665,end:2915}}});
+    expect(clip.position).toBe(102);
+    const store = createFleetStore();
+    store.receive({deviceId:'living',snapshot:projectedPeer ? raw : clip});
+    store.receive({deviceId:'den',snapshot:projectedPeer ? clip : raw});
+    const seekAbs = vi.fn();
+    const remote = {getSnapshot:()=>store.getEntry('living').snapshot,subscribe:()=>()=>{},transport:{seekAbs}};
+    const view = render(<MantineProvider><FleetContext.Provider value={{store}}>
+      <PeekContext.Provider value={{getController:()=>remote}}><LineUpOffer target={{deviceId:'living'}}/></PeekContext.Provider>
+    </FleetContext.Provider></MantineProvider>);
+    await act(async()=>fireEvent.click(screen.getByTestId('line-up-den')));
+    expect(seekAbs).toHaveBeenCalledWith(2767);
+    if (!projectedPeer) {
+      act(()=>store.receive({deviceId:'den',snapshot:{...raw,position:2915}}));
+      expect(screen.queryByTestId('line-up-den')).toBeNull();
+      act(()=>store.receive({deviceId:'den',snapshot:{...raw,position:2664}}));
+      expect(screen.queryByTestId('line-up-den')).toBeNull();
+    }
+    view.unmount();
+    store.reset();
+  });
+
   it('on a screen\'s Remote: lines it up with the other screen, and says so', async () => {
     const store = createFleetStore();
     store.receive({ deviceId: 'living', snapshot: snap('plex:1', 40), ts: new Date().toISOString() });

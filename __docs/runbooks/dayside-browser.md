@@ -1,7 +1,7 @@
 # DaysideBrowser
 
 DaysideBrowser is an independently deployed browser extension under
-`_extensions/dayside-browser`. Its shared browser pool and exact operation
+`__capabilities/content-catalog/services/dayside-browser`. Its shared browser pool and exact operation
 registry are provider-neutral. Libby supplies the first typed operation;
 future providers need separate schemas, policies, backend ports, gateways,
 and tests. There is no generic navigate, evaluate, fetch, or proxy API.
@@ -26,9 +26,9 @@ Build the pinned Playwright image and package together: both currently use
 configuration before deployment:
 
 ```sh
-npm test --prefix _extensions/dayside-browser
-docker compose -f _extensions/dayside-browser/docker-compose.yaml config --quiet
-docker compose -f _extensions/dayside-browser/docker-compose.yaml build
+npm test --prefix __capabilities/content-catalog/services/dayside-browser
+docker compose -f __capabilities/content-catalog/services/dayside-browser/docker-compose.yaml config --quiet
+docker compose -f __capabilities/content-catalog/services/dayside-browser/docker-compose.yaml build
 ```
 
 Production wiring is checked in at `tools/docker/dayside-browser.compose.yaml`. It
@@ -42,7 +42,7 @@ both services to `dayside-private` and injects
 `DAYSIDE_BROWSER_URL=http://dayside-browser:3000` into the backend:
 
 ```sh
-docker build -t dayside-browser:1.63.0 _extensions/dayside-browser
+docker build -t dayside-browser:1.63.0 __capabilities/content-catalog/services/dayside-browser
 docker compose -f '<production-base-compose.yml>' \
   -f tools/docker/dayside-browser.compose.yaml config --quiet
 docker compose -f '<production-base-compose.yml>' \
@@ -190,7 +190,7 @@ LIBBY_LIVE_USERNAME='<username>' \
 LIBBY_LIVE_CARD_ID='<active-card-id>' \
 LIBBY_LIVE_TITLE_ID='<active-title-id>' \
 DAYSIDE_BROWSER_URL='http://dayside-browser:3000' \
-node _extensions/dayside-browser/test/live/libby-bootstrap.live.mjs
+node tests/live/device/libby.mjs
 ```
 
 The probe uses the real composition/client/gateway chain, issues an in-memory

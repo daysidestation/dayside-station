@@ -159,7 +159,7 @@ Set via `PAPERLESS_POST_CONSUME_SCRIPT` environment variable.
 
 ## Docker Deployment
 
-Lives in `_extensions/document-processor/`.
+Lives in `__app_modules/household/documents/services/document-processor/`.
 
 ### Dockerfile
 
@@ -220,7 +220,7 @@ Port 8190 exposes:
 ## File Structure
 
 ```
-_extensions/document-processor/
+__app_modules/household/documents/services/document-processor/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── package.json

@@ -1,6 +1,6 @@
 // Pressure-mat press timing for the Skyline Invaders spike. Pure.
 //
-// Clocks available on a press (see _extensions/pressure-mat-relay firmware and
+// Clocks available on a press (see __platforms/esp32/targets/pressure-mat-relay firmware and
 // PressureMatAdapter):
 // - deviceTs: the relay's millis() uptime when it sent the message. A relative
 //   clock with no epoch, so it cannot give absolute press->app latency. It does

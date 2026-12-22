@@ -4,7 +4,7 @@ import { decodeQuizSheet } from "../server/application/quizzes/quizScanRecorder.
 
 // This is a DRIFT GUARD, not a unit test of arithmetic. `marksFromHex` is a
 // second implementation of packColumn() in
-// _extensions/omr-relay/firmware/src/main.cpp — the firmware normally does this
+// __platforms/esp32/targets/omr-relay/firmware/src/main.cpp — the firmware normally does this
 // conversion on the board, and the CLI only redoes it when replaying a frame
 // the relay failed to deliver. If the two ever disagree, a recovered scan
 // grades against the wrong bubbles and looks completely plausible doing it.

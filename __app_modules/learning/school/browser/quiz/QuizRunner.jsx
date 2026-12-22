@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -170,6 +171,14 @@ function QuizRunnerContent({ bank, mode = 'quiz', learning = null, purpose = nul
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, identityKey, schoolApi]);
+
+  useLearningActivity({
+    run: !sessionLost && initialIdentity.current === identityKey && !abandonedRef.current && sessionId,
+    courseId: learning?.courseId ?? bank.id, contentId: bank.id,
+    learnerId: isGuest ? null : currentUser?.id, phase: done ? 'complete' : 'quiz',
+    current: done ? bank.items.length : Math.min(bank.items.length, index + Number(Boolean(verdict))),
+    total: bank.items.length,
+  });
 
   const item = bank.items[index];
   const unsaved = (currentUser?.id ?? null) === null;

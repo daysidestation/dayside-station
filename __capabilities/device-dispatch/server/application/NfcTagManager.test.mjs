@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { build } from '../../../../tests/isolated/composition/phoneNfcFixtures.mjs';
-import { NfcTagManager } from './NfcTagManager.mjs';
+import { mutationSubject, NfcTagManager } from './NfcTagManager.mjs';
 import { createPhoneNfcTagAdmin } from '../composition/phoneNfcTaps.mjs';
 
 const context = { householdId: 'home', canRead: true, canMap: true, canRemove: true };
@@ -173,4 +173,11 @@ it('saves Automatic without adding a theme on read', async () => {
   const saved = (await send(read)).admin.mapping.trigger;
   expect(saved).toStrictEqual(trigger);
   expect(saved).not.toHaveProperty('theme');
+});
+
+it('binds NFC mutations to sorted UTF-8 JSON while preserving array order', () => {
+  const command = { op: 'map', uid: '04aa', revision: 'rev', trigger: { z: [2, 1], a: 'é' } };
+  expect(mutationSubject('req', command)).toBe(
+    'v2:map:04aa:req:rev:246c5898c1cf366fac2ef3b71c2e3bf778130f8fd0014c6536b333a4d2149ef4',
+  );
 });

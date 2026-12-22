@@ -246,7 +246,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   }, [launchKey, library?.consoles, meterDeviceId]);
 
   useEffect(() => {
-    if (launchKey && launch?.userId) reporterRef.current?.updateIdentity(launch.userId);
+    if (launchKey) reporterRef.current?.updateIdentity(launch.userId ?? null);
   }, [launchKey, launch?.userId]);
 
   const handleArcadeGameSessionStateChange = useCallback((state) => {

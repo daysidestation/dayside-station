@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
 import { createModuleResolver } from './audit-esm-links.mjs';
@@ -169,7 +170,61 @@ function* walk(directory) {
   }
 }
 
-function main() {
+async function main() {
+  const mode = process.argv.indexOf('--device-report');
+  if (mode !== -1) {
+    const { auditSource, deviceReport } = await import('../device/boundaries.mjs');
+    const symlinks = execFileSync('git', ['ls-files', '--stage', '-z'], { encoding:'utf8', maxBuffer:16 * 1024 * 1024 })
+      .split('\0').filter(entry => entry.startsWith('120000 ')).map(entry => entry.slice(entry.indexOf('\t') + 1));
+    const links = readIndexFiles(symlinks, ROOT);
+    const files = listIndexFiles().filter(file => (!file.startsWith('__docs/') || file.endsWith('.md')) && !SKIP.has(file.split('/')[0]));
+    const snapshot = readIndexFiles(files.filter(file => file === 'frontend/package.json' || file === 'frontend/package-lock.json' ||
+      file === 'tools/scripts/config/nodemon.json' || auditSource(file) || file.endsWith('/port-map.tsv') || /^(?:(?:__platforms|__capabilities|__app_modules|__backend)\/(?:.*\/)?)?(?:package(?:-lock)?\.json|Dockerfile)$/.test(file)), ROOT);
+    const sources = new Map(files.map(path => [path, snapshot.get(path)]));
+    const evidence = process.argv.includes('--toolchain')
+      ? (await import('../device/nativeEvidence.mjs')).nativeEvidence(sources) : {};
+    const { lockedEntry } = await import('../device/dependencies.mjs');
+    const testPackages = new Set();
+    const runner = snapshot.get('tests/_infrastructure/config/vitest.config.mjs');
+    if (runner) traverse(parse(runner, { sourceType:'module' }), { ObjectProperty({ node, parentPath }) {
+      if (parentPath.parent.key?.name !== 'alias') return;
+      const key = node.key.value ?? node.key.name;
+      const call = node.value;
+      if (call.callee?.object?.name === 'path' && call.callee.property.name === 'join'
+          && call.arguments.length === 2 && call.arguments[0].name === 'frontendNodeModules'
+          && call.arguments[1].value === key) testPackages.add(key);
+    } });
+    const edges = deviceReport(sources, {
+      links, testPackages,
+      ...evidence,
+      layout: process.argv[mode + 1], projectRoot: ROOT,
+      externalModule(file, spec) {
+        if (spec.split('/').some(part => ['', '.', '..', 'node_modules'].includes(part))) return false;
+        if (lockedEntry(sources, file, spec)) {
+          evidence.availability?.push({ file, spec, provider:'npm lock only' });
+          return true;
+        }
+        try {
+          const name = spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
+          const path = createRequire(join(ROOT, file)).resolve(spec);
+          return path.includes('/node_modules/' + name + '/');
+        } catch { return false; }
+      },
+      aliases: browserAliasesFromConfig(snapshot.get('frontend/vite.config.js'), ROOT),
+      imports: JSON.parse(snapshot.get('package.json')).imports,
+      backendImports: JSON.parse(snapshot.get('__backend/package.json')).imports,
+    });
+    if (evidence.availability?.length)
+      console.error(JSON.stringify({ unverifiedBuildInputs: evidence.availability }));
+    const findings = edges.filter(edge => edge.decision !== 'allow');
+    const blockers = findings.filter(edge => edge.decision === 'deny' || edge.scope === 'dependency');
+    console.error(JSON.stringify({ edges: edges.length, findings: findings.length, blockers: blockers.length,
+      groups: Object.fromEntries(Object.entries(Object.groupBy(findings, edge => [edge.scope, edge.kind, edge.decision].join(' ')))
+        .map(([key, rows]) => [key, rows.length])) }));
+    console.log(JSON.stringify(findings, null, 2));
+    if (process.argv.includes('--enforce') && blockers.length) process.exitCode = 1;
+    return;
+  }
   const staged = process.argv.includes('--staged');
   let files, options;
   if (staged) {
@@ -196,4 +251,4 @@ function main() {
   }
   else console.log(`Owner boundary gate OK — ${files.length} ${staged ? 'staged ' : ''}source files inspected without evaluation.`);
 }
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

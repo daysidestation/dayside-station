@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../usePartyActivity.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { finishSession, sendRuleCommand } from "../../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { useGamingSession } from "../../../../../../__capabilities/gaming/browser/session-projection.mjs";
@@ -11,6 +12,7 @@ import "./DiceExperience.scss";
 export default function DiceExperience({ sessionId, onComplete, gamingServices, reconciledSession }) {
   const { session, error: readError, acceptSession } = useGamingSession(sessionId, reconciledSession);
   const state = session?.state;
+  usePartyActivity('dice',sessionId,state);
   const definition = session?.definition;
   const [notation, setNotation] = useState('1d6'); const [error, setError] = useState(null); const [rolling, setRolling] = useState(false);
   const initializedSession = useRef(null);

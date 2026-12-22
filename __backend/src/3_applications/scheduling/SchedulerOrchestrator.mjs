@@ -1,3 +1,4 @@
+import { importHostModule } from '#system/modules/importHostModule.mjs';
 /**
  * SchedulerOrchestrator - I/O orchestration for scheduled job execution
  *
@@ -49,7 +50,7 @@ export class SchedulerOrchestrator {
     this.stateStore = stateStore;
     this.moduleLoader = moduleLoader || {
       resolve: (moduleRef) => moduleRef,
-      load: (moduleRef) => import(moduleRef),
+      load: (moduleRef) => importHostModule(import.meta.resolve(moduleRef)),
     };
     this.harvesterExecutor = harvesterExecutor;
     this.applicationExecutor = applicationExecutor;

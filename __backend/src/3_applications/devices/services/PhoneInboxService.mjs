@@ -747,6 +747,10 @@ export class PhoneInboxService {
     const box = this.#box(deviceId);
     const id = typeof contentId === 'string' && contentId ? contentId : null;
     const state = !id ? 'idle' : playing === true ? 'playing' : paused === true || playing === false ? 'paused' : 'playing';
+    // Old clients echo cached playback on every command poll. Only a transition
+    // or an explicit report supplies a new observation.
+    if (reason === 'heartbeat' && !commandId && box.state?.state === state
+      && (box.state.currentItem?.contentId ?? null) === id) return;
     box.revision += 1;
     const sessionId = commandId ? `phone-${commandId}` : (box.state?.sessionId ?? `phone-${deviceId}`);
     box.state = {
@@ -756,6 +760,7 @@ export class PhoneInboxService {
       queue: { items: id ? [{ contentId: id }] : [], currentIndex: id ? 0 : -1 },
       meta: {
         ownerId: deviceId,
+        updatedAt: new Date(this.#clock.now()).toISOString(),
         playbackOwner: { ownerInstanceId: `phone-inbox:${deviceId}`, playbackRevision: box.revision, queueRevision: box.revision },
       },
     };
@@ -765,12 +770,15 @@ export class PhoneInboxService {
   /** The device's last state (idle when it never reported), as a heartbeat. */
   heartbeat(deviceId) {
     const box = this.#box(deviceId);
-    const snapshot = box.state ?? {
-      sessionId: `phone-${deviceId}`,
+    // A poll proves presence only. Never refresh a cached playback observation.
+    const fresh = box.state && this.#clock.now() - Date.parse(box.state.meta.updatedAt) < 15_000;
+    const snapshot = fresh ? box.state : {
+      sessionId: box.state?.sessionId ?? `phone-${deviceId}`,
       state: 'idle',
       currentItem: null,
       queue: { items: [], currentIndex: -1 },
-      meta: { ownerId: deviceId },
+      // Retain only the selected phone target, never its cached item or clock.
+      meta: { ownerId: deviceId, ...(box.state && {playbackOwner:box.state.meta.playbackOwner}) },
     };
     this.#emit({ topic: 'device-state', deviceId, snapshot, reason: 'heartbeat', ts: new Date(this.#clock.now()).toISOString() });
   }

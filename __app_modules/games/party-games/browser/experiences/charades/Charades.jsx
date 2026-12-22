@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../usePartyActivity.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   IconArrowRight,
@@ -80,6 +81,7 @@ export default function Charades({ seats = [], sessionId, onComplete, gamingServ
   const wheelMembers = useMemo(() => seats.map(seat => ({ ...seat, avatar: memberPortrait(seat.members?.[0]) })), [seats]);
   const audio = gamingServices?.audio;
   const [state, setState] = useState(null);
+  usePartyActivity('charades',sessionId,state,seats);
   const [definition, setDefinition] = useState(null);
   const [error, setError] = useState(null);
   const [completion, setCompletion] = useState(null);

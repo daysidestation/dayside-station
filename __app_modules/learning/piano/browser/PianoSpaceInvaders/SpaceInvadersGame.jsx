@@ -88,7 +88,7 @@ export function SpaceInvadersGame({ activeNotes, noteHistory, gameConfig, onDeac
     <PianoGameHost
       gameId="space-invaders"
       phase={game.gameState}
-      phaseMapping={{ GAME_OVER: 'result', LEVEL_COMPLETE: 'result' }}
+      phaseMapping={{ STARTING: 'countdown', GAME_OVER: 'result', LEVEL_COMPLETE: 'paused', LEVEL_FAILED: terminal ? 'result' : 'paused', VICTORY: 'result' }}
       className="space-invaders-game"
       instrumentClassName="space-invaders-game__keyboard"
       instrument={{

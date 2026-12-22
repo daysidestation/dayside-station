@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../experiences/usePartyActivity.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
@@ -97,6 +98,9 @@ export default function PartyGamesHost() {
   }, [sessionId, follows, logger]);
   const print = useCallback(async () => { const token = identity.current; setPrintStatus('printing'); try { const result = await printHostPacket(sessionId); if (identity.current === token) setPrintStatus(result.status); } catch { if (identity.current === token) setPrintStatus('failed'); } }, [sessionId]);
 
+  usePartyActivity(session?.header?.experience?.id,sessionId,
+    !error && entry && session?.header?.session_id === sessionId && session.state,
+    session?.header?.seats,'controller');
   if (error) return <main className="gp-host gp-host--error"><h1>Controller unavailable</h1><p>{error}</p><div className="gp-host__row"><HostButton label="Retry" tone="primary" onClick={refresh} /><HostButton label="Go back" onClick={() => window.history.back()} /></div></main>;
   if (!session) return <main className="gp-host gp-host--loading" role="status">Connecting to the game…</main>;
 

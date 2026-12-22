@@ -1,3 +1,5 @@
+import { screenIdFor, deviceIdForScreen } from '../house/houseApi.js';
+
 export const BROWSER_UNCERTAIN_AFTER_MS = 120_000;
 
 // Ranks below mirror browserDisplayState's own ordering. `ready`/`ended`/
@@ -33,6 +35,41 @@ export function browserDisplayState({ connected, lastHeardMs = Infinity, state =
   return ['playing', 'paused', 'buffering', 'stalled', 'loading'].includes(state)
     ? 'idle'
     : (state === 'stopped' ? 'idle' : state);
+}
+
+const ACTIVE = new Set(['playing', 'paused', 'buffering', 'stalled']);
+
+export function canonicalFleetId(id, byId) {
+  const screenId = screenIdFor(deviceIdForScreen(id));
+  return deviceIdForScreen(byId?.get(screenId)?.id ?? screenId);
+}
+
+function preferred(next, current, id) {
+  const active = ACTIVE.has(next.displayState);
+  if (active !== ACTIVE.has(current.displayState)) return active;
+  const receipt = entry => new Date(entry.receivedAt ?? 0).getTime();
+  if (receipt(next) !== receipt(current)) return receipt(next) > receipt(current);
+  if (next.sourceId === id || current.sourceId === id) return next.sourceId === id;
+  return next.sourceId < current.sourceId;
+}
+
+// Keep the store keyed by transport identity. Only the display and activity
+// subscription use the registry ID, even when a different source is playing.
+export function canonicalFleetEntries(entries, byId, nowMs = Date.now()) {
+  const result = new Map();
+  for (const [sourceId, entry] of entries) {
+    const id = canonicalFleetId(sourceId, byId);
+    const state = entry.snapshot?.state;
+    const lastHeardMs = silenceMs(entry, nowMs);
+    let displayState = state;
+    if (entry.offline) displayState = 'off';
+    else if (sourceId.startsWith('browser:')) {
+      displayState = browserDisplayState({ connected: entry.connected, lastHeardMs, state });
+    } else if (lastHeardMs >= BROWSER_UNCERTAIN_AFTER_MS) displayState = 'uncertain';
+    const candidate = { ...entry, sourceId, displayState };
+    if (!result.has(id) || preferred(candidate, result.get(id), id)) result.set(id, candidate);
+  }
+  return result;
 }
 
 /**

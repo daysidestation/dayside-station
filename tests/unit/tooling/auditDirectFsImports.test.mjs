@@ -58,7 +58,7 @@ describe('direct filesystem import gate', () => {
 
   it('does not police satellites or scripts (standalone programs)', () => {
     const source = "import fs from 'node:fs';";
-    expect(scanDirectFsImports('__app_modules/wellness/fitness/satellites/fitness-controller/src/ble.mjs', source, { baseline: new Set() })).toEqual([]);
+    expect(scanDirectFsImports('__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs', source, { baseline: new Set() })).toEqual([]);
     expect(scanDirectFsImports('scripts/x.mjs', source, { baseline: new Set() })).toEqual([]);
   });
 

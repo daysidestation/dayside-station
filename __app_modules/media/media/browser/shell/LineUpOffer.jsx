@@ -17,6 +17,8 @@ import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { seekMatches } from "../peek/intent.js";
 import mediaLog from "../logging/mediaLog.js";
+import { sessionTimeline } from '../controller/sessionTimeline.js';
+import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
 import { reportedSpot } from "../cast/reportedSpot.js";
 
 export { reportedSpot };
@@ -25,26 +27,40 @@ import "./SessionControls.scss";
 const ACTIVE = new Set(['playing', 'paused', 'buffering']);
 const EMPTY = new Map();
 
+// A recording can have several non-overlapping visits. Neither endpoint
+// can line up outside its own playable interval.
+function alignedSpot(source, seconds, target) {
+  if (!Number.isFinite(seconds)) return null;
+  const recording = sourceSession({...source, position:seconds});
+  const spot = recording.position;
+  for (const timeline of [sessionTimeline(recording), target]) {
+    if (spot < timeline.start || (timeline.end != null && spot >= timeline.end)) return null;
+  }
+  return spot;
+}
+
 /**
  * Other screens (and this device) playing the same item as `contentId`.
  * @returns {Array<{ id, name, spot }>}
  */
-export function lineUpPeers({ selfId, contentId, entries = EMPTY, devices = [], local = null, now = Date.now() }) {
+export function lineUpPeers({ selfId, contentId, targetSnapshot, entries = EMPTY, devices = [], local = null, now = Date.now() }) {
   if (!contentId) return [];
+  const target = sessionTimeline(sourceSession(targetSnapshot));
   const peers = [];
   for (const [id, entry] of entries) {
     if (id === selfId || entry?.offline || entry?.isStale) continue;
     const snap = entry?.snapshot;
     if (!ACTIVE.has(snap?.state) || snap?.currentItem?.contentId !== contentId) continue;
     if (local?.browserId && id === local.browserId) continue; // this device is offered from its own session below
-    const spot = reportedSpot(snap, entry.receivedAt, now);
+    const spot = alignedSpot(snap, reportedSpot(snap, entry.receivedAt, now), target);
     if (spot == null) continue;
     const device = devices.find((candidate) => candidate.id === id) ?? null;
     peers.push({ id, name: deviceName(device, id), spot });
   }
   if (local && selfId !== 'local' && ACTIVE.has(local.snapshot?.state)
     && local.snapshot?.currentItem?.contentId === contentId && Number.isFinite(local.seconds)) {
-    peers.push({ id: 'local', name: 'This device', spot: local.seconds });
+    const spot = alignedSpot(local.snapshot, local.seconds, target);
+    if (spot != null) peers.push({ id: 'local', name: 'This device', spot });
   }
   return peers;
 }
@@ -64,7 +80,8 @@ export function LineUpOffer({ target, targetName = null }) {
   const selfId = isLocal ? 'local' : target?.deviceId;
   const contentId = snapshot?.currentItem?.contentId ?? null;
   const canSeek = controller?.capabilities?.seekable !== false && snapshot?.currentItem?.isLive !== true;
-  const peers = lineUpPeers({
+  const readPeers = (entries, localSnapshot, targetSnapshot) => lineUpPeers({
+    targetSnapshot,
     selfId: isLocal ? identity?.deviceId : selfId,
     contentId,
     entries,
@@ -75,13 +92,16 @@ export function LineUpOffer({ target, targetName = null }) {
       seconds: localController?.position?.get?.()?.seconds ?? localSnapshot?.position,
     },
   });
+  const peers = readPeers(entries, localSnapshot, snapshot);
   if (!contentId || peers.length === 0 || !canSeek) return null;
 
   const lineUp = async (peer) => {
     // Re-read at the press: the spot moves on while the button is shown.
-    const fresh = peer.id === 'local'
-      ? (localController?.position?.get?.()?.seconds ?? peer.spot)
-      : (reportedSpot(store?.getEntry?.(peer.id)?.snapshot, store?.getEntry?.(peer.id)?.receivedAt) ?? peer.spot);
+    const current = controller.getSnapshot();
+    if (current?.currentItem?.contentId !== contentId) return;
+    const fresh = readPeers(getAll(), localController?.getSnapshot(), current)
+      .find(candidate => candidate.id === peer.id)?.spot;
+    if (fresh == null) return;
     // A screen's seek is its seek intent (the controller's seekAbs opens it):
     // a press while that intent still holds the same spot (a double tap, or
     // a second press before the screen answers) sends nothing more. Not

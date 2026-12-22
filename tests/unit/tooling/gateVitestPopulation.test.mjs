@@ -57,7 +57,10 @@ test('list retains legacy population with absent destination roots and performs 
 test('list discovers destination server/browser tests exactly once and excludes other runners and symlinks', (t) => {
   const f = fixture(t);
   f.put('__backend/legacy.test.mjs', vitest);
-  const expected = ['__backend/legacy.test.mjs'];
+  const expected = ['__backend/legacy.test.mjs', '__platforms/esp32/fixture.test.mjs'];
+  f.put('__platforms/esp32/fixture.test.mjs', vitest);
+  f.put('__platforms/esp32/.pio/vendor.test.mjs', vitest);
+  f.put('__platforms/android/tool.test.mjs', "import { test } from 'node:test'; test('node', () => {});");
   for (const root of ['__app_modules', '__capabilities']) {
     for (const surface of ['server', 'browser']) {
       const dir = `${root}/sample/${surface}`;

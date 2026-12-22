@@ -1,8 +1,10 @@
+import { useReadingActivity } from '../../../../../__capabilities/playback/browser/readalong.mjs';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 
 /** Reader for lesson notes and worked examples. */
 export default function LearningContentReader({ module, onExit }) {
+  useReadingActivity({ workId: module.moduleId ?? module.id, page: module.page, chapter: module.chapter });
   const notes = module.type === 'lecture_notes';
   const blocks = notes
     ? (module.document?.blocks ?? [])

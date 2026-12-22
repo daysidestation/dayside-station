@@ -1,0 +1,23 @@
+{
+  "worker": "share.js",
+  "files": [
+    "destination.js",
+    "options.html",
+    "options.js"
+  ],
+  "manifest": {
+    "name": "Share to Dayside",
+    "version": "1.0.0",
+    "description": "Send a link or selected text to your Dayside Station for review.",
+    "permissions": [
+      "activeTab",
+      "contextMenus",
+      "storage"
+    ],
+    "action": {
+      "default_title": "Share to Dayside"
+    },
+    "options_page": "options.html"
+  },
+  "entry": "share.js"
+}

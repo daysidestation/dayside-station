@@ -13,7 +13,7 @@ from pathlib import Path
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "playback-hub"
 VALIDATOR = (
     Path(__file__).parent.parent.parent
-    / "_extensions" / "playback-hub" / "validate_config.py"
+    / "__capabilities" / "playback" / "services" / "playback-hub" / "validate_config.py"
 )
 
 

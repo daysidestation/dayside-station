@@ -211,7 +211,7 @@ Then wait for `healthy` as in step 5. When a stable release exists, the human ca
 
 Any browser on the LAN can show a Dayside Station screen at a room route such as `http://<host>:3111/office`, `/tv` or `/fitness`. This is optional and not part of the install.
 
-- **Android tablet or TV.** Build the DaysideStation Android app for the device with its start URL and install it ([Android builds](../../_extensions/dayside-android/README.md), sections Build and Add a device). Then add the device to `devices.yml` with `content_control.provider: dayside-android` (see [The `dayside-android` provider](../reference/integrations/adb.md#the-dayside-android-provider)).
+- **Android tablet or TV.** Build the DaysideStation Android app for the device with its start URL and install it ([Android builds](../../__platforms/android/README.md), sections Build and Add a device). Then add the device to `devices.yml` with `content_control.provider: dayside-android` (see [The `dayside-android` provider](../reference/integrations/adb.md#the-dayside-android-provider)).
 - **Mini PC.** Chromium or Firefox in kiosk mode pointed at the room route.
 
 ## Troubleshooting

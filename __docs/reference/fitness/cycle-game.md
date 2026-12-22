@@ -227,7 +227,7 @@ and lock-on window but still short of the start-grace that sets them aside — s
 while it can still be acted on. A rider sitting on a bike with a working sensor reports
 `connected: true, rpm: 0`, never advances the gap clock, and is never flagged at all.
 
-**The bridge now keeps a presence trail.** `_extensions/fitness/src/ant.mjs` logged only data lines
+**The bridge now keeps a presence trail.** `__app_modules/wellness/fitness/services/fitness-controller/src/ant.mjs` logged only data lines
 and HR rejections — nothing about a sensor arriving or leaving — and the absence of a line is not
 something you can grep for. A wildcard ANT+ scanner has no connection to lose, so presence is
 recency: a first broadcast logs `SENSOR UP`, and a device silent for 10s logs `SENSOR DOWN (silent
