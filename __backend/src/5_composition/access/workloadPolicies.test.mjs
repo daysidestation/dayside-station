@@ -8,11 +8,11 @@ describe('installed workload policies', () => {
     const catalog = new ActionCatalog();
     const { mounted: installed, opaque } = await inspectInstalledCli(catalog);
     expect(opaque).toEqual([]);
-    expect(installed).toHaveLength(54);
+    expect(installed).toHaveLength(58);
 
     const { mounted, pending } = registerWorkloadPolicies(catalog, installed);
     expect(mounted).not.toBe(installed);
-    expect(pending).toHaveLength(42);
+    expect(pending).toHaveLength(46);
     expect(catalog.surfaces()).toHaveLength(12);
 
     const find = operation => mounted.find(row => row.operation === operation);
@@ -27,7 +27,7 @@ describe('installed workload policies', () => {
     expect(installed.every(row => row.surfaceId === 'unattributed-cli')).toBe(true);
     const scoped = new ActionCatalog();
     expect(registerWorkloadPolicies(scoped, installed, { scopedCli: true }).pending).toEqual([]);
-    expect(scoped.surfaces()).toHaveLength(54);
+    expect(scoped.surfaces()).toHaveLength(58);
   });
 
   it('requires installed delegated dispatch and leaves unknown jobs outside the catalog', () => {
@@ -155,7 +155,7 @@ it('refuses independently installed targets and kinds changed in a fresh declara
 it('retains installed CLI declarations while separately reporting whether the operator listener is configured', async () => {
   for (const listenerConfigured of [false, true]) {
     const report = await inspectInstalledCli(undefined, { listenerConfigured });
-    expect(report.mounted).toHaveLength(54);
+    expect(report.mounted).toHaveLength(58);
     expect(report.mounted.every(row => row.workloadListenerConfigured === listenerConfigured)).toBe(true);
     expect(report.mounted.every(row => row.workloadListenerListening === false)).toBe(true);
     expect(registerWorkloadPolicies(new ActionCatalog(), report.mounted, { scopedCli: true }).pending).toEqual([]);

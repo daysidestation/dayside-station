@@ -412,7 +412,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessL
             <SectionCard variant="form" title="Roles">
               <MultiSelect
                 label="Assigned Roles"
-                description={accessLink ? "Legacy profile roles. Review verified membership and permission bundles in Identity & Access." : "Controls what this user can access"}
+                description={accessLink ? "Legacy profile roles. Review verified membership and permission bundles in Identity & Access." : "Controls what this user can access. A change signs them out everywhere."}
                 readOnly={Boolean(accessLink)}
                 data={AVAILABLE_ROLES}
                 value={getField('roles') || []}

@@ -296,7 +296,7 @@ function MembersIndex() {
         onClose={() => setRemoveTarget(null)}
         onConfirm={handleRemoveConfirm}
         title="Remove Member"
-        message={`Are you sure you want to remove "${removeTarget?.display_name || removeTarget?.username}" from the household? This will not delete their profile.`}
+        message={`Are you sure you want to remove "${removeTarget?.display_name || removeTarget?.username}" from the household? They will be signed out and can no longer sign in. Their profile and history are kept.`}
         confirmLabel="Remove"
         loading={removing}
       />

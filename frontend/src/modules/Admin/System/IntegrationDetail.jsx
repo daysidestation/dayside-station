@@ -4,6 +4,7 @@ import { Stack, Group, Text, Badge, Button, Paper, Alert, Anchor }  from '@manti
 import {
   IconArrowBack, IconPlugConnected, IconAlertCircle, IconCheck, IconX, IconRefresh
 } from '@tabler/icons-react';
+import ServiceConnection, { CONNECTABLE } from './ServiceConnection.jsx';
 import { useAdminIntegrations } from '../../../hooks/admin/useAdminIntegrations.js';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { LoadingState } from '../../../lib/ui/index.js';
@@ -64,7 +65,9 @@ function InfoRow({ label, children }) {
 
 function IntegrationDetail() {
   const { provider } = useParams();
-  return <ProviderDetail key={provider} provider={provider} />;
+  return Object.hasOwn(CONNECTABLE, provider)
+    ? <ServiceConnection key={provider} provider={provider} />
+    : <ProviderDetail key={provider} provider={provider} />;
 }
 
 function ProviderDetail({ provider }) {

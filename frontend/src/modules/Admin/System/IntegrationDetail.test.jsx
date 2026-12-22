@@ -13,7 +13,7 @@ import IntegrationDetail from './IntegrationDetail.jsx';
 
 function ProviderSwitcher() {
   const navigate = useNavigate();
-  return <button onClick={() => navigate('/admin/system/integrations/plex')}>Open Plex</button>;
+  return <button onClick={() => navigate('/admin/system/integrations/openai')}>Open OpenAI</button>;
 }
 
 const renderAt = (provider) => render(
@@ -52,8 +52,8 @@ describe('IntegrationDetail reconnect', () => {
   });
 
   it('shows no reconnect link for other providers', async () => {
-    resource.mockReturnValue({ data: { integration: { provider: 'plex', category: 'media' } }, loading: false, error: null, reload: vi.fn() });
-    renderAt('plex');
+    resource.mockReturnValue({ data: { integration: { provider: 'openai', category: 'ai' } }, loading: false, error: null, reload: vi.fn() });
+    renderAt('openai');
     await screen.findByRole('button', { name: /Test Connection/ });
     expect(screen.queryByRole('link', { name: /Reconnect/ })).toBeNull();
   });
@@ -66,8 +66,8 @@ describe('IntegrationDetail reconnect', () => {
   });
 
   it('shows no bridge link for other providers', async () => {
-    resource.mockReturnValue({ data: { integration: { provider: 'plex', category: 'media' } }, loading: false, error: null, reload: vi.fn() });
-    renderAt('plex');
+    resource.mockReturnValue({ data: { integration: { provider: 'openai', category: 'ai' } }, loading: false, error: null, reload: vi.fn() });
+    renderAt('openai');
     await screen.findByRole('button', { name: /Test Connection/ });
     expect(screen.queryByRole('link', { name: 'Dayside Station in Home Assistant' })).toBeNull();
   });
@@ -76,7 +76,7 @@ describe('IntegrationDetail reconnect', () => {
     let finishTest;
     hook.testConnection.mockReturnValue(new Promise(resolve => { finishTest = resolve; }));
     resource.mockImplementation(path => ({
-      data: { integration: { provider: path.endsWith('/plex') ? 'plex' : 'withings', category: 'media' } },
+      data: { integration: { provider: path.endsWith('/openai') ? 'openai' : 'withings', category: 'media' } },
       loading: false,
       error: null,
       reload: vi.fn(),
@@ -84,8 +84,8 @@ describe('IntegrationDetail reconnect', () => {
 
     renderAt('withings');
     fireEvent.click(await screen.findByRole('button', { name: 'Test Connection' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open Plex' }));
-    await waitFor(() => expect(resource).toHaveBeenCalledWith('/api/v1/admin/integrations/plex'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open OpenAI' }));
+    await waitFor(() => expect(resource).toHaveBeenCalledWith('/api/v1/admin/integrations/openai'));
 
     await act(async () => finishTest({ status: 'success', message: 'reachable' }));
 

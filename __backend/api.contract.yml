@@ -4289,6 +4289,74 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "provider", "in": "path", "required": true, "description": "Provider ID.", "schema": {"type": "string"}, "example": "plex"}]
     responses: {"200": {"description": "The request was logged. The provider was not contacted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"provider": {"type": "string"}, "status": {"const": "untested"}, "message": {"type": "string"}, "timestamp": {"type": "string"}}, "required": ["provider", "status", "message", "timestamp"]}, "examples": {"sample": {"value": {"provider": "plex", "status": "untested", "message": "Health check not yet implemented for this provider", "timestamp": "2026-01-01T08:00:00.000Z"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "500": {"description": "The server could not complete the request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminRequestError"}, "examples": {"sample": {"value": {"error": "Internal server error", "code": "INTERNAL"}}}}}}}
+- surfaceId: http.integrations
+  channel: http
+  operation: "GET /api/v1/admin/integrations/:provider/connection"
+  variant: ""
+  operationId: integrations.connection.get
+  action: installation.integrations.read
+  access: protected
+  registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
+  http:
+    description: "Show whether Plex or Immich is connected. The saved credential is never returned."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "provider", "in": "path", "required": true, "description": "Service ID.", "schema": {"enum": ["plex", "immich"]}, "example": "plex"}]
+    responses: {"200": {"description": "The connection's current state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"enum": ["verified", "unconfigured", "action_required", "unavailable"]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "editable": {"type": "boolean"}, "reason": {"type": "string"}, "restartRequired": {"type": "boolean"}, "libraries": {"type": "object", "additionalProperties": {"enum": ["available", "empty", "unknown"]}}}, "required": ["status", "url", "editable", "restartRequired"]}, "examples": {"sample": {"value": {"status": "verified", "url": "http://media.example:32400", "editable": true, "restartRequired": false, "libraries": {"movies": "available"}}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "This service cannot be connected here.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_provider", "error": "This service cannot be connected here."}}}}}}, "503": {"description": "The service did not answer, or the saved settings cannot be read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "service_unavailable", "error": "The service did not answer."}}}}}}}
+- surfaceId: http.integrations
+  channel: http
+  operation: "HEAD /api/v1/admin/integrations/:provider/connection"
+  variant: ""
+  operationId: integrations.connection.head
+  action: installation.integrations.read
+  access: protected
+  registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
+  http:
+    description: "Show whether Plex or Immich is connected. The saved credential is never returned."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "provider", "in": "path", "required": true, "description": "Service ID.", "schema": {"enum": ["plex", "immich"]}, "example": "plex"}]
+    responses: {"200": {"description": "The connection's current state."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "This service cannot be connected here."}, "503": {"description": "The service did not answer, or the saved settings cannot be read."}}
+- surfaceId: http.integrations
+  channel: http
+  operation: "PUT /api/v1/admin/integrations/:provider/connection"
+  variant: ""
+  operationId: integrations.connection.put
+  action: installation.integrations.write
+  access: protected
+  registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
+  http:
+    description: "Connect Plex or Immich. The credential is saved only after the service accepts it."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "provider", "in": "path", "required": true, "description": "Service ID.", "schema": {"enum": ["plex", "immich"]}, "example": "plex"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string", "minLength": 1}, "credential": {"type": "string", "minLength": 1, "maxLength": 2048, "writeOnly": true}}, "required": ["url", "credential"]}, "examples": {"sample": {"value": {"url": "http://media.example:32400", "credential": "sample-credential"}}}}}}
+    responses: {"200": {"description": "The service accepted the credential and it was saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"enum": ["verified", "unconfigured", "action_required", "unavailable"]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "editable": {"type": "boolean"}, "reason": {"type": "string"}, "restartRequired": {"type": "boolean"}, "libraries": {"type": "object", "additionalProperties": {"enum": ["available", "empty", "unknown"]}}}, "required": ["status", "url", "editable", "restartRequired"]}, "examples": {"sample": {"value": {"status": "verified", "url": "http://media.example:32400", "editable": true, "restartRequired": true, "libraries": {"movies": "available"}}}}}}}, "400": {"description": "A setting is missing or invalid, or the service refused the credential.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_input", "field": "credential", "error": "Check the value for this field."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "This service cannot be connected here.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_provider", "error": "This service cannot be connected here."}}}}}}, "409": {"description": "The settings were edited by hand or changed meanwhile.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "edited_by_hand", "error": "These settings were edited by hand. Change them in Config."}}}}}}, "503": {"description": "The service did not answer, or the saved settings cannot be read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "service_unavailable", "error": "The service did not answer."}}}}}}}
+- surfaceId: http.integrations
+  channel: http
+  operation: "DELETE /api/v1/admin/integrations/:provider/connection"
+  variant: ""
+  operationId: integrations.connection.delete
+  action: installation.integrations.write
+  access: protected
+  registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
+  http:
+    description: "Disconnect Plex or Immich and remove its saved credential."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "provider", "in": "path", "required": true, "description": "Service ID.", "schema": {"enum": ["plex", "immich"]}, "example": "plex"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"confirm": {"const": true}}, "required": ["confirm"]}, "examples": {"sample": {"value": {"confirm": true}}}}}}
+    responses: {"200": {"description": "The connection was removed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"enum": ["verified", "unconfigured", "action_required", "unavailable"]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "editable": {"type": "boolean"}, "reason": {"type": "string"}, "restartRequired": {"type": "boolean"}, "libraries": {"type": "object", "additionalProperties": {"enum": ["available", "empty", "unknown"]}}}, "required": ["status", "url", "editable", "restartRequired"]}, "examples": {"sample": {"value": {"status": "unconfigured", "url": null, "editable": true, "restartRequired": true}}}}}}, "400": {"description": "The removal was not confirmed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_input", "field": "confirm", "error": "Check the value for this field."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "This service cannot be connected here.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_provider", "error": "This service cannot be connected here."}}}}}}, "409": {"description": "The settings were edited by hand or changed meanwhile.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "edited_by_hand", "error": "These settings were edited by hand. Change them in Config."}}}}}}, "503": {"description": "The service did not answer, or the saved settings cannot be read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "service_unavailable", "error": "The service did not answer."}}}}}}}
+- surfaceId: http.integrations
+  channel: http
+  operation: "POST /api/v1/admin/integrations/:provider/connection/test"
+  variant: ""
+  operationId: integrations.connection.test.post
+  action: installation.integrations.write
+  access: protected
+  registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
+  http:
+    description: "Check an address and credential against Plex or Immich without saving them."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "provider", "in": "path", "required": true, "description": "Service ID.", "schema": {"enum": ["plex", "immich"]}, "example": "plex"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string", "minLength": 1}, "credential": {"type": "string", "minLength": 1, "maxLength": 2048, "writeOnly": true}}, "required": ["url", "credential"]}, "examples": {"sample": {"value": {"url": "http://media.example:32400", "credential": "sample-credential"}}}}}}
+    responses: {"200": {"description": "The service accepted the credential.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"const": "verified"}, "url": {"type": "string"}, "libraries": {"type": "object", "additionalProperties": {"enum": ["available", "empty", "unknown"]}}}, "required": ["status", "url"]}, "examples": {"sample": {"value": {"status": "verified", "url": "http://media.example:32400", "libraries": {"movies": "available"}}}}}}}, "400": {"description": "A setting is missing or invalid, or the service refused the credential.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_input", "field": "credential", "error": "Check the value for this field."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "This service cannot be connected here.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_provider", "error": "This service cannot be connected here."}}}}}}, "503": {"description": "The service did not answer, or the saved settings cannot be read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "service_unavailable", "error": "The service did not answer."}}}}}}}
 - surfaceId: http.notifications
   channel: http
   operation: "GET /api/v1/admin/notifications"

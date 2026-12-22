@@ -318,6 +318,9 @@ import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
 import { createAppSetup } from '#composition/appSetup.mjs';
+import { createMemberAccess } from '#composition/memberAccess.mjs';
+import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
+import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
@@ -683,6 +686,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Keep parser errors (which may quote fragments of a code or a proof)
   // out of the general error reporter and constrain this sensitive payload.
   app.use(meetingBody);
+  app.use(markHttpMiddleware(connectionBody));
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
     if (!/^\/api\/v1\/device\/[^/]+\/(?:otp\/enroll|tablet-escape)\/?$/i.test(req.path)) return next();
@@ -5608,6 +5612,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const adminConfigStore = new YamlAdminConfigStore({ dataRoot: configService.getDataDir(), configService, assertWritable:allowWrite });
   const householdAdminService = new HouseholdAdminService({
     configStore: adminConfigStore,
+    ...createMemberAccess({
+      accounts: new DataServiceAuthAccountRepository({ dataService, configService }), sessions: authSessionStore,
+    }),
     logger: adminApiLogger.child?.({ submodule: 'household' }) || adminApiLogger
   });
   const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
@@ -5686,6 +5693,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     configStore: adminConfigStore,
     // Environment resolved at the composition root (was process.env in the router).
     environment: process.env.DAYSIDE_ENV || 'docker',
+    connectable: CONNECTABLE_SERVICES,
     logger: adminApiLogger.child?.({ submodule: 'integrations' }) || adminApiLogger
   });
   const listManagementService = new ListManagementService({
@@ -5772,7 +5780,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // Admin router - combined content, images, and eventbus management
+  const checkAuthority = createAdminRecheck({
+    accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+    sessions: authSessionStore, roles: authConfig?.roles,
+  });
   v1Routers.admin = createAdminRouter({
+    checkAuthority,
+    serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
     lessonsRouter: learning.router,
@@ -5781,12 +5795,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     kioskCooldowns:kioskCooldownService,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
-    starterLibraryRouter: starterLibrary?.createAdminRouter({
-      checkAuthority: createAdminRecheck({
-        accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
-        sessions: authSessionStore, roles: authConfig?.roles,
-      }),
-    }),
+    starterLibraryRouter: starterLibrary?.createAdminRouter({ checkAuthority }),
     economyAdminRouter: economyApi.market.adminRouter,
     peopleRouter:participantRuntime.peopleRouter,
     householdContext,

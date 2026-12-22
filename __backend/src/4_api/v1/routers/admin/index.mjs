@@ -48,6 +48,8 @@ import { createAdminDeviceRemoteRouter } from './device-remote.mjs';
  * @param {Object} config.appsConfigService - Injected AppsConfigService
  * @param {Object} config.schedulerAdminService - Injected SchedulerAdminService
  * @param {Object} config.integrationsQueryService - Injected IntegrationsQueryService
+ * @param {Object} [config.serviceConnections] - Connects Immich and Plex (absent when the household is not in household/)
+ * @param {Function} [config.checkAuthority] - Asks again whether the requester is an administrator
  * @param {Object} config.adminArtService - Injected AdminArtService
  * @param {Object} [config.sheetMusicAdminService] - Injected piano SheetMusicAdminService (optional)
  * @param {express.Router} [config.economyAdminRouter] - Prebuilt economy Admin router (optional)
@@ -143,6 +145,8 @@ export function createAdminRouter(config) {
   // Mount integrations router (merge + rules live in the injected IntegrationsQueryService)
   const integrationsRouter = createAdminIntegrationsRouter({
     integrationsQueryService,
+    connections: config.serviceConnections,
+    checkAuthority: config.checkAuthority,
     logger: logger.child?.({ submodule: 'integrations' }) || logger
   });
   router.use('/integrations', integrationsRouter);

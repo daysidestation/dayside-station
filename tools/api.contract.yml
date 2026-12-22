@@ -35,6 +35,50 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.connections.connect
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.disconnect
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.status
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.test
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.content.list-libraries
   serviceId: content
   resourceType: operator-command
@@ -636,6 +680,58 @@ operations:
     projectionId: cli.concierge.transcripts.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/concierge.mjs
+- operationId: cli.connections.connect
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections connect'
+  variant: ''
+  access: protected
+  action: cli.connections.connect
+  registeredDispatch:
+    owner: connections
+    kind: command
+    effectTarget: cli.connections.connect
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.connections.disconnect
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections disconnect'
+  variant: ''
+  access: protected
+  action: cli.connections.disconnect
+  registeredDispatch:
+    owner: connections
+    kind: command
+    effectTarget: cli.connections.disconnect
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.connections.status
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections status'
+  variant: ''
+  access: protected
+  action: cli.connections.status
+  registeredDispatch:
+    owner: connections
+    kind: data
+    projectionId: cli.connections.status.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.connections.test
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections test'
+  variant: ''
+  access: protected
+  action: cli.connections.test
+  registeredDispatch:
+    owner: connections
+    kind: data
+    projectionId: cli.connections.test.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
 - operationId: cli.content.list-libraries
   surfaceId: local-operator-cli
   channel: cli

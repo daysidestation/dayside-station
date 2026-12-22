@@ -30,12 +30,14 @@ export class IntegrationsQueryService {
    * @param {Object} deps.configStore - Semantic admin configuration store
    * @param {string} [deps.environment='docker'] - Current environment name, resolved at the
    *   composition root (was `process.env.DAYSIDE_ENV || 'docker'` inline in the router).
+   * @param {Array<{provider: string, category: string}>} [deps.connectable] - Services Admin can connect
    * @param {Object} [deps.logger=console] - Logger instance
    */
-  constructor({ configStore, environment = 'docker', logger = console }) {
+  constructor({ configStore, environment = 'docker', connectable = [], logger = console }) {
     if (!configStore) throw new Error('IntegrationsQueryService requires a configStore dependency');
     this.#configStore = configStore;
     this.environment = environment || 'docker';
+    this.connectable = connectable;
     this.logger = logger;
   }
 
@@ -108,6 +110,14 @@ export class IntegrationsQueryService {
           url: this.#getServiceUrl(services, entry.provider),
           hasAuth: this.#checkAuthExists(entry.provider),
         });
+      });
+    }
+
+    // Services that can be connected from Admin are listed before they are set up.
+    for (const { provider, category } of this.connectable) {
+      if (providers.some(entry => entry.provider === provider)) continue;
+      providers.push({
+        provider, category, url: this.#getServiceUrl(services, provider), hasAuth: this.#checkAuthExists(provider),
       });
     }
 

@@ -57,6 +57,11 @@ dscli finance refresh --allow-write
 dscli system reload --allow-write
 dscli system reload --app concierge --allow-write
 dscli content play plex:642120 --to livingroom-tv --shader dark --allow-write
+
+# Plex or Immich (the token or key comes from standard input)
+dscli connections status plex
+dscli connections connect plex --url http://plex:32400 --allow-write < token-file
+dscli connections disconnect plex --allow-write
 ```
 
 All commands return JSON to stdout on success (exit 0) and a JSON error envelope to stderr on failure (exit 1+). Pipe to `jq` for reshaping.
