@@ -41,7 +41,8 @@ import { PianoFullscreenProvider, usePianoFullscreen } from './PianoKiosk/PianoF
 import { PianoActivity } from './PianoActivity.jsx';
 import { usePianoSound } from './PianoKiosk/usePianoSound.js';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
-import { DeviceStatePublisher, useActivityPublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
+import { useActivityPublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
+import { PianoCastReceiver } from './PianoKiosk/pianoCastReceiver.jsx';
 import { useDeviceAudience } from "../../../../__capabilities/playback/browser/sessions.mjs";
 import { pianoAudience } from "./pianoAudience.js";
 import { PianoBreadcrumbProvider } from './PianoKiosk/PianoBreadcrumbContext.jsx';
@@ -98,7 +99,9 @@ function PianoFleetPublisher() {
   const { config } = usePianoKioskConfig();
   const deviceId = config.screensaver?.deviceId;
   useActivityPublisher(deviceId ? null : getDeviceId());
-  return <DeviceStatePublisher deviceId={deviceId ?? null} />;
+  // Online (device-state) and controllable (command receiver: play/pause + media volume, step 5b) are one mount.
+  // It sits inside PianoMixProvider because the phone's volume drives the kiosk's media level.
+  return <PianoCastReceiver deviceId={deviceId ?? null} />;
 }
 
 /**
@@ -379,11 +382,11 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
           <PianoScreenControlProvider>
             <PianoPlaybackProvider>
               <ScreensaverDriver />
-              <PianoFleetPublisher />
               <KioskLaunchListener />
               {/* Key-mash watch: shell level, every screen (config `mashing:`; off when absent). */}
               <MashWatch />
               <PianoMixProvider>
+                <PianoFleetPublisher />
                 <PianoSoundProvider>
                   <PianoConnectionProvider>
                     <PianoPresetProvider>
