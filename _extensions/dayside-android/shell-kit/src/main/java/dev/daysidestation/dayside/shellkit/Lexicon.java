@@ -91,8 +91,9 @@ public final class Lexicon {
     }
 
     /**
-     * The one default row, for what home sent no words for. It mirrors the {@code unknown} row of the server's
-     * __capabilities/content-catalog/server/domain/media/mediaTerms.mjs: change both together.
+     * The one default row, for what home sent no words for. Its words have three copies, changed together: the
+     * {@code unknown} row of the server's __capabilities/content-catalog/server/domain/media/mediaTerms.mjs, this
+     * one, and the payload's {@code BrowseTree.DEFAULT_UNIT} (its unit only).
      */
     public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", false, "");
 

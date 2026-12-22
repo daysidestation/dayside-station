@@ -184,7 +184,7 @@ final class BrowseTree {
                 // The row's description (an episode's or a season's Plex summary): "Title • summary" on the row.
                 String summary = Descriptions.clean(Json.first(Json.str(item, "summary"), Json.str(item, "episodeDescription")));
                 if (!summary.isEmpty() && !"null".equals(summary)) f.put("summary", summary);
-                MediaBlock.onto(item, f);
+                MediaBlock.rowOnto(item, f);
                 n.facts = f;
             } catch (JSONException impossible) {
                 continue;
@@ -215,7 +215,7 @@ final class BrowseTree {
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");
             if (!shape.isEmpty()) f.put("artShape", shape);
-            MediaBlock.onto(item, f);
+            MediaBlock.rowOnto(item, f);
             n.facts = f;
         } catch (JSONException impossible) { }
         return n;
@@ -338,7 +338,7 @@ final class BrowseTree {
                 if (progress > 0 && !Double.isNaN(progress)) f.put("progress", Math.min(1.0, progress));
                 if (item.optInt("chapter", 0) > 0) f.put("chapter", item.optInt("chapter"));
                 if (item.optInt("number", 0) > 0) f.put("number", item.optInt("number"));
-                MediaBlock.onto(item, f);
+                MediaBlock.rowOnto(item, f);
                 String its = Json.str(item, "session");
                 if (!its.isEmpty()) {
                     f.put("session", its);
@@ -431,7 +431,7 @@ final class BrowseTree {
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");
             if (!shape.isEmpty()) f.put("artShape", shape);
-            MediaBlock.onto(item, f);
+            MediaBlock.rowOnto(item, f);
             return f.length() == 0 ? null : f;
         } catch (JSONException impossible) {
             return null;
@@ -520,7 +520,7 @@ final class BrowseTree {
             if (!id.isEmpty() && !title.isEmpty()) {
                 MediaNode n = new MediaNode(MediaId.leaf(id, parent), title, Json.str(item, "artist"),
                         art(backend, Json.str(item, "thumbnail")), false, true);
-                n.facts = words(MediaBlock.of(item));
+                n.facts = words(MediaBlock.asRow(MediaBlock.of(item)));
                 nodes.add(n);
             }
         }
@@ -708,7 +708,11 @@ final class BrowseTree {
         return n > 0 && of > 1 ? "Part " + n + " of " + of + " · " + leftText : leftText;
     }
 
-    /** What one item is called when home sent no words: the {@code unknown} row of the server's mediaTerms.mjs. */
+    /**
+     * What one item is called when home sent no words. The default word has three copies, changed together: the
+     * {@code unknown} row of the server's __capabilities/content-catalog/server/domain/media/mediaTerms.mjs, the
+     * shell's {@code Lexicon.DEFAULT}, and this one (the payload does not depend on shell-kit).
+     */
     private static final String DEFAULT_UNIT = "track";
 
     /**
@@ -794,7 +798,7 @@ final class BrowseTree {
             MediaNode n = new MediaNode(MediaId.leaf(t.optString("id"), cid), Json.first(t.optString("title"), "Untitled"),
                     Json.first(t.optString("artist"), t.optString("album")), t.has("artUrl") ? t.optString("artUrl") : null, false, true);
             // Kept as Track.toJson wrote it.
-            n.facts = words(t.optJSONObject(MediaBlock.KEY));
+            n.facts = words(MediaBlock.asRow(t.optJSONObject(MediaBlock.KEY)));
             out.add(n);
         }
         return out;

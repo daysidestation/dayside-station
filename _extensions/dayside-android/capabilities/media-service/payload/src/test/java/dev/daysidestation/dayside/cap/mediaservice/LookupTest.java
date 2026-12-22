@@ -107,6 +107,17 @@ public class LookupTest {
         assertEquals("Boethius", first.getJSONArray("items").getJSONObject(0).getString("subtitle"));
     }
 
+    @Test public void anAuthorsBookCarriesHomesWords() throws Exception {
+        JSONObject children = new JSONObject().put("items", new JSONArray()
+                .put(MediaBlockTest.described(new JSONObject().put("id", "plex:500").put("title", "A Sample Book").put("itemType", "container"),
+                        MediaBlockTest.DESCRIBED_BOOK))
+                .put(new JSONObject().put("id", "plex:501").put("title", "Another").put("itemType", "container")));
+        JSONArray books = Lookup.booksOf(children, "Ada Quill", null, 8);
+        assertEquals("chapter", MediaBlockTest.unit(books.getJSONObject(0)));
+        assertFalse(books.getJSONObject(0).getJSONObject("media").has("relations"));
+        assertFalse(books.getJSONObject(1).has("media"));
+    }
+
     /** Now playing's lines open pages: a track's album and artist from its info. */
     @Test public void aTracksParentsComeFromItsInfo() throws Exception {
         JSONObject info = new JSONObject().put("contentId", "plex:731397").put("metadata", new JSONObject()

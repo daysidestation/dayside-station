@@ -5,9 +5,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Home's words ({@code terms}), relations and picture shape for one item, compact: it rides on every queue
- * item, page, level row and Continue row ({@link #KEY}), so a field no screen reads is left out. The shell
- * reads it as {@code MediaFacts}. Pure.
+ * Home's words ({@code terms}), relations and picture shape for one item, compact: a field no screen reads is
+ * left out. The full form rides on every queue item, page and Continue row ({@link #KEY}); a browse row has the row
+ * form, words and shape only, because a level's rows are saved on the phone by the hundred. The shell reads both
+ * as {@code MediaFacts}. Pure.
  */
 final class MediaBlock {
     /** The field an answer to the shell carries its block in. */
@@ -22,6 +23,26 @@ final class MediaBlock {
     static void onto(JSONObject item, JSONObject out) throws JSONException {
         JSONObject media = of(item);
         if (media != null) out.put(KEY, media);
+    }
+
+    /** {@link #onto} for a browse row: the row form. */
+    static void rowOnto(JSONObject item, JSONObject row) throws JSONException {
+        JSONObject media = asRow(of(item));
+        if (media != null) row.put(KEY, media);
+    }
+
+    /** The row form of a block, as a new object ({@code block} is not changed): its words and shape, no relations. Null for a block with no words. */
+    static JSONObject asRow(JSONObject block) {
+        JSONObject terms = block == null ? null : block.optJSONObject("terms");
+        if (terms == null) return null;
+        try {
+            JSONObject row = new JSONObject().put("terms", terms);
+            String shape = Json.str(block, "shape");
+            if (!shape.isEmpty()) row.put("shape", shape);
+            return row;
+        } catch (JSONException impossible) {
+            return null;
+        }
     }
 
     /** The block of any item, container or row home describes ({@code terms}, {@code relations} and {@code art} on it); null when home sent no terms, or none known here. */

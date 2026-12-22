@@ -111,6 +111,7 @@ public class OfflineContinueTest {
         kept.getJSONArray("tracks").getJSONObject(1).put("media", media);
         JSONObject row = OfflineContinue.rows(Arrays.asList(kept), heard("plex:102", 600, 5)::get, ALL, 6).getJSONObject(0);
         assertEquals("chapter", MediaBlockTest.unit(row));
+        assertTrue("a Continue row keeps the whole block", row.getJSONObject("media").has("relations"));
         JSONObject without = OfflineContinue.rows(Arrays.asList(kept), heard("plex:101", 600, 5)::get, ALL, 6).getJSONObject(0);
         assertTrue(!without.has("media"));
     }

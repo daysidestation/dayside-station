@@ -564,6 +564,7 @@ final class Lookup {
             if (author != null && !author.isEmpty()) o.put("subtitle", author);
             String year = Json.str(c, "year");
             if (!year.isEmpty() && !"0".equals(year)) o.put("year", year);
+            MediaBlock.rowOnto(c, o);
             String art = backend == null ? null : BrowseTree.art(backend, Json.str(c, "thumbnail"));
             if (art != null) o.put("artUrl", art);
             out.put(o);

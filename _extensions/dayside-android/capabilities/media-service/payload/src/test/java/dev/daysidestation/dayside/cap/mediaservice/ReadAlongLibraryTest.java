@@ -245,7 +245,9 @@ public class ReadAlongLibraryTest {
         assertEquals("talk", MediaBlockTest.unit(row));
         assertEquals("Talk 3 of 33 · 8 min left in talk", row.getString("textLine"));
         JSONObject poem = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 50).put("duration", 60);
-        assertEquals("Poem 2 of 10 · <1 min left in poem", continued(poem, MediaBlockTest.DESCRIBED_POEM).getString("textLine"));
+        JSONObject poems = continued(poem, MediaBlockTest.DESCRIBED_POEM);
+        assertEquals("Poem 2 of 10 · <1 min left in poem", poems.getString("textLine"));
+        assertTrue("a Continue row keeps the whole block", poems.getJSONObject("media").has("relations"));
         // Home's own word, whatever the text kind.
         JSONObject verse = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 0).put("duration", 120);
         assertEquals("Sonnet 2 of 10 · 2 min left in sonnet",
