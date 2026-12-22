@@ -392,6 +392,7 @@ screen-framework screen, so it carries its own receiver,
   one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
   current item only when it has none, so before this it stayed on the old item
   and the cast "played" nothing (2026-12-21);
+- announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the
