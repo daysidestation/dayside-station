@@ -383,6 +383,11 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
   const wrapAs = !modifiers.expand && (info?.type === 'playlist' || info?.type === 'season') ? info.type : null;
   const contents = items;
   const cardShape = containerInfo?.metadata?.artShape ? { artShape: containerInfo.metadata.artShape } : {};
+  // Whether that kind is only a default because a label could not be read travels with it (`terms.unsure`).
+  const cardKind = {
+    ...(containerInfo?.metadata?.defaultKind ? { defaultKind: containerInfo.metadata.defaultKind } : {}),
+    ...(containerInfo?.metadata?.kindUnread ? { kindUnread: true } : {}),
+  };
 
   // === Playlist-as-show wrapping ===
   // When the container is a playlist, return a single "show" container item
@@ -437,6 +442,7 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
         sourceType: 'season',
         rating: info?.rating ?? null,
         userRating: info?.userRating ?? null,
+        ...cardKind,
         ...cardShape
       },
       actions: {

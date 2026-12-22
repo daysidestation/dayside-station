@@ -60,6 +60,15 @@ describe('a playlist or season answered as one show card', () => {
     expect(tile('season', { defaultKind: 'show' }, child).items[0].terms).toMatchObject({ kind: 'show', collection: 'season', units: 'episodes' });
     expect(tile('season', { mediaKind: 'course' }, child).items[0].terms).toMatchObject({ kind: 'course', collection: 'course', units: 'lessons' });
   });
+  it('a season whose kind could not be read says so on its card as on itself', () => {
+    const child = { id: 'plex:1', title: 'A', itemType: 'leaf', metadata: { defaultKind: 'show', kindUnread: true } };
+    const unread = tile('season', { defaultKind: 'show', kindUnread: true }, child);
+    expect(unread.terms).toMatchObject({ kind: 'show', unsure: true });
+    expect(unread.items[0].terms).toMatchObject({ kind: 'show', collection: 'season', unsure: true });
+    expect(tile('season', { defaultKind: 'show' }, child).items[0].terms).not.toHaveProperty('unsure');
+    expect(tile('season', { mediaKind: 'course', defaultKind: 'show', kindUnread: true }, child).items[0].terms)
+      .not.toHaveProperty('unsure');
+  });
   it('the card\'s picture has its container\'s shape', () => {
     const child = { id: 'plex:1', title: 'A', itemType: 'leaf', metadata: { defaultKind: 'show' } };
     const res = tile('season', { mediaKind: 'course', artShape: 'tall' }, child);

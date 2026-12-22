@@ -53,6 +53,7 @@ final class MediaBlock {
             JSONObject t = pick(terms, TERMS);
             if (terms.optBoolean("inOrder", false)) t.put("inOrder", true);
             if (t.length() == 0) return null;
+            if (terms.optBoolean("unsure", false)) t.put("unsure", true);
             JSONObject out = new JSONObject().put("terms", t);
             JSONObject rel = item.optJSONObject("relations"), r = new JSONObject();
             if (rel != null) {
@@ -73,6 +74,12 @@ final class MediaBlock {
         } catch (JSONException unreadable) {
             return null;
         }
+    }
+
+    /** Whether a block's words are only home's default for the item, because home could not read what would name its kind. */
+    static boolean unsure(JSONObject block) {
+        JSONObject terms = block == null ? null : block.optJSONObject("terms");
+        return terms != null && terms.optBoolean("unsure", false);
     }
 
     private static JSONObject pick(JSONObject from, String... keys) throws JSONException {

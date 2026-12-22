@@ -42,6 +42,37 @@ public final class MediaFacts {
     /** Whether home said any words for it: without them {@link #words} is {@link Lexicon#DEFAULT}. */
     public boolean hasWords() { return terms() != null; }
 
+    /** Home said words for it and could not read what would name its kind ({@link Lexicon.Words#unsure}). */
+    public boolean unsure() { return hasWords() && terms().optBoolean("unsure", false); }
+
+    /** Home said words for it, and was sure of them. */
+    public boolean sure() { return hasWords() && !unsure(); }
+
+    /** What is known after home answers {@code later}: that, unless it has no words, or unsure ones where these are sure. */
+    public MediaFacts or(MediaFacts later) {
+        return !later.hasWords() || later.unsure() && sure() ? this : later;
+    }
+
+    /**
+     * What an item knows after a list's copy of it said {@code listed}: that; where these words are sure and those are
+     * not, only the source it was started from is taken. This itself when that says nothing new.
+     */
+    public MediaFacts learned(MediaFacts listed) {
+        if (listed == NONE) return this;
+        if (!(sure() && listed.unsure())) return listed;
+        JSONObject theirs = listed.relationsJson(), source = theirs == null ? null : theirs.optJSONObject("source");
+        JSONObject ours = relationsJson(), had = ours == null ? null : ours.optJSONObject("source");
+        if (source == null || had != null && had.toString().equals(source.toString())) return this;
+        try {
+            JSONObject with = new JSONObject(block.toString()), relations = with.optJSONObject("relations");
+            if (relations == null) with.put("relations", relations = new JSONObject());
+            relations.put("source", new JSONObject(source.toString()));
+            return of(with);
+        } catch (JSONException impossible) {
+            return this;
+        }
+    }
+
     /** What it is part of, who made it and where it was started from; {@link Relations#NONE} when home did not say. Read once. */
     public Relations relations() {
         if (relations == null) relations = Relations.of(this);

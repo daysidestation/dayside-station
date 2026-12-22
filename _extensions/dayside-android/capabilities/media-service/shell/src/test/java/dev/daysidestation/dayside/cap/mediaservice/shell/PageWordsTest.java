@@ -85,6 +85,48 @@ public class PageWordsTest {
         assertSame(MediaFacts.NONE, PageWords.own(null, false, null, false));
     }
 
+    private static JSONObject about(String collection, boolean unsure) throws Exception {
+        JSONObject terms = new JSONObject().put("collection", collection).put("kind", collection);
+        if (unsure) terms.put("unsure", true);
+        return new JSONObject().put("year", unsure ? "2001" : "1999").put("media", new JSONObject().put("terms", terms));
+    }
+
+    private static MediaFacts block(String collection, boolean unsure) throws Exception { return MediaFacts.of(about(collection, unsure).getJSONObject("media")); }
+
+    /** An answer home was not sure of loses to one it was, however old. */
+    @Test public void sureWordsGoBeforeUnsureOnes() throws Exception {
+        assertEquals("the saved level", "course", PageWords.own(about("season", true), true, block("course", false), false).words().collection);
+        assertEquals("the cached about", "course", PageWords.own(about("course", false), false, block("season", true), true).words().collection);
+        assertEquals("neither sure: as ever", "season", PageWords.own(about("season", true), true, block("x", true), true).words().collection);
+        assertEquals("nothing else known", "season", PageWords.own(null, false, block("season", true), true).words().collection);
+        MediaFacts lesson = HomeWords.COURSE;
+        assertEquals("the armed item is sure of what it is in", "course", PageWords.of(block("season", true), true, lessonIn(), "plex:21", "plex:20").collection);
+        assertEquals("not of another page", "season", PageWords.of(block("season", true), true, lessonIn(), "plex:21", "plex:2").collection);
+        assertEquals("nor when the card is not armed", "season", PageWords.of(block("season", true), false, lessonIn(), "plex:21", "plex:20").collection);
+        assertTrue(lesson.sure());
+    }
+
+    private static MediaFacts lessonIn() { return leaf("course", "lesson", "course", "season", "plex:20", "plex:2"); }
+
+    /** An about keeps the words a sure one had, takes the rest of the new, and is never saved with unsure ones. */
+    @Test public void anUnsureAboutKeepsTheSureWords() throws Exception {
+        JSONObject had = about("course", false), got = about("season", true);
+        JSONObject now = PageWords.aboutAfter(had, got);
+        assertEquals("course", MediaFacts.of(now.getJSONObject("media")).words().collection);
+        assertEquals("2001", now.getString("year"));
+        assertEquals("the answer is not changed", "season", MediaFacts.of(got.getJSONObject("media")).words().collection);
+        assertSame(got, PageWords.aboutAfter(null, got));
+        assertSame(had, PageWords.aboutAfter(got, had));
+        assertSame("nothing sure was known", got, PageWords.aboutAfter(about("x", true), got));
+        assertFalse(PageWords.aboutToSave(got).has("media"));
+        assertEquals("2001", PageWords.aboutToSave(got).getString("year"));
+        assertTrue(got.has("media"));
+        assertSame(had, PageWords.aboutToSave(had));
+        String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(browse.contains("prefs().edit().putString(key, PageWords.aboutToSave(a).toString()).apply();"));
+    }
+
     /** Words that come after the page was drawn (an upgrade, a page never opened) are said: header, count and rows. */
     @Test public void aLateAnswersWordsAreSaidAgain() throws Exception {
         String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
@@ -122,7 +164,7 @@ public class PageWordsTest {
         String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(dir + "BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
         String playing = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(dir + "NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue("a show's one season, from its row", browse.contains("insteadSeason(only.optString(\"id\"), only.optString(\"title\", \"\"), only.optString(\"artUrl\", \"\"), MediaFacts.of(only.optJSONObject(\"media\")), \"answer\")"));
-        assertTrue("and kept with the pair, for the next open", browse.contains("LevelFacts.keep(prefs().edit(), only.optString(\"id\"), only).putString(OneSeason.KEY + parent,"));
+        assertFalse("but never saved from it: the season's own answer may say another", browse.contains("LevelFacts.keep(prefs().edit(), only.optString(\"id\"), only)"));
         assertTrue("an episode's season line and See all", browse.contains("PageWords.container(pageFacts(), seasonId)"));
         assertTrue("an episode's swipe up", browse.contains("PageWords.container(pageFacts(), contentIdOf(up.id))"));
         assertTrue("Now playing's context line", playing.contains("PageWords.container(namesMedia, id)"));

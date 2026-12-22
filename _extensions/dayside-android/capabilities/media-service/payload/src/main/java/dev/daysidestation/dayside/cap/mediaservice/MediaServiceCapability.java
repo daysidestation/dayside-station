@@ -1285,7 +1285,7 @@ public final class MediaServiceCapability implements Capability {
         } else if (videoKind != null && id.kind == MediaId.Kind.CONTAINER) {
             // Movies and Shows: the phone's own pages only (a car sends no kind). Video is never kept,
             // so a level that cannot be read says so; it never shows what is kept instead.
-            nodes = cache.get(BrowseCache.VIDEO_PREFIX + videoKind + "|" + parent, clock.getAsLong(), () -> loadVideo(id, videoKind, pageSize));
+            nodes = heldWhenSure(id, BrowseCache.VIDEO_PREFIX + videoKind + "|" + parent, () -> loadVideo(id, videoKind, pageSize));
         } else if (id.kind == MediaId.Kind.ROOT) {
             nodes = BrowseTree.roots((String) core.settings().get(ROOTS));
         } else if (id.kind == MediaId.Kind.CONTAINER && BrowseTree.isTextLevel(id.contentId)) {
@@ -1295,7 +1295,7 @@ public final class MediaServiceCapability implements Capability {
         } else if (!BrowseCache.cacheable(id.kind)) {
             nodes = load(id, pageSize);
         } else {
-            nodes = cache.get(parent, clock.getAsLong(), () -> load(id, pageSize));
+            nodes = heldWhenSure(id, parent, () -> load(id, pageSize));
         }
         JSONArray items = new JSONArray();
         for (MediaNode n : nodes) items.put(n.toJson());
@@ -1322,6 +1322,18 @@ public final class MediaServiceCapability implements Capability {
             reply.put("levelWords", own ? levels : new JSONArray()).put("rowWords", own ? LibraryShelves.tail(levels) : levels);
         }
         return new Outcome(200, reply);
+    }
+
+    /**
+     * A level from the browse cache, held for its minute only when home was sure of its words and of every row's:
+     * one whose kind could not be read is asked for again at the next look.
+     */
+    private List<MediaNode> heldWhenSure(MediaId id, String key, BrowseCache.Loader loader) throws Exception {
+        List<MediaNode> nodes = cache.get(key, clock.getAsLong(), loader);
+        boolean unsure = MediaBlock.unsure(levelMedia.get(id.contentId));
+        for (MediaNode n : nodes) unsure |= n.facts != null && MediaBlock.unsure(n.facts.optJSONObject(MediaBlock.KEY));
+        if (unsure) cache.askAgain(key);
+        return nodes;
     }
 
     /** A video level from home: a library's movies or shows, a show's seasons, a season's episodes (with expand). */

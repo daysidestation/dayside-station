@@ -19,8 +19,13 @@ final class LevelMedia {
         };
     }
 
-    /** Home answered the level: its block replaces the one held, and an answer without one leaves none. */
+    /**
+     * Home answered the level: its block replaces the one held, and an answer without one leaves none. One home was
+     * not sure of ({@link MediaBlock#unsure}) never replaces one it was.
+     */
     synchronized void note(String contentId, JSONObject block) {
+        JSONObject held = blocks.get(contentId);
+        if (MediaBlock.unsure(block) && held != null && !MediaBlock.unsure(held)) return;
         if (block != null) blocks.put(contentId, block); else blocks.remove(contentId);
     }
 

@@ -32,7 +32,13 @@ public final class Lexicon {
          */
         public final String place;
 
-        Words(String kind, String collection, String collections, String unit, String units, String parent, boolean inOrder, String place) {
+        /**
+         * Home could not read what would name the kind, so these are only its default for one: said when nothing
+         * better is known, never kept, and nothing is offered because of them.
+         */
+        public final boolean unsure;
+
+        Words(String kind, String collection, String collections, String unit, String units, String parent, boolean inOrder, String place, boolean unsure) {
             this.kind = kind;
             this.collection = collection;
             this.collections = collections;
@@ -41,6 +47,7 @@ public final class Lexicon {
             this.parent = parent;
             this.inOrder = inOrder;
             this.place = place;
+            this.unsure = unsure;
         }
 
         /** "this poem collection". */
@@ -69,10 +76,10 @@ public final class Lexicon {
         /** Home sent these: {@link #DEFAULT} is what the phone says before it does, and nothing may be decided by it. */
         public boolean said() { return this != DEFAULT; }
 
-        /** Every word is the same, whatever the item's place: what a screen wrote with these it need not write again. */
+        /** Every word is the same, and as sure, whatever the item's place: what a screen wrote with these it need not write again. */
         public boolean sameAs(Words o) {
             return said() == o.said() && kind.equals(o.kind) && collection.equals(o.collection) && collections.equals(o.collections)
-                    && unit.equals(o.unit) && units.equals(o.units) && parent.equals(o.parent) && inOrder == o.inOrder;
+                    && unit.equals(o.unit) && units.equals(o.units) && parent.equals(o.parent) && inOrder == o.inOrder && unsure == o.unsure;
         }
 
         /** "Courses play in order" for a kind that does; "" for one that may shuffle. */
@@ -84,7 +91,7 @@ public final class Lexicon {
      * {@code unknown} row of the server's __capabilities/content-catalog/server/domain/media/mediaTerms.mjs, this
      * one, and the payload's {@code BrowseTree.DEFAULT_UNIT} (its unit only).
      */
-    public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", "", false, "");
+    public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", "", false, "", false);
 
     /** The words home sent ({@code terms}); a word it did not send is {@link #DEFAULT}'s, and null is DEFAULT. */
     public static Words of(JSONObject terms) {
@@ -92,7 +99,8 @@ public final class Lexicon {
         return new Words(word(terms, "kind", DEFAULT.kind),
                 word(terms, "collection", DEFAULT.collection), word(terms, "collections", DEFAULT.collections),
                 word(terms, "unit", DEFAULT.unit), word(terms, "units", DEFAULT.units),
-                word(terms, "parent", ""), terms.optBoolean("inOrder", false), word(terms, "ordinal", ""));
+                word(terms, "parent", ""), terms.optBoolean("inOrder", false), word(terms, "ordinal", ""),
+                terms.optBoolean("unsure", false));
     }
 
     /**

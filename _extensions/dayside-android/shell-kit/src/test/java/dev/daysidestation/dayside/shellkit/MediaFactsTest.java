@@ -45,6 +45,55 @@ public class MediaFactsTest {
         assertEquals(40, f.relationsJson().getJSONObject("source").getInt("count"));
     }
 
+    // ── words home is not sure of ─────────────────────────────────────────────
+
+    private static MediaFacts said(String kind, boolean unsure, String source) {
+        return MediaFacts.decode("{\"terms\":{\"kind\":\"" + kind + "\"" + (unsure ? ",\"unsure\":true" : "") + "}"
+                + (source.isEmpty() ? "" : ",\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"season\",\"id\":\"plex:" + kind + "\"}],\"source\":{\"id\":\"" + source + "\"}}") + "}");
+    }
+
+    @Test public void homeSaysWhenItIsUnsure() {
+        assertTrue(said("show", true, "").unsure());
+        assertTrue(said("show", true, "").words().unsure);
+        assertFalse(said("show", true, "").sure());
+        assertTrue(said("show", false, "").sure());
+        assertFalse(said("show", false, "").unsure());
+        assertFalse("no words are not sure ones", MediaFacts.NONE.sure());
+        assertFalse(MediaFacts.NONE.unsure());
+        assertFalse(Lexicon.DEFAULT.unsure);
+        assertTrue("what it says of its season is no surer", said("show", true, "").parentFacts().unsure());
+        assertFalse("a screen drawn with unsure words is drawn again with sure ones", said("show", true, "").words().sameAs(said("show", false, "").words()));
+    }
+
+    @Test public void unsureWordsNeverReplaceSureOnes() {
+        MediaFacts course = said("course", false, ""), guess = said("show", true, "");
+        assertSame(course, course.or(guess));
+        assertSame("nothing better is known", guess, MediaFacts.NONE.or(guess));
+        MediaFacts later = said("show", true, "");
+        assertSame(later, guess.or(later));
+        assertSame(course, guess.or(course));
+        MediaFacts show = said("show", false, "");
+        assertSame("the newest of two sure ones", show, course.or(show));
+        assertSame("an answer with no words", course, course.or(MediaFacts.NONE));
+    }
+
+    /** A list's copy of an item: all it says when it is as sure, else only where the item was started from. */
+    @Test public void aListTeachesAnItemWhatItIsSureOf() throws Exception {
+        MediaFacts own = said("course", false, "plex:1"), sure = said("show", false, "plex:2"), unsure = said("show", true, "plex:2");
+        assertSame(sure, own.learned(sure));
+        assertSame(own, own.learned(MediaFacts.NONE));
+        assertSame(unsure, MediaFacts.NONE.learned(unsure));
+        MediaFacts now = own.learned(unsure);
+        assertEquals("course", now.words().kind);
+        assertTrue(now.sure());
+        assertEquals("plex:2", now.relationsJson().getJSONObject("source").getString("id"));
+        assertEquals("its own tree", "plex:course", now.parentId());
+        assertEquals("the first is not changed", "plex:1", own.relationsJson().getJSONObject("source").getString("id"));
+        assertSame("the same source is nothing new", now, now.learned(unsure));
+        assertSame("no source named", own, own.learned(said("show", true, "")));
+        assertEquals("plex:2", said("course", false, "").learned(unsure).relationsJson().getJSONObject("source").getString("id"));
+    }
+
     // ── the words of the container an item is directly in ───────────────────────
 
     private static MediaFacts leaf(String kind, String collection, String collections, String unit, String parent, String tree) {

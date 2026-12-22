@@ -578,8 +578,11 @@ final class ItemPage {
     /** TalkBack for a season row's ›, by home's word for the row: "Open season", "Open course". */
     static String openSeasonWords(dev.daysidestation.dayside.shellkit.Lexicon.Words row) { return "Open " + (row.said() ? row.collection : "season"); }
 
-    /** Whether a season's page offers Shuffle: home has said what it is, and that it does not play in order. */
-    static boolean seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season.said() && !season.inOrder; }
+    /** Whether a season's page offers Shuffle: home has said what it is, is sure of it, and it does not play in order. */
+    static boolean seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season.said() && !season.unsure && !season.inOrder; }
+
+    /** Whether a show's page offers Shuffle: unless home has said it plays in order (a course), which it does whatever is asked. */
+    static boolean showShuffles(dev.daysidestation.dayside.shellkit.Lexicon.Words show) { return !(show.said() && show.inOrder); }
 
     /** A show's count on its poster: "5 seasons", "5 courses". */
     static String seasonCountWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words show) { return count + " " + (count == 1 ? seasonWord(show) : seasonWord(show) + "s"); }

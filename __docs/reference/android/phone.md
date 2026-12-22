@@ -4189,6 +4189,14 @@ travel in. What home sent no words for says `Lexicon.DEFAULT`: "collection" / "t
   and whether a season may shuffle come from there: until home has said what a season is, its page offers no Shuffle
   and claims no order (`ItemPage.seasonShuffles`). Words that arrive after the first frame are said again
   (`BrowseActivity.sayWordsAgain`).
+- **Words home is not sure of.** Home marks words `unsure` when it could not read what would name the kind, so they
+  are only its default for one. They are said when nothing better is known and are never saved. They never replace sure
+  ones: the page's level (`LevelFacts.keep`, `MediaFacts.or`), its about (`PageWords.aboutAfter`), the Continue card's
+  item, or a queue entry's facts, which take only the source from an unsure list (`MediaFacts.learned`). A season of
+  them offers no Shuffle. The payload asks home again for a level that has any (`BrowseCache.askAgain`). A show's one
+  season opens with its row's words, which are not saved as the season's own.
+- **A course's show page** offers no Shuffle, on the button or in ⋮, once home has said it plays in order
+  (`ItemPage.showShuffles`); a show home has said nothing of still offers it.
 - **An episode page's list** is headed by what the episode is directly in (`MediaFacts.parentWords`): "In this
   season", "In this course". A row's way up names the page's parent ("Up to course"), or "Up" until home names it.
 - **A show's page** counts its rows, which its units (episodes) do not name: "5 seasons", or "5 courses" for a show

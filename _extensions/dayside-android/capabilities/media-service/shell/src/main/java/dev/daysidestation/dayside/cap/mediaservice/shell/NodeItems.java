@@ -159,12 +159,15 @@ final class NodeItems {
         return MediaFacts.decode(item.mediaMetadata.extras.getString(MediaFacts.EXTRA));
     }
 
-    /** {@code own} (its address, session and words) with what home said of {@code listed}; {@code own} itself when that says nothing new. */
+    /**
+     * {@code own} (its address, session and words) with what home said of {@code listed}, where that is as sure
+     * ({@link MediaFacts#learned}); {@code own} itself when it says nothing new.
+     */
     static MediaItem withFactsOf(MediaItem own, MediaItem listed) {
-        String facts = listed.mediaMetadata.extras == null ? null : listed.mediaMetadata.extras.getString(MediaFacts.EXTRA);
-        if (facts == null || facts.isEmpty()) return own;
+        MediaFacts had = media(own), now = had.learned(media(listed));
+        String facts = now.encode();
         Bundle extras = own.mediaMetadata.extras == null ? new Bundle() : new Bundle(own.mediaMetadata.extras);
-        if (facts.equals(extras.getString(MediaFacts.EXTRA))) return own;
+        if (now == had || facts.equals(had.encode())) return own;
         extras.putString(MediaFacts.EXTRA, facts);
         return own.buildUpon().setMediaMetadata(own.mediaMetadata.buildUpon().setExtras(extras).build()).build();
     }

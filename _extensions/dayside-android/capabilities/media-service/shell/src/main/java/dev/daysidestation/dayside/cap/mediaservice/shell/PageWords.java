@@ -7,7 +7,8 @@ import org.json.JSONObject;
 
 /**
  * What a page is called, by what home said of it: the page's about or its level's own block, else what the item
- * a Continue card armed it with says of the container it is directly in, else {@link Lexicon#DEFAULT}. Pure.
+ * a Continue card armed it with says of the container it is directly in, else {@link Lexicon#DEFAULT}. At every step
+ * words home was not sure of lose to words it was, however old those are. Pure.
  */
 final class PageWords {
     private PageWords() { }
@@ -20,9 +21,8 @@ final class PageWords {
      * @param page        the page's content id
      */
     static Lexicon.Words of(MediaFacts own, boolean armed, MediaFacts item, String itemContent, String page) {
-        if (own.hasWords()) return own.words();
-        if (armed && item != null && directlyIn(item, itemContent, page)) return item.parentWords();
-        return Lexicon.DEFAULT;
+        MediaFacts holds = armed && item != null && directlyIn(item, itemContent, page) ? item.parentFacts() : MediaFacts.NONE;
+        return holds.or(own).words();
     }
 
     /**
@@ -30,10 +30,36 @@ final class PageWords {
      * from this visit ({@code aboutNow}, {@code levelNow}) goes before one kept from an earlier visit.
      */
     static MediaFacts own(JSONObject about, boolean aboutNow, MediaFacts level, boolean levelNow) {
-        MediaFacts ofAbout = about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media"));
+        MediaFacts ofAbout = ofAbout(about);
         MediaFacts ofLevel = level == null ? MediaFacts.NONE : level;
         if (!ofAbout.hasWords()) return ofLevel;
+        if (ofLevel.hasWords() && ofAbout.unsure() != ofLevel.unsure()) return ofAbout.unsure() ? ofLevel : ofAbout;
         return levelNow && !aboutNow && ofLevel.hasWords() ? ofLevel : ofAbout;
+    }
+
+    /** The about after home answers {@code answer} over {@code known} (null for none): the answer, with the words {@code known} was sure of where it is not. */
+    static JSONObject aboutAfter(JSONObject known, JSONObject answer) {
+        MediaFacts had = ofAbout(known);
+        return had.sure() && ofAbout(answer).unsure() ? withMedia(answer, known.optJSONObject("media")) : answer;
+    }
+
+    /** {@code about} as it is saved for a later visit: without words home was not sure of. */
+    static JSONObject aboutToSave(JSONObject about) { return ofAbout(about).unsure() ? withMedia(about, null) : about; }
+
+    /** Whether the about's words are ones home was not sure of. */
+    static boolean unsure(JSONObject about) { return ofAbout(about).unsure(); }
+
+    private static MediaFacts ofAbout(JSONObject about) { return about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media")); }
+
+    /** A copy of {@code about} with {@code media} for its block (null for none). */
+    private static JSONObject withMedia(JSONObject about, JSONObject media) {
+        try {
+            JSONObject copy = new JSONObject(about.toString());
+            copy.remove("media");
+            return media == null ? copy : copy.put("media", media);
+        } catch (org.json.JSONException impossible) {
+            return about;
+        }
     }
 
     /** What {@code item}'s words say of the container it is directly in, for that container's page; NONE when it is in another. */

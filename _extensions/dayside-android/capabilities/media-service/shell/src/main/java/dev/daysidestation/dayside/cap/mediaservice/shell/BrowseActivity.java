@@ -259,7 +259,7 @@ public final class BrowseActivity extends Activity {
         i.putExtra("parent", seasonPage).putExtra("kind", "season").putExtra("title", title).putExtra("subtitle", "")
                 .putExtra(OneSeason.EXTRA, true).putExtra(OneSeason.EXTRA_SEASON_TITLE, nz(seasonTitle));
         i.removeExtra(EXTRA_ROW_COUNT);
-        // The season's words, never the show's row's; "" leaves what was kept with the pair, if anything.
+        // The season's words, never the show's row's; what was saved for the season itself goes before them.
         i.putExtra(EXTRA_ROW_MEDIA, media.encode());
         i.removeExtra(EXTRA_NEIGHBOURS);
         i.removeExtra(EXTRA_INDEX);
@@ -2031,7 +2031,8 @@ public final class BrowseActivity extends Activity {
         // What the page says before this answer: when home's words for it are others, the page says those (sayIfChanged).
         final Lexicon.Words saidWords = pageWords();
         final String saidParent = parentNoun();
-        if (LevelFacts.of(answer).hasWords()) { levelMedia = LevelFacts.of(answer); levelNow = !offline; }
+        final MediaFacts said = LevelFacts.of(answer);
+        if (said.hasWords() && levelMedia.or(said) == said) { levelMedia = said; levelNow = !offline; }
         // Only home's own answer is remembered: an offline one (what is kept) never replaces it.
         // A video level's rows are never kept: their marks and places are only true now, and offline it says it needs a
         // connection. What it is called is, so words saved for it are never older than its last answer.
@@ -2153,7 +2154,8 @@ public final class BrowseActivity extends Activity {
             // A show with one season is its season (OneSeason): kept for next time, and this page gives way to it.
             JSONObject only = append || offline ? null : OneSeason.only(rows);
             if (only != null) {
-                LevelFacts.keep(prefs().edit(), only.optString("id"), only).putString(OneSeason.KEY + parent, OneSeason.keep(only.optString("id"), System.currentTimeMillis())).apply();
+                // Its row's words go with it and are not saved as its own: only the season's answer says what it is.
+                prefs().edit().putString(OneSeason.KEY + parent, OneSeason.keep(only.optString("id"), System.currentTimeMillis())).apply();
                 insteadSeason(only.optString("id"), only.optString("title", ""), only.optString("artUrl", ""), MediaFacts.of(only.optJSONObject("media")), "answer");
                 return;
             }
@@ -4058,7 +4060,7 @@ public final class BrowseActivity extends Activity {
 
     /**
      * A season's or a show's page in the episode page's frame: the bar is Back, the show muted, ⋮ (Shuffle
-     * play on… for a show, or a season home says may be shuffled). A landscape backdrop runs edge
+     * play on… for a show that is not a course, or a season home says may be shuffled). A landscape backdrop runs edge
      * to edge under the bar, else the poster sits at the start with the title and facts beside it. Then one
      * primary that says what it plays, Play on… beside it, and the description; the rows follow.
      */
@@ -4067,8 +4069,9 @@ public final class BrowseActivity extends Activity {
         // The panel: the poster 8 dp under the bar, the button 16 dp under it, the list header 16 dp under that.
         headerBox.setPaddingRelative(inset, 0, inset, 0);
         boolean season = "season".equals(kind);
-        // Home says whether a season may be shuffled; until it has, Shuffle is not offered (sayWordsAgain draws this again).
-        boolean mayShuffle = !season || ItemPage.seasonShuffles(pageWords());
+        // Home says whether a season may be shuffled; until it has, Shuffle is not offered. A show offers it unless home
+        // has said it plays in order (sayWordsAgain draws this again).
+        boolean mayShuffle = season ? ItemPage.seasonShuffles(pageWords()) : ItemPage.showShuffles(pageWords());
         leafSet = new MediaKind.ActionSet(MediaKind.Action.PLAY, java.util.Collections.singletonList(MediaKind.Action.PLAY_ON),
                 mayShuffle ? java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON) : java.util.Collections.emptyList());
         showBarMore(!leafSet.overflow.isEmpty());
@@ -4127,7 +4130,7 @@ public final class BrowseActivity extends Activity {
             final JSONObject armed = showArmed();
             ItemPage.Words w = armed == null ? new ItemPage.Words("Play", "", "", "", "Play " + title)
                     : ItemPage.showSeason(armed.optString("title"), ItemPage.SeasonCounts.of(armed));
-            headerBox.addView(actionRow(R.drawable.dayside_np_play, w, true, true, (to, shuffle) -> {
+            headerBox.addView(actionRow(R.drawable.dayside_np_play, w, true, mayShuffle, (to, shuffle) -> {
                 if (shuffle || armed == null) { playTo(to, self(), title, subtitle, art, -1, shuffle); return; }
                 playTo(to, armed.optString("id"), armed.optString("title"), title, armed.optString("artUrl", art), -1, false);
             }));
@@ -4901,19 +4904,21 @@ public final class BrowseActivity extends Activity {
             JSONObject got = null;
             try { got = new JSONObject(video() ? media.aboutVideo(cid, WAIT_MS) : media.about(cid, books, WAIT_MS)).optJSONObject("about"); }
             catch (Exception unreachable) { Log.w(TAG, "about failed: " + unreachable.getClass().getSimpleName()); }
-            JSONObject a = got;
+            final JSONObject said = got;
             main.post(() -> {
                 if (isFinishing() || !cid.equals(contentIdOf(parent))) return;
+                final JSONObject a = said == null ? null : PageWords.aboutAfter(about, said);
                 boolean first = !aboutAnswered;
                 aboutAnswered = true;
                 // No answer: the places kept for it close (the header is drawn without them).
                 if (a == null) { if (first && about == null) fillHeader(); return; }
                 final Lexicon.Words saidWords = pageWords();
                 final String saidParent = parentNoun();
-                aboutNow = true;
+                // Words home was not sure of are not this visit's answer: the level's go before them.
+                aboutNow = !PageWords.unsure(said);
                 // The kept one again: only now it goes before what the level said.
                 if (a.toString().equals(cached)) { sayIfChanged(saidWords, saidParent); return; }
-                prefs().edit().putString(key, a.toString()).apply();
+                prefs().edit().putString(key, PageWords.aboutToSave(a).toString()).apply();
                 about = a;
                 adoptName(a);
                 fillHeader();

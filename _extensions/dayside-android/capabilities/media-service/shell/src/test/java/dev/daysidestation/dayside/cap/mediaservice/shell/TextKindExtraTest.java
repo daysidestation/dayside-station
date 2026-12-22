@@ -84,6 +84,9 @@ public class TextKindExtraTest {
         assertFalse(NodeItems.extrasOf(a.tracks.get(1)).containsKey(MediaFacts.EXTRA));
         assertFalse(NodeItems.extrasOf(a.tracks.get(2)).containsKey(MediaFacts.EXTRA));
         assertSame(MediaFacts.NONE, NodeItems.media(null));
+        String items = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NodeItems.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue("a list's copy teaches a queue's entry only what it is sure of (MediaFacts.learned)", items.contains("MediaFacts had = media(own), now = had.learned(media(listed));"));
     }
 
     @Test public void theSavedQueueKeepsHomesWords() throws Exception {

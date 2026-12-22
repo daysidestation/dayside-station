@@ -99,6 +99,15 @@ final class BrowseCache {
     /** Drops one level's answer (one that was only partly answered: asked again next time). */
     synchronized void forget(String key) { entries.remove(key); }
 
+    /** The level held under {@code key} is asked for again next time; it is still what is shown if home is away then. */
+    synchronized void askAgain(String key) {
+        Kept k = entries.get(key);
+        if (k != null) entries.put(key, new Kept(k.nodes, k.json, LONG_AGO));
+    }
+
+    /** Older than any fresh time, and far enough from the ends that an age taken from it does not overflow. */
+    private static final long LONG_AGO = Long.MIN_VALUE / 2;
+
     /** Whether a list level is held under {@code key}, however old (without touching its place in the order). */
     synchronized boolean has(String key) {
         for (Map.Entry<String, Kept> e : entries.entrySet()) if (e.getKey().equals(key)) return e.getValue().nodes != null;

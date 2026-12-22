@@ -56,6 +56,25 @@ public class LevelFactsTest {
         assertFalse(LevelFacts.before(prefs, null, row, "").hasWords());
     }
 
+    private static JSONObject unsure(String collection) throws Exception {
+        JSONObject a = answer(collection);
+        a.getJSONObject("media").getJSONObject("terms").put("unsure", true);
+        return a;
+    }
+
+    /** Words home is not sure of are said for this visit when nothing better is known, and never kept. */
+    @Test public void unsureWordsAreNeverSaved() throws Exception {
+        LevelFacts.keep(editor, "c:plex:1", unsure("season"));
+        assertTrue("nothing was saved, and nothing is", kept.isEmpty());
+        assertEquals("season", LevelFacts.before(prefs, "c:plex:1", LevelFacts.of(unsure("season")), "c:plex:1").words().collection);
+        LevelFacts.keep(editor, "c:plex:1", answer("course"));
+        LevelFacts.keep(editor, "c:plex:1", unsure("season"));
+        LevelFacts.answered(editor, "c:plex:1", unsure("season"), null);
+        LevelFacts.answered(editor, "c:plex:1", unsure("season").put("items", new org.json.JSONArray()), "rows");
+        assertEquals("course", LevelFacts.saved(prefs, "c:plex:1").words().collection);
+        assertEquals("the rows are kept as ever", "[]", kept.get("rows"));
+    }
+
     private static String browse() throws Exception {
         Path p = Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java");
         return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);

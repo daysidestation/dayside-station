@@ -43,10 +43,10 @@ final class LevelFacts {
         return edit.putString(rowsKey, items == null ? "[]" : items.toString());
     }
 
-    /** Saves {@code answer}'s block as {@code parent}'s; an answer without words leaves the saved one. Returns {@code edit}. */
+    /** Saves {@code answer}'s block as {@code parent}'s; an answer with no words, or unsure ones, leaves the saved one. Returns {@code edit}. */
     static SharedPreferences.Editor keep(SharedPreferences.Editor edit, String parent, JSONObject answer) {
         MediaFacts media = of(answer);
-        if (parent != null && media.hasWords()) edit.putString(key(parent), media.encode());
+        if (parent != null && media.sure()) edit.putString(key(parent), media.encode());
         return edit;
     }
 }

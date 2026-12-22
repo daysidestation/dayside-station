@@ -32,6 +32,21 @@ public class MediaBlockTest {
         assertEquals("{\"terms\":{\"kind\":\"music\"}}", b.toString());
     }
 
+    /** Home could not read what would name the kind: the shell must know, on an item and on a row. */
+    @Test public void unsureWordsSayTheyAre() throws Exception {
+        JSONObject b = MediaBlock.of(new JSONObject("{\"terms\":{\"kind\":\"show\",\"unsure\":true}}"));
+        assertTrue(b.getJSONObject("terms").getBoolean("unsure"));
+        assertTrue(MediaBlock.unsure(b));
+        assertTrue("a row", MediaBlock.unsure(MediaBlock.asRow(b)));
+        for (String sure : new String[] { "{\"terms\":{\"kind\":\"show\"}}", "{\"terms\":{\"kind\":\"show\",\"unsure\":false}}", "{\"terms\":{\"kind\":\"show\",\"unsure\":null}}" }) {
+            JSONObject s = MediaBlock.of(new JSONObject(sure));
+            assertFalse(s.getJSONObject("terms").has("unsure"));
+            assertFalse(MediaBlock.unsure(s));
+        }
+        assertFalse(MediaBlock.unsure(null));
+        assertNull("unsure of nothing", MediaBlock.of(new JSONObject("{\"terms\":{\"unsure\":true}}")));
+    }
+
     @Test public void anAnswerWithoutTermsHasNoBlock() throws Exception {
         assertNull(MediaBlock.of(new JSONObject("{\"title\":\"x\"}")));
         assertNull(MediaBlock.of(null));

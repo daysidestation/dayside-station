@@ -425,14 +425,30 @@ public class ItemPageTest {
         assertFalse("no words yet", ItemPage.seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
         assertFalse("a course", ItemPage.seasonShuffles(HomeWords.COURSE.words()));
         assertTrue("a show's season", ItemPage.seasonShuffles(HomeWords.SEASON.words()));
+        assertFalse("home is not sure it is one: it may be a course", ItemPage.seasonShuffles(unsureSeason()));
         assertTrue("home does not know its kind, and says so", ItemPage.seasonShuffles(
                 HomeWords.facts("unknown", "collection", "collections", "track", "tracks", "", false).words()));
         String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
         int at = browse.indexOf("private void seasonHeader()");
         String header = browse.substring(at, browse.indexOf("\n    }\n", at));
-        assertTrue("both the menu and the button", header.contains("boolean mayShuffle = !season || ItemPage.seasonShuffles(pageWords());")
+        assertTrue("both the menu and the button", header.contains("boolean mayShuffle = season ? ItemPage.seasonShuffles(pageWords()) : ItemPage.showShuffles(pageWords());")
+                && header.contains("actionRow(R.drawable.dayside_np_play, w, true, mayShuffle,")
                 && header.contains("mayShuffle ? java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON)") && header.contains("actionRow(glyph, b, true, mayShuffle,"));
+    }
+
+    private static dev.daysidestation.dayside.shellkit.Lexicon.Words unsureSeason() throws Exception {
+        org.json.JSONObject block = HomeWords.block(HomeWords.SEASON);
+        block.getJSONObject("terms").put("unsure", true);
+        return dev.daysidestation.dayside.shellkit.MediaFacts.of(block).words();
+    }
+
+    /** A show may be shuffled unless home says it plays in order: home would play a course in order whatever was asked. */
+    @Test public void aCoursesShowOffersNoShuffle() throws Exception {
+        assertFalse(ItemPage.showShuffles(HomeWords.COURSES.words()));
+        assertFalse(ItemPage.showShuffles(HomeWords.COURSE.words()));
+        assertTrue(ItemPage.showShuffles(HomeWords.SHOW.words()));
+        assertTrue("before home has said", ItemPage.showShuffles(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
     }
 
     // ── the list header ──
