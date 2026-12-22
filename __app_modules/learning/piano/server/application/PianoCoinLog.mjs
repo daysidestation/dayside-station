@@ -19,8 +19,10 @@
  * certificate. Its coins are drawn again as it is replayed, but music already
  * logged under a unit the plan no longer has earns no second entry.
  *
- * Best effort: `note()` never throws, because a failed append must never cost
- * a child the take they just saved. A lost append loses those coins.
+ * A failed append must never cost a child the take they just saved, so `note()`
+ * throws only when asked (`strict`). The coach service asks, and keeps what was
+ * not noted for the child's next event. Until then `hold()` makes the log read as
+ * unreadable for the contests, as it does while the older coins cannot be read.
  */
 export const COIN_METALS = Object.freeze(['bronze', 'silver', 'gold']);
 
@@ -60,6 +62,8 @@ function alreadyEarned({ unit, metal }, entries, units) {
 
 export class PianoCoinLog {
   #store; #logger; #clock; #onEvidenceChanged;
+  #held = new Map(); // userId -> why coins are missing from the log
+  #unseeded = new Set(); // players whose older coins could not be written down
 
   /** `onEvidenceChanged(source)` is told after coins land (the economy's Gem Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
@@ -74,9 +78,10 @@ export class PianoCoinLog {
    * @param {object} args
    * @param {Array<{unitId: string, metal: string}>} args.coins  what the take earned (`coinsEarned`)
    * @param {Array<{id, kind?, inMeasure, outMeasure}>} args.segments  every unit of the plan it was played under
+   * @param {boolean} [args.strict]  throw when the coins could not be written
    * @returns {object[]} the appended entries
    */
-  note({ userId, scoreId, coins = [], segments = [], fingerprint = null, at = null } = {}) {
+  note({ userId, scoreId, coins = [], segments = [], fingerprint = null, at = null, strict = false } = {}) {
     const base = { userId, scoreId };
     try {
       if (!userId || userId === 'guest' || !scoreId || !coins.length) return [];
@@ -99,8 +104,18 @@ export class PianoCoinLog {
       return added;
     } catch (error) {
       this.#logger?.warn?.('piano.coin-log.append-failed', { ...base, coins, error: error?.message ?? String(error) });
+      if (strict) throw error;
       return [];
     }
+  }
+
+  /** Coins this player has earned are not in the log: `readForWeek` throws until `release`, so no contest is decided without them. */
+  hold(userId, reason) {
+    this.#held.set(String(userId), reason);
+  }
+
+  release(userId) {
+    this.#held.delete(String(userId));
   }
 
   /** Whether this player's coins from before the log are written down. Throws as `list` does. */
@@ -124,6 +139,15 @@ export class PianoCoinLog {
     return added;
   }
 
+  /**
+   * The coins from before the log could not be written down. The contests must not read that as "no coins": an empty
+   * log that says so is left on disk, for after a restart. Never throws.
+   */
+  seedFailed(userId) {
+    this.#unseeded.add(String(userId));
+    try { this.#store.start(String(userId)); } catch { /* the disk may be the reason; this process still knows */ }
+  }
+
   /** Every entry for one player, oldest first. Throws if the file cannot be read, or was here before and has gone or lost entries. */
   list(userId) {
     return this.#store.list(String(userId));
@@ -132,10 +156,13 @@ export class PianoCoinLog {
   /**
    * One player's entries, for judging the week `{from, to}`. `fresh`: there is no log, and it is too soon after a
    * start to tell a player with no coins from a file that is missing for a moment. `created`: when the log was
-   * started, which may be after a real one went missing. Throws as `list` does.
+   * started, which may be after a real one went missing. Throws as `list` does, and while coins are missing from the log.
    * @returns {{entries: object[], fresh: boolean, exists: boolean, created: string|null}}
    */
   readForWeek(userId, week) {
+    const held = this.#held.get(String(userId));
+    if (held) throw new Error(`Coin log is incomplete: ${held}`);
+    if (this.#unseeded.has(String(userId)) && !this.isSeeded(userId)) throw new Error('Coin log is incomplete: the coins from before it are not written down');
     return this.#store.readForWeek(String(userId), week);
   }
 }

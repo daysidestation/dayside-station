@@ -81,7 +81,13 @@ export class YamlPianoCoinLogStore {
     // Noted on every read, so the first hour counts from the first look at the week whether or not the file is there.
     const { fresh } = this.#recent.gone(this.#file(userId), { from, to }, []);
     const log = this.#read(userId);
+    if (log && !log.seeded) throw new Error('Coin log is waiting for the coins from before it');
     return { entries: copyOf(log?.entries ?? []), fresh: log === null && fresh, exists: log !== null, created: log?.created ?? null };
+  }
+
+  /** Starts an empty log, not seeded, for a player who has none. */
+  start(userId) {
+    if (this.#read(userId) === null) this.append(userId, []);
   }
 
   append(userId, added, { seeded = false } = {}) {

@@ -934,7 +934,8 @@ Tests: `shared/music/learnCoach.silverBars.test.mjs` ("Almost on your own").
 
 The progress is additive saved state, never the capped evidence: `state.silverBar[unit] = { clean, allowed,
 lastDay, start, end }` (the unit's bars: an entry counts only for them, since a new cut can deal the id to other bars; an
-entry with no bars, from before they were stored, still counts) and `state.silverFails[unit] = { dayKey, count }` (failed checks per household day, reset on a new
+entry with no bars, from before they were stored, takes them from the saved summary at the next read or save, and still
+counts when the summary does not name its unit) and `state.silverFails[unit] = { dayKey, count }` (failed checks per household day, reset on a new
 day). While the allowance is open the check is judged at the lower threshold, so the verdict the kiosk shows
 agrees with the count; the take is still counted `clean` only if it reached the bar. An allowance take counts
 only while it moves the unit toward met (a passage must still end with a clean check, so its second allowance
@@ -1389,8 +1390,11 @@ certificate earns both coins. `at` is when the server recorded the take.
   its passages and matched to the state by bars. Piece levels the summary proves go to
   the piece log the same way, and a piece already in that log gets an undated `bronze`.
   Undated entries block a second coin for the same music and count in no week. `seeded`
-  marks it done. If it fails, the take is saved, its coins and `bronze` are not dated,
-  and the next event tries again. Credit from the older `learn` record (before the coach)
+  marks it done. A practice file that is not YAML is left out with a warning
+  (`piano.practice.unreadable`). A read or write error is tried once more before the take is
+  saved. If that fails too, the take is saved, its coins and `bronze` are not dated, the next
+  event tries again, and until then the contests treat the log as unreadable (an empty log
+  without `seeded` says so after a restart). Credit from the older `learn` record (before the coach)
   is not in a summary and is not written.
 - **One entry per score, unit, bars and metal, for ever.**
 - **An edited plan.** Passage ids and bars come from the plan, so a passage that is
@@ -1399,9 +1403,11 @@ certificate earns both coins. `at` is when the server recorded the take.
   a unit the plan no longer has: covered together by several such units for a
   passage, inside a single one for a join. A unit still in the plan never blocks another.
   An id dealt again to other bars is a new unit and pays.
-- **Best effort.** A failed append never fails the take; it loses those coins. A stop of
-  the server does not: the pending take carries what it earned and its time, and both logs
-  are written when it is finished (`PianoLearnCoachService`), at the latest when the piece is next opened.
+- **A failed append never fails the take**, and neither it nor a stop of the server loses
+  a coin: the pending take carries what it earned and its time, and stays until both logs are
+  written (`PianoLearnCoachService`): at the child's next event on any piece, or when the
+  piece is next opened. Later takes of the piece carry the earlier ones' coins along. Until
+  then the contests treat the log as unreadable.
 - The parsed log is kept in memory until the file changes.
 - **A log that has gone is an error, not an empty log.** The store remembers each log
   this server has read and how many entries it had. While one is missing, has no

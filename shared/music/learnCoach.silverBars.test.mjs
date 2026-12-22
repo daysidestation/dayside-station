@@ -426,4 +426,48 @@ describe('a Silver bar belongs to its bars', () => {
       { id: 'one', type: 'outcome', task: checkOf(plan), result: good }, { plan, now: '2026-12-02T18:00:00.000Z', dayKey: '2026-12-02' });
     expect(next.silverBar.a).toEqual({ clean: 1, allowed: 0, lastDay: '2026-12-02', start: 4, end: 7 });
   });
+
+  describe('one with no bars, from before they were stored', () => {
+    const met = { clean: 2, allowed: 0, lastDay: '2026-12-01' };
+    const cut = (ranges, extra = {}) => createCoachPlan({ scoreId: 'files:cut.mxl', fingerprint: 'content', tempoMap: [{ onsetQuarter: 0, bpm: 100 }], ...extra,
+      segments: Object.entries(ranges).map(([id, [inMeasure, outMeasure]]) => ({ id, inMeasure, outMeasure, playableParts: ['rh'] })) });
+    const OLD = { a: [0, 3], b: [4, 7], c: [8, 11] };
+    const saved = (plan, silverBar) => {
+      const state = { ...stateWith(plan, null), silverBar };
+      return { ...state, summary: coachSummary(projectCoach({ plan, state, dayKey: DAY }), { now: 'x', state }) };
+    };
+    const silver = (plan, state) => Object.entries(projectCoach({ plan, state, dayKey: DAY }).certifications).filter(([, value]) => value.silver).map(([id]) => id);
+    const old = () => saved(cut(OLD), { a: met, b: met, 'join:a:b': met, 'join:a:c': met });
+
+    it('takes its bars from the saved summary: other bars under its id count for nothing', () => {
+      expect(silver(cut(OLD), old())).toEqual(['a', 'b', 'join:a:b', 'join:a:c']);
+      expect(silver(cut({ a: [0, 3], b: [12, 15], c: [16, 19] }), old())).toEqual(['a']);
+    });
+
+    it('all are filled in by the first save, joins too, and nothing else in the state moves', () => {
+      const plan = cut({ a: [0, 3], b: [12, 15], c: [16, 19] });
+      const state = old();
+      const event = { id: 'pick', type: 'selection', task: plan.tasks[0] };
+      const next = applyCoachEvent(state, event, { plan, now: 'x', dayKey: DAY });
+      expect(next.silverBar).toEqual({ a: { ...met, start: 0, end: 3 }, b: { ...met, start: 4, end: 7 }, 'join:a:b': { ...met, start: 0, end: 7 }, 'join:a:c': { ...met, start: 0, end: 11 } });
+      expect(state.silverBar.a).toEqual(met); // the saved state itself is not changed
+      // The new summary describes the new cut, and is not asked again.
+      const again = { ...next, summary: coachSummary(projectCoach({ plan, state: next, dayKey: DAY }), { now: 'x', state: next }) };
+      expect(silver(plan, again)).toEqual(['a']);
+    });
+
+    it('still counts when its bars cannot be worked out', () => {
+      const plan = cut({ a: [12, 15] });
+      const state = old();
+      for (const summary of [undefined, {}, { passages: [] }, { passages: [{ id: 'other', start: 0, end: 3 }] }, { passages: [{ id: 'a', start: null, end: 3 }] }]) {
+        expect(silver(plan, { ...state, summary })).toEqual(['a']);
+      }
+    });
+
+    it('a state with nothing to fill in is used as it is', () => {
+      const plan = cut(OLD);
+      const state = saved(plan, { a: { ...met, start: 0, end: 3 }, gone: met });
+      expect(projectCoach({ plan, state, dayKey: DAY }).state).toBe(state);
+    });
+  });
 });

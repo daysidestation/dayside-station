@@ -35,8 +35,8 @@ export class PianoPieceLog {
     this.#clock = clock;
   }
 
-  /** @returns {object|null} the appended entry, or null when nothing was noted */
-  note({ userId, scoreId, level, passages = null, fingerprint = null, at = null, detail = null } = {}) {
+  /** @returns {object|null} the appended entry, or null when nothing was noted; `strict` throws when it could not be written */
+  note({ userId, scoreId, level, passages = null, fingerprint = null, at = null, detail = null, strict = false } = {}) {
     const base = { userId, scoreId, level };
     try {
       if (!userId || userId === 'guest' || !scoreId || !PIECE_LEVELS.includes(level)) return null;
@@ -56,6 +56,7 @@ export class PianoPieceLog {
       return entry;
     } catch (error) {
       this.#logger?.warn?.('piano.piece-log.append-failed', { ...base, error: error?.message ?? String(error) });
+      if (strict) throw error;
       return null;
     }
   }

@@ -175,7 +175,9 @@ describe('acknowledged piano coaching', () => {
       f.records.set(key, { ...record, learnCoach: { ...record.learnCoach, silverBar: bar, silverFails: fails } });
       await service.record('learner4', SCORE, f.outcome('attempt-two'));
       const stored = f.records.get(key).learnCoach;
-      expect(stored.silverBar).toEqual(bar);
+      // Stored without its bars, it gets the saved passage's.
+      const { start, end } = record.learnCoach.summary.passages[0];
+      expect(stored.silverBar).toEqual({ opening: { ...bar.opening, start, end } });
       expect(stored.silverFails).toEqual(fails);
     });
 
@@ -319,10 +321,10 @@ describe('acknowledged piano coaching', () => {
       await service.record('learner4', SCORE, take('silver-a', 'a', 'silver'));
       await service.record('learner4', SCORE, take('silver-b', 'b', 'silver'));
       // Every passage Bronze is not the piece played through.
-      expect(notes).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'bronze', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z' }]);
+      expect(notes).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'bronze', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z', strict: true }]);
       const last = take('silver-join', 'join:a:b', 'silver');
       await service.record('learner4', SCORE, last);
-      expect(notes.slice(1)).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'silver', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z' }]);
+      expect(notes.slice(1)).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'silver', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z', strict: true }]);
       expect(info).toContainEqual(['piano.learn.piece-certified', { userId: 'learner4', scoreId: 'files:test.musicxml', level: 'silver', passages: 2 }]);
       await service.record('learner4', SCORE, structuredClone(last)); // replayed receipt
       await service.record('learner4', SCORE, take('silver-join-again', 'join:a:b', 'silver')); // already piece Silver

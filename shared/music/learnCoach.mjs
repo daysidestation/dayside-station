@@ -426,8 +426,29 @@ export function createCoachPlan({ scoreId, fingerprint, segments = [], authoredL
   return plan;
 }
 
+/** The bars of a passage or join id among `passages` ({ id, start, end }), or null when they do not say. A join's id names its first and last passage. */
+export function unitBars(id, passages) {
+  const known = (Array.isArray(passages) ? passages : []).filter((passage) => passage?.id && Number.isInteger(passage.start) && Number.isInteger(passage.end));
+  const own = known.find((passage) => passage.id === id);
+  if (own) return { start: own.start, end: own.end };
+  const pairs = known.filter((first) => id.startsWith(`join:${first.id}:`))
+    .flatMap((first) => known.filter((last) => last.start > first.start && id === `join:${first.id}:${last.id}`).map((last) => ({ start: first.start, end: last.end })));
+  return pairs.length === 1 ? pairs[0] : null;
+}
+
+/**
+ * Silver bar entries from before their bars were kept, with the bars the saved summary gives their unit. It has to be
+ * done for all of them before the next save: that save writes a summary of the plan in use, which can have dealt the
+ * same ids to other bars. An entry whose bars cannot be worked out stays as it is, and still counts.
+ */
+function withSilverBarBars(state) {
+  const bare = Object.entries(state.silverBar ?? {}).filter(([, entry]) => entry && entry.start == null);
+  const filled = bare.flatMap(([id, entry]) => { const bars = unitBars(id, state.summary?.passages); return bars ? [[id, { ...entry, ...bars }]] : []; });
+  return filled.length ? { ...state, silverBar: { ...state.silverBar, ...Object.fromEntries(filled) } } : state;
+}
+
 function stateFor(plan, state) {
-  if (state?.version === COACH_VERSION && state.fingerprint === plan.fingerprint && state.scoreId === plan.scoreId) return state;
+  if (state?.version === COACH_VERSION && state.fingerprint === plan.fingerprint && state.scoreId === plan.scoreId) return withSilverBarBars(state);
   return { version: COACH_VERSION, scoreId: plan.scoreId, fingerprint: plan.fingerprint, revision: 0,
     achievements: {}, counts: {}, evidence: [], reviews: {}, resume: null };
 }
@@ -495,7 +516,7 @@ const BAR_EPSILON = 1e-9;
  * `state.silverBar[unit] = { clean, allowed, lastDay, start, end }` counts checks that reached the bar (`clean`) or were counted
  * under the allowance (`allowed`); `state.silverFails[unit] = { dayKey, count }` counts failed checks per day. The
  * allowance opens once the unit's failed checks today reached `allowance.after`. An entry belongs to its bars: a unit id
- * can be dealt again to other bars, where it counts for nothing (one with no bars, from before they were stored, still counts). `task` is the plan's Silver check.
+ * can be dealt again to other bars, where it counts for nothing (one with no bars still counts: `withSilverBarBars` could not find them). `task` is the plan's Silver check.
  */
 export function silverBarProgress(task, state, dayKey = null) {
   const unit = task.passageId;
@@ -1614,7 +1635,8 @@ export function sittingMinutes(evidence, dayKey, now) {
 // A take capped on the cue judged no note: its zeros are the speed, not a blow-up.
 const blowupsIn = (takes) => takes.filter((item) => !item.assisted && !item.shifted && item.result?.cueCapped !== true && Number.isFinite(item.result?.criteria?.cleanliness) && item.result.criteria.cleanliness < BLOWUP_CLEANLINESS).length;
 
-export function applyCoachEvent(state, event, options) {
+export function applyCoachEvent(saved, event, options) {
+  const state = saved ? withSilverBarBars(saved) : saved;
   const before = stateFor(options.plan, state);
   let next = applyCoachEventToState(state, event, options);
   // A clean leap: the take also counts as played on the rung above, twice (a pass at a faster rung proves every slower one).

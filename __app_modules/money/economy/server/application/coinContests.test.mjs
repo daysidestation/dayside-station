@@ -343,6 +343,8 @@ describe('a coin log that cannot be seen never decides a gem', () => {
     expect(fs.existsSync(file)).toBe(false);
     fs.renameSync(`${file}-x`, file);
     expect(s.entries('kid-b')).toEqual(['a bronze', 'b bronze']);
+    await s.service.get('kid-b', KEY); // the coin waited for the log to come back
+    expect(s.entries('kid-b')).toEqual(['a bronze', 'b bronze', 'join:a:b silver']);
   });
 
   it('fewer entries than before, from a cut file or an older copy, is damage: read or append', async () => {
@@ -357,6 +359,9 @@ describe('a coin log that cannot be seen never decides a gem', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(short);
     fs.writeFileSync(file, text);
     s.clock.ms = END + 3 * H;
+    expect(await statuses(s)).toEqual(['pending', 'pending']); // the join's coin is not in it yet
+    await s.service.get('kid-b', KEY);
+    expect(s.entries('kid-b')).toEqual(['a bronze', 'b bronze', 'join:a:b silver']);
     expect(await statuses(s)).toEqual(['none', 'earned']);
   });
 
@@ -553,13 +558,55 @@ describe('coins from before the log', () => {
     expect(await pearl(s)).toMatchObject({ status: 'none' });
   });
 
-  it('a failure for one moment is not tried again until the take is in the summary', async () => {
+  it('a failure for one moment is tried again before the take is saved, so its coin is dated', async () => {
     const s = server();
     vi.spyOn(s.datastore, 'listPractice').mockImplementationOnce(() => { throw new Error('EIO'); });
     await s.play('kid-a', TWO, 'a', 'silver');
     await s.play('kid-a', TWO, 'b', 'silver');
+    expect(s.undated()).toEqual([]);
+    expect(s.entries()).toEqual(['a bronze', 'b bronze']);
+    expect(shownLevels(await pearl(s))).toEqual(['bronze']);
+  });
+
+  it('a second failure is not tried again until the take is in the summary', async () => {
+    const s = server();
+    vi.spyOn(s.datastore, 'listPractice').mockImplementationOnce(() => { throw new Error('EIO'); }).mockImplementationOnce(() => { throw new Error('EIO'); });
+    await s.play('kid-a', TWO, 'a', 'silver');
+    await s.play('kid-a', TWO, 'b', 'silver');
     expect(s.undated()).toEqual(['a bronze']);
     expect(s.entries()).toEqual(['b bronze']);
+  });
+
+  it('one damaged practice file is left out with a warning, and the other pieces are read', async () => {
+    const before = server({ old: true });
+    await before.play('kid-a', TWO, 'a', 'silver', october);
+    before.datastore.savePractice('kid-a', 'files-other-mxl', { learnCoach: null });
+    fs.writeFileSync(path.join(root, 'users/kid-a/apps/piano/practice/files-other-mxl.yml'), 'learnCoach: {a: [1,\n  b: "x');
+    const s = server();
+    await s.play('kid-a', TWO, 'b', 'silver');
+    expect(s.undated()).toEqual(['a bronze']);
+    expect(s.entries()).toEqual(['b bronze']);
+    expect(logger.warn).toHaveBeenCalledWith('piano.practice.unreadable', expect.objectContaining({ userId: 'kid-a', scoreKey: 'files-other-mxl' }));
+    expect(logger.warn).not.toHaveBeenCalledWith('piano.learn.coins-not-seeded', expect.anything());
+  });
+
+  it.each(['in the same process', 'after a restart'])('while they cannot be read, the contest is held for six hours: %s', async (when) => {
+    let s = server();
+    for (const unit of ['a']) await s.play('kid-b', TWO, unit, 'silver');
+    backdate('kid-b');
+    s.datastore.savePractice('kid-a', 'files-other-mxl', { learnCoach: null });
+    const spy = failToRead(path.join(root, 'users/kid-a/apps/piano/practice/files-other-mxl.yml'));
+    for (const unit of ['a', 'b']) await s.play('kid-a', TWO, unit, 'silver');
+    if (when.startsWith('after')) s = server();
+    await s.provider.week(READ);
+    s.clock.ms = END + 6 * H - 1;
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    s.clock.ms = END + 6 * H;
+    expect(await statuses(s)).toEqual(['none', 'earned']);
+    spy.mockRestore();
+    await s.play('kid-a', TWO, 'join:a:b', 'silver');
+    expect(s.undated()).toEqual(['a bronze', 'b bronze']);
+    expect(() => s.coins.readForWeek('kid-a', WEEK)).not.toThrow();
   });
 
   it('a save from before the restart is finished only after the older coins are read', async () => {
@@ -615,6 +662,25 @@ describe('coins from before the log', () => {
   });
 });
 
+describe('certificates from before their bars were kept', () => {
+  it('do not certify other bars under the same id: an old Silver bar never makes a piece all Bronze', async () => {
+    const before = server({ old: true });
+    const old = planOf({ a: [0, 3], b: [4, 7], c: [8, 11] });
+    for (const unit of ['a', 'b', 'c']) await before.play('kid-a', old, unit, 'silver', '2026-10-20T18:00:00.000Z');
+    const record = before.datastore.getPractice('kid-a', KEY);
+    for (const entry of Object.values(record.learnCoach.silverBar)) { delete entry.start; delete entry.end; }
+    before.datastore.savePractice('kid-a', KEY, record);
+    const s = server();
+    const cut = planOf({ a: [12, 15], b: [16, 19], c: [20, 23], d: [24, 27] });
+    const first = await s.play('kid-a', cut, 'd', 'silver');
+    expect(first.saved.state.summary).toMatchObject({ total: 4, silver: 1 });
+    // The save above replaced the summary: the bars must be in the state by now, for every unit.
+    const next = await s.play('kid-a', cut, 'a', 'silver');
+    expect(next.saved.state.summary).toMatchObject({ total: 4, silver: 2 });
+    expect(s.pieceLog.list('kid-a').filter((entry) => entry.at)).toEqual([]);
+  });
+});
+
 describe('a stop in the middle of a save', () => {
   const stopped = async (s, target, method) => {
     vi.spyOn(s[target], method).mockImplementationOnce(() => { throw new Error('stopped'); });
@@ -639,15 +705,88 @@ describe('a stop in the middle of a save', () => {
     expect(next.pieceLog.list('kid-a').map((entry) => [entry.at, entry.level])).toEqual([[TUESDAY, 'bronze']]);
   });
 
-  it('a stopped take whose older coins could not be read stays undated', async () => {
+  it('a stopped take whose older coins could not be read at first is dated', async () => {
     const s = server();
     vi.spyOn(s.datastore, 'listPractice').mockImplementationOnce(() => { throw new Error('EIO'); });
+    await stopped(s, 'datastore', 'savePracticeAtomic');
+    const next = server();
+    await next.service.get('kid-a', KEY);
+    expect(dated(next)).toEqual([[TUESDAY, 'b bronze']]);
+  });
+
+  it('a stopped take whose older coins could not be read twice stays undated', async () => {
+    const s = server();
+    vi.spyOn(s.datastore, 'listPractice').mockImplementationOnce(() => { throw new Error('EIO'); }).mockImplementationOnce(() => { throw new Error('EIO'); });
     await stopped(s, 'datastore', 'savePracticeAtomic');
     const next = server();
     await next.service.get('kid-a', KEY);
     await next.play('kid-a', TWO, 'a', 'silver');
     expect(next.entries()).toEqual(['a bronze']);
     expect(next.undated()).toEqual(['b bronze']);
+  });
+});
+
+describe('a coin whose write failed', () => {
+  const MARCH = 'files:sheets/march.mxl';
+  const later = '2026-11-05T18:00:00.000Z';
+  /** Writes of this log fail until restored. */
+  const failToWrite = (name) => {
+    const open = fs.openSync;
+    return vi.spyOn(fs, 'openSync').mockImplementation((file, ...rest) => { if (String(file).includes(name)) throw new Error('ENOSPC'); return open(file, ...rest); });
+  };
+  const dated = (s) => s.coins.list('kid-a').map((entry) => [entry.at, `${entry.unitId} ${entry.metal}`]);
+  const levels = (s) => s.pieceLog.list('kid-a').map((entry) => [entry.at, entry.level]);
+  const pick = (s, plan = TWO, key = KEY) => s.service.record('kid-a', key, { plan, event: { id: `pick-${takes += 1}`, type: 'selection', profileId: 'kid-a', task: plan.tasks[0] } });
+
+  it.each(['coin-log', 'piece-log'])('%s: is noted at the next event, with the time of its take', async (name) => {
+    const s = server();
+    await s.play('kid-a', TWO, 'a', 'silver');
+    const spy = failToWrite(name);
+    await s.play('kid-a', TWO, 'b', 'silver', later);
+    spy.mockRestore();
+    await pick(s);
+    await pick(s);
+    expect(dated(s)).toEqual([[TUESDAY, 'a bronze'], [later, 'b bronze']]);
+    expect(levels(s)).toEqual([[later, 'bronze']]);
+    expect(s.receiptStore.loadPending('kid-a', KEY)).toBeNull();
+  });
+
+  it('several takes are kept until the write works, also over a restart', async () => {
+    const s = server();
+    s.coins.seed('kid-a', []);
+    const spy = failToWrite('coin-log');
+    await s.play('kid-a', TWO, 'a', 'silver');
+    await s.play('kid-a', TWO, 'b', 'silver', later);
+    await pick(s);
+    spy.mockRestore();
+    const next = server();
+    await next.service.get('kid-a', KEY);
+    expect(dated(next)).toEqual([[TUESDAY, 'a bronze'], [later, 'b bronze']]);
+  });
+
+  it.each(['in the same process', 'after a restart'])('is noted at an event on another piece too: %s', async (when) => {
+    let s = server();
+    s.coins.seed('kid-a', []);
+    const spy = failToWrite('coin-log');
+    await s.play('kid-a', TWO, 'a', 'silver');
+    spy.mockRestore();
+    if (when.startsWith('after')) s = server();
+    await pick(s, planOf({ a: [0, 3] }, MARCH), 'files-sheets-march-mxl');
+    expect(dated(s)).toEqual([[TUESDAY, 'a bronze']]);
+  });
+
+  it('holds the contest for six hours while it waits', async () => {
+    const s = server();
+    for (const kid of KIDS) { await s.play(kid, TWO, 'a', 'silver'); backdate(kid); }
+    const spy = failToWrite('coin-log');
+    await s.play('kid-a', TWO, 'b', 'silver');
+    await s.provider.week(READ);
+    s.clock.ms = END + 6 * H - 1;
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    spy.mockRestore();
+    await pick(s);
+    s.clock.ms = END + 3 * H;
+    expect(await statuses(s)).toEqual(['earned', 'none']);
   });
 });
 
