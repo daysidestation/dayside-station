@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { HubFleetBridge, mapLaneToSnapshot, WORDS_MAX_TRIES, WORDS_RETRY_MS } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
-import { hubTrackCredits, hubTrackWords } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
+import { hubTrackCredits, hubTrackTitles, hubTrackWords } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const NOW = '2026-12-01T12:00:00.000Z';
@@ -100,6 +100,42 @@ describe('HubFleetBridge queue reads', () => {
     await settle();
     expect(ids).toEqual(['222']);
     expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
+  });
+
+  it('names tracks the hub knows only by file, now playing and in the queue, with one read', async () => {
+    const r = rig();
+    const asked = [];
+    const names = { 111: 'Green Hill Zone', 222: 'Scrap Brain Zone' };
+    const plex = { async getMetadata(ids) {
+      asked.push(ids);
+      return { MediaContainer: { Metadata: ids.split(',').map((id) => ({ type: 'track', ratingKey: id, title: names[id] })) } };
+    } };
+    r.bridge.attachQueueSource({ getQueue: async () => ({ ok: true, current: 1, items: [
+      { index: 0, plexId: '111', title: null }, { index: 1, plexId: '222', title: '222.mp3' }, { index: 2, plexId: '333', title: 'Tagged' },
+    ] }) });
+    r.bridge.attachTrackCredits(hubTrackCredits(plex), null, hubTrackTitles(plex));
+    const byFile = lane({ title: '222.mp3', now_playing: { queue: { source: 'plex', id: '9' }, title: '222.mp3' } });
+    r.emit([byFile]);
+    await settle();
+    await settle();
+    const { snapshot } = r.published.at(-1);
+    expect(snapshot.currentItem.title).toBe('Scrap Brain Zone');
+    expect(snapshot.queue.items.map((i) => i.title)).toEqual(['Green Hill Zone', 'Scrap Brain Zone', 'Tagged']);
+    expect(JSON.stringify(r.published)).not.toContain('.mp3');
+    r.clock.t += 60000;
+    r.emit([byFile]);
+    await settle();
+    expect(asked.filter((ids) => ids.includes(','))).toEqual(['111,222']);
+  });
+
+  it('a failed title read leaves the queue unnamed and is not repeated at once', async () => {
+    const r = rig();
+    let reads = 0;
+    r.bridge.attachQueueSource({ getQueue: async () => ({ ok: true, current: 0, items: [{ index: 0, plexId: '111', title: null }] }) });
+    r.bridge.attachTrackCredits(async () => null, null, async () => { reads += 1; throw new Error('down'); });
+    for (const playlist_pos of [0, 1, 2]) { r.emit([lane({ playlist_pos })]); await settle(); }
+    expect(reads).toBe(1);
+    expect(r.published.at(-1).snapshot.queue.items[0]).not.toHaveProperty('title');
   });
 
   const BLOCK = { terms: { unit: 'track' }, relations: { credits: [] }, art: { url: '/a', shape: 'square' } };

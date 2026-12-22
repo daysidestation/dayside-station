@@ -86,6 +86,17 @@ function isPlainObjectLike(v) {
 const isFiniteAtLeast = (v, min) => typeof v === 'number' && Number.isFinite(v) && v >= min;
 const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
 
+/**
+ * A title, or null for none. While a queue downloads, the hub adds its tracks to the player by file alone, and
+ * the player then calls one by its cache file ("675549.mp3"): that is no title.
+ */
+const titled = (v) => (nonEmpty(v) && !/^\d+\.[a-z0-9]{2,4}$/i.test(v) ? v : null);
+
+/** How long a catalog read that failed waits before it is asked again. */
+const CATALOG_RETRY_MS = 60000;
+/** The most track titles kept; past it they are read again as queues are. */
+const TITLES_KEPT = 5000;
+
 /** The queue item id a hub entry is published under; HubSessionControl parses it back. */
 export function hubQueueItemId(slot, index) {
   return `hub:${slot}:${index}`;
@@ -126,7 +137,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
       contentId: nonEmpty(entry.plexId) ? `plex:${entry.plexId}` : `playback-hub:${color}:${entry.index}`,
       format: 'audio',
     };
-    if (nonEmpty(entry.title)) item.title = entry.title;
+    if (titled(entry.title)) item.title = entry.title;
     if (nonEmpty(entry.plexId)) item.thumbnail = plexArt(entry.plexId);
     return item;
   });
@@ -154,7 +165,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
         : `playback-hub:${color}`;
     currentItem = { contentId, format: 'audio' };
     if (trackId) currentItem.thumbnail = plexArt(trackId);
-    const title = [lane.title, np?.title, currentEntry?.title].find(nonEmpty);
+    const title = [lane.title, np?.title, currentEntry?.title].find(titled);
     if (title) currentItem.title = title;
     if (np && nonEmpty(np.artist)) currentItem.artist = np.artist;
     const duration = isFiniteAtLeast(lane.durationSec, 0) && lane.durationSec > 0 ? lane.durationSec
@@ -235,13 +246,19 @@ export class HubFleetBridge {
   #readCredits;
   #readWords;
   #credits = new Map();
+  #readTitles = null;
+  /** Track id -> its catalog title. */
+  #titles = new Map();
 
   /**
    * Optional catalog lookup for hub cache files stripped of their audio tags, and another for what home says
    * the track is (itemMedia.mjs). The credits are published as soon as they are read; the words follow.
+   * {@code readTitles} takes track ids and answers a Map of id to title, for the queue's untitled entries.
    */
-  attachTrackCredits(readCredits, readWords = null) {
+  attachTrackCredits(readCredits, readWords = null, readTitles = null) {
     this.#readCredits = readCredits;
+    this.#readTitles = readTitles;
+    this.#titles.clear();
     this.#readWords = readWords;
     this.#credits.clear();
   }
@@ -390,6 +407,7 @@ export class HubFleetBridge {
     }
 
     const { deviceId, snapshot } = mapped;
+    this.#applyTitles(snapshot);
     this.#applyCredits(deviceId, snapshot, lane, nowMs);
     if (this.#publishLane) {
       try { this.#observeLane(deviceId, lane, snapshot, nowMs); }
@@ -475,6 +493,36 @@ export class HubFleetBridge {
     }] : [], status, observedAt);
   }
 
+  /** Names the tracks the hub sent without a title, from what the catalog has said. */
+  #applyTitles({ currentItem, queue }) {
+    for (const item of [currentItem, ...queue.items]) {
+      if (!item || item.title) continue;
+      const title = this.#titles.get(item.contentId.replace(/^plex:/, ''));
+      if (title) item.title = title;
+    }
+  }
+
+  /** Reads the titles a queue lacks, once each, and publishes its lane again when they land. Never throws. */
+  #readTitlesFor(key, entry) {
+    if (!this.#readTitles || entry.titlesInFlight || this.#clock.now() < (entry.titlesAt ?? 0)) return;
+    const ids = [...new Set(entry.items.filter((i) => nonEmpty(i?.plexId) && !titled(i.title) && !this.#titles.has(i.plexId))
+      .map((i) => i.plexId))];
+    if (!ids.length) return;
+    const read = this.#readTitles;
+    entry.titlesInFlight = true;
+    Promise.resolve().then(() => read(ids)).then((found) => {
+      if (this.#readTitles !== read) return;
+      if (this.#titles.size > TITLES_KEPT) this.#titles.clear();
+      for (const [id, title] of found) if (titled(title)) this.#titles.set(id, title);
+      // One the catalog does not name is asked about again later, not at every queue read.
+      if (ids.some((id) => !this.#titles.has(id))) entry.titlesAt = this.#clock.now() + CATALOG_RETRY_MS;
+      if (this.#started && this.#queues.get(key) === entry) this.#republish({ lane: entry.lane, at: entry.laneAt });
+    }).catch((err) => {
+      entry.titlesAt = this.#clock.now() + CATALOG_RETRY_MS;
+      this.#logger.debug?.('playback-hub.fleet-bridge.titles_error', { color: key, count: ids.length, error: err?.message });
+    }).finally(() => { entry.titlesInFlight = false; });
+  }
+
   // One lookup per current track. A slow catalog must not hold up transport
   // updates or attach a previous track’s credits after a skip.
   #applyCredits(deviceId, snapshot, lane, nowMs) {
@@ -495,18 +543,19 @@ export class HubFleetBridge {
       Promise.resolve().then(() => read(id)).then(credits => {
         if (this.#credits.get(deviceId) !== entry) return;
         if (!credits) {
-          entry.retryAt = this.#clock.now() + 60000;
+          entry.retryAt = this.#clock.now() + CATALOG_RETRY_MS;
           return;
         }
         entry.credits = credits;
         this.#republish(entry);
-      }).catch(() => { entry.retryAt = this.#clock.now() + 60000; });
+      }).catch(() => { entry.retryAt = this.#clock.now() + CATALOG_RETRY_MS; });
     }
     entry.lane = lane;
     entry.at = nowMs;
     for (const field of ['artist', 'album']) {
       if (nonEmpty(entry.credits?.[field])) item[field] = entry.credits[field];
     }
+    if (!item.title && nonEmpty(entry.credits?.title)) item.title = entry.credits.title;
     // What home says the track is, so a remote names it as the phone's own player does.
     Object.assign(item, entry.words);
     this.#readWordsWhenDue(deviceId, entry, nowMs);
@@ -604,6 +653,7 @@ export class HubFleetBridge {
       entry.read = true;
       entry.readAt = this.#clock.now();
       entry.playlistPos = playlistPos;
+      this.#readTitlesFor(key, entry);
       // Publish the lane again with what was read, if it is still current —
       // at the time that lane was read, so its position is not stamped as
       // newer than it is.

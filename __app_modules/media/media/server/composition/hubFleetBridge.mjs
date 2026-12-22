@@ -26,13 +26,31 @@ import { presentedMedia } from "../../../../../shared/contracts/media/itemMedia.
 /** @type {HubFleetBridge | null} */
 let instance = null;
 
-/** Transcoded hub files can have no artist or album tags. Use the original track. */
+/** Transcoded hub files can have no title, artist or album tags. Use the original track. */
 export function hubTrackCredits(plex) {
   return async id => {
     const response = await plex.getMetadata(id);
     const track = response?.MediaContainer?.Metadata?.[0];
     if (track?.type !== 'track') return null;
-    return { artist: track.originalTitle || track.grandparentTitle, album: track.parentTitle };
+    return { title: track.title, artist: track.originalTitle || track.grandparentTitle, album: track.parentTitle };
+  };
+}
+
+/** The most tracks asked about in one read. */
+const TITLES_PER_READ = 100;
+
+/** The catalog's titles for a queue's tracks, as a Map of id to title. */
+export function hubTrackTitles(plex) {
+  return async ids => {
+    const titles = new Map();
+    const asked = ids.filter(id => /^\d+$/.test(id));
+    for (let i = 0; i < asked.length; i += TITLES_PER_READ) {
+      const response = await plex.getMetadata(asked.slice(i, i + TITLES_PER_READ).join(','));
+      for (const track of response?.MediaContainer?.Metadata ?? []) {
+        if (track?.title) titles.set(String(track.ratingKey), track.title);
+      }
+    }
+    return titles;
   };
 }
 
