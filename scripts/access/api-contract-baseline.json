@@ -8308,6 +8308,13 @@
         {
           "surfaceId": "personal",
           "channel": "spa",
+          "operation": "/capture",
+          "variant": "",
+          "operationId": "browser.capture"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
           "operation": "/feed/*",
           "variant": "",
           "operationId": "browser.feed.splat"
