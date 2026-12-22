@@ -833,31 +833,15 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
                         core.deviceId(), startUrl(), shortcutLaunch, mainUrl, requester,
                         mainFrame, trust.openedFromOutside())) {
                     if ("barcode-done".equals(message.getData())) finishPhoneShortcut();
-                    else playBarcodeTone();
+                    else PhoneShortcut.tone(KioskSession.this::note);
                 }
                 if ("call-exit".equals(message.getData()) && mainFrame
                         && CallCapturePolicy.allows(startUrl(), mainUrl, requester, false))
                     finishPhoneShortcut();
             });
-            WebViewCompat.addDocumentStartJavaScript(view, "(function(){if(window!==window.top)return;"
-                    + "var bridge=window.DaysidePhoneShortcut;if(!bridge)return;"
-                    + "if(location.pathname==='/health'&&location.search==='?capture=barcode')"
-                    + "window.addEventListener('dayside:barcode-shortcut-done',function(){bridge.postMessage('barcode-done');},{once:true});"
-                    + "window.addEventListener('dayside:call-exit',function(){"
-                    + "if(location.pathname==='/call'||location.pathname==='/call/')bridge.postMessage('call-exit');});})();", site);
+            WebViewCompat.addDocumentStartJavaScript(view, PhoneShortcut.SCRIPT, site);
         } catch (RuntimeException unsupported) {
             note("phone shortcut completion bridge unavailable");
-        }
-    }
-
-    private void playBarcodeTone() {
-        try {
-            android.media.ToneGenerator tone = new android.media.ToneGenerator(
-                    android.media.AudioManager.STREAM_MUSIC, 65);
-            tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 140);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tone::release, 220);
-        } catch (RuntimeException unavailable) {
-            note("barcode scan tone unavailable");
         }
     }
 
