@@ -1,18 +1,16 @@
 # Demo household
 
-A complete household of fictional people, so Dayside Station can be shown, tested and demonstrated without anyone's real data. The people are characters from early comic strips, cartoons and the Winnie-the-Pooh books, all in the public domain in the United States. Use only these early versions: later designs, and names used as logos, can still be protected.
+A complete household of fictional people, so Dayside Station can be shown, tested and demonstrated without anyone's real data. The people are characters from old stories, comic strips and cartoons, all in the public domain in the United States. Use only these early versions: later designs, and names used as logos, can still be protected.
 
 | Username | Name | Who | Type | Group |
 |---|---|---|---|---|
 | `olive` | Olive Oyl | Runs the household; the administrator. Teaches, plans, pays the bills. | owner | primary |
 | `popeye` | Popeye | Rides the bike; one ride short of the weekly goal. Eats his spinach. | adult | primary |
-| `eeyore` | Eeyore | 15: the writer. Journal, poems and gloomy headlines. | child | primary |
-| `christopher-robin` | Christopher Robin | 12: the main School learner. | child | primary |
-| `pooh` | Winnie the Pooh | 10: the pianist, always humming something. Logs a lot of honey. | child | primary |
-| `tigger` | Tigger | 9: bounces through workouts and games. | child | primary |
-| `piglet` | Piglet | 8: draws, and saves every coin. | child | primary |
-| `roo` | Roo | 4: preschool apps. | child | family |
-| `mickey` | Mickey Mouse | A guest: visits, watches films, plays games. | adult | family |
+| `robin-hood` | Robin Hood | 13: the main School learner; archery, workouts, and gives his coins away. | child | primary |
+| `mickey` | Mickey Mouse | 10: whistles, plays piano and games, and saves his coins. | child | primary |
+| `winnie` | Winnie the Pooh | 4: preschool apps, humming, and a great deal of honey. | child | primary |
+| `sherlock` | Sherlock Holmes | A guest: chess, puzzles, and very thorough notes. | adult | family |
+| `dorothy` | Dorothy Gale | A guest, 12: visits for films, games and singalongs. | child | family |
 
 Ages are set relative to 2026 so every feature has someone to use it.
 

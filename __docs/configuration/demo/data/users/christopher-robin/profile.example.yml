@@ -1,9 +1,0 @@
-# Christopher Robin: 12: the main School learner.
-# Demo persona from Winnie-the-Pooh (A. A. Milne, 1926), in the public domain in the United States.
-version: '1.0'
-username: christopher-robin
-household_id: default
-display_name: Christopher Robin
-type: child
-group: primary
-birthyear: 2014

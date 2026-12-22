@@ -1,9 +1,0 @@
-# Roo: 4: preschool apps.
-# Demo persona from Winnie-the-Pooh (A. A. Milne, 1926), in the public domain in the United States.
-version: '1.0'
-username: roo
-household_id: default
-display_name: Roo
-type: child
-group: family
-birthyear: 2022

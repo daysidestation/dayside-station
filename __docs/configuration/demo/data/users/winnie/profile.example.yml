@@ -1,9 +1,9 @@
-# Eeyore: 15: the writer. Journal, poems and gloomy headlines.
+# Winnie the Pooh: 4: preschool apps, humming, and a great deal of honey.
 # Demo persona from Winnie-the-Pooh (A. A. Milne, 1926), in the public domain in the United States.
 version: '1.0'
-username: eeyore
+username: winnie
 household_id: default
-display_name: Eeyore
+display_name: Winnie the Pooh
 type: child
 group: primary
-birthyear: 2011
+birthyear: 2022

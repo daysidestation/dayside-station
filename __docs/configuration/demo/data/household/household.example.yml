@@ -7,10 +7,8 @@ head: olive
 users:
   - olive
   - popeye
-  - eeyore
-  - christopher-robin
-  - pooh
-  - tigger
-  - piglet
-  - roo
+  - robin-hood
   - mickey
+  - winnie
+  - sherlock
+  - dorothy
