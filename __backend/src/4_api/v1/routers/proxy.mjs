@@ -1,4 +1,5 @@
 import express from 'express';
+import { markHttpMiddleware, markTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { statLocalFileResource, streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
 import { sendPlaceholderSvg } from '#system/proxy/placeholders.mjs';
@@ -45,22 +46,27 @@ export function createProxyRouter(config = {}) {
     remoteThumbnailService = null,
     dynamicStreamService,
     passthroughHandlers = {},
+    scopedAuth = null,
     logger = console,
   } = config;
 
-  if (starterAliases) router.use(starterAliases);
-
+  const authorizedTargets = new WeakMap();
+  const scoped = req => Boolean(req.authorizePlayback || scopedAuth?.routes.enabledFor(req));
   router.use(async (req, res, next) => {
-    if (!req.authorizePlayback) return next();
+    if (!scoped(req)) return next();
     res.set('Cache-Control', 'private, no-store');
-    if (!['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403);
+    if (!['GET', 'HEAD'].includes(req.method) || !req.authorizePlayback) return res.sendStatus(403);
     // Include the complete provider target, including dynamic src and stream selectors.
     const operation = req.path.startsWith('/audio/') || req.query.stream === 'audio' ? 'audio'
       : req.path.startsWith('/plex/subtitles/') ? 'subtitle' : req.headers.range ? 'range' : 'play';
-    const grant = await req.authorizePlayback(req.url, operation);
-    if (!grant.ok) return res.sendStatus(403);
+    const target = { baseUrl: req.baseUrl, url: req.url, method: req.method };
+    const grant = await req.authorizePlayback(target.url, operation);
+    if (!grant?.ok) return res.sendStatus(403);
+    authorizedTargets.set(req, target);
     return next();
   });
+
+  if (starterAliases) router.use(starterAliases);
 
   async function sendAudio(req, res, result) {
     if (result.kind !== 'audio_stream') {
@@ -201,23 +207,56 @@ export function createProxyRouter(config = {}) {
     });
   }
 
-  router.use('/plex', resizePlexThumbnail, requiredPassthrough(
+  const catalog = scopedAuth?.catalog;
+  const boundNames = new Set(['plex', 'plex-live', 'plex-live-art', 'immich', 'libby', 'audio', 'media', 'local-content', 'retroarch', 'stream', 'komga', 'abs', 'reddit']);
+  // The concrete provider mount and its nested paths share the existing
+  // query-bearing playback target check. A mount never establishes authority.
+  const passthrough = (name, handler, { bind = true } = {}) => {
+    const prefix = `/api/v1/proxy/${name}`;
+    const operations = catalog && bind ? requestHttpMethods.flatMap(method => ['', '/*splat'].map(path => {
+      const refusal = !['GET', 'HEAD'].includes(method);
+      const binding = catalog.registerSurface({ surfaceId: 'http.proxy', channel: 'http', owner: 'proxy',
+        operation: `${method} ${prefix}${path}`, ...(refusal ? { kind: 'unavailable' }
+          : { kind: 'command', action: 'media.play', effectTarget: 'media.delivery' }) });
+      return { method, path, binding, refusal };
+    })) : [];
+    const terminal = (req, res, next) => {
+      if (scoped(req)) {
+        const target = authorizedTargets.get(req);
+        const suffix = req.path === '/' ? '' : '/*splat';
+        const operation = operations.find(row => row.method === req.method && row.path === suffix);
+        if (!target || target.method !== req.method || req.baseUrl.toLowerCase() !== prefix
+            || !req.baseUrl.startsWith(target.baseUrl) || !operation || operation.refusal
+            || catalog.surface(operation.binding) !== operation.binding) return res.sendStatus(403);
+        const mountedPrefix = req.baseUrl.slice(target.baseUrl.length);
+        const relativeUrl = target.url.slice(mountedPrefix.length);
+        const expectedUrl = relativeUrl.startsWith('/') ? relativeUrl : '/' + relativeUrl;
+        if (req.url !== expectedUrl || /^\/[\/\\]/.test(req.path) || req.path.includes('\\')) return res.sendStatus(403);
+      }
+      return handler(req, res, next);
+    };
+    return operations.length ? markHttpMiddleware(terminal, operations) : markTerminalHttpMount(terminal);
+  };
+
+  router.use('/plex', passthrough('plex', requiredPassthrough(
     passthroughHandlers.plex,
-    'Plex proxy not configured (ProxyService required)',
-  ));
-  router.use('/plex-live', requiredPassthrough(
+    'Plex proxy not configured (ProxyService required)', resizePlexThumbnail,
+  )));
+  router.use('/plex-live', passthrough('plex-live', requiredPassthrough(
     passthroughHandlers.plexLive,
     'Plex live TV proxy not configured (needs a Plex token)',
-  ));
-  router.use('/plex-live-art', placeholderPassthrough(passthroughHandlers.plexLiveArt, 'plex-live-art'));
-  router.use('/immich', requiredPassthrough(
+  )));
+  router.use('/plex-live-art', passthrough('plex-live-art', placeholderPassthrough(passthroughHandlers.plexLiveArt, 'plex-live-art')));
+  router.use('/immich', passthrough('immich', requiredPassthrough(
     passthroughHandlers.immich,
     'Immich proxy not configured (ProxyService required)',
-  ));
+  )));
   for (const [name, handler] of Object.entries(passthroughHandlers.immichInstances || {})) {
-    router.use(`/${name}`, requiredPassthrough(handler, `Immich proxy "${name}" not configured`));
+    const bind = /^[a-z][a-z0-9-]*$/.test(name) && !boundNames.has(name);
+    boundNames.add(name.toLowerCase());
+    router.use(`/${name}`, passthrough(name, requiredPassthrough(handler, `Immich proxy "${name}" not configured`), { bind }));
   }
-  router.use('/reddit', placeholderPassthrough(passthroughHandlers.reddit, 'reddit'));
+  router.use('/reddit', passthrough('reddit', placeholderPassthrough(passthroughHandlers.reddit, 'reddit')));
 
   router.get('/komga/composite/:bookId/:page', asyncHandler(async (req, res) => {
     const result = await compositeHeroService.get({ id: req.params.bookId, page: req.params.page });
@@ -241,11 +280,11 @@ export function createProxyRouter(config = {}) {
     return res.send(result.artifact);
   }));
 
-  router.use('/komga', placeholderPassthrough(passthroughHandlers.komga, 'komga'));
-  router.use('/abs', requiredPassthrough(
+  router.use('/komga', passthrough('komga', placeholderPassthrough(passthroughHandlers.komga, 'komga')));
+  router.use('/abs', passthrough('abs', requiredPassthrough(
     passthroughHandlers.audiobookshelf,
     'Audiobookshelf proxy not configured',
-  ));
+  )));
 
   router.get('/retroarch/thumbnail{/*splat}', asyncHandler(async (req, res) => {
     if (!remoteThumbnailService) {
@@ -359,18 +398,18 @@ export function createProxyRouter(config = {}) {
   return router;
 }
 
-function resizePlexThumbnail(req, _res, next) {
+function resizePlexThumbnail(req) {
   const width = Number.parseInt(req.query?.w, 10);
   const height = Number.parseInt(req.query?.h, 10);
   if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
       && !req.path.startsWith('/photo/')) {
     req.url = `/photo/:/transcode?width=${width}&height=${height}&upscale=1&url=${encodeURIComponent(req.path)}`;
   }
-  next();
 }
 
-function requiredPassthrough(handler, message) {
+function requiredPassthrough(handler, message, prepare) {
   return async (req, res, next) => {
+    prepare?.(req);
     if (!handler) return res.status(503).json({ error: message });
     try {
       await handler(req, res);

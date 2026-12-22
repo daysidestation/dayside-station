@@ -13,4 +13,4 @@ export function createAdministration(ports) {
   });
 }
 
-export { mountAdministration, bindCatalogDispatch } from './api/administration.mjs';
+export { mountAdministration, bindCatalogDispatch, takeCatalogDispatch } from './api/administration.mjs';

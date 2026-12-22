@@ -1,0 +1,596 @@
+version: 1
+owner: __capabilities/learning
+permissions:
+- {"id": "learning.read", "scope": "household", "authority": null, "relationship": null, "callerKinds": ["anonymous", "account"], "surfaces": ["browser"], "proof": ["open", "session"], "serviceId": "learning", "resourceType": "learning-asset", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "learning.preparation.read", "scope": "person", "authority": null, "relationship": "subject", "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "serviceId": "learning", "resourceType": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "learning.preparation.write", "scope": "person", "authority": null, "relationship": "subject", "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "serviceId": "learning", "resourceType": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"]}
+- {"id": "participant-launches.read", "scope": "household", "authority": null, "relationship": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "participant-launches", "resourceType": "router", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"]}
+components:
+  schemas:
+    LearningReference: {"type": "object", "properties": {"id": {"type": "string"}, "code": {"type": "string", "enum": ["SC", "PX", "WP"]}, "query": {"type": "string", "minLength": 1, "maxLength": 256}, "requestedSource": {"type": "string"}, "approval": {"type": "string"}, "optional": {"type": "boolean"}, "allowLive": {"type": "boolean"}, "requiredForGrading": {"type": "boolean"}, "sourceId": {"type": "string"}, "title": {"type": "string"}, "mode": {"type": "string", "enum": ["snapshot", "pinned", "live", "unavailable"]}, "url": {"type": "string"}, "material": {"type": "object", "properties": {"text": {"type": "string"}}}, "reason": {"type": "string"}, "pinnedId": {"type": "string"}}, "required": ["id", "code", "query"]}
+    LearningDraftBeat: {"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "with": {"type": "object", "properties": {"text": {"type": "string"}, "src": {"type": "string"}, "alt": {"type": "string"}, "prompt": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}, "transcript": {"type": "string"}}}, "references": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "code": {"type": "string"}, "query": {"type": "string"}}}}, "narration": {"type": "string", "pattern": "^/api/v1/learning/images/voice/[a-f0-9]{40}$"}, "response": {"type": "string", "enum": ["none", "one", "each"]}, "answerKey": {"type": "integer"}, "graded": {"type": "boolean"}, "attributed": {"type": "boolean"}}}
+    LearningPreparationBeat: {"allOf": [{"$ref": "#/components/schemas/LearningDraftBeat"}, {"type": "object", "required": ["id", "use"], "properties": {"id": {"type": "string", "minLength": 1}, "use": {"type": "string", "minLength": 1}}}]}
+    LearningBeat: {"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string", "enum": ["image@1", "text@1", "choice@1", "reveal@1", "video@1", "audio@1", "paper@1"]}, "with": {"type": "object", "properties": {"text": {"type": "string"}, "src": {"type": "string"}, "alt": {"type": "string"}, "prompt": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}, "transcript": {"type": "string"}}}, "references": {"type": "array", "items": {"$ref": "#/components/schemas/LearningReference"}}, "narration": {"type": "string", "pattern": "^/api/v1/learning/images/voice/[a-f0-9]{40}$"}, "response": {"type": "string", "enum": ["none", "one", "each"]}, "answerKey": {"type": "integer"}, "graded": {"type": "boolean"}, "attributed": {"type": "boolean"}}, "required": ["id", "use"]}
+    LearningAssignment: {"type": "object", "properties": {"student": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shared": {"type": "boolean"}, "preparer": {"type": "string"}, "due": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "prompt": {"type": "string"}, "sources": {"type": "array", "items": {"type": "object", "properties": {"code": {"type": "string", "enum": ["SC", "PX", "WP"]}, "query": {"type": "string", "minLength": 1, "maxLength": 256}}, "required": ["code", "query"]}}, "media": {"type": "array", "items": {"type": "object", "properties": {"use": {"type": "string"}, "src": {"type": "string"}}, "required": ["use", "src"]}}}}
+    LearningFeedback: {"anyOf": [{"type": "object", "properties": {"by": {"type": "string"}, "message": {"type": "string"}, "beatId": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["by", "message"]}, {"type": "null"}]}
+    LearningSubmission: {"type": "object", "properties": {"by": {"type": "string"}, "at": {"type": "number"}, "revision": {"type": "integer"}}, "required": ["by", "at", "revision"]}
+    LearningCertification: {"type": "object", "properties": {"reviewer": {"type": "string"}, "at": {"type": "number"}, "revision": {"type": "integer"}, "student": {"type": "string"}, "submitted": {"$ref": "#/components/schemas/LearningSubmission"}}, "required": ["reviewer", "at", "revision", "student", "submitted"]}
+    LearningCard: {"type": "object", "properties": {"scan": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "id": {"type": "string"}, "number": {"type": "integer"}, "text": {"type": "string"}}, "required": ["scan", "id", "text"]}
+    LearningPendingCard: {"type": "object", "properties": {"scan": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "id": {"type": "string"}, "number": {"type": "integer"}, "text": {"type": "string"}}, "required": ["scan"]}
+    LearningPacket: {"type": "object", "properties": {"size": {"type": "string", "enum": ["3x5", "4x6", "two-up"]}, "style": {"type": "string", "enum": ["blank", "lined", "template", "placement"]}, "batch": {"type": "string"}, "count": {"type": "integer"}, "omitted": {"type": "array", "items": {"type": "integer"}}, "closed": {"type": "boolean"}}}
+    LearningDraft: {"type": "object", "properties": {"id": {"type": "string"}, "objective": {"type": "string"}, "author": {"type": "string"}, "authorId": {"type": "string"}, "revision": {"type": "integer"}, "beats": {"type": "array", "items": {"$ref": "#/components/schemas/LearningDraftBeat"}}, "assignment": {"$ref": "#/components/schemas/LearningAssignment"}, "status": {"type": "string", "enum": ["preparing", "waiting", "changes requested", "approved"]}, "feedback": {"$ref": "#/components/schemas/LearningFeedback"}, "submission": {"anyOf": [{"$ref": "#/components/schemas/LearningSubmission"}, {"type": "null"}]}, "packet": {"$ref": "#/components/schemas/LearningPacket"}, "pendingCards": {"type": "array", "items": {"$ref": "#/components/schemas/LearningPendingCard"}}}, "required": ["id"]}
+    LearningSavedDraft: {"type": "object", "properties": {"id": {"type": "string"}, "objective": {"type": "string"}, "author": {"type": "string"}, "authorId": {"type": "string"}, "revision": {"type": "integer"}, "beats": {"type": "array", "items": {"$ref": "#/components/schemas/LearningDraftBeat"}}, "assignment": {"$ref": "#/components/schemas/LearningAssignment"}, "status": {"type": "string", "enum": ["preparing", "waiting", "changes requested", "approved"]}, "feedback": {"$ref": "#/components/schemas/LearningFeedback"}, "submission": {"anyOf": [{"$ref": "#/components/schemas/LearningSubmission"}, {"type": "null"}]}, "packet": {"$ref": "#/components/schemas/LearningPacket"}, "pendingCards": {"type": "array", "items": {"$ref": "#/components/schemas/LearningPendingCard"}}}, "required": ["id", "revision"]}
+    LearningPublication: {"type": "object", "properties": {"id": {"type": "string"}, "objective": {"type": "string"}, "author": {"type": "string"}, "authorId": {"type": "string"}, "revision": {"type": "integer"}, "beats": {"type": "array", "items": {"$ref": "#/components/schemas/LearningBeat"}}, "publisher": {"type": "string"}, "certification": {"$ref": "#/components/schemas/LearningCertification"}}, "required": ["id", "objective", "revision", "beats", "publisher"]}
+    LearningSummary: {"type": "object", "properties": {"id": {"type": "string"}, "objective": {"type": "string"}, "author": {"type": "string"}, "revision": {"type": "integer"}, "student": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "due": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "prompt": {"type": "string"}, "shared": {"type": "boolean"}, "status": {"type": "string", "enum": ["preparing", "waiting", "changes requested", "approved"]}, "feedback": {"type": "string"}, "certified": {"type": "array", "items": {"type": "object", "properties": {"revision": {"type": "integer"}, "objective": {"type": "string"}, "student": {"type": "string"}}, "required": ["revision", "student"]}}}, "required": ["id", "revision"]}
+    LearningPreparation: {"type": "object", "properties": {"id": {"type": "string"}, "objective": {"type": "string"}, "revision": {"type": "integer"}, "beats": {"type": "array", "items": {"$ref": "#/components/schemas/LearningPreparationBeat"}}, "assignment": {"$ref": "#/components/schemas/LearningAssignment"}, "status": {"type": "string", "enum": ["preparing", "waiting", "changes requested", "approved"]}, "feedback": {"$ref": "#/components/schemas/LearningFeedback"}}, "required": ["id", "objective", "revision", "beats", "assignment", "status"]}
+    LearningSearchItem: {"type": "object", "properties": {"code": {"type": "string", "enum": ["SC", "PX", "WP"]}, "query": {"type": "string", "minLength": 1, "maxLength": 256}, "title": {"type": "string"}, "text": {"type": "string"}, "sourceId": {"type": "string"}}, "required": ["code", "query", "text", "sourceId"]}
+    LearningReferenceMatch: {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "canStore": {"type": "boolean"}, "approval": {"type": "string"}, "mode": {"type": "string", "enum": ["snapshot", "pinned", "live"]}, "material": {"type": "object", "properties": {"text": {"type": "string"}}}, "url": {"type": "string"}, "pinnedId": {"type": "string"}}, "required": ["id", "canStore", "approval", "mode"]}
+    LearningReview: {"type": "object", "properties": {"draft": {"$ref": "#/components/schemas/LearningSavedDraft"}, "errors": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["path", "message"]}}, "references": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "path": {"type": "string"}, "matches": {"type": "array", "items": {"$ref": "#/components/schemas/LearningReferenceMatch"}}, "reason": {"type": "string"}}, "required": ["path", "matches"]}}}, "required": ["draft", "errors", "references"]}
+    LearningPoll: {"anyOf": [{"type": "object", "properties": {"id": {"type": "string"}, "status": {"type": "string", "enum": ["open", "closed", "revealed"]}, "attributed": {"type": "boolean"}, "count": {"type": "integer"}, "totals": {"type": "array", "items": {"type": "integer"}}, "answerKey": {"type": "integer"}, "results": {"type": "array", "items": {"type": "object", "properties": {"participantId": {"type": "string"}, "choice": {"type": "integer"}, "correct": {"type": "boolean"}}, "required": ["participantId", "choice"]}}}, "required": ["id", "status", "attributed"]}, {"type": "null"}]}
+    LearningRoster: {"type": "object", "properties": {"participants": {"type": "array", "items": {"type": "object", "properties": {"key": {"type": "string"}, "participant_id": {"type": "string"}, "identity": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["user", "guest", "anonymous"]}, "id": {"type": "string"}, "scope_id": {"type": "string"}, "slot_id": {"type": "string"}}, "required": ["kind"]}, "display": {"type": "object", "properties": {"name": {"type": "string"}, "avatar": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name"]}}, "required": ["key", "participant_id", "identity", "display"]}}, "bindings": {"type": "object", "additionalProperties": {"type": "string"}}, "roles": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}}, "required": ["participants", "bindings", "roles"]}
+    LearningRoom: {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "ended": {"type": "boolean"}, "index": {"type": "integer"}, "mode": {"type": "string", "enum": ["anonymous", "named", "tally"]}, "scores": {"type": "object", "additionalProperties": {"type": "integer"}}, "total": {"type": "integer"}, "beat": {"$ref": "#/components/schemas/LearningBeat"}, "referenceId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "poll": {"$ref": "#/components/schemas/LearningPoll"}, "requirements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "response": {"type": "string"}, "invalid": {"type": "boolean"}, "fallback": {"type": "string"}}, "required": ["id", "use", "response"]}}, "roles": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}, "canReveal": {"type": "boolean"}, "references": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "code": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id"]}}, "reference": {"$ref": "#/components/schemas/LearningReference"}, "roster": {"$ref": "#/components/schemas/LearningRoster"}, "agenda": {"type": "boolean"}, "canTakeOver": {"type": "boolean"}, "canHelp": {"type": "boolean"}, "deviceId": {"type": "string"}, "invite": {"type": "string"}, "requests": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "revision", "ended", "index", "mode", "scores", "total", "beat", "referenceId", "poll", "requirements", "roles", "canReveal", "references", "roster", "agenda", "canTakeOver", "canHelp"]}
+    LearningRoomCommand: {"type": "object", "properties": {"type": {"type": "string", "enum": ["open", "close", "reveal", "next", "end", "reference", "return", "takeover", "help", "vote", "mode", "approve", "claim", "guest", "release", "transfer", "pair", "handoff"]}, "commandId": {"type": "string", "pattern": "^[\\w.:-]{1,128}$"}, "revision": {"type": "integer"}, "participantId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "deviceId": {"type": "string"}, "deviceIds": {"type": "array", "items": {"type": "string"}}, "pollId": {"type": "string"}, "choice": {"type": "integer"}, "referenceId": {"type": "string"}, "mode": {"type": "string", "enum": ["anonymous", "named", "tally"]}, "pairId": {"type": "string"}, "nickname": {"type": "string", "minLength": 1, "maxLength": 32}, "fromDeviceId": {"type": "string"}}, "required": ["type", "commandId", "revision"], "allOf": [{"if": {"properties": {"type": {"enum": ["claim", "transfer", "pair", "takeover", "help"]}}}, "then": {"required": ["participantId"]}}, {"if": {"properties": {"type": {"enum": ["claim", "transfer", "pair", "release", "guest", "vote", "handoff"]}}}, "then": {"required": ["deviceId"]}}, {"if": {"properties": {"type": {"enum": ["close", "reveal", "vote", "handoff"]}}}, "then": {"required": ["pollId"]}}, {"if": {"properties": {"type": {"const": "handoff"}}}, "then": {"required": ["fromDeviceId"]}}, {"if": {"properties": {"type": {"enum": ["vote"]}}}, "then": {"required": ["choice"]}}, {"if": {"properties": {"type": {"enum": ["guest"]}}}, "then": {"required": ["nickname"]}}, {"if": {"properties": {"type": {"enum": ["reference"]}}}, "then": {"required": ["referenceId"]}}, {"if": {"properties": {"type": {"enum": ["mode"]}}}, "then": {"required": ["mode"]}}, {"if": {"properties": {"type": {"enum": ["approve"]}}}, "then": {"required": ["pairId"]}}]}
+operations:
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons"
+  operationId: "learning.admin.content.lessons.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "List authored lessons and publication summaries."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/LearningSummary"}}, "examples": {"sample": {"value": [{"id": "sample", "objective": "Seeds", "author": "Student", "revision": 1, "student": "p", "shared": true, "status": "preparing"}]}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons/:id/draft"
+  operationId: "learning.admin.content.lessons.id.draft.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Load the latest draft."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningSavedDraft"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 1, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "preparing"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons/:id/history"
+  operationId: "learning.admin.content.lessons.id.history.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "List immutable publication revisions."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"revision": {"type": "integer"}, "publisher": {"type": "string"}, "author": {"type": "string"}, "objective": {"type": "string"}}, "required": ["revision", "publisher"]}}, "examples": {"sample": {"value": [{"revision": 3, "publisher": "p", "author": "Student", "objective": "Seeds"}]}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons/:id/preview"
+  operationId: "learning.admin.content.lessons.id.preview.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Review draft validation and resolve reference candidates."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningReview"}, "examples": {"sample": {"value": {"draft": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 1, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "preparing"}, "errors": [], "references": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons/:id/published"
+  operationId: "learning.admin.content.lessons.id.published.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Read an immutable publication."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPublication"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 3, "publisher": "p"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons/:id/published/:revision"
+  operationId: "learning.admin.content.lessons.id.published.revision.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Read an immutable publication."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPublication"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 3, "publisher": "p"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}, {"name": "revision", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 3}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "GET /api/v1/admin/content/lessons/students"
+  operationId: "learning.admin.content.lessons.students.get"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "List active students eligible for preparation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}, "examples": {"sample": {"value": [{"id": "p", "name": "Student"}]}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "GET /api/v1/learning/images/:id"
+  operationId: "learning.learning.images.id.get"
+  variant: ""
+  action: "learning.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  http:
+    description: "Serve a legacy or released asset by opaque ID. Private assets require a current publisher session or a current assigned student session with the draft grant."
+    security: [{}, {"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Asset bytes", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Missing asset or visibility refused"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "draft", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "GET /api/v1/learning/images/voice/:id"
+  operationId: "learning.learning.images.voice.id.get"
+  variant: ""
+  action: "learning.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  http:
+    description: "Serve a legacy or released asset by opaque ID. Private assets require a current publisher session or a current assigned student session with the draft grant."
+    security: [{}, {"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Asset bytes", "content": {"audio/wav": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Missing asset or visibility refused"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "draft", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "GET /api/v1/learning/preparation"
+  operationId: "learning.learning.preparation.get"
+  variant: ""
+  action: "learning.preparation.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  http:
+    description: "List shared drafts assigned to the authenticated person."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/LearningSummary"}}, "examples": {"sample": {"value": [{"id": "sample", "objective": "Seeds", "author": "Student", "revision": 1, "student": "p", "shared": true, "status": "preparing"}]}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "GET /api/v1/learning/preparation/:id"
+  operationId: "learning.learning.preparation.id.get"
+  variant: ""
+  action: "learning.preparation.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  http:
+    description: "Open the assigned shared draft."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPreparation"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 1, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "preparing"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.participant-launches"
+  channel: "http"
+  operation: "GET /api/v1/participant-launches/rooms/:id"
+  operationId: "learning.participant-launches.rooms.id.get"
+  variant: ""
+  action: "participant-launches.read"
+  access: "protected"
+  registeredDispatch: {"owner": "participant-launches", "kind": "data", "projectionId": "participant-launches.read.response"}
+  http:
+    description: "Read a room projection and deliver any pending completion."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningRoom"}, "examples": {"sample": {"value": {"id": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "revision": 0, "ended": false, "index": 0, "mode": "anonymous", "scores": {}, "total": 1, "beat": {"id": "seed", "use": "text@1", "with": {"text": "Plant"}, "response": "none", "attributed": false}, "referenceId": null, "poll": null, "requirements": [{"id": "seed", "use": "text@1", "response": "none"}], "roles": {}, "canReveal": false, "references": [], "roster": {"participants": [], "bindings": {}, "roles": {}}, "agenda": false, "canTakeOver": true, "canHelp": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "not_found"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "not_found"}}}}}}, "409": {"description": "revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "revision_conflict"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "revision_conflict"}}}}}}, "422": {"description": "invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "invalid_request"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_request"}}}}}}, "503": {"description": "service unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "service_unavailable"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "service_unavailable"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons"
+  operationId: "learning.admin.content.lessons.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "List authored lessons and publication summaries."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons/:id/draft"
+  operationId: "learning.admin.content.lessons.id.draft.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Load the latest draft."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons/:id/history"
+  operationId: "learning.admin.content.lessons.id.history.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "List immutable publication revisions."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons/:id/preview"
+  operationId: "learning.admin.content.lessons.id.preview.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Review draft validation and resolve reference candidates."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons/:id/published"
+  operationId: "learning.admin.content.lessons.id.published.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Read an immutable publication."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons/:id/published/:revision"
+  operationId: "learning.admin.content.lessons.id.published.revision.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "Read an immutable publication."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}, {"name": "revision", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 3}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/content/lessons/students"
+  operationId: "learning.admin.content.lessons.students.head"
+  variant: ""
+  action: "admin.content.read"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  http:
+    description: "List active students eligible for preparation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "HEAD /api/v1/learning/images/:id"
+  operationId: "learning.learning.images.id.head"
+  variant: ""
+  action: "learning.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  http:
+    description: "Serve a legacy or released asset by opaque ID. Private assets require a current publisher session or a current assigned student session with the draft grant."
+    security: [{}, {"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Asset bytes"}, "404": {"description": "Missing asset or visibility refused"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "draft", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "HEAD /api/v1/learning/images/voice/:id"
+  operationId: "learning.learning.images.voice.id.head"
+  variant: ""
+  action: "learning.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  http:
+    description: "Serve a legacy or released asset by opaque ID. Private assets require a current publisher session or a current assigned student session with the draft grant."
+    security: [{}, {"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Asset bytes"}, "404": {"description": "Missing asset or visibility refused"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "draft", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "HEAD /api/v1/learning/preparation"
+  operationId: "learning.learning.preparation.head"
+  variant: ""
+  action: "learning.preparation.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  http:
+    description: "List shared drafts assigned to the authenticated person."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "HEAD /api/v1/learning/preparation/:id"
+  operationId: "learning.learning.preparation.id.head"
+  variant: ""
+  action: "learning.preparation.read"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  http:
+    description: "Open the assigned shared draft."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+- surfaceId: "http.participant-launches"
+  channel: "http"
+  operation: "HEAD /api/v1/participant-launches/rooms/:id"
+  operationId: "learning.participant-launches.rooms.id.head"
+  variant: ""
+  action: "participant-launches.read"
+  access: "protected"
+  registeredDispatch: {"owner": "participant-launches", "kind": "data", "projectionId": "participant-launches.read.response"}
+  http:
+    description: "Read a room projection and deliver any pending completion."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/:id/publish"
+  operationId: "learning.admin.content.lessons.id.publish.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Publish the reviewed revision, certifying submitted work when confirmed."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPublication"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 3, "publisher": "p"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "confirmed": {"type": "boolean"}}, "required": ["expectedRevision"]}, "examples": {"sample": {"value": {"expectedRevision": 3, "confirmed": true}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/:id/return"
+  operationId: "learning.admin.content.lessons.id.return.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Return a submitted draft with feedback."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPreparation"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 3, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "changes requested", "feedback": {"by": "p", "message": "More detail"}}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "message": {"type": "string"}, "beatId": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["expectedRevision", "message"]}, "examples": {"sample": {"value": {"expectedRevision": 2, "message": "More detail"}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/cards/crop"
+  operationId: "learning.admin.content.lessons.cards.crop.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Confirm a safe crop and store normalized artwork."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "string", "pattern": "^/api/v1/learning/images/[a-f0-9]{40}$"}, "examples": {"sample": {"value": "/api/v1/learning/images/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"scan": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "end": {"type": "integer", "minimum": 10, "maximum": 100}, "confirmed": {"const": true}}, "required": ["scan", "end", "confirmed"]}, "examples": {"sample": {"value": {"scan": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "end": 70, "confirmed": true}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/cards/print"
+  operationId: "learning.admin.content.lessons.cards.print.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Render the selected card packet as a base64 PDF."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "string", "contentEncoding": "base64", "contentMediaType": "application/pdf"}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"size": {"type": "string", "enum": ["3x5", "4x6", "two-up"]}, "style": {"type": "string", "enum": ["blank", "lined", "template", "placement"]}, "count": {"type": "integer", "minimum": 1, "maximum": 48}, "labels": {"type": "boolean"}, "batch": {"type": "string", "pattern": "^[a-f0-9]{12}$"}, "url": {"type": "string"}, "objective": {"type": "string"}, "prompt": {"type": "string"}}, "required": ["size", "style"]}, "examples": {"sample": {"value": {"size": "3x5", "style": "lined", "count": 2}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/cards/scan"
+  operationId: "learning.admin.content.lessons.cards.scan.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Detect marked cards in a JPEG and optionally transcribe."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/LearningCard"}}, "warning": {"type": "string"}}, "required": ["items", "warning"]}, "examples": {"sample": {"value": {"items": [], "warning": "Retake missing cards with all four corners visible in even light."}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "string", "pattern": "^data:image/jpeg;base64,", "maxLength": 8000000}, "expected": {"type": "integer", "enum": [1, 2]}, "ocr": {"type": "boolean"}}, "required": ["data"]}, "examples": {"sample": {"value": {"data": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AABEIAAIAAgMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AP7+KAP/2Q==", "expected": 1, "ocr": false}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/cards/view"
+  operationId: "learning.admin.content.lessons.cards.view.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Load an existing private scan as a JPEG data URL."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "string", "pattern": "^data:image/jpeg;base64,", "maxLength": 8000000}, "examples": {"sample": {"value": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AABEIAAIAAgMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AP7+KAP/2Q=="}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"scan": {"type": "string", "pattern": "^[a-f0-9]{40}$"}}, "required": ["scan"]}, "examples": {"sample": {"value": {"scan": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/cards/voice"
+  operationId: "learning.admin.content.lessons.cards.voice.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Store 24 kHz mono PCM as WAV and return its asset URL."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "string", "pattern": "^/api/v1/learning/images/voice/[a-f0-9]{40}$"}, "examples": {"sample": {"value": "/api/v1/learning/images/voice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"pcm": {"type": "string", "maxLength": 7680000, "minLength": 1, "contentEncoding": "base64"}}, "required": ["pcm"]}, "examples": {"sample": {"value": {"pcm": "AAABAA=="}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "POST /api/v1/admin/content/lessons/images"
+  operationId: "learning.admin.content.lessons.images.post"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Normalize and store an authored JPEG."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"src": {"type": "string", "pattern": "^/api/v1/learning/images/[a-f0-9]{40}$"}}, "required": ["src"]}, "examples": {"sample": {"value": {"src": "/api/v1/learning/images/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "string", "pattern": "^data:image/jpeg;base64,", "maxLength": 8000000}}, "required": ["data"]}, "examples": {"sample": {"value": {"data": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AABEIAAIAAgMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AP7+KAP/2Q=="}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "POST /api/v1/learning/preparation/:id/image"
+  operationId: "learning.learning.preparation.id.image.post"
+  variant: ""
+  action: "learning.preparation.write"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  http:
+    description: "Upload an image and grant it to the assigned draft."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"src": {"type": "string", "pattern": "^/api/v1/learning/images/[a-f0-9]{40}$"}}, "required": ["src"]}, "examples": {"sample": {"value": {"src": "/api/v1/learning/images/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "data": {"type": "string", "pattern": "^data:image/jpeg;base64,", "maxLength": 8000000}}, "required": ["expectedRevision", "data"]}, "examples": {"sample": {"value": {"expectedRevision": 1, "data": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AABEIAAIAAgMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AP7+KAP/2Q=="}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "POST /api/v1/learning/preparation/:id/search"
+  operationId: "learning.learning.preparation.id.search.post"
+  variant: ""
+  action: "learning.preparation.write"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  http:
+    description: "Search the assigned reference sources."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/LearningSearchItem"}}, "examples": {"sample": {"value": [{"code": "WP", "query": "Seed", "title": "Seed", "text": "Germination", "sourceId": "seed"}]}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "term": {"type": "string"}}, "required": ["expectedRevision"]}, "examples": {"sample": {"value": {"expectedRevision": 1, "term": "seed"}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "POST /api/v1/learning/preparation/:id/submit"
+  operationId: "learning.learning.preparation.id.submit.post"
+  variant: ""
+  action: "learning.preparation.write"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  http:
+    description: "Submit the validated assigned revision."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPreparation"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 2, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "waiting"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}}, "required": ["expectedRevision"]}, "examples": {"sample": {"value": {"expectedRevision": 1}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "POST /api/v1/learning/preparation/:id/voice"
+  operationId: "learning.learning.preparation.id.voice.post"
+  variant: ""
+  action: "learning.preparation.write"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  http:
+    description: "Upload narration and grant it to the assigned draft."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"src": {"type": "string", "pattern": "^/api/v1/learning/images/voice/[a-f0-9]{40}$"}}, "required": ["src"]}, "examples": {"sample": {"value": {"src": "/api/v1/learning/images/voice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "pcm": {"type": "string", "maxLength": 7680000, "minLength": 1, "contentEncoding": "base64"}}, "required": ["expectedRevision", "pcm"]}, "examples": {"sample": {"value": {"expectedRevision": 1, "pcm": "AAABAA=="}}}}}}
+- surfaceId: "http.participant-launches"
+  channel: "http"
+  operation: "POST /api/v1/participant-launches/rooms/:id"
+  operationId: "learning.participant-launches.rooms.id.post"
+  variant: ""
+  action: "participant-launches.write"
+  access: "protected"
+  registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  http:
+    description: "Execute revision-checked room control, poll or roster command."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningRoom"}, "examples": {"sample": {"value": {"id": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "revision": 1, "ended": true, "index": 0, "mode": "anonymous", "scores": {}, "total": 1, "beat": {"id": "seed", "use": "text@1", "with": {"text": "Plant"}, "response": "none", "attributed": false}, "referenceId": null, "poll": null, "requirements": [{"id": "seed", "use": "text@1", "response": "none"}], "roles": {}, "canReveal": false, "references": [], "roster": {"participants": [], "bindings": {}, "roles": {}}, "agenda": false, "canTakeOver": true, "canHelp": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "not_found"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "not_found"}}}}}}, "409": {"description": "revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "revision_conflict"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "revision_conflict"}}}}}}, "422": {"description": "invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "invalid_request"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_request"}}}}}}, "503": {"description": "service unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "service_unavailable"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "service_unavailable"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningRoomCommand"}, "examples": {"sample": {"value": {"type": "end", "commandId": "end-1", "revision": 0}}}}}}
+- surfaceId: "http.participant-launches"
+  channel: "http"
+  operation: "POST /api/v1/participant-launches/rooms/:id/disconnect"
+  operationId: "learning.participant-launches.rooms.id.disconnect.post"
+  variant: ""
+  action: "participant-launches.write"
+  access: "protected"
+  registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  http:
+    description: "Revoke the calling phone pairing."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"disconnected": {"const": true}}, "required": ["disconnected"]}, "examples": {"sample": {"value": {"disconnected": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "not_found"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "not_found"}}}}}}, "409": {"description": "revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "revision_conflict"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "revision_conflict"}}}}}}, "422": {"description": "invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "invalid_request"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_request"}}}}}}, "503": {"description": "service unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "service_unavailable"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "service_unavailable"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
+- surfaceId: "http.participant-launches"
+  channel: "http"
+  operation: "POST /api/v1/participant-launches/rooms/:id/pair"
+  operationId: "learning.participant-launches.rooms.id.pair.post"
+  variant: ""
+  action: "participant-launches.write"
+  access: "protected"
+  registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  http:
+    description: "Request pairing using a current invitation."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "string"}, "pairId": {"type": "string"}}, "required": ["token", "pairId"]}, "examples": {"sample": {"value": {"token": "fixture", "pairId": "pair-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "not_found"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "not_found"}}}}}}, "409": {"description": "revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "revision_conflict"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "revision_conflict"}}}}}}, "422": {"description": "invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "invalid_request"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_request"}}}}}}, "503": {"description": "service unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"const": "service_unavailable"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "service_unavailable"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"invite": {"type": "string"}}, "required": ["invite"]}, "examples": {"sample": {"value": {"invite": "fixture"}}}}}}
+- surfaceId: "http.content"
+  channel: "http"
+  operation: "PUT /api/v1/admin/content/lessons/:id/draft"
+  operationId: "learning.admin.content.lessons.id.draft.put"
+  variant: ""
+  action: "admin.content.write"
+  access: "protected"
+  registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+  permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  http:
+    description: "Save an authored draft at the expected revision."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningSavedDraft"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 1, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "preparing"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "details": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "draft": {"$ref": "#/components/schemas/LearningDraft"}}, "required": ["expectedRevision", "draft"]}, "examples": {"sample": {"value": {"draft": {"id": "sample", "objective": "Seeds", "author": "Student", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}}, "expectedRevision": 0}}}}}}
+- surfaceId: "http.learning"
+  channel: "http"
+  operation: "PUT /api/v1/learning/preparation/:id"
+  operationId: "learning.learning.preparation.id.put"
+  variant: ""
+  action: "learning.preparation.write"
+  access: "protected"
+  registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  http:
+    description: "Edit the assigned draft using approved materials."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearningPreparation"}, "examples": {"sample": {"value": {"id": "sample", "objective": "Seeds", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}], "revision": 2, "assignment": {"student": "p", "shared": true, "sources": [{"code": "WP", "query": "Seed"}]}, "status": "preparing"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Lesson unavailable"}}}}}}, "409": {"description": "Revision conflict", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stale draft"}}}}}}, "422": {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid lesson"}}}}}}}
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"expectedRevision": {"type": "integer"}, "draft": {"type": "object", "properties": {"id": {"type": "string"}, "beats": {"type": "array", "items": {"$ref": "#/components/schemas/LearningBeat"}}}, "required": ["id", "beats"]}}, "required": ["expectedRevision", "draft"]}, "examples": {"sample": {"value": {"draft": {"id": "sample", "beats": [{"id": "seed", "use": "text@1", "with": {"text": "Plant"}}]}, "expectedRevision": 1}}}}}}

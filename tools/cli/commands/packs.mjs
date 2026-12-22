@@ -91,6 +91,7 @@ async function run(parsed, deps) {
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, { write }]) => [name, write ? 'command' : 'data']))),
   name: 'packs',
   description: 'Optional Starter Library packs',
   requiresBackend: true,

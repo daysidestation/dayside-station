@@ -786,21 +786,22 @@ async function actionAnalyze(args, deps) {
 }
 
 const ACTIONS = {
-  aggregate: actionAggregate,
-  compare: actionCompare,
-  'summarize-change': actionSummarizeChange,
-  conditional: actionConditional,
-  correlate: actionCorrelate,
-  trajectory: actionTrajectory,
-  'regime-change': actionRegimeChange,
-  anomalies: actionAnomalies,
-  sustained: actionSustained,
-  periods: actionPeriods,
-  analyze: actionAnalyze,
+  aggregate: { kind: 'data', run: actionAggregate },
+  compare: { kind: 'data', run: actionCompare },
+  'summarize-change': { kind: 'data', run: actionSummarizeChange },
+  conditional: { kind: 'data', run: actionConditional },
+  correlate: { kind: 'data', run: actionCorrelate },
+  trajectory: { kind: 'data', run: actionTrajectory },
+  'regime-change': { kind: 'data', run: actionRegimeChange },
+  anomalies: { kind: 'data', run: actionAnomalies },
+  sustained: { kind: 'data', run: actionSustained },
+  periods: { kind: 'command', run: actionPeriods },
+  analyze: { kind: 'data', run: actionAnalyze },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'health',
   description: 'Health analytics: aggregate, compare, summarize-change, conditional, correlate, trajectory, regime-change, anomalies, sustained, periods, analyze (Plans 1-4)',
   requiresBackend: false,
@@ -810,11 +811,11 @@ export default {
       return { exitCode: EXIT_OK };
     }
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli health: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

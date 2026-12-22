@@ -108,6 +108,7 @@ async function run(parsed, deps) {
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, { write }]) => [name, write ? 'command' : 'data']))),
   name: 'connections',
   description: 'Connect Plex or Immich',
   requiresBackend: true,

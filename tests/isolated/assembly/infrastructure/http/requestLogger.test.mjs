@@ -173,7 +173,7 @@ describe('requestLoggerMiddleware', () => {
 describe('global mount', () => {
   test('app.mjs mounts the request logger across /api/v1', () => {
     const src = fs.readFileSync(APP_MJS, 'utf8');
-    expect(src).toMatch(/app\.use\(\s*'\/api\/v1'\s*,\s*requestLoggerMiddleware\(/);
+    expect(src).toMatch(/app\.use\(\s*'\/api\/v1'\s*,\s*(?:markHttpMiddleware\()?requestLoggerMiddleware\(/);
   });
 
   test('no router mounts a second copy of it', () => {

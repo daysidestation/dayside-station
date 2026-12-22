@@ -9,6 +9,9 @@ const device = Object.freeze({
 const service = Object.freeze({
   callerKinds: Object.freeze(['service']), surfaces: Object.freeze(['service']), proof: Object.freeze(['service']),
 });
+const learningMedia = Object.freeze({
+  callerKinds: Object.freeze(['anonymous', 'account']), surfaces: Object.freeze(['browser']), proof: Object.freeze(['open', 'session']),
+});
 const open = Object.freeze({
   callerKinds: Object.freeze(['anonymous']), surfaces: Object.freeze(['browser']), proof: Object.freeze(['open']),
 });
@@ -102,6 +105,7 @@ const sharedFitness = new Map([
   ['DELETE session_lock', 'unlock'], ['GET session_lock/:sessionId', 'lock'],
   ['POST save_session', 'save'], ['POST sessions/:sessionId/strength', 'strength'],
   ['POST save_screenshot', 'screenshot'], ['POST voice_memo', 'memo'],
+  ['POST voice_memo/review', 'memo-review'],
   ['GET voice_memo/artifacts', 'artifacts'], ['POST voice_memo/artifacts/:ref/retry', 'retry'],
   ['GET playback-budgets', 'budgets'], ['POST playback-budgets/observe', 'observe'],
 ]);
@@ -117,7 +121,9 @@ const deviceControl = new Set(['on', 'off', 'toggle', 'screen', 'load', 'audio',
 export function policyForHttp(method, path) {
   if (typeof path !== 'string' || !path.startsWith('/') || /[?#%\\\s]|\/\//.test(path)) return null;
   const read = reads.has(method);
-  if ((read && ['/build.txt', '/api/v1/ping'].includes(path))
+  // Every page asks whether supervision is on before it draws anything, the
+  // sign-in page included. The handler identifies the screen by its own cookie.
+  if ((read && ['/build.txt', '/api/v1/ping', '/api/v1/supervision/bootstrap'].includes(path))
       || (method === '*' && ['/healthz', '/api/v1/health/live'].includes(path))) {
     return policy('platform', 'data', { scope: 'system', credential: open, delegated: true });
   }
@@ -137,9 +143,16 @@ export function policyForHttp(method, path) {
   }
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
+    if (group === 'api-explorer') {
+      if (read && route === 'catalog' && !detail) return policy('access', 'data', { id: 'explorer.view', delegated: true });
+      if (['POST', 'DELETE'].includes(method) && route === 'assumption' && !detail) return policy('access', 'command', { id: 'explorer.assume', delegated: true });
+      if (method === 'POST' && route === 'explain' && !detail) return policy('access', 'data', { id: 'explorer.simulate', delegated: true });
+      return null;
+    }
     if (group === 'access') {
-      if (read && path === '/api/v1/admin/access/catalog')
-        return policy('access', kind, { id: 'admin.enter', authority: 'admin', delegated: true });
+      if ((read && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets'].includes(path))
+          || (method === 'POST' && path === '/api/v1/admin/access/effective'))
+        return policy('access', 'data', { id: 'admin.enter', authority: 'admin', delegated: true });
       const scope = route === 'workloads' ? 'system' : 'household';
       return policy('access', kind, { action: route === 'workloads' ? 'installation.workloads' : 'access.policy',
         scope, authority: scope === 'system' ? null : 'admin', delegated: true });
@@ -158,10 +171,20 @@ export function policyForHttp(method, path) {
     if (group === 'household' && route === 'shutdown' && detail === 'status' && read) {
       return policy('household', kind, { action: 'admin.shutdown', authority: 'admin' });
     }
+    if (group === 'household' && route === 'shutdown' && detail === 'cooldowns') {
+      if (read && path === '/api/v1/admin/household/shutdown/cooldowns') {
+        return policy('household', 'data', { action: 'admin.shutdown', authority: 'admin' });
+      }
+      if (method === 'POST' && path === '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release') {
+        return policy('household', 'command', { action: 'admin.shutdown', authority: 'admin', delegated: true });
+      }
+    }
     if (group === 'household' && (!route || route === 'members')) {
       return policy('household', kind, { action: route ? 'admin.profile' : 'admin.roster',
         authority: read ? 'admin' : 'owner' });
     }
+    // Guided setup writes the same files as app settings.
+    if (group === 'setup') return policy('apps', kind, { action: 'admin.apps', authority: 'admin' });
     if (householdAdmin.has(group)) {
       return policy(group, kind, { action: `admin.${group}`, authority: 'admin', delegated: group === 'household' });
     }
@@ -179,6 +202,9 @@ export function policyForHttp(method, path) {
     return null;
   }
 
+  if (method === 'PUT' && path === '/api/v1/device/:deviceId/mix/content-trim') {
+    return policy('device', 'command', { action: 'device.content-trim', credential: device, delegated: true });
+  }
   if (family === 'device' && group === 'station' && method === 'POST'
       && ['redeem', 'challenge', 'session'].includes(route) && !detail) {
     return policy('device', kind, { action: 'device.enrollment', scope: 'system', credential: open, delegated: true });
@@ -233,7 +259,7 @@ export function policyForHttp(method, path) {
     return policy('learning', kind, {action:'learning.preparation', scope:'person',delegated:true});
   }
   if (read && ['/api/v1/learning/images/:id', '/api/v1/learning/images/voice/:id'].includes(path)) {
-    return policy('learning', 'data', { credential: open, delegated: true });
+    return policy('learning', 'data', { credential: learningMedia, delegated: true });
   }
   if (family === 'school') {
     const ladder = ['card-ladder', 'word-ladder'].includes(group);

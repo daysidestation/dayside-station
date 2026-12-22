@@ -126,6 +126,7 @@ export function createApiRouters(config) {
     routers: {
       content: createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, logger, aliasResolver }),
       proxy: createProxyRouter({
+        scopedAuth: config.scopedAuth,
         proxyMediaService,
         starterAliases: config.starterAssetAliases?.proxy,
         getSubtitleSidecar,

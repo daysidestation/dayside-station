@@ -1,3 +1,4 @@
+import { sha256Text } from '#system/utils/sha256.mjs';
 import { ValidationError } from '#domains/core/errors/ValidationError.mjs';
 import { AuthorizationError, ConflictError, NotFoundError, OperationUnavailableError } from '#apps/common/errors/SemanticErrors.mjs';
 import {
@@ -32,22 +33,39 @@ function metadata(record) {
   });
 }
 
+/** Match a current, exact enrollment and credential scope without exposing bearer material. */
+export function workloadEnrollmentGrants(principal, enrollment, now) {
+  if (!principal || !enrollment || principal.revoked || enrollment.enabled === false
+      || !['kind', 'id', 'credentialId'].every(field => principal[field] === enrollment[field])
+      || (enrollment.expiresAt !== undefined && (!Number.isFinite(enrollment.expiresAt) || enrollment.expiresAt <= now))
+      || (principal.kind === 'device' && (!principal.owner || principal.owner.personId !== enrollment.ownerPersonId))) return [];
+  const workloadBinding = sha256Text(JSON.stringify([principal.householdId, principal.kind, principal.id,
+    principal.credentialId, principal.bindingRevision, principal.owner?.personId, principal.owner?.accountId]));
+  return principal.grants.filter(grant => grant.effect === 'allow' && grant.scope === 'resource'
+    && enrollment.grants?.some(row => (row.effect === undefined || row.effect === 'allow')
+      && row.action === grant.action && row.scope === grant.scope && row.grantee?.id === principal.id
+      && row.grantee.kind === principal.kind && row.resource?.type === grant.resource.type
+      && row.resource?.id === grant.resource.id)).map(grant => ({ ...grant, workloadBinding }));
+}
+
 /** Lifecycle for unattended callers. Composition supplies the household management authorization boundary. */
 export class ServiceCredentialRegistry {
   #repository;
   #secrets;
   #runManagementAuthorized;
   #resolveEnrollment;
+  #resolveWorkloadEnrollment;
   #resolveMembership;
   #now;
   #logger;
   #audit;
 
-  constructor({ repository, secrets, runManagementAuthorized, resolveEnrollment = null, resolveMembership = null, now, logger = null, audit = null }) {
+  constructor({ repository, secrets, runManagementAuthorized, resolveEnrollment = null, resolveWorkloadEnrollment = resolveEnrollment, resolveMembership = null, now, logger = null, audit = null }) {
     if (typeof repository?.read !== 'function' || typeof repository.write !== 'function'
         || typeof secrets?.generate !== 'function' || typeof secrets.digest !== 'function'
         || typeof secrets.matches !== 'function' || typeof runManagementAuthorized !== 'function'
         || (resolveEnrollment !== null && typeof resolveEnrollment !== 'function')
+        || (resolveWorkloadEnrollment !== null && typeof resolveWorkloadEnrollment !== 'function')
         || (resolveMembership !== null && typeof resolveMembership !== 'function') || typeof now !== 'function'
         || (audit !== null && typeof audit !== 'function')) {
       throw new TypeError('ServiceCredentialRegistry requires a repository, secret adapter, authorization boundary and clock');
@@ -56,6 +74,7 @@ export class ServiceCredentialRegistry {
     this.#secrets = secrets;
     this.#runManagementAuthorized = runManagementAuthorized;
     this.#resolveEnrollment = resolveEnrollment;
+    this.#resolveWorkloadEnrollment = resolveWorkloadEnrollment;
     this.#resolveMembership = resolveMembership;
     this.#now = now;
     this.#logger = logger;
@@ -318,7 +337,17 @@ export class ServiceCredentialRegistry {
     }
     const grants = principal?.grants.filter(g => g.scope === 'resource' && g.action === operation
       && g.resource.type === target.type && g.resource.id === target.id);
-    return grants?.length ? { ...principal, principalId: principal.id, grants } : null;
+    if (!grants?.length) return null;
+    // Reviewed role assignments require current enrollment evidence as well.
+    let enrolled = [];
+    try {
+      const enrollment = await this.#resolveWorkloadEnrollment?.(principal.householdId, principal.credentialId);
+      enrolled = workloadEnrollmentGrants({ ...principal, grants }, enrollment, this.#time());
+    } catch {
+      // An unreadable enrollment provides no evidence for a reviewed assignment.
+    }
+    return { ...principal, principalId: principal.id, grants: grants.map(grant =>
+      enrolled.find(row => row.id === grant.id) ?? grant) };
   }
 
   async verify({ credential, usage, originHouseholdId = null } = {}) {

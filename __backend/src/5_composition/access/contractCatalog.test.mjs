@@ -229,3 +229,114 @@ it('redacts sensitive named examples, header and cookie examples without removin
   expect(parameters[1].examples.referenced.$ref).toBe('#/components/examples/sharedScalar');
   expect(parameters[2].example).toBe('fixture-mode');
 });
+
+it('rejects contracts for observed middleware effects until their terminal dispatch is integrated', () => {
+  const catalog = catalogWithParent();
+  const mounted = [{ ...parent, variants: ['map', 'remove'], sourceOwner: '__backend', unboundTerminal: true }];
+  const capture = { mounted, registrations: { surfaces: [] } };
+  const rows = inventory(capture).rows;
+  expect(rows.every(row => row.unboundTerminal)).toBe(true);
+  const result = compileContracts({ catalog, manifests: [manifest()], rows, resolvers });
+  expect(result.issues.filter(issue => issue.code === 'unbound_terminal_dispatch')).toHaveLength(2);
+  expect(result.openApi).toBeNull();
+  expect(catalog.contractOperation({ ...parent, variant: 'map' })).toBeNull();
+});
+
+it('expands explicit HTTP method and path groups before validating declarations', () => {
+  const defaults = { surfaceId: 'http.fixture', channel: 'http', variant: '', action: null,
+    access: 'refused', reason: 'Fixture refusal', http: { responses: { 403: { description: 'Refused' } } } };
+  const paths = [{ path: '/fixture', id: 'fixture.base' }, { path: '/fixture/*splat', id: 'fixture.nested' }];
+  const methods = ['GET', 'POST'];
+  const group = { defaults, methods, paths };
+  const declaration = { version: 1, owner, permissions: [], operations: [], operationGroups: [group] };
+  const expanded = methods.flatMap(method => paths.map(({ path, id }) => ({ ...defaults,
+    operation: `${method} ${path}`, operationId: `${id}.${method.toLowerCase()}` })));
+  const inputs = { rows: mountedRows(expanded), resolvers };
+  const compile = manifest => compileContracts({ ...inputs, catalog: new ActionCatalog(), manifests: [manifest] });
+  const result = compile(declaration);
+  expect(result.issues).toEqual([]);
+  expect(result).toMatchObject(compile({ ...declaration, operationGroups: [], operations: expanded }));
+  for (const mutate of [
+    m => { m.operationGroups[0].methods.push('GET'); },
+    m => { m.operationGroups[0].paths.push(paths[0]); },
+    m => { m.operationGroups[0].methods = ['*']; },
+    m => { m.operationGroups[0].paths[0].path = '/fixture/**'; },
+    m => { m.operationGroups[0].defaults.operation = 'GET /other'; },
+    m => { m.operationGroups[0].defaults.action = 'some.action'; },
+    m => { m.operationGroups[0].extra = true; },
+    m => { m.operations.push(expanded[0]); },
+  ]) {
+    const bad = structuredClone(declaration);
+    mutate(bad);
+    expect(compile(bad).issues.length).toBeGreaterThan(0);
+  }
+});
+
+it('requires distinct documentation for both URL shapes of an optional trailing splat', () => {
+  const operation = { surfaceId: 'http.fixture', channel: 'http', operation: 'GET /fixture{/*splat}',
+    variant: '', action: null, access: 'refused', reason: 'Fixture refusal', operationId: 'fixture.nested',
+    http: { responses: { 403: { description: 'Refused' } }, optionalPath: {
+      operationId: 'fixture.empty', description: 'Empty URL', responses: { 403: { description: 'Refused' } },
+    } } };
+  const source = { version: 1, owner, permissions: [], operations: [operation] };
+  const compile = declaration => compileContracts({ catalog: new ActionCatalog(), manifests: [declaration], rows: mountedRows([operation]) });
+  const result = compile(source);
+  expect(result.issues).toEqual([]);
+  expect(result.operations).toHaveLength(1);
+  expect(result.openApi.paths['/fixture'].get.parameters).toEqual([]);
+  expect(result.openApi.paths['/fixture/{splat}'].get.parameters).toContainEqual(
+    { name: 'splat', in: 'path', required: true, schema: { type: 'string' } });
+  const named = structuredClone(source);
+  named.operations[0].operation = 'GET /fixture/:id{/:modifiers}';
+  const namedResult = compileContracts({ catalog: new ActionCatalog(), manifests: [named], rows: mountedRows(named.operations) });
+  expect(namedResult.issues).toEqual([]);
+  expect(namedResult.operations).toHaveLength(1);
+  expect(namedResult.openApi.paths['/fixture/{id}'].get.parameters.map(p => p.name)).toEqual(['id']);
+  expect(namedResult.openApi.paths['/fixture/{id}/{modifiers}'].get.parameters.map(p => p.name)).toEqual(['id', 'modifiers']);
+  const missing = structuredClone(source);
+  delete missing.operations[0].http.optionalPath;
+  expect(compile(missing).issues.map(issue => issue.code)).toContain('invalid_optional_path');
+  const duplicate = structuredClone(source);
+  duplicate.operations[0].http.optionalPath.operationId = operation.operationId;
+  expect(compile(duplicate).issues.map(issue => issue.code)).toContain('duplicate');
+  for (const inject of [
+    http => { http['x-dayside-iam'] = { registeredOperationId: 'fixture.other' }; },
+    http => { http.optionalPath.registeredOperationId = 'fixture.other'; },
+  ]) {
+    const tampered = structuredClone(source);
+    inject(tampered.operations[0].http);
+    expect(compile(tampered).issues.map(issue => issue.code)).toContain('invalid_manifest');
+  }
+});
+
+it('retains a mounted refusal after its legacy registration is retired', () => {
+  const selector = { surfaceId: 'http.fixture', channel: 'http', operation: 'GET /refused' };
+  const rows = inventory({ mounted: [{ ...selector, unavailable: true }], registrations: { surfaces: [] } }).rows;
+  const declaration = { ...selector, operationId: 'fixture.refused', variant: '', action: null,
+    access: 'public', reason: 'Incorrect public claim', http: { responses: { 200: { description: 'OK' } } } };
+  const result = compileContracts({ catalog: new ActionCatalog(), rows,
+    manifests: [{ version: 1, owner, permissions: [], operations: [declaration] }] });
+  expect(result.issues.map(issue => issue.code)).toContain('invalid_refusal');
+});
+
+it('redacts credential-shaped example values without redacting unrelated bodies on session routes', () => {
+  const declaration = manifest();
+  const original = declaration.operations.filter(row => row.channel === 'http');
+  const sessionParent = { ...parent, operation: 'POST /api/v1/device/:deviceId/token/sessions' };
+  const catalog = catalogWithParent();
+  catalog.registerSurface({ ...sessionParent, owner: 'device', action: 'device.manage.write', kind: 'command', effectTarget: 'device' });
+  for (const row of original) {
+    row.operation = sessionParent.operation;
+    row.http.requestBody.content['application/json'].schema.properties['/token'] = { type: 'string', example: 'canary-schema-slash' };
+    row.http.requestBody.content['application/json'].example = {
+      op: 'map', unrelated: 'visible', session: { token: 'canary-secret' }, sessionId: 'canary-session', '/token': 'canary-slash',
+    };
+  }
+  const observed = rows.map(row => ({ ...row, operation: sessionParent.operation }));
+  const compiled = compileContracts({ catalog, manifests: [declaration], rows: observed, resolvers });
+  expect(compiled.issues).toEqual([]);
+  const payload = compiled.openApi.paths['/api/v1/device/{deviceId}/token/sessions'].post.requestBody.content['application/json'].example;
+  expect(payload).toEqual({ op: 'map', unrelated: 'visible', session: {}, sessionId: '[redacted]', '/token': '[redacted]' });
+  expect(compiled.openApi.paths['/api/v1/device/{deviceId}/token/sessions'].post.requestBody.content['application/json'].schema.properties['/token'].example).toBe('[redacted]');
+  expect(JSON.stringify(compiled.openApi)).not.toContain('canary-');
+});

@@ -33,7 +33,7 @@ describe('app.mjs keeps app-wide CORS and body parsing off self-guarded routes',
   });
 
   it('wraps cors and both body parsers', () => {
-    expect(app).toMatch(/app\.use\(selfGuarded\(cors\(corsOptionsFor\(allowedOrigins\)\)\)\);/);
+    expect(app).toMatch(/app\.use\(selfGuarded\(cors\(\{ \.\.\.corsOptionsFor\(allowedOrigins\), exposedHeaders: \['X-Request-Id'\] \}\)\)\);/);
     expect(app).toMatch(/app\.use\(selfGuarded\(express\.json\(/);
     expect(app).toMatch(/app\.use\(selfGuarded\(express\.urlencoded\(/);
   });
@@ -58,7 +58,7 @@ describe('app.mjs refuses cross-site writes before anything reads a body', () =>
     expect(guard).toBeGreaterThan(0);
     for (const later of [
       /app\.use\(selfGuarded\(cors\(/,
-      /app\.use\('\/api\/v1\/fitness\/provider\/webhook', express\.json/,
+      /app\.use\('\/api\/v1\/fitness\/provider\/webhook', markHttpMiddleware\(express\.json/,
       /app\.use\(selfGuarded\(express\.json\(/,
       /app\.use\(selfGuarded\(express\.urlencoded\(/,
       /app\.use\('\/api/,

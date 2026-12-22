@@ -11,6 +11,13 @@ export default function createLifeRouter(config) {
   const logger = createLogger({ source: 'backend', app: 'life' });
   const users = createUsernameResolver({ lifeApi: config.lifeApi });
 
+  // Review routes answer for the signed-in account only. They mount ahead of
+  // the username middleware and the request logger below, so a username query
+  // parameter has no effect on a review request and none is written to the
+  // Life request log. When the router is absent (its startup check failed),
+  // every review path falls through to a 404.
+  if (config.reviewRouter) router.use('/reviews', config.reviewRouter);
+
   // Resolve + validate the requesting user before anything else
   router.use((req, res, next) => {
     if (!req.personal) return users.middleware(req, res, next);

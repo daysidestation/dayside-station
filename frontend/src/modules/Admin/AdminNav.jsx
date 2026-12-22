@@ -4,6 +4,7 @@ import { NavLink, Stack, Text, Box } from '@mantine/core';
 import { useUnsavedGuardRegistry } from './shared/useUnsavedGuardRegistry.js';
 import { shouldGuardNavigation } from './shared/GuardedLink.jsx';
 import { useDismissLayer } from '../../lib/ui/dismiss/useDismissLayer.js';
+import { useExplorerCatalog } from './Explorer/useExplorerCatalog.js';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import {
@@ -92,9 +93,13 @@ export const navSections = [
       { label: 'Members', icon: IconUsers, to: '/admin/household/members' },
       { label: 'Devices', icon: IconDevices, to: '/admin/household/devices' },
       { label: 'NFC tags', icon: IconBroadcast, to: '/admin/household/nfc' },
-      { label: 'Access', icon: IconShieldHalf, to: '/admin/household/access' },
+      { label: 'Identity & Access', icon: IconShieldHalf, to: '/admin/household/access' },
       { label: 'Sessions', icon: IconDevices, to: '/admin/household/sessions' },
     ]
+  },
+  {
+    label: 'DEVELOPER',
+    items: [{ label: 'API Explorer', icon: IconFileCode, to: '/admin/developer/api-explorer', explorer: true }],
   },
   {
     label: 'SYSTEM',
@@ -109,6 +114,7 @@ export const navSections = [
 
 function AdminNav({ opened, onDismiss }) {
   const scoped = React.useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
+  const { catalog: explorerCatalog } = useExplorerCatalog();
   const list = useRef(null);
   const location = useLocation();
   const guardRegistry = useUnsavedGuardRegistry();
@@ -145,7 +151,7 @@ function AdminNav({ opened, onDismiss }) {
         </Text>
       </Box>
 
-      {navSections.map((section) => (
+      {navSections.filter(section => section.items.some(item => !item.explorer || explorerCatalog)).map((section) => (
         <Box key={section.label} mb="md">
           <Text
             className="ds-nav-section-label"
@@ -161,6 +167,7 @@ function AdminNav({ opened, onDismiss }) {
             {section.label}
           </Text>
           {section.items.map(item => {
+            if (item.explorer && !explorerCatalog) return null;
             if (item.to === '/admin/household/access' && !scoped) return null;
             const isActive = isNavItemActive(item, location.pathname);
             return (

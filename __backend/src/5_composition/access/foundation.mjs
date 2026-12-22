@@ -3,21 +3,45 @@ import { createAccessAudit } from '../../../../__capabilities/authorization/serv
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { resolveGrants, expandRoleGrants, rolePermissions, validateRolePolicy } from '../../../../__capabilities/iam/server/public.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
-import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { createBrowserSurfaceCatalog } from './browserSurfaceInventory.mjs';
+import { browserEntryResolvers } from './browserEntryContract.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
-import { nfcContracts, meetingContracts } from './deviceDispatch.mjs';
-import { iamContracts } from './policyAdministration.mjs';
+import { nfcContracts, meetingContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs';
+import { iamContracts, nativePilotContract } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
-export const installedContracts = Object.freeze({
+const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health',
+  '__capabilities/content-catalog', '__app_modules/household/agenda', '__capabilities/learning', '__app_modules/money/finance', '__capabilities/audio-mix', 'frontend', 'tools', '__app_modules/wellness/fitness', '__app_modules/media/media',
+  '__app_modules/learning/piano', '__app_modules/games/chess', '__app_modules/money/economy', '__app_modules/household/home', '__app_modules/personal/life', '__capabilities/lifelog', '__app_modules/household/share',
+  '__app_modules/games/arcade', '__app_modules/games/emulator', '__app_modules/games/party-games', '__app_modules/household/auto', '__app_modules/household/camera',
+  '__app_modules/household/donow', '__app_modules/household/homebot', '__app_modules/household/homeline', '__app_modules/household/screens', '__app_modules/household/supervision',
+  '__app_modules/media/art', '__app_modules/media/feed', '__app_modules/media/livestream', '__app_modules/media/newsreporter',
+  '__app_modules/personal/calendar', '__app_modules/personal/gratitude', '__app_modules/personal/journalist', '__app_modules/personal/triage', '__app_modules/wellness/nutribot',
+  '__capabilities/agent-runtime', '__capabilities/approvals', '__capabilities/book-catalog', '__capabilities/device-trust', '__capabilities/home-assistant-bridge',
+  '__capabilities/household-identity', '__capabilities/location', '__capabilities/playback', '__capabilities/printable-sheets', '__capabilities/speech', '__capabilities/state-gates']);
+const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers, ...meetingContracts.resolvers }),
   httpAdapters: Object.freeze({ ...iamContracts.httpAdapters, ...nfcContracts.httpAdapters, ...meetingContracts.httpAdapters }),
 });
+export const installedContracts = Object.freeze({
+  ...pilotContracts,
+  resolvers: Object.freeze({ ...pilotContracts.resolvers, ...browserEntryResolvers }),
+  owners: Object.freeze([...pilotContracts.owners, ...reviewedServerOwners]),
+});
+
+// Only the full server assembly has the mounted proxy, school, health, content, agenda, learning, finance and device dispatch evidence.
+// An activated NFC pilot can continue independently when contracts are off.
+export function selectServerContracts(options) {
+  const enabled = options.enabled ?? process.env.DAYSIDE_IAM_CONTRACTS === '1';
+  const selected = selectInstalledContracts({ ...options, enabled });
+  return enabled ? Object.freeze({ ...selected, owners: Object.freeze([...selected.owners, ...reviewedServerOwners]), resolvers: Object.freeze({ ...selected.resolvers, ...browserEntryResolvers }) }) : selected;
+}
+
 const reviewPath = 'auth/nfc-contract-review';
 const activePath = 'auth/nfc-contract-active';
 const rolloutSchema = 'nfc-contract-rollout/v1';
@@ -37,7 +61,7 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
         || typeof active.value.reviewId !== 'string' || !active.value.reviewId || !scopedHouseholds.includes(primary)) {
       throw new Error('Active NFC contract rollout is invalid');
     }
-    return installedContracts;
+    return pilotContracts;
   }
   // Never downgrade a previously activated household to legacy NFC authorization.
   if (!enabled) return emptyContracts;
@@ -72,7 +96,7 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
         });
     });
   if (!valid(configuredPhones())) throw new Error('NFC contract activation requires reviewed eligibility parity');
-  return Object.freeze({ ...installedContracts, onInstall({ catalog, directory, policies }) {
+  return Object.freeze({ ...pilotContracts, onInstall({ catalog, directory, policies }) {
     // The compiled actions now exist. Verify the reviewed positive decisions
     // against the actual configured token, enrollment and current policy.
     // Review attests the independent hardware/signing checks.
@@ -112,12 +136,14 @@ const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Obj
 
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
-  catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
+  catalog = createBrowserSurfaceCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   contractRegistry = emptyContracts, contractRows, deferContractInstall = false,
 }) {
   let ready = !deferContractInstall && !contractRegistry.owners.length;
   function installContracts(rows) {
-    const manifests = loadContractManifests(contractRegistry.owners);
+    const complete = contractRegistry.owners.includes('__backend');
+    const manifests = loadContractManifests(contractRegistry.owners)
+      .map(manifest => !complete && pilotContracts.owners.includes(manifest.owner) ? nativePilotContract(manifest) : manifest);
     // Install just the two meeting permissions without activating legacy phone routes.
     if (contractRegistry.meetingsOnly) {
       const [device] = loadContractManifests(nfcContracts.owners);
@@ -130,7 +156,7 @@ export function createAccessFoundation({
       ready = true;
       return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
     }
-    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers });
+    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers, httpAdapters: contractRegistry.httpAdapters });
     if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
     contractRegistry.onInstall?.({ catalog, directory: membershipRuntime.directory, policies });
     ready = true;
@@ -169,5 +195,6 @@ export function createAccessFoundation({
   });
   if (contractRows) installContracts(contractRows);
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
-  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts, contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
+  return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts,
+    nfcAssignmentDevices: createNfcAssignmentDirectory({ configService, dataService, directory: membershipRuntime.directory }), contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
 }

@@ -1,0 +1,114 @@
+# Paper panel registrations. The panel firmware can only send GET, so its settings poll records
+# telemetry and its button route changes the view: this read permission also writes.
+version: 1
+owner: __app_modules/household/screens
+components:
+  schemas:
+    EinkStatus: {"type":"object","properties":{"id":{"type":"string"},"reported":{"type":"boolean"},"at":{"type":"string"},"bat":{"type":"number"},"rssi":{"type":"number"},"up":{"type":"number"},"heap":{"type":"number"},"psram":{"type":"number"},"rst":{"type":"number"},"wake":{"type":"string"},"batteryPercent":{"anyOf":[{"type":"number"},{"type":"null"}]},"low":{"type":"boolean"}},"required":["id","reported"]}
+permissions:
+- {"id":"eink.read","serviceId":"eink","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.eink
+  channel: http
+  operation: "GET /api/v1/eink/:id/config"
+  variant: ""
+  operationId: eink.config.get
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Give a paper panel its settings and tell it whether its picture changed. Battery and signal values sent along are stored."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"bat","in":"query","required":false,"schema":{"type":"string"},"example":"3900"},{"name":"rssi","in":"query","required":false,"schema":{"type":"string"},"example":"-60"},{"name":"up","in":"query","required":false,"schema":{"type":"string"},"example":"1200"},{"name":"heap","in":"query","required":false,"schema":{"type":"string"},"example":"180000"},{"name":"psram","in":"query","required":false,"schema":{"type":"string"},"example":"4000000"},{"name":"rst","in":"query","required":false,"schema":{"type":"string"},"example":"1"},{"name":"wake","in":"query","required":false,"schema":{"type":"string"},"example":"timer"}]
+    responses: {"200":{"description":"Settings as key=value lines","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"id=hall-panel\nrotation=0\nimage_hash=abc123\n"}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"eink panel config not found: screens/hall-panel.yml"}}}}}}}
+- surfaceId: http.eink
+  channel: http
+  operation: "HEAD /api/v1/eink/:id/config"
+  variant: ""
+  operationId: eink.config.head
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Give a paper panel its settings and tell it whether its picture changed. Battery and signal values sent along are stored."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"bat","in":"query","required":false,"schema":{"type":"string"},"example":"3900"},{"name":"rssi","in":"query","required":false,"schema":{"type":"string"},"example":"-60"},{"name":"up","in":"query","required":false,"schema":{"type":"string"},"example":"1200"},{"name":"heap","in":"query","required":false,"schema":{"type":"string"},"example":"180000"},{"name":"psram","in":"query","required":false,"schema":{"type":"string"},"example":"4000000"},{"name":"rst","in":"query","required":false,"schema":{"type":"string"},"example":"1"},{"name":"wake","in":"query","required":false,"schema":{"type":"string"},"example":"timer"}]
+    responses: {"200":{"description":"Settings as key=value lines"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel"}}
+- surfaceId: http.eink
+  channel: http
+  operation: "GET /api/v1/eink/:id/panel"
+  variant: ""
+  operationId: eink.panel.get
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Draw the current view of a paper panel."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"}]
+    responses: {"200":{"description":"The view as a picture","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"eink panel config not found: screens/hall-panel.yml"}}}}}}}
+- surfaceId: http.eink
+  channel: http
+  operation: "HEAD /api/v1/eink/:id/panel"
+  variant: ""
+  operationId: eink.panel.head
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Draw the current view of a paper panel."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"}]
+    responses: {"200":{"description":"The view as a picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel"}}
+- surfaceId: http.eink
+  channel: http
+  operation: "GET /api/v1/eink/:id/status"
+  variant: ""
+  operationId: eink.status.get
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Show the battery and signal values a paper panel last sent."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"}]
+    responses: {"200":{"description":"The last values, or that none were ever sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EinkStatus"},"examples":{"sample":{"value":{"id":"hall-panel","reported":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.eink
+  channel: http
+  operation: "HEAD /api/v1/eink/:id/status"
+  variant: ""
+  operationId: eink.status.head
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Show the battery and signal values a paper panel last sent."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"}]
+    responses: {"200":{"description":"The last values, or that none were ever sent"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.eink
+  channel: http
+  operation: "GET /api/v1/eink/:id/action/:action"
+  variant: ""
+  operationId: eink.action.get
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Change what a paper panel shows, as its buttons do. A HEAD request changes it too."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"action","in":"path","required":true,"schema":{"type":"string"},"example":"next"}]
+    responses: {"200":{"description":"The view it now shows","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"action":{"type":"string"},"index":{"type":"integer"},"view":{"type":"string"},"viewCount":{"type":"integer"},"refreshNonce":{"type":"integer"}},"required":["ok","action","index","viewCount","refreshNonce"]},"examples":{"sample":{"value":{"ok":true,"action":"next","index":1,"view":"weather","viewCount":2,"refreshNonce":0}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"eink panel config not found: screens/hall-panel.yml"}}}}}}}
+- surfaceId: http.eink
+  channel: http
+  operation: "HEAD /api/v1/eink/:id/action/:action"
+  variant: ""
+  operationId: eink.action.head
+  action: eink.read
+  access: protected
+  registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  http:
+    description: "Change what a paper panel shows, as its buttons do. A HEAD request changes it too."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"action","in":"path","required":true,"schema":{"type":"string"},"example":"next"}]
+    responses: {"200":{"description":"The view it now shows"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel"}}

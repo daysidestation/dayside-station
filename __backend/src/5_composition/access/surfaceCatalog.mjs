@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+import { matchesRegisteredDispatch, matchesSocketObservation, matchesWorkloadObservation, registeredBindingDTO } from './registeredDispatch.mjs';
+import { matchesBrowserRegistration } from './browserEntryContract.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
 
@@ -29,7 +32,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCa
   }
   const catalog = installWorkloads && liveCatalog ? liveCatalog : new ActionCatalog();
   const workloads = registerWorkloadPolicies(catalog, mounted.filter(row =>
-    row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'), { delegatedJobs, scopedCli });
+    row.channel === 'cli' || row.channel === 'job'), { delegatedJobs, scopedCli });
   if (!workloads.mounted.length) return { mounted, opaque, registrations: liveCatalog?.inventory() ?? http.registrations };
   let index = 0;
   const additions = catalog.inventory();
@@ -40,7 +43,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCa
     projections: [...new Map([...http.registrations.projections, ...additions.projections].map(row => [JSON.stringify([row.action, row.id]), row])).values()],
   };
   return {
-    mounted: mounted.map(row => row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'
+    mounted: mounted.map(row => row.channel === 'cli' || row.channel === 'job'
       ? { ...row, ...workloads.mounted[index++] } : row),
     opaque, registrations,
   };
@@ -49,6 +52,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCa
 /** Reconcile the executable operations recorded from the assembled runtime. */
 export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
   const unclassified = [];
+  const unboundTerminal = [];
   const pendingEnforcement = [];
   const legacyHeld = [];
   const duplicateOperations = [];
@@ -64,8 +68,22 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     if (seen.has(key(row))) duplicateOperations.push(row);
     seen.add(key(row));
 
+    if (row.unboundTerminal) { unboundTerminal.push(row); continue; }
     const contract = catalog.contractOperation?.(row);
-    if (contract && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
+    if (contract?.registeredDispatch && (!matchesRegisteredDispatch(contract, catalog.surface(row))
+        || !isDeepStrictEqual(row.mountedBinding, registeredBindingDTO(catalog.surface(row)))
+        || row.channel === 'ws' && !matchesSocketObservation(contract, row)
+        || ['cli', 'job'].includes(row.channel) && !matchesWorkloadObservation(contract, row))) {
+      unclassified.push(row);
+      continue;
+    }
+    if (contract?.browserEntry && (row.browserRender !== contract.browserEntry.render
+        || row.developmentOnly !== (contract.surfaceId === 'development-only')
+        || contract.browserEntry.retainRegistration && !matchesBrowserRegistration(contract, catalog.surface(row)))) {
+      unclassified.push(row);
+      continue;
+    }
+    if (contract && !contract.registeredDispatch && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
         || contract.access === 'refused' && row.unavailable === true)) continue;
     const legacyKey = row.legacyOperation ? { ...row, operation: row.legacyOperation } : null;
     const entry = catalog.surface(row) ?? (legacyKey && catalog.surface(legacyKey));
@@ -86,9 +104,9 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     if (entry.kind === 'command' && !entry.effectTarget) effectsWithoutTarget.push(row);
   }
   const unmounted = catalog.surfaces().filter(entry => !seen.has(key(entry)));
-  const ok = ![legacyHeld, unclassified, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
+  const ok = ![legacyHeld, unclassified, unboundTerminal, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque]
     .some(list => list.length);
-  return { ok, legacyHeld, unclassified, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
+  return { ok, legacyHeld, unclassified, unboundTerminal, pendingEnforcement, duplicateOperations, dataOperationsWithoutProjection, effectsWithoutTarget, unmounted, opaque };
 }
 
 /** Read the operator's serialized ActionCatalog without loading executable handlers. */

@@ -13,7 +13,7 @@ export function createServerRequestHandler({ app, clock = Date.now, uptime = pro
       res.once('finish', record);
       res.once('close', record);
     }
-    if (req.url === '/healthz' || req.url === '/api/v1/health/live') {
+    if ((req.url === '/healthz' || req.url === '/api/v1/health/live') && req.headers['x-explorer-assumption'] === undefined) {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ ok: true, server: 'main', timestamp: clock(), uptime: uptime() }));
       return;

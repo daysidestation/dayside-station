@@ -1,0 +1,89 @@
+# Household calendar reads. Events come from the stored calendar files; nothing is fetched from a provider.
+version: 1
+owner: __app_modules/personal/calendar
+components:
+  schemas:
+    CalendarEvent: {"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"null"}]},"summary":{"anyOf":[{"type":"string"},{"type":"null"}]},"description":{"anyOf":[{"type":"string"},{"type":"null"}]},"location":{"anyOf":[{"type":"string"},{"type":"null"}]},"start":{"anyOf":[{"type":"string"},{"type":"null"}]},"end":{"anyOf":[{"type":"string"},{"type":"null"}]},"allDay":{"type":"boolean"},"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"time":{"anyOf":[{"type":"string"},{"type":"null"}]},"endTime":{"anyOf":[{"type":"string"},{"type":"null"}]},"calendar":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["summary","allDay"]}
+    CalendarDay: {"type":"object","properties":{"status":{"const":"success"},"date":{"type":"string"},"count":{"type":"integer"},"events":{"type":"array","items":{"$ref":"#/components/schemas/CalendarEvent"}},"_household":{"type":"string"}},"required":["status","date","count","events","_household"]}
+    CalendarError: {"type":"object","properties":{"status":{"const":"error"},"error":{"type":"string"}},"required":["status","error"]}
+permissions:
+- {"id":"calendar.read","serviceId":"calendar","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.calendar
+  channel: http
+  operation: "GET /api/v1/calendar/events"
+  variant: ""
+  operationId: calendar.events.get
+  action: calendar.read
+  access: protected
+  registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  http:
+    description: "List the household’s upcoming calendar events."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"14","description":"How many days ahead to look. 14 when missing or not a number."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"Upcoming events in order","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/CalendarEvent"}},"examples":{"sample":{"value":[{"id":"event-1","summary":"Garden day","description":null,"location":null,"start":"2026-01-02T09:00:00","end":"2026-01-02T10:00:00","allDay":false,"date":"2026-01-02","time":"9:00 AM","endTime":"10:00 AM","calendar":"Family"}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
+- surfaceId: http.calendar
+  channel: http
+  operation: "HEAD /api/v1/calendar/events"
+  variant: ""
+  operationId: calendar.events.head
+  action: calendar.read
+  access: protected
+  registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  http:
+    description: "List the household’s upcoming calendar events."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"14","description":"How many days ahead to look. 14 when missing or not a number."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"Upcoming events in order"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
+- surfaceId: http.calendar
+  channel: http
+  operation: "GET /api/v1/calendar/events/today"
+  variant: ""
+  operationId: calendar.today.get
+  action: calendar.read
+  access: protected
+  registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  http:
+    description: "List today’s household calendar events."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"Today’s events","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CalendarDay"},"examples":{"sample":{"value":{"status":"success","date":"2026-01-02","count":1,"events":[{"id":"event-1","summary":"Garden day","description":null,"location":null,"start":"2026-01-02T09:00:00","end":"2026-01-02T10:00:00","allDay":false,"date":"2026-01-02","time":"9:00 AM","endTime":"10:00 AM","calendar":"Family"}],"_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
+- surfaceId: http.calendar
+  channel: http
+  operation: "HEAD /api/v1/calendar/events/today"
+  variant: ""
+  operationId: calendar.today.head
+  action: calendar.read
+  access: protected
+  registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  http:
+    description: "List today’s household calendar events."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"Today’s events"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
+- surfaceId: http.calendar
+  channel: http
+  operation: "GET /api/v1/calendar/events/:date"
+  variant: ""
+  operationId: calendar.day.get
+  action: calendar.read
+  access: protected
+  registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  http:
+    description: "List the household calendar events of one day."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"date","in":"path","required":true,"schema":{"type":"string"},"example":"2026-01-02","description":"YYYY-MM-DD"},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"That day’s events","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CalendarDay"},"examples":{"sample":{"value":{"status":"success","date":"2026-01-02","count":1,"events":[{"id":"event-1","summary":"Garden day","description":null,"location":null,"start":"2026-01-02T09:00:00","end":"2026-01-02T10:00:00","allDay":false,"date":"2026-01-02","time":"9:00 AM","endTime":"10:00 AM","calendar":"Family"}],"_household":"home"}}}}}},"400":{"description":"Not a date","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CalendarError"},"examples":{"sample":{"value":{"status":"error","error":"Invalid date format. Use YYYY-MM-DD."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
+- surfaceId: http.calendar
+  channel: http
+  operation: "HEAD /api/v1/calendar/events/:date"
+  variant: ""
+  operationId: calendar.day.head
+  action: calendar.read
+  access: protected
+  registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  http:
+    description: "List the household calendar events of one day."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"date","in":"path","required":true,"schema":{"type":"string"},"example":"2026-01-02","description":"YYYY-MM-DD"},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"That day’s events"},"400":{"description":"Not a date"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}

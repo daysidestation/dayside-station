@@ -1,0 +1,382 @@
+# Vehicle records. Trips, routes and named places show where the household has been, so
+# every route needs a household grant. Recorded trips cannot be changed through the API.
+version: 1
+owner: __app_modules/household/auto
+components:
+  schemas:
+    AutomotiveError: {"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"]}
+    AutomotiveFuelLog: {"type":"object","properties":{"id":{"type":"string"},"date":{"type":"string"},"odometer_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"volume_l":{"type":"number"},"price_total":{"anyOf":[{"type":"number"},{"type":"null"}]},"price_per_litre":{"anyOf":[{"type":"number"},{"type":"null"}]},"place":{"anyOf":[{"type":"string"},{"type":"null"}]},"partial":{"type":"boolean"},"notes":{"type":"string"}},"required":["id","date","odometer_km","volume_l","price_total","price_per_litre","place","partial","notes"]}
+    AutomotiveFuelSummary: {"type":"object","properties":{"intervals":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"distanceKm":{"type":"number"},"volumeL":{"type":"number"},"kmPerLitre":{"type":"number"},"mpg":{"type":"number"},"costTotal":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["from","to","distanceKm","volumeL","kmPerLitre","mpg","costTotal"]}},"avgMpg":{"anyOf":[{"type":"number"},{"type":"null"}]},"bestMpg":{"anyOf":[{"type":"number"},{"type":"null"}]},"worstMpg":{"anyOf":[{"type":"number"},{"type":"null"}]},"totalSpend":{"anyOf":[{"type":"number"},{"type":"null"}]},"totalVolumeL":{"type":"number"},"fillCount":{"type":"integer"},"needsMoreData":{"type":"boolean"}},"required":["intervals","avgMpg","bestMpg","worstMpg","totalSpend","totalVolumeL","fillCount","needsMoreData"]}
+    AutomotiveFuelStop: {"type":"object","properties":{"at":{"type":"string"},"not_before":{"type":"string"},"date":{"type":"string"},"from_pct":{"type":"number"},"to_pct":{"type":"number"},"rise_pct":{"type":"number"},"estimated_volume_l":{"anyOf":[{"type":"number"},{"type":"null"}]},"filled_to_full":{"type":"boolean"},"place_id":{"anyOf":[{"type":"string"},{"type":"null"}]},"place_label":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["at","not_before","date","from_pct","to_pct","rise_pct","estimated_volume_l","filled_to_full","place_id","place_label"]}
+    AutomotiveService: {"type":"object","properties":{"id":{"type":"string"},"date":{"type":"string"},"type":{"type":"string"},"vendor":{"anyOf":[{"type":"string"},{"type":"null"}]},"cost":{"anyOf":[{"type":"number"},{"type":"null"}]},"odometer_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"interval_months":{"anyOf":[{"type":"number"},{"type":"null"}]},"interval_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"notes":{"type":"string"},"attachments":{"type":"array","items":{}}},"required":["id","date","type","vendor","cost","odometer_km","interval_months","interval_km","notes","attachments"]}
+    AutomotiveDocument: {"type":"object","properties":{"id":{"type":"string"},"kind":{"enum":["insurance","registration","title","manual","purchase","sale","inspection","other"]},"label":{"type":"string"},"file":{"anyOf":[{"type":"string"},{"type":"null"}]},"fileUrl":{"anyOf":[{"type":"string"},{"type":"null"}]},"issued":{"anyOf":[{"type":"string"},{"type":"null"}]},"expires":{"anyOf":[{"type":"string"},{"type":"null"}]},"notes":{"type":"string"}},"required":["id","kind","label","file","fileUrl","issued","expires","notes"]}
+    AutomotivePlace: {"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"lat":{"type":"number"},"lon":{"type":"number"},"radius_m":{"type":"number"},"kind":{"enum":["home","school","church","work","fuel","store","service","other"]}},"required":["id","label","lat","lon","radius_m","kind"]}
+    AutomotivePoint: {"type":"object","properties":{"place_id":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"kind":{"anyOf":[{"type":"string"},{"type":"null"}]},"is_fuel_stop":{"type":"boolean"},"fix":{"anyOf":[{"type":"object","properties":{"lat":{"type":"number"},"lon":{"type":"number"}},"required":["lat","lon"]},{"type":"null"}]}},"required":["place_id","label","kind","is_fuel_stop","fix"]}
+    AutomotiveStop: {"type":"object","properties":{"place_id":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"kind":{"anyOf":[{"type":"string"},{"type":"null"}]},"is_fuel_stop":{"type":"boolean"},"fix":{"anyOf":[{"type":"object","properties":{"lat":{"type":"number"},"lon":{"type":"number"}},"required":["lat","lon"]},{"type":"null"}]},"arrived_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"departed_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"duration_s":{"type":"number"}},"required":["place_id","label","kind","is_fuel_stop","fix","arrived_at","departed_at","duration_s"]}
+    AutomotiveLeg: {"type":"object","properties":{"trip_id":{"type":"string"},"file":{"anyOf":[{"type":"string"},{"type":"null"}]},"started_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"ended_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"time_source":{"type":"string"},"distance_km":{"type":"number"},"duration_s":{"type":"number"},"max_speed_kph":{"anyOf":[{"type":"number"},{"type":"null"}]},"ecu":{"type":"boolean"},"sample_count":{"type":"number"}},"required":["trip_id","file","started_at","ended_at","time_source","distance_km","duration_s","max_speed_kph","ecu","sample_count"]}
+    AutomotiveJourney: {"type":"object","properties":{"id":{"type":"string"},"classification":{"enum":["journey","shuffle"]},"clock_recoverable":{"type":"boolean"},"started_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"ended_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"elapsed_s":{"anyOf":[{"type":"number"},{"type":"null"}]},"driving_s":{"type":"number"},"distance_km":{"type":"number"},"max_speed_kph":{"anyOf":[{"type":"number"},{"type":"null"}]},"has_ecu":{"type":"boolean"},"leg_count":{"type":"integer"},"stop_count":{"type":"integer"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"harsh_events":{"type":"array","items":{"type":"object","properties":{"at":{"type":"string"},"g":{"anyOf":[{"type":"number"},{"type":"null"}]},"acc":{"anyOf":[{"type":"array","items":{"type":"number"}},{"type":"null"}]},"speed_kph":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["at","g","acc","speed_kph"]}},"origin":{"$ref":"#/components/schemas/AutomotivePoint"},"destination":{"$ref":"#/components/schemas/AutomotivePoint"},"stops":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveStop"}},"has_fuel_stop":{"type":"boolean"},"legs":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveLeg"}}},"required":["id","classification","clock_recoverable","started_at","ended_at","elapsed_s","driving_s","distance_km","max_speed_kph","has_ecu","leg_count","stop_count","title","harsh_events","origin","destination","stops","has_fuel_stop","legs"]}
+    AutomotiveOverview: {"type":"object","properties":{"vehicle_id":{"type":"string"},"label":{"type":"string"},"vehicle":{"anyOf":[{"type":"object"},{"type":"null"}]},"odometer":{"type":"object","properties":{"km":{"anyOf":[{"type":"number"},{"type":"null"}]},"source":{"anyOf":[{"type":"string"},{"type":"null"}]},"confidence":{"enum":["unknown","exact","estimated","degraded"]},"anchored_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"accumulated_km":{"type":"number"},"unmeasured_spans":{"type":"integer"}},"required":["km","source","confidence","anchored_at","accumulated_km","unmeasured_spans"]},"recorded_distance_km":{"type":"number"},"trip_count":{"type":"integer"},"last_seen":{"anyOf":[{"type":"string"},{"type":"null"}]},"last_snapshot":{"anyOf":[{"type":"object","properties":{"battery_v":{"anyOf":[{"type":"number"},{"type":"null"}]},"fuel_pct":{"anyOf":[{"type":"number"},{"type":"null"}]},"coolant_c":{"anyOf":[{"type":"number"},{"type":"null"}]},"dtc":{"type":"array","items":{}},"gps":{}},"required":["battery_v","fuel_pct","coolant_c","dtc","gps"]},{"type":"null"}]},"fuel":{"$ref":"#/components/schemas/AutomotiveFuelSummary"},"reminders":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"enum":["service","document"]},"label":{"type":"string"},"type":{"type":"string"},"dueDate":{"type":"string"},"daysUntilDue":{"type":"integer"},"status":{"enum":["ok","due-soon","overdue"]},"sourceId":{"type":"string"}},"required":["id","kind","label","type","dueDate","daysUntilDue","status","sourceId"]}},"counts":{"type":"object","properties":{"service_records":{"type":"integer"},"fuel_logs":{"type":"integer"},"documents":{"type":"integer"}},"required":["service_records","fuel_logs","documents"]}},"required":["vehicle_id","label","vehicle","odometer","recorded_distance_km","trip_count","last_seen","last_snapshot","fuel","reminders","counts"]}
+permissions:
+- {"id":"automotive.read","serviceId":"automotive","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"automotive.write","serviceId":"automotive","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/places"
+  variant: ""
+  operationId: automotive.places.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the places the household has named and where they are."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Named places","content":{"application/json":{"schema":{"type":"object","properties":{"places":{"type":"array","items":{"$ref":"#/components/schemas/AutomotivePlace"}}},"required":["places"]},"examples":{"sample":{"value":{"places":[{"id":"station","label":"Example station","lat":1.5,"lon":2.5,"radius_m":120,"kind":"fuel"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/places"
+  variant: ""
+  operationId: automotive.places.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the places the household has named and where they are."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Named places"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "POST /api/v1/automotive/places"
+  variant: ""
+  operationId: automotive.places.post
+  action: automotive.write
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  http:
+    description: "Name a place, or replace the one with the same id."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"lat":{"type":"number"},"lon":{"type":"number"},"radiusM":{"type":"number"},"kind":{"enum":["home","school","church","work","fuel","store","service","other"]}},"required":["label","lat","lon"]},"examples":{"sample":{"value":{"label":"Example station","lat":1.5,"lon":2.5,"kind":"fuel"}}}}}}
+    responses: {"200":{"description":"The named place","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotivePlace"},"examples":{"sample":{"value":{"id":"station","label":"Example station","lat":1.5,"lon":2.5,"radius_m":120,"kind":"fuel"}}}}}},"400":{"description":"The place is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"NamePlace requires a usable coordinate","code":"PLACE_FIX_INVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "DELETE /api/v1/automotive/places/:placeId"
+  variant: ""
+  operationId: automotive.places.placeId.delete
+  action: automotive.write
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  http:
+    description: "Forget a named place."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"placeId","in":"path","required":true,"schema":{"type":"string"},"example":"station"}]
+    responses: {"200":{"description":"Whether the place existed and was removed","content":{"application/json":{"schema":{"type":"object","properties":{"deleted":{"type":"boolean"}},"required":["deleted"]},"examples":{"sample":{"value":{"deleted":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/service-types"
+  variant: ""
+  operationId: automotive.service-types.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the kinds of service the household records."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Kinds of service and how often each is usually due","content":{"application/json":{"schema":{"type":"object","properties":{"types":{"type":"array","items":{"type":"object","properties":{"value":{"type":"string"},"label":{"type":"string"},"defaultIntervalMonths":{"anyOf":[{"type":"number"},{"type":"null"}]},"defaultIntervalKm":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["value","label"]}}},"required":["types"]},"examples":{"sample":{"value":{"types":[{"value":"oil-change","label":"Oil change","defaultIntervalMonths":6,"defaultIntervalKm":null}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/service-types"
+  variant: ""
+  operationId: automotive.service-types.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the kinds of service the household records."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Kinds of service and how often each is usually due"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles"
+  variant: ""
+  operationId: automotive.vehicles.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the household vehicles."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Vehicles, each with whatever details the household recorded","content":{"application/json":{"schema":{"type":"object","properties":{"vehicles":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"]}}},"required":["vehicles"]},"examples":{"sample":{"value":{"vehicles":[{"id":"van","label":"Van"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles"
+  variant: ""
+  operationId: automotive.vehicles.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the household vehicles."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Vehicles, each with whatever details the household recorded"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id"
+  variant: ""
+  operationId: automotive.vehicles.id.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Summarize one vehicle: distance driven, last readings, fuel use and what is due."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"The summary. A vehicle with no records answers with empty values.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveOverview"},"examples":{"sample":{"value":{"vehicle_id":"van","label":"Van","vehicle":null,"odometer":{"km":null,"source":null,"confidence":"unknown","anchored_at":null,"accumulated_km":0,"unmeasured_spans":0},"recorded_distance_km":0,"trip_count":0,"last_seen":null,"last_snapshot":null,"fuel":{"intervals":[],"avgMpg":null,"bestMpg":null,"worstMpg":null,"totalSpend":null,"totalVolumeL":0,"fillCount":0,"needsMoreData":true},"reminders":[],"counts":{"service_records":0,"fuel_logs":0,"documents":0}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id"
+  variant: ""
+  operationId: automotive.vehicles.id.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Summarize one vehicle: distance driven, last readings, fuel use and what is due."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"The summary. A vehicle with no records answers with empty values."},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/documents"
+  variant: ""
+  operationId: automotive.vehicles.id.documents.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the papers kept for one vehicle, such as insurance and registration."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"Papers and when they expire","content":{"application/json":{"schema":{"type":"object","properties":{"documents":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveDocument"}}},"required":["documents"]},"examples":{"sample":{"value":{"documents":[{"id":"manual","kind":"manual","label":"Manual","file":"manual.pdf","fileUrl":"/api/v1/automotive/vehicles/van/documents/manual/file","issued":null,"expires":null,"notes":""}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/documents"
+  variant: ""
+  operationId: automotive.vehicles.id.documents.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the papers kept for one vehicle, such as insurance and registration."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"Papers and when they expire"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/documents/:documentId/file"
+  variant: ""
+  operationId: automotive.vehicles.id.documents.documentId.file.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Open one of the papers kept for a vehicle."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"documentId","in":"path","required":true,"schema":{"type":"string"},"example":"manual"}]
+    responses: {"200":{"description":"The file","content":{"application/pdf":{"schema":{"type":"string","format":"binary"}},"image/*":{"schema":{"type":"string","format":"binary"}},"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"304":{"description":"The caller already has this file"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such paper, or its file is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Document file not found: manual"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/documents/:documentId/file"
+  variant: ""
+  operationId: automotive.vehicles.id.documents.documentId.file.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Open one of the papers kept for a vehicle."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"documentId","in":"path","required":true,"schema":{"type":"string"},"example":"manual"}]
+    responses: {"200":{"description":"The file"},"304":{"description":"The caller already has this file"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such paper, or its file is missing"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/events"
+  variant: ""
+  operationId: automotive.vehicles.id.events.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List what one vehicle's recorder reported between and during drives."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"from","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-01"},{"name":"to","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-31"},{"name":"event","in":"query","required":false,"description":"Event names separated by commas.","schema":{"type":"string"},"example":"harsh-motion"}]
+    responses: {"200":{"description":"Events, newest first","content":{"application/json":{"schema":{"type":"object","properties":{"events":{"type":"array","items":{"type":"object","properties":{"kind":{"const":"event"},"event":{"type":"string"},"ts":{"type":"string"}},"required":["kind"]}}},"required":["events"]},"examples":{"sample":{"value":{"events":[{"kind":"event","event":"harsh-motion","ts":"2030-01-05T08:00:00.000Z"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/events"
+  variant: ""
+  operationId: automotive.vehicles.id.events.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List what one vehicle's recorder reported between and during drives."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"from","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-01"},{"name":"to","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-31"},{"name":"event","in":"query","required":false,"description":"Event names separated by commas.","schema":{"type":"string"},"example":"harsh-motion"}]
+    responses: {"200":{"description":"Events, newest first"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/fuel"
+  variant: ""
+  operationId: automotive.vehicles.id.fuel.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Show one vehicle's fill-ups, its fuel use and likely fill-ups nobody recorded."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"Fuel records and totals","content":{"application/json":{"schema":{"type":"object","properties":{"logs":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveFuelLog"}},"summary":{"$ref":"#/components/schemas/AutomotiveFuelSummary"},"detected":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveFuelStop"}}},"required":["logs","summary","detected"]},"examples":{"sample":{"value":{"logs":[{"id":"fuel-1","date":"2030-01-05","odometer_km":12000,"volume_l":40,"price_total":60,"price_per_litre":1.5,"place":null,"partial":false,"notes":""}],"summary":{"intervals":[],"avgMpg":null,"bestMpg":null,"worstMpg":null,"totalSpend":60,"totalVolumeL":40,"fillCount":1,"needsMoreData":true},"detected":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/fuel"
+  variant: ""
+  operationId: automotive.vehicles.id.fuel.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Show one vehicle's fill-ups, its fuel use and likely fill-ups nobody recorded."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"Fuel records and totals"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "POST /api/v1/automotive/vehicles/:id/fuel"
+  variant: ""
+  operationId: automotive.vehicles.id.fuel.post
+  action: automotive.write
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  http:
+    description: "Add a fill-up to one vehicle, or replace the one with the same id."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"date":{"type":"string"},"volumeL":{"type":"number"},"volumeGal":{"type":"number"},"odometerKm":{"type":"number"},"odometerMi":{"type":"number"},"priceTotal":{"anyOf":[{"type":"number"},{"type":"null"}]},"placeId":{"anyOf":[{"type":"string"},{"type":"null"}]},"partial":{"type":"boolean"},"notes":{"type":"string"}},"required":["date"]},"examples":{"sample":{"value":{"date":"2030-01-05","volumeL":40,"odometerKm":12000,"priceTotal":60}}}}}}
+    responses: {"200":{"description":"The recorded fill-up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveFuelLog"},"examples":{"sample":{"value":{"id":"fuel-1","date":"2030-01-05","odometer_km":12000,"volume_l":40,"price_total":60,"price_per_litre":1.5,"place":null,"partial":false,"notes":""}}}}}},"400":{"description":"The fill-up is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"FuelLog volume must be a positive number of litres","code":"FUEL_VOLUME_INVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "DELETE /api/v1/automotive/vehicles/:id/fuel/:logId"
+  variant: ""
+  operationId: automotive.vehicles.id.fuel.logId.delete
+  action: automotive.write
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  http:
+    description: "Remove one fill-up from a vehicle."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"logId","in":"path","required":true,"schema":{"type":"string"},"example":"fuel-1"}]
+    responses: {"200":{"description":"Whether the fill-up existed and was removed","content":{"application/json":{"schema":{"type":"object","properties":{"deleted":{"type":"boolean"}},"required":["deleted"]},"examples":{"sample":{"value":{"deleted":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/journeys"
+  variant: ""
+  operationId: automotive.vehicles.id.journeys.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List where and when one vehicle was driven, by default in the last ninety days."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"from","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-01"},{"name":"to","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-31"},{"name":"shuffles","in":"query","required":false,"description":"Include very short moves.","schema":{"enum":["1","true"]},"example":"1"}]
+    responses: {"200":{"description":"Journeys, newest first, and how many short moves were left out","content":{"application/json":{"schema":{"type":"object","properties":{"journeys":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveJourney"}},"hidden":{"type":"integer"}},"required":["journeys","hidden"]},"examples":{"sample":{"value":{"journeys":[],"hidden":0}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/journeys"
+  variant: ""
+  operationId: automotive.vehicles.id.journeys.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List where and when one vehicle was driven, by default in the last ninety days."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"from","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-01"},{"name":"to","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-31"},{"name":"shuffles","in":"query","required":false,"description":"Include very short moves.","schema":{"enum":["1","true"]},"example":"1"}]
+    responses: {"200":{"description":"Journeys, newest first, and how many short moves were left out"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/service"
+  variant: ""
+  operationId: automotive.vehicles.id.service.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the service done on one vehicle."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"Service records","content":{"application/json":{"schema":{"type":"object","properties":{"records":{"type":"array","items":{"$ref":"#/components/schemas/AutomotiveService"}}},"required":["records"]},"examples":{"sample":{"value":{"records":[{"id":"service-1","date":"2030-01-05","type":"oil-change","vendor":null,"cost":50,"odometer_km":12000,"interval_months":6,"interval_km":null,"notes":"","attachments":[]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/service"
+  variant: ""
+  operationId: automotive.vehicles.id.service.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "List the service done on one vehicle."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    responses: {"200":{"description":"Service records"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "POST /api/v1/automotive/vehicles/:id/service"
+  variant: ""
+  operationId: automotive.vehicles.id.service.post
+  action: automotive.write
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  http:
+    description: "Add a service record to one vehicle, or replace the one with the same id."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"date":{"type":"string"},"type":{"type":"string"},"vendor":{"anyOf":[{"type":"string"},{"type":"null"}]},"cost":{"anyOf":[{"type":"number"},{"type":"null"}]},"odometerKm":{"type":"number"},"odometerMi":{"type":"number"},"intervalMonths":{"anyOf":[{"type":"number"},{"type":"null"}]},"intervalKm":{"anyOf":[{"type":"number"},{"type":"null"}]},"notes":{"type":"string"},"attachments":{"type":"array","items":{}}},"required":["date","type"]},"examples":{"sample":{"value":{"date":"2030-01-05","type":"oil-change","cost":50,"intervalMonths":6}}}}}}
+    responses: {"200":{"description":"The recorded service","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveService"},"examples":{"sample":{"value":{"id":"service-1","date":"2030-01-05","type":"oil-change","vendor":null,"cost":50,"odometer_km":12000,"interval_months":6,"interval_km":null,"notes":"","attachments":[]}}}}}},"400":{"description":"The record is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"ServiceRecord requires a type","code":"SERVICE_TYPE_REQUIRED"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "DELETE /api/v1/automotive/vehicles/:id/service/:recordId"
+  variant: ""
+  operationId: automotive.vehicles.id.service.recordId.delete
+  action: automotive.write
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  http:
+    description: "Remove one service record from a vehicle."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"recordId","in":"path","required":true,"schema":{"type":"string"},"example":"service-1"}]
+    responses: {"200":{"description":"Whether the record existed and was removed","content":{"application/json":{"schema":{"type":"object","properties":{"deleted":{"type":"boolean"}},"required":["deleted"]},"examples":{"sample":{"value":{"deleted":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "GET /api/v1/automotive/vehicles/:id/trip"
+  variant: ""
+  operationId: automotive.vehicles.id.trip.get
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Read the full recording of one drive, including its route."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"file","in":"query","required":true,"schema":{"type":"string"},"example":"2030-01/2030-01-05_trip-1.yml"}]
+    responses: {"200":{"description":"The recording","content":{"application/json":{"schema":{"type":"object","properties":{"meta":{"type":"object"},"units":{"type":"object"},"track":{"type":"array","items":{"type":"object","properties":{"t":{},"lat":{"type":"number"},"lon":{"type":"number"},"speed_kph":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["lat","lon","speed_kph"]}},"samples":{"type":"array","items":{"type":"object"}},"derived":{"type":"object","properties":{"gps_distance_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"integrated_distance_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"track_points":{"type":"integer"},"sample_count":{"type":"integer"}},"required":["gps_distance_km","integrated_distance_km","track_points","sample_count"]}},"required":["meta","units","track","samples","derived"]},"examples":{"sample":{"value":{"meta":{},"units":{},"track":[{"t":0,"lat":1.5,"lon":2.5,"speed_kph":20}],"samples":[],"derived":{"gps_distance_km":4,"integrated_distance_km":null,"track_points":1,"sample_count":0}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such recording","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Trip not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+- surfaceId: http.automotive
+  channel: http
+  operation: "HEAD /api/v1/automotive/vehicles/:id/trip"
+  variant: ""
+  operationId: automotive.vehicles.id.trip.head
+  action: automotive.read
+  access: protected
+  registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  http:
+    description: "Read the full recording of one drive, including its route."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"file","in":"query","required":true,"schema":{"type":"string"},"example":"2030-01/2030-01-05_trip-1.yml"}]
+    responses: {"200":{"description":"The recording"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such recording"},"500":{"description":"The request failed"}}

@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
+import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { workloadResolver } from '#api/middleware/deviceResolver.mjs';
 import { mountAdministration, workloadScope } from '../../../__capabilities/iam/server/public.mjs';
@@ -77,10 +79,13 @@ it.each([false,true])('checks current browser and phone destination grants witho
         httpClient:{get:vi.fn(),post,delete:vi.fn()},otpRegistry:registry,phoneNfcTokenCheck:(id,key)=>id==='phone'&&key===issue.credential}));
       const access = express.Router();
       mountAdministration(access,administration,{path:'/access'});
+      mountInspectableRouter(access,'/api-explorer',createApiExplorerRouter(administration.explorer));
       router.use('/api/v1/admin',access);
       return router;
     } });
-  runtime.installContracts(inventory(capture).rows);
+  runtime.installContracts(inventory({ ...capture, mounted: [...capture.mounted,
+    ...['/admin/household/access/:section', '/admin/household/nfc', '/admin/developer/api-explorer']
+      .map(operation => ({ surfaceId: 'admin', channel: 'spa', operation }))] }).rows);
   const activate = grants=>{
     const policy = runtime.policies.read('home');
     runtime.policies.activate('home',policy.revision,{...policy,grants});

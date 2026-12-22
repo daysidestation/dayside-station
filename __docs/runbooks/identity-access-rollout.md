@@ -61,6 +61,26 @@ node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINC
 
 Before retiring the bridge, compare both evaluators on the same synthetic workload under load. Capture one Telegram meal twice and verify one personal record. Confirm the shared TV opens without adult login, the visiting child receives only the agreed activity credit and the idle piano refreshes. Revoke the station and subscriptions and check queued and retained deliveries. Exercise sole-owner recovery with independent offline proof. Record denied effects and protected reads, the on/off/on results, restart persistence and release digest. A refusal before an operation reaches its handler leaves the positive case unverified.
 
+## Propose the first policies
+
+Registered services have no default roles. Until a policy grants them, enforcement refuses them to everyone, and an administrator cannot place in a role an action they do not hold. Print a proposal from the running installation:
+
+```bash
+node tools/cli/identity-access.cli.mjs starter-policy
+```
+
+The command writes nothing. Its output has three parts:
+
+- `household` gives owners and administrators every household action. Members keep only their personal records until an administrator assigns them a role.
+- `installation` gives the installation owner the installation settings.
+- `omitted` lists actions that need a separate decision, such as acting as another person or opening a personal record outside the foundation set.
+
+Review each part with the household before saving it, and settle these callers before enforcement:
+
+- E-ink panels send no credential.
+- Trigger routes accept only device and service credentials.
+- Home Assistant pairing does not read saved grants.
+
 ## Controlled activation and rollback
 
 Only after installed acceptance and authorization, use the preview's current revision and source digest with the same household and surface. Recheck the intended adult, an unauthorized caller and a different household after restart. Inspect the backing data and downstream effects. Keep claims, cookies, keys and authenticator secrets out of the evidence.
@@ -85,6 +105,10 @@ The scoped WebSocket endpoint requires an exact HTTPS Origin matching a mapped h
 For MQTT, use the household integration's broker URL, namespace `households/<household-id>` and `auth_ref`. Keep the broker username, password and enrolled service credential in household auth storage. Confirm the broker restricts that user to the household namespace before setting `broker_acl_enforced`. Verify both connect and subscribe grants. The server discards retained and duplicate messages. Use synthetic messages to confirm that the same local topic in two households cannot cross the namespace boundary.
 
 The currently supported broker deliveries are vibration, rider selection and party buzzers. Confirm the receiver has the matching read grant. Repeat after removing the grant, revoking the session and rotating the service credential. Expect no further protected delivery. The legacy ambience controller remains unavailable in scoped mode. Keep promotion blocked for any required unsupported operation.
+
+The Android Devices playing count requires a payload that sends the provisioned phone credential to the pinned HTTPS origin and an owner-bound device enrollment with `device.read` for resource type `fleet` and the household ID. Update the payload and verify the grant, then rehearse the count with the real phone and after revocation. See the [phone reference](../reference/android/phone.md).
+
+The scoped station content-trim PUT accepts the current HttpOnly station cookie at the pinned HTTPS origin, with explicit device control and household trim grants in both credential and household policy. Provision these grants and rehearse the allowed, refused and revoked operations on the actual kiosk before enabling scoped enforcement for installations using this control. The remaining mixer routes retain their own requirements, and browser account trim controls still need separately reviewed authority. See the [scoped station rollout](../reference/audio-mix.md#scoped-station-rollout).
 
 ## Live browser policy for a single household using existing sign-in
 

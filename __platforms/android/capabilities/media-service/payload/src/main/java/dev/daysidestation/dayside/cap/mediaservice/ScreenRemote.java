@@ -48,6 +48,7 @@ final class ScreenRemote {
     private final Function<String, String> url;
     private final Supplier<String> name;
     private final Supplier<String> commandIds;
+    private Function<String, String> playingCredential = requestUrl -> "";
 
     private final java.util.function.LongSupplier clock;
 
@@ -434,7 +435,10 @@ final class ScreenRemote {
         JSONArray ids = null;
         Exception legacyFailure = null;
         try {
-            Http.Reply r = http.get(url.apply("/api/v1/device/playing"));
+            String requestUrl = url.apply("/api/v1/device/playing");
+            String credential = playingCredential.apply(requestUrl);
+            Http.Reply r = credential == null || credential.isEmpty() ? http.get(requestUrl)
+                    : http.get(requestUrl, java.util.Collections.singletonMap("Authorization", "Bearer " + credential));
             if (!r.ok() && r.status != 404 && r.status != 501) throw new MediaApi.Refused("playing", r.status);
             if (r.ok()) ids = parse(r.body).optJSONArray("devices");
         } catch (Exception unavailable) {
@@ -713,6 +717,12 @@ final class ScreenRemote {
 
     /** This phone as a Move's source: its device id (null: not known), set by the capability. */
     private Supplier<String> self = () -> null;
+
+    /** Only fleet discovery's playing request carries this provisioned credential. */
+    ScreenRemote withPlayingCredential(Function<String, String> credential) {
+        playingCredential = credential;
+        return this;
+    }
 
     ScreenRemote withSelf(Supplier<String> deviceId) {
         self = deviceId == null ? () -> null : deviceId;

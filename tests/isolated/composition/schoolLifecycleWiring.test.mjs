@@ -159,9 +159,8 @@ describe('the printed-activity program', () => {
   /**
    * The whole loop through the composed lifecycle: the registered launcher
    * prints a page on the LASER printer and records an open issuance; a scan of
-   * that page's QR through `handleWorksheetScan` completes it and prints a slip
-   * on the THERMAL printer. Miswire the printer, the rng, the store or the
-   * receipts and one of these assertions fails.
+   * that page's QR through `handleWorksheetScan` completes it and prints no slip.
+   * Miswire the printer, the rng or the store and one of these assertions fails.
    */
   it('round trip: the ticket prints a page and a scan of its QR counts it', async () => {
     const pages = [
@@ -207,13 +206,13 @@ describe('the printed-activity program', () => {
     expect(open[0]).toMatchObject({ platform: 'beeloo', externalId: 'page-two', corpusId: 'beeloo:maze' });
 
     const scanned = await result.handleWorksheetScan({ platform: 'beeloo', externalId: 'page-two', device: 'test' });
-    expect(scanned).toMatchObject({ status: 'recorded', ok: true, printed: true, learnerId });
+    expect(scanned).toMatchObject({ status: 'recorded', ok: true, printed: false, learnerId });
     const after = await result.stores.printedActivities.listForLearner(learnerId);
     expect(after.find((row) => row.externalId === 'page-two')).toMatchObject({
       completedVia: 'test', completedStudyDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
-    expect(thermalPrinter.listReceipts()).toHaveLength(receiptsBefore + 1);
-    // The slip is a receipt, never a second laser page.
+    // A sheet that counts prints no slip, and never a second laser page.
+    expect(thermalPrinter.listReceipts()).toHaveLength(receiptsBefore);
     expect(laserPrinter.listJobs()).toHaveLength(jobsBefore + 1);
 
     const status = await result.launchers.get('printed-activity').status({ userId: learnerId, programInstance: 'beeloo:maze' });

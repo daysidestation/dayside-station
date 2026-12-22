@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { inventory, inventoryOwnerIndex } from './api-inventory.mjs';
 import { compileContracts } from '../../__backend/src/5_composition/access/contractCatalog.mjs';
+import { expandContractManifest } from '../../__backend/src/5_composition/access/contractManifest.mjs';
+import { checkApiContracts } from './check-api-contracts.mjs';
+import { PUBLIC_OWNER_ENTRIES } from '../../tools/scripts/owner-entry-policy.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { scaffoldApiContract } from './scaffold-api-contract.mjs';
 
@@ -39,6 +45,72 @@ it('defaults to a dry run and creates neither proposal file', () => {
   expect(dry.proposals).toHaveLength(2);
   expect(existsSync(manifest)).toBe(false);
   expect(existsSync(stub)).toBe(false);
+});
+
+it('runs the backend remediation command and proposes valid IDs for every observed selector', () => {
+  const backend = '__backend';
+  mkdirSync(join(root, backend));
+  const row = { ...parent, owner: backend, source: backend + '/router.mjs', observed: true };
+  const rows = [
+    { ...row, operation: 'GET /items' },
+    { ...row, operation: 'HEAD /items' },
+    { ...row, variant: 'map' },
+    { ...row, variant: 'remove' },
+  ];
+  const captured = { rows, issues: [], bindings: [] };
+  const input = { inventory: captured, compiled: { operations: [], permissions: [], issues: [] } };
+  for (const mode of ['local', 'ci']) {
+    const drift = checkApiContracts({ ...input, mode });
+    expect(drift.exitCode).toBe(mode === 'local' ? 0 : 1);
+    const omissions = drift.issues.filter(issue => issue.code === 'missing-declaration');
+    expect(omissions).toHaveLength(rows.length);
+    expect(omissions).toEqual(expect.arrayContaining(rows.map(observed =>
+      expect.objectContaining({
+        source: observed.source, operation: observed.operation, variant: observed.variant ?? '',
+        remediation: 'npm run api:scaffold -- --owner "__backend" --dry-run',
+      }),
+    )));
+  }
+  const cli = fileURLToPath(new URL('./scaffold-api-contract.mjs', import.meta.url));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { 'api:scaffold': 'node ' + JSON.stringify(cli) } }));
+  const inventoryPath = join(root, 'inventory.json');
+  writeFileSync(inventoryPath, JSON.stringify(captured));
+  const result = spawnSync('npm', ['run', '--silent', 'api:scaffold', '--', '--owner', backend, '--dry-run',
+    '--inventory', inventoryPath], { cwd: root, encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+  const dry = JSON.parse(result.stdout);
+  const contract = parse(dry.proposals.find(proposal => proposal.path.endsWith('.yml')).bytes);
+  expect(expandContractManifest(contract).errors).toEqual([]);
+  expect(contract.operations).toHaveLength(rows.length);
+  expect(contract.operations.every(operation => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(operation.operationId))).toBe(true);
+  const ids = contract.operations.map(operation => operation.operationId);
+  expect(new Set(ids).size).toBe(3);
+  expect(dry.writes).toEqual([]);
+  expect(existsSync(join(root, backend, 'api.contract.yml'))).toBe(false);
+  expect(existsSync(join(root, backend, 'api.contract.test.mjs'))).toBe(false);
+});
+
+it('keeps existing valid owner labels stable and produces distinct IDs across registered roots', () => {
+  const sources = [...PUBLIC_OWNER_ENTRIES, '__backend/router.mjs', 'frontend/router.mjs', 'shared/router.mjs', 'tools/router.mjs'];
+  const index = inventoryOwnerIndex(sources.map(source => ({ owner: 'legacy', source })));
+  const roots = [...new Set(index.map(entry => entry.root).filter(Boolean))].sort();
+  const rows = roots.map(owner => {
+    mkdirSync(join(root, owner), { recursive: true });
+    return { ...parent, owner, source: owner + '/router.mjs', observed: true, operation: 'GET /same' };
+  });
+  const ids = rows.map(row => {
+    const result = scaffoldApiContract({ owner: row.owner, inventory: { rows }, root });
+    const contract = parse(result.proposals.find(proposal => proposal.path.endsWith('.yml')).bytes);
+    expect(expandContractManifest(contract).errors).toEqual([]);
+    const [{ operationId }] = contract.operations;
+    const label = row.owner.split('/').at(-1).slice(0, 45);
+    if (/^[A-Za-z0-9]/.test(label)) {
+      const digest = createHash('sha256').update(JSON.stringify([row.owner, row.channel, row.operation])).digest('hex').slice(0, 24);
+      expect(operationId).toBe(label + '.' + row.channel + '.' + digest);
+    }
+    return operationId;
+  });
+  expect(new Set(ids).size).toBe(rows.length);
 });
 
 it('writes unresolved operation variants with stable parent and alias IDs and test TODOs', () => {
@@ -141,4 +213,21 @@ it('leaves unregistered module roots unresolved even when the directory exists',
   expect(() => scaffoldApiContract({ owner: 'legacy', inventory: { rows }, root, mode: 'write' })).toThrow(/registered root/);
   expect(() => scaffoldApiContract({ owner: unknown, inventory: { rows }, root, mode: 'write' })).toThrow(/registered root/);
   expect(existsSync(join(root, unknown, 'api.contract.yml'))).toBe(false);
+});
+
+it('flags shared registered actions for explicit review without proposing permission imports or definitions', () => {
+  const other = '__app_modules/household/agenda';
+  const action = 'admin.content.read';
+  const mounted = [owner, other].map((sourceOwner, index) => {
+    const binding = { surfaceId: 'http.content', channel: 'http', operation: 'GET /fixture/' + index,
+      owner: 'content', action, kind: 'data', projectionId: 'admin.content.read.response' };
+    return { ...binding, sourceOwner, source: sourceOwner + '/router.mjs', mountedBinding: binding };
+  });
+  const captured = inventory({ mounted, registrations: { surfaces: mounted.map(row => row.mountedBinding) } });
+  const result = scaffoldApiContract({ owner, inventory: captured, root });
+  const proposal = parse(result.proposals.find(row => row.path.endsWith('api.contract.yml')).bytes);
+  expect(proposal.permissions).toEqual([]);
+  expect(proposal.operations[0]).toMatchObject({ action: null, access: 'unresolved' });
+  expect(proposal.operations[0].reason).toContain('sharedWith and permissionRef');
+  expect(proposal.operations[0]).not.toHaveProperty('permissionRef');
 });

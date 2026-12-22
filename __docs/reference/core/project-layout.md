@@ -47,6 +47,9 @@ Root, frontend, and backend dependencies retain separate installations.
 appropriate installation. `node tools/scripts/setup-owner-dependencies.mjs --check`
 verifies those links.
 
+Follow the [API contract playbook](../../runbooks/api-contract-playbook.md) for
+adding, changing or retiring routes and other registered operations.
+
 The application-module cutover is complete. Its preparation harnesses,
 readiness inventories, and release-specific build switches have been retired.
 Reusable HTTP test transports live in `tests/_lib/memory-http/`.

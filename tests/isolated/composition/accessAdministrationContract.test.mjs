@@ -1,0 +1,150 @@
+// @vitest-environment node
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import { expect, it } from 'vitest';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
+import { workloadManagementRouter } from '#api/v1/routers/device.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { createAccessFoundation } from '#composition/access/foundation.mjs';
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
+import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
+import { createWorkloads } from '#composition/access/workloads.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { inventory } from '../../../scripts/access/api-inventory.mjs';
+import { mountAdministration } from '../../../__capabilities/iam/server/public.mjs';
+
+const path = '/api/v1/admin/access';
+const workloads = path + '/workloads';
+const actions = ['access.policy.read', 'access.policy.write', 'installation.workloads.write'];
+
+it('keeps household policy and installation credentials behind their separate administrators', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'dayside-access-contract-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const configService = { getDataDir: () => root, getHouseholdPath: (key, id) => join(root, id, key),
+    getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' };
+  const dataService = new DataService({ configService });
+  dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
+    homes: [{ householdId: 'home', primary: true, personIds: ['ola', 'ada', 'pat'] }] });
+  let installationOwner = true;
+  const runtime = createAccessFoundation({ configService, dataService, installationAuthority: {
+    rolesFor: id => id === 'ola' && installationOwner ? ['installation-owner', 'installation-admin'] : [] } });
+  const members = ['ola', 'ada', 'pat'].map(personId => ({ householdId: 'home', personId, accountId: personId, storageKey: personId,
+    ageClass: 'adult', active: true, revision: 1, roles: personId === 'ola' ? ['owner', 'admin'] : personId === 'ada' ? ['admin'] : ['member'] }));
+  runtime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members });
+  let current = true;
+  let proofAt = Date.now();
+  let actor = null;
+  const session = () => ({ id: 'session', authMethod: 'passkey', proofAt, expiresAt: Date.now() + 60000 });
+  Object.assign(runtime, { routes: { enabledFor: () => true, isCurrent: () => current }, eligibilityConflicts: () => false,
+    sessionStore: { resolve: () => current ? session() : null } });
+  const subject = { kind: 'service', id: 'agent' };
+  const phone = { kind: 'device', id: 'phone' };
+  dataService.household.writeAtomic('auth/workloads', { entries: [
+    { ...subject, credentialId: 'den-agent', usages: ['lens'], grants: [], expiresAt: Date.now() + 60000 },
+    { ...phone, credentialId: 'den-phone', ownerPersonId: 'pat', usages: ['phone-inbox'], grants: [] },
+  ] }, 'home');
+  const registry = createWorkloads({ runtime, dataService, householdIds: () => ['home'] });
+  const administration = createPolicyAdministration({ runtime, dataService, browserCutover: { surface: () => ({ enabledFor: () => false }) } });
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
+    assemble() {
+      const app = express();
+      app.use(express.json(), (req, _res, next) => {
+        req.householdId = 'home';
+        if (actor) {
+          req.user = { sub: actor, hid: 'home' };
+          req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: actor }, membership: runtime.directory.member('home', actor),
+            session: session(),
+            evidence: [{ kind: 'session', ref: 'session', expiresAt: Date.now() + 60000 }] };
+        }
+        next();
+      });
+      app.use(workloads, workloadManagementRouter(registry));
+      app.use(path, mountAdministration(express.Router(), administration, { includeCatalog: false }));
+      return app;
+    } });
+  const observed = inventory({ mounted: capture.mounted, registrations: runtime.catalog.inventory() });
+  // Only the access routers are mounted here; the installed capture covers every other surface.
+  expect(observed.issues.filter(row => row.surfaceId === 'http.access' || row.code !== 'unmounted')).toEqual([]);
+  const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
+    permissions: manifest.permissions.filter(row => actions.includes(row.id)),
+    operations: manifest.operations.filter(row => actions.includes(row.action)) }));
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(9);
+  const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
+  expect(compiled.issues).toEqual([]);
+  expect(validateApiDocument(compiled.openApi)).toEqual([]);
+  expect(compiled.permissions.map(row => [row.id, row.defaultRoles]).sort()).toEqual(actions.map(id => [id, []]).sort());
+  const grant = (action, grantee, scope = 'household') => ({ id: action, action, scope, effect: 'allow', grantee });
+  const household = { ...grant('x', { kind: 'role', id: 'admin' }) };
+  const allow = (...names) => runtime.policies.activate('home', runtime.policies.read('home').revision,
+    { grants: names.map(action => ({ ...household, id: action, action })) });
+  allow('admin.enter', 'grants.change');
+
+  const app = request(capture.result);
+  const as = (who, method, route, body) => { actor = who; const call = app[method](route); return body ? call.send(body) : call; };
+  const valid = (method, route, response) => {
+    const { schema } = compiled.openApi.paths[route][method].responses[response.status].content['application/json'];
+    expect(validateApiPayload(schema, response.body, compiled.openApi), method + ' ' + route).toEqual([]);
+    return response.body;
+  };
+
+  // Household policy: administrators holding the saved grant, never an ordinary member.
+  await as(null, 'get', path).expect(401);
+  await as('ada', 'get', path).expect(403);
+  allow('admin.enter', 'grants.change', 'access.policy.read', 'access.policy.write');
+  await as('pat', 'get', path).expect(403);
+  const revision = valid('get', path, await as('ada', 'get', path).expect(200)).revision;
+  await as('ada', 'head', path).expect(200);
+  const change = { revision, candidate: { householdId: 'home', kind: 'restore', sourceRevision: revision } };
+  await as('pat', 'post', path + '/preview', change).expect(403);
+  proofAt = Date.now() - 86400000;
+  await as('ada', 'post', path + '/preview', change).expect(403);
+  proofAt = Date.now();
+  valid('post', path + '/preview', await as('ada', 'post', path + '/preview', { ...change, revision: revision + 5 }).expect(409));
+  await as('pat', 'post', path + '/activate', { revision, digest: 'unknown' }).expect(403);
+  valid('post', path + '/activate', await as('ada', 'post', path + '/activate', { revision, digest: 'unknown' }).expect(409));
+  expect(runtime.policies.read('home').revision).toBe(revision);
+
+  // Installation credentials: the installation owner, with an explicit grant.
+  const issue = who => as(who, 'post', workloads + '/issue', { credentialId: 'den-agent' });
+  await issue(null).expect(401);
+  await issue('ola').expect(403);
+  runtime.policies.activate(null, 0, { grants: ['ola', 'ada'].map(id => ({ ...grant('installation.workloads.write', { kind: 'account', id }, 'system'), id })) });
+  await issue('ada').expect(403);
+  installationOwner = false;
+  await issue('ola').expect(403);
+  installationOwner = true;
+  proofAt = Date.now() - 86400000;
+  await issue('ola').expect(403);
+  proofAt = Date.now();
+  current = false;
+  await issue('ola').expect(403);
+  current = true;
+  const post = async (name, body, status = 200) => {
+    const response = await as('ola', 'post', workloads + '/' + name, body).expect(status);
+    return status === 200 ? valid('post', workloads + '/' + name, response) : response.text;
+  };
+  const issued = await post('issue', { credentialId: 'den-agent' });
+  const verify = credential => registry.verify({ credential, usage: 'lens', originHouseholdId: 'home' });
+  expect(await verify(issued.credential)).toMatchObject({ kind: 'service', id: 'agent' });
+  const status = await post('metadata', { credentialId: 'den-agent' });
+  expect(status).toMatchObject({ version: 1, revoked: false });
+  expect(JSON.stringify(status)).not.toContain(issued.credential);
+  await post('rotate', { credentialId: 'den-agent', expectedVersion: 4 }, 409);
+  const rotated = await post('rotate', { credentialId: 'den-agent', expectedVersion: 1 });
+  expect(await verify(issued.credential)).toBeNull();
+  expect(await verify(rotated.credential)).toMatchObject({ version: 2 });
+  expect(await post('revoke', { credentialId: 'den-agent', expectedVersion: 2 })).toMatchObject({ version: 3, revoked: true });
+  expect(await verify(rotated.credential)).toBeNull();
+  await post('rotate', { credentialId: 'den-agent', expectedVersion: 3 }, 403);
+  await post('issue', { credentialId: 'den-phone' });
+  const same = { credentialId: 'den-phone', expectedVersion: 1, expectedBindingRevision: 1, personId: 'pat' };
+  expect((await post('bindOwner', same)).credential).toBeNull();
+  const moved = await post('bindOwner', { ...same, personId: 'ada' });
+  expect(moved.credential).toEqual(expect.any(String));
+  await post('bindOwner', same, 409);
+});

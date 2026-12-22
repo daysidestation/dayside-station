@@ -1,0 +1,196 @@
+import express from 'express';
+import request from 'supertest';
+import { createAuthorization } from '../__capabilities/authorization/server/public.mjs';
+import { AccessService } from '../__backend/src/3_applications/auth/AccessService.mjs';
+import { sensitiveBrowserAccess } from '../__backend/src/4_api/middleware/sensitiveBrowserAccess.mjs';
+import { browserAccess } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
+import { dispatchContract } from '../__backend/src/5_composition/access/contractDispatch.mjs';
+import { foundationGrants } from '../__backend/src/3_applications/auth/ActionCatalog.mjs';
+import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { loadContractManifests } from '../__backend/src/0_system/config/apiContractLoader.mjs';
+import { browserRouteInventoryPlugin, browserRoutesFromSource } from './scripts/browser-route-inventory.mjs';
+import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
+import { inventory } from '../__backend/src/5_composition/access/operationInventory.mjs';
+import { compileContracts } from '../__backend/src/5_composition/access/contractCatalog.mjs';
+import { browserEntryResolvers } from '../__backend/src/5_composition/access/browserEntryContract.mjs';
+import { iamContracts, nativePilotContract } from '../__backend/src/5_composition/access/policyAdministration.mjs';
+
+export function builtManifest() {
+  let manifest;
+  browserRouteInventoryPlugin({
+    sourceFile: resolve('frontend/src/main.jsx'),
+    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
+    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
+  }).generateBundle.call({ emitFile: asset => { manifest = JSON.parse(asset.source); } });
+  return manifest;
+}
+
+it('declares every built SPA entry once, including the three existing IAM pages', () => {
+  const catalog = createBrowserSurfaceCatalog();
+  const manifests = loadContractManifests(['frontend', ...iamContracts.owners]);
+  const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
+  expect(report.opaque).toEqual([]);
+  const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
+  expect(operations).toHaveLength(122);
+  expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
+  expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
+  const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(122);
+});
+
+function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
+  const catalog = createBrowserSurfaceCatalog();
+  const [browser, iam] = loadContractManifests(['frontend', ...iamContracts.owners]);
+  const manifests = [browser, nativePilotContract(iam)];
+  const [backend] = loadContractManifests(['__backend']);
+  manifests.push({ version: 1, owner: backend.owner, permissions: backend.permissions.filter(row => row.id === 'access.sessions.self'), operations: [] });
+  edit(manifests[0]);
+  const mounts = inspectBuiltBrowserSurfaces(manifest, catalog);
+  const rows = inventory({ mounted: mounts.mounted, registrations: catalog.inventory() }).rows;
+  rows.push(...manifests[1].operations.filter(row => row.channel === 'http').map(row => ({ ...row, observed: true })));
+  beforeInstall(catalog);
+  const result = compileContracts({ catalog, manifests, rows, resolvers: { ...iamContracts.resolvers, ...browserEntryResolvers } });
+  return { catalog, result, mounts };
+}
+
+it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
+  const { catalog, result } = compileBrowser();
+  expect(result.issues).toEqual([]);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(122);
+  expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
+    expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
+  ]);
+  expect(result.operations.find(row => row.operation === '/settings/sessions')).toMatchObject({
+    action: 'access.sessions.self', resolver: 'browser.sessions', permissionRef: { owner: '__backend', action: 'access.sessions.self' },
+  });
+  expect(catalog.surfaces().filter(row => row.channel === 'spa').map(row => row.operation).sort()).toEqual(['/admin/*', '/budget', '/finances']);
+  expect(catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' })).toBe(
+    catalog.registeredDispatchSurface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' }));
+});
+
+it('refuses changed built routes and tampered entry proof, action, resource, or guard retention', () => {
+  const manifest = builtManifest();
+  manifest.routes.find(row => row.path === '/budget').render = 'FinanceApp';
+  expect(compileBrowser(manifest).result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation: '/budget' }));
+  for (const edit of [
+    row => { row.browserEntry.proof = ['open']; },
+    row => { row.browserEntry.resourceType = 'person'; },
+    row => { row.action = 'admin.enter'; },
+    row => { delete row.browserEntry.retainRegistration; },
+    row => { row.access = 'public'; },
+  ]) {
+    expect(compileBrowser(builtManifest(), declaration => edit(declaration.operations.find(row => row.operation === '/budget'))).result.issues)
+      .toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation: '/budget' }));
+  }
+});
+
+it('keeps the preinstalled admin guard live and requires independent finance/API authorization', async () => {
+  let identity, member, app, accessService;
+  const effects = vi.fn();
+  const grants = [...foundationGrants(), { id: 'fixture.finance', action: 'finance.enter', scope: 'household',
+    grantee: { kind: 'person', id: 'alice' }, effect: 'allow' }];
+  const policies = { read: () => ({ revision: 1, householdId: 'fixture', grants }) };
+  const { catalog, result } = compileBrowser(builtManifest(), () => {}, liveCatalog => {
+    member = { active: true, householdId: 'fixture', personId: 'alice', accountId: 'account', ageClass: 'adult', roles: ['member'], revision: 1 };
+    identity = { session: { id: 's' }, householdId: 'fixture', membership: member, actor: { kind: 'account', id: 'account' },
+      evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
+    accessService = new AccessService({ catalog: liveCatalog, memberships: { forAccount: () => member, member: () => member }, policies, clock: () => 1 });
+    const guard = sensitiveBrowserAccess({
+      scopedAuth: { catalog: liveCatalog, accessService,
+        authorization: ports => createAuthorization({ catalog: liveCatalog, accessService, ...ports }),
+        routes: { enabledFor: () => true, isCurrent: () => true } },
+      browserCutover: { surface: () => ({ enabledFor: () => true, captureAvailability: () => () => {} }) },
+    });
+    app = express().use((req, _res, next) => {
+      req.householdId = 'fixture';
+      if (!req.get('signed-out')) req.authIdentity = identity;
+      next();
+    }, guard, (_req, res) => { effects(); res.sendStatus(200); });
+  });
+  expect(result.issues).toEqual([]);
+  expect((await browserAccess(identity, { policies, accessService })).apps).toEqual(['finance', 'settings']);
+  await request(app).get('/admin/content/lists').expect(403);
+  await request(app).get('/admin/content/lists').set('signed-out', '1').expect(401);
+  expect(effects).not.toHaveBeenCalled();
+  member.roles = ['admin'];
+  expect((await browserAccess(identity, { policies, accessService })).apps).toContain('admin');
+  await request(app).get('/admin/content/lists').expect(200);
+  grants.pop();
+  expect((await browserAccess(identity, { policies, accessService })).apps).not.toContain('finance');
+  member.roles = ['member'];
+  await request(app).get('/admin/content/lists').expect(403);
+  expect(effects).toHaveBeenCalledOnce();
+  await expect(dispatchContract({ key: { channel: 'spa', surfaceId: 'admin', operation: '/admin/*' },
+    catalog, ctx: identity, accessService, invoke: effects })).rejects.toMatchObject({ code: 'forbidden' });
+  expect(effects).toHaveBeenCalledOnce();
+});
+
+it('rejects a protected route relabeled as a public entry even with copied render evidence', () => {
+  const result = compileBrowser(builtManifest(), declaration => {
+    const row = declaration.operations.find(row => row.operation === '/budget');
+    row.surfaceId = 'public'; row.action = 'browser.public.view'; row.access = 'public';
+    row.browserEntry.scope = 'system'; row.browserEntry.proof = ['open']; delete row.browserEntry.retainRegistration;
+  }).result;
+  expect(result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation: '/budget' }));
+});
+
+it('detects removed, duplicate and new built entry selectors independently of declarations', () => {
+  const removed = builtManifest();
+  removed.routes = removed.routes.filter(row => row.path !== '/home');
+  expect(compileBrowser(removed).result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation: '/home' }));
+  const duplicate = builtManifest();
+  duplicate.routes.push({ ...duplicate.routes.find(row => row.path === '/home') });
+  expect(compileBrowser(duplicate).result.issues).toContainEqual(expect.objectContaining({ code: 'duplicate', operation: '/home' }));
+  const added = builtManifest();
+  added.applications.ids.push('unknown-app');
+  expect(compileBrowser(added).mounts.classifications['screen-app:unknown-app']).toBe('unknown');
+  const bad = compileBrowser(builtManifest(), declaration => {
+    delete declaration.operations.find(row => row.operation === '/budget').browserEntry;
+  });
+  expect(bad.result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation: '/budget' }));
+});
+
+it('rejects actual source changes to scoped-only, legacy fallback and enclosing setup policy', () => {
+  const sourceFile = resolve('frontend/src/main.jsx');
+  const source = readFileSync(sourceFile, 'utf8');
+  function changed(edit, operation) {
+    const edited = edit(source);
+    expect(edited).not.toEqual(source);
+    const manifest = { ...builtManifest(), ...browserRoutesFromSource(edited, sourceFile) };
+    const { result, mounts } = compileBrowser(manifest);
+    expect(mounts.classifications[operation] ?? 'unknown').toBe('unknown');
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation }));
+  }
+  const equivalent = { ...builtManifest(), ...browserRoutesFromSource(
+    source.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={true}'), sourceFile) };
+  expect(compileBrowser(equivalent).result.issues).toEqual([]);
+  for (const edit of [
+    text => text.replace('app="settings" scopedOnly', 'app="settings"'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={false}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={unknown}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly {...unknown}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly scopedOnly={false}'),
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly children={<PersonalSessions />}'),
+    text => text.replace('<Route path="/settings/sessions"', '<Route path="/settings/sessions" Component={PersonalSessions}'),
+    text => text.replace('<Route path="/settings/sessions"', '<Route path="/settings/sessions" {...unknown}'),
+    text => text.replace("import AuthGate from './modules/Auth/AuthGate.jsx';", "import AuthGate from './other.jsx';"),
+  ]) changed(edit, '/settings/sessions');
+  for (const edit of [
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance"'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={unknown}'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={React["Fragment"]}'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={React.Fragment} {...unknown}'),
+  ]) changed(edit, '/budget');
+  for (const edit of [
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<React.Fragment>').replace('</SetupCheck>', '</React.Fragment>'),
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={<RouteBootSurface />} {...unknown}>'),
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={<RouteBootSurface />} children={unknown}>'),
+    text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={unknown}>'),
+    text => text.replace("import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';", "import { SetupCheck } from './other.jsx';"),
+    text => {
+      const route = text.split('\n').find(line => line.includes('<Route path="/setup"'));
+      return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
+    },
+  ]) changed(edit, '/setup');
+});

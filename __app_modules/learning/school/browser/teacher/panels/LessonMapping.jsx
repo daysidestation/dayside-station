@@ -1,4 +1,5 @@
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
+import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { createPortal } from 'react-dom';
 import {
   acquireGamepadCapture,
@@ -65,27 +66,27 @@ function StartRoom({ learnerId, revision, start, dirty }) {
         Enrolled learner ID
         <input disabled={waiting} value={learner} onChange={(e) => setLearner(e.target.value)} />
       </label>
-      <button type="button" disabled={!learner.trim()} onClick={() => setWaiting(!waiting)}>
+      <SchoolButton type="button" disabled={!learner.trim()} onClick={() => setWaiting(!waiting)}>
         {waiting ? 'Press a pad button or cancel' : 'Bind next pad'}
-      </button>
+      </SchoolButton>
       {entries.map(([device, id]) => (
         <p key={device}>
           P{Number(device.split(':')[1]) + 1} · {id}{' '}
-          <button
+          <SchoolButton
             type="button"
             onClick={() => setBindings(Object.fromEntries(entries.filter(([key]) => key !== device)))}
           >
             Remove
-          </button>
+          </SchoolButton>
         </p>
       ))}
-      <button
+      <SchoolButton
         type="button"
         disabled={dirty || waiting || (!!entries.length && !Object.values(bindings).includes(learnerId))}
         onClick={() => start(entries.length ? bindings : undefined)}
       >
         Start revision {revision} with {learnerId}
-      </button>
+      </SchoolButton>
     </section>
   );
 }
@@ -153,7 +154,7 @@ export default function LessonMapping({ learnerId, courseId }) {
             }}
           />
         </label>
-        <button
+        <SchoolButton
           type="button"
           onClick={() =>
             run('workbook', {}, (result) => {
@@ -163,7 +164,7 @@ export default function LessonMapping({ learnerId, courseId }) {
           }
         >
           Browse workbook
-        </button>
+        </SchoolButton>
         {book && (
           <section>
             <p>Select examples and questions in presentation order. Select again to remove.</p>
@@ -171,7 +172,7 @@ export default function LessonMapping({ learnerId, courseId }) {
             <ul>
               {book.items.map(({ id, prompt }) => (
                 <li key={id}>
-                  <button
+                  <SchoolButton
                     type="button"
                     aria-pressed={sequence.includes(id)}
                     onClick={() =>
@@ -182,11 +183,11 @@ export default function LessonMapping({ learnerId, courseId }) {
                   >
                     {sequence.includes(id) ? sequence.indexOf(id) + 1 + '. ' : ''}
                     {prompt} · {id}
-                  </button>
+                  </SchoolButton>
                 </li>
               ))}
             </ul>
-            <button
+            <SchoolButton
               type="button"
               disabled={!lessonId || !sequence.length}
               onClick={() =>
@@ -196,12 +197,12 @@ export default function LessonMapping({ learnerId, courseId }) {
               }
             >
               Save new draft
-            </button>
+            </SchoolButton>
           </section>
         )}
-        <button type="button" disabled={!lessonId} onClick={() => run('review', {}, inspect)}>
+        <SchoolButton type="button" disabled={!lessonId} onClick={() => run('review', {}, inspect)}>
           Review publication
-        </button>
+        </SchoolButton>
         {review && (
           <section>
             <p>
@@ -231,9 +232,9 @@ export default function LessonMapping({ learnerId, courseId }) {
                 )}
               </div>
             ))}
-            <button type="button" onClick={adopt}>
+            <SchoolButton type="button" onClick={adopt}>
               Adopt revision {review.revision}
-            </button>
+            </SchoolButton>
             {dirty && <p>Adopt your skill edits or undo them before starting.</p>}
             {review.saved && (
               <StartRoom

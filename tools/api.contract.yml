@@ -1,0 +1,1397 @@
+# Installed CLI entry points. All require service proof; no default grants.
+version: 1
+owner: tools
+permissions:
+- id: cli.concierge.satellites
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.concierge.transcript
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.concierge.transcripts
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.connect
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.disconnect
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.status
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.connections.test
+  serviceId: integrations
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.content.list-libraries
+  serviceId: content
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.content.play
+  serviceId: content
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.content.resolve
+  serviceId: content
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.content.search
+  serviceId: content
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.finance.accounts
+  serviceId: finance
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.finance.balance
+  serviceId: finance
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.finance.refresh
+  serviceId: finance
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.finance.transactions
+  serviceId: finance
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.ha.call-service
+  serviceId: home-assistant
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.ha.list-areas
+  serviceId: home-assistant
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.ha.list-devices
+  serviceId: home-assistant
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.ha.resolve
+  serviceId: home-assistant
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.ha.state
+  serviceId: home-assistant
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.ha.toggle
+  serviceId: home-assistant
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.aggregate
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.analyze
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.anomalies
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.compare
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.conditional
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.correlate
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.periods
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.regime-change
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.summarize-change
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.sustained
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.health.trajectory
+  serviceId: health
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.memory.delete
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.memory.get
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.memory.list
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.memory.write
+  serviceId: concierge
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.disable
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.install
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.list
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.preview
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.rollback
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.status
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.system.config
+  serviceId: system
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.system.health
+  serviceId: system
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.system.reload
+  serviceId: system
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.activate
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.bootstrap-installation-owner
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.bootstrap-owner
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.confirm-adult
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.factor-enrollment
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.import-memberships
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.inventory
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.preflight
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.preview
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.recover-factor
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.recover-owner
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.rollback
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: operator.surface-inventory
+  serviceId: iam
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+operations:
+- operationId: cli.concierge.satellites
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli concierge satellites'
+  variant: ''
+  access: protected
+  action: cli.concierge.satellites
+  registeredDispatch:
+    owner: concierge
+    kind: data
+    projectionId: cli.concierge.satellites.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/concierge.mjs
+- operationId: cli.concierge.transcript
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli concierge transcript'
+  variant: ''
+  access: protected
+  action: cli.concierge.transcript
+  registeredDispatch:
+    owner: concierge
+    kind: data
+    projectionId: cli.concierge.transcript.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/concierge.mjs
+- operationId: cli.concierge.transcripts
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli concierge transcripts'
+  variant: ''
+  access: protected
+  action: cli.concierge.transcripts
+  registeredDispatch:
+    owner: concierge
+    kind: data
+    projectionId: cli.concierge.transcripts.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/concierge.mjs
+- operationId: cli.connections.connect
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections connect'
+  variant: ''
+  access: protected
+  action: cli.connections.connect
+  registeredDispatch:
+    owner: connections
+    kind: command
+    effectTarget: cli.connections.connect
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.connections.disconnect
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections disconnect'
+  variant: ''
+  access: protected
+  action: cli.connections.disconnect
+  registeredDispatch:
+    owner: connections
+    kind: command
+    effectTarget: cli.connections.disconnect
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.connections.status
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections status'
+  variant: ''
+  access: protected
+  action: cli.connections.status
+  registeredDispatch:
+    owner: connections
+    kind: data
+    projectionId: cli.connections.status.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.connections.test
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli connections test'
+  variant: ''
+  access: protected
+  action: cli.connections.test
+  registeredDispatch:
+    owner: connections
+    kind: data
+    projectionId: cli.connections.test.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/connections.mjs
+- operationId: cli.content.list-libraries
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli content list-libraries'
+  variant: ''
+  access: protected
+  action: cli.content.list-libraries
+  registeredDispatch:
+    owner: content
+    kind: data
+    projectionId: cli.content.list-libraries.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/content.mjs
+- operationId: cli.content.play
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli content play'
+  variant: ''
+  access: protected
+  action: cli.content.play
+  registeredDispatch:
+    owner: content
+    kind: command
+    effectTarget: cli.content.play
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/content.mjs
+- operationId: cli.content.resolve
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli content resolve'
+  variant: ''
+  access: protected
+  action: cli.content.resolve
+  registeredDispatch:
+    owner: content
+    kind: data
+    projectionId: cli.content.resolve.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/content.mjs
+- operationId: cli.content.search
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli content search'
+  variant: ''
+  access: protected
+  action: cli.content.search
+  registeredDispatch:
+    owner: content
+    kind: data
+    projectionId: cli.content.search.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/content.mjs
+- operationId: cli.finance.accounts
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli finance accounts'
+  variant: ''
+  access: protected
+  action: cli.finance.accounts
+  registeredDispatch:
+    owner: finance
+    kind: data
+    projectionId: cli.finance.accounts.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/finance.mjs
+- operationId: cli.finance.balance
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli finance balance'
+  variant: ''
+  access: protected
+  action: cli.finance.balance
+  registeredDispatch:
+    owner: finance
+    kind: data
+    projectionId: cli.finance.balance.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/finance.mjs
+- operationId: cli.finance.refresh
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli finance refresh'
+  variant: ''
+  access: protected
+  action: cli.finance.refresh
+  registeredDispatch:
+    owner: finance
+    kind: command
+    effectTarget: cli.finance.refresh
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/finance.mjs
+- operationId: cli.finance.transactions
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli finance transactions'
+  variant: ''
+  access: protected
+  action: cli.finance.transactions
+  registeredDispatch:
+    owner: finance
+    kind: data
+    projectionId: cli.finance.transactions.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/finance.mjs
+- operationId: cli.ha.call-service
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli ha call-service'
+  variant: ''
+  access: protected
+  action: cli.ha.call-service
+  registeredDispatch:
+    owner: ha
+    kind: command
+    effectTarget: cli.ha.call-service
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/ha.mjs
+- operationId: cli.ha.list-areas
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli ha list-areas'
+  variant: ''
+  access: protected
+  action: cli.ha.list-areas
+  registeredDispatch:
+    owner: ha
+    kind: data
+    projectionId: cli.ha.list-areas.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/ha.mjs
+- operationId: cli.ha.list-devices
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli ha list-devices'
+  variant: ''
+  access: protected
+  action: cli.ha.list-devices
+  registeredDispatch:
+    owner: ha
+    kind: data
+    projectionId: cli.ha.list-devices.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/ha.mjs
+- operationId: cli.ha.resolve
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli ha resolve'
+  variant: ''
+  access: protected
+  action: cli.ha.resolve
+  registeredDispatch:
+    owner: ha
+    kind: data
+    projectionId: cli.ha.resolve.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/ha.mjs
+- operationId: cli.ha.state
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli ha state'
+  variant: ''
+  access: protected
+  action: cli.ha.state
+  registeredDispatch:
+    owner: ha
+    kind: data
+    projectionId: cli.ha.state.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/ha.mjs
+- operationId: cli.ha.toggle
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli ha toggle'
+  variant: ''
+  access: protected
+  action: cli.ha.toggle
+  registeredDispatch:
+    owner: ha
+    kind: command
+    effectTarget: cli.ha.toggle
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/ha.mjs
+- operationId: cli.health.aggregate
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health aggregate'
+  variant: ''
+  access: protected
+  action: cli.health.aggregate
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.aggregate.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.analyze
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health analyze'
+  variant: ''
+  access: protected
+  action: cli.health.analyze
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.analyze.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.anomalies
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health anomalies'
+  variant: ''
+  access: protected
+  action: cli.health.anomalies
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.anomalies.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.compare
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health compare'
+  variant: ''
+  access: protected
+  action: cli.health.compare
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.compare.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.conditional
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health conditional'
+  variant: ''
+  access: protected
+  action: cli.health.conditional
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.conditional.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.correlate
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health correlate'
+  variant: ''
+  access: protected
+  action: cli.health.correlate
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.correlate.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.periods
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health periods'
+  variant: ''
+  access: protected
+  action: cli.health.periods
+  registeredDispatch:
+    owner: health
+    kind: command
+    effectTarget: cli.health.periods
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.regime-change
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health regime-change'
+  variant: ''
+  access: protected
+  action: cli.health.regime-change
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.regime-change.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.summarize-change
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health summarize-change'
+  variant: ''
+  access: protected
+  action: cli.health.summarize-change
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.summarize-change.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.sustained
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health sustained'
+  variant: ''
+  access: protected
+  action: cli.health.sustained
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.sustained.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.health.trajectory
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli health trajectory'
+  variant: ''
+  access: protected
+  action: cli.health.trajectory
+  registeredDispatch:
+    owner: health
+    kind: data
+    projectionId: cli.health.trajectory.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/health.mjs
+- operationId: cli.memory.delete
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli memory delete'
+  variant: ''
+  access: protected
+  action: cli.memory.delete
+  registeredDispatch:
+    owner: memory
+    kind: command
+    effectTarget: cli.memory.delete
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/memory.mjs
+- operationId: cli.memory.get
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli memory get'
+  variant: ''
+  access: protected
+  action: cli.memory.get
+  registeredDispatch:
+    owner: memory
+    kind: data
+    projectionId: cli.memory.get.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/memory.mjs
+- operationId: cli.memory.list
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli memory list'
+  variant: ''
+  access: protected
+  action: cli.memory.list
+  registeredDispatch:
+    owner: memory
+    kind: data
+    projectionId: cli.memory.list.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/memory.mjs
+- operationId: cli.memory.write
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli memory write'
+  variant: ''
+  access: protected
+  action: cli.memory.write
+  registeredDispatch:
+    owner: memory
+    kind: command
+    effectTarget: cli.memory.write
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/memory.mjs
+- operationId: cli.packs.disable
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs disable'
+  variant: ''
+  access: protected
+  action: cli.packs.disable
+  registeredDispatch:
+    owner: packs
+    kind: command
+    effectTarget: cli.packs.disable
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.install
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs install'
+  variant: ''
+  access: protected
+  action: cli.packs.install
+  registeredDispatch:
+    owner: packs
+    kind: command
+    effectTarget: cli.packs.install
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.list
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs list'
+  variant: ''
+  access: protected
+  action: cli.packs.list
+  registeredDispatch:
+    owner: packs
+    kind: data
+    projectionId: cli.packs.list.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.preview
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs preview'
+  variant: ''
+  access: protected
+  action: cli.packs.preview
+  registeredDispatch:
+    owner: packs
+    kind: data
+    projectionId: cli.packs.preview.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.rollback
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs rollback'
+  variant: ''
+  access: protected
+  action: cli.packs.rollback
+  registeredDispatch:
+    owner: packs
+    kind: command
+    effectTarget: cli.packs.rollback
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.status
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs status'
+  variant: ''
+  access: protected
+  action: cli.packs.status
+  registeredDispatch:
+    owner: packs
+    kind: data
+    projectionId: cli.packs.status.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.system.config
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli system config'
+  variant: ''
+  access: protected
+  action: cli.system.config
+  registeredDispatch:
+    owner: system
+    kind: data
+    projectionId: cli.system.config.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/system.mjs
+- operationId: cli.system.health
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli system health'
+  variant: ''
+  access: protected
+  action: cli.system.health
+  registeredDispatch:
+    owner: system
+    kind: data
+    projectionId: cli.system.health.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/system.mjs
+- operationId: cli.system.reload
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli system reload'
+  variant: ''
+  access: protected
+  action: cli.system.reload
+  registeredDispatch:
+    owner: system
+    kind: command
+    effectTarget: cli.system.reload
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/system.mjs
+- operationId: operator.activate
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access activate'
+  variant: ''
+  access: protected
+  action: operator.activate
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.activate
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.bootstrap-installation-owner
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access bootstrap-installation-owner'
+  variant: ''
+  access: protected
+  action: operator.bootstrap-installation-owner
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.bootstrap-installation-owner
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.bootstrap-owner
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access bootstrap-owner'
+  variant: ''
+  access: protected
+  action: operator.bootstrap-owner
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.bootstrap-owner
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.confirm-adult
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access confirm-adult'
+  variant: ''
+  access: protected
+  action: operator.confirm-adult
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.confirm-adult
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.factor-enrollment
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access factor-enrollment'
+  variant: ''
+  access: protected
+  action: operator.factor-enrollment
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.factor-enrollment
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.import-memberships
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access import-memberships'
+  variant: ''
+  access: protected
+  action: operator.import-memberships
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.import-memberships
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.inventory
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access inventory'
+  variant: ''
+  access: protected
+  action: operator.inventory
+  registeredDispatch:
+    owner: identity-access
+    kind: data
+    projectionId: operator.inventory.result
+    workloadAuthority: operator-inventory
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.preflight
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access preflight'
+  variant: ''
+  access: protected
+  action: operator.preflight
+  registeredDispatch:
+    owner: identity-access
+    kind: data
+    projectionId: operator.preflight.result
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.preview
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access preview'
+  variant: ''
+  access: protected
+  action: operator.preview
+  registeredDispatch:
+    owner: identity-access
+    kind: data
+    projectionId: operator.preview.result
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.recover-factor
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access recover-factor'
+  variant: ''
+  access: protected
+  action: operator.recover-factor
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.recover-factor
+    workloadAuthority: recovery
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.recover-owner
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access recover-owner'
+  variant: ''
+  access: protected
+  action: operator.recover-owner
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.recover-owner
+    workloadAuthority: recovery
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.rollback
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access rollback'
+  variant: ''
+  access: protected
+  action: operator.rollback
+  registeredDispatch:
+    owner: identity-access
+    kind: command
+    effectTarget: operator.rollback
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs
+- operationId: operator.surface-inventory
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'identity-access surface-inventory'
+  variant: ''
+  access: protected
+  action: operator.surface-inventory
+  registeredDispatch:
+    owner: identity-access
+    kind: data
+    projectionId: operator.surface-inventory.result
+    workloadAuthority: operator
+    source: tools/cli/identity-access.cli.mjs

@@ -33,7 +33,7 @@ export function connectionBody(req, res, next) {
 }
 
 /** `checkAuthority` runs again after the service answers, before anything is saved. */
-function mountConnections(router, { connections, checkAuthority, logger }) {
+function connectionAnswers({ checkAuthority, logger }) {
   if (!checkAuthority) throw new TypeError('Service connections require checkAuthority');
   const answer = (action, run) => async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -54,10 +54,7 @@ function mountConnections(router, { connections, checkAuthority, logger }) {
       return res.status(status).json({ code, field, error: message });
     }
   };
-  router.get('/:provider/connection', answer('status', provider => connections.status(provider)));
-  router.post('/:provider/connection/test', answer('test', (provider, body) => connections.test(provider, body)));
-  router.put('/:provider/connection', answer('connect', (provider, body, authorize) => connections.connect(provider, body, authorize)));
-  router.delete('/:provider/connection', answer('disconnect', (provider, body) => connections.disconnect(provider, body)));
+  return answer;
 }
 
 /**
@@ -76,7 +73,14 @@ export function createAdminIntegrationsRouter(config) {
     throw new Error('createAdminIntegrationsRouter requires an injected integrationsQueryService');
   }
   const router = express.Router();
-  if (config.connections) mountConnections(router, { ...config, logger });
+  const { connections } = config;
+  if (connections) {
+    const answer = connectionAnswers({ ...config, logger });
+    router.get('/:provider/connection', answer('status', provider => connections.status(provider)));
+    router.post('/:provider/connection/test', answer('test', (provider, body) => connections.test(provider, body)));
+    router.put('/:provider/connection', answer('connect', (provider, body, authorize) => connections.connect(provider, body, authorize)));
+    router.delete('/:provider/connection', answer('disconnect', (provider, body) => connections.disconnect(provider, body)));
+  }
 
   // GET / - List all integrations with status
   router.get('/', asyncHandler((req, res) => {

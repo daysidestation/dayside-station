@@ -104,6 +104,8 @@ All routes are under `/api/v1/device`.
 | `PUT /:deviceId/mix/content-trim` | `{ selector, db, origin? }` (origin defaults to `local-touch`): sets one content trim, clamped to [−60, +20], whatever it held. Returns `{ ok, selector, db, previous, view }`; broadcasts a `change` with `kind: 'content-trim'` (no channel, so no toast) and logs `audio-mix.content-trim.changed {selector, db, previous, origin}`. Refusals: 400 `INVALID_VALUE`, 404 `DEVICE_NOT_FOUND` / `NO_MIX`. |
 | `PUT /:deviceId/session/mix` | The phone's command path: `config { setting: 'mix' }` to the screen, acked by outcome. If the screen is offline the server applies the change directly. |
 
+With scoped IAM enforcement, a content-trim write requires the screen's verified device credential, `device.control.write` for that screen, and `device.content-trim.write` on the household's `content-trims` resource (ID is the household ID). The requested screen must match the credential's device. This authorizes the shared trim and the screen's returned mix view.
+
 - Every change broadcasts `device-mix:<deviceId>` with `{ type: 'mix-changed', mix, change }`.
 - `origin` is one of `local-touch`, `local-key`, `remote`, `system`, `migration`.
 - The standard toast shows only `remote` and `local-key` changes.
@@ -153,3 +155,9 @@ What each existing level becomes:
 | `emergency.audio` | `safety: emergency.powerdown` |
 
 `legacyCurves.mjs` (`legacyMasterLevel`) is the conversion the importer and the browser's first-boot import share. An audible legacy level never imports as silent: it floors at the quietest step, 5.
+
+### Scoped station rollout
+
+Browser mixer calls use `DaysideAPI`. The Android kiosk provisioning path (`StationSession`) supplies the WebView with an HttpOnly, Secure, SameSite=Strict station cookie. A same-origin `PUT /api/v1/device/:deviceId/mix/content-trim` can now use that cookie on the pinned HTTPS station origin in the primary installation household. The current station credential must match the screen in the URL and any supplied device identity header. It needs explicit resource grants in both its credential and household IAM policy for `device.control.write` on its own `device` ID and `device.content-trim.write` on `content-trims` with the household ID. The dispatcher revalidates the station credential and both permissions before the write. The existing mix validation and persistence remain responsible for the effect.
+
+Scoped operation still requires provisioning the station with these grants and rehearsing the allowed, refused and revoked requests from the real WebView. The dedicated station adapter covers only content-trim PUT. Other mix routes, including reading the mix view, declaring a surface and changing volume, retain their existing authority requirements. A complete scoped screen mixer rollout depends on those operations being available to its actual client. Signed-in browser accounts remain ineligible for this device-only trim action. Account trim controls require a separately reviewed account action and target grant.

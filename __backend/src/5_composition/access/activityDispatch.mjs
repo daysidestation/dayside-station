@@ -53,7 +53,7 @@ export function activityTargetAllowed(req, policy, directory, primary) {
   };
   const safeKey = id => typeof id === 'string' && /^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,180}$/.test(id);
   if (action.startsWith('fitness.shared.') || action.startsWith('earnings.')) {
-    if ([req.params?.sessionId, req.params?.raceId, req.params?.ref, req.body?.sessionId,
+    if ([req.params?.sessionId, req.params?.raceId, req.params?.ref, req.body?.ref, req.body?.nextRef, req.body?.sessionId,
       req.body?.sourceSessionId, req.body?.targetSessionId].some(id => id !== undefined && !safeKey(id))) return false;
   }
   if (action === 'fitness.shared.race.write') {

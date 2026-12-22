@@ -19,6 +19,12 @@ function immutable(value) {
   return value;
 }
 
+function editableSnapshot(policy) {
+  const { householdId, schema, revision, grants, bindings, groupProfiles, roles, assignments, groups } = policy;
+  return { householdId, schema, revision, grants: grants.map(grant => ({ ...grant })),
+    bindings, groupProfiles, roles, assignments, groups };
+}
+
 export class YamlAccessPolicyStore extends IAccessPolicyRepository {
   constructor({ dataService, catalog, logger, validateBindings = null, validateRoles = null }) {
     super();
@@ -67,8 +73,8 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
   }
 
   readForDecision(householdId) {
-    const policy = this.read(householdId);
-    if (householdId === null) return policy;
+    const { changes: _changes, recovery: _recovery, ...policy } = this.read(householdId);
+    if (householdId === null) return immutable(policy);
     const installation = this.read(null);
     return immutable({ ...policy, installationRevision: installation.revision,
       installationLimits: installation.grants.filter(row => row.mandatory) });
@@ -78,15 +84,31 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
     const scope = this.#scope(householdId);
     try {
       const record = scope.readStrictEntry(path, householdId);
-      return this.#snapshot(householdId, record.found ? record.value : emptyPolicy(householdId));
+      const value = record.found ? record.value : emptyPolicy(householdId);
+      const snapshot = this.#snapshot(householdId, value);
+      if (value.changes === undefined && value.recovery === undefined) return snapshot;
+      if (!Array.isArray(value.changes) || !Array.isArray(value.recovery)
+          || value.changes.length > 50 || value.recovery.length !== value.changes.length
+          || value.changes.some((row, index) => row.oldRevision !== value.recovery[index]?.revision
+            || row.newRevision !== row.oldRevision + 1 || row.newRevision > snapshot.revision
+            || typeof row.receipt !== 'string' || !Array.isArray(row.subjects) || !Array.isArray(row.actions)
+            || !Array.isArray(row.scopes))) throw Error('Invalid policy history');
+      return immutable({ ...snapshot, changes: structuredClone(value.changes), recovery: structuredClone(value.recovery) });
     } catch (cause) {
       this.logger?.error?.('access.store.unreadable', { householdId, store: 'policy' });
       throw new InfrastructureError('Access policy unavailable', { code: 'store_unreadable', cause });
     }
   }
 
+  recoverySnapshot(householdId, revision) {
+    const snapshot = this.read(householdId).recovery?.find(row => row.revision === revision);
+    if (!snapshot) return null;
+    if (snapshot.householdId !== householdId) throw new ValidationError('Invalid recovery household', { code: 'invalid_binding' });
+    return this.#snapshot(householdId, snapshot, true);
+  }
+
   // The installed server is the only writer. Synchronous validation and write form one turn.
-  activate(householdId, expectedRevision, candidate) {
+  activate(householdId, expectedRevision, candidate, receipt) {
     const scope = this.#scope(householdId);
     const current = this.read(householdId);
     try {
@@ -100,12 +122,36 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
         if (!this.validateBindings) throw new ValidationError('Policy reference catalog unavailable', { code: 'invalid_binding' });
         this.validateBindings(updated);
       }
-      const persisted = { ...updated, grants: updated.grants.map(grant => ({ ...grant })) };
-      if (!scope.writeAtomic(path, persisted, householdId)) {
+      let changes = current.changes;
+      let recovery = current.recovery;
+      if (receipt !== undefined) {
+        if (householdId === null || typeof receipt?.receipt !== 'string' || !receipt.receipt
+            || !Array.isArray(receipt.subjects) || !Array.isArray(receipt.actions) || !Array.isArray(receipt.scopes)) {
+          throw new ValidationError('Missing publication receipt', { code: 'invalid_binding' });
+        }
+        const summary = {
+          receipt: receipt.receipt, at: receipt.at, realActor: receipt.realActor, effectiveActor: receipt.effectiveActor,
+          subjects: receipt.subjects, actions: receipt.actions, scopes: receipt.scopes,
+          oldRevision: current.revision, newRevision: updated.revision,
+          ...(receipt.sourceRevision !== undefined ? { sourceRevision: receipt.sourceRevision } : {}),
+        };
+        changes = [summary, ...(changes ?? [])].slice(0, 50);
+        recovery = [editableSnapshot(current), ...(recovery ?? [])].slice(0, 50);
+      }
+      const history = changes ? { changes, recovery } : {};
+      const published = immutable({ ...updated, ...history });
+      const persisted = { ...editableSnapshot(updated), ...history };
+      let saved;
+      try {
+        saved = scope.writeAtomic(path, persisted, householdId);
+      } catch (cause) {
+        throw new InfrastructureError('Access policy could not be saved', { code: 'store_unreadable', cause });
+      }
+      if (saved !== true && !(Number.isInteger(saved) && saved > 0)) {
         throw new InfrastructureError('Access policy could not be saved', { code: 'store_unreadable' });
       }
       this.logger?.info?.('access.policy.activated', { householdId, policyRevision: updated.revision });
-      return updated;
+      return published;
     } catch (error) {
       this.logger?.warn?.('access.policy.rejected', { householdId, policyRevision: current.revision, reason: error.code });
       throw error;

@@ -1,0 +1,266 @@
+# Art, canvas and art administration registrations. Choosing a picture records it as shown,
+# so the reads that choose one also write.
+version: 1
+owner: __app_modules/media/art
+components:
+  schemas:
+    ArtPresentation: {"type":"object","properties":{"mode":{"enum":["single","diptych","neutral"]},"matte":{"anyOf":[{"type":"object","additionalProperties":{"type":"string"}},{"type":"null"}]},"panels":{"type":"array","items":{"type":"object","properties":{"image":{"type":"string"},"meta":{},"color":{}},"required":["image"]}},"match":{"type":"object","properties":{"kind":{"type":"string"},"artId":{"type":"string"},"companion":{"type":"object"}},"required":["kind"]}},"required":["mode","matte","panels"]}
+    CanvasItem: {"type":"object","properties":{"id":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id"]}
+    ArtWork: {"type":"object","properties":{"id":{"type":"string"},"image":{"type":"string"},"meta":{"type":"object"}},"required":["id","image","meta"]}
+permissions:
+- {"id":"art.read","serviceId":"art","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"art.write","serviceId":"art","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"canvas.read","serviceId":"canvas","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"canvas.write","serviceId":"canvas","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"admin.art.read","serviceId":"art","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"admin.art.write","serviceId":"art","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+operations:
+- surfaceId: http.art
+  channel: http
+  operation: "GET /api/v1/art/featured"
+  variant: ""
+  operationId: art.featured.get
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "Choose a picture for a screen and record that it was shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"collection","in":"query","required":false,"schema":{"type":"string"},"example":"landscapes"}]
+    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"single","matte":{"branch":"neutral","base":"#444444","glow":"#555555","edge":"#333333","bevelTop":"#333333","bevelLeft":"#383838","bevelRight":"#4c4c4c","bevelBottom":"#505050"},"panels":[{"image":"/media/img/art/classic/sample/image.jpg","meta":{"title":"Sample landscape"},"color":null}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"No picture could be chosen","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error","message"]},"examples":{"sample":{"value":{"error":"No artwork available","message":"No pictures in the collection"}}}}}}}
+- surfaceId: http.art
+  channel: http
+  operation: "HEAD /api/v1/art/featured"
+  variant: ""
+  operationId: art.featured.head
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "Choose a picture for a screen and record that it was shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"collection","in":"query","required":false,"schema":{"type":"string"},"example":"landscapes"}]
+    responses: {"200":{"description":"The chosen picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"No picture could be chosen"}}
+- surfaceId: http.art
+  channel: http
+  operation: "GET /api/v1/art/preset/:key"
+  variant: ""
+  operationId: art.preset.get
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "Show the display settings of a named art preset or collection."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"key","in":"path","required":true,"schema":{"type":"string"},"example":"landscapes"}]
+    responses: {"200":{"description":"The settings","content":{"application/json":{"schema":{"type":"object"},"examples":{"sample":{"value":{"collection":"landscapes"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such preset or collection","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"key":{"type":"string"}},"required":["error","key"]},"examples":{"sample":{"value":{"error":"Unknown preset","key":"unknown"}}}}}}}
+- surfaceId: http.art
+  channel: http
+  operation: "HEAD /api/v1/art/preset/:key"
+  variant: ""
+  operationId: art.preset.head
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "Show the display settings of a named art preset or collection."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"key","in":"path","required":true,"schema":{"type":"string"},"example":"landscapes"}]
+    responses: {"200":{"description":"The settings"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such preset or collection"}}
+- surfaceId: http.art
+  channel: http
+  operation: "GET /api/v1/art/ambiance/:profile/tracks"
+  variant: ""
+  operationId: art.ambiance-tracks.get
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "List the music tracks reviewed for an ambiance profile."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
+    responses: {"200":{"description":"Track ids","content":{"application/json":{"schema":{"type":"object","properties":{"trackIds":{"type":"array","items":{"type":"string"}}},"required":["trackIds"]},"examples":{"sample":{"value":{"trackIds":["sample:track-1"]}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"Reviewed music and art are not set up, or could not be read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
+- surfaceId: http.art
+  channel: http
+  operation: "HEAD /api/v1/art/ambiance/:profile/tracks"
+  variant: ""
+  operationId: art.ambiance-tracks.head
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "List the music tracks reviewed for an ambiance profile."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
+    responses: {"200":{"description":"Track ids"},"400":{"description":"The profile name or request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile"},"503":{"description":"Reviewed music and art are not set up, or could not be read"}}
+- surfaceId: http.art
+  channel: http
+  operation: "POST /api/v1/art/ambiance/:profile/match"
+  variant: ""
+  operationId: art.ambiance-match.post
+  action: art.write
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"command","effectTarget":"art.write"}
+  http:
+    description: "Choose a reviewed picture to go with a music track and record that it was shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"trackId":{"type":"string","minLength":1,"maxLength":512},"recentIds":{"type":"array","maxItems":50,"items":{"type":"string","maxLength":1024}}},"required":["trackId"]},"examples":{"sample":{"value":{"trackId":"sample:track-1","recentIds":[]}}}}}}
+    responses: {"200":{"description":"The chosen picture, or a neutral screen when nothing fits","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"neutral","panels":[],"matte":null,"match":{"kind":"neutral"}}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"Reviewed music and art are not set up, or could not be read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
+- surfaceId: http.art
+  channel: http
+  operation: "GET /api/v1/art/ambiance/:profile/featured"
+  variant: ""
+  operationId: art.ambiance-featured.get
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "Choose a reviewed picture for an ambiance profile and record that it was shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
+    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"single","matte":{"branch":"neutral","base":"#444444","glow":"#555555","edge":"#333333","bevelTop":"#333333","bevelLeft":"#383838","bevelRight":"#4c4c4c","bevelBottom":"#505050"},"panels":[{"image":"/media/img/art/classic/sample/image.jpg","meta":{"title":"Sample landscape"},"color":null}],"match":{"artId":"sample-landscape","kind":"reviewed"}}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, or it has no reviewed picture","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"No reviewed artwork available"}}}}}},"503":{"description":"Reviewed music and art are not set up, or could not be read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
+- surfaceId: http.art
+  channel: http
+  operation: "HEAD /api/v1/art/ambiance/:profile/featured"
+  variant: ""
+  operationId: art.ambiance-featured.head
+  action: art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  http:
+    description: "Choose a reviewed picture for an ambiance profile and record that it was shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
+    responses: {"200":{"description":"The chosen picture"},"400":{"description":"The profile name or request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, or it has no reviewed picture"},"503":{"description":"Reviewed music and art are not set up, or could not be read"}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "GET /api/v1/canvas/current"
+  variant: ""
+  operationId: canvas.current.get
+  action: canvas.read
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  http:
+    description: "Choose the picture for a wall display and record that it was shown there."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"deviceId","in":"query","required":true,"schema":{"type":"string"},"example":"den-frame"}]
+    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CanvasItem"},"examples":{"sample":{"value":{"id":"canvas:sample.jpg","title":"Sample landscape"}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing fits this display","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"No art available"}}}}}}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "HEAD /api/v1/canvas/current"
+  variant: ""
+  operationId: canvas.current.head
+  action: canvas.read
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  http:
+    description: "Choose the picture for a wall display and record that it was shown there."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"deviceId","in":"query","required":true,"schema":{"type":"string"},"example":"den-frame"}]
+    responses: {"200":{"description":"The chosen picture"},"400":{"description":"No device was named"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing fits this display"}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "POST /api/v1/canvas/next"
+  variant: ""
+  operationId: canvas.next.post
+  action: canvas.write
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
+  http:
+    description: "Choose another picture for a wall display and record that it was shown there."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"]},"examples":{"sample":{"value":{"deviceId":"den-frame"}}}}}}
+    responses: {"200":{"description":"The chosen picture, or null when nothing fits","content":{"application/json":{"schema":{"anyOf":[{"$ref":"#/components/schemas/CanvasItem"},{"type":"null"}]},"examples":{"sample":{"value":{"id":"canvas:sample.jpg","title":"Sample landscape"}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "POST /api/v1/canvas/rotation/start"
+  variant: ""
+  operationId: canvas.rotation-start.post
+  action: canvas.write
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
+  http:
+    description: "Start changing the picture on a wall display on a timer."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"]},"examples":{"sample":{"value":{"deviceId":"den-frame"}}}}}}
+    responses: {"200":{"description":"Done","content":{"application/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"}},"required":["success"]},"examples":{"sample":{"value":{"success":true}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "POST /api/v1/canvas/rotation/stop"
+  variant: ""
+  operationId: canvas.rotation-stop.post
+  action: canvas.write
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
+  http:
+    description: "Stop changing the picture on a wall display."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"]},"examples":{"sample":{"value":{"deviceId":"den-frame"}}}}}}
+    responses: {"200":{"description":"Done","content":{"application/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"}},"required":["success"]},"examples":{"sample":{"value":{"success":true}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "GET /api/v1/canvas/image/*splat"
+  variant: ""
+  operationId: canvas.image.get
+  action: canvas.read
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  http:
+    description: "Send a picture file for a wall display."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"landscapes/sample.jpg"}]
+    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the path leaves the picture folder","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Access denied"}}}}}},"404":{"description":"No such picture","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"path":{"type":"string"}},"required":["error","path"]},"examples":{"sample":{"value":{"error":"Image not found","path":"landscapes/sample.jpg"}}}}}},"503":{"description":"No picture folder is set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Canvas basePath not configured"}}}}}}}
+- surfaceId: http.canvas
+  channel: http
+  operation: "HEAD /api/v1/canvas/image/*splat"
+  variant: ""
+  operationId: canvas.image.head
+  action: canvas.read
+  access: protected
+  registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  http:
+    description: "Send a picture file for a wall display."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"landscapes/sample.jpg"}]
+    responses: {"200":{"description":"The picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the path leaves the picture folder"},"404":{"description":"No such picture"},"503":{"description":"No picture folder is set up"}}
+- surfaceId: http.art
+  channel: http
+  operation: "GET /api/v1/admin/art/works"
+  variant: ""
+  operationId: admin.art.works.get
+  action: admin.art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"admin.art.read.response"}
+  http:
+    description: "List the art works and their details for curation."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"landscapes"},{"name":"tag","in":"query","required":false,"schema":{"type":"string"},"example":"calm"},{"name":"hidden","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false"},{"name":"flagged","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false"},{"name":"q","in":"query","required":false,"schema":{"type":"string"},"example":"landscape"},{"name":"page","in":"query","required":false,"schema":{"type":"string"},"example":"1"},{"name":"pageSize","in":"query","required":false,"schema":{"type":"string"},"example":"60"}]
+    responses: {"200":{"description":"One page of works","content":{"application/json":{"schema":{"type":"object","properties":{"total":{"type":"integer"},"page":{"type":"integer"},"pageSize":{"type":"integer"},"works":{"type":"array","items":{"$ref":"#/components/schemas/ArtWork"}}},"required":["total","page","pageSize","works"]},"examples":{"sample":{"value":{"total":1,"page":1,"pageSize":60,"works":[{"id":"sample-landscape","image":"/media/img/art/classic/sample-landscape/image.jpg","meta":{"title":"Sample landscape","hidden":false,"tags":["calm"]}}]}}}}}},"400":{"description":"The collection, work or change is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid source"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.art
+  channel: http
+  operation: "HEAD /api/v1/admin/art/works"
+  variant: ""
+  operationId: admin.art.works.head
+  action: admin.art.read
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"data","projectionId":"admin.art.read.response"}
+  http:
+    description: "List the art works and their details for curation."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"landscapes"},{"name":"tag","in":"query","required":false,"schema":{"type":"string"},"example":"calm"},{"name":"hidden","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false"},{"name":"flagged","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false"},{"name":"q","in":"query","required":false,"schema":{"type":"string"},"example":"landscape"},{"name":"page","in":"query","required":false,"schema":{"type":"string"},"example":"1"},{"name":"pageSize","in":"query","required":false,"schema":{"type":"string"},"example":"60"}]
+    responses: {"200":{"description":"One page of works"},"400":{"description":"The collection, work or change is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.art
+  channel: http
+  operation: "PATCH /api/v1/admin/art/works/*splat"
+  variant: ""
+  operationId: admin.art.work.patch
+  action: admin.art.write
+  access: protected
+  registeredDispatch: {"owner":"art","kind":"command","effectTarget":"admin.art.write"}
+  http:
+    description: "Change the stored details of an art work. A null value removes the detail."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"sample-landscape"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"source":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"artist":{"anyOf":[{"type":"string"},{"type":"null"}]},"date":{"anyOf":[{"type":["string","number"]},{"type":"null"}]},"medium":{"anyOf":[{"type":"string"},{"type":"null"}]},"category":{"anyOf":[{"type":"string"},{"type":"null"}]},"display":{"anyOf":[{"type":"string"},{"type":"null"}]},"crop_anchor":{"anyOf":[{"type":"string"},{"type":"null"}]},"tags":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"exclude":{"anyOf":[{},{"type":"null"}]},"hidden":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"flagged":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"crop":{"anyOf":[{"type":"object"},{"type":"null"}]}}},"examples":{"sample":{"value":{"hidden":true}}}}}}
+    responses: {"200":{"description":"The work's details afterwards","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"id":{"type":"string"},"meta":{"type":"object"}},"required":["ok","id","meta"]},"examples":{"sample":{"value":{"ok":true,"id":"sample-landscape","meta":{"hidden":true}}}}}}},"400":{"description":"The collection, work or change is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid source"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such work","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Work not found"}}}}}}}

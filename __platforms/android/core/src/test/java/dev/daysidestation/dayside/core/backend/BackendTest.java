@@ -32,6 +32,26 @@ public class BackendTest {
         }
     }
 
+    @Test public void phoneCredentialLookupUsesTheActualPinnedHttpsRequestOrigin() {
+        java.util.List<String> lookups = new java.util.ArrayList<>();
+        Class<dev.daysidestation.dayside.api.ShellServices> type = dev.daysidestation.dayside.api.ShellServices.class;
+        dev.daysidestation.dayside.api.ShellServices shell = type.cast(java.lang.reflect.Proxy.newProxyInstance(
+                type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> {
+                    if (method.getName().equals("phoneOrigin")) return "https://home.example";
+                    if (method.getName().equals("phoneCredential")) {
+                        lookups.add((String) args[0]);
+                        return "synthetic-token";
+                    }
+                    throw new AssertionError(method);
+                }));
+        assertEquals("synthetic-token", Backend.phoneCredentialForUrl(shell, "https://home.example/api/v1/device/playing"));
+        for (String bad : new String[] { "http://home.example/api/v1/device/playing", "https://home.example.evil/api/v1/device/playing",
+                "https://home.example:8443/api/v1/device/playing", "https://home.example@evil.example/api/v1/device/playing", "//home.example/api/v1/device/playing" }) {
+            assertEquals("", Backend.phoneCredentialForUrl(shell, bad));
+        }
+        assertEquals(java.util.Collections.singletonList("https://home.example"), lookups);
+    }
+
     private static String message(Runnable r) {
         try { r.run(); } catch (RuntimeException e) { return e.getMessage(); }
         fail("expected an exception");

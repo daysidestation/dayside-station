@@ -6,6 +6,18 @@ function allowedValues(values, options) {
   return Array.isArray(values) && values.length > 0 && values.every(value => options.includes(value));
 }
 
+// The station commands are dispatched by the existing checked-handler authority.
+// Distinct descriptors bind each proof step to its sole HTTP selector.
+const stationBootstrapPolicies = Object.freeze({
+  'POST /api/v1/device/station/challenge': 'station-bootstrap-challenge',
+  'POST /api/v1/device/station/redeem': 'station-bootstrap-claim',
+  'POST /api/v1/device/station/session': 'station-bootstrap-signature',
+});
+
+export function stationBootstrapPolicy(operation) {
+  return Object.hasOwn(stationBootstrapPolicies, operation) ? stationBootstrapPolicies[operation] : null;
+}
+
 export class ActionCatalog {
   #actions = new Map();
   #projections = new Map();
@@ -17,6 +29,7 @@ export class ActionCatalog {
   #openApi = null;
   #resolvers = new Map();
   #legacyKeys = null;
+  #joinedKeys = new Set();
 
   constructor(actions = []) {
     for (const action of actions) this.registerAction(action);
@@ -74,22 +87,26 @@ export class ActionCatalog {
     return JSON.stringify([surfaceId, channel, operation, variant]);
   }
 
-  registerSurface({ surfaceId, channel, operation, action, owner, kind, projectionId = null, effectTarget = null, operationIdFor = null }) {
+  registerSurface({ surfaceId, channel, operation, action, owner, kind, projectionId = null, effectTarget = null, operationIdFor = null, conditionalPolicy = null }) {
     const selector = { surfaceId, channel, operation };
     const key = this.#key(selector);
     const unavailable = kind === 'unavailable' && channel === 'http' && action == null && !projectionId && !effectTarget && !operationIdFor;
     const edge = action === 'platform.read' && ['* /healthz', '* /api/v1/health/live'].includes(operation);
     const validOperation = typeof operation === 'string' && operation.length > 0 && operation.length <= 256
-      && (channel !== 'http' || edge || (unavailable && /^\* \/[^\s?]*$/.test(operation)) || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
+      && (channel !== 'http' || edge || (unavailable && /^(?:\*|[A-Z][A-Z0-9-]*) \/[^\s?]*$/.test(operation)) || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
+    const stationBootstrap = kind === 'command' && channel === 'http' && owner === 'device'
+      && surfaceId === 'http.device' && action === 'device.enrollment.write' && effectTarget === action
+      && operationIdFor === null && conditionalPolicy === stationBootstrapPolicy(operation);
     if (this.#surfaces.has(key) || !isAccessIdentifier(surfaceId) || !isAccessIdentifier(owner)
       || !['http', 'spa', 'ws', 'mqtt', 'cli', 'job'].includes(channel) || !validOperation || (!unavailable && !this.action(action))
       || (!unavailable && !['data', 'command'].includes(kind))
       || (kind === 'data' && (!this.projection(action, projectionId) || effectTarget !== null || operationIdFor !== null))
       || (kind === 'command' && (!isAccessIdentifier(effectTarget) || projectionId !== null))
-      || (operationIdFor !== null && typeof operationIdFor !== 'function')) {
+      || (operationIdFor !== null && typeof operationIdFor !== 'function')
+      || (conditionalPolicy !== null && !stationBootstrap && (channel !== 'http' || kind !== 'data' || !isAccessIdentifier(conditionalPolicy)))) {
       throw new ValidationError('Invalid or duplicate surface operation', { code: 'invalid_binding' });
     }
-    const entry = Object.freeze({ ...selector, action, owner, kind, projectionId, effectTarget, operationIdFor });
+    const entry = Object.freeze({ ...selector, action, owner, kind, projectionId, effectTarget, operationIdFor, ...(conditionalPolicy ? { conditionalPolicy } : {}) });
     this.#surfaces.set(key, entry);
     return entry;
   }
@@ -97,10 +114,15 @@ export class ActionCatalog {
   // The inherited authorization pipeline may use only the retained legacy bindings.
   surface(selector) {
     const key = this.#key(selector);
-    return (this.#legacyKeys && !this.#legacyKeys.has(key) ? null : this.#surfaces.get(key)) ?? null;
+    return (this.#legacyKeys && !this.#legacyKeys.has(key) && !this.#joinedKeys.has(key) ? null : this.#surfaces.get(key)) ?? null;
   }
   surfaces() {
     return [...this.#surfaces.values()].filter(row => this.surface(row) === row);
+  }
+
+  registeredDispatchSurface(selector) {
+    const key = this.#key(selector);
+    return this.#joinedKeys.has(key) ? this.#surfaces.get(key) ?? null : null;
   }
 
   legacySurface(selector) { return this.#surfaces.get(this.#key(selector)) ?? null; }
@@ -114,7 +136,7 @@ export class ActionCatalog {
 
   // Contract compilation validates against an isolated catalog before publishing
   // this snapshot. Keep original registrations for exact legacy joins.
-  installContracts({ actions, operations, permissions, openApi, resolvers, legacy }) {
+  installContracts({ actions, operations, permissions, openApi, resolvers, legacy, joined = [] }) {
     const staged = new ActionCatalog([...this.#actions.values()]);
     for (const action of actions) {
       if (!staged.action(action.id)) staged.registerAction(action);
@@ -131,11 +153,19 @@ export class ActionCatalog {
     }
     for (const variants of parents.values()) Object.freeze(variants);
     const legacyKeys = new Set(legacy.map(row => this.#key(row)));
+    const joinedKeys = new Set(joined.map(row => {
+      const key = this.#key(row);
+      if (this.#surfaces.get(key) !== row || !contracts.get(key)?.registeredDispatch && !contracts.get(key)?.browserEntry?.retainRegistration) {
+        throw new ValidationError('Invalid registered dispatch', { code: 'invalid_binding' });
+      }
+      return key;
+    }));
     const installedResolvers = new Map(resolvers);
     this.#contractActions = contractActions;
     this.#contracts = contracts;
     this.#contractParents = parents;
     this.#legacyKeys = legacyKeys;
+    this.#joinedKeys = joinedKeys;
     this.#permissions = permissions;
     this.#openApi = openApi;
     this.#resolvers = installedResolvers;
@@ -195,96 +225,23 @@ export function createFoundationActionCatalog() {
   const anonymousView = { scope: 'system', callerKinds: ['anonymous'], surfaces: ['browser'], proof: ['open'] };
   const personalView = { ...browser, scope: 'person', relationship: 'subject' };
   const sharedView = { scope: 'household', callerKinds: ['account', 'device'], surfaces: ['browser'], proof: ['session', 'device'] };
-  for (const [surfaceId, policy, operations] of [
-    ['redirect', anonymousView, ['/']],
-    ['setup-only', anonymousView, ['/setup']],
-    ['public', anonymousView, ['/invite/:token', '/call']],
-    ['unavailable', anonymousView, ['*']],
-    ['development-only', anonymousView, ['/dev/gaming/*', '/dev/game-presentation-harness',
-      '/dev/ds-gallery', '/dev/decoder-swatches', '/filter-poc']],
-    ['personal', personalView, ['/home', '/health', '/health/*', '/scan', '/notes', '/life/*', '/feed/*',
-      '/media', '/games/play/:system/:game']],
-    ['shared', sharedView, ['/office', '/office/*', '/school', '/school/*', '/school/teacher',
-      '/school/teacher/*', '/school/teacher-next', '/school/teacher-next/*', '/app/:appId', '/app/:appId/*',
-      '/tv', '/tv/*', '/media/channels/*', '/fitness/*', '/piano/*', '/screen/:screenId/*',
-      '/screens/:screenId/*', '/screen', '/screens', '/tablet/kid/:userId', '/party-games/host/:sessionId',
-      '/learning/host/:roomId', 'screen-app:lesson',
-      '/party-games/verify/:sessionId', 'screen-app:webcam', 'screen-app:videocall', 'screen-app:gratitude',
-      'screen-app:wrapup', 'screen-app:office_off', 'screen-app:keycode', 'screen-app:family-selector',
-      'screen-app:glympse', 'screen-app:websocket', 'screen-app:weekly-review', 'screen-app:party-games',
-      'screen-app:school', 'screen-app:controllers', 'screen-app:bank']],
+  for (const [surfaceId, policy] of [
+    ['redirect', anonymousView], ['setup-only', anonymousView], ['public', anonymousView],
+    ['unavailable', anonymousView], ['development-only', anonymousView],
+    ['personal', personalView], ['shared', sharedView],
   ]) {
-    // In production both the fallback and dev wrappers render Blank.
     const blank = ['development-only', 'unavailable'].includes(surfaceId);
     const action = 'browser.' + surfaceId + (blank ? '.blank' : '.view');
     catalog.registerAction({ id: action, ...policy });
-    const projectionId = action + '.entry';
-    catalog.registerProjection({ id: projectionId, action, audience: policy === sharedView ? 'room' : 'actor' });
-    for (const operation of operations) {
-      catalog.registerSurface({ surfaceId, channel: 'spa', operation, action, owner: 'browser', kind: 'data', projectionId });
-    }
+    catalog.registerProjection({ id: action + '.entry', action, audience: policy === sharedView ? 'room' : 'actor' });
   }
-  // Explicit browser entry inventory. New routes remain visible as unclassified
-  // until their enclosing AuthGate and policy have been checked.
+  // These registrations are used by the existing admin HTTP guard and finance
+  // grant editor. Other browser entries are loaded
+  // from their owner declaration by composition.
   for (const [surfaceId, action, operations] of [
     ['finance-household', 'finance.enter', ['/budget', '/finances']],
-    ['personal-settings', 'access.sessions.self', ['/settings/sessions']],
-    ['admin', 'admin.enter', [
-      '/auto', '/auto/*',
-      '/admin/*',
-      '/admin/test/combobox',
-      '/admin/content/lists/:type',
-      '/admin/content/lists/:type/:name',
-      '/admin/content/agendas',
-      '/admin/content/agendas/:seriesId',
-      '/admin/content/agendas/:seriesId/weeks/:weekOf',
-      '/admin/content/agendas/:seriesId/plans/:planId',
-      '/admin/content/games',
-      '/admin/content/games/:consoleId',
-      '/admin/content/art',
-      '/admin/content/sheet-music',
-      '/admin/content/sheet-music/view/*',
-      '/admin/content/filter',
-      '/admin/content/filter/:ratingKey/:rowId?',
-      '/admin/content/lessons',
-      '/admin/content/segments',
-      '/admin/content/segments/edit',
-      '/admin/apps/:appId',
-      '/admin/household/members',
-      '/admin/household/members/:username',
-      '/admin/household/sessions',
-      '/admin/household/access',
-      '/admin/household/devices',
-      '/admin/household/devices/:deviceId/console',
-      '/admin/household/devices/:deviceId',
-      '/admin/economy',
-      '/admin/economy/kids',
-      '/admin/economy/kids/:id',
-      '/admin/economy/waiting',
-      '/admin/economy/ledger',
-      '/admin/economy/settings',
-      '/admin/economy/settings/:area',
-      '/admin/economy/corrections',
-      '/admin/economy/why',
-      '/admin/economy/rollout',
-      '/admin/agents',
-      '/admin/agents/health-coach',
-      '/admin/agents/:agentId',
-      '/admin/playback-hub',
-      '/admin/school/virtual-console',
-      '/admin/school/review',
-      '/admin/school/sessions',
-      '/admin/school/planning',
-      '/admin/system/integrations',
-      '/admin/system/integrations/homeassistant/bridge',
-      '/admin/system/integrations/:provider',
-      '/admin/system/scheduler',
-      '/admin/system/scheduler/:jobId',
-      '/admin/system/config',
-      '/admin/system/config/*',
-      '/admin/system/notifications',
-      'nested:/admin/*',
-    ]],
+    ['personal-settings', 'access.sessions.self', []],
+    ['admin', 'admin.enter', ['/admin/*']],
   ]) {
     const projectionId = action + '.browser';
     catalog.registerProjection({ id: projectionId, action, audience: 'actor' });
@@ -295,23 +252,23 @@ export function createFoundationActionCatalog() {
   catalog.registerProjection({ id: 'access.sessions.self', action: 'access.sessions.self', audience: 'actor' });
   catalog.registerProjection({ id: 'access.sessions.household', action: 'access.sessions.manage', audience: 'actor' });
   for (const [path, action, projectionId] of [
-    ['/finance/data', 'finance.full.read', 'finance.compiled'],
-    ['/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
-    ['/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
-    ['/finance/budgets', 'finance.budgets.read', 'finance.budgets'],
-    ['/finance/budgets/:budgetId', 'finance.budget.read', 'finance.budget'],
-    ['/finance/transactions', 'finance.transactions.read', 'finance.transactions'],
-    ['/finance', 'finance.overview.read', 'finance.overview'],
-    ['/finance/data/daytoday', 'finance.daytoday.read', 'finance.daytoday'],
-    ['/finance/metrics', 'finance.metrics.read', 'finance.metrics'],
-    ['/finance/memos', 'finance.memos.read', 'finance.memos'],
-    ['/finance/pairs', 'finance.pairs.read', 'finance.pairs'],
-    ['/cost/dashboard', 'finance.full.read', 'finance.cost.dashboard'],
-    ['/cost/spend/category', 'finance.full.read', 'finance.cost.category'],
-    ['/cost/spend/user', 'finance.full.read', 'finance.cost.user'],
-    ['/cost/spend/resource', 'finance.full.read', 'finance.cost.resource'],
-    ['/cost/entries', 'finance.full.read', 'finance.cost.entries'],
-    ['/cost/budgets', 'finance.full.read', 'finance.cost.budgets'],
+    ['/api/v1/finance/data', 'finance.full.read', 'finance.compiled'],
+    ['/api/v1/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
+    ['/api/v1/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
+    ['/api/v1/finance/budgets', 'finance.budgets.read', 'finance.budgets'],
+    ['/api/v1/finance/budgets/:budgetId', 'finance.budget.read', 'finance.budget'],
+    ['/api/v1/finance/transactions', 'finance.transactions.read', 'finance.transactions'],
+    ['/api/v1/finance', 'finance.overview.read', 'finance.overview'],
+    ['/api/v1/finance/data/daytoday', 'finance.daytoday.read', 'finance.daytoday'],
+    ['/api/v1/finance/metrics', 'finance.metrics.read', 'finance.metrics'],
+    ['/api/v1/finance/memos', 'finance.memos.read', 'finance.memos'],
+    ['/api/v1/finance/pairs', 'finance.pairs.read', 'finance.pairs'],
+    ['/api/v1/cost/dashboard', 'finance.full.read', 'finance.cost.dashboard'],
+    ['/api/v1/cost/spend/category', 'finance.full.read', 'finance.cost.category'],
+    ['/api/v1/cost/spend/user', 'finance.full.read', 'finance.cost.user'],
+    ['/api/v1/cost/spend/resource', 'finance.full.read', 'finance.cost.resource'],
+    ['/api/v1/cost/entries', 'finance.full.read', 'finance.cost.entries'],
+    ['/api/v1/cost/budgets', 'finance.full.read', 'finance.cost.budgets'],
   ]) {
     catalog.registerProjection({ id: projectionId, action, audience: 'actor' });
     for (const method of ['GET', 'HEAD']) {
@@ -322,14 +279,14 @@ export function createFoundationActionCatalog() {
     }
   }
   for (const [operation, action, effectTarget] of [
-    ['POST /finance/refresh', 'finance.refresh', 'finance.refresh'],
-    ['POST /finance/transactions/:id', 'finance.transaction.write', 'finance.transaction'],
-    ['POST /finance/compile', 'finance.compile', 'finance.compiled'],
-    ['POST /finance/memos/:transactionId', 'finance.memo.write', 'finance.transaction'],
-    ['POST /finance/pairs', 'finance.pairs.write', 'finance.pairs'],
-    ['DELETE /finance/pairs', 'finance.pairs.write', 'finance.pairs'],
-    ['POST /finance/categorize', 'finance.categorize.apply', 'finance.categorization'],
-    ['POST /finance/payroll/sync', 'finance.payroll.sync', 'finance.payroll'],
+    ['POST /api/v1/finance/refresh', 'finance.refresh', 'finance.refresh'],
+    ['POST /api/v1/finance/transactions/:id', 'finance.transaction.write', 'finance.transaction'],
+    ['POST /api/v1/finance/compile', 'finance.compile', 'finance.compiled'],
+    ['POST /api/v1/finance/memos/:transactionId', 'finance.memo.write', 'finance.transaction'],
+    ['POST /api/v1/finance/pairs', 'finance.pairs.write', 'finance.pairs'],
+    ['DELETE /api/v1/finance/pairs', 'finance.pairs.write', 'finance.pairs'],
+    ['POST /api/v1/finance/categorize', 'finance.categorize.apply', 'finance.categorization'],
+    ['POST /api/v1/finance/payroll/sync', 'finance.payroll.sync', 'finance.payroll'],
   ]) {
     catalog.registerSurface({
       surfaceId: 'finance-household', channel: 'http', operation,

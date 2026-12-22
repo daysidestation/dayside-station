@@ -1,0 +1,251 @@
+# The Home Assistant bridge: what an administrator exposes, and what a paired Home Assistant reads and presses.
+# A pairing credential is the authority for the paired routes; a saved permission grant does not open them.
+# Checking that credential also records when the pairing was last seen.
+version: 1
+owner: __capabilities/home-assistant-bridge
+components:
+  schemas:
+    HomeAssistantError: {"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"],"additionalProperties":false}
+    HomeAssistantSubject: {"type":"object","properties":{"kind":{"type":"string"},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false}
+    HomeAssistantExposure: {"type":"object","properties":{"gates":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"subject":{"$ref":"#/components/schemas/HomeAssistantSubject"},"name":{"type":"string"},"uniqueId":{"type":"string"}},"required":["id","subject","name","uniqueId"],"additionalProperties":false}},"triggers":{"type":"array","items":{"type":"object","properties":{"location":{"type":"string"},"type":{"enum":["nfc","state","barcode","voice"]},"value":{"type":"string"},"name":{"type":"string"},"inbound":{"type":"boolean"},"outbound":{"type":"boolean"},"uniqueId":{"type":"string"}},"required":["location","type","value","name","inbound","outbound","uniqueId"],"additionalProperties":false}},"invalid":{"type":"array","items":{"type":"object","properties":{"index":{"anyOf":[{"type":"integer"},{"type":"null"}]},"kind":{"type":"string"},"field":{"anyOf":[{"type":"string"},{"type":"null"}]},"reason":{"type":"string"}},"required":["index","kind","field","reason"],"additionalProperties":false}}},"required":["gates","triggers"],"additionalProperties":false}
+    HomeAssistantManifest: {"type":"object","properties":{"device":{"type":"object","properties":{"name":{"type":"string"},"identifiers":{"type":"array","items":{"type":"string"}}},"required":["name","identifiers"],"additionalProperties":false},"entities":{"type":"array","items":{"type":"object","properties":{"platform":{"enum":["binary_sensor","button","event"]},"uniqueId":{"type":"string"},"name":{"type":"string"},"gateId":{"type":"string"},"subject":{"$ref":"#/components/schemas/HomeAssistantSubject"},"location":{"type":"string"},"type":{"type":"string"},"value":{"type":"string"}},"required":["platform","uniqueId","name"],"additionalProperties":false}},"skipped":{"type":"array","items":{"type":"object","properties":{"uniqueId":{"type":"string"},"reason":{"type":"string"}},"required":["uniqueId","reason"],"additionalProperties":false}}},"required":["device","entities","skipped"],"additionalProperties":false}
+permissions:
+- {"id":"admin.home-assistant.read","serviceId":"home-assistant","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"admin.home-assistant.write","serviceId":"home-assistant","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"home-assistant.read","serviceId":"home-assistant","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+- {"id":"home-assistant.write","serviceId":"home-assistant","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/admin/exposure"
+  variant: ""
+  operationId: admin.home-assistant.exposure.get.get
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "Show which gates and triggers Home Assistant is allowed to see or press."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"What is exposed, and any configured entry that was skipped","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantExposure"},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done","uniqueId":"gate__chores.done__learner__learner-1"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true,"outbound":false,"uniqueId":"trigger__den__nfc__04a1"}]}},"skipped":{"value":{"gates":[],"triggers":[],"invalid":[{"index":1,"kind":"trigger","field":"triggers[1].value","reason":"triggers[1].value is required"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/admin/exposure"
+  variant: ""
+  operationId: admin.home-assistant.exposure.get.head
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "Show which gates and triggers Home Assistant is allowed to see or press."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"What is exposed, and any configured entry that was skipped"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "PUT /api/v1/home-assistant/admin/exposure"
+  variant: ""
+  operationId: admin.home-assistant.exposure.save.put
+  action: admin.home-assistant.write
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"admin.home-assistant.write"}
+  http:
+    description: "Replace what Home Assistant may see and press, and tell connected ones to reload."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"gates":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"subject":{"$ref":"#/components/schemas/HomeAssistantSubject"},"name":{"type":"string"}},"required":["id","subject"]}},"triggers":{"type":"array","items":{"type":"object","properties":{"location":{"type":"string"},"type":{"enum":["nfc","state","barcode","voice"]},"value":{"type":"string"},"name":{"type":"string"},"inbound":{"type":"boolean"},"outbound":{"type":"boolean"}},"required":["location","type","value","name"]}}},"additionalProperties":false},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true}]}}}}}}
+    responses: {"200":{"description":"What is now exposed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantExposure"},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done","uniqueId":"gate__chores.done__learner__learner-1"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true,"outbound":false,"uniqueId":"trigger__den__nfc__04a1"}]}}}}}},"400":{"description":"An entry is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"triggers[0].name is required","code":"INVALID_EXPOSURE"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/admin/candidates"
+  variant: ""
+  operationId: admin.home-assistant.candidates.list.get
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "List the gates, people, rooms and triggers that could be exposed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Candidates; a part that could not be read is empty and named in errors","content":{"application/json":{"schema":{"type":"object","properties":{"gates":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"subjectKinds":{"type":"array","items":{"type":"string"}}},"required":["id","subjectKinds"],"additionalProperties":false}},"subjects":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string"},"id":{"type":"string"}},"required":["kind","id"]}},"triggers":{"type":"array","items":{"type":"object","properties":{"location":{"type":"string"},"type":{"type":"string"},"value":{"type":"string"},"label":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["location","type","value","label"],"additionalProperties":false}},"errors":{"type":"array","items":{"type":"object","properties":{"part":{"type":"string"},"code":{"type":"string"}},"required":["part","code"],"additionalProperties":false}}},"required":["gates","subjects","triggers"],"additionalProperties":false},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subjectKinds":["learner"]}],"subjects":[{"kind":"learner","id":"learner-1"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","label":"Story card"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/admin/candidates"
+  variant: ""
+  operationId: admin.home-assistant.candidates.list.head
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "List the gates, people, rooms and triggers that could be exposed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Candidates; a part that could not be read is empty and named in errors"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/admin/preview"
+  variant: ""
+  operationId: admin.home-assistant.preview.get.get
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "Show the entities a paired Home Assistant would create."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The entity list","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantManifest"},"examples":{"sample":{"value":{"device":{"name":"Dayside Station","identifiers":["home"]},"entities":[{"platform":"binary_sensor","uniqueId":"gate__chores.done__learner__learner-1","name":"Chores done","gateId":"chores.done","subject":{"kind":"learner","id":"learner-1"}},{"platform":"button","uniqueId":"trigger__den__nfc__04a1","name":"Story card","location":"den","type":"nfc","value":"04a1"}],"skipped":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/admin/preview"
+  variant: ""
+  operationId: admin.home-assistant.preview.get.head
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "Show the entities a paired Home Assistant would create."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The entity list"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/admin/pairings"
+  variant: ""
+  operationId: admin.home-assistant.pairings.list.get
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "List paired Home Assistant instances, when each was last seen and whether it is connected."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Pairings, without their credentials","content":{"application/json":{"schema":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"createdAt":{"type":"number"},"lastSeenAt":{"anyOf":[{"type":"number"},{"type":"null"}]},"connected":{"type":"boolean"}},"required":["id","label","createdAt","lastSeenAt","connected"],"additionalProperties":false}},"examples":{"sample":{"value":[{"id":"pairing-1","label":"Home Assistant","createdAt":1767225600000,"lastSeenAt":null,"connected":false}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/admin/pairings"
+  variant: ""
+  operationId: admin.home-assistant.pairings.list.head
+  action: admin.home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  http:
+    description: "List paired Home Assistant instances, when each was last seen and whether it is connected."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Pairings, without their credentials"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "POST /api/v1/home-assistant/admin/pairings/code"
+  variant: ""
+  operationId: admin.home-assistant.pairings.code.post
+  action: admin.home-assistant.write
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"admin.home-assistant.write"}
+  http:
+    description: "Create a short-lived code that lets one Home Assistant pair with this household."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The code to type into Home Assistant","content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string"},"expiresAt":{"type":"number"}},"required":["code","expiresAt"],"additionalProperties":false},"examples":{"sample":{"value":{"code":"EXAMPLE1","expiresAt":1767226200000}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "DELETE /api/v1/home-assistant/admin/pairings/:id"
+  variant: ""
+  operationId: admin.home-assistant.pairings.revoke.delete
+  action: admin.home-assistant.write
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"admin.home-assistant.write"}
+  http:
+    description: "Revoke a pairing and disconnect that Home Assistant."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"pairing-1"}]
+    responses: {"204":{"description":"The pairing is revoked"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"},"404":{"description":"No such pairing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No such pairing","code":"PAIRING_UNKNOWN"}}}}}}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "POST /api/v1/home-assistant/pair"
+  variant: ""
+  operationId: home-assistant.pair.post
+  action: home-assistant.write
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"home-assistant.write"}
+  http:
+    description: "Exchange a pairing code from an administrator for this Home Assistant's own credential; no other proof is asked for."
+    security: [{"service":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string"},"label":{"type":"string"}},"required":["code"],"additionalProperties":false},"examples":{"sample":{"value":{"code":"EXAMPLE1","label":"Home Assistant"}}}}}}
+    responses: {"200":{"description":"The credential, shown once","content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"},"pairingId":{"type":"string"}},"required":["token","pairingId"],"additionalProperties":false},"examples":{"sample":{"value":{"token":"example","pairingId":"pairing-1"}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The code is wrong, used or expired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Pairing code is not valid","code":"PAIRING_CODE_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"429":{"description":"More than five attempts in a minute from this address","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Too many pairing attempts","code":"PAIRING_RATE_LIMITED"}}}}}}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/manifest"
+  variant: ""
+  operationId: home-assistant.manifest.get.get
+  action: home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  http:
+    description: "Give a paired Home Assistant the entities it should create."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"The entity list","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantManifest"},"examples":{"sample":{"value":{"device":{"name":"Dayside Station","identifiers":["home"]},"entities":[{"platform":"binary_sensor","uniqueId":"gate__chores.done__learner__learner-1","name":"Chores done","gateId":"chores.done","subject":{"kind":"learner","id":"learner-1"}},{"platform":"button","uniqueId":"trigger__den__nfc__04a1","name":"Story card","location":"den","type":"nfc","value":"04a1"}],"skipped":[]}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"State Gates policy is unavailable","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/manifest"
+  variant: ""
+  operationId: home-assistant.manifest.get.head
+  action: home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  http:
+    description: "Give a paired Home Assistant the entities it should create."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"The entity list"},"400":{"description":"No household was resolved"},"401":{"description":"The pairing credential is missing or revoked"},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/state"
+  variant: ""
+  operationId: home-assistant.state.get.get
+  action: home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  http:
+    description: "Give a paired Home Assistant the current state of every exposed gate."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"Gate states by entity id","content":{"application/json":{"schema":{"type":"object","properties":{"revision":{"anyOf":[{"type":"number"},{"type":"null"}]},"entities":{"type":"object","additionalProperties":{"type":"object","properties":{"on":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"available":{"type":"boolean"},"attributes":{"type":"object","properties":{"gate_id":{"type":"string"},"subject":{"type":"string"},"state":{"type":"string"},"reasons":{"type":"array","items":{}},"expires_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"revision":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["gate_id","subject"],"additionalProperties":false}},"required":["on","available","attributes"],"additionalProperties":false}}},"required":["revision","entities"],"additionalProperties":false},"examples":{"sample":{"value":{"revision":4,"entities":{"gate__chores.done__learner__learner-1":{"on":true,"available":true,"attributes":{"gate_id":"chores.done","subject":"learner:learner-1","state":"satisfied","reasons":[],"revision":4}}}}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"State Gates policy is unavailable","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/state"
+  variant: ""
+  operationId: home-assistant.state.get.head
+  action: home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  http:
+    description: "Give a paired Home Assistant the current state of every exposed gate."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"Gate states by entity id"},"400":{"description":"No household was resolved"},"401":{"description":"The pairing credential is missing or revoked"},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "GET /api/v1/home-assistant/stream"
+  variant: ""
+  operationId: home-assistant.stream.get
+  action: home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  http:
+    description: "Keep a live connection that tells a paired Home Assistant about gate changes and fired triggers."
+    security: [{"service":[]}]
+    parameters: [{"name":"Last-Event-ID","in":"header","required":false,"schema":{"type":"string"},"example":"a1b2.3","description":"The last event received, to resume from."}]
+    responses: {"200":{"description":"Server-sent events: hello, resync, state, manifest_changed and trigger. The connection stays open.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"event: hello\ndata: {}\n\n"}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "HEAD /api/v1/home-assistant/stream"
+  variant: ""
+  operationId: home-assistant.stream.head
+  action: home-assistant.read
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  http:
+    description: "Check that a pairing credential works, without opening the stream."
+    security: [{"service":[]}]
+    parameters: [{"name":"Last-Event-ID","in":"header","required":false,"schema":{"type":"string"},"example":"a1b2.3","description":"The last event received, to resume from."}]
+    responses: {"200":{"description":"The credential is valid"},"400":{"description":"No household was resolved"},"401":{"description":"The pairing credential is missing or revoked"},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"}}
+- surfaceId: http.home-assistant
+  channel: http
+  operation: "POST /api/v1/home-assistant/triggers/:uniqueId"
+  variant: ""
+  operationId: home-assistant.triggers.press.post
+  action: home-assistant.write
+  access: protected
+  registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"home-assistant.write"}
+  http:
+    description: "Press an exposed trigger from Home Assistant, which runs whatever that card, code or phrase does in the home."
+    security: [{"service":[]}]
+    parameters: [{"name":"uniqueId","in":"path","required":true,"schema":{"type":"string"},"example":"trigger__den__nfc__04a1"}]
+    responses: {"202":{"description":"The press was accepted; its result is not reported here","content":{"application/json":{"schema":{"type":"object","properties":{"accepted":{"enum":[true]}},"required":["accepted"],"additionalProperties":false},"examples":{"sample":{"value":{"accepted":true}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant, or this trigger does not accept presses"},"404":{"description":"The trigger is not exposed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Trigger is not exposed to Home Assistant","code":"TRIGGER_NOT_EXPOSED"}}}}}},"429":{"description":"Pressed again within two seconds","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Trigger was pressed less than 2 s ago","code":"TRIGGER_RATE_LIMITED"}}}}}}}

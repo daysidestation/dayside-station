@@ -1,0 +1,141 @@
+# DoNow registrations. Dispatch and approve start an activity on a real screen or speaker.
+version: 1
+owner: __app_modules/household/donow
+components:
+  schemas:
+    DoNowDecision: {"type":"object","properties":{"decision":{"enum":["dispatched","pending_approval","denied","failed","expired"]},"message":{"type":"string"},"approvalId":{"type":"string"}},"required":["decision","message"]}
+    DoNowPending: {"type":"object","properties":{"id":{"type":"string"},"surface":{"type":"string"},"label":{"type":"string"},"learnerId":{"anyOf":[{"type":"string"},{"type":"null"}]},"requestedBy":{"type":"string"},"occupant":{"anyOf":[{"type":"string"},{"type":"null"}]},"createdAt":{"type":"string"},"expiresAt":{"type":"string"},"action":{},"ref":{},"programId":{"type":"string"},"repended":{"type":"boolean"},"accessContext":{}},"required":["id","surface","label","learnerId","requestedBy","occupant","createdAt","expiresAt"]}
+    DoNowLaunch: {"type":"object","properties":{"launchId":{"type":"string"},"learnerId":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{},"at":{"type":"number"}},"required":["launchId","learnerId","target","at"]}
+permissions:
+- {"id":"donow.read","serviceId":"donow","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"donow.write","serviceId":"donow","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.donow
+  channel: http
+  operation: "POST /api/v1/donow/dispatch"
+  variant: ""
+  operationId: donow.dispatch.post
+  action: donow.write
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
+  http:
+    description: "Start an activity on a screen or speaker now, or ask a grown-up first when it is in use."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"surface":{"type":"string"},"action":{},"learnerId":{"anyOf":[{"type":"string"},{"type":"null"}]},"ref":{},"force":{"enum":["never_ask","interrupt"]},"programId":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["surface"]},"examples":{"sample":{"value":{"surface":"sample-screen","action":{"open":"reading"},"learnerId":"learner-1","ref":"request-1"}}}}}}
+    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"dispatched","message":"Starting the reading now."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "GET /api/v1/donow/surfaces"
+  variant: ""
+  operationId: donow.surfaces.get
+  action: donow.read
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
+  http:
+    description: "List the screens and speakers an activity can be started on."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The surfaces","content":{"application/json":{"schema":{"type":"object","properties":{"surfaces":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id"]}}},"required":["surfaces"]},"examples":{"sample":{"value":{"surfaces":[{"id":"sample-screen","label":"Sample screen"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "HEAD /api/v1/donow/surfaces"
+  variant: ""
+  operationId: donow.surfaces.head
+  action: donow.read
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
+  http:
+    description: "List the screens and speakers an activity can be started on."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The surfaces"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "GET /api/v1/donow/portal/pending-launch"
+  variant: ""
+  operationId: donow.portal-pending.get
+  action: donow.read
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
+  http:
+    description: "Tell the school screen which activity it was sent but has not confirmed. Any other device is told there is none."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:sample-screen"}]
+    responses: {"200":{"description":"The unconfirmed activity, or null","content":{"application/json":{"schema":{"type":"object","properties":{"launch":{"anyOf":[{"$ref":"#/components/schemas/DoNowLaunch"},{"type":"null"}]}},"required":["launch"]},"examples":{"sample":{"value":{"launch":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "HEAD /api/v1/donow/portal/pending-launch"
+  variant: ""
+  operationId: donow.portal-pending.head
+  action: donow.read
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
+  http:
+    description: "Tell the school screen which activity it was sent but has not confirmed. Any other device is told there is none."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:sample-screen"}]
+    responses: {"200":{"description":"The unconfirmed activity, or null"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "POST /api/v1/donow/portal/launch-ack"
+  variant: ""
+  operationId: donow.portal-ack.post
+  action: donow.write
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
+  http:
+    description: "Confirm that the school screen received the activity it was sent."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:sample-screen"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"launchId":{"type":"string"},"via":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"launchId":"launch-1","via":"reconnect"}}}}}}
+    responses: {"200":{"description":"Whether it was accepted, and whether it was the current one","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"current":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"current":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "GET /api/v1/donow/approvals"
+  variant: ""
+  operationId: donow.approvals.get
+  action: donow.read
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
+  http:
+    description: "List the requests waiting for a grown-up. Requests that have run out are removed."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The waiting requests","content":{"application/json":{"schema":{"type":"object","properties":{"pending":{"type":"array","items":{"$ref":"#/components/schemas/DoNowPending"}}},"required":["pending"]},"examples":{"sample":{"value":{"pending":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "HEAD /api/v1/donow/approvals"
+  variant: ""
+  operationId: donow.approvals.head
+  action: donow.read
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
+  http:
+    description: "List the requests waiting for a grown-up. Requests that have run out are removed."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The waiting requests"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "POST /api/v1/donow/approvals/:id/approve"
+  variant: ""
+  operationId: donow.approve.post
+  action: donow.write
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
+  http:
+    description: "Approve a waiting request and start its activity."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"dnr_sample"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"[redacted]"},{"name":"Authorization","in":"header","required":false,"schema":{"type":"string"},"example":"[redacted]"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"token":"[redacted]"}}}}}}
+    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"dispatched","message":"Starting the reading now."}}}}}},"401":{"description":"No current authenticated caller, or the approval token is wrong","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":false,"code":"AUTH_FAILED"}}}}}},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.donow
+  channel: http
+  operation: "POST /api/v1/donow/approvals/:id/deny"
+  variant: ""
+  operationId: donow.deny.post
+  action: donow.write
+  access: protected
+  registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
+  http:
+    description: "Refuse a waiting request."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"dnr_sample"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"[redacted]"},{"name":"Authorization","in":"header","required":false,"schema":{"type":"string"},"example":"[redacted]"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"token":"[redacted]"}}}}}}
+    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"denied","message":"The reading request was denied."}}}}}},"401":{"description":"No current authenticated caller, or the approval token is wrong","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":false,"code":"AUTH_FAILED"}}}}}},"403":{"description":"Current household grant refused"}}

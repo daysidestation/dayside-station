@@ -13,11 +13,12 @@ import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
 import express from 'express';
-import { selectInstalledContracts } from './access/foundation.mjs';
+import { selectServerContracts } from './access/foundation.mjs';
 import { createRuntimeStartup } from './access/runtimeStartup.mjs';
 import { inventory } from './access/operationInventory.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
 import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
+import { allowsWorkloadDispatch } from './access/workloadPolicies.mjs';
 import { configureLocalOperator } from './access/localOperatorListener.mjs';
 import { createAccessObservationCounts } from '#system/logging/accessObservationCounts.mjs';
 
@@ -247,6 +248,7 @@ export async function main() {
   const { createApp } = await import('../app.mjs');
   const localOperator = configureLocalOperator({ env: process.env, syncedRoots: [baseDir, dataDir], uid: process.getuid?.(), logger });
   let operatorAuthority;
+  let operatorServer;
   let actionCatalog;
   let routeBinding;
   let installedHttpSurfaces;
@@ -256,6 +258,7 @@ export async function main() {
     logger.warn('access.surface.inventory_failed', { channel, code }), actionCatalog);
   const assemble = () => createApp({
     operatorEnrollment: localOperator && { ...localOperator.enrollment, inspectSurfaces,
+      listenerListening: () => operatorServer?.listening === true,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
     },
     registerHttpPolicy(binding) { routeBinding = binding; actionCatalog = binding.runtime.catalog; },
@@ -264,7 +267,7 @@ export async function main() {
       actionCatalog = catalog;
     },
     registerRuntimeStart: runtimeStartup.register,
-    contractRegistry: selectInstalledContracts,
+    contractRegistry: selectServerContracts,
     registerRuntimeSurfaceInventory: (channel, read) => runtimeSurfaceReaders.set(channel, read),
     server,
     logger,
@@ -289,7 +292,8 @@ export async function main() {
   });
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
-    const operatorServer = await localOperator.listen(operatorAuthority);
+    operatorServer = await localOperator.listen(operatorAuthority, (operation, authority) => allowsWorkloadDispatch(actionCatalog,
+      { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'identity-access ' + operation }, authority));
     server.once('close', () => operatorServer.close());
     operatorServer.unref();
   }
