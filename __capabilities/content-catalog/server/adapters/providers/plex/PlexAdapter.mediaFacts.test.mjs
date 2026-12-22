@@ -66,6 +66,50 @@ describe('Plex media facts', () => {
   });
 });
 
+describe('the shape of a film\'s picture', () => {
+  const film = (guid, more = {}) => ({ ratingKey: '7001', type: 'movie', title: 'A Sample Film', thumb: '/t/1', ...(guid ? { guid } : {}), ...more });
+
+  it('is a frame of the film where the library matches nothing, else a poster', () => {
+    expect([
+      'com.plexapp.agents.none://7001?lang=xn',
+      'plex://movie/5d77',
+      'local://7001',
+      'tv.plex.agents.none://7001',
+      'com.plexapp.agents.imdb://tt0000001',
+      null,
+    ].map((guid) => plexMediaFacts(film(guid)).artShape)).toEqual(['landscape', 'tall', 'tall', 'tall', 'tall', 'tall']);
+  });
+
+  it('says so of a clip kept in a movie library, by its label or its library', () => {
+    const item = adapter()._toPlayableItem(film('com.plexapp.agents.none://7001?lang=xn', { librarySectionID: 14, librarySectionTitle: 'Sample Clips' }));
+    expect(describeMedia(item, { libraryKinds: { 14: 'clip' } })).toMatchObject({ terms: { kind: 'clip' }, art: { shape: 'landscape' } });
+    const labelled = adapter()._toPlayableItem(film('local://7001', { Label: [{ tag: 'kind:clip' }] }));
+    expect(describeMedia(labelled)).toMatchObject({ terms: { kind: 'clip' }, art: { shape: 'tall' } });
+  });
+
+  it('changes nothing else: an episode with no match keeps its own rule', () => {
+    const episode = { type: 'episode', guid: 'com.plexapp.agents.none://1/1/1' };
+    expect(plexMediaFacts({ ...episode, thumb: '/t/1' }).artShape).toBe('landscape');
+    expect(plexMediaFacts(episode).artShape).toBe('tall');
+    expect(plexMediaFacts({ type: 'show', guid: 'com.plexapp.agents.none://1' }).artShape).toBe('tall');
+  });
+
+  it('is the same from an item, a list and a queue, with no read of its own', async () => {
+    const item = film('com.plexapp.agents.none://7001?lang=xn', { duration: 1000 });
+    const plex = adapter();
+    plex.client = {
+      getMetadata: vi.fn(async () => ({ MediaContainer: { Metadata: [item] } })),
+      getContainer: vi.fn(async () => ({ MediaContainer: { size: 1, Metadata: [item] } })),
+    };
+    expect((await plex.getItem('plex:7001')).metadata.artShape).toBe('landscape');
+    expect(plex.client.getMetadata).toHaveBeenCalledTimes(1);
+    expect((await plex.getList('library/sections/14/all')).map((i) => i.metadata.artShape)).toEqual(['landscape']);
+    expect((await plex.resolvePlayables('library/sections/14/all')).map((i) => i.metadata.artShape)).toEqual(['landscape']);
+    expect(plex.client.getMetadata).toHaveBeenCalledTimes(1);
+    expect(plex.client.getContainer).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('PlexAdapter items carry the facts', () => {
   it('a track item: index, disc, count, relations, kind default', () => {
     const item = adapter()._toPlayableItem(CHOPIN_ON_COMPILATION, { trackCount: 12 });

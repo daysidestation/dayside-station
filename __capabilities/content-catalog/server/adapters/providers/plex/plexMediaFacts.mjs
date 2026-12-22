@@ -23,13 +23,21 @@ export function plexDefaultKind(type) {
   return TYPE_DEFAULT_KINDS[type] ?? null;
 }
 
+/**
+ * The Plex agent that looks nothing up: a film's picture under it is a frame of the film.
+ * The other agents without a match (`local://`, `tv.plex.agents.none`) keep the poster
+ * beside the file, so only this one says so.
+ */
+const FRAME_AGENT = 'com.plexapp.agents.none:';
+
 /** The shape of the picture this adapter hands out for an item. */
 export function plexArtShape(item) {
   switch (item?.type) {
     case 'track': case 'album': case 'artist': return 'square';
     case 'episode': return item.thumb ? 'landscape' : 'tall';
     case 'clip': return 'landscape';
-    case 'movie': case 'show': case 'season': return 'tall';
+    case 'movie': return String(item.guid ?? '').startsWith(FRAME_AGENT) ? 'landscape' : 'tall';
+    case 'show': case 'season': return 'tall';
     default: return null;
   }
 }
