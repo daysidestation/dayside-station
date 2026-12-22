@@ -237,7 +237,7 @@ It is the only per-game record. A player's ladder (`apps/chess/ladder.yml`) and 
 (`apps/chess/rivalries.yml`) are derived from finished games, and the archive answers the question
 neither can: *how is this child actually doing, over months?*
 
-Three properties make it worth keeping.
+Four properties make it worth keeping.
 
 **It records unfinished games.** Walking away is data — a position a child gave up on says more
 about where they are than one they saw through. `completed: false` with `ended_by: left` is the
@@ -254,6 +254,15 @@ after the fact.
 vocabulary they are in, because `C/B` and `Cm` mean entirely different things. Which chords a child
 can spell under time pressure, or which notes they can read, is what the piano is actually
 teaching, and it is invisible in a PGN.
+
+**It says who the player really faced.** `ranked: false` means at least one opponent reply did not
+come from the server (it was out of reach or answered with an illegal move, so the browser's own
+weaker engine or its first legal move played instead). The mark is made before that reply is
+committed and lasts for the whole game: it is kept beside the local checkpoint and in the server's
+resume copy, so a reload cannot clear it, and taking the reply back does not either. A record without
+the field is older than it and counts as ranked. The weekly chess level gem counts ranked wins
+only, and leaves out practice matches by asking `helpWithinCeilings` about the archived `help`
+(`createChessPracticeRule`). The ladder does not read the mark.
 
 Guests are archived too, with a null player: the history is about what happened on the instrument.
 

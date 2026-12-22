@@ -49,6 +49,10 @@ export function useChessAuthority({
   const definition = { id: 'chess-standard', variant: 'standard', initial_fen: initialFen };
   const definitionKey = String(initialFen);
   const indexKey = `gaming:piano-chess:active:${userId}`;
+  // The session that had a reply from this browser instead of the server. Kept
+  // beside the index so that a reload cannot make such a game ranked again.
+  const unrankedKey = `gaming:piano-chess:unranked:${userId}`;
+  const rankedRef = useRef(true);
 
   const start = useCallback(async ({ fresh = false, nextSeed = seed } = {}) => {
     const authority = createCheckpointedLocalAuthority({
@@ -59,6 +63,7 @@ export function useChessAuthority({
     const generation = ++generationRef.current;
     authorityRef.current = authority;
     let resumed = null;
+    let ranked = true;
     let info = null;
     let decision = null;
     const prior = fresh ? null : localStorage.getItem(indexKey);
@@ -136,6 +141,7 @@ export function useChessAuthority({
             command: { type: 'chess.move', from: step.from, to: step.to, promotion: step.promotion },
           })));
           resumed = rebuilt;
+          ranked = record.ranked !== false;
           info = {
             source: 'server', gameId: server.game.game_id, plies: replay.moves.length,
             ageMs: server.game.age_ms ?? null, pinned: Boolean(server.game.pinned),
@@ -152,6 +158,10 @@ export function useChessAuthority({
         }
       } else if (choice.source === 'local') {
         resumed = priorSession;
+      }
+      if (resumed && resumed === priorSession) {
+        ranked = localStorage.getItem(unrankedKey) !== prior
+          && !(local.continuesServer && server?.game?.record?.ranked === false);
       }
       if (!resumed && prior) localStorage.removeItem(indexKey);
       decision = {
@@ -189,13 +199,16 @@ export function useChessAuthority({
     // since 2026-10-23 the checkpoint sweep would delete it out from under the
     // board the moment any game started on the same screen.
     localStorage.setItem(indexKey, resumed.header.session_id);
+    rankedRef.current = ranked;
+    if (ranked) localStorage.removeItem(unrankedKey);
+    else localStorage.setItem(unrankedKey, resumed.header.session_id);
     sessionRef.current = resumed;
     setSession(resumed);
     return resumed;
   // definitionKey captures the authored initial position without depending on
   // a freshly allocated definition object. The seed is run setup, not definition.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [definitionKey, indexKey]);
+  }, [definitionKey, indexKey, unrankedKey]);
 
   const firstUserRef = useRef(userId);
   useEffect(() => {
@@ -223,6 +236,13 @@ export function useChessAuthority({
     setSession(result);
     return result;
   }, []);
+
+  /** This game had a reply that did not come from the server. Nothing makes it ranked again. */
+  const markUnranked = useCallback(() => {
+    rankedRef.current = false;
+    const id = sessionRef.current?.header?.session_id;
+    if (id) localStorage.setItem(unrankedKey, id);
+  }, [unrankedKey]);
 
   const move = useCallback((value) => dispatch({
     type: 'chess.move', from: value.from, to: value.to, promotion: value.promotion || 'q',
@@ -261,7 +281,7 @@ export function useChessAuthority({
     localStorage.removeItem(indexKey);
   }, [indexKey]);
 
-  return { session, ready: Boolean(session), move, takeback, reset, abandon, resumeInfo };
+  return { session, ready: Boolean(session), move, takeback, reset, abandon, resumeInfo, rankedRef, markUnranked };
 }
 
 export default useChessAuthority;

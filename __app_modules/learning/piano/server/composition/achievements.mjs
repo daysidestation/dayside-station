@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { YamlPianoAttemptStore } from "../adapters/persistence/YamlPianoAttemptStore.mjs";
 import { DataServicePianoGameRepository } from "../adapters/game-platform/DataServicePianoGameRepository.mjs";
 import { createPianoAchievementProvider } from "../application/PianoAchievementProvider.mjs";
+import { createChessPracticeRule } from "../../../../games/chess/server/helpRule.mjs";
 import { createPianoRungLog } from "./rungLog.mjs";
 import { createPianoPieceLog } from "./pieceLog.mjs";
 
@@ -19,6 +20,7 @@ export function createPianoAchievementEvidence({
   const logger = rootLogger?.child?.({ module: 'piano-achievements' }) ?? rootLogger;
   return createPianoAchievementProvider({
     gameHistory: gameHistory ?? new DataServicePianoGameRepository({ dataService, configService }),
+    practiceRules: { chess: createChessPracticeRule({ configService, dataService }) },
     attemptStore: attemptStore ?? new YamlPianoAttemptStore({ usersDir: join(configService.getDataDir(), 'users') }),
     rungLog: rungLog ?? createPianoRungLog({ dataService, logger }),
     pieceLog: pieceLog ?? createPianoPieceLog({ configService, logger }),

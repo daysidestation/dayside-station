@@ -108,6 +108,48 @@ describe('durable resume from the server copy', () => {
   });
 });
 
+describe('a game with a reply that did not come from the server', () => {
+  const open = async (fetchResumable = async () => null) => {
+    const view = renderHook(() => useChessAuthority({ userId: USER, seed: 1, fetchResumable }));
+    await waitFor(() => expect(view.result.current.ready).toBe(true));
+    return view;
+  };
+
+  it('stays unranked through a reload, and the next game is ranked again', async () => {
+    const first = await open();
+    expect(first.result.current.rankedRef.current).toBe(true);
+    await act(async () => { await first.result.current.move(E4); });
+    act(() => { first.result.current.markUnranked(); });
+    first.unmount();
+    const second = await open();
+    expect(second.result.current.session.state.history).toHaveLength(1);
+    expect(second.result.current.rankedRef.current).toBe(false);
+    await act(async () => { await second.result.current.reset(9); });
+    expect(second.result.current.rankedRef.current).toBe(true);
+    second.unmount();
+    expect((await open()).result.current.rankedRef.current).toBe(true);
+  });
+
+  it('stays unranked when it is rebuilt from the server copy, and after that copy is reloaded here', async () => {
+    const first = await open(serverReply({ record: { ...incident, ranked: false } }));
+    expect(first.result.current.session.state.history).toHaveLength(74);
+    expect(first.result.current.rankedRef.current).toBe(false);
+    first.unmount();
+    expect((await open()).result.current.rankedRef.current).toBe(false);
+  });
+
+  it('a local copy that continues an unranked server game is unranked too; an old copy without the field is ranked', async () => {
+    const first = await open();
+    await act(async () => { await first.result.current.move({ from: incident.moves[0].from, to: incident.moves[0].to }); });
+    first.unmount();
+    const short = { ...incident, moves: incident.moves.slice(0, 1) };
+    const old = await open(serverReply({ record: short }));
+    expect(old.result.current.rankedRef.current).toBe(true);
+    old.unmount();
+    expect((await open(serverReply({ record: { ...short, ranked: false } }))).result.current.rankedRef.current).toBe(false);
+  });
+});
+
 
 describe('identity arrives late and the decision log', () => {
     it('household start then learner: server game resumed, one decision per resolved start', async () => {

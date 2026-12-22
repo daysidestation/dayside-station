@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFitnessAchievementProvider } from '../../../../wellness/fitness/server/application/measures/fitnessAchievementProvider.mjs';
 import { createFitnessServices } from '../../../../wellness/fitness/server/composition/runtime.mjs';
 import { createPianoAchievementEvidence } from '../../../../learning/piano/server/composition/achievements.mjs';
@@ -205,6 +205,50 @@ describe('game contests from records to gems', () => {
         fs.chmodSync(file, 0);
         try { expect(await statusOf(provider, activity)).toEqual(['none', 'earned']); } finally { fs.chmodSync(file, 0o644); }
       }
+    });
+  });
+
+  describe('a piano game decides the level gem only when it is ranked and in sight', () => {
+    const beat = (level, more = {}) => ({ completed: true, result: 'win', level, ended_at: '2026-11-04T18:00:00.000Z', played_on: '2026-11-04', ...more });
+    const statuses = async (provider, activity) => {
+      const lines = await price([provider], [contest(activity)]);
+      return KIDS.map((kid) => lines[kid][activity].status);
+    };
+
+    it.each(['checkers', 'connect-four'])('%s: an offline win at level 5 loses to a ranked win at level 4, in both places it is saved', async (game) => {
+      const { games, provider } = piano();
+      for (const [kid, record] of [['kid-a', beat(5, { ranked: false })], ['kid-b', beat(4, { ranked: true })]]) {
+        games.saveRecord(game, kid, record);
+        games.saveArchive(game, kid, { ...record, user_id: kid });
+      }
+      expect(await statuses(provider, `${game}-level`)).toEqual(['none', 'earned']);
+    });
+
+    it('a player\'s folder that goes missing holds the contest, also when it is away only while the games are listed', async () => {
+      const { games, provider } = piano();
+      games.saveRecord('checkers', 'kid-a', beat(5));
+      games.saveRecord('checkers', 'kid-b', beat(4));
+      // The provider's own clock is the real one here: hold the week open.
+      const now = vi.spyOn(Date, 'now').mockReturnValue(FROM + 7 * 24 * H + H);
+      try {
+        const dir = path.join(root, 'users/kid-a/apps/checkers/games');
+        for (const kid of KIDS) { // as if saved in the week, like the record says
+          const own = path.join(root, `users/${kid}/apps/checkers/games`);
+          fs.renameSync(path.join(own, fs.readdirSync(own)[0]), path.join(own, `${Date.parse('2026-11-04T18:00:00Z')}.yml`));
+        }
+        expect(await statuses(provider, 'checkers-level')).toEqual(['earned', 'none']);
+        fs.renameSync(dir, `${dir}-x`);
+        expect(await statuses(provider, 'checkers-level')).not.toContain('earned');
+        fs.renameSync(`${dir}-x`, dir);
+        const read = games.readGames.bind(games);
+        games.readGames = async (...args) => {
+          fs.renameSync(dir, `${dir}-x`);
+          try { return await read(...args); } finally { fs.renameSync(`${dir}-x`, dir); }
+        };
+        expect(await statuses(provider, 'checkers-level')).not.toContain('earned');
+        games.readGames = read;
+        expect(await statuses(provider, 'checkers-level')).toEqual(['earned', 'none']);
+      } finally { now.mockRestore(); }
     });
   });
 });

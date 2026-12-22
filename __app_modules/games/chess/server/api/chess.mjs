@@ -5,6 +5,12 @@ import { isValidFen } from "../../../../../__capabilities/gaming/portable/rulese
 import { safeSegment } from '#system/utils/safePathSegment.mjs';
 
 /**
+ * `ranked` is false when any reply of the game did not come from this server
+ * (the browser answered while it was offline). Older browsers do not send it.
+ */
+const validRanked = (record) => record.ranked === undefined || typeof record.ranked === 'boolean';
+
+/**
  * Chess API: one move endpoint and the config pair.
  *
  * One request per move — there is nothing to stream until a live eval bar
@@ -219,6 +225,7 @@ export function createChessRouter({
     if (!record.game_id || !Array.isArray(record.moves) || record.moves.length === 0) {
       return res.status(400).json({ error: 'no_moves' });
     }
+    if (!validRanked(record)) return res.status(400).json({ error: 'invalid_ranked' });
     if (!record.user_id) return res.status(202).json({ saved: false, reason: 'guest' });
     try {
       record.user_id = safeSegment(String(record.user_id));
@@ -262,6 +269,7 @@ export function createChessRouter({
     if (!Array.isArray(record.moves) || record.moves.length === 0) {
       return res.status(400).json({ error: 'no_moves' });
     }
+    if (!validRanked(record)) return res.status(400).json({ error: 'invalid_ranked' });
     // The user id lands in a filename, so it gets the same guard as a path
     // segment even though it is not a directory here.
     let userSegment = 'guest';

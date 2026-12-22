@@ -19,7 +19,10 @@
  *                                    dated piece log. key `${scoreId}`.
  *   chess-level, checkers-level, connect-four-level (contest)
  *                                    the highest opponent level beaten in the
- *                                    school week.
+ *                                    school week, in a ranked game: every
+ *                                    reply came from the server, and (chess)
+ *                                    the help stayed within the ladder's
+ *                                    ceilings, so it was no practice match.
  *   tiles-2048-score (contest)       the week's best score in a finished game
  *                                    (2048 reached, or no move left).
  *   game-variety     (played)        every game above finished, win or lose,
@@ -32,8 +35,8 @@
  * unavailable, never the board games. Each game's files are read once per call.
  *
  * A contest's `settled` is false while a file of its game and week cannot be
- * read, for at most `SETTLE_LIMIT_MS` after the week. The economy does not
- * decide it until then.
+ * read, is cut short, or was there before and has gone, for at most
+ * `SETTLE_LIMIT_MS` after the week. The economy does not decide it until then.
  *
  * Levels and rungs are in the units the game stores and shows: chess's
  * opponent levels are zero-based (Level 0 … Level 9), the others one-based.
@@ -95,7 +98,8 @@ function attemptPurpose(attempt) {
 
 /**
  * @param {object} deps
- * @param {{listGameSummaries(gameId, userIds): Promise<Array>|Array, listUnread(gameId, userIds, window): Promise<Array>|Array}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array}>}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {Record<string, (game: {userId, level, help}) => boolean>} [deps.practiceRules]  by game: whether a win was a practice match, which leads no level contest
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
  * @param {{list(userId): Array<{at, scoreId, level}>}} [deps.pieceLog]  PianoPieceLog
@@ -104,18 +108,15 @@ function attemptPurpose(attempt) {
  * @param {() => number} [deps.now]
  */
 export function createPianoAchievementProvider({
-  gameHistory, attemptStore, rungLog, pieceLog = null, logger = null, games = Object.keys(BOARD_GAME_LABELS),
+  gameHistory, practiceRules = {}, attemptStore, rungLog, pieceLog = null, logger = null, games = Object.keys(BOARD_GAME_LABELS),
   now = () => Date.now(),
 } = {}) {
-  /**
-   * One game's files, read once per call however many sources ask. Unread
-   * files are asked for first: a file mended in between is then in the list.
-   */
+  /** One game's files, read once per call however many sources ask. */
   function gameReader({ learnerIds, schoolMs }) {
     const reads = new Map();
     const read = async (game) => {
-      const settled = now() >= schoolMs.toMs + SETTLE_LIMIT_MS || (await gameHistory.listUnread(game, learnerIds, schoolMs)).length === 0;
-      return { settled, list: await gameHistory.listGameSummaries(game, learnerIds) };
+      const { games: list, unread } = await gameHistory.readGames(game, learnerIds, schoolMs);
+      return { settled: unread.length === 0 || now() >= schoolMs.toMs + SETTLE_LIMIT_MS, list };
     };
     return (game) => {
       if (!reads.has(game)) reads.set(game, read(game));
@@ -145,12 +146,15 @@ export function createPianoAchievementProvider({
     return out;
   }
 
+  /** A win that says the learner can beat that level: against the real opponent all game, and no practice match. */
+  const isRankedLevelWin = (game, g) => isLevelWin(g) && g.ranked !== false && !practiceRules[game]?.(g);
+
   /** Each learner's best `valueOf` among the week's games that `counts` accepts, as a contest. */
   const weeklyBest = ({ game, unit, counts, valueOf, lift = 0 }) => async ({ learnerIds, week, today, studyDay, readGame }) => {
     const { settled, list } = await readGame(game);
     const standings = [];
     for (const learnerId of learnerIds) {
-      const values = list.filter((g) => g.userId === learnerId && counts(g) && inWeek(playedDay(g, studyDay), week)).map(valueOf);
+      const values = list.filter((g) => g.userId === learnerId && inWeek(playedDay(g, studyDay), week) && counts(g)).map(valueOf);
       if (values.length) standings.push({ learnerId, score: Math.max(...values) + lift, value: Math.max(...values), unit });
     }
     return { standings, closed: today != null && today > week.to, settled };
@@ -260,7 +264,7 @@ export function createPianoAchievementProvider({
     { activity: 'piano-polish-gem', part: 'milestones', read: polishAwards('polish-gem', 'gem') },
     { activity: 'piano-polish-diamond', part: 'milestones', read: polishAwards('polish-diamond', 'diamond') },
     ...Object.entries(LEVEL_CONTESTS).map(([game, { activity, lift }]) => ({
-      activity, part: 'contest', read: weeklyBest({ game, unit: 'level', counts: isLevelWin, valueOf: (g) => g.level, lift }),
+      activity, part: 'contest', read: weeklyBest({ game, unit: 'level', counts: (g) => isRankedLevelWin(game, g), valueOf: (g) => g.level, lift }),
     })),
     ...Object.entries(SCORE_CONTESTS).map(([game, activity]) => ({
       activity, part: 'contest', read: weeklyBest({ game, unit: 'points', counts: (g) => isFinished(g) && g.score > 0, valueOf: (g) => g.score }),

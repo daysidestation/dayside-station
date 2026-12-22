@@ -205,6 +205,8 @@ export function PianoChessGame({
     takeback: commitChessTakeback,
     reset: resetChessAuthority,
     abandon: abandonChessAuthority,
+    rankedRef,
+    markUnranked,
   } = live ? liveAuthority : localAuthority;
   // Ended on the server (resigned, left, time up...) even with pieces on the board.
   const liveResult = live ? liveResultFor(live.game, playerColor) : null;
@@ -645,6 +647,11 @@ export function PianoChessGame({
     return () => clearTimeout(timer);
   }, [cues.toast, rejection]);
 
+  const onFallbackReply = useCallback((source) => {
+    if (rankedRef?.current) logger().warn('chess.game.unranked', { gameId, source, plies: gameRef.current.history.length });
+    markUnranked?.();
+  }, [gameId, markUnranked, rankedRef]);
+
   const {
     thinking: opponentThinking,
     thinkMs,
@@ -684,6 +691,7 @@ export function PianoChessGame({
       return projectAuthority(authoritativeSession, gameRef.current);
     },
     recordMoveTiming,
+    onFallbackReply,
   });
   terminalSpeechRef.current = showTerminalSpeech;
 
@@ -713,6 +721,7 @@ export function PianoChessGame({
     playerColor,
     commentary: dialogueRef,
     timingLedgerRef,
+    rankedRef,
     logger: logger(),
     gateway: live ? LIVE_PERSISTENCE_GATEWAY : CHESS_PERSISTENCE_GATEWAY,
   });

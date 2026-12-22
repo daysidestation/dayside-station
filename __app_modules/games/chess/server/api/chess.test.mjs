@@ -368,6 +368,19 @@ describe('durable resume endpoints', () => {
     expect((await request(app).get('/c/users/kid/resumable')).body.game).toBeNull();
   });
 
+  it('keeps whether every reply came from the server, in the archive and in the resume copy, and refuses a marker it cannot read', async () => {
+    const archiveStore = { save: vi.fn(async () => true) };
+    const app = build(memory(), archiveStore);
+    await request(app).post('/c/progress').send(record({ ranked: false }));
+    expect((await request(app).get('/c/users/kid/resumable')).body.game.record.ranked).toBe(false);
+    expect((await request(app).post('/c/history').send(record({ ended_by: 'game_over', completed: true, ranked: false }))).status).toBe(201);
+    expect(archiveStore.save.mock.calls[0][0].ranked).toBe(false);
+    for (const route of ['/c/history', '/c/progress']) {
+      expect((await request(app).post(route).send(record({ ranked: 'false' }))).body).toEqual({ error: 'invalid_ranked' });
+    }
+    expect(archiveStore.save).toHaveBeenCalledTimes(1);
+  });
+
   it('a failed archive write still files the resume copy', async () => {
     const app = build(memory(), { save: vi.fn(async () => false) });
     expect((await request(app).post('/c/history').send(record({ ended_by: 'left' }))).status).toBe(202);

@@ -43,6 +43,8 @@ export function useChessPersistenceLifecycle({
   playerColor: _playerColor,
   commentary = null,
   timingLedgerRef = null,
+  // False once a reply came from this browser instead of the server.
+  rankedRef = null,
   logger,
   gateway,
 }) {
@@ -129,6 +131,7 @@ export function useChessPersistenceLifecycle({
     timing,
     commentary: commentary?.current || commentary,
     timingLedger: timingLedgerRef?.current || null,
+    ranked: rankedRef?.current !== false,
   };
   archiveInputsRef.current = sharedInputs;
   completionInputsRef.current = { ...sharedInputs, level: ladderLevel };

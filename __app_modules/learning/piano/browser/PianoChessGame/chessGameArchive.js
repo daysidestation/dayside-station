@@ -64,6 +64,7 @@ function serializeMove(entry, ply, undone, thinkMs = null) {
  * @param {number} args.hints
  * @param {number} args.bestMoves
  * @param {number} args.takebacks
+ * @param {boolean} args.ranked     false when any opponent reply did not come from the server
  * @param {number} args.startedAt
  * @param {number} args.endedAt
  * @param {string} args.endedBy     'game_over' | 'left' | 'restarted' | 'resigned' | 'in_progress'
@@ -72,7 +73,7 @@ function serializeMove(entry, ply, undone, thinkMs = null) {
 export function buildGameArchive({
   game, gameId, userId, rungId, opponent = null, addressing = 'chords',
   hints = 0, bestMoves = 0, takebacks = 0, startedAt, endedAt, endedBy = 'left',
-  timing = null, commentary = null, timingLedger = null,
+  timing = null, commentary = null, timingLedger = null, ranked = true,
 }) {
   const history = Array.isArray(game?.history) ? game.history : [];
   const rewound = Array.isArray(game?.undoneHistory) ? game.undoneHistory : [];
@@ -128,6 +129,10 @@ export function buildGameArchive({
     player_color: playerColor,
     rung: rungId || null,
     opponent,
+    // Whether that opponent played the whole game. A reply the browser made up
+    // while the server was out of reach is a weaker player's, so a win over one
+    // says nothing about the level above; the weekly level gem leaves it out.
+    ranked: ranked !== false,
     // This is the authoritative player-visible dialogue ledger. It intentionally
     // excludes planned, rejected, and late-discarded lines: if it is here, it
     // reached the screen. `final_line` remains the compact cross-game memory.

@@ -3,7 +3,7 @@ import { createStockfishEngine } from "../adapters/StockfishEngineAdapter.mjs";
 import { createStockfishAnalyst } from "../adapters/StockfishAnalysisAdapter.mjs";
 import { createChessConfigService } from "../application/ChessConfigService.mjs";
 import { createChessLadderService } from "../application/ChessLadderService.mjs";
-import { mergeLadderConfig } from "../../portable/ladder.mjs";
+import { createChessLadderConfigReader } from "../helpRule.mjs";
 import { createChessRouter } from "../api/chess.mjs";
 import { chessArchiveDayDir } from "../../portable/archivePaths.mjs";
 import { buildChessArchiveFilename } from "../adapters/persistence/ChessRecordNames.mjs";
@@ -118,12 +118,9 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
     writeUserConfig: rungLoggedWriters.writeUserConfig,
     logger: rootLogger.child({ module: 'chess-config' }),
   });
-  const readChessLadderConfig = async (userId) => mergeLadderConfig(
-    configService.getHouseholdAppConfig(null, 'chess') || {},
-    userId ? (dataService.user.read('apps/chess/config', userId) || {}) : {},
-  );
+  const chessLadderConfig = createChessLadderConfigReader({ configService, dataService });
   const chessLadderService = createChessLadderService({
-    readConfig: readChessLadderConfig,
+    readConfig: async (userId) => chessLadderConfig(userId),
     readProgress: (userId) => dataService.user.read('apps/chess/ladder', userId) || null,
     writeProgress: rungLoggedWriters.writeProgress,
     logger: rootLogger.child({ module: 'chess-ladder' }),

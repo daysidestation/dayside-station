@@ -9,9 +9,13 @@ const week = { from: '2026-11-02', to: '2026-11-08' };
 const schoolMs = { fromMs: at('2026-11-02T04:00:00Z'), toMs: at('2026-11-09T04:00:00Z') };
 const args = { learnerIds: ['kidB', 'kidC'], week, schoolMs, studyDay };
 
-function provider({ games = {}, unread = {}, attempts = {}, rungs = {}, pieces = {}, logger, now } = {}) {
+/** A game history where `read(game)` gives a game's list, and nothing is unseen unless named. */
+const history = (read, unread = {}) => ({ readGames: async (game) => ({ games: read(game) ?? [], unread: unread[game] ?? [] }) });
+
+function provider({ games = {}, unread = {}, attempts = {}, rungs = {}, pieces = {}, logger, now, practiceRules } = {}) {
   return createPianoAchievementProvider({
-    gameHistory: { listGameSummaries: (game) => games[game] ?? [], listUnread: (game) => unread[game] ?? [] },
+    practiceRules,
+    gameHistory: history((game) => games[game], unread),
     attemptStore: { listCreatedBetween: (id) => attempts[id] ?? [] },
     rungLog: { list: (id) => rungs[id] ?? [] },
     pieceLog: { list: (id) => pieces[id] ?? [] },
@@ -95,7 +99,7 @@ describe('piano achievement provider', () => {
   it('a failing sub-source makes only its own activity unavailable', async () => {
     const logger = { warn: vi.fn(), debug: vi.fn() };
     const p = createPianoAchievementProvider({
-      gameHistory: { listGameSummaries: (game) => { if (game === 'checkers') throw new Error('EACCES'); return []; }, listUnread: () => [] },
+      gameHistory: history((game) => { if (game === 'checkers') throw new Error('EACCES'); return []; }),
       attemptStore: { listCreatedBetween: () => [{ created_at: '2026-11-02T15:00:00Z', purpose: 'challenge', verdict: { passed: true } }] },
       rungLog: { list: () => [] },
       pieceLog: { list: () => [] },
@@ -132,7 +136,7 @@ describe('piano achievement provider', () => {
     expect(unreadable.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond']);
     expect(unreadable.learners.kidB.milestones['piano-rung']).toEqual([]);
     const missing = await createPianoAchievementProvider({
-      gameHistory: { listGameSummaries: () => [], listUnread: () => [] }, attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] },
+      gameHistory: history(() => []), attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] },
     }).week(args);
     expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond']);
   });
@@ -213,7 +217,7 @@ describe('piano game contests', () => {
 
   it('a failing game leaves the other contests and the games played readable', async () => {
     const out = await createPianoAchievementProvider({
-      gameHistory: { listUnread: () => [], listGameSummaries: (game) => { if (game === 'tiles-2048') throw new Error('EACCES'); return game === 'chess' ? [win('kidB', 1, '2026-11-03T18:00:00Z')] : []; } },
+      gameHistory: history((game) => { if (game === 'tiles-2048') throw new Error('EACCES'); return game === 'chess' ? [win('kidB', 1, '2026-11-03T18:00:00Z')] : []; }),
       attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] },
     }).week(args);
     expect(out.unavailable).toEqual(['tiles-2048-score', 'game-variety']);
@@ -222,12 +226,33 @@ describe('piano game contests', () => {
     expect(out.learners.kidB.played).toEqual([{ game: 'chess', day: '2026-11-03' }]);
   });
 
-  it('reads each game\'s files once, the unread check first', async () => {
+  it('an unranked win, or a practice match, leads no level contest; it still counts as played and as a first win', async () => {
+    const asked = [];
+    const out = await provider({
+      games: {
+        chess: [win('kidB', 6, '2026-11-03T18:00:00Z', { help: { hints: 5 } }), win('kidB', 5, '2026-11-03T19:00:00Z', { ranked: false }), win('kidB', 2, '2026-11-04T18:00:00Z', { ranked: true, help: { hints: 1 } })],
+        checkers: [win('kidB', 5, '2026-11-03T18:00:00Z', { ranked: false }), win('kidC', 4, '2026-11-03T18:00:00Z', { ranked: true })],
+        'connect-four': [win('kidB', 5, '2026-11-03T18:00:00Z', { ranked: false })],
+        'tiles-2048': [tiles('kidB', 1200, '2026-11-03T18:00:00Z', { ranked: false })],
+      },
+      practiceRules: { chess: (g) => { asked.push([g.userId, g.level]); return g.help?.hints > 1; } },
+    }).week({ ...args, today: '2026-11-09' });
+    const leaders = (activity) => out.contests[activity].standings.map((s) => [s.learnerId, s.value]);
+    expect(leaders('chess-level')).toEqual([['kidB', 2]]);
+    expect(leaders('checkers-level')).toEqual([['kidC', 4]]);
+    expect(leaders('connect-four-level')).toEqual([]);
+    expect(leaders('tiles-2048-score')).toEqual([['kidB', 1200]]);
+    expect(asked).toEqual([['kidB', 6], ['kidB', 2]]);
+    expect(out.learners.kidB.played.map((p) => p.game)).toEqual(['chess', 'chess', 'checkers', 'connect-four', 'tiles-2048']);
+    expect(out.learners.kidB.milestones['board-game-level'].map((m) => m.key)).toEqual(['checkers:5', 'chess:5', 'chess:6', 'connect-four:5', 'chess:2']);
+  });
+
+  it('reads each game\'s files once', async () => {
     const calls = [];
     await createPianoAchievementProvider({
-      gameHistory: { listUnread: (game, ids, window) => { calls.push(`unread ${game}`); expect([ids, window]).toEqual([['kidB', 'kidC'], schoolMs]); return []; }, listGameSummaries: (game) => { calls.push(`list ${game}`); return []; } },
+      gameHistory: { readGames: async (game, ids, window) => { calls.push(game); expect([ids, window]).toEqual([['kidB', 'kidC'], schoolMs]); return { games: [], unread: [] }; } },
       attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, now: () => schoolMs.fromMs,
     }).week(args);
-    expect(calls).toEqual(['chess', 'checkers', 'connect-four', 'tiles-2048'].flatMap((g) => [`unread ${g}`, `list ${g}`]));
+    expect(calls).toEqual(['chess', 'checkers', 'connect-four', 'tiles-2048']);
   });
 });
